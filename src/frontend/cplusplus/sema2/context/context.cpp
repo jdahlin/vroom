@@ -670,9 +670,9 @@ FunctionRecordIndex Context::function_record(Type returns,
                                      .parameters = parameters,
                                      .definition_parameters = parameters,
                                      .parameter_scope = none_value,
-                                     .constexpr_kind = constexpr_kind,
                                      .body = none_value,
-                                     .main = main});
+                                     .main = main,
+                                     .constexpr_kind = constexpr_kind});
 }
 
 Function Context::declare_function(Location at, Name name, Type returns,
