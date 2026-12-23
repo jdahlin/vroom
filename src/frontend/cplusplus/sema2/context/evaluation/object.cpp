@@ -565,6 +565,8 @@ Evaluated Evaluator::locate_name(Expression name)
         return unsupported(name, "an object of this kind");
     bool reference = static_cast<bool>(variable->type().as_reference());
     if (auto place = memory.named(variable->index(), frame.base)) {
+        if (auto alias = memory[*place].alias)
+            return value(*alias);
         if (!reference)
             return value(memory.address(*place));
         ConstantView held = memory.view(*place);
@@ -808,6 +810,16 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::Assignment: {
         ConstantValue before;
         return assign(glvalue, before);
+    }
+    case ExpressionKind::ArrayElement: {
+        Evaluated array = locate(glvalue.operand(), extend);
+        auto layout = context.layout(glvalue.type());
+        if (!array || !layout)
+            return array;
+        uint32_t index = element_indexes[element_indexes.size() - 1 -
+                                         glvalue.element_loop()];
+        return value(
+            array.address().moved(index * static_cast<uint32_t>(layout->size)));
     }
     case ExpressionKind::Comma:
         if (Evaluated left = discard(glvalue.left()); !left)

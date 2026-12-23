@@ -82,7 +82,7 @@ CXX/drs/cwg2353.cpp	agree
 CXX/drs/cwg23xx.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	not-yet	dcl.pre
-CXX/drs/cwg2504.cpp	not-yet	class.inhctor.init
+CXX/drs/cwg2504.cpp	agree
 CXX/drs/cwg25xx.cpp	not-yet	namespace.udecl
 CXX/drs/cwg26xx.cpp	not-yet	expr.const
 CXX/drs/cwg273.cpp	not-yet	expr.call
@@ -111,7 +111,7 @@ CXX/drs/cwg519.cpp	agree
 CXX/drs/cwg563.cpp	agree
 CXX/drs/cwg571.cpp	agree
 CXX/drs/cwg593.cpp	agree
-CXX/drs/cwg5xx.cpp	not-yet	expr.call
+CXX/drs/cwg5xx.cpp	not-yet	class.conv.fct
 CXX/drs/cwg6.cpp	agree
 CXX/drs/cwg605.cpp	agree
 CXX/drs/cwg650.cpp	agree
@@ -303,7 +303,7 @@ SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	not-yet	ext:gnu_complex
 SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-yet	ext:gnu_complex
 SemaCXX/constexpr-x86-sse2-builtins.cpp	not-yet	ext:gnu_complex
 SemaCXX/constrained-special-member-functions.cpp	agree
-SemaCXX/conversion-function.cpp	not-yet	expr.call
+SemaCXX/conversion-function.cpp	not-yet	class.conv.fct
 SemaCXX/copy-initialization.cpp	not-yet	over.match.copy
 SemaCXX/coreturn-eh.cpp	agree
 SemaCXX/coreturn.cpp	not-yet	dcl.fct.def.coroutine

@@ -316,6 +316,11 @@ struct Storage {
             /* the cast that wrote it, if one did */
             WrittenCast written;
         };
+        /* ArrayElement: the array and the loops between */
+        struct ElementOf {
+            ExpressionIndex array;
+            uint32_t up;
+        };
         /* Call: the function and its arguments */
         struct Called {
             DeclarationIndex function;
@@ -533,6 +538,7 @@ struct Storage {
             VectorOperands vector;
             Named name;
             Converted lvalue_to_rvalue;
+            ElementOf element;
             Called call;
             CalledThrough call_through;
             ConvertedValue conversion;

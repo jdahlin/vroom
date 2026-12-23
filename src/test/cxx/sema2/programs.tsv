@@ -137,8 +137,8 @@ array-bound-class-conversion	compiles
 array-bound-pack-expansion	compiles
 array-cookies-sized	compiles
 array-list-temporary	compiles
-array-member-special-members	not-yet	class.copy.ctor
-array-temporary-destructors	not-yet	class.copy.ctor
+array-member-special-members	compiles
+array-temporary-destructors	compiles
 asm-class-operand	compiles
 asm-clobber-list	compiles
 asm-constraint-alternatives	compiles
@@ -384,7 +384,7 @@ class.base.init-copy-from-derived	compiles
 class.base.init-default-initializer-prvalue	compiles
 class.base.init-default-member-initializer-constructor-this	compiles
 class.base.init-delegating-virtual-base	compiles
-class.base.init-direct-and-virtual-base	not-yet	class.copy.ctor
+class.base.init-direct-and-virtual-base	compiles
 class.base.init-dmi-value-initialized-noncopyable	compiles
 class.base.init-parenthesized-braced-list	compiles
 class.base.init-prvalue-call-tail-padding	compiles
@@ -422,14 +422,14 @@ class.copy.assign-deleted-beside-other-operators	compiles
 class.copy.assign-deleted-by-move-assignment	compiles
 class.copy.assign-hides-base	compiles
 class.copy.assign-implicit-beats-template	compiles
-class.copy.assign-member-by-value-operator	not-yet	class.copy.assign
+class.copy.assign-member-by-value-operator	compiles
 class.copy.assign-named-trivial	compiles
 class.copy.assign-nonconst-member-operator-unevaluated	compiles
 class.copy.assign-prvalue-left-operand	compiles
 class.copy.assign-template-members-braced	compiles
 class.copy.assign-template-not-viable-for-move	compiles
 class.copy.assign-through-using	compiles
-class.copy.assign-trivial-beside-templates	not-yet	class.copy.assign
+class.copy.assign-trivial-beside-templates	compiles
 class.copy.assign.defaulted-with-templates	compiles
 class.copy.assign.implicit-hides-base-operator	compiles
 class.copy.assign.move-only-traits	compiles
@@ -438,7 +438,7 @@ class.copy.ctor-base-deleted-copy-forwarding	compiles
 class.copy.ctor-base-tail-padding	compiles
 class.copy.ctor-by-value-and-templates	compiles
 class.copy.ctor-constrained-out-is-declared	compiles
-class.copy.ctor-default-arguments	not-yet	class.copy.ctor
+class.copy.ctor-default-arguments	compiles
 class.copy.ctor-defaulted-after-move	compiles
 class.copy.ctor-defaulted-move-trivial-member	compiles
 class.copy.ctor-empty-class-constant-copy	compiles
@@ -449,7 +449,7 @@ class.copy.ctor-implicit-move-trivial-base	compiles
 class.copy.ctor-implicit-traits	compiles
 class.copy.ctor-move-with-default-argument	compiles
 class.copy.ctor-moved-by-template	compiles
-class.copy.ctor-multidimensional-array-member	not-yet	class.copy.ctor
+class.copy.ctor-multidimensional-array-member	compiles
 class.copy.ctor-protected-base	compiles
 class.copy.ctor-union-member-default-initializer	compiles
 class.copy.ctor-union-variant-defaulted-copy-beside-move	compiles
@@ -499,7 +499,7 @@ class.inhctor.default-args	compiles
 class.inhctor.init-deleted-unused	compiles
 class.inhctor.init-template-constructor	compiles
 class.inhctor.init-through-classes	compiles
-class.inhctor.init-virtual-base	not-yet	class.inhctor.init
+class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
 class.mem-flexible-array-only-size-zero	not-yet	ext:gnu_zero_length_array
 class.mem-friend-default-argument	compiles
@@ -1124,8 +1124,8 @@ expr.ass-constant-operand-order	compiles
 expr.ass-empty-member-through-reference	compiles
 expr.ass-overloaded-right-operand-first	compiles
 expr.ass-pointer-by-conversion-function	compiles
-expr.call-ellipsis-class-argument-unevaluated	not-yet	expr.call
-expr.call-ellipsis-class	not-yet	expr.call
+expr.call-ellipsis-class-argument-unevaluated	compiles
+expr.call-ellipsis-class	compiles
 expr.call-narrowed-result	compiles
 expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
@@ -1367,7 +1367,7 @@ function-template-redeclared-decltype	compiles
 function-template-redeclared-renamed	compiles
 function-template-typedef-declarator	compiles
 function-templates	compiles
-functional-cast-braced-constructor-template	not-yet	class.copy.ctor
+functional-cast-braced-constructor-template	compiles
 functional-cast-overload-target	compiles
 functional-cast-reference	compiles
 functional-cast-through-conversion-function	compiles
@@ -1471,7 +1471,7 @@ increment-requirement-non-object-pointer	not-yet	expr.add
 increment-sink-behind-call-projections	compiles
 indirection-of-class-with-conversion-template	compiles
 inherit-constructor-template	compiles
-inherited-class-parameter	not-yet	class.inhctor.init
+inherited-class-parameter	compiles
 inherited-ctor-reference-related	compiles
 inherited-default-constructor-beside-move	compiles
 inheriting-constructors-namespace	compiles
@@ -1539,7 +1539,7 @@ lambda-generic-pack-discriminator	compiles
 lambda-gnu-attributes	compiles
 lambda-in-array-argument	compiles
 lambda-init-capture-return-type	compiles
-lambda-invoker-parameter	not-yet	expr.prim.lambda.closure
+lambda-invoker-parameter	compiles
 lambda-member-alias-template	compiles
 lambda-namespace-scope	compiles
 lambda-requires-parameter	compiles
@@ -1867,7 +1867,7 @@ offsetof-runtime-subscript	compiles
 old-adl-calls	compiles
 old-adl-friend-after-conversion	compiles
 old-aggregate-array-members	compiles
-old-aggregate-class-arrays	not-yet	class.copy.ctor
+old-aggregate-class-arrays	compiles
 old-alias-pack-partial	not-yet	class.base.init
 old-alignas-layout	compiles
 old-anonymous-members	compiles
@@ -2871,7 +2871,7 @@ temp.deduct.call.qualification-conversion	compiles
 temp.deduct.conv-class-argument-from-nested-name	compiles
 temp.deduct.conv-class-result-to-pointer	compiles
 temp.deduct.decl-argument-kind-mismatch	compiles
-temp.deduct.decl-default-deduced-from-return	not-yet	abi:calls
+temp.deduct.decl-default-deduced-from-return	compiles
 temp.deduct.decl-explicit-specialization-sfinae	compiles
 temp.deduct.decl-overloaded-partial-explicit	not-yet	expr.prim.lambda.capture
 temp.deduct.decl-overloaded-templates	compiles
@@ -2963,7 +2963,7 @@ temp.inst-deferred-member-class-bodies	compiles
 temp.inst-deferred-specialization-required	compiles
 temp.inst-explicit-names-only	compiles
 temp.inst-ill-formed-leading-default-argument	compiles
-temp.inst-implicit-move-forwarding-ctor	not-yet	over.match.copy
+temp.inst-implicit-move-forwarding-ctor	compiles
 temp.inst-inherited-constructors-and-naming-class	compiles
 temp.inst-member-class-as-base	compiles
 temp.inst-member-class-incomplete-dep	compiles
@@ -3118,7 +3118,7 @@ trait-deferred-member-class	compiles
 trait-final-standard-layout	compiles
 trait-of-specialization-naming-its-class	compiles
 transparent-union-ignored	compiles
-trivial-abi	not-yet	ext:gnu_attributes
+trivial-abi	compiles
 trivial-base-nonconst-copy	compiles
 trivial-default-beside-template	compiles
 trivial-defaulted-copy-beside-move	compiles
@@ -3335,7 +3335,7 @@ vir-direct-named-return-inner	compiles
 vir-direct-named-return-throwing-scope	compiles
 vir-direct-nested-extended	compiles
 vir-direct-new-arrays	compiles
-vir-direct-object-copies	not-yet	class.inhctor.init
+vir-direct-object-copies	compiles
 vir-direct-object-size-kind-expression	compiles
 vir-direct-object-size-unknown	compiles
 vir-direct-pad-parameter	compiles

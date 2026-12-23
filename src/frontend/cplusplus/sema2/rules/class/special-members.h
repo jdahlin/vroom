@@ -204,6 +204,8 @@ class SpecialMemberRules
     void deleted_copy_because(Function f);
     void deleted_copy_because(Class c, CopyMember kind, CvQualifiers from);
     Checked define_memberwise(Function f, CopyMember kind);
+    Analysed<Expression> elements_assigned(Location at, Expression left,
+                                           Expression right, uint32_t loops);
     Checked copied_subobjects(Function f, CopyMember kind, Location at,
                               Expression from);
     Checked assigned_subobjects(CopyMember kind, Location at, Expression from,

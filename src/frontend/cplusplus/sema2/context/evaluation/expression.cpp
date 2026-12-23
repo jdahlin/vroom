@@ -108,6 +108,9 @@ Evaluated Evaluator::conversion(Expression e)
                                e.operand().type().as_pointer()->pointee(),
                                e.type().as_pointer()->pointee());
     }
+    /* (of a glvalue alone: a class with a virtual base) */
+    case ConversionKind::DerivedToDirectBase:
+        break;
     case ConversionKind::ToVoid:
         return discard(e.operand());
     case ConversionKind::NullPointer: {
@@ -580,8 +583,32 @@ Evaluated Evaluator::node(Expression e)
         break;
     case ExpressionKind::VectorOperation:
         return vector_scalar(e);
+    case ExpressionKind::Elementwise:
+        return elementwise(e);
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Forwarded:
+        break;
     }
     return violated(Violation::None, e);
+}
+
+/* [class.copy.assign]/12: each element in turn, its temporaries ended
+   with it */
+Evaluated Evaluator::elementwise(Expression e)
+{
+    ArrayType array = *e.left().type().as_array();
+    for (uint32_t i = 0; i < array.bound(); i++) {
+        if (++steps > step_limit)
+            return out_of_steps();
+        element_indexes.append(i);
+        uint32_t mark = memory.top();
+        bool made = static_cast<bool>(discard(e.right())) &&
+                    end_full_expression(mark, e);
+        element_indexes.resize(element_indexes.size() - 1);
+        if (!made)
+            return {};
+    }
+    return value(0);
 }
 
 } // namespace cplusplus::sema2

@@ -67,11 +67,12 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
         Variable variable = *parameter.as_variable();
         Type type = variable.type();
         Expression argument = new (context) VariableName(at, variable);
-        if (auto c = type.as_class(); c && c->has_nontrivial_copy())
-            return context.not_yet(at, "expr.prim.lambda.closure",
-                                   "a parameter of a class with a "
-                                   "non-trivial copy constructor of a "
-                                   "lambda converted to a pointer");
+        /* [expr.prim.lambda.closure]/7: the operator's parameter of class
+           type is the invoker's own object, not copied or moved */
+        if (type.as_class()) {
+            arguments.append(new (context) ForwardedNode(argument));
+            continue;
+        }
         if (auto reference = type.as_reference();
             reference && !reference->is_lvalue()) {
             auto moved = ExpressionRules(context).explicit_conversion(

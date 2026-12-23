@@ -254,7 +254,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R2 | Predefined names and type traits | `__func__`, `__FUNCTION__`, `__PRETTY_FUNCTION__` everywhere; every type trait sema1 has; `static_assert` of a class or pointer value; `__builtin_common_type` | 19 | 19 |
 | R3 | Attributes of declarations | `pass_object_size`, `pass_dynamic_object_size`, `diagnose_if`, `internal_linkage`, `init_priority`, `no_destroy`, `annotate`, visibility, attributes of class templates, forward declarations, deduction-guides and explicit specializations | 21 | 21 |
 | R4 | Attributes that change code | `cleanup`, `musttail`, `preserve_most`, `forceinline` and `noinline` statements | 14 | 14 |
-| R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | |
+| R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | 18 |
 | R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | |
 | R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | |
 | R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | |
@@ -437,6 +437,9 @@ Left by the packages (refused):
   call to a variadic or noreturn function, with a result or a class argument
   in memory or a temporary argument.  Statement `noinline`, `always_inline`
   and `forceinline` are hints vcc does not take per call.
+- R5: a variadic inherited constructor; an inherited constructor from a
+  virtual base still passes its parameters to the base-object constructor,
+  which clang's omits.
 
 ## Conditional operator and composite types
 

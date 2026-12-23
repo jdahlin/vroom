@@ -52,6 +52,8 @@ class ConstantMemory
         bool temporary = false;
         /* 1 more than its kept block, once it has one */
         uint32_t kept = 0;
+        /* [class.inhctor.init]: a parameter that is another's object */
+        Optional<ConstantAddress> alias;
     };
     /* where the stack is: what is above goes when an evaluation, a scope
        or a full-expression ends */

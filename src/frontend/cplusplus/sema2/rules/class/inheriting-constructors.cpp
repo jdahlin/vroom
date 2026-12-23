@@ -175,7 +175,7 @@ Checked SpecialMemberRules::define_inherited(Function f)
     Function constructor = *f.inherited_from();
     Class base = *constructor.object_class();
     Location at = f.where();
-    if (of.has_virtual_bases() || f.parameters().variadic())
+    if (f.parameters().variadic())
         return context.not_yet(at, "class.inhctor.init",
                                "this inherited constructor");
     FunctionParameters declared = f.declared_parameters();
@@ -202,12 +202,10 @@ Checked SpecialMemberRules::define_inherited(Function f)
         Variable variable = *d.as_variable();
         Expression argument = new (context) VariableName(at, variable);
         auto reference = variable.type().as_reference();
-        auto class_ = variable.type().as_class();
-        if (class_ && !is_plain(*class_))
-            return context.not_yet(at, "class.inhctor.init",
-                                   "an inherited constructor's parameter of "
-                                   "a class that is not copied as its bytes");
-        if (reference && !reference->is_lvalue())
+        /* (a parameter of class type is the base constructor's own) */
+        if (variable.type().as_class())
+            argument = new (context) ForwardedNode(argument);
+        else if (reference && !reference->is_lvalue())
             argument = new (context) GlvalueCast(
                 at, argument, argument.type(), ValueCategory::Xvalue,
                 ConversionKind::Identity, WrittenCast::Implicit);

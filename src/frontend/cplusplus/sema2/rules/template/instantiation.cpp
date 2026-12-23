@@ -886,6 +886,11 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     failed.add(made);
     if (failed)
         return failed.failed();
+    /* [dcl.fct.def.general]/2: the definition's parameter types are
+       complete (lowering asks how they are passed) */
+    for (Parameter parameter : used.parameters())
+        if (Checked completed = complete(parameter.type); !completed)
+            return completed;
     /* (its parameters as the definition names them, the variables of
        `parameter_scope`, which lowering reads by name) */
     SpecialMemberRules(context).prepare_calls(used);

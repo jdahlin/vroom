@@ -214,6 +214,15 @@ enum class ExpressionKind : uint8_t {
     Caught,             /* [except.throw]/3: in a handler, the exception object
                     (or the pointer itself, of a handler of pointer
                     type), an lvalue */
+    ArrayElement,       /* [class.copy.ctor]/14.1: the element of operand(),
+                    an array glvalue, at the index of an elementwise
+                    initialization or assignment around it (element_loop():
+                    how many of them are in between), of its category */
+    Elementwise,        /* [class.copy.assign]/12: right() evaluated for each
+                    element of left(), an array glvalue, a void prvalue */
+    Forwarded,          /* [class.inhctor.init], [expr.prim.lambda.closure]/7:
+                    the parameter object operand() names, passed on as the
+                    parameter it initializes, no copy: a prvalue */
 };
 
 /* [basic.stc.dynamic.deallocation]/3: the parameters after the first of a
@@ -518,29 +527,32 @@ enum class ConversionKind : uint8_t {
                            integer type, or the reverse */
     ToVoid,             /* [expr.static.cast]/6: any expression to cv void,
                            a discarded-value expression */
-    DerivedToBase,      /* [conv.ptr]/3: a pointer to a derived class to a
+    /* [class.mi]/7: the direct base of a class that has it as a virtual
+       one too, which a DerivedToBase names */
+    DerivedToDirectBase,
+    DerivedToBase,     /* [conv.ptr]/3: a pointer to a derived class to a
                            pointer to its unambiguous base class (null to
                            null); [expr.ref]/6.2, [dcl.init.ref]/5: a
                            glvalue of a derived class as its base class
                            subobject, a glvalue of the same category */
-    BaseToDerived,      /* [expr.static.cast]/2, /11: the reverse, the object
+    BaseToDerived,     /* [expr.static.cast]/2, /11: the reverse, the object
                            the base class subobject is of */
-    Pointer,            /* [expr.reinterpret.cast]/6-/8, /11: a pointer to a
+    Pointer,           /* [expr.reinterpret.cast]/6-/8, /11: a pointer to a
                            pointer of another type, or a glvalue as one of
                            another type: the same address */
-    PointerFromVoid,    /* [expr.static.cast]/13: "pointer to cv void" to a
+    PointerFromVoid,   /* [expr.static.cast]/13: "pointer to cv void" to a
                            pointer to an object type, the same address */
-    IntegralToPointer,  /* [expr.reinterpret.cast]/5 */
-    PointerToIntegral,  /* [expr.reinterpret.cast]/4 */
-    MemberOfBase,       /* [conv.mem]/2: a pointer to member of a base class
+    IntegralToPointer, /* [expr.reinterpret.cast]/5 */
+    PointerToIntegral, /* [expr.reinterpret.cast]/4 */
+    MemberOfBase,      /* [conv.mem]/2: a pointer to member of a base class
                            to one of a class derived from it */
-    MemberOfDerived,    /* [expr.static.cast]/12: the reverse */
-    VectorBits,         /* [ext:gnu_vector_size]: a vector as another vector
+    MemberOfDerived,   /* [expr.static.cast]/12: the reverse */
+    VectorBits,        /* [ext:gnu_vector_size]: a vector as another vector
                            type or a scalar of its size, or such a scalar as
                            a vector: the same bytes */
-    VectorSplat,        /* [ext:clang_ext_vector_type]: a prvalue of the
+    VectorSplat,       /* [ext:clang_ext_vector_type]: a prvalue of the
                            element type in every lane of a vector */
-    ToAtomic,           /* [ext:clang_atomic]: a prvalue of T as one of
+    ToAtomic,          /* [ext:clang_atomic]: a prvalue of T as one of
                            _Atomic(T), the same value */
 };
 
@@ -772,6 +784,9 @@ class Expression : public Handle<ExpressionIndex>
     VectorOperator vector_operator() const;
     /* (a Binary's, a Logical's, a Comma's, a VectorElement's or a
        MemberPointerAccess's operands) */
+    /* (an ArrayElement's: the elementwise loops between it and the one it
+       is indexed by) */
+    uint32_t element_loop() const;
     Expression left() const;
     Expression right() const;
     /* a Logical's operator: && (else ||) */

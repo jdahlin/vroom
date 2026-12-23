@@ -250,6 +250,9 @@ class Lowering
                                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value extended_address(Expression e,
                                          codegen::gen::FunctionBuilder &b);
+    void initialize_element(Type type, Expression initializer,
+                            codegen::gen::Value at, uint64_t offset,
+                            bool extended, codegen::gen::FunctionBuilder &b);
     void default_initialize(Type type, codegen::gen::Value at,
                             codegen::gen::FunctionBuilder &b);
     void destroy(Type type, codegen::gen::Value at,
@@ -267,7 +270,18 @@ class Lowering
         uint64_t size = 0;
         bool reverse = false;
         codegen::gen::Value element;
+        /* the element's offset in the array, inside the body */
+        codegen::gen::Value position;
     };
+    /* [class.copy.ctor]/14.1: the offsets of the elements the elementwise
+       loops around are at, the outermost first: what an ArrayElement
+       reads */
+    OwnedArray<codegen::gen::Value> element_positions;
+    /* [class.copy.assign]/12 (an Elementwise) */
+    void forward_argument(Expression argument, Type type, const Passed &p,
+                          OwnedArray<codegen::gen::Value> &arguments,
+                          codegen::gen::FunctionBuilder &b);
+    void elementwise(Expression e, codegen::gen::FunctionBuilder &b);
     static ElementLoop begin_elements(codegen::gen::Value at, uint64_t first,
                                       uint64_t count, uint64_t size,
                                       bool reverse,
@@ -433,7 +447,7 @@ class Lowering
                   OwnedArray<cc::RawRelocation> &relocations);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
-                         Optional<Function> constructor,
+                         Optional<Function> constructor, bool direct,
                          codegen::gen::FunctionBuilder &b);
     /* what the constructor or destructor of `c` being lowered gives its
        base class subobject of class `base` at `offset` */
@@ -1110,6 +1124,9 @@ class Lowering
     codegen::gen::Value virtual_base_address(codegen::gen::Value at, Class c,
                                              Class base,
                                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value direct_base_address(codegen::gen::Value at, Class c,
+                                            Class base,
+                                            codegen::gen::FunctionBuilder &b);
     codegen::gen::Value base_address(codegen::gen::Value at, Class c,
                                      Class base,
                                      codegen::gen::FunctionBuilder &b);

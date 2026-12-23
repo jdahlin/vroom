@@ -171,6 +171,12 @@ class InitializationRules
        constructor chosen for these arguments ([over.match.ctor]), or a
        copy of an argument of the class */
     /* (`written` empty and `at` its place: an instantiation's) */
+    /* [class.copy.ctor]/14.1, [expr.prim.lambda.capture]/15,
+       [dcl.struct.bind]/1: the array of type `type` whose elements are each
+       direct-initialized with those of the glvalue `source`, of a class
+       with a constructor to call: one elementwise loop a dimension */
+    Analysed<Expression> array_copied(Location at, Type type,
+                                      Expression source);
     Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,
                                    bool list_arguments = false);
@@ -386,6 +392,9 @@ class InitializationRules
     Analysed<Expression> prvalue(Expression e);
     /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
     Analysed<Expression> class_copy(Class c, Expression from);
+    Analysed<Expression> elements_copied(Location at, Type type,
+                                         Expression source, uint32_t level,
+                                         uint32_t loops);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Checked pointer_base_conversion(Expression value, Type destination);

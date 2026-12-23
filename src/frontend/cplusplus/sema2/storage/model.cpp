@@ -50,6 +50,10 @@ Expression Expression::operand() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if (record.kind == ExpressionKind::Conversion)
         return {*home, record.payload.conversion.prvalue};
+    if (record.kind == ExpressionKind::ArrayElement)
+        return {*home, record.payload.element.array};
+    if (record.kind == ExpressionKind::Forwarded)
+        return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Materialize ||
         record.kind == ExpressionKind::BitCast ||
@@ -85,12 +89,18 @@ BinaryOperator Expression::binary_operator() const
     return home->expressions[slot].of(ExpressionKind::Binary).binary.op;
 }
 
+uint32_t Expression::element_loop() const
+{
+    return home->expressions[slot].of(ExpressionKind::ArrayElement).element.up;
+}
+
 Expression Expression::left() const
 {
     const Storage::ExpressionRecord &e = home->expressions[slot];
     if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma ||
         e.kind == ExpressionKind::MemberPointerAccess ||
-        e.kind == ExpressionKind::VectorElement)
+        e.kind == ExpressionKind::VectorElement ||
+        e.kind == ExpressionKind::Elementwise)
         return {*home, e.payload.sequenced.left};
     return {*home, e.of(ExpressionKind::Binary).binary.left};
 }
@@ -100,7 +110,8 @@ Expression Expression::right() const
     const Storage::ExpressionRecord &e = home->expressions[slot];
     if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma ||
         e.kind == ExpressionKind::MemberPointerAccess ||
-        e.kind == ExpressionKind::VectorElement)
+        e.kind == ExpressionKind::VectorElement ||
+        e.kind == ExpressionKind::Elementwise)
         return {*home, e.payload.sequenced.right};
     return {*home, e.of(ExpressionKind::Binary).binary.right};
 }
@@ -1462,6 +1473,22 @@ Optional<Expression> Function::member_initializer(Declaration target) const
         if (variable == target.index())
             return Expression(*home, initializer);
     return none_value;
+}
+
+Optional<Expression> Function::direct_base_initializer(Declaration target) const
+{
+    const auto &stored = record();
+    Optional<Expression> found;
+    if (stored.initialized.count == 0)
+        return found;
+    for (auto [variable, initializer] :
+         std::views::zip(home->variable_lists.run(stored.initialized.first,
+                                                  stored.initialized.count),
+                         home->expression_lists.run(stored.initializers.first,
+                                                    stored.initializers.count)))
+        if (variable == target.index())
+            found = Expression(*home, initializer);
+    return found;
 }
 
 Optional<Class> Function::friend_of_instance() const
@@ -2871,7 +2898,10 @@ Class::BaseSubobjects Class::find_base(Class base) const
         BaseSubobjects inner{.count = 1, .first_offset = 0};
         if (Declaration(shared.base) != Declaration(base))
             inner = nonvirtual_subobjects(shared.base, base);
-        if (inner.count && !found.count) {
+        /* (of a base both direct and virtual, the virtual one: the direct
+           one is named apart, ConversionKind::DerivedToDirectBase) */
+        if (inner.count &&
+            (!found.count || Declaration(shared.base) == Declaration(base))) {
             found.first_offset = inner.first_offset;
             found.virtual_base = shared.base.index();
         }

@@ -247,6 +247,14 @@ bool Evaluator::bind_parameter(Expression call, Function f, Type type,
                                Expression argument)
 {
     Evaluated made = make(argument.where(), type);
+    /* [class.inhctor.init]/1: the parameter is the object forwarded */
+    if (made && argument.kind() == ExpressionKind::Forwarded) {
+        Evaluated object = locate(argument.operand());
+        if (!object)
+            return false;
+        memory[*memory.find(made.address().number())].alias = object.address();
+        return true;
+    }
     if (!made || !initialize(made.address(), type, argument))
         return false;
     /* (a call of a nonnull function) */

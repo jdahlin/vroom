@@ -535,6 +535,16 @@ Value Lowering::base_address(Value at, Class c, Class base, FunctionBuilder &b)
     return b.offset(object, static_cast<int64_t>(found.first_offset));
 }
 
+/* [class.mi]/7: the direct base `base` of `c`, not the virtual one */
+Value Lowering::direct_base_address(Value at, Class c, Class base,
+                                    FunctionBuilder &b)
+{
+    for (BaseClass direct : c.bases())
+        if (!direct.virtual_ && direct.base == base && direct.offset)
+            return b.offset(at, static_cast<int64_t>(direct.offset));
+    return at;
+}
+
 /* [class.virtual]/2, [expr.call]/3: "If the selected function is virtual
    and the id-expression is not a qualified-id, the function call is
    ... the final overrider in the dynamic type of the object expression":

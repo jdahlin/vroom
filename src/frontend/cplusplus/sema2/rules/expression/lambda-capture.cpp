@@ -92,10 +92,15 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
         Type element = array->element();
         while (auto inner = element.as_array())
             element = inner->element();
-        if (auto c = element.as_class(); c && c->has_nontrivial_copy())
-            return context.not_yet(at, "expr.prim.lambda.capture",
-                                   "an array of a class with a non-trivial "
-                                   "copy constructor captured by copy");
+        if (auto c = element.as_class(); c && c->has_nontrivial_copy()) {
+            InitializationRules copying(
+                context,
+                {.kind = InitializedEntity::Kind::Variable, .place = at});
+            auto copied = copying.array_copied(at, type, value);
+            if (!copied)
+                return copied.failure();
+            return Captured{.type = type, .value = *copied};
+        }
         return Captured{.type = type, .value = value};
     }
     InitializationRules initialization(

@@ -416,6 +416,9 @@ class Function : public Declaration
        mem-initializer gives the base class or data member `target`, if
        one does */
     Optional<Expression> member_initializer(Declaration target) const;
+    /* [class.mi]/7: of the direct base that is a virtual base too: the
+       virtual one's comes first */
+    Optional<Expression> direct_base_initializer(Declaration target) const;
     /* a mem-initializer designates a member of `c`, or one of an anonymous
        union or struct in it */
     bool initializes_member_of(Class c) const;

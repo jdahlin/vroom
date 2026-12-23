@@ -1278,11 +1278,13 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
 
 void Lowering::initialize_base(Class base, Value at,
                                const BaseSubobject &subobject,
-                               Optional<Function> constructor,
+                               Optional<Function> constructor, bool direct,
                                FunctionBuilder &b)
 {
     Optional<Expression> initializer;
-    if (constructor)
+    if (constructor && direct)
+        initializer = constructor->direct_base_initializer(base);
+    else if (constructor)
         initializer = constructor->member_initializer(base);
     uint32_t mark = live.size();
     if (initializer)
@@ -1332,7 +1334,8 @@ void Lowering::initialize_subobjects(Class c, Value at,
         for (Class base : order) {
             uint64_t offset = c.virtual_base(base)->offset;
             initialize_base(base, b.offset(at, static_cast<int64_t>(offset)),
-                            base_subobject(c, base, offset, b), constructor, b);
+                            base_subobject(c, base, offset, b), constructor,
+                            false, b);
         }
     }
     for (BaseClass base : c.bases()) {
@@ -1341,9 +1344,9 @@ void Lowering::initialize_subobjects(Class c, Value at,
         Value place = at;
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
-        initialize_base(base.base, place,
-                        base_subobject(c, base.base, base.offset, b),
-                        constructor, b);
+        initialize_base(
+            base.base, place, base_subobject(c, base.base, base.offset, b),
+            constructor, static_cast<bool>(c.virtual_base(base.base)), b);
     }
     /* [class.cdtor]/4: after the bases, before the members */
     store_vtable_pointers(c, at, vtt_value, b);
@@ -1462,7 +1465,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
     case ExpressionKind::BitCast:
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Forwarded:
         discarded(e.operand(), b);
+        return;
+    case ExpressionKind::Elementwise:
+        elementwise(e, b);
         return;
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:
@@ -1855,6 +1863,10 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
             b.to_piece(initial_value(type, argument, b), p.scalar));
         return;
     }
+    if (argument.kind() == ExpressionKind::Forwarded) {
+        forward_argument(argument, type, p, arguments, b);
+        return;
+    }
     Value object = temporary(type, b);
     initialize_object(argument, object, false, b);
     /* [abi:non-trivial-parameters]: destroyed by the caller, at the end of
@@ -1868,6 +1880,34 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
                      .argument = true});
     if (p.by_address)
         object = b.to_piece(object, Scalar::Ptr);
+    if (p.passing.kind != Passing::Kind::Registers) {
+        arguments.append(object);
+        return;
+    }
+    std::array<Value, 4> pieces{};
+    b.load_pieces(p.passing, object, context.layout(type)->alignment,
+                  pieces.data());
+    for (uint32_t k = 0; k < p.passing.pieces; k++)
+        arguments.append(pieces[k]);
+}
+
+/* [class.inhctor.init]/1, [expr.prim.lambda.closure]/7: the parameter's
+   own object passed on: by address the caller of this function destroys
+   it, by value the callee of this call if any does (trivial_abi) */
+void Lowering::forward_argument(Expression argument, Type type, const Passed &p,
+                                OwnedArray<Value> &arguments,
+                                FunctionBuilder &b)
+{
+    Value object = address(argument.operand(), b);
+    if (p.by_address) {
+        arguments.append(b.to_piece(object, Scalar::Ptr));
+        return;
+    }
+    if (destroyed_by_callee(type))
+        for (uint32_t i = 0; i < live.size(); i++)
+            if (live[i].at.id == object.id &&
+                live[i].kind == LiveObject::Kind::Object)
+                retire(i);
     if (p.passing.kind != Passing::Kind::Registers) {
         arguments.append(object);
         return;
@@ -2202,8 +2242,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::FloatingConversion:
         case ConversionKind::FloatingIntegral:
             return arithmetic_conversion(e, b);
-        /* (a void value is only discarded: lowered by discarded()) */
+        /* (a void value is only discarded: lowered by discarded();
+           DerivedToDirectBase is of a glvalue alone) */
         case ConversionKind::ToVoid:
+        case ConversionKind::DerivedToDirectBase:
             break;
         case ConversionKind::DerivedToBase:
         case ConversionKind::BaseToDerived:
@@ -2311,6 +2353,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Elementwise:
+    case ExpressionKind::Forwarded:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -3000,6 +3045,16 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     }
     case ExpressionKind::VectorElement:
         return VectorLowering(*this, b).lane_address(e);
+    case ExpressionKind::ArrayElement: {
+        Value array = address(e.operand(), b);
+        return b.offset(
+            array,
+            element_positions[element_positions.size() - 1 - e.element_loop()]);
+    }
+    case ExpressionKind::Forwarded:
+        return address(e.operand(), b);
+    case ExpressionKind::Elementwise:
+        break;
     /* [expr.call]/14: a call of a function returning a reference is an
        lvalue: the address it returns */
     case ExpressionKind::Call:
@@ -3013,6 +3068,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [class.derived]/2: a base class subobject, at its offset
        ([abi:class-types]) */
     case ExpressionKind::Conversion:
+        if (e.conversion() == ConversionKind::DerivedToDirectBase)
+            return direct_base_address(address(e.operand(), b),
+                                       *e.operand().type().as_class(),
+                                       *e.type().as_class(), b);
         if (e.conversion() == ConversionKind::DerivedToBase ||
             e.conversion() == ConversionKind::BaseToDerived) {
             Value object = address(e.operand(), b);

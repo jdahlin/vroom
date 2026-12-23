@@ -289,6 +289,11 @@ OperandEffects operand_effects(Expression e)
         return operand_effects(e.operand());
     case ExpressionKind::Member:
         return operand_effects(e.object());
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Forwarded:
+        return operand_effects(e.operand());
+    case ExpressionKind::Elementwise:
+        return operand_effects(e.right());
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:

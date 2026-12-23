@@ -108,6 +108,12 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         shape.field(p.assignment.operand);
         shape.field(p.assignment.value);
         break;
+    case ExpressionKind::ArrayElement:
+        shape.field(p.element.array);
+        break;
+    case ExpressionKind::Forwarded:
+        shape.field(p.unary.glvalue);
+        break;
     case ExpressionKind::Member:
         shape.field(p.member.object);
         shape.declaration = p.member.member;
@@ -140,6 +146,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::VectorElement:
+    case ExpressionKind::Elementwise:
         shape.field(p.sequenced.left);
         shape.field(p.sequenced.right);
         break;

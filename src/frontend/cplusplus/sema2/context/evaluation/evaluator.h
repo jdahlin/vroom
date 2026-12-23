@@ -616,6 +616,10 @@ class Evaluator
        is not usable in constant expressions: evaluated when it runs */
     bool dynamic_initializer = false;
     Optional<Assignment> assigning;
+    /* [class.copy.ctor]/14.1: the indexes of the elementwise loops around,
+       the outermost first: what an ArrayElement reads */
+    OwnedArray<uint32_t> element_indexes;
+    Evaluated elementwise(Expression e);
     /* the bit-field the last assignment to a conditional chose */
     Optional<DataMember> chosen_field;
     /* [ext:gnu_conditional_omitted] the operand of the a ?: b being

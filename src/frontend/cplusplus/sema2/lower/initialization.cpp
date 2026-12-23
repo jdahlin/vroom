@@ -121,6 +121,7 @@ Lowering::ElementLoop Lowering::begin_elements(Value at, uint64_t first,
         b.store(loop.offset, offset);
     }
     loop.element = b.offset(at, offset);
+    loop.position = offset;
     return loop;
 }
 
@@ -199,6 +200,10 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
         if (e.conversion() == ConversionKind::Identity ||
             e.conversion() == ConversionKind::Qualification)
             return extended_address(e.operand(), b);
+        if (e.conversion() == ConversionKind::DerivedToDirectBase)
+            return direct_base_address(extended_address(e.operand(), b),
+                                       *e.operand().type().as_class(),
+                                       *e.type().as_class(), b);
         if (e.conversion() != ConversionKind::DerivedToBase)
             break;
         return base_address(extended_address(e.operand(), b),
@@ -364,6 +369,31 @@ static bool holds_reference(Type type)
     return found;
 }
 
+/* ... the element at `offset` of its array */
+void Lowering::initialize_element(Type type, Expression initializer, Value at,
+                                  uint64_t offset, bool extended,
+                                  FunctionBuilder &b)
+{
+    element_positions.append(
+        b.integer(vir::Type::I64, static_cast<int64_t>(offset)));
+    initialize(type, initializer, at, extended, b);
+    element_positions.resize(element_positions.size() - 1);
+}
+
+void Lowering::elementwise(Expression e, FunctionBuilder &b)
+{
+    ArrayType array = *e.left().type().as_array();
+    uint64_t size = context.layout(array.element())->size;
+    ElementLoop loop =
+        begin_elements(address(e.left(), b), 0, array.bound(), size, false, b);
+    element_positions.append(loop.position);
+    uint32_t mark = live.size();
+    discarded(e.right(), b);
+    end_full_expression(mark, b);
+    element_positions.resize(element_positions.size() - 1);
+    end_elements(loop, b);
+}
+
 /* [dcl.init.aggr]/3, /5: an array's elements in order, the last
    initializer for every element from its place on */
 void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
@@ -389,7 +419,8 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
         if (i + 1 < given || rest <= 1) {
             if (rest) {
                 Value place = element_address(at, i * layout->size, b);
-                initialize(element, initializer, place, extended, b);
+                initialize_element(element, initializer, place,
+                                   i * layout->size, extended, b);
                 elements_made(made, place, layout->size, b);
             }
             continue;
@@ -403,14 +434,17 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
         if (extended && holds_reference(element)) {
             for (uint64_t k = i; k < bound && !failed; k++) {
                 Value place = element_address(at, k * layout->size, b);
-                initialize(element, initializer, place, true, b);
+                initialize_element(element, initializer, place,
+                                   k * layout->size, true, b);
                 elements_made(made, place, layout->size, b);
             }
             continue;
         }
         ElementLoop loop = begin_elements(at, i, bound, layout->size, false, b);
         uint32_t mark = live.size();
+        element_positions.append(loop.position);
         initialize(element, initializer, loop.element, false, b);
+        element_positions.resize(element_positions.size() - 1);
         /* [class.temporary]/5: "the destruction of every temporary created
            in a default argument is sequenced before the construction of
            the next array element, if any" */

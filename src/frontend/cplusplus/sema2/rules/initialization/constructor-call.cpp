@@ -289,14 +289,18 @@ Analysed<Expression> InitializationRules::constructor_call(
        default constructor's is handled above) copies the object's bytes */
     if (constructor.is_defaulted() && constructor.is_trivial() &&
         !arguments.empty()) {
-        if (arguments[0].kind() == ExpressionKind::BracedList)
-            return context.not_yet(at, "class.copy.ctor",
-                                   "a defaulted copy constructor of a "
-                                   "braced-init-list");
         Type parameter = (*constructor.parameters().begin()).type;
-        auto bound =
-            InitializationRules(context, entity)
-                .bind_reference(*parameter.as_reference(), arguments[0]);
+        InitializationRules binding(context, entity);
+        /* ([over.ics.list]: a list makes the temporary bound) */
+        Analysed<Expression> bound = Failed{Failure::Diagnosed};
+        if (arguments[0].kind() != ExpressionKind::BracedList)
+            bound =
+                binding.bind_reference(*parameter.as_reference(), arguments[0]);
+        else if (sequences.empty())
+            bound = binding.copy_initialize(parameter, arguments[0]);
+        else
+            bound =
+                binding.convert_argument(parameter, arguments[0], sequences[0]);
         if (!bound)
             return bound.failure();
         return new (context) LvalueToRvalue{*bound};

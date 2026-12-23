@@ -683,6 +683,31 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     return new (context) LvalueToRvalue{initializer};
 }
 
+Analysed<Expression> InitializationRules::array_copied(Location at, Type type,
+                                                       Expression source)
+{
+    return elements_copied(at, type, source, 0, dimensions_of(type));
+}
+
+Analysed<Expression>
+InitializationRules::elements_copied(Location at, Type type, Expression source,
+                                     uint32_t level, uint32_t loops)
+{
+    Expression from = element_at_depth(context, source, level, loops);
+    if (level == loops) {
+        ScratchFrame<Expression> one(context.scratch);
+        one.append(from);
+        return construct(SyntaxElement(), at, *from.type().as_class(), one);
+    }
+    auto element = elements_copied(at, type.as_array()->element(), source,
+                                   level + 1, loops);
+    if (!element)
+        return element;
+    ScratchFrame<Expression> elements(context.scratch);
+    elements.append(*element);
+    return Expression(new (context) ArrayInitialization(at, type, elements));
+}
+
 /* [dcl.init]/17.6.2: an object of class `c` copied from an object of it or
    of a derived class by the constructor overload resolution chooses; of a
    plain class, the object's bytes, modelled as the glvalue's value.  (An
@@ -1892,6 +1917,11 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
         warn_fault(e, value, static_cast<bool>(left));
         return none_value;
     }
+    /* (the implicit definitions' own) */
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Elementwise:
+    case ExpressionKind::Forwarded:
+        return none_value;
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:

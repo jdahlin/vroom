@@ -568,6 +568,14 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     }
     case ExpressionKind::Caught:
         return;
+    /* (of the implicit definitions, never written) */
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Forwarded:
+        print_written(e.operand(), allowed);
+        return;
+    case ExpressionKind::Elementwise:
+        print_written(e.right(), allowed);
+        return;
     /* [expr.new], [expr.delete], [except.handle]: named by what they do,
        not printed as written */
     case ExpressionKind::New:

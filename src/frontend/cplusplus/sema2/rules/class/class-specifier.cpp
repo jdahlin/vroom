@@ -605,8 +605,12 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
-    if (!(effects.symbol.without_visibility().without_alignment() ==
-          SymbolAttributes()))
+    /* (trivial_abi on a declaration alone is the class's, however it is
+       later defined) */
+    SymbolAttributes others =
+        effects.symbol.without_visibility().without_alignment();
+    others.trivial_abi = false;
+    if (!(others == SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
     /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole

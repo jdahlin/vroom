@@ -251,7 +251,10 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
     for (Expression given : elements) {
         if (i == array.bound())
             return true;
-        if (!initialize(place.moved(i * size), element, given, extend))
+        element_indexes.append(i);
+        bool made = initialize(place.moved(i * size), element, given, extend);
+        element_indexes.resize(element_indexes.size() - 1);
+        if (!made)
             return false;
         i++;
     }
@@ -271,7 +274,10 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
             (void)out_of_steps();
             return false;
         }
-        if (!initialize(at, element, last, extend))
+        element_indexes.append(i);
+        bool made = initialize(at, element, last, extend);
+        element_indexes.resize(element_indexes.size() - 1);
+        if (!made)
             return false;
     }
     return true;

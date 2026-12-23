@@ -203,22 +203,40 @@ static void copied_bases(Class of, bool constructor,
                          ScratchFrame<BaseClass> &bases)
 {
     if (constructor && !of.is_abstract())
-        for (BaseClass base : of.virtual_bases())
+        for (BaseClass base : of.virtual_bases()) {
+            base.virtual_ = true;
             bases.append(base);
+        }
     for (BaseClass base : of.bases())
         if (!base.virtual_ || !constructor)
             bases.append(base);
 }
 
-/* ([class.mi]/7: a class with a direct base it also has as a virtual one:
-   a subobject is named by its class here, which is not enough) */
-static bool has_base_twice(Class of)
+/* ([class.mi]/7: the direct base `base` of `of` is a virtual base of it
+   too: its class names two subobjects) */
+static bool also_virtual(Class of, BaseClass base)
 {
-    for (BaseClass direct : of.bases())
-        for (BaseClass shared : of.virtual_bases())
-            if (!direct.virtual_ && direct.base == shared.base)
-                return true;
-    return false;
+    return !base.virtual_ && of.virtual_base(base.base);
+}
+
+/* [class.copy.assign]/12: an array of a class, "each element is assigned" */
+Analysed<Expression> SpecialMemberRules::elements_assigned(Location at,
+                                                           Expression left,
+                                                           Expression right,
+                                                           uint32_t loops)
+{
+    ExpressionRules expressions(context);
+    auto assigned = expressions.class_assignment(
+        at, element_at_depth(context, left, loops, loops),
+        element_at_depth(context, right, loops, loops), true);
+    if (!assigned)
+        return assigned;
+    Expression body = *assigned;
+    for (uint32_t level = loops; level-- > 0;)
+        /* (its array is evaluated with the loops around it alone) */
+        body = new (context) ElementwiseNode(
+            element_at_depth(context, left, level, level), body);
+    return body;
 }
 
 /* [class.copy.ctor]/10: "A defaulted copy/move constructor for a class X
@@ -639,7 +657,8 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
                       .written = {},
                       .place = at});
         ScratchFrame<Expression> arguments(context.scratch);
-        arguments.append(new (context) BaseSubobject(from, base.base));
+        arguments.append(new (context) BaseSubobject(from, base.base,
+                                                     also_virtual(c, base)));
         auto value =
             initialization.construct(SyntaxElement(), at, base.base, arguments);
         if (!value) {
@@ -671,9 +690,13 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
             if (inner && !selected(c, *inner, kind, element.qualifiers(),
                                    source.type().qualifiers(), false)
                               .trivial) {
-                failed.add(context.not_yet(at, "class.copy.ctor",
-                                           "copying an array of a class with "
-                                           "a non-trivial copy constructor"));
+                auto value = initialization.array_copied(at, type, source);
+                if (!value) {
+                    failed.add(value.failure());
+                    continue;
+                }
+                initialized.append(d);
+                values.append(*value);
                 continue;
             }
             /* (the elements' definition is needed, for its errors) */
@@ -697,7 +720,15 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
             source = moved(context, at, source);
         if (!type.as_reference())
             type = type.unqualified();
-        auto value = initialization.copy_initialize(type, source);
+        /* (/14: "direct-initialized": an explicit constructor too) */
+        Analysed<Expression> value = Failed{Failure::Diagnosed};
+        if (auto inner = type.as_class()) {
+            ScratchFrame<Expression> one(context.scratch);
+            one.append(source);
+            value = initialization.construct(SyntaxElement(), at, *inner, one);
+        } else {
+            value = initialization.copy_initialize(type, source);
+        }
         if (!value) {
             failed.add(value.failure());
             continue;
@@ -758,9 +789,10 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
         return done;
     }
     for (BaseClass base : c.bases()) {
+        bool direct = also_virtual(c, base);
         auto assigned = expressions.class_assignment(
-            at, new (context) BaseSubobject(object, base.base),
-            new (context) BaseSubobject(from, base.base), true, c);
+            at, new (context) BaseSubobject(object, base.base, direct),
+            new (context) BaseSubobject(from, base.base, direct), true, c);
         if (!assigned) {
             failed.add(assigned.failure());
             continue;
@@ -782,14 +814,12 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
             if (inner && !selected(c, *inner, kind, element.qualifiers(),
                                    right.type().qualifiers(), false)
                               .trivial) {
-                failed.add(context.not_yet(at, "class.copy.assign",
-                                           "assigning an array of a class "
-                                           "with a non-trivial assignment "
-                                           "operator"));
-                continue;
+                assigned = elements_assigned(at, left, right,
+                                             dimensions_of(member->type()));
+            } else {
+                assigned = Expression(new (context) AssignmentExpression(
+                    at, left, right, right, none_value));
             }
-            assigned = Expression(new (context) AssignmentExpression(
-                at, left, right, right, none_value));
         } else if (left.type().as_class()) {
             assigned = expressions.class_assignment(at, left, right, true);
         } else {
@@ -931,10 +961,6 @@ Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
 {
     Class of = *f.object_class();
     Location at = f.where();
-    if (has_base_twice(of))
-        return context.not_yet(at, "class.copy.ctor",
-                               "copying a class with a direct base that is a "
-                               "virtual base too");
     Parameter parameter = *f.parameters().begin();
     FunctionParameters declared = f.declared_parameters();
     FunctionParameters named = context.parameters_start();

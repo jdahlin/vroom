@@ -390,6 +390,61 @@ struct ArrayValue : ExpressionNode {
     }
 };
 
+/* [class.copy.ctor]/14.1: the element of `array`, an array glvalue, at the
+   index of the elementwise loop `up` loops around this one */
+struct ArrayElementNode : ExpressionNode {
+    ArrayElementNode(Expression array, uint32_t up)
+        : ExpressionNode(array.where(), array.type().as_array()->element(),
+                         array.category(), ExpressionKind::ArrayElement,
+                         {.element = {.array = array.index(), .up = up}})
+    {
+    }
+};
+
+/* the dimensions of an array type, and so the elementwise loops a copy or
+   assignment of one takes */
+inline uint32_t dimensions_of(Type type)
+{
+    uint32_t count = 0;
+    while (auto array = type.as_array()) {
+        type = array->element();
+        count++;
+    }
+    return count;
+}
+
+/* the element of the array `glvalue` that `loops` elementwise loops, one a
+   dimension, index, after `level` of them */
+inline Expression element_at_depth(Context &context, Expression glvalue,
+                                   uint32_t level, uint32_t loops)
+{
+    for (uint32_t i = 0; i < level; i++)
+        glvalue = new (context) ArrayElementNode(glvalue, loops - 1 - i);
+    return glvalue;
+}
+
+/* [class.copy.assign]/12: `body` for each element of `array` in order */
+struct ElementwiseNode : ExpressionNode {
+    ElementwiseNode(Expression array, Expression body)
+        : ExpressionNode(
+              array.where(), Type::fundamental(FundamentalType::Void),
+              ValueCategory::Prvalue, ExpressionKind::Elementwise,
+              {.sequenced = {.left = array.index(), .right = body.index()}})
+    {
+    }
+};
+
+/* [class.inhctor.init]/1: the parameter `object` names, itself the
+   parameter it initializes */
+struct ForwardedNode : ExpressionNode {
+    explicit ForwardedNode(Expression object)
+        : ExpressionNode(object.where(), object.type().unqualified(),
+                         ValueCategory::Prvalue, ExpressionKind::Forwarded,
+                         {.unary = {.glvalue = object.index()}})
+    {
+    }
+};
+
 /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue; a cast's
    conversion is written at the cast only for a reinterpret_cast
    ([expr.const]/5.15's note points there; another's faults are its
@@ -788,7 +843,9 @@ struct DesignatedNode : ExpressionNode {
 /* [class.derived]/2: the base class subobject of class `base` of the
    object the glvalue `derived` designates, of its category and cv */
 struct BaseSubobject : ExpressionNode {
-    BaseSubobject(Expression derived, Class base)
+    /* `direct`: the direct base of a class that has it as a virtual base
+       too */
+    BaseSubobject(Expression derived, Class base, bool direct = false)
         : ExpressionNode(
               derived.where(),
               Type::of_class(base).qualified(derived.type().qualifiers()),
@@ -797,6 +854,9 @@ struct BaseSubobject : ExpressionNode {
                               .conversion = ConversionKind::DerivedToBase,
                               .written = WrittenCast::Implicit}})
     {
+        if (direct)
+            record.payload.conversion.conversion =
+                ConversionKind::DerivedToDirectBase;
     }
 };
 

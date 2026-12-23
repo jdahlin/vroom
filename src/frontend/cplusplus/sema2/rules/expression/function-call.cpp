@@ -1487,7 +1487,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
    converted to type void*", then the integral or floating-point promotion;
    an object of class type is copied (one with an "eligible non-trivial
    copy constructor" or destructor is conditionally-supported: clang's
-   error, not analysed yet) */
+   error) */
 Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
                                                         Expression argument)
 {
@@ -1504,16 +1504,23 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
             argument);
     if (auto c = type.as_class()) {
         SpecialMemberRules(context).prepare_calls(type);
-        /* (trivial_abi's: no one would destroy it) */
+        /* [impl.clang]: one with a non-trivial copy or move constructor or
+           destructor is an error, unless it is not evaluated */
         if (c->is_nontrivial_for_calls().value_or(true) ||
-            c->has_nontrivial_destructor())
-            return context.not_yet(place, "expr.call",
-                                   "passing an object of a non-trivial class "
-                                   "through an ellipsis");
+            c->has_nontrivial_destructor()) {
+            if (context.unevaluated)
+                return argument;
+            return context.ill_formed(
+                place, "expr.call",
+                "cannot pass object of non-trivial type '{}' through variadic "
+                "function; call will abort at runtime",
+                type);
+        }
         return initialization.copy_initialize(type.unqualified(), argument);
     }
     if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
-        !type.as_function_type() && !type.as_enumeration() && !type.as_vector())
+        !type.as_function_type() && !type.as_enumeration() &&
+        !type.as_vector() && !type.as_member_pointer())
         return context.not_yet(place, "expr.call",
                                "passing this type through an ellipsis");
     auto value = initialization.pointer_value(argument);
