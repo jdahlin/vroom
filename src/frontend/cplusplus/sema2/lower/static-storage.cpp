@@ -646,17 +646,24 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         Type object = v.type();
         if (auto array = object.as_array(); array && !array->has_bound())
             object = array->element();
-        auto layout = context.layout(object);
-        if (!layout) {
-            context.not_yet(v.where(), "basic.types",
-                            "the address of an object of incomplete type");
-            return none_value;
+        /* [basic.types]/5: of a class this unit never completes, its address
+           alone is used: a byte, aligned to one */
+        uint64_t size = 1;
+        uint32_t alignment = 1;
+        if (object.is_complete() || !object.as_class()) {
+            auto layout = context.layout(object);
+            if (!layout) {
+                context.not_yet(v.where(), "basic.types",
+                                "the address of an object of incomplete type");
+                return none_value;
+            }
+            size = layout->size;
+            alignment = layout->alignment;
         }
         OwnedBuffer name;
         Mangler(context, name.get()).symbol(v);
-        symbols[v.index()] =
-            back_end.declared_bytes(name.data(), name.size(), layout->size,
-                                    layout->alignment, v.is_thread_local());
+        symbols[v.index()] = back_end.declared_bytes(
+            name.data(), name.size(), size, alignment, v.is_thread_local());
         symbol_attributes(v, *symbols[v.index()]);
         /* [dcl.constinit]/1: another unit's declared constinit "has static
            initialization" */

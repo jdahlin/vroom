@@ -2651,6 +2651,7 @@ sema2-non-dependent-parameter-before-constraints	compiles
 sema2-nullability-of-a-dependent-type	compiles
 sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
+sema2-object-of-a-class-never-completed	compiles
 sema2-operator-template-id-ends-in-two-angles	compiles
 sema2-out-of-line-dependent	compiles
 sema2-out-of-line-operators	compiles
