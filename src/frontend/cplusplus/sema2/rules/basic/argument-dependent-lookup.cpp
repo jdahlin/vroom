@@ -46,8 +46,12 @@ ArgumentDependentLookup::ArgumentDependentLookup(
             if (auto t = member.as_template())
                 if (auto pattern = t->pattern())
                     function = pattern->as_function();
-            if (function)
-                associate(context.type_of(*function));
+            if (!function)
+                continue;
+            /* (not its exception specification, which is not needed) */
+            for (Parameter parameter : function->parameters())
+                associate(parameter.type);
+            associate(function->return_type());
         }
     }
 }

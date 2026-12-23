@@ -206,6 +206,8 @@ class ExpressionRules
                             const char *what = "noexcept specifier argument");
     /* the error of `needed`'s not known yet */
     Failed exception_unknown(Location at, Function needed);
+    /* the type of `named`, its exception specification found first */
+    Analysed<Type> needed_type(Location at, Function named);
     /* [except.spec]/8: the destructor of `c` does not throw, trivial or not */
     Analysed<bool> nothrow_destructible(Location at, Class c);
     /* [expr.call]/1: a call of `target`, no function's name, at `place`

@@ -2684,6 +2684,7 @@ sema2-overload-attempts	compiles
 sema2-overload-classes	compiles
 sema2-overload-pointers	compiles
 sema2-overload	compiles
+sema2-overloaded-address-exception	compiles
 sema2-overloaded-operators	compiles
 sema2-overloads-apart-by-enumerator	compiles
 sema2-pack-in-member-template-id	compiles
