@@ -41,6 +41,9 @@ Evaluator::Flow Evaluator::selection(Statement s)
     /* /1: "If the first substatement is reached via a label, the condition
        is not evaluated and the second substatement is not executed." */
     if (frame.seeking) {
+        /* (a jump past them: the variables are there, uninitialized) */
+        if (auto init = s.init_statement(); init)
+            flow = execute(*init);
         flow = execute(s.then_statement());
         if (frame.seeking)
             if (auto second = s.else_statement())
@@ -72,7 +75,8 @@ Evaluator::Flow Evaluator::iteration(Statement s)
         if (!holds_label(s.body()))
             return {};
         test = false;
-    } else if (auto init = s.init_statement())
+    }
+    if (auto init = s.init_statement())
         flow = execute(*init);
     auto declaration = s.condition_declaration();
     auto condition = s.loop_condition();
