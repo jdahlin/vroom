@@ -16,11 +16,72 @@ namespace codegen
 /* the allocator's float registers 16-31 */
 #define X64_VIR_HIGH_VECTORS UINT64_C(0xffff0000)
 
+/* where one word of a call's arguments is */
+struct X64Argument {
+    uint8_t reg = vir::VirRegisterNone; /* none: on the stack */
+    int stack = 0; /* ... at this offset from the callee's frame base */
+    /* a record copied to the stack, whose address the word is: its bytes */
+    uint32_t object_size = 0;
+};
+
+/* what the arguments before a group took */
+struct X64ArgumentPosition {
+    uint32_t word = 0, general = 0, vector = 0; /* words, registers */
+    int stack = 16;
+};
+
+/* the words of a call of a signature in order, the address of a result in
+   memory first: SysV's classification into registers and stack, or
+   Microsoft's by position */
+class X64Arguments
+{
+  public:
+    X64Arguments(const vir::Function *f, uint32_t signature, bool ms);
+    /* from group `group` on, which `at` belongs to */
+    X64Arguments(const vir::Function *f, uint32_t signature, bool ms,
+                 uint32_t group, const X64ArgumentPosition &at);
+    /* the next word's place */
+    X64Argument next();
+    bool more()
+    {
+        return result_address || skip_empty_groups();
+    }
+    bool begins_group() const
+    {
+        return !piece;
+    }
+    uint32_t group_index() const
+    {
+        return group;
+    }
+    const X64ArgumentPosition &position() const
+    {
+        return at;
+    }
+    /* the greatest of the words so far on the stack, at least 16 */
+    uint32_t alignment() const
+    {
+        return stack_alignment;
+    }
+
+  private:
+    bool group_is_stacked();
+    bool skip_empty_groups();
+
+    const uint32_t *signature;
+    bool ms, result_address = false;
+    bool stacked = false; /* the group begun is on the stack (SysV) */
+    uint32_t group = 0, piece = 0, stack_alignment = 16;
+    X64ArgumentPosition at;
+};
+
 struct X64VirContext {
     CodegenContext *context;
     vir::Function *function;
     vir::AllocOut *allocation;
     int64_t *slot, *spill;
+    /* of each group of the function's signature (x64_vir_parameters_place) */
+    const X64ArgumentPosition *parameters;
     int general_temporary;
     int64_t result_pointer_slot;
     uint32_t *label, *edge_labels, ret, compare_condition, compare_block,
@@ -103,11 +164,12 @@ namespace codegen
 VPRIV int x64_vir_register_number(uint8_t r);
 VPRIV int x64_vir_type_size(vir::Type t);
 VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i);
-VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i);
-VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
-                                         uint32_t word, bool ms);
-VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
-                                        uint32_t word, int *stack, bool ms);
+/* finds the places of the function's own parameters, once */
+VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
+                                    X64VirContext *context);
+/* where param instruction i's value comes in */
+VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
+                                    const vir::Insn *i);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit

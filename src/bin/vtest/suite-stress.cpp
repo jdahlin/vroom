@@ -51,7 +51,7 @@ constexpr int internal_error_status = 70;
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 49> table = {{
+constexpr std::array<StressCase, 50> table = {{
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -348,6 +348,14 @@ constexpr std::array<StressCase, 49> table = {{
      .closed_stdout = false,
      .address_space = 0,
      .main_file = "a.s"},
+    {.name = "parameters-30k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu -std=c++20 -fsema2",
+     .pattern = nullptr,
+     .budget_seconds = 3,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.cpp"},
     {.name = "errors-40k",
      .expect = Expect::Error,
      .args = "-ferror-limit=0",
@@ -673,6 +681,12 @@ void generate(const StressCase &c, const char *dir, const char *root)
         t.add("movzbq %ah,%rax\n");
     } else if (!strcmp(name, "asm-x86-high-byte-rex-base")) {
         t.add("addb %ch,(%r9)\n");
+    } else if (!strcmp(name, "parameters-30k")) {
+        /* (each one's place once found by going over those before it) */
+        t.add("int f(int a");
+        for (int i = 0; i < 30000; i++)
+            t.addf(", int a%d", i);
+        t.add(") { return a29999; }\n");
     } else if (!strcmp(name, "errors-40k")) {
         t.add("int counter;\n");
         for (int i = 0; i < 40000; i++)

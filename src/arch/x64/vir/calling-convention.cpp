@@ -9,120 +9,131 @@
 namespace codegen
 {
 
-/* Call words start with the hidden destination for a memory result. */
-VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i)
+X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms)
+    : signature(&f->extra[signature]), ms(ms),
+      result_address(VIR_GROUP_KIND(f->extra[signature + 1]) ==
+                     vir::VirGroupSret)
 {
-    if (i->a == VIR_GROUP_RESULT)
-        return 0;
-    uint32_t word = i->b + (VIR_GROUP_KIND(f->extra[f->signature + 1]) ==
-                            vir::VirGroupSret);
-    for (uint32_t k = 0; k < i->a; k++) {
-        uint32_t group = f->extra[f->signature + 3 + 2 * k];
-        word += VIR_GROUP_KIND(group) == vir::VirGroupMem
-                    ? 1
-                    : VIR_GROUP_PIECE_COUNT(group);
-    }
-    return word;
+    at.word = result_address;
+    at.general = result_address;
 }
 
-VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
-                                        uint32_t word, int *stack, bool ms)
+X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms,
+                           uint32_t group, const X64ArgumentPosition &at)
+    : signature(&f->extra[signature]), ms(ms), group(group), at(at)
 {
-    bool sret = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VirGroupSret;
-    uint32_t ni = sret, nf = 0;
-    int off = 16;
-    /* (Microsoft: the hidden result pointer is the first word, in rcx; each argument one word,
-       a record by reference its address) */
-    if (sret && !word) {
-        *stack = 16;
+}
+
+/* SysV: the group that begins goes on the stack, in memory or because its
+   pieces do not all fit the registers left */
+bool X64Arguments::group_is_stacked()
+{
+    uint32_t w0 = signature[3 + 2 * group], w1 = signature[4 + 2 * group];
+    uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), general = 0;
+    for (uint32_t j = 0; j < pieces; j++)
+        general += VIR_GROUP_CLASS(w0, j) == vir::VirClassInt;
+    if (VIR_GROUP_KIND(w0) != vir::VirGroupMem && at.general + general <= 6 &&
+        at.vector + pieces - general <= 8)
+        return false;
+    int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
+    common::keep_max(stack_alignment, static_cast<uint32_t>(align));
+    /* (from the area's start) */
+    at.stack = ((at.stack - 16 + align - 1) & -align) + 16;
+    return true;
+}
+
+bool X64Arguments::skip_empty_groups()
+{
+    while (group < VIR_SIGNATURE_GROUP_COUNT(signature[0])) {
+        uint32_t w0 = signature[3 + 2 * group];
+        if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || VIR_GROUP_PIECE_COUNT(w0))
+            return true;
+        group++;
+    }
+    return false;
+}
+
+X64Argument X64Arguments::next()
+{
+    if (result_address) {
+        result_address = false;
         if (ms)
-            return Rcx;
-        return Rdi;
+            return {.reg = Rcx};
+        return {.reg = Rdi};
     }
-    uint32_t g = word - sret;
+    if (!skip_empty_groups())
+        VBUG("an argument word past its signature's last");
+    uint32_t w0 = signature[3 + 2 * group], w1 = signature[4 + 2 * group];
+    bool memory = VIR_GROUP_KIND(w0) == vir::VirGroupMem;
+    bool general = memory || VIR_GROUP_CLASS(w0, piece) == vir::VirClassInt;
+    X64Argument out;
     if (ms) {
-        /* (the group and piece of this word: a vector of 32 or 64 bytes is a pointer per
-           16 bytes) */
-        uint32_t piece = g, k = 0;
-        for (; k + 1 < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
-            uint32_t wk = f->extra[sig + 3 + 2 * k], words = 1;
-            if (VIR_GROUP_KIND(wk) != vir::VirGroupMem &&
-                VIR_GROUP_PIECE_COUNT(wk) > 1)
-                words = VIR_GROUP_PIECE_COUNT(wk);
-            if (piece < words)
-                break;
-            piece -= words;
-        }
-        uint32_t w0 = f->extra[sig + 3 + 2 * k];
-        bool fp = VIR_GROUP_KIND(w0) != vir::VirGroupMem &&
-                  VIR_GROUP_CLASS(w0, piece) != vir::VirClassInt;
-        *stack = 16 + 8 * static_cast<int>(word);
-        if (word >= 4) {
-            return vir::VirRegisterNone;
-        }
-        if (fp) {
-            return VIR_REGISTER_MAKE(1, word);
-        }
-        return static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
-    }
-    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
-        uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
-        uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), gp = 0;
-        for (uint32_t j = 0; j < pieces; j++)
-            gp += VIR_GROUP_CLASS(w0, j) == vir::VirClassInt;
-        bool memory = VIR_GROUP_KIND(w0) == vir::VirGroupMem;
-        uint32_t words = 0;
-        if (memory) {
-            words = 1;
+        /* (each piece a word: a record by reference its address, a vector of
+           32 or 64 bytes a pointer per 16 bytes) */
+        uint32_t word = at.word++;
+        out.stack = 16 + 8 * static_cast<int>(word);
+        if (word < 4 && general)
+            out.reg = static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
+        else if (word < 4)
+            out.reg = VIR_REGISTER_MAKE(1, word);
+    } else {
+        if (!piece)
+            stacked = group_is_stacked();
+        if (stacked) {
+            out.stack = at.stack + 8 * static_cast<int>(piece);
+            if (memory)
+                out.object_size = VIR_GROUP_SIZE(w1);
+        } else if (general) {
+            out.reg = static_cast<uint8_t>(
+                x64_argument_register(static_cast<int>(at.general++)));
         } else {
-            words = pieces;
+            out.reg = VIR_REGISTER_MAKE(1, at.vector++);
         }
-        if (memory || ni + gp > 6 || nf + pieces - gp > 8) {
-            int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
-            off = ((off - 16 + align - 1) & -align) +
-                  16; /* (from the area's start) */
-            if (g < words) {
-                *stack = (off + 8 * static_cast<int>(g));
-                return vir::VirRegisterNone;
-            }
-            off += (VIR_GROUP_SIZE(w1) + 7) & ~7u;
-        } else {
-            for (uint32_t j = 0; j < pieces; j++) {
-                auto reg = static_cast<uint8_t>(
-                    VIR_GROUP_CLASS(w0, j) == vir::VirClassInt
-                        ? x64_argument_register(static_cast<int>(ni++))
-                        : VIR_REGISTER_MAKE(1, nf++));
-                if (j == g)
-                    return reg;
-            }
-        }
-        g -= words;
     }
-    return vir::VirRegisterNone;
+    piece++;
+    if (memory || piece == VIR_GROUP_PIECE_COUNT(w0)) {
+        if (stacked)
+            at.stack += static_cast<int>((VIR_GROUP_SIZE(w1) + 7) & ~7u);
+        group++;
+        piece = 0;
+    }
+    return out;
 }
 
-VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
-                                         uint32_t word, bool ms)
+VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
+                                    X64VirContext *context)
 {
-    if (ms)
-        return 0; /* (Microsoft: a record in memory is passed by its address) */
-    bool sret = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VirGroupSret;
-    if (sret && !word)
-        return 0;
-    word -= sret;
-    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
-        uint32_t at = sig + 3 + 2 * k;
-        bool mem = VIR_GROUP_KIND(f->extra[at]) == vir::VirGroupMem;
-        uint32_t n = mem ? 1 : VIR_GROUP_PIECE_COUNT(f->extra[at]);
-        if (word < n) {
-            if (mem) {
-                return VIR_GROUP_SIZE(f->extra[at + 1]);
-            }
-            return 0;
-        }
-        word -= n;
+    const vir::Function *f = context->function;
+    builder->lowering_parameters =
+        static_cast<X64ArgumentPosition *>(common::vector_reserve(
+            builder->lowering_parameters,
+            &builder->lowering_parameters_capacity,
+            VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1,
+            sizeof(X64ArgumentPosition)));
+    context->parameters = builder->lowering_parameters;
+    X64Arguments arguments(f, f->signature, context->ms);
+    while (arguments.more()) {
+        if (arguments.begins_group())
+            builder->lowering_parameters[arguments.group_index()] =
+                arguments.position();
+        arguments.next();
     }
-    return 0;
+}
+
+VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
+                                    const vir::Insn *i)
+{
+    const vir::Function *f = context->function;
+    if (i->a == VIR_GROUP_RESULT) {
+        if (VIR_GROUP_KIND(f->extra[f->signature + 1]) != vir::VirGroupSret)
+            VBUG("the address of a result that is not in memory");
+        return X64Arguments(f, f->signature, context->ms).next();
+    }
+    X64Arguments arguments(f, f->signature, context->ms, i->a,
+                           context->parameters[i->a]);
+    for (uint32_t k = 0; k < i->b; k++)
+        arguments.next();
+    return arguments.next();
 }
 
 static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
@@ -203,12 +214,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 {
     const vir::Insn *i = &f->insns[v];
     const auto *target = static_cast<const X64VirContext *>(ctx);
-    bool r10 = target && target->scratch_register10, ms = target && target->ms;
+    bool r10 = target && target->scratch_register10;
     bool windows = target && CODEGEN_IS_WIN64(target->context->compile_context);
     if (i->op == vir::Op::Param) {
-        int stack = 0;
-        x->result = x64_vir_argument_register(
-            f, f->signature, x64_vir_param_word(f, i), &stack, ms);
+        x->result = x64_vir_parameter(target, i).reg;
     } else if (i->op == vir::Op::Setjmp) {
         /* 0 or 1 in eax; a longjmp back leaves no register as it was */
         x->result = Rax;
@@ -277,14 +286,14 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->flags |= vir::VirConstraintFlagRestMemory;
         }
         x->operand_count = static_cast<uint8_t>(n + 1);
+        X64Arguments arguments(f, i->b, callms);
         for (uint32_t k = 0; k < n; k++) {
-            int stack = 0;
-            x->operands[k + 1] =
-                x64_vir_argument_register(f, i->b, k, &stack, callms);
+            X64Argument argument = arguments.next();
+            x->operands[k + 1] = argument.reg;
             /* (a record copied to the stack from a slot: the copy reads
                the slot itself) */
             if (x->operands[k + 1] == vir::VirRegisterNone &&
-                (!x64_vir_stack_object_size(f, i->b, k, callms) ||
+                (!argument.object_size ||
                  f->insns[f->extra[i->c + 1 + k]].op == vir::Op::Slotaddr))
                 x->mem |= 1u << (k + 1);
         }
@@ -421,53 +430,10 @@ namespace x64
 VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
                                             uint32_t sig)
 {
-    uint32_t ni = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VirGroupSret,
-             nf = 0, align = 16;
-    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
-        uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
-        uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), g = 0;
-        for (uint32_t j = 0; j < pieces; j++)
-            g += VIR_GROUP_CLASS(w0, j) == vir::VirClassInt;
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || ni + g > 6 ||
-            nf + pieces - g > 8) {
-            uint32_t a = 1u << VIR_GROUP_ALIGN_LOG2(w1);
-            common::keep_max(align, a);
-        } else {
-            ni += g;
-            nf += pieces - g;
-        }
-    }
-    return align;
-}
-
-/* the named arguments of the function's signature: general and vector registers taken, and
-   the end of the named stack arguments (as x64_vir_argument_register counts them) */
-static void vir_named_arguments_count(const vir::Function *f, int *gp, int *fp,
-                                      int *stack)
-{
-    uint32_t sig = f->signature;
-    uint32_t ni = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VirGroupSret,
-             nf = 0;
-    int off = 16;
-
-    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
-        uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
-        uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), g = 0;
-        for (uint32_t j = 0; j < pieces; j++)
-            g += VIR_GROUP_CLASS(w0, j) == vir::VirClassInt;
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || ni + g > 6 ||
-            nf + pieces - g > 8) {
-            int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
-            off = ((off - 16 + align - 1) & -align) + 16;
-            off += static_cast<int>((VIR_GROUP_SIZE(w1) + 7) & ~7u);
-        } else {
-            ni += g;
-            nf += pieces - g;
-        }
-    }
-    *gp = static_cast<int>(ni);
-    *fp = static_cast<int>(nf);
-    *stack = off - 16;
+    X64Arguments arguments(f, sig, false);
+    while (arguments.more())
+        arguments.next();
+    return arguments.alignment();
 }
 
 /* rdi..r9 past the named ones, then xmm0-xmm7 past them when al says vector registers
@@ -476,14 +442,20 @@ VPRIV void vir_variadic_save_area_store(X64VirContext *context)
 {
     CodegenContext *e = context->context;
     X64LoweringContext *x64_lowering_context = e->x64_context;
-    int gp = 0, fp = 0, stack = 0;
     uint32_t skip = virbuild_walk_label_new(e);
     Record *j = nullptr;
 
-    vir_named_arguments_count(context->function, &gp, &fp, &stack);
+    /* (after the named arguments) */
+    X64Arguments arguments(context->function, context->function->signature,
+                           false);
+    while (arguments.more())
+        arguments.next();
+    int gp = static_cast<int>(arguments.position().general),
+        fp = static_cast<int>(arguments.position().vector);
     x64_lowering_context->general_register_arguments = gp,
     x64_lowering_context->float_register_arguments = fp;
-    x64_lowering_context->stack_argument_bytes = stack;
+    x64_lowering_context->stack_argument_bytes =
+        arguments.position().stack - 16;
     x64_lowering_context->variadic_save_slot =
         virbuild_walk_slot_permanent(e, 48 + 128, 16);
     for (int k = gp; k < 6; k++) {

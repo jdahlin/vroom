@@ -2156,6 +2156,7 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     free(context->lowering_slots), free(context->lowering_spills),
         free(context->lowering_labels), free(context->lowering_uses),
         free(context->lowering_edge_labels), free(context->lowering_layout);
+    free(context->lowering_parameters);
     free(context->eh_pad_blocks), free(context->eh_node_slots),
         free(context->eh_run_blocks);
     free(context);
