@@ -423,6 +423,20 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
 namespace x64
 {
+VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
+                                        const vir::Insn &call)
+{
+    const bool ms = vir::signature_is_ms(f->extra[call.b]);
+
+    for (uint32_t k = 0; k < f->extra[call.c]; k++) {
+        int offset = 0;
+        if (x64_vir_argument_register(f, call.b, k, &offset, ms) ==
+            vir::VirRegisterNone)
+            return true;
+    }
+    return false;
+}
+
 VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
                                             uint32_t sig)
 {

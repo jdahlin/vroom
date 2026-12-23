@@ -74,7 +74,9 @@ The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
 - **Registers**: the six most used locals of a function (by loop depth, from
   the prepass) live in callee-saved registers.
 - **Calls**: sibling calls as tail calls (`-fno-optimize-sibling-calls` turns
-  them off; never at `-O0`).  A forwarding wrapper (`return f(args);` alone)
+  them off; never at `-O0`).  On x86-64 a function whose only calls are tail
+  calls without stack arguments aligns no frame for them, and has no epilogue
+  behind the last jump when nothing returns (`asm-shape/x64-tail-call-frame.cpp`).  A forwarding wrapper (`return f(args);` alone)
   jumps without a frame.  Any other call in tail position (`return f(...);`, or
   a `void` function's last call; direct or indirect, any arguments and results
   in registers) jumps after the epilogue, when the function takes no address in
@@ -172,7 +174,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    amount each round.
    Before `simplify`, `unroll` (`vir/pass/unroll.cpp`, on VIR after `canon`) unrolls in full a straight-line
    loop without calls whose counter, step and bound are constants, up to 16
-   iterations and 640 instructions;
+   iterations and 640 instructions; one that tests at its end (`do ... while`) too, also when
+   what it compares is two values a constant apart that move by constants (`p != end` with
+   `end = p + 64`, whatever `p` is: Skia's pipeline stages, whose loops run once);
    with `-fvectorize`, a loop of scalars only up to 8, longer ones being the
    vectorizer's.  Then `unroll-branches` (`vir/pass/unroll-branches.cpp`)
    unrolls in full a loop that branches or calls inside when a test of a

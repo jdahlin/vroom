@@ -232,6 +232,7 @@ struct X64LoweringContext {
     uint32_t float_pool_count{};
     bool
         red_zone{}; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
+    uint32_t return_label{}; /* the label of the epilogue at the end */
     bool
         stack_pointer_frame{}; /* allocated VIR: virtual frame base, leaving rbp allocatable */
     int64_t frame_size{},

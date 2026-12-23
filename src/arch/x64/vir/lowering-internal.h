@@ -214,6 +214,9 @@ namespace x64
 {
 /* the largest alignment of a stack argument of call signature sig (System V;
    16 when none needs more) */
+/* whether call passes an argument on the stack */
+VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
+                                        const vir::Insn &call);
 VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
                                             uint32_t sig);
 /* a variadic function (System V): the unnamed argument registers into the register save

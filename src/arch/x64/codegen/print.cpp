@@ -724,6 +724,28 @@ static void x64_tail_call_append(CodegenContext *e, common::Tbuf *b,
         common::vtext_string_append(b, "\n\t.cfi_restore_state");
 }
 
+/* whether control reaches the epilogue at the function's end: not when the last record is a
+   tail call's jump and nothing jumps to the return label */
+static bool x64_end_is_reached(const CodegenContext *e)
+{
+    const X64LoweringContext *context = e->x64_context;
+    uint32_t last = context->record_count;
+
+    if (context->winframe || context->interrupt)
+        return true;
+    while (last && context->records[last - 1].opcode == X64OpLabel) {
+        last--;
+        if (context->records[last].label != context->return_label)
+            return true;
+    }
+    if (!last || context->records[last - 1].opcode != X64OpTailcall)
+        return true;
+    for (uint32_t k = 0; k < last; k++)
+        if (context->records[k].label == context->return_label)
+            return true;
+    return false;
+}
+
 VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
     cc::Context *c = e->compile_context;
@@ -2013,9 +2035,13 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         codegen_fatal_report(
             e, e->current_location,
             "internal error: unbalanced VIR outgoing arguments");
-    x64_epilogue_restores_append(e, b, s, cfi);
+    const bool end_reached = x64_end_is_reached(e);
+    if (end_reached)
+        x64_epilogue_restores_append(e, b, s, cfi);
     codegen::debug_rows_append(e, b, s, &dj, UINT32_MAX);
-    if (context->interrupt) {
+    if (!end_reached) {
+        /* (the jump was the end) */
+    } else if (context->interrupt) {
         if (!x64_target_has_no_simd(e))
             common::vtext_string_append(
                 b, "\t.byte 0x49, 0x0f, 0xae, 0x0c, 0x24 # fxrstor64 (%r12)\n");

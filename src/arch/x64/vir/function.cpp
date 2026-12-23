@@ -325,14 +325,16 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
        fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
     const Attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);
     bool interrupt = fattrs && fattrs->interrupt;
-    bool has_musttail = false;
+    /* (a musttail call's stack arguments go to the incoming ones, from rbp) */
+    bool musttail_stack = false;
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
         if (insn.op == vir::Op::Call &&
-            (insn.flags & vir::VirInsnFlagCallMusttail))
-            has_musttail = true;
+            (insn.flags & vir::VirInsnFlagCallMusttail) &&
+            x64::vir_call_has_stack_arguments(f, insn))
+            musttail_stack = true;
     bool spframe = !interrupt && e->unit->options->omit_frame_pointer &&
                    !guarded && !variadic && !e->unit->cleanups_disabled &&
-                   !ms && !moves_stack && !has_musttail &&
+                   !ms && !moves_stack && !musttail_stack &&
                    !(f->flags & vir::VirFunctionFlagEh);
     bool r10 = true;
     uint64_t cs =
@@ -718,6 +720,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     for (auto &entry : common::vspan(x64_vir_context.label, f->block_count))
         entry = virbuild_walk_label_new(e);
     x64_vir_context.ret = virbuild_walk_label_new(e);
+    e->x64_context->return_label = x64_vir_context.ret;
     uint32_t *layout = context->lowering_layout =
         static_cast<uint32_t *>(common::vector_reserve(
             context->lowering_layout, &context->lowering_layout_capacity,

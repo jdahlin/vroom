@@ -1714,7 +1714,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
             !musttail && !sibling)
             callee_register = a;
-        else if (indirect)
+        else if (indirect &&
+                 !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
+                 !callms) {
+            /* (a tail call jumps to *%rax, which passes no argument) */
+            callee_register = Rax;
+            x64_mov(e, Rax, a);
+        } else if (indirect)
             x64_mov(e, R11, a);
         if (callms && VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
             for (uint32_t k = 0; k < ng && k < 4;
@@ -1731,7 +1737,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_record_emit_move_immediate(e, Rax, nf);
         if (musttail || sibling) {
             if (indirect)
-                x64_mov(e, Rax, R11);
+                x64_mov(e, Rax, callee_register);
             Record *jump = x64_record_emit(e, X64OpTailcall);
             jump->condition = indirect;
             if (!indirect) {
@@ -1739,7 +1745,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 codegen_reference_note(e, callee->a);
                 jump->reference = callee->a;
             }
-            e->has_calls = true;
+            /* (the jump is behind the epilogue: it needs no aligned frame,
+               and only stack arguments go below rsp before it) */
+            if (stacked || callms)
+                e->has_calls = true;
             context->skip = v + 1;
             return;
         }
