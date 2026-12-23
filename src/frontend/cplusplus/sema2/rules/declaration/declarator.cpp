@@ -1256,7 +1256,12 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
             declarator_object(*parameters));
         Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
         Restore<bool> implied(context.typename_implied, true);
-        return type_id(written.trailing_return_type().type_id(), true);
+        AliasAlignment alias;
+        auto named =
+            type_id(written.trailing_return_type().type_id(), true, alias);
+        if (named && alias)
+            context.carry_alignment(*named, Context::Carried::Result);
+        return named;
     }();
     if (!returns) {
         context.drop_parameters(*parameters);
@@ -1661,6 +1666,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         pack = pack || meaning->pack || syntax::declares_pack(written);
     }
     if (generic) {
+        carry_alias(parameter.type, alias);
         if (!parameter.type.has_placeholder())
             return context.not_yet(generic, "dcl.spec.auto",
                                    "this declared type with auto");

@@ -317,10 +317,11 @@ class TemplateRules
     Analysed<uint64_t> builtin_count(Type type, TemplateArgument argument,
                                      Location at);
     /* [temp.alias]/2: the type the alias template `of`'s template-id
-       with `arguments` is (none: invalid with them) */
+       with `arguments` is (none: invalid with them), and in `alias` the
+       alignment a typedef-name gave it ([impl.clang]: kept) */
     Substituted<Type>
     aliased_type(Template of, CheckedSpan<const TemplateArgument> arguments,
-                 Location at);
+                 Location at, Optional<AliasAlignment &> alias = {});
     /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
        `arguments`: the current instantiation when they are its own
        parameters in order, else a dependent type */
@@ -452,6 +453,10 @@ class TemplateRules
     Checked instantiate_alignment(Substitution &substitution,
                                   Declaration pattern, Declaration made,
                                   Type type);
+    /* [ext:gnu_attributes]: `made` of `type` takes the alignment of the
+       typedef-name substituting its type reached */
+    Checked substituted_alias(Declaration made, Type type,
+                              AliasAlignment alias);
 
   private:
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
@@ -656,6 +661,14 @@ class Substitution
     /* [temp.inst]/1: a type of the pattern (none: invalid with these
        arguments, [temp.deduct]/8; nothing is reported) */
     Substituted<Type> type(Type pattern);
+    /* ... and in `alias` the alignment of a typedef-name `pattern` turns
+       out to name ([ext:gnu_attributes]) */
+    Substituted<Type> type_keeping(Type pattern, AliasAlignment &alias);
+    /* substituting reached a typedef-name of another alignment: kept
+       where asked, dropped in a template argument, else refused */
+    Checked reached_alias(AliasAlignment alias);
+    Optional<AliasAlignment &> keeps_alias;
+    bool drops_alias = false;
     /* [dcl.fct]/3: a function's parameters with their types substituted
        (none: one is invalid; nothing is kept) */
     Substituted<FunctionParameters> parameters(Function pattern);

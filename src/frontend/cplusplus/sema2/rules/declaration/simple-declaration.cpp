@@ -184,6 +184,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
         if (natural->alignment == own.bytes)
             alias = {};
     }
+    carry_alias(type, specifiers.alias);
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
     /* [dcl.fct]/12: "A typedef of function type may be used to declare a
@@ -456,33 +457,76 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return defined.failure();
     if (auto written_bounds = bounds.take(context.location(meaning->id)))
         context.set_written_bounds(*defined, *written_bounds);
-    if (specifiers.placeholder)
-        deduced_alias(*defined);
     return variable_effects(*defined, meaning->effects);
 }
 
 /* [ext:gnu_attributes] [impl.clang] auto deduced from a name declared
    through an aligned typedef-name keeps the typedef-name */
-void DeclarationRules::deduced_alias(Variable variable)
+Checked DeclarationRules::alias_not_kept(Location at, Type deduced,
+                                         Expression initial)
+{
+    if (auto reference = deduced.as_reference())
+        deduced = reference->referred();
+    if (!context.has_realigned(deduced))
+        return done;
+    auto alias = expression_alias(context, initial);
+    if (alias && !*alias)
+        return done;
+    return context.not_yet(at, "ext:gnu_attributes",
+                           "a type deduced from an expression that may be of "
+                           "a typedef-name of another alignment");
+}
+
+Checked DeclarationRules::deduced_alias(Variable variable)
 {
     auto initializer = variable.initializer();
     if (!initializer)
-        return;
+        return done;
     Expression source = *initializer;
     while (source.kind() == ExpressionKind::LvalueToRvalue)
         source = source.operand();
-    if (source.type().as_array() || variable.type().as_array() ||
-        !(source.type().unqualified() == variable.type().unqualified()))
-        return;
-    AliasAlignment alias = alias_of(source);
-    if (!alias.bytes)
-        return;
+    Type type = variable.type();
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    auto pointer = type.as_pointer();
+    if (pointer)
+        type = pointer->pointee();
+    if (!context.has_realigned(type))
+        return done;
+    Optional<AliasAlignment> alias;
+    if (pointer && source.kind() == ExpressionKind::AddressOf) {
+        alias = expression_alias(context, source.operand());
+    } else if (pointer) {
+        if (source.kind() == ExpressionKind::Name &&
+            source.named().as_variable())
+            alias = source.named().symbol_attributes().alias();
+        if (alias && !*alias)
+            alias = none_value;
+    } else if (!type.as_array()) {
+        alias = expression_alias(context, source);
+    }
+    /* (what is reached through a pointer is accessed as the least aligned
+       of its type: only a later deduction from it needs to know) */
+    if (!alias && pointer) {
+        context.carry_alignment(type, Context::Carried::Pointee);
+        return done;
+    }
+    if (!alias)
+        return context.not_yet(variable.where(), "ext:gnu_attributes",
+                               "a type deduced from an expression that may "
+                               "be of a typedef-name of another alignment");
+    if (!alias->bytes)
+        return done;
     SymbolAttributes of_type;
-    of_type.alias_alignment = alias.bytes;
-    if (auto natural = context.layout(variable.type());
-        natural && alias.bytes > natural->alignment)
-        of_type.alignment = alias.bytes;
+    of_type.alias_alignment = alias->bytes;
+    if (!pointer && !variable.type().as_reference())
+        if (auto natural = context.layout(type);
+            natural && alias->bytes > natural->alignment)
+            of_type.alignment = alias->bytes;
+    if (pointer)
+        context.carry_alignment(type, Context::Carried::Pointee);
     variable.add_symbol_attributes(context, of_type);
+    return done;
 }
 
 /* [ext:gnu_attributes]: what the attributes ask of a variable's symbol
@@ -1245,6 +1289,19 @@ Analysed<Variable>
 DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       const DeclSpecifiers &specifiers,
                                       SyntaxElement initializer)
+{
+    Analysed<Variable> defined =
+        variable_defined(id, type, specifiers, initializer);
+    if (defined && specifiers.placeholder)
+        if (Checked kept = deduced_alias(*defined); !kept)
+            return kept.failure();
+    return defined;
+}
+
+Analysed<Variable>
+DeclarationRules::variable_defined(SyntaxElement id, Type type,
+                                   const DeclSpecifiers &specifiers,
+                                   SyntaxElement initializer)
 {
     /* [dcl.type.auto.deduct]/2.1: a variable's placeholder is replaced by
        the type deduced from its initializer, analysed once, here */

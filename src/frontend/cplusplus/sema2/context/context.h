@@ -1091,6 +1091,14 @@ class Context : public Diagnostics
     /* whether a typedef-name of another alignment names `type` or an array
        of it (an expression of the type may carry it) */
     bool has_realigned(Type type) const;
+    /* [ext:gnu_attributes] how an expression may carry a typedef-name of
+       another alignment on: as a function's result, or through a pointer
+       or a reference ([impl.clang]: its types keep the typedef-name) */
+    enum class Carried : uint8_t { Result, Pointee };
+    void carry_alignment(Type type, Carried by);
+    bool carries_alignment(Type type, Carried by) const;
+    /* how often a typedef-name of another alignment has been named */
+    uint32_t aligned_names = 0;
     /* [impl.clang] -flax-vector-conversions=all: a value of the vector type
        `from` initializes the other vector type `to`, its bytes: of as many
        bytes, and not both extended */
@@ -1462,6 +1470,11 @@ class Context : public Diagnostics
         uint32_t alignment = 0;
     };
     OwnedArray<RealignedType> realigned;
+    struct CarriedType {
+        StoredType type;
+        Carried by = Carried::Result;
+    };
+    OwnedArray<CarriedType> carried;
     /* std, declared for std::__va_list alone: a namespace-definition of
        std reveals it */
     Optional<Namespace> implicit_std;

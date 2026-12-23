@@ -2023,6 +2023,45 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     return done;
 }
 
+Checked TemplateRules::substituted_alias(Declaration made, Type type,
+                                         AliasAlignment alias)
+{
+    if (!alias)
+        return done;
+    bool reference = false;
+    if (auto referred = type.as_reference()) {
+        type = referred->referred();
+        reference = true;
+    }
+    bool array = false;
+    while (auto elements = type.as_array()) {
+        type = elements->element();
+        array = true;
+    }
+    if (auto pointer = type.as_pointer()) {
+        context.carry_alignment(pointer->pointee(), Context::Carried::Pointee);
+        return done;
+    }
+    if (type.is_dependent() || alias.dependent)
+        return context.not_yet(made.where(), "dcl.align",
+                               "a dependent typedef-name of another "
+                               "alignment");
+    auto natural = context.layout(type);
+    if (!natural)
+        return context.not_yet(made.where(), "dcl.align",
+                               "a typedef-name's alignment of this type");
+    if (array && natural->size % alias.bytes != 0)
+        return context.not_yet(made.where(), "dcl.array",
+                               "array elements more aligned than their "
+                               "size");
+    SymbolAttributes asked;
+    asked.alias_alignment = alias.bytes;
+    if (made.as_variable() && !reference && alias.bytes > natural->alignment)
+        asked.alignment = alias.bytes;
+    made.add_symbol_attributes(context, asked);
+    return done;
+}
+
 /* [temp.inst]/3: `written`, a type of a member template's declaration,
    with its class's arguments, its own parameters left (none: it stays as
    written, an expansion of both's packs) */
@@ -2341,7 +2380,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     }
     if (auto data = member.as_data_member()) {
         Restore<bool> empty(substitution.empty_arrays, true);
-        auto type_substituted = substitution.type(data->type());
+        AliasAlignment named;
+        auto type_substituted = substitution.type_keeping(data->type(), named);
         if (!type_substituted)
             return type_substituted.failure();
         Optional<Type> type = *type_substituted;
@@ -2386,7 +2426,11 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                                      member.member_access(),
                                                      member.access_written());
         }
-        return instantiate_alignment(substitution, member, declared, *type);
+        if (Checked aligned =
+                instantiate_alignment(substitution, member, declared, *type);
+            !aligned)
+            return aligned;
+        return substituted_alias(declared, *type, named);
     }
     if (member.as_function())
         return instantiate_member_function(substitution, made, member);
@@ -2453,6 +2497,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
        initializer with it (clang's: the value a constant use reads) */
     if (auto variable = member.as_variable()) {
         Optional<Type> type;
+        AliasAlignment named;
         Optional<Expression> converted_initializer;
         if (variable->declared_type().has_placeholder()) {
             auto deduced = substitution.deduced(*variable);
@@ -2461,7 +2506,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             type = deduced->type;
             converted_initializer = deduced->initializer;
         } else {
-            auto type_substituted = substitution.type(variable->type());
+            auto type_substituted =
+                substitution.type_keeping(variable->type(), named);
             if (!type_substituted)
                 return type_substituted.failure();
             type = *type_substituted;
@@ -2501,6 +2547,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 instantiate_alignment(substitution, member, declared, *type);
             !aligned)
             return aligned.failure();
+        if (Checked kept = substituted_alias(declared, *type, named); !kept)
+            return kept;
         Optional<Expression> initializer = variable->initializer();
         if (!initializer || deferred || variable->is_initialized_outside())
             return done;
@@ -2546,7 +2594,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         return done;
     }
     if (auto aliased = member.as_type_alias()) {
-        auto type_substituted = substitution.type(*aliased);
+        AliasAlignment named;
+        auto type_substituted = substitution.type_keeping(*aliased, named);
         if (!type_substituted)
             return type_substituted.failure();
         Optional<Type> type = *type_substituted;
@@ -2558,7 +2607,11 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             context.declare_type_alias(at, member.name(), *type);
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
-        return instantiate_alignment(substitution, member, declared, *type);
+        if (Checked aligned =
+                instantiate_alignment(substitution, member, declared, *type);
+            !aligned)
+            return aligned;
+        return substituted_alias(declared, *type, named);
     }
     /* [temp.inst]/3: a member class's declaration, its definition where it
        must be complete */

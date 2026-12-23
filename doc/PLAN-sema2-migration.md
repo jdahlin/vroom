@@ -453,11 +453,15 @@ Left by the packages (refused):
   captured by reference (and, in a lambda, a size of one it does not
   evaluate); a value-dependent bound that is no constant where no one
   evaluates it (a type trait's or a typeid's type-id).
-- R9 (types are canonical, so an alignment stays with declarations):
-  `new` of a typedef-name aligned beyond 16; a for-range variable of one;
-  `__alignof__` of an expression that is no name or member.  Not kept
-  through other expressions (`auto x = f()`, `decltype(*p)`) or a
-  dependent `typename T::name`, where clang keeps the typedef-name.
+- R9 (types are canonical, so an alignment stays with declarations, and
+  with a dependent `typename T::name` or an alias template where a member,
+  variable, typedef or `alignof` takes it).  Refused where it would be
+  lost: `new` of a typedef-name aligned beyond 16; a for-range variable of
+  one; an alias template's argument or a builtin transformation of one; any
+  other dependent use (a parameter, a result, a cast); and a type deduced or
+  `decltype`, `typeof`, `__alignof__` of an expression that may carry one (a
+  call of a function that returns it, a cast, a dereference of a pointer to
+  it), where clang keeps the typedef-name.
 
 ## Conditional operator and composite types
 

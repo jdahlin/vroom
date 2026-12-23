@@ -1682,6 +1682,22 @@ bool Context::has_realigned(Type type) const
     return weakest_alignment(type, UINT32_MAX) != UINT32_MAX;
 }
 
+void Context::carry_alignment(Type type, Carried by)
+{
+    if (!carries_alignment(type, by))
+        carried.append({.type = ultimate_element(type).stored(), .by = by});
+}
+
+bool Context::carries_alignment(Type type, Carried by) const
+{
+    Type element = ultimate_element(type);
+    uint32_t found = 0;
+    for (const auto &one : carried)
+        if (one.by == by && Type::bound(storage, one.type) == element)
+            found++;
+    return found != 0;
+}
+
 uint32_t Context::local_unit_number(Declaration local) const
 {
     uint32_t number = 0;

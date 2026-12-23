@@ -140,9 +140,10 @@ Analysed<bool> calling_convention(Context &context, SyntaxElement keyword);
 /* [ext:gnu_attributes] what of `asked`, the alignment of the typedef-name
    `specified` was written as, an entity of type `declared` keeps */
 AliasAlignment kept_alias(Type specified, Type declared, AliasAlignment asked);
-/* the one of the declaration that the variable or member `e` names (which
-   an expression of its type carries, as clang's types do) */
-AliasAlignment alias_of(Expression e);
+/* [ext:gnu_attributes] [impl.clang] the alignment a typedef-name gave the
+   type of `e`, as clang's types keep it (none: not kept here, and `e` may
+   carry one) */
+Optional<AliasAlignment> expression_alias(const Context &context, Expression e);
 
 class DeclarationRules
 {
@@ -355,9 +356,17 @@ class DeclarationRules
                            Optional<AliasAlignment &> alias = none_value);
     Checked aligned_elements(SyntaxElement at, Type declared,
                              AliasAlignment alias);
+    /* a placeholder deduced where no typedef-name's alignment is kept, of
+       an initializer that has or may have one: refused */
+    Checked alias_not_kept(Location at, Type deduced, Expression initial);
+    /* a variable of a deduced type keeps its initializer's */
+    Checked deduced_alias(Variable variable);
+    /* what of a declaration's typedef-name an expression may carry on
+       from `declared` */
+    void carry_alias(Type declared, AliasAlignment alias,
+                     bool function = false);
     /* what `meaning`'s entity takes of the alignment of the typedef-name
        its type `specified` was written as, added to its effects */
-    void deduced_alias(Variable variable);
     Checked take_alias(DeclaratorMeaning &meaning, Type specified,
                        AliasAlignment alias, bool object);
     /* [temp.arg]: the template-arguments `written` (of
@@ -392,9 +401,11 @@ class DeclarationRules
     decltype_specifier(DecltypeSpecifier written,
                        Optional<AliasAlignment &> alias = none_value);
     /* [temp.names]/1: the class a class template's template-id names */
-    Analysed<Type> template_id_type(SimpleTemplateId written);
+    Analysed<Type> template_id_type(SimpleTemplateId written,
+                                    Optional<AliasAlignment &> alias = {});
     Analysed<Type> builtin_template_id(SimpleTemplateId written);
-    Analysed<Type> template_id_type(SimpleTemplateId written, Template of);
+    Analysed<Type> template_id_type(SimpleTemplateId written, Template of,
+                                    Optional<AliasAlignment &> alias = {});
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type> simple_type_specifier(SyntaxElement written);
@@ -706,6 +717,10 @@ class DeclarationRules
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
+    /* ... but for the alignment a deduced type keeps */
+    Analysed<Variable> variable_defined(SyntaxElement id, Type type,
+                                        const DeclSpecifiers &specifiers,
+                                        SyntaxElement initializer);
     bool initialized_in_class(SyntaxElement id);
     Checked in_class_initializer(SyntaxElement id, Type type,
                                  ConstexprSpecifier constexpr_,

@@ -194,9 +194,15 @@ void DeclarationRules::alias_template(
 {
     Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> none(context.collecting_obligations, false);
-    auto aliased = alias_type(written);
+    AliasAlignment alias;
+    auto aliased = alias_type(written, alias);
     if (!aliased)
         return;
+    if (alias.dependent) {
+        context.not_yet(written, "dcl.align",
+                        "an alias template of a dependent alignment");
+        return;
+    }
     /* ([class.mem]/5: a member is declared once) */
     Optional<Declaration> owner = context.scope().enclosing()->owner();
     bool member = owner && owner->as_class();
@@ -219,10 +225,16 @@ void DeclarationRules::alias_template(
                                *aliased, earlier);
         return;
     }
-    declared->set_pattern(context,
-                          context.declare_type_alias(
-                              context.location(written.identifier()),
-                              context.name(written.identifier()), *aliased));
+    Declaration pattern = context.declare_type_alias(
+        context.location(written.identifier()),
+        context.name(written.identifier()), *aliased);
+    if (alias) {
+        SymbolAttributes asked;
+        asked.alias_alignment = alias.bytes;
+        pattern.add_symbol_attributes(context, asked);
+        carry_alias(*aliased, alias);
+    }
+    declared->set_pattern(context, pattern);
 }
 
 /* [temp.mem]/1: "A template can be declared within a class or class

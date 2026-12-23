@@ -194,6 +194,9 @@ Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
         auto deduced = deduced_type(at, names[0].name, declared, initial);
         if (!deduced)
             return deduced.failure();
+        if (Checked kept = alias_not_kept(at, deduced->completed, initial);
+            !kept)
+            return kept.failure();
         Type type = deduced->completed;
         if (auto class_ = type.as_class())
             if (Checked checked = AccessRules(context).destructor_accessible(

@@ -94,11 +94,15 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
            alignment through expressions; here only a declaration's name
            says it */
         if (alignof_ && e->kind() != ExpressionKind::Name &&
-            e->kind() != ExpressionKind::Member && !e->is_type_dependent() &&
-            context.has_realigned(e->type()))
-            return context.not_yet(at, "ext:gnu_attributes",
-                                   "__alignof__ of an expression of a type "
-                                   "with a typedef-name of another alignment");
+            e->kind() != ExpressionKind::Member && !e->is_type_dependent()) {
+            auto carried = expression_alias(context, *e);
+            if (!carried)
+                return context.not_yet(at, "ext:gnu_attributes",
+                                       "__alignof__ of an expression that "
+                                       "may be of a typedef-name of another "
+                                       "alignment");
+            alias = *carried;
+        }
     }
     if (alignof_ && alias.dependent)
         return context.not_yet(at, "ext:gnu_attributes",
@@ -139,8 +143,10 @@ uint32_t ExpressionRules::declared_alignment(Expression e, uint32_t natural)
         auto variable = e.named().as_variable();
         if (!variable)
             return natural;
-        if (uint32_t alias = alias_of(e).bytes)
-            return std::max(alias, variable->symbol_attributes().alignment);
+        auto alias = expression_alias(context, e);
+        if (alias && alias->bytes)
+            return std::max(alias->bytes,
+                            variable->symbol_attributes().alignment);
         if (variable->type().as_reference())
             return natural;
         return std::max(natural, variable->symbol_attributes().alignment);

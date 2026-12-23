@@ -148,6 +148,10 @@ DeclarationRules::initialized_variable(const NamedDeclaration &declared,
         auto deduced = deduced_type(declared.at, declared.name, type, element);
         if (!deduced)
             return deduced.failure();
+        if (Checked kept =
+                alias_not_kept(declared.at, deduced->completed, element);
+            !kept)
+            return kept.failure();
         type = deduced->completed;
     }
     if (declared.constexpr_ && !type.as_reference())

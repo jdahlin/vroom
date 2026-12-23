@@ -147,10 +147,24 @@ Analysed<DataMember> LambdaRules::add(Location at, Name name, Captured value,
         return context.not_yet(at, "expr.prim.lambda.capture",
                                "an entity a generic lambda's instantiation "
                                "captures");
+    /* [ext:gnu_attributes]: the member keeps the typedef-name's alignment
+       of what it holds */
+    Optional<AliasAlignment> alias = AliasAlignment{};
+    if (!value.type.as_reference() && context.has_realigned(value.type))
+        alias = expression_alias(context, value.value);
+    if (!alias)
+        return context.not_yet(at, "ext:gnu_attributes",
+                               "a capture of an expression that may be of a "
+                               "typedef-name of another alignment");
     Optional<DataMember> member;
     {
         EnteredScope members(context, lambda.closure.members());
         member = context.declare_data_member(at, name, value.type, false);
+    }
+    if (alias->bytes) {
+        SymbolAttributes asked;
+        asked.alias_alignment = alias->bytes;
+        member->add_symbol_attributes(context, asked);
     }
     context.add_capture(
         *lambda.closure.closure(),

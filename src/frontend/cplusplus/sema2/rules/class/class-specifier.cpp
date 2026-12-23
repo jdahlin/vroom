@@ -1877,6 +1877,7 @@ void DeclarationRules::member_function_definition(
         meaning->type.is_placeholder() &&
         declared_name(meaning->id) ==
             Name::operator_of(PreprocessingOpOrPunc::Spaceship);
+    carry_alias(meaning->type, specifiers.alias, true);
     if (!deduced_order && !return_placeholder(specifiers, *meaning))
         return;
     meaning = constrained(written.requires_clause(), *meaning);

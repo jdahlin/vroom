@@ -37,8 +37,14 @@ DeclarationRules::typeof_specifier(SyntaxElement written,
     if (e->type() == context.dependent_type())
         return context.not_yet(operand, "ext:gnu_typeof",
                                "typeof of this dependent expression");
-    if (alias)
-        *alias = alias_of(*e);
+    if (alias) {
+        auto carried = expression_alias(context, *e);
+        if (!carried)
+            return context.not_yet(written, "ext:gnu_attributes",
+                                   "typeof of an expression that may be of "
+                                   "a typedef-name of another alignment");
+        *alias = *carried;
+    }
     return e->type();
 }
 

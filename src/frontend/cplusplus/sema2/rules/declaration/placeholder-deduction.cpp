@@ -572,6 +572,22 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
                                   "returned value of type 'void'",
                                   declared);
     }
+    /* [ext:gnu_attributes]: what calls it may then be of the returned
+       expression's typedef-name */
+    if (operand) {
+        Type returned = completed;
+        if (auto reference = returned.as_reference())
+            returned = reference->referred();
+        if (auto pointer = returned.as_pointer()) {
+            if (context.has_realigned(pointer->pointee()))
+                context.carry_alignment(pointer->pointee(),
+                                        Context::Carried::Pointee);
+        } else if (context.has_realigned(returned)) {
+            auto alias = expression_alias(context, *operand);
+            if (!alias || *alias)
+                context.carry_alignment(returned, Context::Carried::Result);
+        }
+    }
     if (f.has_undeduced_return()) {
         if (completed.as_function_type() || completed.as_array())
             return context.ill_formed(

@@ -183,7 +183,8 @@ Analysed<Type> DeclarationRules::specified_type(
         /* [temp.names]/1: a class template's template-id names a class */
         if (specifier.is_node() &&
             SimpleTemplateId::accepts(specifier.kind())) {
-            auto specified = template_id_type(SimpleTemplateId(specifier));
+            auto specified =
+                template_id_type(SimpleTemplateId(specifier), named_alias);
             if (!specified)
                 return specified.failure();
             named = *specified;
@@ -277,7 +278,17 @@ Analysed<Type> DeclarationRules::specified_type(
                     return atomic_specifier(s);
                 },
                 [&](ClangTypeTransformation s) -> Analysed<Type> {
-                    return TypeTransformationRules(context).written(s);
+                    /* ([impl.clang]: clang's keeps the operand's
+                       typedef-name) */
+                    uint32_t before = context.aligned_names;
+                    auto transformed =
+                        TypeTransformationRules(context).written(s);
+                    if (transformed && context.aligned_names != before)
+                        return context.not_yet(
+                            specifier, "ext:clang_type_traits",
+                            "a transformation of a typedef-name of another "
+                            "alignment");
+                    return transformed;
                 },
                 [&](DecltypeSpecifier s) -> Analysed<Type> {
                     return decltype_specifier(s, named_alias);
@@ -466,6 +477,8 @@ Analysed<Type> DeclarationRules::specified_type(
                                       "a type-specifier that cannot be "
                                       "combined with the ones before it");
     }
+    if (named_alias)
+        context.aligned_names++;
     if (specifiers)
         specifiers->alias = named_alias;
     if (alias)
@@ -993,7 +1006,7 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
         if (!of)
             return context.ill_formed(identifier, "temp.names",
                                       "'{}' is not a template", name);
-        return template_id_type(template_id, *of);
+        return template_id_type(template_id, *of, alias);
     }
     if (Checked one =
             AccessRules(context).injected_unambiguous(identifier, *in);
@@ -1286,9 +1299,32 @@ static Checked storage_class_specifier(Context &context,
     return done;
 }
 
+void DeclarationRules::carry_alias(Type declared, AliasAlignment alias,
+                                   bool function)
+{
+    if (!alias)
+        return;
+    if (auto type = declared.as_function_type()) {
+        declared = type->return_type();
+        function = true;
+    }
+    if (function)
+        context.carry_alignment(declared, Context::Carried::Result);
+    while (auto array = declared.as_array())
+        declared = array->element();
+    if (auto reference = declared.as_reference())
+        context.carry_alignment(reference->referred(),
+                                Context::Carried::Pointee);
+    while (auto pointer = declared.as_pointer()) {
+        declared = pointer->pointee();
+        context.carry_alignment(declared, Context::Carried::Pointee);
+    }
+}
+
 Checked DeclarationRules::take_alias(DeclaratorMeaning &meaning, Type specified,
                                      AliasAlignment alias, bool object)
 {
+    carry_alias(meaning.type, alias, meaning.function);
     if (!alias || meaning.function || meaning.type.as_function_type() ||
         (!object && meaning.type.as_reference()))
         return done;
@@ -1322,18 +1358,125 @@ Checked DeclarationRules::take_alias(DeclaratorMeaning &meaning, Type specified,
     return done;
 }
 
-AliasAlignment alias_of(Expression e)
+/* a variable's or member's own: a reference one of none may still refer to
+   an object of a typedef-name's */
+static Optional<AliasAlignment> declared_alias(const Context &context,
+                                               AliasAlignment alias, Type type)
 {
-    if (e.kind() == ExpressionKind::Name) {
-        auto variable = e.named().as_variable();
-        /* (a pointer's is what it points to: Lowering::pointee_alignment) */
-        if (!variable || variable->type().as_pointer())
-            return {};
-        return variable->symbol_attributes().alias();
+    if (!alias && type.as_reference() &&
+        context.carries_alignment(type.as_reference()->referred(),
+                                  Context::Carried::Pointee))
+        return none_value;
+    return alias;
+}
+
+/* of two operands' common type: what both have */
+static Optional<AliasAlignment> common_alias(const Context &context,
+                                             Expression a, Expression b)
+{
+    Optional<AliasAlignment> one = expression_alias(context, a);
+    Optional<AliasAlignment> other = expression_alias(context, b);
+    if (!one || !other)
+        return none_value;
+    if (one->bytes != other->bytes)
+        return AliasAlignment{};
+    return one;
+}
+
+/* of what `pointer` points to */
+static Optional<AliasAlignment> pointee_alias(const Context &context,
+                                              Expression pointer)
+{
+    while ((pointer.kind() == ExpressionKind::Conversion &&
+            !pointer.is_explicit()) ||
+           pointer.kind() == ExpressionKind::LvalueToRvalue)
+        pointer = pointer.operand();
+    if (pointer.type().as_array())
+        return expression_alias(context, pointer);
+    AliasAlignment own;
+    switch (pointer.kind()) {
+    case ExpressionKind::AddressOf:
+        return expression_alias(context, pointer.operand());
+    case ExpressionKind::Binary:
+        if (pointer.left().type().as_pointer() ||
+            pointer.left().type().as_array())
+            return pointee_alias(context, pointer.left());
+        return pointee_alias(context, pointer.right());
+    case ExpressionKind::Name:
+        if (auto variable = pointer.named().as_variable())
+            own = variable->symbol_attributes().alias();
+        break;
+    case ExpressionKind::Member:
+        own = pointer.accessed_member().symbol_attributes().alias();
+        break;
+    default:
+        return none_value;
     }
-    if (e.kind() == ExpressionKind::Member)
-        return e.accessed_member().symbol_attributes().alias();
-    return {};
+    auto type = pointer.type().as_pointer();
+    if (!own && type &&
+        context.carries_alignment(type->pointee(), Context::Carried::Pointee))
+        return none_value;
+    return own;
+}
+
+Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
+{
+    if (!context.has_realigned(e.type()))
+        return AliasAlignment{};
+    switch (e.kind()) {
+    case ExpressionKind::Literal:
+    case ExpressionKind::StringLiteral:
+    case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
+    case ExpressionKind::Noexcept:
+    case ExpressionKind::OffsetOf:
+    case ExpressionKind::TypeTrait:
+    case ExpressionKind::ConstantProbe:
+    case ExpressionKind::Logical:
+        return AliasAlignment{};
+    case ExpressionKind::Name:
+        if (auto variable = e.named().as_variable()) {
+            /* ([dcl.struct.bind]: of the element's declared type) */
+            if (variable->binding())
+                return none_value;
+            return declared_alias(context,
+                                  variable->symbol_attributes().alias(),
+                                  variable->type());
+        }
+        return AliasAlignment{};
+    case ExpressionKind::Member:
+        return declared_alias(context,
+                              e.accessed_member().symbol_attributes().alias(),
+                              e.accessed_member().type());
+    case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Materialize:
+    case ExpressionKind::Unary:
+    case ExpressionKind::PostIncrement:
+        return expression_alias(context, e.operand());
+    case ExpressionKind::Assignment:
+        return expression_alias(context, e.assigned_object());
+    case ExpressionKind::Comma:
+        return expression_alias(context, e.right());
+    case ExpressionKind::Conditional:
+        return common_alias(context, e.if_true(), e.if_false());
+    case ExpressionKind::Binary:
+        return common_alias(context, e.left(), e.right());
+    case ExpressionKind::Conversion:
+        if (e.is_explicit())
+            return none_value;
+        if (e.operand().type().unqualified() == e.type().unqualified())
+            return expression_alias(context, e.operand());
+        return AliasAlignment{};
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+        if (context.carries_alignment(e.type(), Context::Carried::Result))
+            return none_value;
+        return AliasAlignment{};
+    case ExpressionKind::Indirection:
+        return pointee_alias(context, e.operand());
+    default:
+        return none_value;
+    }
 }
 
 } // namespace cplusplus::sema2

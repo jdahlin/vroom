@@ -586,7 +586,9 @@ Optional<Template> injected_template(Declaration found)
    template is a class: its specialization for the arguments
    ([temp.spec]/4), instantiated ([temp.inst]/2: when it is required to be
    complete; here when named) */
-Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written)
+Analysed<Type>
+DeclarationRules::template_id_type(SimpleTemplateId written,
+                                   Optional<AliasAlignment &> alias)
 {
     SimpleTemplateIdTemplateId id = written.template_id();
     SyntaxElement name = id.name();
@@ -610,7 +612,7 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written)
             AccessRules(context).accessible_found(name, *looked_up);
         !checked)
         return checked.failure();
-    return template_id_type(written, *of);
+    return template_id_type(written, *of, alias);
 }
 
 /* [temp.alias]/3: an alias template's pack argument's types, to hold
@@ -629,8 +631,10 @@ static void oblige_elements(Context &context, const TemplateArgument &pack)
     }
 }
 
-Substituted<Type> TemplateRules::aliased_type(
-    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+Substituted<Type>
+TemplateRules::aliased_type(Template of,
+                            CheckedSpan<const TemplateArgument> arguments,
+                            Location at, Optional<AliasAlignment &> alias)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern)
@@ -639,7 +643,12 @@ Substituted<Type> TemplateRules::aliased_type(
                                "declaration");
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
-    return substitution.type(*pattern->as_type_alias());
+    if (!alias)
+        return substitution.type(*pattern->as_type_alias());
+    auto made = substitution.type_keeping(*pattern->as_type_alias(), *alias);
+    if (made && !*alias)
+        *alias = pattern->symbol_attributes().alias();
+    return made;
 }
 
 bool TemplateRules::is_dependent(
@@ -699,9 +708,11 @@ Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
         which, *builtin, given, context.location(written));
 }
 
-Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
-                                                  Template of)
+Analysed<Type>
+DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
+                                   Optional<AliasAlignment &> alias)
 {
+    uint32_t aligned_before = context.aligned_names;
     SimpleTemplateIdTemplateId id = written.template_id();
     if (of.templated() != DeclarationKind::Class &&
         of.templated() != DeclarationKind::TypeAlias)
@@ -774,8 +785,17 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                     continue;
                 context.obligations.append({.type = type, .default_of = {}});
             }
+        /* ([temp.alias]/2: clang's keeps an argument's typedef-name, the
+           arguments here canonical) */
+        if (context.aligned_names != aligned_before)
+            return context.not_yet(written, "temp.alias",
+                                   "an alias template's argument of a "
+                                   "typedef-name of another alignment");
+        AliasAlignment named;
         auto aliased = TemplateRules(context).aliased_type(
-            of, analysed.span(), context.location(written));
+            of, analysed.span(), context.location(written), named);
+        if (alias)
+            *alias = named;
         if (!aliased)
             return aliased.failure();
         if (!*aliased)

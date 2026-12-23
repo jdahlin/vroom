@@ -88,6 +88,26 @@ static bool of_object_function(Type t)
    none for one the arguments make invalid (/11.1-/11.11: a pointer to a
    reference, a reference to void, an array of them or of functions); a
    failure, reported, of what substituting it instantiated */
+Substituted<Type> Substitution::type_keeping(Type pattern,
+                                             AliasAlignment &alias)
+{
+    Restore<Optional<AliasAlignment &>> keeps(keeps_alias, alias);
+    Restore<bool> drops(drops_alias, false);
+    return type(pattern);
+}
+
+Checked Substitution::reached_alias(AliasAlignment alias)
+{
+    if (!alias || drops_alias)
+        return done;
+    if (!keeps_alias)
+        return context.not_yet(point, "temp.inst",
+                               "a dependent name of a typedef-name of "
+                               "another alignment");
+    *keeps_alias = alias;
+    return done;
+}
+
 Substituted<Type> Substitution::type(Type pattern)
 {
     if (!pattern.is_instantiation_dependent() && instances.empty() &&
@@ -384,6 +404,15 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
         return made(context.dependent_decltype(**e).qualified(cv));
     }
     bool parenthesized = operand.parentheses() != 0 || (*e)->parentheses() != 0;
+    if (!drops_alias) {
+        auto alias = expression_alias(context, **e);
+        if (!alias)
+            return context.not_yet(point, "temp.inst",
+                                   "decltype of an expression that may be "
+                                   "of a typedef-name of another alignment");
+        if (Checked reached = reached_alias(*alias); !reached)
+            return reached.failure();
+    }
     Type named = decltype_of_operand(context, **e, parenthesized);
     if (named.as_reference() || named.as_function_type())
         return made(named);
@@ -476,6 +505,10 @@ Substituted<Type> Substitution::member_type(Type written)
     Optional<Declaration> first = found->first();
     if (!first)
         return invalid();
+    if (first->as_type_alias())
+        if (Checked reached = reached_alias(first->symbol_attributes().alias());
+            !reached)
+            return reached.failure();
     /* [temp.deduct]/8: "Access checking is done as part of the
        substitution process.": a member the substitution's context may not
        name makes the type invalid (reported by none of this; the trap
@@ -767,7 +800,13 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
             if (!checked)
                 return checked.failure();
         }
-        return TemplateRules(context).aliased_type(of, given.span(), point);
+        AliasAlignment named;
+        auto aliased =
+            TemplateRules(context).aliased_type(of, given.span(), point, named);
+        if (aliased && *aliased)
+            if (Checked reached = reached_alias(named); !reached)
+                return reached.failure();
+        return aliased;
     }
     /* (an argument of a parameter this substitution leaves: still
        dependent, [temp.dep.type]/9.6) */
@@ -1057,6 +1096,7 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
         return pattern;
     Optional<Expression> measured;
     Optional<Type> operand;
+    AliasAlignment alias;
     if (auto e = pattern.measured_operand()) {
         /* [expr.sizeof]/1: unevaluated, where a non-static member may be
            named alone */
@@ -1067,8 +1107,24 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
             return made.failure();
         measured = *made;
         operand = made->type();
+        /* [ext:gnu_attributes] as ExpressionRules::size_of's */
+        if (pattern.measures_alignment() &&
+            made->kind() != ExpressionKind::Name &&
+            made->kind() != ExpressionKind::Member &&
+            !made->is_type_dependent()) {
+            auto carried = expression_alias(context, *made);
+            if (!carried)
+                return context.not_yet(at, "temp.inst",
+                                       "__alignof__ of an expression that may "
+                                       "be of a typedef-name of another "
+                                       "alignment");
+            alias = *carried;
+        }
     } else {
-        auto measured_type = type(pattern.measured_type());
+        auto measured_type = type_keeping(pattern.measured_type(), alias);
+        /* (a typedef-name's alignment changes no size) */
+        if (!pattern.measures_alignment())
+            alias = {};
         if (!measured_type)
             return measured_type.failure();
         operand = *measured_type;
@@ -1079,7 +1135,7 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
                                   "arguments");
     return ExpressionRules(context).measure(
         at, at, pattern.measures_alignment(), *operand, measured, false,
-        pattern.spelled_vendor_alignof());
+        pattern.spelled_vendor_alignof(), alias.bytes);
 }
 
 Analysed<Substitution::VariableBound>
@@ -3442,9 +3498,14 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 return carried.failure();
             if (Checked made = initialized(instance, found->initializer); !made)
                 return made.failure();
+            if (Checked kept =
+                    DeclarationRules(context).deduced_alias(instance);
+                !kept)
+                return kept.failure();
             continue;
         }
-        auto declared_substituted = type(variable.type());
+        AliasAlignment named;
+        auto declared_substituted = type_keeping(variable.type(), named);
         if (!declared_substituted)
             return declared_substituted.failure();
         Optional<Type> declared = *declared_substituted;
@@ -3492,6 +3553,10 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 *this, variable, instance, *declared);
             !aligned)
             return aligned.failure();
+        if (Checked kept = TemplateRules(context).substituted_alias(
+                instance, *declared, named);
+            !kept)
+            return kept.failure();
         if (Checked carried = DeclarationRules(context).cleanup_instantiated(
                 variable, instance);
             !carried)

@@ -139,6 +139,7 @@ Analysed<Function> DeclarationRules::function_defined(
     access.collected();
     if (!meaning)
         return meaning.failure();
+    carry_alias(meaning->type, specifiers.alias, true);
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a

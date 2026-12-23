@@ -67,8 +67,14 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
         e->vector_operator() == VectorOperator::Swizzle)
         return context.not_yet(operand, "ext:clang_ext_vector_type",
                                "decltype of several vector components");
-    if (alias)
-        *alias = alias_of(*e);
+    if (alias) {
+        auto carried = expression_alias(context, *e);
+        if (!carried)
+            return context.not_yet(operand, "ext:gnu_attributes",
+                                   "decltype of an expression that may be "
+                                   "of a typedef-name of another alignment");
+        *alias = *carried;
+    }
     return decltype_of_operand(context, *e, e->parentheses() != 0);
 }
 
