@@ -2568,6 +2568,7 @@ sema2-friends	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
+sema2-generated-function-features	compiles
 sema2-generic-lambda-static-locals	compiles
 sema2-gnu-abi-tag	compiles
 sema2-gnu-null	compiles

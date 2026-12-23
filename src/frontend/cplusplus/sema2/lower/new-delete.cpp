@@ -563,28 +563,22 @@ void Lowering::destructor_call(Expression e, FunctionBuilder &b)
 /* the destructor's body, then what an exception out of it leaves to do */
 void Lowering::destructor_body(const DestructorBody &body)
 {
+    Class c = body.of;
+    begin_function(body.symbol, !destruction_throws(c));
     AbiSignature abi;
     abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
                   abi);
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
-                      abi.signature, back_end.windows());
-    Class c = body.of;
-    begin_function(!destruction_throws(c));
+    FunctionBuilder b = body_builder(built, abi.signature);
     Value object = b.parameter(0, Scalar::Ptr);
-    lowered = none_value;
     if (auto declared = c.destructor())
         lowered = *declared;
     instrument(body.symbol, b);
-    vtt_value = none_value;
     if (body.deleting)
         free_object(c, object, b);
     else
         destroy_complete_object(c, object, b);
-    if (failed)
-        return;
-    b.return_void();
-    finish_body(c.where(), body.symbol, built, b);
+    (void)finish_void_body(c.where(), built, b);
 }
 
 /* [class.dtor]/14: "and, if X is the type of the most derived class

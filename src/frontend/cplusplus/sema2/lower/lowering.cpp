@@ -304,24 +304,15 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     AbiSignature abi;
     OwnedArray<Type> parameters;
     vtt_parameter(member.of, member.complete, parameters);
-    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
-                  true, abi);
-    vir::Function built{};
-    function_features(member.symbol);
-    FunctionBuilder b(&built, back_end.target(), member.symbol.reference(),
-                      abi.signature, back_end.windows());
-    locals.clear();
-    locals.resize_zeroed(context.next_declaration());
-    lowered = none_value;
-    result_object = none_value;
-    result_in_memory = false;
-    elided.resize(0);
     bool throws = default_construction_throws(member.of);
     if (member.destructor)
         throws = destruction_throws(member.of);
-    begin_function(!throws);
+    begin_function(member.symbol, !throws);
+    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
+                  true, abi);
+    vir::Function built{};
+    FunctionBuilder b = body_builder(built, abi.signature);
     this_value = b.parameter(0, Scalar::Ptr);
-    vtt_value = none_value;
     if (!parameters.empty())
         vtt_value = b.parameter(1, Scalar::Ptr);
     instrument(member.symbol, b);
@@ -334,28 +325,81 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
         initialize_subobjects(member.of, *this_value, none_value,
                               member.complete, b);
     }
-    if (failed)
-        return;
-    b.return_void();
-    finish_body(member.of.where(), member.symbol, built, b);
+    (void)finish_void_body(member.of.where(), built, b);
 }
 
-void Lowering::finish_body(Location at, Symbol symbol, vir::Function &built,
+/* The one entry of each function made, before anything asks how a type is
+   passed: its own symbol's instruction set, and none of the state of the one
+   before. */
+void Lowering::begin_function(Symbol symbol, bool terminates)
+{
+    building = symbol;
+    popcount_instruction = back_end.has_popcount(symbol);
+    vectors = back_end.vector_registers(symbol);
+    parameters_as_written = false;
+    /* (what the last one placed: the table is as long as the unit) */
+    for (DeclarationIndex placed : placed_locals)
+        locals[placed] = none_value;
+    placed_locals.resize(0);
+    locals.resize_zeroed(context.next_declaration());
+    lowered = none_value;
+    this_value = none_value;
+    vtt_value = none_value;
+    returned = {};
+    result_object = none_value;
+    result_in_memory = false;
+    elided.resize(0);
+    sized_parameters.resize(0);
+    variable_counts.resize(0);
+    begin_unwinding(terminates);
+    failed = false;
+}
+
+/* the builder of the function begun */
+FunctionBuilder Lowering::body_builder(vir::Function &built,
+                                       codegen::gen::Signature &signature)
+{
+    return {&built, back_end.target(), (*building).reference(), signature,
+            back_end.windows()};
+}
+
+void Lowering::place_local(Declaration v, Value at)
+{
+    if (!locals[v.index()])
+        placed_locals.append(v.index());
+    locals[v.index()] = at;
+}
+
+bool Lowering::finish_void_body(Location at, vir::Function &built,
+                                FunctionBuilder &b)
+{
+    if (failed)
+        return false;
+    if (!b.is_terminated())
+        b.return_void();
+    return finish_body(at, built, b);
+}
+
+bool Lowering::finish_body(Location at, vir::Function &built,
                            FunctionBuilder &b)
 {
-    finish_unwinding(at, b);
+    if (!failed)
+        finish_unwinding(at, b);
     if (failed)
-        return;
+        return false;
     if (!b.finish()) {
         context.not_yet(at, "implimits", "a function past a VIR limit");
-        return;
+        return false;
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
     named.stack_object = stack_object;
     named.unprotected =
         lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
-    back_end.function_body(symbol, built, named);
+    back_end.function_body(*building, built, named);
+    /* (no other body is this symbol's) */
+    building = none_value;
+    return true;
 }
 
 /* [impl.clang]: in the order of the declarations, which numbers the closure
@@ -462,7 +506,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     bool member = of.has_value();
     /* (its instruction set says how a vector is passed) */
     Symbol symbol = as.value_or(function_symbol(f));
-    function_features(symbol);
+    begin_function(symbol, non_throwing(f));
+    lowered = f;
     parameters_as_written =
         !f.specialization() && f.instantiation() == Instantiation::NotBegun;
     AbiSignature abi;
@@ -472,24 +517,14 @@ void Lowering::function(Function f, Optional<Symbol> as)
                         "lowering a function of this return type");
         return;
     }
-    codegen::gen::Signature &signature = abi.signature;
     const Passed &result = abi.result;
     bool passed_parameters = abi.parameters_passed;
     const OwnedArray<Passed> &passed = abi.parameters;
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
-                      back_end.windows());
+    FunctionBuilder b = body_builder(built, abi.signature);
     if (parameters.variadic())
         b.variadic();
-    locals.clear();
-    locals.resize_zeroed(context.next_declaration());
-    lowered = f;
     returned = result;
-    result_object = none_value;
-    result_in_memory = false;
-    sized_parameters.resize(0);
-    begin_function(non_throwing(f));
-    this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
     if (result.aggregate && result.passing.kind == Passing::Kind::Result) {
         result_object = b.result_pointer();
@@ -497,10 +532,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     }
     if (member)
         this_value = b.parameter(0, Scalar::Ptr);
-    vtt_value = none_value;
     if (first_parameter)
         vtt_value = b.parameter(1, Scalar::Ptr);
-    variable_counts.resize(0);
     if (passed_parameters) {
         parameter_slots(f, passed, first_parameter, b);
         parameter_bounds(f, b);
@@ -564,11 +597,11 @@ void Lowering::function(Function f, Optional<Symbol> as)
     if (auto scalar = scalar_of(returns))
         if (*scalar == Scalar::I32 || *scalar == Scalar::U32)
             back_end.returns_int32(symbol);
-    finish_body(f.where(), symbol, built, b);
+    bool made = finish_body(f.where(), built, b);
     /* ([temp.explicit]/2: an explicit instantiation's too, inline or not) */
     bool where_used =
         defined_where_used(f) && f.explicitly() != Explicitly::Instantiated;
-    if (failed || as || where_used || !of)
+    if (!made || as || where_used || !of)
         return;
     /* a function of external linkage: the variants another unit may call
        are defined with it (an implicit instantiation's: where they are
@@ -612,8 +645,10 @@ void Lowering::parameter_bounds(Function f, FunctionBuilder &b)
     for (Parameter parameter : f.definition_parameters()) {
         if (!parameter.name)
             continue;
-        if (auto named = declarator->find(*parameter.name))
-            locals[named->index()] = locals[(*variable).index()];
+        auto named = declarator->find(*parameter.name);
+        auto slot = locals[(*variable).index()];
+        if (named && slot)
+            place_local(*named, *slot);
         ++variable;
     }
     uint32_t mark = live.size();
@@ -682,7 +717,7 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
                 live.append({.of = parameter.type, .at = object});
             if (!parameter.name)
                 continue;
-            locals[(*variable).index()] = object;
+            place_local(*variable, object);
             ++variable;
             continue;
         }
@@ -779,7 +814,7 @@ Value Lowering::local_slot(Variable v, Scalar scalar, FunctionBuilder &b)
     uint32_t alignment =
         std::max(scalar_bytes(scalar), v.symbol_attributes().alignment);
     Value slot = b.slot(scalar_bytes(scalar), alignment);
-    locals[v.index()] = slot;
+    place_local(v, slot);
     return slot;
 }
 
@@ -1128,7 +1163,7 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
             object = *result_object;
         else
             object = object_slot(v, b);
-        locals[v.index()] = object;
+        place_local(v, object);
         if (auto layout = context.layout(v.type());
             layout->size && zeroed_first(v))
             b.fill(object, layout->alignment, 0, layout->size);
@@ -1167,7 +1202,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     /* (one of two words is kept as an object, whatever holds it) */
     if (!scalar || has_two_words(type.atomic_value().representation())) {
         Value object = object_slot(v, b);
-        locals[v.index()] = object;
+        place_local(v, object);
         if (is_half(wide_kind(type))) {
             store_wide_constant(object, ConstantValue::of(v.constant_value()),
                                 type, b);
@@ -1518,7 +1553,7 @@ void Lowering::variable_length_array(Variable v, FunctionBuilder &b)
                                    b.integer(vir::Type::I64, alignment - 1),
                                    false, false));
     }
-    locals[v.index()] = at;
+    place_local(v, at);
     auto initializer = v.initializer();
     if (initializer || !trivially_default_constructible(v.type()))
         construct_elements(v.where(), v.type(), initializer, at, b);

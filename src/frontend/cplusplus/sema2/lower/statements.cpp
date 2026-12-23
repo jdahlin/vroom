@@ -189,7 +189,7 @@ void Lowering::unreached_variables(Statement s, FunctionBuilder &b)
             v.initializer() || v.type().as_reference())
             continue;
         if (context.layout(v.type()))
-            locals[v.index()] = temporary(v.type(), b);
+            place_local(v, temporary(v.type(), b));
     }
 }
 

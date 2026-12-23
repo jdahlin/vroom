@@ -862,9 +862,6 @@ class Lowering
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
     /* each of named_locals has been defined */
     void every_named_local_defined();
-    void begin_generated();
-    bool end_generated(Symbol symbol, vir::Function &built, Location at,
-                       codegen::gen::FunctionBuilder &b);
     Symbol generated_function(const char *prefix, bool &made);
     void register_destruction(Type type, Location where, codegen::gen::Value at,
                               bool thread, codegen::gen::FunctionBuilder &b);
@@ -897,6 +894,9 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
+    /* ... the locals that have one, which the next function forgets */
+    OwnedArray<DeclarationIndex> placed_locals;
+    void place_local(Declaration v, codegen::gen::Value at);
     /* [expr.ass]/1, /6: the RHS and its already emitted value always
        travel together. Only a compound assignment reads the old LHS. */
     struct AssignmentState {
@@ -928,7 +928,6 @@ class Lowering
     /* the function being lowered may use popcnt */
     bool popcount_instruction = false;
     BackEnd::VectorRegisters vectors;
-    void function_features(Symbol symbol);
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;
@@ -1245,9 +1244,19 @@ class Lowering
     codegen::gen::Value adjusted(codegen::gen::Value pointer, int64_t constant,
                                  int64_t entry, bool result,
                                  codegen::gen::FunctionBuilder &b);
-    /* the function's body built, or refused at `at` */
-    void finish_body(Location at, Symbol symbol, vir::Function &built,
-                     codegen::gen::FunctionBuilder &b);
+    /* the function `symbol` is begun: every body's first step, before its
+       signature; an exception out of it calls std::terminate when it
+       `terminates` */
+    void begin_function(Symbol symbol, bool terminates);
+    /* ... its builder */
+    codegen::gen::FunctionBuilder
+    body_builder(vir::Function &built, codegen::gen::Signature &signature);
+    /* ... its body given to the back end, unless it is refused, at `at` */
+    [[nodiscard]] bool finish_body(Location at, vir::Function &built,
+                                   codegen::gen::FunctionBuilder &b);
+    /* ... of one that returns nothing, where its code ends */
+    [[nodiscard]] bool finish_void_body(Location at, vir::Function &built,
+                                        codegen::gen::FunctionBuilder &b);
     /* the type_info classes' virtual tables: __class_type_info's, __si_'s
        and __vmi_'s */
     std::array<Optional<Symbol>, 3> abi_type_infos;
@@ -1322,7 +1331,7 @@ class Lowering
     bool subobjects_destroyed = false;
     Optional<BackEnd::ExceptionSymbols> exception_symbols;
     /* a function's state above and the objects', made empty for the next */
-    void begin_function(bool terminates);
+    void begin_unwinding(bool terminates);
     /* -finstrument-functions: the hooks around the body begun, of symbol
        `self` */
     void instrument(Symbol self, codegen::gen::FunctionBuilder &b);

@@ -49,10 +49,9 @@ void Lowering::noop_coroutine_body()
     codegen::gen::Signature signature;
     signature.parameter(Scalar::Ptr);
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), noop->function.reference(),
-                      signature, back_end.windows());
-    begin_generated();
-    (void)end_generated(noop->function, built, noop->at, b);
+    begin_function(noop->function, false);
+    FunctionBuilder b = body_builder(built, signature);
+    (void)finish_void_body(noop->at, built, b);
 }
 
 Value Lowering::coroutine_builtin(Expression e, BuiltinId which,

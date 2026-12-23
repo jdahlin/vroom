@@ -724,6 +724,7 @@ void Lowering::thunk_body(const ThunkBody &body)
         variadic = entry.function->parameters().variadic();
         declared_types(entry.function->parameters(), parameters);
     }
+    begin_function(body.symbol, false);
     AbiSignature abi;
     abi_signature(returns, parameters, variadic, true, abi);
     if (!abi.result_passed || !abi.parameters_passed || variadic) {
@@ -731,9 +732,7 @@ void Lowering::thunk_body(const ThunkBody &body)
         return;
     }
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
-                      abi.signature, back_end.windows());
-    begin_function(false);
+    FunctionBuilder b = body_builder(built, abi.signature);
     OwnedArray<Value> arguments;
     bool aggregate = abi.has_result && abi.result.aggregate;
     if (aggregate && abi.result.passing.kind == Passing::Kind::Result)
@@ -799,6 +798,6 @@ void Lowering::thunk_body(const ThunkBody &body)
         else
             b.return_void();
     }
-    finish_body(at, body.symbol, built, b);
+    (void)finish_body(at, built, b);
 }
 } // namespace cplusplus::sema2
