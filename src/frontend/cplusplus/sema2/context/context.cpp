@@ -870,12 +870,6 @@ Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
     return none_value;
 }
 
-void Context::make_flexible_array(Class c)
-{
-    storage.classes[storage.declarations[c.index()].detail.class_record()]
-        .flexible_array = true;
-}
-
 void Context::make_final(Class c)
 {
     storage.classes[storage.declarations[c.index()].detail.class_record()]
