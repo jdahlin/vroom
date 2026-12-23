@@ -667,6 +667,12 @@ bool Emitter::declared_variable(const SemanticNode &n)
     if (x.kind != Entity::Kind::Variable)
         return refuse("a declaration that is not of a variable");
     if (!x.automatic) {
+        /* the static is defined with its function ([basic.stc.static]/3), so
+           a body inlined here is a use of the function: one with internal
+           linkage that is only ever inlined would leave it undefined, zeros */
+        if (!inlined.empty() &&
+            !r.unit.symbol_of(a.declared_of(inlined.back().function)))
+            return refuse("a static local of a function without a symbol");
         /* [stmt.dcl]/3: a static initialized before the program runs and
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
