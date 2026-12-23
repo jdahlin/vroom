@@ -492,9 +492,10 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     }
     /* [expr.prim.req]/2: "Expressions appearing within a requirement-body
        are unevaluated operands" */
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
-    Restore<uint32_t> destroys(context.requirement_unevaluated,
-                               context.unevaluated);
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
+    Restore<uint32_t> destroys(context.within.requirement_unevaluated,
+                               context.within.unevaluated);
     auto substituted = trapped(pattern.requirement_expression());
     if (!substituted)
         return substituted.failure();

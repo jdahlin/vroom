@@ -14,7 +14,8 @@ namespace cplusplus::sema2
 /* [replacement.functions]/2: the signatures <new> declares that a program
    may replace: std::size_t or void*, then, in this order and each optional,
    the size (of a deallocation function), std::align_val_t and
-   const std::nothrow_t& */
+   const std::nothrow_t&; no deallocation function has both a size and
+   the last ([new.delete.single], [new.delete.array]) */
 static ReplaceableAllocation replaceable(Context &context, Name name,
                                          ParameterList parameters)
 {
@@ -35,7 +36,8 @@ static ReplaceableAllocation replaceable(Context &context, Name name,
             sized = true;
         else if (!aligned && types.align && type == *types.align)
             aligned = true;
-        else if (types.nothrow && type == *types.nothrow)
+        else if (types.nothrow && type == *types.nothrow &&
+                 !(name.is_deallocation() && sized))
             form = ReplaceableAllocation::Nothrow;
         else
             return ReplaceableAllocation::None;

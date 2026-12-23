@@ -3396,6 +3396,16 @@ bool Class::has_constexpr_destructor() const
     return !record().nonconstexpr_destructor;
 }
 
+bool Class::has_constexpr_default_constructor() const
+{
+    return !record().nonconstexpr_default_constructor;
+}
+
+bool Class::has_nothrow_destruction() const
+{
+    return record().nothrow_destruction;
+}
+
 bool Class::is_literal() const
 {
     return !record().nonliteral;

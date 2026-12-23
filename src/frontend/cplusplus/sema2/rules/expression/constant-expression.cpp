@@ -459,7 +459,7 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
         return call;
     /* [ext:clang_source_location]: in a default argument or member
        initializer, invoked where it is used */
-    if ((context.in_default_argument ||
+    if ((context.within.in_default_argument ||
          context.enclosing_initializer_class()) &&
         SourceLocationRules(context).names_place(call))
         return call;
@@ -496,7 +496,7 @@ Analysed<Expression>
 ConstantExpressionRules::invoked(Location place, Expression call, Function f)
 {
     /* (an unevaluated operand is not invoked) */
-    if (context.unevaluated)
+    if (context.within.unevaluated)
         return call;
     failed = none_value;
     EvaluationResult result = evaluator.evaluate_result(call);
@@ -527,7 +527,7 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
         return call;
     }
     /* (/13: of an immediate function's parameter it need not be one) */
-    if (context.in_default_argument)
+    if (context.within.in_default_argument)
         return context.not_yet(place, "expr.const",
                                "an immediate invocation in a default argument "
                                "without a constant value");
@@ -592,8 +592,8 @@ Analysed<Expression> ConstantExpressionRules::immediate_construction(
 
 Checked ConstantExpressionRules::addressed(Location at, Expression named)
 {
-    if (named.kind() != ExpressionKind::Name || context.unevaluated ||
-        context.constant_condition)
+    if (named.kind() != ExpressionKind::Name || context.within.unevaluated ||
+        context.within.constant_condition)
         return done;
     auto f = named.named().as_function();
     if (!f || f->constexpr_kind() != ConstexprKind::Consteval)

@@ -106,13 +106,13 @@ Checked InitializationRules::object_made(Location at, Class c)
        the class is, as one named in no T()) */
     bool member = entity.default_member ||
                   (entity.destination && entity.destination->as_class() == c);
-    if (!context.unevaluated && !elsewhere && !member)
+    if (!context.within.unevaluated && !elsewhere && !member)
         context.mark_constructed(c, at, !allocated);
     /* [class.dtor]/15: a temporary's destructor is accessible and not
        deleted, of one that the member is too; that one's is not used here */
     if (entity.kind == InitializedEntity::Kind::Temporary) {
-        Restore<uint32_t> unused(context.unevaluated,
-                                 context.unevaluated + uint32_t{member});
+        Restore<uint32_t> unused(context.within.unevaluated,
+                                 context.within.unevaluated + uint32_t{member});
         if (Checked checked = AccessRules(context).destructor_accessible(
                 at, c, AccessRules::Destroyed::Temporary);
             !checked)
@@ -394,7 +394,7 @@ Analysed<Expression> InitializationRules::constructor_call(
                                                     arguments[i], sequences[i]);
         if (value && !given)
             value = SourceLocationRules(context).used_at(
-                *value, context.constructed_at.value_or(at));
+                *value, context.within.constructed_at.value_or(at));
         if (!value) {
             failures.add(value);
             if (context.is_trapping() || value.diagnosed())
@@ -422,7 +422,7 @@ Analysed<Expression> InitializationRules::constructor_call(
     if (failures)
         return failures.failed();
     if (constructor.is_defaulted() && constructor.parameters().empty() &&
-        context.unevaluated == 0)
+        context.within.unevaluated == 0)
         if (Checked used = use_default_constructor(c, at); !used)
             return used.failure();
     Expression construction =
@@ -447,7 +447,7 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
 {
     /* [basic.def.odr]/2: an unevaluated operand uses nothing; a later use
        that does is the first */
-    if (context.unevaluated != 0)
+    if (context.within.unevaluated != 0)
         return done;
     if (!context.mark_default_constructed(c)) {
         /* [ext:clang_source_location]: one call serves every subobject, but

@@ -59,7 +59,7 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
     made.mark_static_member(context);
     made.mark_inline(context);
     Restore<bool> instantiating(context.instantiating, true);
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<uint32_t> evaluated(context.within.unevaluated, 0);
     FunctionScope scope(context, call.return_type(), made.parameters(), made);
     Scope parameters = context.scope();
     ScratchFrame<Expression> arguments(context.scratch);

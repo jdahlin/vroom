@@ -487,7 +487,7 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
                                            Location at)
 {
     Diagnostics::Reported outside_immediate_context(context);
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<OperandState> apart(context.within, {});
     if (made.is_defined())
         if (Checked completed = complete(made.type(), at); !completed)
             return completed;
