@@ -137,6 +137,13 @@ bool is_convention_or_nullability(SyntaxElement keyword);
    convention or a pointer's size, what it asks checked (declarator.cpp) */
 Analysed<bool> calling_convention(Context &context, SyntaxElement keyword);
 
+/* [ext:gnu_attributes] what of `asked`, the alignment of the typedef-name
+   `specified` was written as, an entity of type `declared` keeps */
+AliasAlignment kept_alias(Type specified, Type declared, AliasAlignment asked);
+/* the one of the declaration that the variable or member `e` names (which
+   an expression of its type carries, as clang's types do) */
+AliasAlignment alias_of(Expression e);
+
 class DeclarationRules
 {
   public:
@@ -206,7 +213,8 @@ class DeclarationRules
     void linkage_specification(LinkageSpecification written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written);
-    Analysed<Type> alias_type(syntax::AliasDeclaration written);
+    Analysed<Type> alias_type(syntax::AliasDeclaration written,
+                              Optional<AliasAlignment &> alias = none_value);
     /* [temp.alias]/1: an alias template's declaration */
     /* [temp.param]/4: the constraint of the type-constraint `written` on
        the parameter `constrained` */
@@ -343,7 +351,15 @@ class DeclarationRules
     /* (placeholder: a trailing-return-type may have one) */
     /* [ext:clang_vla] the number of elements a variable bound folds to */
     Optional<uint32_t> folded_bound(Expression bound);
-    Analysed<Type> type_id(SyntaxElement written, bool placeholder = false);
+    Analysed<Type> type_id(SyntaxElement written, bool placeholder = false,
+                           Optional<AliasAlignment &> alias = none_value);
+    Checked aligned_elements(SyntaxElement at, Type declared,
+                             AliasAlignment alias);
+    /* what `meaning`'s entity takes of the alignment of the typedef-name
+       its type `specified` was written as, added to its effects */
+    void deduced_alias(Variable variable);
+    Checked take_alias(DeclaratorMeaning &meaning, Type specified,
+                       AliasAlignment alias, bool object);
     /* [temp.arg]: the template-arguments `written` (of
        template_argument_items) for `of`'s parameters, appended to `out`
        (`first`: the count of the first parameters' arguments, already its last) */
@@ -372,7 +388,9 @@ class DeclarationRules
        (Specializations::pack) */
     Analysed<SpecializationIndex> dependent_arguments(SyntaxElement list);
     /* [dcl.type.decltype]/1 */
-    Analysed<Type> decltype_specifier(DecltypeSpecifier written);
+    Analysed<Type>
+    decltype_specifier(DecltypeSpecifier written,
+                       Optional<AliasAlignment &> alias = none_value);
     /* [temp.names]/1: the class a class template's template-id names */
     Analysed<Type> template_id_type(SimpleTemplateId written);
     Analysed<Type> builtin_template_id(SimpleTemplateId written);
@@ -417,6 +435,8 @@ class DeclarationRules
         bool array = false;
         SyntaxElement bracket, bound;
     };
+    Checked new_alignment(SyntaxElement at, Type specified, Type built,
+                          AliasAlignment alias, bool array);
     Analysed<NewType> new_type_id(NewTypeId written);
     /* ... or of the type-id in its parentheses */
     Analysed<NewType> new_parenthesized_type(SyntaxElement type_id);
@@ -495,14 +515,14 @@ class DeclarationRules
     Analysed<Type>
     decl_specifier_seq(SyntaxRef written, bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value,
-                       Optional<uint32_t &> alias_alignment = none_value);
-    /* `alias_alignment`: where the declaration may have a typedef-name of
+                       Optional<AliasAlignment &> alias = none_value);
+    /* `alias`: where the declaration may have a typedef-name of
        another alignment than its type's, that (aliased_type) */
     Analysed<Type> specified_type(SyntaxRef written, bool declarators,
                                   Optional<DeclSpecifiers &> specifiers,
                                   AttributeEffects::VectorSize &vector,
                                   SyntaxElement &atomic,
-                                  Optional<uint32_t &> alias_alignment);
+                                  Optional<AliasAlignment &> alias);
     /* [ext:clang_atomic] (atomic-type.cpp) */
     Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
     /* [ext:clang_bit_int]: _BitInt(N) */
@@ -691,7 +711,9 @@ class DeclarationRules
                                  ConstexprSpecifier constexpr_,
                                  SyntaxElement initializer);
     /* [ext:gnu_typeof] */
-    Analysed<Type> typeof_specifier(SyntaxElement written);
+    Analysed<Type>
+    typeof_specifier(SyntaxElement written,
+                     Optional<AliasAlignment &> alias = none_value);
     /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,
@@ -833,14 +855,17 @@ class DeclarationRules
     Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped,
                                         Optional<Type> &dependent);
     Analysed<FundamentalType> underlying_of(Type named, Location at);
-    Analysed<Type> qualified_type_name(SimpleTypeName written);
+    Analysed<Type>
+    qualified_type_name(SimpleTypeName written,
+                        Optional<AliasAlignment &> alias = none_value);
     Analysed<Type> typename_specifier(TypenameSpecifier written);
     Analysed<Type> type_named_in(NestedNameSpecifier qualifier,
                                  SyntaxElement identifier,
-                                 SimpleTemplateId template_id, bool typename_);
+                                 SimpleTemplateId template_id, bool typename_,
+                                 Optional<AliasAlignment &> alias = none_value);
     /* [dcl.type.simple]: the class a type-name names */
     Analysed<Type> type_name(SyntaxElement identifier,
-                             Optional<uint32_t &> alignment = none_value);
+                             Optional<AliasAlignment &> alias = none_value);
     /* [class.mem] */
     void member_specification(syntax::MemberSpecification written,
                               ScratchFrame<MemberFunctionBody> *bodies);

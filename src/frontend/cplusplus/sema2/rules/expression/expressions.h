@@ -243,7 +243,8 @@ class ExpressionRules
     /* the size or alignment of `operand` (of the expression `measured`) */
     Analysed<Expression> measure(Location at, Location written, bool alignof_,
                                  Type operand, Optional<Expression> measured,
-                                 bool data_size = false, bool vendor = false);
+                                 bool data_size = false, bool vendor = false,
+                                 uint32_t alias = 0);
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */

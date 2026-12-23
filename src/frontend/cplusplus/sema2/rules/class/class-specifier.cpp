@@ -218,12 +218,6 @@ Checked DeclarationRules::close_layout(Class defined)
                                        "a class with virtual bases"));
             continue;
         }
-        /* (a packed class gives its members the alignment 1 whatever their
-           types') */
-        if (member->symbol_attributes().alias_alignment && !of_class.packed)
-            failed.add(context.not_yet(member->where(), "ext:gnu_attributes",
-                                       "a data member whose type has another "
-                                       "alignment"));
     }
     if (failed)
         return failed.failed();
@@ -1296,9 +1290,8 @@ void DeclarationRules::member_declaration(
                          .class_template_allowed = true,
                          .thread_allowed = true,
                          .anonymous_allowed = true};
-    auto type =
-        decl_specifier_seq(written.decl_specifier_seq(), !declarators.empty(),
-                           flags, flags.alias_alignment);
+    auto type = decl_specifier_seq(written.decl_specifier_seq(),
+                                   !declarators.empty(), flags);
     if (!type) {
         Class of = *context.scope().owner()->as_class();
         context.lose_member(of);
@@ -1309,13 +1302,6 @@ void DeclarationRules::member_declaration(
     if (flags.thread_ && (declarators.empty() || flags.friend_)) {
         context.not_yet(flags.thread_, "dcl.stc",
                         "thread_local where no variable is declared");
-        return;
-    }
-    if (flags.alias_alignment &&
-        (declarators.empty() || flags.friend_ || flags.typedef_ ||
-         flags.storage.kind == StorageClass::Static)) {
-        context.not_yet(written, "ext:gnu_attributes",
-                        "this use of a type of another alignment");
         return;
     }
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
@@ -1418,11 +1404,6 @@ void DeclarationRules::member_declarator(SyntaxElement member,
                            "non-local variables");
         return;
     }
-    if (parts.bit_field && flags.alias_alignment) {
-        context.not_yet(member, "ext:gnu_attributes",
-                        "this use of a type of another alignment");
-        return;
-    }
     if (parts.bit_field) {
         if (!not_member_function(flags) || !not_constinit(flags) ||
             !not_thread_local(flags) ||
@@ -1434,6 +1415,14 @@ void DeclarationRules::member_declarator(SyntaxElement member,
             !gnu_declarator(context, gnu, own) ||
             !bit_field_effects(context, own))
             return;
+        /* [ext:gnu_attributes] the bit-field's unit is aligned as the
+           typedef-name of its type says */
+        if (flags.alias.dependent) {
+            context.not_yet(member, "ext:gnu_attributes",
+                            "a bit-field of a dependent alignment");
+            return;
+        }
+        own.symbol.alias_alignment = flags.alias.bytes;
         (void)bit_field(parts, type, flags, own.symbol);
         return;
     }
@@ -1447,12 +1436,6 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return;
-    if (flags.alias_alignment &&
-        (meaning->function || !(meaning->type == type))) {
-        context.not_yet(meaning->id, "ext:gnu_attributes",
-                        "this use of a type of another alignment");
-        return;
-    }
     meaning = through_function_type(*meaning);
     if (!return_placeholder(flags, *meaning) ||
         !member_storage(context, flags.storage, meaning->function))
@@ -1465,6 +1448,11 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         meaning->declared(true, flags.storage.kind == StorageClass::Static));
     if (!meaning)
         return;
+    DeclaratorMeaning aligned = *meaning;
+    if (!take_alias(aligned, type, flags.alias,
+                    flags.storage.kind == StorageClass::Static))
+        return;
+    meaning = aligned;
     if (!meaning->function && !not_member_function(flags))
         return;
     if (!constructor_specifiers(flags, *meaning))
@@ -1567,11 +1555,6 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     }
     if (member_declared && overlapping)
         member_declared->mark_overlapping(context);
-    if (member_declared && flags.alias_alignment) {
-        SymbolAttributes of_type;
-        of_type.alias_alignment = flags.alias_alignment;
-        member_declared->add_symbol_attributes(context, of_type);
-    }
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */

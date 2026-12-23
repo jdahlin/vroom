@@ -157,6 +157,8 @@ enum class SymbolRequest : uint16_t {
     NoDestroy = 8192,
     /* [ext:gnu_attributes]: as static */
     InternalLinkage = 16384,
+    /* require_constant_initialization: a variable's, as constinit */
+    ConstantInitialization = 32768,
 };
 /* those only a function takes */
 inline constexpr uint16_t function_requests = static_cast<uint16_t>(
@@ -165,7 +167,20 @@ inline constexpr uint16_t function_requests = static_cast<uint16_t>(
       static_cast<unsigned>(SymbolRequest::Unavailable) |
       static_cast<unsigned>(SymbolRequest::Uninitialized) |
       static_cast<unsigned>(SymbolRequest::NoDestroy) |
-      static_cast<unsigned>(SymbolRequest::InternalLinkage)));
+      static_cast<unsigned>(SymbolRequest::InternalLinkage) |
+      static_cast<unsigned>(SymbolRequest::ConstantInitialization)));
+
+/* [ext:gnu_attributes] aligned of a typedef-name: the alignment of what is
+   declared through the name where it is not the type's own (0: it is);
+   of a templated one, the value-dependent expression */
+struct AliasAlignment {
+    uint32_t bytes = 0;
+    Optional<ExpressionIndex> dependent;
+    explicit operator bool() const
+    {
+        return bytes || dependent;
+    }
+};
 
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
@@ -239,7 +254,17 @@ struct SymbolAttributes {
        alignment: the typedef-name's; of a data member, that of the
        typedef-name its type was written as */
     uint32_t alias_alignment = 0;
+    /* ... dependent_alignment is that typedef-name's: its value replaces
+       the type's alignment */
+    bool dependent_of_alias = false;
 
+    AliasAlignment alias() const
+    {
+        AliasAlignment named{.bytes = alias_alignment};
+        if (dependent_of_alias)
+            named.dependent = dependent_alignment;
+        return named;
+    }
     bool asks(SymbolRequest request) const
     {
         return requests & static_cast<uint16_t>(request);
@@ -324,6 +349,7 @@ struct SymbolAttributes {
         trivial_abi = trivial_abi || other.trivial_abi;
         if (other.alias_alignment)
             alias_alignment = other.alias_alignment;
+        dependent_of_alias = dependent_of_alias || other.dependent_of_alias;
     }
     /* what it asks besides a visibility */
     SymbolAttributes without_visibility() const
@@ -343,6 +369,7 @@ struct SymbolAttributes {
         rest.packed = false;
         rest.alignment_limit = 0;
         rest.alias_alignment = 0;
+        rest.dependent_of_alias = false;
         return rest;
     }
     bool asks_alignment() const

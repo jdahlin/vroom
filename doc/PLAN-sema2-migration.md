@@ -258,7 +258,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | 8 |
 | R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | 9 |
 | R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | 12 |
-| R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | |
+| R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | 6 |
 | R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | |
 | R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | |
 | R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | |
@@ -453,6 +453,11 @@ Left by the packages (refused):
   captured by reference (and, in a lambda, a size of one it does not
   evaluate); a value-dependent bound that is no constant where no one
   evaluates it (a type trait's or a typeid's type-id).
+- R9 (types are canonical, so an alignment stays with declarations):
+  `new` of a typedef-name aligned beyond 16; a for-range variable of one;
+  `__alignof__` of an expression that is no name or member.  Not kept
+  through other expressions (`auto x = f()`, `decltype(*p)`) or a
+  dependent `typename T::name`, where clang keeps the typedef-name.
 
 ## Conditional operator and composite types
 

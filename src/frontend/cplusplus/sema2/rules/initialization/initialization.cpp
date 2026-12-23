@@ -1423,10 +1423,6 @@ InitializationRules::bind_reference(ReferenceType reference,
         compatible = reference_compatible(context, t1, t2);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
-    if (!initializer.is_prvalue() && designates_realigned(initializer))
-        return context.not_yet(initializer.where(), "ext:gnu_attributes",
-                               "a reference to a data member whose type has "
-                               "another alignment");
     /* [class.bit]/3: "A non-const reference shall not bind to a
        bit-field"; a const one is bound to a temporary (5.4.2) */
     if (designates_bit_field(initializer)) {
@@ -1726,7 +1722,8 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
 /* [dcl.constinit]/2: "If a variable declared with the constinit specifier
    has dynamic initialization, the program is ill-formed." */
 Checked InitializationRules::check_constinit(Location at, Variable variable,
-                                             Expression initializer)
+                                             Expression initializer,
+                                             Optional<Location> reported)
 {
     bool thread = variable.thread_storage() == ThreadStorage::Static;
     if ((!variable.is_constinit() && !thread) ||
@@ -1747,9 +1744,9 @@ Checked InitializationRules::check_constinit(Location at, Variable variable,
         explain_not_constant(initializer, variable.type());
         return failed;
     }
-    Failed failed =
-        context.ill_formed(initializer.where(), "dcl.constinit",
-                           "variable does not have a constant initializer");
+    Failed failed = context.ill_formed(
+        reported.value_or(initializer.where()), "dcl.constinit",
+        "variable does not have a constant initializer");
     context.note(at, "required by 'constinit' specifier here");
     explain_not_constant(initializer, variable.type());
     return failed;

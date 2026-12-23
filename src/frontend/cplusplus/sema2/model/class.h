@@ -551,9 +551,6 @@ Optional<DataMember> designated_bit_field(Expression lvalue);
 /* [expr.cond]/5: the glvalue is a bit-field: of a conditional, when either
    operand is, which has no one field */
 bool designates_bit_field(Expression glvalue);
-/* ... a data member declared with a typedef-name of another alignment than
-   its type's (SymbolAttributes::alias_alignment) */
-bool designates_realigned(Expression lvalue);
 
 /* [ext:gnu_vector_size]: the glvalue designates a lane, which no reference
    is bound to */

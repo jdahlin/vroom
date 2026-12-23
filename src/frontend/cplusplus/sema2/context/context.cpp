@@ -244,12 +244,26 @@ void Context::enter_function(Type returns, ParameterList parameters,
         Parameter name = *named;
         ++named;
         if (name.name)
-            declare_variable(name.where, *name.name, parameter.type,
-                             {.duration = StorageDuration::Automatic,
-                              .constexpr_ = false,
-                              .internal = false,
-                              .defined = true});
+            align_parameter(
+                declare_variable(name.where, *name.name, parameter.type,
+                                 {.duration = StorageDuration::Automatic,
+                                  .constexpr_ = false,
+                                  .internal = false,
+                                  .defined = true}),
+                parameter.type, name.alias_alignment);
     }
+}
+
+void Context::align_parameter(Variable declared, Type type, uint32_t alias)
+{
+    if (!alias)
+        return;
+    SymbolAttributes of_type;
+    of_type.alias_alignment = alias;
+    if (!type.as_pointer() && !type.as_reference() && !type.is_dependent())
+        if (auto natural = layout(type); natural && alias > natural->alignment)
+            of_type.alignment = alias;
+    declared.add_symbol_attributes(*this, of_type);
 }
 
 bool Context::in_template() const
@@ -553,7 +567,8 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .where = parameter.where,
                            .name = parameter.name,
                            .has_default = parameter.has_default,
-                           .object_size = parameter.object_size};
+                           .object_size = parameter.object_size,
+                           .alias_alignment = parameter.alias_alignment};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
     storage.parameters.append(record);
@@ -1645,18 +1660,26 @@ uint32_t Context::unit_number(Declaration unnamed) const
     return number;
 }
 
-uint32_t Context::weakest_alignment(Type type, uint32_t natural) const
+static Type ultimate_element(Type type)
 {
     while (auto array = type.as_array())
         type = array->element();
-    for (const auto &weaker : realigned) {
-        Type other = Type::bound(storage, weaker.type);
-        while (auto array = other.as_array())
-            other = array->element();
-        if (other.unqualified() == type.unqualified())
+    return type.unqualified();
+}
+
+uint32_t Context::weakest_alignment(Type type, uint32_t natural) const
+{
+    Type element = ultimate_element(type);
+    for (const auto &weaker : realigned)
+        if (ultimate_element(Type::bound(storage, weaker.type)) == element)
             natural = std::min(natural, weaker.alignment);
-    }
     return natural;
+}
+
+bool Context::has_realigned(Type type) const
+{
+    /* (an alignment is below 2^32) */
+    return weakest_alignment(type, UINT32_MAX) != UINT32_MAX;
 }
 
 uint32_t Context::local_unit_number(Declaration local) const
@@ -2202,6 +2225,9 @@ void Context::set_symbol_attributes(Declaration entity,
     else if (entity.kind() == DeclarationKind::Class)
         storage.classes[detail.class_record()].attributes =
             storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Enumeration)
+        storage.enumerations[detail.enumeration_record()].attributes =
+            storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Namespace)
         storage.namespaces[detail.namespace_record()].attributes =
             storage.symbol_attributes.append(asked);
@@ -2211,9 +2237,18 @@ void Context::set_symbol_attributes(Declaration entity,
     if (asked.visibility != SymbolVisibility::Unsaid &&
         asked.visibility != SymbolVisibility::Default)
         visibility_asked = true;
-    if (entity.kind() == DeclarationKind::TypeAlias && asked.alias_alignment)
-        realigned.append({.type = entity.as_type_alias()->stored(),
-                          .alignment = asked.alias_alignment});
+    if (!asked.alias_alignment)
+        return;
+    Optional<Type> named;
+    if (entity.kind() == DeclarationKind::TypeAlias)
+        named = *entity.as_type_alias();
+    else if (entity.kind() == DeclarationKind::Class)
+        named = Type::of_class(entity);
+    else if (auto enumeration = entity.as_enumeration())
+        named = Type::of_enumeration(*enumeration);
+    if (named)
+        realigned.append(
+            {.type = named->stored(), .alignment = asked.alias_alignment});
 }
 
 /* [ext:gnu_vector_size] the elements' bytes, rounded up to a power of two

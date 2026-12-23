@@ -286,6 +286,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("init_priority", AttributeMeaning::InitPriority, vendor, anything, "",
          "ext:gnu_attributes", true),
     request("no_destroy", SymbolRequest::NoDestroy),
+    request("require_constant_initialization",
+            SymbolRequest::ConstantInitialization),
     rule("pass_object_size", AttributeMeaning::PassObjectSize, vendor, anything,
          "", "ext:gnu_attributes", true),
     rule("pass_dynamic_object_size", AttributeMeaning::PassObjectSize, vendor,
@@ -558,10 +560,17 @@ Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
             ExpressionRules expressions(context);
             if (operand.is_token() || !TypeId::accepts(operand.kind()))
                 return expressions.expression(operand);
-            auto type = DeclarationRules(context).type_id(operand);
+            AliasAlignment alias;
+            auto type =
+                DeclarationRules(context).type_id(operand, false, alias);
             if (!type)
                 return type.failure();
-            return expressions.measure(place, place, true, *type, none_value);
+            if (alias.dependent)
+                return context.not_yet(at, "dcl.align",
+                                       "alignas of a typedef-name of a "
+                                       "dependent alignment");
+            return expressions.measure(place, place, true, *type, none_value,
+                                       false, false, alias.bytes);
         }();
         if (!value)
             return value.failure();

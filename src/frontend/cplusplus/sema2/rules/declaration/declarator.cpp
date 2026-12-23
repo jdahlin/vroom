@@ -1603,7 +1603,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                   "C++2b");
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
-    uint32_t alias_alignment = 0;
+    AliasAlignment alias;
     /* [dcl.spec.auto]/2: "The auto type-specifier ... of a
        parameter-declaration ... designates a placeholder type" for an
        invented template parameter */
@@ -1619,10 +1619,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     Analysed<Type> type = Type::placeholder();
     if (generic)
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
-                                  specifiers, alias_alignment);
+                                  specifiers, alias);
     else
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
-                                  none_value, alias_alignment);
+                                  none_value, alias);
     if (generic)
         taken.merge(specifiers.effects);
     if (!type)
@@ -1684,14 +1684,6 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         return checked.failure();
     Type before_adjustment = parameter.type;
     parameter.type = context.adjusted_parameter(parameter.type);
-    /* (a pointer to it, whose accesses the lowering makes with that
-       alignment: Lowering::alignment_of) */
-    if (alias_alignment) {
-        auto pointer = parameter.type.as_pointer();
-        if (!pointer || !(pointer->pointee() == *type))
-            return context.not_yet(written, "ext:gnu_attributes",
-                                   "this use of a type of another alignment");
-    }
     /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
        ellipsis shall only be used in a parameter-declaration.  When it is
        part of a parameter-declaration-clause, the parameter-declaration
@@ -1716,6 +1708,12 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (pack)
         parameter.type = context.pack_expansion(parameter.type);
     parameter.object_size = std::exchange(taken.object_size, uint8_t{0});
+    /* [ext:gnu_attributes] the object's alignment, or of a pointer, its
+       pointee's (Lowering::pointee_alignment) */
+    if (auto pointer = parameter.type.as_pointer();
+        (pointer && pointer->pointee() == *type) ||
+        kept_alias(*type, parameter.type, alias).bytes)
+        parameter.alias_alignment = alias.bytes;
     if (!(taken.symbol == SymbolAttributes()) || taken.mode ||
         taken.vector.at || taken.condition_count || taken.diagnose_count)
         if (Checked checked = no_effects(context, taken); !checked)
@@ -1750,9 +1748,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                       .internal = false,
                                       .defined = true,
                                       .inline_ = false});
-        SymbolAttributes of_pointee;
-        of_pointee.alias_alignment = alias_alignment;
-        declared.add_symbol_attributes(context, of_pointee);
+        context.align_parameter(declared, parameter.type,
+                                parameter.alias_alignment);
     }
     if (parts.equal) {
         parameter.has_default = true;

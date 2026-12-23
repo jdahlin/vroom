@@ -1084,7 +1084,13 @@ class Context : public Diagnostics
     /* [ext:gnu_attributes] aligned: `natural`, or the least alignment a
        typedef-name of `type` has: what a pointer whose declared type is not
        known may point to */
+    /* [ext:gnu_attributes] a parameter's object as its typedef-name asks
+       (Parameter::alias_alignment) */
+    void align_parameter(Variable declared, Type type, uint32_t alias);
     uint32_t weakest_alignment(Type type, uint32_t natural) const;
+    /* whether a typedef-name of another alignment names `type` or an array
+       of it (an expression of the type may carry it) */
+    bool has_realigned(Type type) const;
     /* [impl.clang] -flax-vector-conversions=all: a value of the vector type
        `from` initializes the other vector type `to`, its bytes: of as many
        bytes, and not both extended */

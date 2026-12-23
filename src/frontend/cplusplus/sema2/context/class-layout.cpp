@@ -385,6 +385,10 @@ ObjectLayout ClassLayout::member_layout_of(Class of_class, DataMember member,
 {
     ObjectLayout layout = natural;
     SymbolAttributes asked = member.symbol_attributes();
+    /* [ext:gnu_attributes] the type's alignment is that of the typedef-name
+       it was written as, which packed and aligned change */
+    if (asked.alias_alignment)
+        layout.alignment = asked.alias_alignment;
     bool packed = asked.packed;
     if (of_class.symbol_attributes().packed) {
         auto of = member.type().as_class();
@@ -509,6 +513,8 @@ uint64_t ClassLayout::place_bits(const BitField &field)
 
 void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
 {
+    if (uint32_t alias = member.symbol_attributes().alias_alignment)
+        natural.alignment = alias;
     uint64_t start = place_bits({.natural = natural,
                                  .asked = member.symbol_attributes().alignment,
                                  .width = member.bit_width(),

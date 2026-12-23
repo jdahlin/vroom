@@ -66,6 +66,11 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
                           {}, *meaning, meaning->declared(false, false));
     if (!meaning)
         return meaning.failure();
+    DeclaratorMeaning aligned = *meaning;
+    if (Checked taken = take_alias(aligned, *specified, specifiers.alias, true);
+        !taken)
+        return taken.failure();
+    meaning = aligned;
     /* [ext:gnu_attributes] cleanup alone of a condition's */
     AttributeEffects others = meaning->effects;
     SyntaxElement cleanup = others.cleanup;
@@ -116,6 +121,10 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
         return meaning.failure();
     if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
+    if (kept_alias(*specified, meaning->type, specifiers.alias))
+        return context.not_yet(meaning->id, "ext:gnu_attributes",
+                               "a for-range-declaration of a type of another "
+                               "alignment");
     if (meaning->function || meaning->type.as_function_type())
         return context.ill_formed(meaning->id, "stmt.ranged",
                                   "for range declaration must declare a "

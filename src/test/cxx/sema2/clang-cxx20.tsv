@@ -71,7 +71,7 @@ CXX/drs/cwg199.cpp	agree
 CXX/drs/cwg19xx.cpp	not-yet	temp.friend
 CXX/drs/cwg1xx.cpp	not-yet	expr.ref
 CXX/drs/cwg201.cpp	agree
-CXX/drs/cwg2026.cpp	not-yet	dcl.attr.grammar
+CXX/drs/cwg2026.cpp	agree
 CXX/drs/cwg20xx.cpp	not-yet	dcl.init.list
 CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
@@ -615,7 +615,7 @@ SemaTemplate/concepts-friends.cpp	not-yet	temp.friend
 SemaTemplate/concepts-inherited-ctor.cpp	not-yet	temp.inst
 SemaTemplate/concepts-lambda.cpp	not-yet	dcl.decl
 SemaTemplate/concepts-no-early-substitution.cpp	not-yet	expr.prim.req
-SemaTemplate/concepts-out-of-line-def.cpp	not-yet	temp.over.link
+SemaTemplate/concepts-out-of-line-def.cpp	not-yet	abi:mangle.template-arg
 SemaTemplate/concepts-recovery-expr.cpp	not-yet	temp.constr.atomic
 SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.constr.atomic
 SemaTemplate/concepts-using-decl.cpp	not-yet	namespace.udecl
@@ -794,7 +794,7 @@ src/test/cxx/sema/gram/expr.const-cast-from-void-pointer.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-const-cast-volatile.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-consteval-copy-non-constexpr-local.cpp	agree
 src/test/cxx/sema/gram/expr.const-consteval-nullptr-temporary.cpp	agree
-src/test/cxx/sema/gram/expr.const-constexpr-ref-member.cpp	not-yet	dcl.attr.grammar
+src/test/cxx/sema/gram/expr.const-constexpr-ref-member.cpp	agree
 src/test/cxx/sema/gram/expr.const-constexpr-reference.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-construct-at-heap.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-construct-at-inactive-union.cpp	not-yet	expr.const
@@ -887,8 +887,8 @@ src/test/cxx/sema/gram/ext.gnu-asm.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-attributes-no-effect.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-attributes-other-targets.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-builtins.cpp	agree
-src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.cpp	not-yet	dcl.attr.grammar
-src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.ill-formed.cpp	not-yet	dcl.attr.grammar
+src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.cpp	agree
+src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.ill-formed.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-statement-expression-tree.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-typeof.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-unavailable.ill-formed.cpp	not-yet	ext:gnu_attributes

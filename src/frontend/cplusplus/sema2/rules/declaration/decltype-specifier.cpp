@@ -29,7 +29,9 @@ static bool holds_lambda(Expression e)
     return holds;
 }
 
-Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
+Analysed<Type>
+DeclarationRules::decltype_specifier(DecltypeSpecifier written,
+                                     Optional<AliasAlignment &> alias)
 {
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     /* [dcl.type.decltype]/1: "The operand of the decltype specifier is an
@@ -65,6 +67,8 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
         e->vector_operator() == VectorOperator::Swizzle)
         return context.not_yet(operand, "ext:clang_ext_vector_type",
                                "decltype of several vector components");
+    if (alias)
+        *alias = alias_of(*e);
     return decltype_of_operand(context, *e, e->parentheses() != 0);
 }
 

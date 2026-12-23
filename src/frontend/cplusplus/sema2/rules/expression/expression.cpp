@@ -881,10 +881,6 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
         if (operand.category() != ValueCategory::Lvalue)
             return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
-        if (designates_realigned(operand))
-            return context.not_yet(at, "ext:gnu_attributes",
-                                   "the address of a data member whose type "
-                                   "has another alignment");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
         if (designates_bit_field(operand))

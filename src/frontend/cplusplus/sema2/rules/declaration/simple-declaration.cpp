@@ -27,7 +27,7 @@ static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
                                     bool defines);
 /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
 static Checked declare_typedef_name(Context &context, SyntaxElement id,
-                                    Type type, uint32_t alignment = 0);
+                                    Type type, AliasAlignment alias = {});
 static Type earlier_bound(Context &context, SyntaxElement id, Type type);
 static Failed exception_specification_mismatch(Context &context,
                                                SyntaxElement id,
@@ -160,19 +160,29 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
         return meaning.failure();
     /* (a mode is in the type; nothing is asked of a typedef-name's symbol) */
     type = meaning->type;
-    uint32_t alignment = meaning->effects.symbol.alignment;
+    AliasAlignment own{.bytes = meaning->effects.symbol.alignment,
+                       .dependent =
+                           meaning->effects.symbol.dependent_alignment};
     SymbolAttributes aligned;
-    aligned.alignment = alignment;
-    if (!(meaning->effects.symbol == aligned) ||
-        (alignment && (meaning->function || type.is_dependent())))
+    aligned.alignment = own.bytes;
+    aligned.dependent_alignment = own.dependent;
+    if (!(meaning->effects.symbol == aligned) || (own && meaning->function))
         return no_effects(context, meaning->effects);
-    if (alignment) {
+    /* [ext:gnu_attributes] the typedef-name's own alignment, else that of
+       the one it names */
+    AliasAlignment alias = own;
+    if (!own) {
+        alias = kept_alias(specified, type, specifiers.alias);
+        if (Checked divides = aligned_elements(meaning->id, type, alias);
+            !divides)
+            return divides;
+    } else if (own.bytes && !type.is_dependent()) {
         auto natural = context.layout(type);
         if (!natural)
             return no_effects(context, meaning->effects);
         /* (nothing asked) */
-        if (natural->alignment == alignment)
-            alignment = 0;
+        if (natural->alignment == own.bytes)
+            alias = {};
     }
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
@@ -192,7 +202,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
     if (specified.as_complex() && !type.as_complex())
         return context.not_yet(written, "ext:gnu_complex",
                                "a type made of a complex type");
-    return declare_typedef_name(context, meaning->id, type, alignment);
+    return declare_typedef_name(context, meaning->id, type, alias);
 }
 
 /* [dcl.typedef]/2: "A typedef-name can also be introduced by an
@@ -201,32 +211,43 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
    if it were introduced by the typedef specifier" */
 Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
 {
-    auto aliased = alias_type(written);
-    if (!aliased)
-        return aliased.failure();
-    return declare_typedef_name(context, written.identifier(), *aliased);
+    AliasAlignment alias;
+    auto type = alias_type(written, alias);
+    if (!type)
+        return type.failure();
+    return declare_typedef_name(context, written.identifier(), *type, alias);
 }
 
 /* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
    names */
-Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
+Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
+                                            Optional<AliasAlignment &> alias)
 {
     /* [dcl.typedef]/2: the attributes appertain to the typedef-name; a
        vector one makes its type */
     AttributeEffects effects;
-    Optional<AttributeEffects &> taken;
-    if (has_vector_size(context, written.attribute_specifier_seq()))
-        taken = effects;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Declared, taken);
+                                     AttributeSubject::Declared, effects);
         !checked)
         return checked.failure();
     AttributeEffects::VectorSize vector = effects.take_vector();
+    /* [ext:gnu_attributes] aligned: the typedef-name's (a template's alias
+       takes none yet) */
+    AliasAlignment own{.bytes = effects.symbol.alignment,
+                       .dependent = effects.symbol.dependent_alignment};
+    if (own && alias) {
+        effects.symbol.alignment = 0;
+        effects.symbol.dependent_alignment = none_value;
+        if (effects.asks_nothing_else())
+            effects.at = {};
+    }
     if (Checked checked = no_effects(context, effects); !checked)
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     Restore<bool> implied(context.typename_implied, true);
-    auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
+    AliasAlignment named;
+    auto type = decl_specifier_seq(type_id.defining_type_specifier_seq(), true,
+                                   none_value, named);
     if (!type)
         return type.failure();
     Type aliased = *type;
@@ -240,7 +261,21 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
             return made.failure();
         aliased = *made;
     }
-    return vector_type(context, vector, aliased);
+    auto made = vector_type(context, vector, aliased);
+    if (!made || !alias)
+        return made;
+    *alias = own;
+    if (!own && *made == aliased) {
+        *alias = kept_alias(*type, *made, named);
+        if (Checked divides = aligned_elements(written, *made, *alias);
+            !divides)
+            return divides.failure();
+    } else if (own.bytes && !made->is_dependent()) {
+        auto natural = context.layout(*made);
+        if (natural && natural->alignment == own.bytes)
+            *alias = {};
+    }
+    return made;
 }
 
 /* [basic.def]/5, in clang's words: an array of unknown bound, or the
@@ -260,8 +295,18 @@ Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
                               "variable has incomplete type '{}'", incomplete);
 }
 
+/* what the typedef-name's symbol records of `alias` */
+static SymbolAttributes aliased(AliasAlignment alias)
+{
+    SymbolAttributes asked;
+    asked.alias_alignment = alias.bytes;
+    asked.dependent_alignment = alias.dependent;
+    asked.dependent_of_alias = static_cast<bool>(alias.dependent);
+    return asked;
+}
+
 static Checked declare_typedef_name(Context &context, SyntaxElement id,
-                                    Type type, uint32_t alignment)
+                                    Type type, AliasAlignment alias)
 {
     Name name = context.name(id);
     auto previous = context.scope().find(name);
@@ -278,17 +323,11 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
                                            class_->name() == Name(0) &&
                                            class_->scope() == context.scope())
             context.name_for_linkage(*class_, name);
-        SymbolAttributes asked;
-        asked.alias_alignment = alignment;
         context.declare_type_alias(context.location(id), name, type)
-            .add_symbol_attributes(context, asked);
+            .add_symbol_attributes(context, aliased(alias));
         return done;
     }
     Optional<Type> earlier = previous->as_type_alias();
-    if (alignment || previous->symbol_attributes().alias_alignment)
-        return context.not_yet(id, "ext:gnu_attributes",
-                               "a second declaration of an aligned "
-                               "typedef-name");
     if (previous->as_class())
         earlier = Type::of_class(*previous);
     if (auto enumeration = previous->as_enumeration())
@@ -311,6 +350,16 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
         return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }
+    /* [ext:gnu_attributes] [impl.clang] each declaration's alignment is
+       the name's, the strictest; a class's or enumeration's own name takes
+       it too (an elaborated-type-specifier does not) */
+    AliasAlignment before = previous->symbol_attributes().alias();
+    if (alias.dependent || before.dependent)
+        return context.not_yet(id, "ext:gnu_attributes",
+                               "a second declaration of a typedef-name of a "
+                               "dependent alignment");
+    if (alias.bytes > before.bytes)
+        previous->add_symbol_attributes(context, aliased(alias));
     /* [dcl.typedef]/4: "In a given class scope, a typedef specifier can be
        used to redeclare any class-name declared in that scope that is not
        also a typedef-name"; /3: in a non-class scope, any type's name */
@@ -366,6 +415,11 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                           specifiers.storage.kind == StorageClass::Static));
     if (!meaning)
         return meaning.failure();
+    DeclaratorMeaning aligned = *meaning;
+    if (Checked taken = take_alias(aligned, type, specifiers.alias, true);
+        !taken)
+        return taken;
+    meaning = aligned;
     type = meaning->type;
     if (qualified_id && !meaning->function && !type.as_function_type() &&
         !context.declarations_here(context.name(meaning->id)).first())
@@ -402,7 +456,33 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return defined.failure();
     if (auto written_bounds = bounds.take(context.location(meaning->id)))
         context.set_written_bounds(*defined, *written_bounds);
+    if (specifiers.placeholder)
+        deduced_alias(*defined);
     return variable_effects(*defined, meaning->effects);
+}
+
+/* [ext:gnu_attributes] [impl.clang] auto deduced from a name declared
+   through an aligned typedef-name keeps the typedef-name */
+void DeclarationRules::deduced_alias(Variable variable)
+{
+    auto initializer = variable.initializer();
+    if (!initializer)
+        return;
+    Expression source = *initializer;
+    while (source.kind() == ExpressionKind::LvalueToRvalue)
+        source = source.operand();
+    if (source.type().as_array() || variable.type().as_array() ||
+        !(source.type().unqualified() == variable.type().unqualified()))
+        return;
+    AliasAlignment alias = alias_of(source);
+    if (!alias.bytes)
+        return;
+    SymbolAttributes of_type;
+    of_type.alias_alignment = alias.bytes;
+    if (auto natural = context.layout(variable.type());
+        natural && alias.bytes > natural->alignment)
+        of_type.alignment = alias.bytes;
+    variable.add_symbol_attributes(context, of_type);
 }
 
 /* [ext:gnu_attributes]: what the attributes ask of a variable's symbol
@@ -438,6 +518,26 @@ Checked DeclarationRules::variable_effects(Variable variable,
                                   "no_destroy attribute can only be applied to "
                                   "a variable with static or thread storage "
                                   "duration");
+    if (asked.asks(SymbolRequest::ConstantInitialization)) {
+        if (automatic)
+            return context.ill_formed(
+                effects.at, "ext:clang_require_constant_initialization",
+                "'require_constant_initialization' attribute only applies "
+                "to global variables");
+        /* (checked here where the declaration has its initializer, else
+           where it is defined, as constinit) */
+        context.declared_constinit(variable);
+        if (auto initializer = variable.initializer()) {
+            InitializationRules initialization(
+                context, {.kind = InitializedEntity::Kind::Variable,
+                          .written = SyntaxElement()});
+            if (Checked checked = initialization.check_constinit(
+                    context.location(effects.at), variable, *initializer,
+                    variable.where());
+                !checked)
+                return checked;
+        }
+    }
     if (asked.init_priority) {
         Type object = variable.type();
         while (auto array = object.as_array())

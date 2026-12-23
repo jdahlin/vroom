@@ -184,6 +184,7 @@ struct ParameterRecord {
     bool has_default = false;
     Optional<ExpressionIndex> default_argument;
     uint8_t object_size = 0;
+    uint32_t alias_alignment = 0;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */
@@ -938,6 +939,9 @@ struct Storage {
            whether they are signed */
         uint8_t value_bits = 0;
         bool signed_values = false;
+        /* [ext:gnu_attributes]: a typedef-name redeclaring its name with
+           aligned */
+        Optional<SymbolAttributesIndex> attributes;
         /* [temp.dep.type]/9.2: a template's enum-base that depends
            (underlying is a stand-in until an instantiation) */
         Optional<StoredType> dependent_base;

@@ -1270,7 +1270,7 @@ ext.gnu-float128-type-traits	compiles
 ext.gnu-inline-overloadable-address	compiles
 ext.gnu-offsetof-base	compiles
 ext.gnu-used-member-function	compiles
-ext.gnu-vector-lax-integer-conversion-overload	not-yet	ext:gnu_attributes
+ext.gnu-vector-lax-integer-conversion-overload	compiles
 ext.gnu.builtin-va-list-signature	compiles
 ext.gnu.builtin-vprintf-chk	compiles
 ext.gnu.cleanup-order	compiles
@@ -1281,10 +1281,10 @@ ext.gnu.no-sanitize-spellings	compiles
 ext.gnu.overloadable-static-redecl	compiles
 ext.gnu.packed-members-and-pragma-pack	compiles
 ext.gnu.ptr-cv-attribute	compiles
-ext.gnu.scoped-attributes	not-yet	ext:gnu_attributes
+ext.gnu.scoped-attributes	compiles
 ext.gnu.static-member-visibility	compiles
 ext.gnu.tls-model-assume-aligned	compiles
-ext.gnu.typedef-lower-alignment	not-yet	ext:gnu_attributes
+ext.gnu.typedef-lower-alignment	compiles
 ext.type-transformations-dependent	compiles
 ext.zero-size-class	compiles
 extern-c-const-linkage	compiles
@@ -3133,9 +3133,9 @@ type-constraint-trailing-pack	compiles
 type-pack-element	compiles
 type-traits-class-properties	compiles
 type-traits-relocatable	compiles
-typedef-aligned-below-scalar	not-yet	ext:gnu_attributes
-typedef-aligned-class-name	not-yet	ext:gnu_attributes
-typedef-aligned	not-yet	ext:gnu_attributes
+typedef-aligned-below-scalar	compiles
+typedef-aligned-class-name	compiles
+typedef-aligned	compiles
 typedef-of-specialization-with-argument	compiles
 typeid-constant	not-yet	expr.const
 typeid-polymorphic-glvalue	compiles

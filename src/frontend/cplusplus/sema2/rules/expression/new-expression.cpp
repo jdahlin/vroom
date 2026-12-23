@@ -23,6 +23,33 @@
 namespace cplusplus::sema2
 {
 
+/* [ext:gnu_attributes] what a new-expression allocates of a typedef-name's
+   alignment: beyond the plain operator new's, a delete-expression would have
+   to know it from the pointer's type, which drops it */
+Checked DeclarationRules::new_alignment(SyntaxElement at, Type specified,
+                                        Type built, AliasAlignment alias,
+                                        bool array)
+{
+    if (!alias)
+        return done;
+    AliasAlignment kept = kept_alias(specified, built, alias);
+    if (kept.dependent || kept.bytes > 16)
+        return context.not_yet(at, "expr.new",
+                               "aligned allocation of a typedef-name's "
+                               "alignment");
+    if (!array || !kept.bytes || built.is_dependent())
+        return done;
+    auto layout = context.layout(built);
+    if (!layout || layout->size % kept.bytes == 0)
+        return done;
+    return context.ill_formed(
+        at, "dcl.array",
+        "size of array element of type '{}' ({} bytes) isn't a multiple of "
+        "its alignment ({} bytes)",
+        built, ModelInteger{.value = layout->size},
+        ModelInteger{.value = kept.bytes});
+}
+
 Analysed<DeclarationRules::NewType>
 DeclarationRules::new_type_id(NewTypeId written)
 {
@@ -85,6 +112,9 @@ DeclarationRules::new_type_id(NewTypeId written)
         else
             built = *made;
     }
+    if (!failures)
+        failures.add(
+            new_alignment(written, *type, *built, specifiers.alias, array));
     if (failures) {
         /* the first bound, which new_expression analyses otherwise */
         if (bound)
@@ -108,6 +138,7 @@ DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
         decl_specifier_seq(view.type_specifier_seq(), false, specifiers);
     if (!type)
         return type.failure();
+    Type specified = *type;
     if (SyntaxElement abstract = view.abstract_declarator()) {
         if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
             return context.not_yet(abstract,
@@ -117,6 +148,10 @@ DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
         if (!type)
             return type.failure();
     }
+    if (Checked checked =
+            new_alignment(type_id, specified, *type, specifiers.alias, false);
+        !checked)
+        return checked.failure();
     return NewType{.type = *type,
                    .placeholder = specifiers.placeholder,
                    .array = false,

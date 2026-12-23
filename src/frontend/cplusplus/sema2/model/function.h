@@ -48,6 +48,10 @@ struct Parameter {
     /* [ext:gnu_attributes]: the object size of its argument is
        passed after it (0: none) */
     uint8_t object_size = 0;
+    /* [ext:gnu_attributes] aligned of a typedef-name: the alignment of the
+       object the body declares, or of a pointer's pointee (0: the type's;
+       the function type's parameter has that) */
+    uint32_t alias_alignment = 0;
 
     static uint8_t object_size_code(uint32_t type, bool dynamic)
     {

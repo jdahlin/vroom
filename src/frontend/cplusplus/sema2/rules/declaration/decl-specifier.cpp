@@ -53,15 +53,18 @@ static bool complex_part(FundamentalType part)
 Analysed<Type>
 DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<DeclSpecifiers &> specifiers,
-                                     Optional<uint32_t &> alias_alignment)
+                                     Optional<AliasAlignment &> alias)
 {
     AttributeEffects::VectorSize vector;
     SyntaxElement atomic;
-    auto type = specified_type(written, declarators, specifiers, vector, atomic,
-                               alias_alignment);
+    auto type =
+        specified_type(written, declarators, specifiers, vector, atomic, alias);
     if (!type)
         return type;
     auto made = vector_type(context, vector, *type);
+    /* (a vector made of the type is another one) */
+    if (made && !(*made == *type) && alias)
+        *alias = {};
     if (!made || !atomic)
         return made;
     return atomic_qualified(atomic, *made);
@@ -75,8 +78,10 @@ static Checked storage_class_specifier(Context &context,
 Analysed<Type> DeclarationRules::specified_type(
     SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
     AttributeEffects::VectorSize &vector, SyntaxElement &atomic,
-    Optional<uint32_t &> alias_alignment)
+    Optional<AliasAlignment &> alias)
 {
+    /* the typedef-name's alignment, into the specifiers too */
+    AliasAlignment named_alias;
     SimpleTypeKeywords keywords;
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
     CvQualifiers cv;
@@ -202,7 +207,7 @@ Analysed<Type> DeclarationRules::specified_type(
             continue;
         }
         if (specifier.is(SyntaxKind::GnuTypeofSpecifier)) {
-            auto specified = typeof_specifier(specifier);
+            auto specified = typeof_specifier(specifier, named_alias);
             if (!specified)
                 return specified.failure();
             named = *specified;
@@ -217,9 +222,10 @@ Analysed<Type> DeclarationRules::specified_type(
                     !specifiers->typedef_ && !specifiers->friend_);
             Analysed<Type> found = Failed{Failure::Diagnosed};
             if (specifier.is_identifier())
-                found = type_name(specifier, alias_alignment);
+                found = type_name(specifier, named_alias);
             else
-                found = qualified_type_name(SimpleTypeName(specifier));
+                found =
+                    qualified_type_name(SimpleTypeName(specifier), named_alias);
             if (!found)
                 return found.failure();
             named = *found;
@@ -274,7 +280,7 @@ Analysed<Type> DeclarationRules::specified_type(
                     return TypeTransformationRules(context).written(s);
                 },
                 [&](DecltypeSpecifier s) -> Analysed<Type> {
-                    return decltype_specifier(s);
+                    return decltype_specifier(s, named_alias);
                 },
                 [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
                     return elaborated_enumeration(s);
@@ -460,6 +466,10 @@ Analysed<Type> DeclarationRules::specified_type(
                                       "a type-specifier that cannot be "
                                       "combined with the ones before it");
     }
+    if (specifiers)
+        specifiers->alias = named_alias;
+    if (alias)
+        *alias = named_alias;
     /* [dcl.typedef]/1: "The typedef specifier shall not be combined in a
        decl-specifier-seq with any other kind of specifier except a
        defining-type-specifier" */
@@ -609,7 +619,8 @@ DeclarationRules::bit_int_specifier(ClangBitIntTypeSpecifier written,
 /* [dcl.name]/1: "the name of a type ... syntactically a declaration for a
    variable or function of that type that omits the name" */
 Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
-                                         bool placeholder)
+                                         bool placeholder,
+                                         Optional<AliasAlignment &> alias)
 {
     if (context.doomed())
         return context.doomed_failure();
@@ -618,16 +629,74 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
     Optional<DeclSpecifiers &> allowed;
     if (placeholder)
         allowed = specifiers;
-    auto type = decl_specifier_seq(view.type_specifier_seq(), true, allowed);
+    AliasAlignment named;
+    auto type =
+        decl_specifier_seq(view.type_specifier_seq(), true, allowed, named);
     if (!type)
         return type;
     SyntaxElement abstract = view.abstract_declarator();
-    if (!abstract)
+    if (!abstract) {
+        if (alias)
+            *alias = named;
         return type;
+    }
     if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
         return context.not_yet(abstract, syntax_kind_subclause(abstract.kind()),
                                syntax_kind_name(abstract.kind()));
-    return abstract_declarator(abstract, *type);
+    auto made = abstract_declarator(abstract, *type);
+    if (!made || !named)
+        return made;
+    AliasAlignment kept = kept_alias(*type, *made, named);
+    if (Checked divides = aligned_elements(abstract, *made, kept); !divides)
+        return divides.failure();
+    if (alias)
+        *alias = kept;
+    return made;
+}
+
+/* [ext:gnu_attributes] the alignment of a typedef-name stays with an object
+   of the named type, an array of it and a reference to it; a pointer,
+   function or other type made of it drops it */
+AliasAlignment kept_alias(Type specified, Type declared, AliasAlignment asked)
+{
+    if (auto reference = declared.as_reference())
+        declared = reference->referred();
+    while (!(declared == specified)) {
+        auto array = declared.as_array();
+        if (!array) {
+            /* (but for the cv-qualifiers added) */
+            if (specified.as_array() ||
+                !(declared.unqualified() == specified.unqualified()))
+                return {};
+            break;
+        }
+        declared = array->element();
+    }
+    return asked;
+}
+
+/* [impl.clang] "size of array element of type 'T' (N bytes) isn't a
+   multiple of its alignment (M bytes)" */
+Checked DeclarationRules::aligned_elements(SyntaxElement at, Type declared,
+                                           AliasAlignment alias)
+{
+    if (auto reference = declared.as_reference())
+        declared = reference->referred();
+    auto array = declared.as_array();
+    if (!array || !alias.bytes || declared.is_dependent())
+        return done;
+    Type element = array->element();
+    while (auto inner = element.as_array())
+        element = inner->element();
+    auto layout = context.layout(element);
+    if (!layout || layout->size % alias.bytes == 0)
+        return done;
+    return context.ill_formed(
+        at, "dcl.array",
+        "size of array element of type '{}' ({} bytes) isn't a multiple of "
+        "its alignment ({} bytes)",
+        element, ModelInteger{.value = layout->size},
+        ModelInteger{.value = alias.bytes});
 }
 
 Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
@@ -681,18 +750,15 @@ static Optional<Type> predeclared_type(Context &context,
     return context.builtin_va_list(context.location(identifier));
 }
 
-/* the type of a typedef-name; one whose alignment is not its type's
-   only where `alignment` takes it ([ext:gnu_attributes] aligned) */
-static Analysed<Type> aliased_type(Context &context, SyntaxElement identifier,
-                                   Declaration alias,
-                                   Optional<uint32_t &> alignment)
+/* the type of a typedef-name, and in `alignment` where it asks, what it is
+   aligned to ([ext:gnu_attributes] aligned; an entity declared through it
+   takes that, other uses of the name drop it, as clang's template
+   arguments do) */
+static Analysed<Type> aliased_type(Declaration alias,
+                                   Optional<AliasAlignment &> alignment)
 {
-    if (uint32_t asked = alias.symbol_attributes().alias_alignment) {
-        if (!alignment)
-            return context.not_yet(identifier, "ext:gnu_attributes",
-                                   "this use of a type of another alignment");
-        *alignment = asked;
-    }
+    if (alignment)
+        *alignment = alias.symbol_attributes().alias();
     return *alias.as_type_alias();
 }
 
@@ -734,7 +800,7 @@ Checked DeclarationRules::no_deduced_class(SyntaxElement at, Type specified,
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
-                                           Optional<uint32_t &> alignment)
+                                           Optional<AliasAlignment &> alias)
 {
     auto looked_up =
         NameLookup(context).unqualified(context.name(identifier), identifier);
@@ -766,8 +832,11 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
     /* [temp.dep.type]/1: inside a class template, its name is the current
        instantiation, the pattern class (an instantiation's substitution
        makes it the specialization) */
-    if (found->as_class())
+    if (found->as_class()) {
+        if (alias)
+            *alias = found->symbol_attributes().alias();
         return Type::of_class(*found);
+    }
     /* [dcl.enum]/1: an enum-name; [dcl.enum]/6: incomplete before its
        closing brace when its underlying type is not fixed */
     if (auto enumeration = found->as_enumeration()) {
@@ -775,13 +844,15 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
             return context.not_yet(identifier, "dcl.enum",
                                    "an enumeration named before its "
                                    "closing brace");
+        if (alias)
+            *alias = found->symbol_attributes().alias();
         return Type::of_enumeration(*enumeration);
     }
     if (auto aliased = found->as_type_alias()) {
         if (aliased->as_complex())
             return context.not_yet(identifier, "ext:gnu_complex",
                                    "a complex type");
-        return aliased_type(context, identifier, *found, alignment);
+        return aliased_type(*found, alias);
     }
     /* [namespace.udecl]/20: "the name introduced by the using-declaration is
        treated as a typedef-name" */
@@ -802,7 +873,9 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
 /* [dcl.type.simple]/1: "nested-name-specifier_opt type-name": the type
    the name names in the namespace, class or enumeration the
    nested-name-specifier nominates ([basic.lookup.qual]) */
-Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
+Analysed<Type>
+DeclarationRules::qualified_type_name(SimpleTypeName written,
+                                      Optional<AliasAlignment &> alias)
 {
     SyntaxElement identifier = written.identifier();
     /* "nested-name-specifier 'template'_opt simple-template-id": the
@@ -814,7 +887,7 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
         return context.not_yet(written, "dcl.type.simple",
                                "this simple-type-specifier");
     return type_named_in(written.nested_name_specifier(), identifier,
-                         template_id, false);
+                         template_id, false, alias);
 }
 
 /*
@@ -864,7 +937,8 @@ Analysed<Type> DeclarationRules::type_requirement(TypeRequirement written)
 Analysed<Type>
 DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
                                 SyntaxElement identifier,
-                                SimpleTemplateId template_id, bool typename_)
+                                SimpleTemplateId template_id, bool typename_,
+                                Optional<AliasAlignment &> alias)
 {
     auto named = qualifier(context, qualifier_written);
     if (!named)
@@ -930,17 +1004,22 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     if (found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");
-    if (found->as_class())
+    if (found->as_class()) {
+        if (alias)
+            *alias = found->symbol_attributes().alias();
         return Type::of_class(*found);
+    }
     if (auto enumeration = found->as_enumeration()) {
         if (enumeration->underlying_type() == FundamentalType::None)
             return context.not_yet(identifier, "dcl.enum",
                                    "an enumeration named before its "
                                    "closing brace");
+        if (alias)
+            *alias = found->symbol_attributes().alias();
         return Type::of_enumeration(*enumeration);
     }
     if (found->as_type_alias())
-        return aliased_type(context, identifier, *found, none_value);
+        return aliased_type(*found, alias);
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }
@@ -1205,6 +1284,56 @@ static Checked storage_class_specifier(Context &context,
     if (specifier.is(StandardKeyword::Mutable))
         specifiers->storage.kind = StorageClass::Mutable;
     return done;
+}
+
+Checked DeclarationRules::take_alias(DeclaratorMeaning &meaning, Type specified,
+                                     AliasAlignment alias, bool object)
+{
+    if (!alias || meaning.function || meaning.type.as_function_type() ||
+        (!object && meaning.type.as_reference()))
+        return done;
+    AliasAlignment kept = kept_alias(specified, meaning.type, alias);
+    if (!kept)
+        return done;
+    if (Checked divides = aligned_elements(meaning.id, meaning.type, kept);
+        !divides)
+        return divides;
+    SymbolAttributes &asked = meaning.effects.symbol;
+    if (kept.dependent) {
+        if (asked.dependent_alignment)
+            return context.not_yet(meaning.id, "dcl.align",
+                                   "a second dependent alignment");
+        asked.dependent_alignment = kept.dependent;
+        asked.dependent_of_alias = true;
+        return done;
+    }
+    asked.alias_alignment = kept.bytes;
+    /* (an object is at least as aligned as its type: a smaller alignment
+       is kept for alignof and for what is reached through it) */
+    if (!object || meaning.type.as_reference())
+        return done;
+    Type element = meaning.type;
+    while (auto array = element.as_array())
+        element = array->element();
+    if (!element.is_dependent())
+        if (auto natural = context.layout(element);
+            natural && kept.bytes > natural->alignment)
+            asked.alignment = std::max(asked.alignment, kept.bytes);
+    return done;
+}
+
+AliasAlignment alias_of(Expression e)
+{
+    if (e.kind() == ExpressionKind::Name) {
+        auto variable = e.named().as_variable();
+        /* (a pointer's is what it points to: Lowering::pointee_alignment) */
+        if (!variable || variable->type().as_pointer())
+            return {};
+        return variable->symbol_attributes().alias();
+    }
+    if (e.kind() == ExpressionKind::Member)
+        return e.accessed_member().symbol_attributes().alias();
+    return {};
 }
 
 } // namespace cplusplus::sema2

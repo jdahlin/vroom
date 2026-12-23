@@ -136,7 +136,8 @@ class InitializationRules
     /* [dcl.constinit]/2: the same of a constinit one, whose specifier (or
        which, instantiated) is at `at` */
     Checked check_constinit(Location at, Variable variable,
-                            Expression initializer);
+                            Expression initializer,
+                            Optional<Location> reported = none_value);
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<ConstantValue>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type

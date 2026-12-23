@@ -1991,6 +1991,7 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     asked.packed = of_pattern.packed;
     asked.alignment_limit = of_pattern.alignment_limit;
     asked.alias_alignment = of_pattern.alias_alignment;
+    asked.dependent_of_alias = of_pattern.dependent_of_alias;
     if (of_pattern.dependent_alignment) {
         auto value = substitution.expression(
             context.expression(*of_pattern.dependent_alignment));
@@ -2004,10 +2005,17 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
                 alignment_value(context, made.where(), *value, asked.alignas_);
             if (!bytes)
                 return bytes.failure();
-            asked.alignment = std::max(asked.alignment, *bytes);
+            /* [ext:gnu_attributes] of a typedef-name, the type's
+               alignment for what is declared through it */
+            if (asked.dependent_of_alias) {
+                asked.alias_alignment = *bytes;
+                asked.dependent_of_alias = false;
+            }
+            if (!of_pattern.dependent_of_alias || made.as_variable())
+                asked.alignment = std::max(asked.alignment, *bytes);
         }
     }
-    if (!made.as_class())
+    if (!made.as_class() && !made.as_type_alias())
         if (Checked checked = strict_enough(context, made.where(), asked, type);
             !checked)
             return checked;
@@ -2546,10 +2554,11 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             return context.ill_formed(at, "temp.inst",
                                       "a member typedef's type invalid with "
                                       "the template's arguments");
-        context.member_accessed(
-            context.declare_type_alias(at, member.name(), *type),
-            member.member_access(), member.access_written());
-        return done;
+        Declaration declared =
+            context.declare_type_alias(at, member.name(), *type);
+        context.member_accessed(declared, member.member_access(),
+                                member.access_written());
+        return instantiate_alignment(substitution, member, declared, *type);
     }
     /* [temp.inst]/3: a member class's declaration, its definition where it
        must be complete */

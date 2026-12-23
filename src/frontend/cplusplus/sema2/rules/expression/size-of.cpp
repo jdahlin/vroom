@@ -69,8 +69,10 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
         vendor = !spelled.failed && length == 11 &&
                  !memcmp(text.data(), "__alignof__", 11);
     }
+    AliasAlignment alias;
     if (type_written) {
-        auto type = DeclarationRules(context).type_id(type_written);
+        auto type =
+            DeclarationRules(context).type_id(type_written, false, alias);
         if (!type)
             return type.failure();
         operand = *type;
@@ -88,9 +90,23 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
                                       spelled_operator(alignof_));
         operand = e->type();
         measured = *e;
+        /* [ext:gnu_attributes] clang's types carry a typedef-name's
+           alignment through expressions; here only a declaration's name
+           says it */
+        if (alignof_ && e->kind() != ExpressionKind::Name &&
+            e->kind() != ExpressionKind::Member && !e->is_type_dependent() &&
+            context.has_realigned(e->type()))
+            return context.not_yet(at, "ext:gnu_attributes",
+                                   "__alignof__ of an expression of a type "
+                                   "with a typedef-name of another alignment");
     }
-    auto made = measure(context.location(at), context.location(written),
-                        alignof_, *operand, measured, data_size, vendor);
+    if (alignof_ && alias.dependent)
+        return context.not_yet(at, "ext:gnu_attributes",
+                               "alignof of a typedef-name of a dependent "
+                               "alignment");
+    auto made =
+        measure(context.location(at), context.location(written), alignof_,
+                *operand, measured, data_size, vendor, alias.bytes);
     if (!made)
         return made;
     /* (taken whether evaluated or not: the value-dependent ones are a
@@ -121,7 +137,11 @@ uint32_t ExpressionRules::declared_alignment(Expression e, uint32_t natural)
 {
     if (e.kind() == ExpressionKind::Name) {
         auto variable = e.named().as_variable();
-        if (!variable || variable->type().as_reference())
+        if (!variable)
+            return natural;
+        if (uint32_t alias = alias_of(e).bytes)
+            return std::max(alias, variable->symbol_attributes().alignment);
+        if (variable->type().as_reference())
             return natural;
         return std::max(natural, variable->symbol_attributes().alignment);
     }
@@ -142,7 +162,8 @@ uint32_t ExpressionRules::declared_alignment(Expression e, uint32_t natural)
 Analysed<Expression> ExpressionRules::measure(Location at, Location written,
                                               bool alignof_, Type operand,
                                               Optional<Expression> measured,
-                                              bool data_size, bool vendor)
+                                              bool data_size, bool vendor,
+                                              uint32_t alias)
 {
     const char *spelled = "sizeof";
     const char *label = "expr.sizeof";
@@ -197,6 +218,9 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
         /* (the declaration's own, of an expression that names one) */
         if (measured)
             value = declared_alignment(*measured, layout->alignment);
+        /* (the typedef-name the type-id names) */
+        if (alias)
+            value = alias;
     }
     /* [ext:clang_datasizeof] a class's data size ([abi:layout]) */
     if (auto c = type.as_class(); c && data_size)

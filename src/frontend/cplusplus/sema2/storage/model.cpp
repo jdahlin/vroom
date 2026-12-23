@@ -1211,7 +1211,8 @@ Parameter ParameterList::Iterator::operator*() const
                         .where = stored.where,
                         .name = stored.name,
                         .has_default = stored.has_default,
-                        .object_size = stored.object_size};
+                        .object_size = stored.object_size,
+                        .alias_alignment = stored.alias_alignment};
     if (stored.default_argument)
         parameter.default_argument =
             Expression(*home, *stored.default_argument);
@@ -1341,6 +1342,8 @@ SymbolAttributes Declaration::symbol_attributes() const
         asked = home->variables[detail.variable_record()].symbol;
     else if (kind() == DeclarationKind::Class)
         asked = home->classes[detail.class_record()].attributes;
+    else if (kind() == DeclarationKind::Enumeration)
+        asked = home->enumerations[detail.enumeration_record()].attributes;
     else if (kind() == DeclarationKind::Namespace)
         asked = home->namespaces[detail.namespace_record()].attributes;
     else if (kind() == DeclarationKind::Template)
@@ -3431,14 +3434,6 @@ bool designates_bit_field(Expression glvalue)
     if (glvalue.kind() == ExpressionKind::Assignment)
         return designates_bit_field(glvalue.assigned_object());
     return static_cast<bool>(designated_bit_field(glvalue));
-}
-
-bool designates_realigned(Expression lvalue)
-{
-    while (lvalue.kind() == ExpressionKind::Assignment)
-        lvalue = lvalue.assigned_object();
-    return lvalue.kind() == ExpressionKind::Member &&
-           lvalue.accessed_member().symbol_attributes().alias_alignment;
 }
 
 bool designates_lane(Expression glvalue)

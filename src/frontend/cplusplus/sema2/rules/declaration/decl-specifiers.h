@@ -77,7 +77,7 @@ struct DeclSpecifiers {
        of each entity declared */
     AttributeEffects effects;
     /* ... aligned of the typedef-name the type is */
-    uint32_t alias_alignment = 0;
+    AliasAlignment alias;
     /* [class.union.anon]: a declaration that may be one of an anonymous
        union, and the class-specifier when it is */
     bool anonymous_allowed = false;
