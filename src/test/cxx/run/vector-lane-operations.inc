@@ -120,6 +120,15 @@ template <class T, int N> __attribute__((noinline)) void operators(int seed)
     BINARY(+)
     BINARY(-)
     BINARY(*)
+    {
+        // a scalar in memory, which the broadcast may read there
+        T kept[2] = {sample<T>(seed + 5), s}, e[N];
+        const T *p = kept + 1;
+        __asm__("" : "+r"(p) : : "memory");
+        for (int i = 0; i < N; i++)
+            e[i] = static_cast<T>(x[i] + kept[1]);
+        check<T, N>("x + *p", a + *p, e);
+    }
     COMPARE(==)
     COMPARE(!=)
     COMPARE(<)
