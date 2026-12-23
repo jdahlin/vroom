@@ -21,31 +21,6 @@ bool has_trivial_default(Class c)
            (c.default_constructor() || c.default_constructor_is_implicit());
 }
 
-bool ExpressionRules::is_class_query(TypeTraitKind trait)
-{
-    switch (trait) {
-    case TypeTraitKind::HasTrivialCopy:
-    case TypeTraitKind::HasTrivialAssign:
-    case TypeTraitKind::HasTrivialMoveConstructor:
-    case TypeTraitKind::HasTrivialMoveAssign:
-    case TypeTraitKind::HasNothrowConstructor:
-    case TypeTraitKind::HasNothrowCopy:
-    case TypeTraitKind::HasNothrowAssign:
-    case TypeTraitKind::HasNothrowMoveAssign:
-    case TypeTraitKind::HasUniqueObjectRepresentations:
-    case TypeTraitKind::IsTriviallyRelocatable:
-    case TypeTraitKind::IsCppTriviallyRelocatable:
-    case TypeTraitKind::IsTriviallyEqualityComparable:
-    case TypeTraitKind::IsCompleteType:
-    case TypeTraitKind::IsImplicitLifetime:
-    case TypeTraitKind::IsBitwiseCloneable:
-    case TypeTraitKind::CanPassInRegs:
-        return true;
-    default:
-        return false;
-    }
-}
-
 /* [meta.unary.prop] a POD: trivial and standard-layout ([class.prop]); a
    scalar is */
 Analysed<bool> ExpressionRules::is_pod(Location at, Type type)

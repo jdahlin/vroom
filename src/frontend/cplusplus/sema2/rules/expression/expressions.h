@@ -791,7 +791,6 @@ class ExpressionRules
     direct_initialization(Location at, CheckedSpan<const Type> types);
     /* [ext:clang_type_traits] the traits of a class's declarations
        (class-traits.cpp) */
-    static bool is_class_query(TypeTraitKind trait);
     Analysed<bool> class_query(Location at, TypeTraitKind trait, Type type);
     Analysed<bool> gnu_member_trait(Location at, TypeTraitKind trait, Class c);
     Analysed<bool> relocatable(Location at, Type type, bool cpp26);
@@ -807,6 +806,10 @@ class ExpressionRules
     /* (type-relations.cpp: by overload resolution) */
     Analysed<bool> equality_comparable(Location at, Type type);
     Analysed<bool> equality_of_subobjects(Location at, Class c);
+    Analysed<Optional<Expression>> unrelated_operator(Location at,
+                                                      PreprocessingOpOrPunc op,
+                                                      Expression first,
+                                                      Expression second);
     Analysed<bool> synthesizes_from_spaceship(Location at, TypeTraitKind trait,
                                               Type left, Type right);
     Analysed<bool> binds_temporary(Location at, Type to, Type from);

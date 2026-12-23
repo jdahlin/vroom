@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace cplusplus::sema2
@@ -103,206 +104,284 @@ enum class TypeTraitKind : uint8_t {
     IsSame,
     /* [meta.const.eval]: __builtin_is_constant_evaluated, of no type */
     IsConstantEvaluated,
+    Count, /* no trait: how many there are */
 };
 
-/* [impl.clang] how many types a trait takes (at least `arity`, more when
-   `variadic`), and whether it relates them (type-relations.cpp) */
-struct TraitShape {
+/* [basic.types]/1: "A class that has been declared but not defined ... is
+   an incompletely-defined object type"; [impl.clang] which traits require
+   a complete class (clang's "incomplete type 'T' used in type trait
+   expression"): an array's element, except where an array of unknown bound
+   is answered without it, or the type itself */
+enum class Completeness : uint8_t {
+    None,
+    Element,
+    BoundedElement,
+    Itself,
+};
+
+/* what answers a trait: `answer` (type-traits.cpp) of one type,
+   type_relation (type-relations.cpp) or class_query (class-traits.cpp) */
+enum class TraitAnswer : uint8_t { OneType, Relation, ClassQuery };
+
+/* [impl.clang] a trait: how many types it takes (at least `arity`, more
+   when `variadic`), what it needs complete and what answers it */
+struct TraitRow {
+    TypeTraitKind kind{};
+    /* clang's spelling, the one its printer gives */
+    const char *name = "";
     uint8_t arity = 1;
     bool variadic = false;
-    bool related = false;
+    Completeness completeness = Completeness::None;
+    TraitAnswer answer = TraitAnswer::OneType;
 };
-constexpr TraitShape trait_shape(TypeTraitKind trait)
+
+consteval auto trait_rows()
 {
-    switch (trait) {
-    case TypeTraitKind::IsConstructible:
-    case TypeTraitKind::IsTriviallyConstructible:
-    case TypeTraitKind::IsNothrowConstructible:
-        return {.arity = 1, .variadic = true, .related = true};
-    case TypeTraitKind::IsAssignable:
-    case TypeTraitKind::IsTriviallyAssignable:
-    case TypeTraitKind::IsNothrowAssignable:
-    case TypeTraitKind::IsBaseOf:
-    case TypeTraitKind::IsConvertible:
-    case TypeTraitKind::IsNothrowConvertible:
-    case TypeTraitKind::IsLayoutCompatible:
-    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
-    case TypeTraitKind::ReferenceConstructsFromTemporary:
-    case TypeTraitKind::ReferenceConvertsFromTemporary:
-    case TypeTraitKind::IsVirtualBaseOf:
-    case TypeTraitKind::LtSynthesizesFromSpaceship:
-    case TypeTraitKind::LeSynthesizesFromSpaceship:
-    case TypeTraitKind::GtSynthesizesFromSpaceship:
-    case TypeTraitKind::GeSynthesizesFromSpaceship:
-        return {.arity = 2, .related = true};
-    case TypeTraitKind::IsSame:
-        return {.arity = 2};
-    default:
-        return {};
-    }
+    using enum TypeTraitKind;
+    using enum Completeness;
+    using enum TraitAnswer;
+    return std::array{
+        TraitRow{.kind = IsVoid, .name = "__is_void"},
+        TraitRow{.kind = IsIntegral, .name = "__is_integral"},
+        TraitRow{.kind = IsFloatingPoint, .name = "__is_floating_point"},
+        TraitRow{.kind = IsArithmetic, .name = "__is_arithmetic"},
+        TraitRow{.kind = IsArray, .name = "__is_array"},
+        TraitRow{.kind = IsBoundedArray, .name = "__is_bounded_array"},
+        TraitRow{.kind = IsUnboundedArray, .name = "__is_unbounded_array"},
+        TraitRow{.kind = IsPointer, .name = "__is_pointer"},
+        TraitRow{.kind = IsLvalueReference, .name = "__is_lvalue_reference"},
+        TraitRow{.kind = IsRvalueReference, .name = "__is_rvalue_reference"},
+        TraitRow{.kind = IsReference, .name = "__is_reference"},
+        TraitRow{.kind = IsFunction, .name = "__is_function"},
+        TraitRow{.kind = IsEnum, .name = "__is_enum"},
+        TraitRow{.kind = IsScopedEnum, .name = "__is_scoped_enum"},
+        TraitRow{.kind = IsClass, .name = "__is_class"},
+        TraitRow{.kind = IsUnion, .name = "__is_union"},
+        TraitRow{.kind = IsMemberPointer, .name = "__is_member_pointer"},
+        TraitRow{.kind = IsMemberFunctionPointer,
+                 .name = "__is_member_function_pointer"},
+        TraitRow{.kind = IsMemberObjectPointer,
+                 .name = "__is_member_object_pointer"},
+        TraitRow{.kind = IsFundamental, .name = "__is_fundamental"},
+        TraitRow{.kind = IsScalar, .name = "__is_scalar"},
+        TraitRow{.kind = IsCompound, .name = "__is_compound"},
+        TraitRow{.kind = IsObject, .name = "__is_object"},
+        TraitRow{.kind = IsConst, .name = "__is_const"},
+        TraitRow{.kind = IsVolatile, .name = "__is_volatile"},
+        TraitRow{.kind = IsSigned, .name = "__is_signed"},
+        TraitRow{.kind = IsUnsigned, .name = "__is_unsigned"},
+        TraitRow{.kind = ArrayRank, .name = "__array_rank"},
+        TraitRow{
+            .kind = IsTrivial, .name = "__is_trivial", .completeness = Element},
+        TraitRow{.kind = IsTriviallyCopyable,
+                 .name = "__is_trivially_copyable",
+                 .completeness = Element},
+        TraitRow{.kind = IsTriviallyDestructible,
+                 .name = "__is_trivially_destructible",
+                 .completeness = BoundedElement},
+        TraitRow{.kind = IsStandardLayout,
+                 .name = "__is_standard_layout",
+                 .completeness = Element},
+        TraitRow{.kind = IsPod, .name = "__is_pod", .completeness = Element},
+        TraitRow{
+            .kind = IsLiteral, .name = "__is_literal", .completeness = Element},
+        TraitRow{.kind = IsAggregate,
+                 .name = "__is_aggregate",
+                 .completeness = Itself},
+        TraitRow{.kind = IsEmpty, .name = "__is_empty", .completeness = Itself},
+        TraitRow{.kind = IsPolymorphic,
+                 .name = "__is_polymorphic",
+                 .completeness = Itself},
+        TraitRow{.kind = IsAbstract,
+                 .name = "__is_abstract",
+                 .completeness = Itself},
+        TraitRow{.kind = IsFinal, .name = "__is_final", .completeness = Itself},
+        TraitRow{.kind = HasVirtualDestructor,
+                 .name = "__has_virtual_destructor",
+                 .completeness = Element},
+        TraitRow{.kind = IsDestructible,
+                 .name = "__is_destructible",
+                 .completeness = BoundedElement},
+        TraitRow{.kind = IsNothrowDestructible,
+                 .name = "__is_nothrow_destructible",
+                 .completeness = BoundedElement},
+        TraitRow{.kind = HasTrivialConstructor,
+                 .name = "__has_trivial_constructor",
+                 .completeness = Element},
+        TraitRow{.kind = HasTrivialDestructor,
+                 .name = "__has_trivial_destructor",
+                 .completeness = Element},
+        TraitRow{.kind = HasTrivialCopy,
+                 .name = "__has_trivial_copy",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasTrivialAssign,
+                 .name = "__has_trivial_assign",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasTrivialMoveConstructor,
+                 .name = "__has_trivial_move_constructor",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasTrivialMoveAssign,
+                 .name = "__has_trivial_move_assign",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasNothrowConstructor,
+                 .name = "__has_nothrow_constructor",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasNothrowCopy,
+                 .name = "__has_nothrow_copy",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasNothrowAssign,
+                 .name = "__has_nothrow_assign",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasNothrowMoveAssign,
+                 .name = "__has_nothrow_move_assign",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = HasUniqueObjectRepresentations,
+                 .name = "__has_unique_object_representations",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = IsTriviallyRelocatable,
+                 .name = "__is_trivially_relocatable",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = IsCppTriviallyRelocatable,
+                 .name = "__builtin_is_cpp_trivially_relocatable",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = IsTriviallyEqualityComparable,
+                 .name = "__is_trivially_equality_comparable",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = IsCompleteType,
+                 .name = "__is_complete_type",
+                 .answer = ClassQuery},
+        TraitRow{.kind = IsImplicitLifetime,
+                 .name = "__builtin_is_implicit_lifetime",
+                 .completeness = Itself,
+                 .answer = ClassQuery},
+        TraitRow{.kind = IsBitwiseCloneable,
+                 .name = "__is_bitwise_cloneable",
+                 .completeness = Element,
+                 .answer = ClassQuery},
+        TraitRow{.kind = CanPassInRegs,
+                 .name = "__can_pass_in_regs",
+                 .completeness = Itself,
+                 .answer = ClassQuery},
+        TraitRow{.kind = ArrayExtent, .name = "__array_extent"},
+        TraitRow{.kind = IsConstructible,
+                 .name = "__is_constructible",
+                 .variadic = true,
+                 .answer = Relation},
+        TraitRow{.kind = IsTriviallyConstructible,
+                 .name = "__is_trivially_constructible",
+                 .variadic = true,
+                 .answer = Relation},
+        TraitRow{.kind = IsNothrowConstructible,
+                 .name = "__is_nothrow_constructible",
+                 .variadic = true,
+                 .answer = Relation},
+        TraitRow{.kind = IsAssignable,
+                 .name = "__is_assignable",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsTriviallyAssignable,
+                 .name = "__is_trivially_assignable",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsNothrowAssignable,
+                 .name = "__is_nothrow_assignable",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = ReferenceConstructsFromTemporary,
+                 .name = "__reference_constructs_from_temporary",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = ReferenceConvertsFromTemporary,
+                 .name = "__reference_converts_from_temporary",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsBaseOf,
+                 .name = "__is_base_of",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsConvertible,
+                 .name = "__is_convertible",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsNothrowConvertible,
+                 .name = "__is_nothrow_convertible",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsLayoutCompatible,
+                 .name = "__is_layout_compatible",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsPointerInterconvertibleBaseOf,
+                 .name = "__is_pointer_interconvertible_base_of",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsVirtualBaseOf,
+                 .name = "__builtin_is_virtual_base_of",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = LtSynthesizesFromSpaceship,
+                 .name = "__builtin_lt_synthesizes_from_spaceship",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = LeSynthesizesFromSpaceship,
+                 .name = "__builtin_le_synthesizes_from_spaceship",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = GtSynthesizesFromSpaceship,
+                 .name = "__builtin_gt_synthesizes_from_spaceship",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = GeSynthesizesFromSpaceship,
+                 .name = "__builtin_ge_synthesizes_from_spaceship",
+                 .arity = 2,
+                 .answer = Relation},
+        TraitRow{.kind = IsSame, .name = "__is_same", .arity = 2},
+        TraitRow{.kind = IsConstantEvaluated},
+    };
+}
+inline constexpr std::array type_traits = trait_rows();
+
+consteval bool every_trait_has_its_row()
+{
+    size_t at = 0;
+    for (const TraitRow &row : type_traits)
+        if (static_cast<size_t>(row.kind) != at++)
+            return false;
+    return at == static_cast<size_t>(TypeTraitKind::Count);
+}
+static_assert(every_trait_has_its_row());
+
+constexpr const TraitRow &trait_row(TypeTraitKind trait)
+{
+    return type_traits[static_cast<size_t>(trait)];
 }
 
-/* the keywords: clang's spellings of each trait (the first, the one its
-   printer gives) */
+/* the other keywords clang spells some traits by */
 struct TraitSpelling {
     const char *name;
     TypeTraitKind trait;
 };
-inline constexpr std::array type_trait_names = {
-    TraitSpelling{.name = "__is_void", .trait = TypeTraitKind::IsVoid},
-    TraitSpelling{.name = "__is_integral", .trait = TypeTraitKind::IsIntegral},
-    TraitSpelling{.name = "__is_floating_point",
-                  .trait = TypeTraitKind::IsFloatingPoint},
-    TraitSpelling{.name = "__is_arithmetic",
-                  .trait = TypeTraitKind::IsArithmetic},
-    TraitSpelling{.name = "__is_array", .trait = TypeTraitKind::IsArray},
-    TraitSpelling{.name = "__is_bounded_array",
-                  .trait = TypeTraitKind::IsBoundedArray},
-    TraitSpelling{.name = "__is_unbounded_array",
-                  .trait = TypeTraitKind::IsUnboundedArray},
-    TraitSpelling{.name = "__is_pointer", .trait = TypeTraitKind::IsPointer},
-    TraitSpelling{.name = "__is_lvalue_reference",
-                  .trait = TypeTraitKind::IsLvalueReference},
-    TraitSpelling{.name = "__is_rvalue_reference",
-                  .trait = TypeTraitKind::IsRvalueReference},
-    TraitSpelling{.name = "__is_reference",
-                  .trait = TypeTraitKind::IsReference},
-    TraitSpelling{.name = "__is_function", .trait = TypeTraitKind::IsFunction},
-    TraitSpelling{.name = "__is_enum", .trait = TypeTraitKind::IsEnum},
-    TraitSpelling{.name = "__is_scoped_enum",
-                  .trait = TypeTraitKind::IsScopedEnum},
-    TraitSpelling{.name = "__is_class", .trait = TypeTraitKind::IsClass},
-    TraitSpelling{.name = "__is_union", .trait = TypeTraitKind::IsUnion},
-    TraitSpelling{.name = "__is_member_pointer",
-                  .trait = TypeTraitKind::IsMemberPointer},
-    TraitSpelling{.name = "__is_member_function_pointer",
-                  .trait = TypeTraitKind::IsMemberFunctionPointer},
-    TraitSpelling{.name = "__is_member_object_pointer",
-                  .trait = TypeTraitKind::IsMemberObjectPointer},
-    TraitSpelling{.name = "__is_fundamental",
-                  .trait = TypeTraitKind::IsFundamental},
-    TraitSpelling{.name = "__is_scalar", .trait = TypeTraitKind::IsScalar},
-    TraitSpelling{.name = "__is_compound", .trait = TypeTraitKind::IsCompound},
-    TraitSpelling{.name = "__is_object", .trait = TypeTraitKind::IsObject},
-    TraitSpelling{.name = "__is_const", .trait = TypeTraitKind::IsConst},
-    TraitSpelling{.name = "__is_volatile", .trait = TypeTraitKind::IsVolatile},
-    TraitSpelling{.name = "__is_signed", .trait = TypeTraitKind::IsSigned},
-    TraitSpelling{.name = "__is_unsigned", .trait = TypeTraitKind::IsUnsigned},
-    TraitSpelling{.name = "__array_rank", .trait = TypeTraitKind::ArrayRank},
-    TraitSpelling{.name = "__is_trivial", .trait = TypeTraitKind::IsTrivial},
-    TraitSpelling{.name = "__is_trivially_copyable",
-                  .trait = TypeTraitKind::IsTriviallyCopyable},
-    TraitSpelling{.name = "__is_trivially_destructible",
-                  .trait = TypeTraitKind::IsTriviallyDestructible},
-    TraitSpelling{.name = "__is_standard_layout",
-                  .trait = TypeTraitKind::IsStandardLayout},
-    TraitSpelling{.name = "__is_pod", .trait = TypeTraitKind::IsPod},
-    TraitSpelling{.name = "__is_literal", .trait = TypeTraitKind::IsLiteral},
-    /* (clang's other spellings of a trait) */
+inline constexpr std::array type_trait_aliases = {
     TraitSpelling{.name = "__is_literal_type",
                   .trait = TypeTraitKind::IsLiteral},
-    TraitSpelling{.name = "__is_aggregate",
-                  .trait = TypeTraitKind::IsAggregate},
-    TraitSpelling{.name = "__is_empty", .trait = TypeTraitKind::IsEmpty},
-    TraitSpelling{.name = "__is_polymorphic",
-                  .trait = TypeTraitKind::IsPolymorphic},
-    TraitSpelling{.name = "__is_abstract", .trait = TypeTraitKind::IsAbstract},
-    TraitSpelling{.name = "__is_final", .trait = TypeTraitKind::IsFinal},
-    TraitSpelling{.name = "__has_virtual_destructor",
-                  .trait = TypeTraitKind::HasVirtualDestructor},
-    TraitSpelling{.name = "__is_destructible",
-                  .trait = TypeTraitKind::IsDestructible},
-    TraitSpelling{.name = "__is_nothrow_destructible",
-                  .trait = TypeTraitKind::IsNothrowDestructible},
-    TraitSpelling{.name = "__has_trivial_constructor",
-                  .trait = TypeTraitKind::HasTrivialConstructor},
-    TraitSpelling{.name = "__has_trivial_destructor",
-                  .trait = TypeTraitKind::HasTrivialDestructor},
-    TraitSpelling{.name = "__has_unique_object_representations",
-                  .trait = TypeTraitKind::HasUniqueObjectRepresentations},
-    TraitSpelling{.name = "__reference_constructs_from_temporary",
-                  .trait = TypeTraitKind::ReferenceConstructsFromTemporary},
-    TraitSpelling{.name = "__reference_converts_from_temporary",
-                  .trait = TypeTraitKind::ReferenceConvertsFromTemporary},
-    TraitSpelling{.name = "__is_constructible",
-                  .trait = TypeTraitKind::IsConstructible},
-    TraitSpelling{.name = "__is_trivially_constructible",
-                  .trait = TypeTraitKind::IsTriviallyConstructible},
-    TraitSpelling{.name = "__is_nothrow_constructible",
-                  .trait = TypeTraitKind::IsNothrowConstructible},
-    TraitSpelling{.name = "__is_assignable",
-                  .trait = TypeTraitKind::IsAssignable},
-    TraitSpelling{.name = "__is_trivially_assignable",
-                  .trait = TypeTraitKind::IsTriviallyAssignable},
-    TraitSpelling{.name = "__is_nothrow_assignable",
-                  .trait = TypeTraitKind::IsNothrowAssignable},
-    TraitSpelling{.name = "__is_base_of", .trait = TypeTraitKind::IsBaseOf},
-    TraitSpelling{.name = "__is_convertible",
-                  .trait = TypeTraitKind::IsConvertible},
-    TraitSpelling{.name = "__is_nothrow_convertible",
-                  .trait = TypeTraitKind::IsNothrowConvertible},
-    TraitSpelling{.name = "__is_layout_compatible",
-                  .trait = TypeTraitKind::IsLayoutCompatible},
-    TraitSpelling{.name = "__is_pointer_interconvertible_base_of",
-                  .trait = TypeTraitKind::IsPointerInterconvertibleBaseOf},
     TraitSpelling{.name = "__is_convertible_to",
                   .trait = TypeTraitKind::IsConvertible},
-    TraitSpelling{.name = "__is_same", .trait = TypeTraitKind::IsSame},
     TraitSpelling{.name = "__is_same_as", .trait = TypeTraitKind::IsSame},
-    TraitSpelling{.name = "__has_trivial_copy",
-                  .trait = TypeTraitKind::HasTrivialCopy},
-    TraitSpelling{.name = "__has_trivial_assign",
-                  .trait = TypeTraitKind::HasTrivialAssign},
-    TraitSpelling{.name = "__has_trivial_move_constructor",
-                  .trait = TypeTraitKind::HasTrivialMoveConstructor},
-    TraitSpelling{.name = "__has_trivial_move_assign",
-                  .trait = TypeTraitKind::HasTrivialMoveAssign},
-    TraitSpelling{.name = "__has_nothrow_constructor",
-                  .trait = TypeTraitKind::HasNothrowConstructor},
-    TraitSpelling{.name = "__has_nothrow_copy",
-                  .trait = TypeTraitKind::HasNothrowCopy},
-    TraitSpelling{.name = "__has_nothrow_assign",
-                  .trait = TypeTraitKind::HasNothrowAssign},
-    TraitSpelling{.name = "__has_nothrow_move_assign",
-                  .trait = TypeTraitKind::HasNothrowMoveAssign},
-    TraitSpelling{.name = "__is_trivially_relocatable",
-                  .trait = TypeTraitKind::IsTriviallyRelocatable},
-    TraitSpelling{.name = "__builtin_is_cpp_trivially_relocatable",
-                  .trait = TypeTraitKind::IsCppTriviallyRelocatable},
-    TraitSpelling{.name = "__is_trivially_equality_comparable",
-                  .trait = TypeTraitKind::IsTriviallyEqualityComparable},
-    TraitSpelling{.name = "__is_complete_type",
-                  .trait = TypeTraitKind::IsCompleteType},
-    TraitSpelling{.name = "__builtin_is_implicit_lifetime",
-                  .trait = TypeTraitKind::IsImplicitLifetime},
-    TraitSpelling{.name = "__is_bitwise_cloneable",
-                  .trait = TypeTraitKind::IsBitwiseCloneable},
-    TraitSpelling{.name = "__can_pass_in_regs",
-                  .trait = TypeTraitKind::CanPassInRegs},
-    TraitSpelling{.name = "__builtin_is_virtual_base_of",
-                  .trait = TypeTraitKind::IsVirtualBaseOf},
-    TraitSpelling{.name = "__builtin_lt_synthesizes_from_spaceship",
-                  .trait = TypeTraitKind::LtSynthesizesFromSpaceship},
-    TraitSpelling{.name = "__builtin_le_synthesizes_from_spaceship",
-                  .trait = TypeTraitKind::LeSynthesizesFromSpaceship},
-    TraitSpelling{.name = "__builtin_gt_synthesizes_from_spaceship",
-                  .trait = TypeTraitKind::GtSynthesizesFromSpaceship},
-    TraitSpelling{.name = "__builtin_ge_synthesizes_from_spaceship",
-                  .trait = TypeTraitKind::GeSynthesizesFromSpaceship},
     TraitSpelling{.name = "__reference_binds_to_temporary",
                   .trait = TypeTraitKind::ReferenceConstructsFromTemporary},
     TraitSpelling{.name = "__is_sealed", .trait = TypeTraitKind::IsFinal},
-    TraitSpelling{.name = "__array_extent",
-                  .trait = TypeTraitKind::ArrayExtent},
 };
-
-/* clang's spelling of a trait, the one its printer gives */
-constexpr const char *type_trait_keyword(TypeTraitKind trait)
-{
-    for (const TraitSpelling &k : type_trait_names)
-        if (k.trait == trait)
-            return k.name;
-    return "";
-}
 
 } // namespace cplusplus::sema2

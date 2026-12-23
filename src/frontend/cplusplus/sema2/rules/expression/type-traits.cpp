@@ -24,16 +24,18 @@
 #include "../initialization/initialization.h"
 #include "../../context/restore.h"
 
-#include <string_view>
-
 namespace cplusplus::sema2
 {
 
-static Optional<TypeTraitKind> trait_named(const char *s, size_t n)
+static Optional<TypeTraitKind> trait_named(Context &context,
+                                           SyntaxElement keyword)
 {
-    for (const TraitSpelling &k : type_trait_names)
-        if (strlen(k.name) == n && memcmp(k.name, s, n) == 0)
-            return k.trait;
+    for (const TraitRow &row : type_traits)
+        if (context.spells(keyword, row.name))
+            return row.kind;
+    for (const TraitSpelling &alias : type_trait_aliases)
+        if (context.spells(keyword, alias.name))
+            return alias.trait;
     return none_value;
 }
 
@@ -61,18 +63,6 @@ static WithoutExtents without_extents(Type t)
     }
     return w;
 }
-
-/* [basic.types]/1: "A class that has been declared but not defined ... is
-   an incompletely-defined object type"; [impl.clang] which traits require
-   a complete class (clang's "incomplete type 'T' used in type trait
-   expression"), each named: an array's element, except where an array of
-   unknown bound is answered without it, or the type itself */
-enum class Completeness : uint8_t {
-    None,
-    Element,
-    BoundedElement,
-    Itself,
-};
 
 /* [dcl.constexpr]/3, [class.dtor]/9: a constexpr destructor, or an implicit
    one whose subobjects' are */
@@ -164,98 +154,6 @@ bool is_literal(Type type)
     return !element.as_function_type();
 }
 
-static Completeness completeness(TypeTraitKind trait)
-{
-    switch (trait) {
-    case TypeTraitKind::IsTrivial:
-    case TypeTraitKind::IsTriviallyCopyable:
-    case TypeTraitKind::IsStandardLayout:
-    case TypeTraitKind::IsPod:
-    case TypeTraitKind::IsLiteral:
-    case TypeTraitKind::HasVirtualDestructor:
-    case TypeTraitKind::HasTrivialConstructor:
-    case TypeTraitKind::HasTrivialDestructor:
-    case TypeTraitKind::HasUniqueObjectRepresentations:
-    case TypeTraitKind::HasTrivialCopy:
-    case TypeTraitKind::HasTrivialAssign:
-    case TypeTraitKind::HasTrivialMoveConstructor:
-    case TypeTraitKind::HasTrivialMoveAssign:
-    case TypeTraitKind::HasNothrowConstructor:
-    case TypeTraitKind::HasNothrowCopy:
-    case TypeTraitKind::HasNothrowAssign:
-    case TypeTraitKind::HasNothrowMoveAssign:
-    case TypeTraitKind::IsTriviallyRelocatable:
-    case TypeTraitKind::IsCppTriviallyRelocatable:
-    case TypeTraitKind::IsTriviallyEqualityComparable:
-    case TypeTraitKind::IsBitwiseCloneable:
-        return Completeness::Element;
-    case TypeTraitKind::IsTriviallyDestructible:
-    case TypeTraitKind::IsDestructible:
-    case TypeTraitKind::IsNothrowDestructible:
-        return Completeness::BoundedElement;
-    case TypeTraitKind::IsAggregate:
-    case TypeTraitKind::IsEmpty:
-    case TypeTraitKind::IsPolymorphic:
-    case TypeTraitKind::IsAbstract:
-    case TypeTraitKind::IsFinal:
-    case TypeTraitKind::IsImplicitLifetime:
-    case TypeTraitKind::CanPassInRegs:
-        return Completeness::Itself;
-    case TypeTraitKind::IsVoid:
-    case TypeTraitKind::IsIntegral:
-    case TypeTraitKind::IsFloatingPoint:
-    case TypeTraitKind::IsArithmetic:
-    case TypeTraitKind::IsArray:
-    case TypeTraitKind::IsBoundedArray:
-    case TypeTraitKind::IsUnboundedArray:
-    case TypeTraitKind::IsPointer:
-    case TypeTraitKind::IsLvalueReference:
-    case TypeTraitKind::IsRvalueReference:
-    case TypeTraitKind::IsReference:
-    case TypeTraitKind::IsFunction:
-    case TypeTraitKind::IsEnum:
-    case TypeTraitKind::IsScopedEnum:
-    case TypeTraitKind::IsClass:
-    case TypeTraitKind::IsUnion:
-    case TypeTraitKind::IsMemberPointer:
-    case TypeTraitKind::IsMemberFunctionPointer:
-    case TypeTraitKind::IsMemberObjectPointer:
-    case TypeTraitKind::IsFundamental:
-    case TypeTraitKind::IsScalar:
-    case TypeTraitKind::IsCompound:
-    case TypeTraitKind::IsObject:
-    case TypeTraitKind::IsConst:
-    case TypeTraitKind::IsVolatile:
-    case TypeTraitKind::IsSigned:
-    case TypeTraitKind::IsUnsigned:
-    case TypeTraitKind::ArrayRank:
-    case TypeTraitKind::IsConstructible:
-    case TypeTraitKind::IsTriviallyConstructible:
-    case TypeTraitKind::IsNothrowConstructible:
-    case TypeTraitKind::IsAssignable:
-    case TypeTraitKind::IsTriviallyAssignable:
-    case TypeTraitKind::IsNothrowAssignable:
-    case TypeTraitKind::IsBaseOf:
-    case TypeTraitKind::IsConvertible:
-    case TypeTraitKind::IsNothrowConvertible:
-    case TypeTraitKind::IsLayoutCompatible:
-    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
-    case TypeTraitKind::IsSame:
-    case TypeTraitKind::IsConstantEvaluated:
-    case TypeTraitKind::ArrayExtent:
-    case TypeTraitKind::IsCompleteType:
-    case TypeTraitKind::IsVirtualBaseOf:
-    case TypeTraitKind::LtSynthesizesFromSpaceship:
-    case TypeTraitKind::LeSynthesizesFromSpaceship:
-    case TypeTraitKind::GtSynthesizesFromSpaceship:
-    case TypeTraitKind::GeSynthesizesFromSpaceship:
-    case TypeTraitKind::ReferenceConstructsFromTemporary:
-    case TypeTraitKind::ReferenceConvertsFromTemporary:
-        return Completeness::None;
-    }
-    return Completeness::None;
-}
-
 /* [temp.inst]/2: the class whose definition `trait` reads of `t` (by
    the trait's completeness policy: the type itself, an array's element,
    a bounded array's element, or none), which is completed first: a
@@ -265,7 +163,7 @@ static Optional<Class> required_class(TypeTraitKind trait, Type t)
 {
     WithoutExtents w = without_extents(t);
     auto c = w.element.unqualified().as_class();
-    switch (completeness(trait)) {
+    switch (trait_row(trait).completeness) {
     case Completeness::None:
         return none_value;
     case Completeness::Itself:
@@ -279,34 +177,6 @@ static Optional<Class> required_class(TypeTraitKind trait, Type t)
     case Completeness::Element:
         return c;
     }
-    return none_value;
-}
-
-/* the type clang names when the class whose completeness `trait` asks
-   of `t` is incomplete: the class for an array's element, `t` as written
-   otherwise */
-static Optional<Type> incomplete_class(TypeTraitKind trait, Type t)
-{
-    WithoutExtents w = without_extents(t);
-    Type e = w.element.unqualified();
-    switch (completeness(trait)) {
-    case Completeness::None:
-        return none_value;
-    case Completeness::Itself:
-        if (w.array)
-            return none_value;
-        break;
-    case Completeness::BoundedElement:
-        if (w.unbounded)
-            return none_value;
-        break;
-    case Completeness::Element:
-        if (e.as_class() && !e.is_complete())
-            return e;
-        return none_value;
-    }
-    if (e.as_class() && !e.is_complete())
-        return t;
     return none_value;
 }
 
@@ -534,47 +404,10 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         if (auto element = e.as_class())
             return !element->has_nontrivial_destructor();
         return !function && !is_void;
-    /* (class_query) */
-    case TypeTraitKind::HasUniqueObjectRepresentations:
-    case TypeTraitKind::HasTrivialCopy:
-    case TypeTraitKind::HasTrivialAssign:
-    case TypeTraitKind::HasTrivialMoveConstructor:
-    case TypeTraitKind::HasTrivialMoveAssign:
-    case TypeTraitKind::HasNothrowConstructor:
-    case TypeTraitKind::HasNothrowCopy:
-    case TypeTraitKind::HasNothrowAssign:
-    case TypeTraitKind::HasNothrowMoveAssign:
-    case TypeTraitKind::IsTriviallyRelocatable:
-    case TypeTraitKind::IsCppTriviallyRelocatable:
-    case TypeTraitKind::IsTriviallyEqualityComparable:
-    case TypeTraitKind::IsCompleteType:
-    case TypeTraitKind::IsImplicitLifetime:
-    case TypeTraitKind::IsBitwiseCloneable:
-    case TypeTraitKind::CanPassInRegs:
-    case TypeTraitKind::IsConstructible:
-    case TypeTraitKind::IsTriviallyConstructible:
-    case TypeTraitKind::IsNothrowConstructible:
-    case TypeTraitKind::IsAssignable:
-    case TypeTraitKind::IsTriviallyAssignable:
-    case TypeTraitKind::IsNothrowAssignable:
-    case TypeTraitKind::IsBaseOf:
-    case TypeTraitKind::IsConvertible:
-    case TypeTraitKind::IsNothrowConvertible:
-    case TypeTraitKind::IsLayoutCompatible:
-    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
-    case TypeTraitKind::ReferenceConstructsFromTemporary:
-    case TypeTraitKind::ReferenceConvertsFromTemporary:
-    case TypeTraitKind::IsVirtualBaseOf:
-    case TypeTraitKind::LtSynthesizesFromSpaceship:
-    case TypeTraitKind::LeSynthesizesFromSpaceship:
-    case TypeTraitKind::GtSynthesizesFromSpaceship:
-    case TypeTraitKind::GeSynthesizesFromSpaceship:
-    case TypeTraitKind::IsSame:
-    case TypeTraitKind::IsConstantEvaluated:
-    case TypeTraitKind::ArrayExtent:
-        break;
+    /* (TraitRow::answer: another function's, or an expression's) */
+    default:
+        VBUG("a trait type-traits.cpp does not answer");
     }
-    return false;
 }
 
 Analysed<Expression>
@@ -583,23 +416,17 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     ScratchFrame<SyntaxElement> argument(context.scratch);
     SyntaxElement keyword = syntax::type_trait_keyword(written);
     uint32_t arguments = syntax::type_trait_arguments(written, argument);
-    std::array<char, 64> text{};
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, text.data(), text.size());
-    size_t length = context.spelling(keyword, &spelled);
-    Optional<TypeTraitKind> trait;
-    if (!spelled.failed)
-        trait = trait_named(spelled.p, length);
-    std::string_view name(spelled.p, length);
-    if (name == "__is_lvalue_expr" || name == "__is_rvalue_expr")
-        return value_category_trait(
-            written, keyword, name == "__is_lvalue_expr", argument, arguments);
-    if (name == "__array_extent")
+    auto trait = trait_named(context, keyword);
+    bool lvalue = context.spells(keyword, "__is_lvalue_expr");
+    if (lvalue || context.spells(keyword, "__is_rvalue_expr"))
+        return value_category_trait(written, keyword, lvalue, argument,
+                                    arguments);
+    if (trait == TypeTraitKind::ArrayExtent)
         return array_extent(written, keyword, argument, arguments);
     if (!trait)
         return context.not_yet(written, "ext:clang_type_traits",
                                "this type trait");
-    TraitShape shape = trait_shape(*trait);
+    const TraitRow &shape = trait_row(*trait);
     /* [temp.variadic]/5: an argument may be a pack expansion, its `...`
        the element after it */
     uint32_t expansions = 0;
@@ -664,7 +491,7 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         dependent = dependent || type.is_instantiation_dependent();
     if (dependent)
         return new (context) TypeTraitExpression(at, result, 0, which, types);
-    TraitShape shape = trait_shape(which);
+    const TraitRow &shape = trait_row(which);
     if (which == TypeTraitKind::IsConstructible && types.size() == 1 &&
         within_incomplete_class(types[0]))
         return context.not_yet(at, "class.mem",
@@ -679,7 +506,7 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     if (which == TypeTraitKind::IsSame)
         return new (context)
             TypeTraitExpression(at, result, types[0] == types[1], which, types);
-    if (trait_shape(which).related) {
+    if (shape.answer == TraitAnswer::Relation) {
         auto related = type_relation(at, which, types);
         if (!related)
             return related.failure();
@@ -688,22 +515,27 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         return new (context) TypeTraitExpression(
             at, result, static_cast<uint32_t>(*related), which, types);
     }
-    if (auto required = required_class(which, types[0]))
+    if (auto required = required_class(which, types[0])) {
         if (Checked made = TemplateRules(context).complete(*required); !made)
             return made.failure();
-    if (auto named = incomplete_class(which, types[0])) {
-        Failed failed = context.ill_formed(
-            at, "ext:clang_type_traits",
-            "incomplete type '{}' used in type trait expression", *named);
-        Type c = without_extents(*named).element.unqualified();
-        context.note(c.as_class()->where(), "forward declaration of '{}'", c);
-        return failed;
+        Type c = Type::of_class(*required);
+        if (!c.is_complete()) {
+            /* (an array's class is named alone, by the traits of it) */
+            Type named = types[0];
+            if (shape.completeness == Completeness::Element)
+                named = c;
+            Failed failed = context.ill_formed(
+                at, "ext:clang_type_traits",
+                "incomplete type '{}' used in type trait expression", named);
+            context.note(required->where(), "forward declaration of '{}'", c);
+            return failed;
+        }
     }
     if (which == TypeTraitKind::IsNothrowDestructible)
         if (auto c = without_extents(types[0]).element.unqualified().as_class())
             if (auto unknown = destruction(context, *c).unknown)
                 return exception_unknown(at, *unknown);
-    if (is_class_query(which)) {
+    if (shape.answer == TraitAnswer::ClassQuery) {
         auto held = class_query(at, which, types[0]);
         if (!held)
             return held.failure();

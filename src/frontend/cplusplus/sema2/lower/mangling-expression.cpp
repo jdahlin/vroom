@@ -848,7 +848,7 @@ void Mangler::expression(Expression e)
        extended expression" */
     case ExpressionKind::TypeTrait:
         writer.write(itanium::Terminal::UVendorType);
-        writer.source_name(type_trait_keyword(e.trait()));
+        writer.source_name(trait_row(e.trait()).name);
         for (Type argument : e.trait_arguments())
             type(argument);
         writer.write(itanium::Terminal::EEnd);

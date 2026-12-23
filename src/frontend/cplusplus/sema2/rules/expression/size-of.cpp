@@ -60,15 +60,7 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
     }
     bool alignof_ = keyword.is(StandardKeyword::Alignof);
     /* [impl.clang]: __alignof__ is mangled apart from alignof */
-    bool vendor = false;
-    if (alignof_) {
-        std::array<char, 32> text{};
-        common::Buffer spelled{};
-        buffer_fixed(&spelled, text.data(), text.size());
-        size_t length = context.spelling(keyword, &spelled);
-        vendor = !spelled.failed && length == 11 &&
-                 !memcmp(text.data(), "__alignof__", 11);
-    }
+    bool vendor = alignof_ && context.spells(keyword, "__alignof__");
     AliasAlignment alias;
     if (type_written) {
         auto type =

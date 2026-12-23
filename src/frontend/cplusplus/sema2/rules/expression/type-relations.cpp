@@ -367,16 +367,20 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     };
     switch (trait) {
     case TypeTraitKind::IsBaseOf:
-    case TypeTraitKind::IsPointerInterconvertibleBaseOf: {
+    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
+    case TypeTraitKind::IsVirtualBaseOf: {
+        bool virtual_ = trait == TypeTraitKind::IsVirtualBaseOf;
         auto base = unqualified(types[0]).as_class();
         auto derived = unqualified(types[1]).as_class();
         if (!base || !derived || base->key() == ClassKey::Union ||
             derived->key() == ClassKey::Union)
             return false;
-        if (unqualified(types[0]) == unqualified(types[1]))
+        if (!virtual_ && unqualified(types[0]) == unqualified(types[1]))
             return true;
         if (Checked made = complete(types[1]); !made)
             return made.failure();
+        if (virtual_)
+            return derived->virtual_base(*base).has_value();
         /* [basic.compound]/4: of a standard-layout class, any base
            subobject */
         return derived->derives_from(*base) &&
@@ -386,16 +390,6 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     case TypeTraitKind::ReferenceConstructsFromTemporary:
     case TypeTraitKind::ReferenceConvertsFromTemporary:
         return binds_temporary(at, types[0], types[1]);
-    case TypeTraitKind::IsVirtualBaseOf: {
-        auto base = unqualified(types[0]).as_class();
-        auto derived = unqualified(types[1]).as_class();
-        if (!base || !derived || base->key() == ClassKey::Union ||
-            derived->key() == ClassKey::Union)
-            return false;
-        if (Checked made = complete(types[1]); !made)
-            return made.failure();
-        return derived->virtual_base(*base).has_value();
-    }
     case TypeTraitKind::LtSynthesizesFromSpaceship:
     case TypeTraitKind::LeSynthesizesFromSpaceship:
     case TypeTraitKind::GtSynthesizesFromSpaceship:
@@ -480,6 +474,20 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
            (!trivially || !c->has_nontrivial_destructor());
 }
 
+/* what the overloaded operator `op` makes of `first` and `second`, `first`
+   when none takes them, asked as `unrelated` */
+Analysed<Optional<Expression>>
+ExpressionRules::unrelated_operator(Location at, PreprocessingOpOrPunc op,
+                                    Expression first, Expression second)
+{
+    return unrelated(context, [&]() -> Analysed<Expression> {
+        auto called = overloaded_operator(at, op, first, second);
+        if (!called)
+            return called.failure();
+        return called->value_or(first);
+    });
+}
+
 /* `e` or a part of it is a call of an operator<=> */
 static bool calls_three_way(Expression e)
 {
@@ -513,14 +521,7 @@ Analysed<bool> ExpressionRules::synthesizes_from_spaceship(Location at,
         return false;
     Expression first = declared_value(context, at, left);
     Expression second = declared_value(context, at, right);
-    auto made = unrelated(context, [&]() -> Analysed<Expression> {
-        auto called = overloaded_operator(at, op, first, second);
-        if (!called)
-            return called.failure();
-        if (!*called)
-            return first;
-        return **called;
-    });
+    auto made = unrelated_operator(at, op, first, second);
     if (!made)
         return made.failure();
     return *made && calls_three_way(**made);
@@ -544,15 +545,8 @@ Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
     Type reference = context.reference_to(object, true);
     Expression first = declared_value(context, at, reference);
     Expression second = declared_value(context, at, reference);
-    auto made = unrelated(context, [&]() -> Analysed<Expression> {
-        auto called = overloaded_operator(at, PreprocessingOpOrPunc::EqualEqual,
-                                          first, second);
-        if (!called)
-            return called.failure();
-        if (!*called)
-            return first;
-        return **called;
-    });
+    auto made = unrelated_operator(at, PreprocessingOpOrPunc::EqualEqual, first,
+                                   second);
     if (!made)
         return made.failure();
     if (!*made)
@@ -625,15 +619,8 @@ Analysed<bool> ExpressionRules::equality_comparable(Location at, Type type)
             context.qualified(type, {.const_ = true}), true);
         Expression first = declared_value(context, at, reference);
         Expression second = declared_value(context, at, reference);
-        auto made = unrelated(context, [&]() -> Analysed<Expression> {
-            auto called = overloaded_operator(
-                at, PreprocessingOpOrPunc::EqualEqual, first, second);
-            if (!called)
-                return called.failure();
-            if (!*called)
-                return first;
-            return **called;
-        });
+        auto made = unrelated_operator(at, PreprocessingOpOrPunc::EqualEqual,
+                                       first, second);
         if (!made)
             return made.failure();
         return !*made || ((*made)->kind() != ExpressionKind::Call &&

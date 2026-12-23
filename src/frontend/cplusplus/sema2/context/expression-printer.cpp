@@ -477,7 +477,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     /* [ext:clang_type_traits]: its keyword and types, as clang prints
        them */
     case ExpressionKind::TypeTrait: {
-        out.append(type_trait_keyword(e.trait()));
+        out.append(trait_row(e.trait()).name);
         out.append("(");
         const char *separator = "";
         for (Type argument : e.trait_arguments()) {
