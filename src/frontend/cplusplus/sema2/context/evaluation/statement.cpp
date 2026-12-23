@@ -223,16 +223,12 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
     /* [dcl.init]/12: default-initialized */
     else if (frame.call)
         made_whole = default_initialize(made.address(), type, *frame.call);
-    /* (a definition examined on its own, which no call constructs for:
-       no claim) */
-    else if (auto c = innermost_element(type).as_class();
-             c && !c->has_trivial_default_constructor()) {
-        (void)unsupported(at, "expr.const",
-                          "a constructor in a definition without a call");
-        return failed();
+    if (!made_whole) {
+        if (!overlooked())
+            return failed();
+        memory.truncate(mark);
+        return {};
     }
-    if (!made_whole)
-        return failed();
     if (init && !end_full_expression(mark, *init))
         return failed();
     destroyed_later(made.address(), type);
@@ -319,8 +315,11 @@ Evaluator::Flow Evaluator::execute(Statement s)
     case StatementKind::Expression:
         if (auto operand = s.operand()) {
             uint32_t mark = memory.top();
-            if (!discard(*operand) || !end_full_expression(mark, *operand))
-                return failed();
+            if (!discard(*operand) || !end_full_expression(mark, *operand)) {
+                if (!overlooked())
+                    return failed();
+                memory.truncate(mark);
+            }
         }
         return {};
     case StatementKind::If:
@@ -394,6 +393,9 @@ Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
     }
     Evaluated result = value(0);
     if (flow.jump == Jump::None && last) {
+        if (e.type().is_void() && last->kind() != StatementKind::Expression)
+            return stated(e, "this use of statement expressions is not "
+                             "supported in a constant expression");
         if (e.type().is_void())
             flow = execute(*last);
         else if (e.type().as_class() || e.type().as_vector() ||

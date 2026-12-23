@@ -460,7 +460,8 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
         return !outer.is_void();
     }
     case TypeTraitKind::IsBitwiseCloneable:
-        return !element.is_void() && !(c && c->has_failed_member());
+        return !element.is_void() &&
+               !(c && (c->has_failed_member() || c->has_lost_members()));
     case TypeTraitKind::IsImplicitLifetime: {
         /* [basic.types]/9: scalar types, implicit-lifetime classes
            ([class.prop]/9: an aggregate whose destructor is not

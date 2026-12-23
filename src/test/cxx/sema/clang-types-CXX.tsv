@@ -43369,6 +43369,10 @@ E	182:42-182:43	-
 E	182:55-182:56	-
 E	182:59-182:61	-
 E	182:60-182:61	-
+E	288:14-288:27	prvalue	void
+E	288:19-288:20	prvalue	int	1
+E	288:22-288:23	prvalue	int	2
+E	288:25-288:26	prvalue	int	3
 @	CXX/temp/temp.decls/temp.variadic/p4.cpp	-std=c++2a
 D	32:7	int
 D	33:7	int
@@ -43440,6 +43444,10 @@ E	182:42-182:43	-
 E	182:55-182:56	-
 E	182:59-182:61	-
 E	182:60-182:61	-
+E	288:14-288:27	prvalue	void
+E	288:19-288:20	prvalue	int	1
+E	288:22-288:23	prvalue	int	2
+E	288:25-288:26	prvalue	int	3
 @	CXX/temp/temp.decls/temp.variadic/p5.cpp	-std=c++11 -fblocks -fms-extensions
 D	478:7	int (...)
 D	497:5	int ()

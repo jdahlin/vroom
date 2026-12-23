@@ -5,6 +5,7 @@
  * ([temp.inst]/3), and the base's constructors ([class.inhctor.init],
  * inheriting-constructors.cpp).
  */
+#include "../template/unexpanded-packs.h"
 #include "../../context/specializations.h"
 #include "../basic/qualified-lookup.h"
 #include "../basic/usual-deallocation.h"
@@ -122,9 +123,10 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
     if (names_pack && !pack)
-        return context.ill_formed(written, "temp.variadic",
-                                  "using declaration contains unexpanded "
-                                  "parameter pack");
+        if (Checked checked = expanded(context, *named->dependent, qualifier_at,
+                                       "using declaration");
+            !checked)
+            return checked.failure();
     Optional<Class> base;
     bool constructors = false;
     if (!named->dependent) {

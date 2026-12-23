@@ -3405,6 +3405,12 @@ bool designates_bit_field(Expression glvalue)
 bool designates_lane(Expression glvalue)
 {
     switch (glvalue.kind()) {
+    /* [dcl.struct.bind]: a structured binding of one */
+    case ExpressionKind::Name: {
+        auto variable = glvalue.named().as_variable();
+        return variable && variable->binding() &&
+               designates_lane(*variable->binding());
+    }
     case ExpressionKind::VectorElement:
         return true;
     case ExpressionKind::Assignment:

@@ -2,6 +2,7 @@
  * base-initialization.cpp: [class.base.init] Initializing bases and
  * members: a constructor's ctor-initializer.
  */
+#include "../template/unexpanded-packs.h"
 #include "../expression/source-location.h"
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
@@ -284,6 +285,11 @@ Checked DeclarationRules::mem_initializer(
     if (!value)
         return value.failure();
     checks.keep(*value);
+    if (!parts.expansion)
+        if (Checked checked =
+                expanded(context, *value, value->where(), "initializer");
+            !checked)
+            return checked.failure();
     /* [temp.variadic]/5.3: the bases of each element of the packs the
        mem-initializer names, made in each specialization */
     if (parts.expansion) {

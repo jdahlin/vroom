@@ -7,6 +7,7 @@
  *
  * Their satisfaction is rules/template/constraints.cpp's.
  */
+#include "unexpanded-packs.h"
 #include "templates.h"
 #include "implied-checks.h"
 
@@ -164,6 +165,10 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
         auto atom = ExpressionRules(context, true).expression(written);
         if (!atom)
             return atom;
+        if (Checked checked =
+                expanded(context, *atom, atom->where(), "requires clause");
+            !checked)
+            return checked.failure();
         return with_implied(*atom, implied);
     }
     Optional<Expression> joined;
@@ -357,7 +362,8 @@ DeclarationRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
         !analysed)
         return analysed.failure();
     /* [dcl.decl]/4 (clang's words) */
-    if (!context.scope().is_templated()) {
+    /* (nor is a function a template's function declares) */
+    if (!context.scope().is_templated() || context.scope().is_block()) {
         context.drop_parameters(meaning.parameters);
         return context.ill_formed(
             syntax::requires_clause_expression(RequiresClause(written)),

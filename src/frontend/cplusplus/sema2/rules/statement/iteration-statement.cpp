@@ -9,6 +9,7 @@
  *         for ( init-statement condition_opt ; expression_opt ) statement
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
  */
+#include "../template/unexpanded-packs.h"
 #include "../overload/user-conversion.h"
 #include "../../context/statement-nodes.h"
 #include "range-for.h"
@@ -37,6 +38,10 @@ Analysed<Expression> StatementRules::bool_condition(SyntaxElement written)
     auto condition = expressions.expression(written);
     if (!condition)
         return condition.failure();
+    if (Checked checked =
+            expanded(context, *condition, condition->where(), "expression");
+        !checked)
+        return checked.failure();
     auto converted = expressions.contextually_converted(written, *condition);
     if (!converted)
         return converted.failure();
@@ -227,10 +232,13 @@ StatementRules::iteration_statement(IterationStatement written)
     Optional<Expression> increment;
     if (parts.increment) {
         auto analysed = ExpressionRules(context).expression(parts.increment);
-        if (analysed)
+        if (analysed) {
             increment = *analysed;
-        else
+            failed.add(
+                expanded(context, *analysed, analysed->where(), "expression"));
+        } else {
             failed.add(analysed);
+        }
     }
     auto body = loop_body(parts.body);
     if (failed) {
@@ -276,6 +284,10 @@ StatementRules::range_for_statement(IterationStatement written,
                              worse(declared.failure(), range));
     if (!range)
         return without_range(declaration, parts.body, range.failure());
+    if (Checked checked =
+            expanded(context, *range, range->where(), "expression");
+        !checked)
+        return without_range(declaration, parts.body, checked.failure());
     RangeForRules loop(context, range->where());
     auto waits = loop.ends_wait(*range);
     if (!waits)
@@ -334,6 +346,10 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
                              worse(type.failure(), range));
     if (!range)
         return without_range(declaration, parts.body, range.failure());
+    if (Checked checked =
+            expanded(context, *range, range->where(), "expression");
+        !checked)
+        return without_range(declaration, parts.body, checked.failure());
     RangeForRules loop(context, range->where());
     auto waits = loop.ends_wait(*range);
     if (!waits)
@@ -469,8 +485,14 @@ StatementRules::switch_statement(SelectionStatement written,
         }
     } else {
         auto analysed = ExpressionRules(context).expression(parts.condition);
+        Checked checked = done;
         if (analysed)
+            checked =
+                expanded(context, *analysed, analysed->where(), "expression");
+        if (analysed && checked)
             given = *analysed;
+        else if (analysed)
+            failed.add(checked);
         else
             failed.add(analysed);
     }
@@ -650,6 +672,10 @@ Analysed<Expression> StatementRules::case_label_value(SyntaxElement written,
     auto analysed = ExpressionRules(context).expression(written);
     if (!analysed)
         return analysed.failure();
+    if (Checked checked =
+            expanded(context, *analysed, analysed->where(), "case value");
+        !checked)
+        return checked.failure();
     return case_constant(*analysed, type, context.location(written));
 }
 

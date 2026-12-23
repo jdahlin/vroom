@@ -960,6 +960,7 @@ enum class ExtensionKeyword : uint8_t {
     VaArg,
     BitCast,
     Convertvector,
+    GenericSelection,
     Datasizeof,
     Atomic,
     BitInt,
@@ -1046,6 +1047,8 @@ struct DeclSpecifierFacts {
     bool has_defining_type_specifier = false;
     /* a placeholder-type-specifier ([dcl.spec.auto]) */
     bool placeholder = false;
+    /* [ext:gnu_auto_type]: ... written __auto_type */
+    TokenIndex auto_type = 0;
     /* a class-specifier, enum-specifier or elaborated-type-specifier, which
        may be all a declaration declares ([dcl.pre]/5) */
     bool declares_type = false;
@@ -1487,6 +1490,8 @@ class Parser
     NodeIndex violates(const char *rule, const char *subclause, TokenIndex at);
     /* the name before a '<' is dependent and not written template */
     NodeIndex template_keyword_missing(TokenIndex name);
+    /* [ext:gnu_auto_type]: __auto_type is a variable's type only */
+    NodeIndex auto_type_misplaced(TokenIndex at);
     /* violates, for a rule on the tokens alone: no reading of the names
        before them makes the tokens well-formed (failure.whatever_the_names) */
     NodeIndex violates_whatever_the_names(const char *rule,
@@ -1606,6 +1611,10 @@ class Parser
     NodeIndex clang_bit_cast_expression();
     /* ---- ext/clang/convertvector.cpp: __builtin_convertvector(e, T) */
     NodeIndex clang_convertvector_expression();
+    /* ---- ext/clang/generic-selection.cpp: _Generic(e, T: x, default: y) */
+    bool generic_controlling_type();
+    NodeIndex clang_generic_association();
+    NodeIndex clang_generic_selection();
     /* ---- ext/clang/source-location.cpp: __builtin_source_location() */
     NodeIndex clang_source_location_expression();
     /* ---- ext/gnu/typeof.cpp: typeof(e), typeof(T) */

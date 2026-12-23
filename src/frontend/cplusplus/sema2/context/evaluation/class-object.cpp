@@ -99,6 +99,12 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     }
     if (type.as_reference()) {
         Evaluated bound = locate(init, extend);
+        /* [dcl.ref]/5: "initialized to refer to a valid object or
+           function" */
+        if (bound && bound.address().is_past_end() && !numbers())
+            return static_cast<bool>(
+                stated(init, "read of dereferenced one-past-the-end pointer "
+                             "is not allowed in a constant expression"));
         return bound && store(init, place, type, bound.constant());
     }
     auto c = type.as_class();
@@ -192,14 +198,18 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
 {
     extend = extend && !init.from_parentheses();
     AggregateElements elements(c, init);
+    bool whole = true;
     while (auto element = elements.next()) {
         if (!element->member) {
             ConstantAddress at =
                 place.moved(static_cast<uint32_t>(element->offset));
             if (!initialize(at,
                             Type::of_class(*element->declaration.as_class()),
-                            element->initializer, extend))
-                return false;
+                            element->initializer, extend)) {
+                if (!overlooked())
+                    return false;
+                whole = false;
+            }
             continue;
         }
         if (c.key() == ClassKey::Union)
@@ -224,10 +234,13 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
             }
         }
         if (!initialize_member(place, *element->member, element->initializer,
-                               extend))
-            return false;
+                               extend)) {
+            if (!overlooked())
+                return false;
+            whole = false;
+        }
     }
-    return true;
+    return whole;
 }
 
 /* [dcl.init] */
@@ -264,16 +277,20 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
     auto size = static_cast<uint32_t>(layout->size);
     uint32_t count = elements.size();
     uint32_t i = 0;
+    bool whole = true;
     for (Expression given : elements) {
         if (i == array.bound())
-            return true;
+            return whole;
         element_indexes.append(i);
         bool made = initialize(place.moved(i * size), element, given, extend);
         element_indexes.resize(element_indexes.size() - 1);
-        if (!made)
+        if (!made && !overlooked())
             return false;
+        whole = whole && made;
         i++;
     }
+    if (!whole)
+        return false;
     Expression last = *std::ranges::prev(elements.end());
     bool constant = last.kind() == ExpressionKind::Literal;
     for (; i < array.bound(); i++) {
@@ -437,6 +454,7 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
                                    Expression at)
 {
     ConstructedMembers members(c, constructor);
+    bool whole = true;
     while (auto found = members.next()) {
         DataMember member = found->member;
         if (found->uninstantiated) {
@@ -461,10 +479,11 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
                 initialize_members(there, *found->anonymous, constructor, at);
         else
             made = default_initialize(there, member.type(), at);
-        if (!made)
+        if (!made && !overlooked())
             return false;
+        whole = whole && made;
     }
-    return true;
+    return whole;
 }
 
 /* [class.copy.ctor]/14, [class.copy.assign]/12: `to` given the value of
@@ -474,8 +493,9 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
                      Expression at)
 {
     /* (nothing is read of an object without members, whatever is known of
-       it) */
-    if (auto c = type.as_class(); c && c->is_empty())
+       it, but a union's object representation) */
+    if (auto c = type.as_class();
+        c && c->is_empty() && c->key() != ClassKey::Union)
         return true;
     if (!ready(from, at))
         return false;

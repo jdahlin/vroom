@@ -599,6 +599,8 @@ void Mangler::dependent(Expression e)
         return;
     case DependentForm::VaArg:
     case DependentForm::Suspend:
+    case DependentForm::GenericSelection:
+    case DependentForm::GenericAssociation:
     case DependentForm::Initialize:
         VBUG("an initialization in a signature");
     }

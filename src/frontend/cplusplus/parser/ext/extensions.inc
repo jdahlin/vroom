@@ -211,6 +211,12 @@ EXTENSION(ClangBitCast, "clang_bit_cast", Clang,
 EXTENSION(ClangDatasizeof, "clang_datasizeof", Clang,
           "clang Language Extensions: __datasizeof (type-id) and __datasizeof expression, "
           "the size without the tail padding of a class ([abi:layout]'s data size)")
+EXTENSION(ClangGenericSelection, "clang_generic_selection", Clang,
+          "clang Language Extensions, C11 generic selections: C11 6.5.1.1's _Generic, an "
+          "expression chosen by the type of another one or by a type-id")
+EXTENSION(GnuAutoType, "gnu_auto_type", Gnu,
+          "GCC manual 6.7, Referring to a Type with typeof: __auto_type, the type of a "
+          "variable's initializer (clang takes it in C++ as auto)")
 EXTENSION(ClangVla, "clang_vla", Clang,
           "clang Language Extensions: variable length arrays in C++ (C99's, GCC manual 6.20 "
           "Arrays of Variable Length): an automatic array whose bound is a run-time value")

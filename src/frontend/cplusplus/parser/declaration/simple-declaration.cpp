@@ -466,6 +466,8 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     if (facts.name && !facts.qualified_id)
         declare_declarator(specifiers, facts);
     bool function = facts.first == Derivation::Function;
+    if (function && specifiers.auto_type)
+        return auto_type_misplaced(specifiers.auto_type);
     bool placeholder_parameter = facts.placeholder_parameter;
     /* [dcl.decl]/1: init-declarator: declarator requires-clause, and
        [dcl.fct.def.general]/1: declarator requires-clause function-body */

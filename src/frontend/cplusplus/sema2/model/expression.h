@@ -334,6 +334,12 @@ enum class DependentForm : uint8_t {
     Suspend,       /* [expr.await], [expr.yield], [stmt.return.coroutine]:
                       the operand of the CoroutineKeyword `op`, none of a
                       co_return without one */
+    GenericSelection,   /* [ext:clang_generic_selection]: operands the
+                           GenericAssociations; the expression's type is the
+                           controlling expression's, which with `op` 1 is
+                           the last operand */
+    GenericAssociation, /* operands[0] for the expression's type; `op` 1:
+                           default's */
 };
 
 enum class CoroutineKeyword : uint8_t { Await, Yield, Return };

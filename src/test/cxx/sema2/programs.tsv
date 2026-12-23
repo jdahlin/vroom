@@ -2323,6 +2323,7 @@ sema2-alias-dependent-argument	compiles
 sema2-alias-of-a-pack-in-a-constraint	compiles
 sema2-alias-requirements-mangle	compiles
 sema2-alias-value-default	compiles
+sema2-alignas-pack	compiles
 sema2-allocation-function-visibility	compiles
 sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
@@ -2347,6 +2348,7 @@ sema2-base-conversions	compiles
 sema2-base-specifier-access	compiles
 sema2-befriended-twice	compiles
 sema2-binary-operators	compiles
+sema2-bit-cast-values	compiles
 sema2-bit-field-layouts	compiles
 sema2-bit-field-of-dependent-width	compiles
 sema2-bit-fields	compiles
@@ -2434,6 +2436,7 @@ sema2-constrained-member-template-call	compiles
 sema2-constraint-access	compiles
 sema2-constraint-alias-symbol	compiles
 sema2-constraint-private-member	compiles
+sema2-construct-at	compiles
 sema2-construct-in-allocated-element	compiles
 sema2-constructible-of-closure	compiles
 sema2-constructor-declarators	compiles
@@ -2574,6 +2577,7 @@ sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
 sema2-generated-function-features	compiles
 sema2-generic-lambda-static-locals	compiles
+sema2-generic-selection	compiles
 sema2-gnu-abi-tag	compiles
 sema2-gnu-null	compiles
 sema2-half-atomics	compiles

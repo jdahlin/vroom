@@ -4,6 +4,7 @@
  *     expression-statement:
  *         expression_opt ;
  */
+#include "../template/unexpanded-packs.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../../context/expression-nodes.h"
@@ -30,6 +31,12 @@ StatementRules::expression_statement(ExpressionStatement written)
         return value.failure();
     if (Checked used = expressions.not_member_function(*value); !used)
         return used.failure();
+    if (Checked checked =
+            expanded(context, *value, value->where(), "expression");
+        !checked)
+        return checked.failure();
+    if (!context.lambda_closure)
+        context.pack_named = false;
     if (context.binary_count() != binaries) {
         InitializationRules(context).check_full_expression(*value);
         unused_result(*value);

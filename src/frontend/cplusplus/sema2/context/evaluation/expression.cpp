@@ -197,8 +197,12 @@ Evaluated Evaluator::conversion(Expression e)
              (e.operand().kind() == ExpressionKind::Call &&
               e.operand().called().name().is_allocation())))
             return cast_storage(e);
-        if (!casts_addresses())
+        if (!casts_addresses()) {
+            /* ([impl.clang]: an operand that is not known comes first) */
+            if (defining && !prvalue(e.operand()))
+                return {};
             return violated(Violation::CastFromVoid, e);
+        }
         break;
     /* /5.15: by the cast notation too; lowering's fold has the address */
     case ConversionKind::Pointer:
@@ -310,8 +314,11 @@ Evaluated Evaluator::binary(Expression e)
                            "a comparison of block pointers in a constant "
                            "expression");
     Evaluated left = prvalue(l);
-    if (!left)
-        return left;
+    if (!left) {
+        if (overlooked())
+            (void)prvalue(r);
+        return {};
+    }
     ConstantValue x = held(left, left_type);
     Evaluated right = prvalue(r);
     if (!right)
@@ -683,7 +690,7 @@ Evaluated Evaluator::node(Expression e)
             return shared;
         Evaluated condition = prvalue(e.condition());
         if (!condition)
-            return condition;
+            return either_arm(e);
         /* [impl.clang]: `__builtin_constant_p(e) ? e : other` folds e as
            the probe did */
         Expression chooses = e.condition().without_conversions();

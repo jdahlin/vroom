@@ -231,6 +231,7 @@ bool Evaluator::bind_parameters(Expression call, Function f)
                               *std::next(passed.begin())) &&
                bind_parameter(call, f, left.type, *passed.begin());
     }
+    bool bound = true;
     for (Expression argument : passed) {
         if (parameter == parameters.end()) {
             /* (through an ellipsis: evaluated, and no va_arg reads it in a
@@ -239,11 +240,14 @@ bool Evaluator::bind_parameters(Expression call, Function f)
                 return false;
             continue;
         }
-        if (!bind_parameter(call, f, (*parameter).type, argument))
-            return false;
+        if (!bind_parameter(call, f, (*parameter).type, argument)) {
+            if (!overlooked())
+                return false;
+            bound = false;
+        }
         ++parameter;
     }
-    return true;
+    return bound;
 }
 
 /* [expr.call], [dcl.init] */
@@ -281,8 +285,14 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
                             Optional<uint32_t> bound)
 {
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
-    if (f.constexpr_kind() == ConstexprKind::None)
+    if (f.constexpr_kind() == ConstexprKind::None) {
+        /* ([impl.clang]: an argument that is not known comes first) */
+        if (defining && depth == 1 && arguments && !bound &&
+            call.kind() != ExpressionKind::Construct &&
+            !bind_parameters(call, f))
+            return {};
         return violated(Violation::NonConstexprCall, call, f);
+    }
     /* ([impl.clang]: clang takes the last declaration for the function's
        only one, a FIXME of its own: has the call undefined) */
     if (f.is_comparison_redeclared())
@@ -373,12 +383,17 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             allocating = (*f.parameters().begin()).type.as_pointer()->pointee();
         Restore<Optional<Assignment>> assignment(assigning, none_value);
         uint32_t mark = memory.top();
+        bool constructs = f.is_constructor() || f.name().is_destructor();
+        if (constructs)
+            constructing.append({.object = object, .of = *f.object_class()});
         if (f.is_constructor() &&
             (!default_members(object, *f.object_class(), f, call) ||
              !end_full_expression(mark, call)))
             flow = failed();
         else
             flow = execute(*body);
+        if (constructs)
+            constructing.resize(constructing.size() - 1);
         if (flow.jump == Jump::Failed && failure.violation != Violation::None) {
             /* (with temporaries between them, they are not in a row) */
             uint32_t shown = given;

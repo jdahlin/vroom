@@ -401,12 +401,20 @@ Analysed<Type> DeclarationRules::specified_type(
             continue;
         /* [dcl.type.cv] */
         /* [dcl.type.cv]/1; [dcl.type]/2: "const can be combined
-           with any type specifier except itself" (volatile likewise): the
-           parser rejects a repeated one before analysis */
+           with any type specifier except itself" (volatile likewise);
+           [impl.clang]: a repeated one is a warning */
         case StandardKeyword::Const:
+            if (cv.const_)
+                context.extension_warning(
+                    context.location(specifier), "duplicate-decl-specifier",
+                    "duplicate '{}' declaration specifier", "const");
             cv.const_ = true;
             continue;
         case StandardKeyword::Volatile:
+            if (cv.volatile_)
+                context.extension_warning(
+                    context.location(specifier), "duplicate-decl-specifier",
+                    "duplicate '{}' declaration specifier", "volatile");
             cv.volatile_ = true;
             continue;
         default:
@@ -464,6 +472,14 @@ Analysed<Type> DeclarationRules::specified_type(
             if (!*convention)
                 if (Checked added = nullability.add(specifier); !added)
                     return added.failure();
+            continue;
+        }
+        /* [impl.clang]: a repeated one is a warning, and taken once */
+        const char *repeated = keywords.repeated(specifier.keyword());
+        if (*repeated) {
+            context.extension_warning(
+                context.location(specifier), "duplicate-decl-specifier",
+                "duplicate '{}' declaration specifier", repeated);
             continue;
         }
         bool added = keywords.add(specifier.keyword());
@@ -1312,6 +1328,23 @@ bool SimpleTypeKeywords::add(StandardKeyword keyword)
     if (((key >> field) & 3) < 3)
         key += 1u << field;
     return true;
+}
+
+const char *SimpleTypeKeywords::repeated(StandardKeyword keyword) const
+{
+    uint32_t field = field_of(keyword);
+    if (field == 32 || !((key >> field) & 3))
+        return "";
+    switch (keyword) {
+    case StandardKeyword::Short:
+        return "short";
+    case StandardKeyword::Signed:
+        return "signed";
+    case StandardKeyword::Unsigned:
+        return "unsigned";
+    default:
+        return "";
+    }
 }
 
 bool SimpleTypeKeywords::signedness_only() const

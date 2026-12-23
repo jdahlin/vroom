@@ -270,9 +270,7 @@ NodeIndex Parser::attribute_specifier_seq(bool appertains_to_type)
  *         attribute-list , attribute ...
  *
  * Which of type-id and constant-expression an alignment-specifier holds is
- * [dcl.ambig.res]/2's rule: a type-id when the tokens can be one.  Its
- * ellipsis ([dcl.align]/1: "An alignment-specifier with an ellipsis is a
- * pack expansion") is P7's.
+ * [dcl.ambig.res]/2's rule: a type-id when the tokens can be one.
  * [dcl.attr.grammar]/2: "If an attribute-specifier contains an
  * attribute-using-prefix, the attribute-list following that
  * attribute-using-prefix shall not contain an attribute-scoped-token".
@@ -295,8 +293,16 @@ NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
         add_token();
         if (!at(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' after alignas", "dcl.align");
-        if (at(PreprocessingOpOrPunc::Ellipsis, group_end(0) - 2))
-            return beyond_this_step();
+        if (at(PreprocessingOpOrPunc::Ellipsis, group_end(0) - 2)) {
+            TentativeParse attempt(*this);
+            add_token(); /* ( */
+            type_id();
+            if (!failed() && accept(PreprocessingOpOrPunc::Ellipsis) &&
+                accept(PreprocessingOpOrPunc::RightParenthesis)) {
+                attempt.commit();
+                return finish_node(SyntaxKind::AlignmentSpecifier, mark, first);
+            }
+        }
         if (!parenthesized_type_id(false)) {
             if (failed())
                 return 0;
@@ -304,6 +310,7 @@ NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
             constant_expression();
             if (failed())
                 return 0;
+            (void)accept(PreprocessingOpOrPunc::Ellipsis);
             if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to close the alignment-specifier",
                                 "dcl.align");

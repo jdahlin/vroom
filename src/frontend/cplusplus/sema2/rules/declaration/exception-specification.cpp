@@ -10,6 +10,7 @@
  * (C++20 has no dynamic-exception-specification; [diff.cpp17.except]/1
  * removed throw ( ), which clang still takes as noexcept(true) [impl.clang])
  */
+#include "../template/unexpanded-packs.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -18,6 +19,23 @@
 
 namespace cplusplus::sema2
 {
+
+/* [diff.cpp14.except]/1: a dynamic-exception-specification, which C++17
+   removed; its types are analysed all the same ([impl.clang]) */
+void DeclarationRules::dynamic_exceptions(SyntaxElement written)
+{
+    ScratchFrame<syntax::ExceptionType> types(context.scratch);
+    syntax::exception_types(written, &types);
+    for (syntax::ExceptionType one : types) {
+        auto type = type_id(one.type);
+        if (type && !one.pack)
+            (void)expanded(context, *type, context.location(one.type),
+                           "exception type");
+    }
+    context.ill_formed(written, "diff.cpp14.except",
+                       "ISO C++17 does not allow dynamic exception "
+                       "specifications");
+}
 
 /* [except.spec]/2: "The noexcept-specifier noexcept without a
    constant-expression is equivalent to the noexcept-specifier
@@ -28,9 +46,6 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
                                              bool declares)
 {
     list.noexcept_written = true;
-    if (!syntax::is_noexcept_specifier(written))
-        return context.not_yet(written, "except.spec",
-                               "a dynamic-exception-specification");
     list.noexcept_written = true;
     /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
        takes as noexcept(true) [impl.clang]) */
@@ -77,6 +92,10 @@ DeclarationRules::exception_specification(SyntaxElement argument)
     auto analysed = ExpressionRules(context).expression(argument);
     if (!analysed)
         return analysed.failure();
+    if (Checked checked =
+            expanded(context, *analysed, analysed->where(), "expression");
+        !checked)
+        return checked.failure();
     auto found = ExpressionRules(context).exception_specification(
         context.location(argument), *analysed);
     if (!found || checks.empty())
@@ -105,6 +124,10 @@ Checked DeclarationRules::explicit_specifier(ExplicitSpecifier written,
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
+    if (Checked checked =
+            expanded(context, *analysed, analysed->where(), "expression");
+        !checked)
+        return checked.failure();
     auto known = ExpressionRules(context).exception_specification(
         context.location(condition), *analysed, "explicit specifier argument");
     if (!known)

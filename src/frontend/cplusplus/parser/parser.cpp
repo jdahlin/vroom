@@ -181,6 +181,7 @@ bool Parser::at_expression_extension_keyword()
     case ExtensionKeyword::VaArg:
     case ExtensionKeyword::BitCast:
     case ExtensionKeyword::Convertvector:
+    case ExtensionKeyword::GenericSelection:
     case ExtensionKeyword::Datasizeof:
     case ExtensionKeyword::SourceLocation:
     case ExtensionKeyword::SourceLocationValue:
@@ -246,6 +247,13 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
     if (!failure.failed)
         failure.whatever_the_names = true;
     return violates(rule, subclause, at);
+}
+
+NodeIndex Parser::auto_type_misplaced(TokenIndex at)
+{
+    return violates_whatever_the_names("__auto_type only as the type of a "
+                                       "variable",
+                                       "ext.gnu", at);
 }
 
 /* [temp.names]/4: a dependent name before a '<' that names a template only

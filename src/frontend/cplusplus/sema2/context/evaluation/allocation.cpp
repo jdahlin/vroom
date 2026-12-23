@@ -20,51 +20,63 @@ static bool of_std(Function f)
 }
 
 /* [specialized.construct], [expr.const]/5.18: placement new in std's
-   functions: an object made where the argument points */
-Evaluated Evaluator::construct_at(Expression e)
+   functions: the object of `type` made where the argument points, a union's
+   member there made its active one; none: failed */
+Optional<ConstantAddress>
+Evaluator::construction_place(Expression e, ConstantAddress at, Type type)
 {
-    Evaluated given = prvalue(e.operand(e.placement_start()));
-    if (!given)
-        return given;
-    ConstantAddress at = given.address();
-    Type type = e.type().as_pointer()->pointee();
-    auto layout = context.layout(type);
-    /* (an element count and a union member to be made active are not
-       modelled) */
-    if (!e.element_count() && at.base() == Base::Object) {
-        memory.revive(at.number());
-        /* [basic.life]: an element of std::allocator's storage begins */
-        /* (within an element that has begun it is a subobject's) */
-        if (Optional<uint32_t> place = memory.find(at.number()))
-            if (Optional<uint32_t> element =
-                    memory.element_of(*place, at.offset());
-                element && !memory.lifetime(*place, *element)) {
-                auto held = context.bound_type(memory[*place].block.type);
-                if (at.offset() % memory.allocation(*place).stride ||
-                    held.as_array()->element().unqualified() !=
-                        type.unqualified())
-                    return unsupported(e, "a construction here");
-                memory.lifetime(*place, *element) = 1;
-            }
+    Optional<uint32_t> place;
+    if (at.base() == Base::Object) {
+        /* [basic.life]: a whole object's lifetime begins again */
+        Optional<StoredType> held = memory.type_ended(at.number());
+        if (held && !at.offset() &&
+            context.bound_type(*held).unqualified() == type.unqualified())
+            memory.revive(at.number());
+        place = memory.find(at.number());
+        if (!place) {
+            (void)stated(e, "construction of object outside its lifetime is "
+                            "not allowed in a constant expression");
+            return none_value;
+        }
     }
-    if (e.element_count() || !layout || at.base() != Base::Object ||
-        !memory.find(at.number()))
-        return unsupported(e, "a construction here");
+    if (place && !at.is_past_end())
+        if (Type held = context.bound_type(memory[*place].block.type);
+            ConstantMemory::allocated(*place)) {
+            ConstantMemory::Allocation &made = memory.allocation(*place);
+            if (made.destroyed && !at.offset() &&
+                held.unqualified() == type.unqualified())
+                made.destroyed = false;
+            /* an element of std::allocator's storage begins (within an
+               element that has begun it is a subobject's) */
+            Optional<uint32_t> element = memory.element_of(*place, at.offset());
+            if (element && !memory.lifetime(*place, *element) &&
+                at.offset() % made.stride == 0 &&
+                held.as_array()->element().unqualified() == type.unqualified())
+                memory.lifetime(*place, *element) = 1;
+        }
     if (!ready(at, e) || !modifiable(e, at))
-        return {};
-    Optional<ConstantView> in = view(at);
-    if (!in || at.offset() + layout->size > in->size || !active(*in, at, type))
-        return unsupported(e, "a construction here");
-    memset(in->mask + at.offset(), 0, layout->size);
-    uint32_t temporaries = memory.top();
-    bool made = false;
-    if (auto initializer = e.object_initializer())
-        made = initialize(at, type, *initializer);
-    else
-        made = default_initialize(at, type, e);
-    if (!made || !end_full_expression(temporaries, e))
-        return {};
-    return value(at);
+        return none_value;
+    ConstantView in = memory.view(*place);
+    Type root = context.bound_type(in.type);
+    FoundSubobject found;
+    if (!find_subobject(context, root, at.offset(), type, none_value, found,
+                        at.union_path())) {
+        (void)stated(e, "placement new would change type of storage");
+        return none_value;
+    }
+    /* [class.union]/6: the member itself, of a union that is alive */
+    if (found.holder && found.holds_whole)
+        if (FoundSubobject around;
+            find_subobject(context, root, found.holder_offset,
+                           Type::of_class(*found.holder), *in.active, around))
+            in.active[around.union_] = found.holder_position;
+    if (!active(in, at, type)) {
+        (void)stated(e, "construction of subobject of an inactive member of a "
+                        "union is not allowed in a constant expression");
+        return none_value;
+    }
+    memset(in.mask + at.offset(), 0, context.layout(type)->size);
+    return at;
 }
 
 /* [expr.new] */
@@ -72,15 +84,22 @@ Evaluated Evaluator::allocate(Expression e)
 {
     NewForm form = e.new_form();
     /* [expr.const]/5.17 */
-    if (form.reserved && frame.function && of_std(*frame.function))
-        return construct_at(e);
-    if (form.reserved)
+    bool constructs =
+        form.reserved && frame.function && of_std(*frame.function);
+    if (form.reserved && !constructs)
         return stated(e, "this placement new expression is not supported in "
                          "constant expressions");
-    if (!form.replaceable)
+    if (!form.replaceable && !constructs)
         return stated(e, "call to a class-specific 'operator new'");
     uint32_t mark = memory.top();
-    for (uint32_t i = 0; i < form.placement; i++) {
+    ConstantAddress storage;
+    if (constructs) {
+        Evaluated given = prvalue(e.operand(e.placement_start()));
+        if (!given)
+            return given;
+        storage = given.address();
+    }
+    for (uint32_t i = 0; i < form.placement && !constructs; i++) {
         if (Evaluated given = discard(e.operand(e.placement_start() + i));
             !given)
             return given;
@@ -126,11 +145,18 @@ Evaluated Evaluator::allocate(Expression e)
     if (!layout || !unions || has_virtual_base(whole) ||
         layout->size > object_size_limit)
         return unsupported(e, "an allocation of this type");
-    auto made =
-        memory.allocate(whole.stored(), static_cast<uint32_t>(layout->size),
-                        *unions, e.index(), array);
-    if (!made)
-        return unsupported(e, "so many objects");
+    Optional<ConstantAddress> made;
+    if (constructs) {
+        made = construction_place(e, storage, whole);
+        if (!made)
+            return {};
+    } else {
+        made =
+            memory.allocate(whole.stored(), static_cast<uint32_t>(layout->size),
+                            *unions, e.index(), array);
+        if (!made)
+            return unsupported(e, "so many objects");
+    }
     /* /22: none: the object is default-initialized (an array's elements
        too) */
     if (!initializer) {
@@ -208,10 +234,15 @@ Evaluated Evaluator::allocation_call(Expression e, Function f)
         return allocator_deallocate(e, given.address());
     Type element = *allocating;
     auto layout = context.layout(element);
-    if (!layout || !layout->size)
+    if (element.as_function_type())
+        return misallocated(e, "cannot allocate memory of a function type");
+    if (!layout)
+        return misallocated(e, "cannot allocate memory of an incomplete type");
+    if (!layout->size)
         return unsupported(e, "an allocation of this type");
     if (given.value % layout->size)
-        return unsupported(e, "an allocation of this size");
+        return misallocated(e, "the allocated size is not a multiple of the "
+                               "size of the element type");
     if (given.value > object_size_limit)
         return misallocated(
             e, "cannot allocate array; evaluated array bound is too "
@@ -305,6 +336,9 @@ Evaluated Evaluator::deallocate(Expression e)
         return misallocated(
             e, "'delete' used to delete pointer to object allocated "
                "with 'std::allocator<...>::allocate'");
+    if (allocation.destroyed)
+        return stated(e, "destruction of object outside its lifetime is not "
+                         "allowed in a constant expression");
     if (allocation.deleting)
         return stated(e, "destruction of object that is already being "
                          "destroyed");
@@ -373,7 +407,11 @@ Evaluated Evaluator::end_lifetime(Expression e)
     if (!at.offset() && !held.as_array() &&
         held.unqualified() == type.unqualified()) {
         memory[place].destroyed = false;
-        memory.end(place);
+        /* (storage of its own stays, for a delete-expression to end) */
+        if (ConstantMemory::allocated(place))
+            memory.allocation(place).destroyed = true;
+        else
+            memory.end(place);
     }
     return value(0);
 }

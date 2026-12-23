@@ -220,6 +220,38 @@ Substitution::dependent(Expression pattern,
                 static_cast<CoroutineKeyword>(pattern.dependent_operator()),
                 operand);
     }
+    if (pattern.dependent_form() == DependentForm::GenericSelection ||
+        pattern.dependent_form() == DependentForm::GenericAssociation) {
+        /* (a default association's or a controlling expression's: no type of
+           its own) */
+        Type of = pattern.type();
+        if (!pattern.dependent_operator()) {
+            auto named = type(of);
+            if (!named)
+                return named.failure();
+            if (!*named)
+                return invalid_arguments(at);
+            of = **named;
+        }
+        if (pattern.dependent_form() == DependentForm::GenericSelection) {
+            ScratchFrame<Expression> associations(context.scratch);
+            for (Expression operand : operands)
+                associations.append(operand);
+            Optional<Expression> controlling;
+            if (pattern.dependent_operator()) {
+                controlling = operands[operands.size() - 1];
+                associations.truncate(operands.size() - 1);
+                auto control = expressions.controlling_type(*controlling);
+                if (!control)
+                    return control.failure();
+                of = *control;
+            }
+            return expressions.generic_selection(at, of, controlling,
+                                                 associations);
+        }
+        return Expression(
+            context.rebuilt(pattern, operands.span(), of, none_value));
+    }
     auto kept = still_dependent(pattern, operands);
     if (!kept)
         return kept.failure();

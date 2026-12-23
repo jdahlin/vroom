@@ -67,6 +67,23 @@ Optional<CaptureIndex> Closure::next_capture(CaptureIndex which) const
     return home->captures[which].next;
 }
 
+Optional<ClosurePackIndex> Closure::first_pack() const
+{
+    return home->closures[at].packs;
+}
+
+ClosurePack Closure::pack(ClosurePackIndex which) const
+{
+    const ClosurePackRecord &record = home->closure_packs[which];
+    return {.parameter = record.parameter,
+            .variable = handle<Declaration>(*home, record.variable)};
+}
+
+Optional<ClosurePackIndex> Closure::next_pack(ClosurePackIndex which) const
+{
+    return home->closure_packs[which].next;
+}
+
 Optional<Declaration> Closure::context() const
 {
     return handle<Declaration>(*home, home->closures[at].context);

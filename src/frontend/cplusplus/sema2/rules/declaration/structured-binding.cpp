@@ -333,6 +333,37 @@ Checked DeclarationRules::bind_elements(Variable e,
         }
         return done;
     }
+    /* [ext:clang_ext_vector_type], [ext:gnu_vector_size]: a vector's lanes */
+    if (auto vector = type.as_vector()) {
+        if (Checked checked =
+                as_many_names(at, type, vector->lanes(), names.size());
+            !checked)
+            return checked.failure();
+        uint32_t i = 0;
+        for (BoundName name : names) {
+            auto lane = element_of(object, i++);
+            if (!lane)
+                return lane.failure();
+            declare_binding(name, lane->type(), *lane, specifics);
+        }
+        return done;
+    }
+    /* [ext:gnu_complex]: its real and its imaginary part */
+    if (type.as_complex()) {
+        if (Checked checked = as_many_names(at, type, 2, names.size());
+            !checked)
+            return checked.failure();
+        UnaryOperator which = UnaryOperator::Real;
+        for (BoundName name : names) {
+            auto part =
+                ExpressionRules(context).complex_part(at, which, object);
+            if (!part)
+                return part.failure();
+            declare_binding(name, part->type(), *part, specifics);
+            which = UnaryOperator::Imag;
+        }
+        return done;
+    }
     auto class_ = type.as_class();
     if (!class_)
         return context.ill_formed(at, "dcl.struct.bind",

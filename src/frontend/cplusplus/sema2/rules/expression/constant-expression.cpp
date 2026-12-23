@@ -367,17 +367,6 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
                           "allowed in a constant expression");
 }
 
-static bool names_automatic(Expression e)
-{
-    if (e.kind() == ExpressionKind::Name)
-        if (auto variable = e.named().as_variable())
-            return variable->storage_duration() == StorageDuration::Automatic;
-    bool named = false;
-    for (Expression operand : e.operands())
-        named = named || names_automatic(operand);
-    return named;
-}
-
 Checked ConstantExpressionRules::definition(Function f, Statement body)
 {
     /* (a template's: each specialization's own) */
@@ -387,56 +376,8 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
         return done;
     failed = none_value;
     EvaluationResult result = evaluator.definition(f, body);
-    /* ([impl.clang]: what fails inside a call is that function's to
-       report) */
-    if (!evaluator.traced_calls().empty())
+    if (result.violation == Violation::None)
         return done;
-    /* (a parameter has no value here, and reading it ends the evaluation;
-       a call reached before that, of arguments that need none either, is of
-       every invocation ([impl.clang]: a constructor's whatever they are) */
-    /* (a member function's object is one more: `this` has no value) */
-    if (result.violation == Violation::Stated && result.at &&
-        result.at->kind() == ExpressionKind::This)
-        return done;
-    if (f.parameters().begin() != f.parameters().end() &&
-        (result.violation != Violation::Operation ||
-         names_automatic(*result.at)) &&
-        (result.violation != Violation::NonConstexprCall ||
-         (result.at->kind() != ExpressionKind::Construct &&
-          names_automatic(*result.at))))
-        return done;
-    /* ([impl.clang]: a bit_cast of an uninitialized object counts, another
-       read of one does not) */
-    if (result.violation == Violation::Uninitialized &&
-        result.at->kind() != ExpressionKind::BitCast)
-        return done;
-    switch (result.violation) {
-    /* (a later declaration, or a larger limit, can make it constant) */
-    case Violation::None:
-    case Violation::UnknownInitializer:
-    case Violation::OutsideLifetime:
-    case Violation::InitializerNotConstant:
-    case Violation::UndefinedFunction:
-    case Violation::DepthExceeded:
-    case Violation::StepsExceeded:
-    case Violation::PointerToVariable:
-    case Violation::Allocation:
-        return done;
-    case Violation::Stated:
-    case Violation::ReinterpretCast:
-    case Violation::CastFromVoid:
-    case Violation::StatedOfType:
-    case Violation::Uninitialized:
-    case Violation::MutableMember:
-    case Violation::InactiveMember:
-    case Violation::NonConstantVariable:
-    case Violation::Modification:
-    case Violation::NonConstexprCall:
-    case Violation::EnumerationRange:
-    case Violation::Operation:
-    case Violation::ElementRange:
-        break;
-    }
     const char *kind = "function";
     if (f.is_constructor())
         kind = "constructor";

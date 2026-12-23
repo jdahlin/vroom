@@ -564,10 +564,10 @@ Failed DeclarationRules::not_defaulted(syntax::FunctionBody written,
    the implicit one but for a const and an exception specification
    (/2; its reference is const, volatile or neither) */
 Checked DeclarationRules::special_member(syntax::FunctionBody written,
-                                         Function function, Class of)
+                                         Function function, Class of,
+                                         Location at, bool first_declared)
 {
     ParameterList parameters = function.parameters();
-    Location at = function.where();
     if (function.name().is_destructor())
         return done;
     bool assignment =
@@ -599,10 +599,25 @@ Checked DeclarationRules::special_member(syntax::FunctionBody written,
         kind = "copy assignment operator";
     if (assignment && move)
         kind = "move assignment operator";
+    /* /2: "if F is explicitly defaulted on its first declaration, it is
+       defined as deleted; otherwise, the program is ill-formed" */
+    CvQualifiers object = function.object_qualifiers();
+    bool qualified = assignment && (object.const_ || object.volatile_);
+    if ((parameters.variadic() || qualified) && first_declared) {
+        function.mark_deleted(context);
+        context.warning(at, "defaulted-function-deleted",
+                        "explicitly defaulted {} is implicitly deleted", kind);
+        return done;
+    }
     if (parameters.variadic())
         return context.ill_formed(at, "dcl.fct.def.default",
                                   "an explicitly-defaulted {} cannot be "
                                   "variadic",
+                                  kind);
+    if (qualified)
+        return context.ill_formed(at, "dcl.fct.def.default",
+                                  "an explicitly-defaulted {} may not have "
+                                  "'const' or 'volatile' qualifiers",
                                   kind);
     if (parameters.required() != count || (default_ && count))
         return context.ill_formed(at, "dcl.fct.def.default",
@@ -645,7 +660,9 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
             return declared.failure();
         return function;
     }
-    if (Checked checked = special_member(written, function, of); !checked)
+    if (Checked checked =
+            special_member(written, function, of, function.where(), first);
+        !checked)
         return checked.failure();
     function.mark_defaulted_in(context, of);
     return function;
@@ -699,7 +716,9 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
                                               FunctionParameters parameters)
 {
     Class of = *function.object_class();
-    if (Checked checked = special_member(written, function, of); !checked)
+    if (Checked checked =
+            special_member(written, function, of, *definition_at, false);
+        !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     /* (a template's: each instantiation's, where it is defined) */

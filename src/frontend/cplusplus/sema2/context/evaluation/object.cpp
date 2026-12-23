@@ -93,6 +93,9 @@ bool Evaluator::alive(ConstantAddress at)
     Optional<uint32_t> place = memory.find(at.number());
     if (!place)
         return true;
+    if (ConstantMemory::allocated(*place) &&
+        memory.allocation(*place).destroyed)
+        return false;
     Optional<uint32_t> element = memory.element_of(*place, at.offset());
     return !element || memory.lifetime(*place, *element);
 }
@@ -333,9 +336,16 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
     if (!ready(from, glvalue))
         return {};
     switch (from.base()) {
-    case Base::Object:
-        return load_bytes(glvalue, memory.view(*memory.find(from.number())),
-                          from, type, bit_field);
+    case Base::Object: {
+        ConstantView held = memory.view(*memory.find(from.number()));
+        Type root = context.bound_type(held.type);
+        /* (whatever the glvalue's own type, after a const_cast) */
+        if (!folding() && root.is_volatile() && root.as_class() &&
+            !under_construction(from.at_offset(0, false), *root.as_class()))
+            return stated(glvalue, "read of volatile object is not allowed in "
+                                   "a constant expression");
+        return load_bytes(glvalue, held, from, type, bit_field);
+    }
     case Base::Variable: {
         Variable variable =
             *context.declaration(from.declaration()).as_variable();
@@ -493,9 +503,10 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
     bool reference = static_cast<bool>(variable.type().as_reference());
     /* (a const floating one is no constant in the language; clang folds a
        read of it all the same) */
-    bool folded = (folding() || reads_floating) && variable.type().is_const() &&
-                  !variable.type().is_volatile() &&
-                  variable.type().is_floating_point();
+    Type type = innermost_element(variable.type());
+    bool folded = type.is_const() && !type.is_volatile() &&
+                  (reads_const || ((folding() || reads_floating) &&
+                                   variable.type().is_floating_point()));
     /* (a later definition may be of a constexpr one: no claim that this
        is never constant) */
     if (!reference && !folded && !variable.is_potentially_constant() &&
@@ -590,6 +601,8 @@ Evaluated Evaluator::locate_name(Expression name)
     if (initializing && initializing->variable == variable->index() &&
         !reference && !initializing->object.is_null())
         return value(initializing->object);
+    if (defining && variable->scope().kind() == ScopeKind::FunctionParameters)
+        return violated(Violation::None, name);
     if (reference)
         return variable_value(name, *variable);
     if (auto layout = context.layout(variable->type());
@@ -1043,6 +1056,64 @@ Evaluated Evaluator::locate_assigned(Expression glvalue)
 /* [expr.const]/5.16: a modification is "applied to a non-volatile lvalue
    of literal type that refers to a non-volatile object whose lifetime
    began within the evaluation of E" */
+bool Evaluator::under_construction(ConstantAddress at, Class c) const
+{
+    bool found = false;
+    for (const UnderConstruction &active : constructing)
+        found = found || (active.object.same_place(at) && active.of == c);
+    return found;
+}
+
+/* [dcl.type.cv]/4: whether a subobject of the `root` that `at` points into,
+   which `at` is or is in, is const (`root` itself aside) */
+bool Evaluator::in_const_part(ConstantAddress at, Type root) const
+{
+    uint32_t left = at.offset();
+    Type type = root;
+    for (bool whole = true;; whole = false) {
+        auto c = type.as_class();
+        if (!whole && type.is_const() &&
+            !(c &&
+              under_construction(at.at_offset(at.offset() - left, false), *c)))
+            return true;
+        if (auto array = type.as_array()) {
+            type = array->element();
+            auto layout = context.layout(type);
+            if (!layout || !layout->size)
+                return false;
+            left %= static_cast<uint32_t>(layout->size);
+            continue;
+        }
+        if (!c || c->key() == ClassKey::Union)
+            return false;
+        Optional<Type> inner;
+        uint32_t begins = 0;
+        for (BaseClass base : c->bases()) {
+            auto layout = context.layout(Type::of_class(base.base));
+            if (!base.base.is_empty() && layout && base.offset <= left &&
+                left < base.offset + layout->size) {
+                inner = Type::of_class(base.base);
+                begins = static_cast<uint32_t>(base.offset);
+            }
+        }
+        for (Declaration d : c->members()) {
+            auto member = d.as_data_member();
+            if (!member || member->bit_width())
+                continue;
+            auto layout = context.layout(member->type());
+            if (layout && member->offset() <= left &&
+                left < member->offset() + layout->size) {
+                inner = member->type();
+                begins = static_cast<uint32_t>(member->offset());
+            }
+        }
+        if (!inner)
+            return false;
+        type = *inner;
+        left -= begins;
+    }
+}
+
 bool Evaluator::modifiable(Expression at, ConstantAddress to)
 {
     if (to.is_null()) {
@@ -1084,6 +1155,10 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
                        "is not allowed in a constant expression";
         return false;
     }
+    if (in_const_part(to, context.bound_type(memory[*place].block.type)))
+        return static_cast<bool>(
+            stated(at, "modification of object of const-qualified type is not "
+                       "allowed in a constant expression"));
     return true;
 }
 

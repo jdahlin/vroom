@@ -757,6 +757,8 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         facts.name != member_class_name)
         declare_declarator(specifiers, facts);
     bool function = facts.first == Derivation::Function;
+    if (function && specifiers.auto_type)
+        return auto_type_misplaced(specifiers.auto_type);
     placeholder_parameter =
         placeholder_parameter || facts.placeholder_parameter;
     if (facts.name && specifiers.friend_ && function)

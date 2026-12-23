@@ -7,6 +7,7 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
+#include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "x86-header-functions.h"
 #include "../expression/constant-expression.h"
@@ -256,6 +257,11 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
     if (Checked checked =
             named_type(type_id.defining_type_specifier_seq(),
                        type_id.abstract_declarator(), none_value, named);
+        !checked)
+        return checked.failure();
+    if (Checked checked = expanded(context, named.type,
+                                   context.location(written.identifier()),
+                                   "declaration type");
         !checked)
         return checked.failure();
     auto made = vector_type(context, vector, named.type);
@@ -1014,7 +1020,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         /* [dcl.stc]/6: "each declaration declaring ... the same
            overloading of a function name shall imply the same linkage"
            (one without static keeps the earlier's: [basic.link]/3.1) */
-        if (static_ && !function->declared_internal())
+        if (static_ && !function->has_internal_linkage())
             return context.ill_formed(id, "dcl.stc",
                                       "a static declaration after a "
                                       "non-static one");
@@ -1499,6 +1505,10 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
                 earlier && earlier->is_constexpr() &&
                 (type.is_const() ||
                  constexpr_.kind == ConstexprKind::Constexpr)) {
+                if (Checked checked = constinit_redeclared(
+                        context, specifiers.constinit_, id, *earlier, false);
+                    !checked)
+                    return checked.failure();
                 if (!inline_)
                     context.define_outside(*earlier, false);
                 return *earlier;
@@ -1742,6 +1752,10 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
     }();
     if (!value)
         return value.failure();
+    if (Checked checked =
+            expanded(context, *value, value->where(), "initializer");
+        !checked)
+        return checked.failure();
     /* [dcl.array]/7, [dcl.init.string]/1, [dcl.init.aggr]/9: an array of
        unknown bound has the bound its initializer gives it */
     if (auto array = type.as_array();
@@ -1822,17 +1836,24 @@ Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
     if (!static_member_declaration || !initializer ||
         constexpr_.kind != ConstexprKind::None)
         return done;
-    /* ([temp.res]/8: a dependent type is judged at instantiation) */
-    if (type.is_dependent() && (type.is_const() || type.as_array() ||
-                                type == context.dependent_type()))
+    return initialized_in_its_class(context.location(id), type);
+}
+
+/* ... of `type`, a dependent one judged at instantiation ([temp.res]/8) */
+Checked DeclarationRules::initialized_in_its_class(Location at, Type type)
+{
+    if (type.is_dependent())
         return done;
-    if (!type.is_const() || type.is_volatile())
-        return context.ill_formed(id, "class.static.data",
+    if (!type.is_const())
+        return context.ill_formed(at, "class.static.data",
                                   "non-const static data member must be "
                                   "initialized out of line");
-    /* (a dependent type: each specialization's own) */
-    if (!type.is_integral() && !type.is_enumeration() && !type.is_dependent())
-        return context.ill_formed(id, "class.static.data",
+    if (type.is_volatile())
+        return context.ill_formed(at, "class.static.data",
+                                  "static const volatile data member must be "
+                                  "initialized out of line");
+    if (!type.is_integral() && !type.is_enumeration())
+        return context.ill_formed(at, "class.static.data",
                                   "in-class initializer for static data "
                                   "member of type '{}' requires 'constexpr' "
                                   "specifier",
@@ -1891,7 +1912,7 @@ static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
                                     bool defines)
 {
     if (constinit_ && !earlier.is_constinit()) {
-        if (earlier.is_defined()) {
+        if (earlier.is_defined() || earlier.initializer()) {
             Failed failed = context.ill_formed(
                 constinit_, "dcl.constinit",
                 "'constinit' specifier added after initialization of variable");
@@ -1932,7 +1953,8 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
     /* [dcl.stc]/6: "each declaration declaring the same variable name ...
        shall imply the same linkage": static after one that is not, or none
        after static but for extern ([basic.link]/3.1, /4) */
-    if (static_ && !earlier.declared_internal())
+    /* (an unnamed namespace's has internal linkage all the same) */
+    if (static_ && !earlier.has_internal_linkage())
         return context.ill_formed(id, "dcl.stc",
                                   "a static declaration after a non-static "
                                   "one");

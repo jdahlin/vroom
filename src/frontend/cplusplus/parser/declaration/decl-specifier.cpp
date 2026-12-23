@@ -340,7 +340,8 @@ bool is_non_type_decl_specifier(StandardKeyword k)
  *   - long can be combined with long."
  */
 struct TypeSpecifierCount {
-    unsigned const_ = 0, volatile_ = 0, sign = 0, short_ = 0, long_ = 0;
+    unsigned const_ = 0, volatile_ = 0, short_ = 0, long_ = 0;
+    bool signed_ = false, unsigned_ = false;
     /* char, int, double, and every other defining-type-specifier */
     unsigned char_ = 0, int_ = 0, double_ = 0, other = 0;
 
@@ -352,6 +353,10 @@ struct TypeSpecifierCount {
        also counted in other) */
     unsigned bit_int = 0;
 
+    bool has_sign() const
+    {
+        return signed_ || unsigned_;
+    }
     unsigned base() const
     {
         return char_ + int_ + double_ + other + int128 + float128;
@@ -366,7 +371,7 @@ struct TypeSpecifierCount {
         if (ext == ExtensionKeyword::Float128) {
             float128++;
             return float128 == 1 && !char_ && !int_ && !double_ && !other &&
-                   !short_ && !long_ && !sign && !int128;
+                   !short_ && !long_ && !has_sign() && !int128;
         }
         /* [ext:microsoft_type_keywords] long long */
         if (ext == ExtensionKeyword::Int64)
@@ -384,15 +389,21 @@ struct TypeSpecifierCount {
         }
         switch (k) {
         case StandardKeyword::Const:
-            return ++const_ == 1;
+            const_++;
+            return true;
         case StandardKeyword::Volatile:
-            return ++volatile_ == 1;
+            volatile_++;
+            return true;
+        /* [impl.clang]: a repeated one is clang's warning, the
+           analysis's to give */
         case StandardKeyword::Signed:
+            signed_ = true;
+            break;
         case StandardKeyword::Unsigned:
-            sign++;
+            unsigned_ = true;
             break;
         case StandardKeyword::Short:
-            short_++;
+            short_ = 1;
             break;
         case StandardKeyword::Long:
             long_++;
@@ -410,10 +421,10 @@ struct TypeSpecifierCount {
             other++;
             break;
         }
-        if (base() > 1 || sign > 1 || short_ > 1 || long_ > 2 ||
+        if (base() > 1 || (signed_ && unsigned_) || long_ > 2 ||
             (short_ && long_))
             return false;
-        if (sign && (double_ || other > bit_int || float128))
+        if (has_sign() && (double_ || other > bit_int || float128))
             return false;
         if ((short_ || long_) && (char_ || other || int128 || float128))
             return false;
@@ -637,6 +648,11 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         } else if (k == StandardKeyword::Auto) {
             /* placeholder-type-specifier: type-constraint_opt auto; the
                type-constraint is P7's */
+            if (spelled("__auto_type")) {
+                if (type_specifiers_only)
+                    return auto_type_misplaced(position);
+                facts.auto_type = position;
+            }
             add_token();
             facts.has_defining_type_specifier = true;
             facts.placeholder = true;

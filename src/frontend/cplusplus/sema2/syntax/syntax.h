@@ -489,9 +489,16 @@ bool attribute_argument_name(SyntaxElement arguments, Push &parts, bool &global)
    for a pack expansion's */
 inline SyntaxElement alignment_operand(AlignmentSpecifier a)
 {
-    if (a.size() != 4)
+    if (a.size() < 4)
         return {};
     return a[2];
+}
+/* ... the `...` after it, a pack expansion's ([temp.variadic]/5) */
+inline SyntaxElement alignment_ellipsis(AlignmentSpecifier a)
+{
+    if (a.size() < 5)
+        return {};
+    return a[3];
 }
 /* [stmt.pre]/1: attribute-specifier-seq_opt statement: the
    attribute-specifier-seq (or its one attribute-specifier) and the
@@ -2023,6 +2030,32 @@ inline SyntaxElement converted_vector(ClangConvertvectorExpression written)
     return written[2];
 }
 
+/* [ext:clang_generic_selection]: the type-id or expression that controls it,
+   and an association's type (none: default) and expression */
+struct GenericSelectionParts {
+    SyntaxElement control;
+};
+inline GenericSelectionParts generic_selection(ClangGenericSelection written)
+{
+    return {.control = written[2]};
+}
+/* its associations, among its tokens */
+inline SyntaxElements generic_associations(ClangGenericSelection written)
+{
+    return written.elements();
+}
+struct GenericAssociationParts {
+    SyntaxElement type, result;
+};
+inline GenericAssociationParts generic_association(SyntaxElement written)
+{
+    SyntaxRef association(written);
+    GenericAssociationParts parts{.type = {}, .result = association[2]};
+    if (association[0].is(SyntaxKind::TypeId))
+        parts.type = association[0];
+    return parts;
+}
+
 /* [ext:gnu_offsetof] one step of a member-designator: a member's name, or
    the expression between brackets */
 struct OffsetofStep {
@@ -2409,6 +2442,31 @@ inline SyntaxElement noexcept_operand(NoexceptExpression e)
     return {};
 }
 
+/* C++14's [except.spec]/1: a dynamic-exception-specification's type-ids,
+   each with whether an ellipsis follows it */
+struct ExceptionType {
+    SyntaxElement type;
+    bool pack = false;
+};
+template <class Types> void exception_types(SyntaxElement spec, Types *types)
+{
+    ExceptionType pending;
+    for (SyntaxElement element : spec.elements()) {
+        if (element.is(PreprocessingOpOrPunc::Ellipsis)) {
+            pending.pack = true;
+            continue;
+        }
+        if (pending.type)
+            types->append(pending);
+        pending = {};
+        if (element.is(SyntaxKind::TypeIdList))
+            exception_types(element, types);
+        else if (element.is_node() && TypeId::accepts(element.kind()))
+            pending.type = element;
+    }
+    if (pending.type)
+        types->append(pending);
+}
 /*
  * [except.spec]/1:
  *
@@ -2417,15 +2475,9 @@ inline SyntaxElement noexcept_operand(NoexceptExpression e)
  *         noexcept
  *
  * and throw ( ), which the parse keeps as one ([diff.cpp17.except]/1);
- * another dynamic-exception-specification is a node of its own.  Whether
- * `spec` is one of these, and its constant-expression ({} without one)
+ * another dynamic-exception-specification is a node of its own: `spec`'s
+ * constant-expression ({} without one)
  */
-inline bool is_noexcept_specifier(SyntaxElement spec)
-{
-    if (spec.is_token())
-        return spec.keyword() == StandardKeyword::Noexcept;
-    return NoexceptSpecifier::accepts(spec.kind());
-}
 inline SyntaxElement noexcept_argument(SyntaxElement spec)
 {
     if (spec.is_token())

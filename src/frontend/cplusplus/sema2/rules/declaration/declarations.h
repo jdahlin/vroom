@@ -644,7 +644,11 @@ class DeclarationRules
        but one an enclosing declarator made of it ([dcl.ref]/6 collapses
        only a reference a typedef-name denotes) */
     Analysed<DeclaratorMeaning>
-    declarator(SyntaxElement written, Type specified, bool composed = false);
+    composed_declarator(SyntaxElement written, Type specified, bool composed);
+    /* ... of a declaration that is no pack's: its type names none
+       unexpanded, [temp.variadic]/7 */
+    Analysed<DeclaratorMeaning> declarator(SyntaxElement written,
+                                           Type specified);
     Analysed<DeclaratorMeaning> parameter_declarator(SyntaxElement written,
                                                      Type specified);
     /* `declared`: takes what an attribute of the ptr-operator asks of the
@@ -826,6 +830,11 @@ class DeclarationRules
     Checked in_class_initializer(SyntaxElement id, Type type,
                                  ConstexprSpecifier constexpr_,
                                  SyntaxElement initializer);
+
+  public:
+    Checked initialized_in_its_class(Location at, Type type);
+
+  private:
     /* [ext:gnu_typeof] */
     Analysed<Type>
     typeof_specifier(SyntaxElement written,
@@ -894,8 +903,9 @@ class DeclarationRules
     not_defaulted(syntax::FunctionBody written, bool comparison = false);
     /* ... `function`, explicitly defaulted, has a special member function's
        type */
+    /* `at`: this declaration, the function's `first` or a later one */
     Checked special_member(syntax::FunctionBody written, Function function,
-                           Class of);
+                           Class of, Location at, bool first_declared);
     Analysed<Function> defaulted_definition(syntax::FunctionBody written,
                                             Function function, Class of,
                                             bool first = true);
@@ -952,6 +962,7 @@ class DeclarationRules
     Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
                                             ClassKey key,
                                             const AttributeEffects &effects);
+    void dynamic_exceptions(SyntaxElement written);
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);

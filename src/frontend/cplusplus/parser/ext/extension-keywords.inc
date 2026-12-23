@@ -50,6 +50,8 @@ ALTERNATE_KEYWORD("_Alignas", Alignas, ClangC11Keywords)
 ALTERNATE_KEYWORD("_Alignof", Alignof, ClangC11Keywords)
 /* [ext:clang_decltype] */
 ALTERNATE_KEYWORD("__decltype", Decltype, ClangDecltype)
+/* [ext:gnu_auto_type] */
+ALTERNATE_KEYWORD("__auto_type", Auto, GnuAutoType)
 
 EXTENSION_KEYWORD(Attribute, "__attribute", GnuAttributes)
 EXTENSION_KEYWORD(Attribute, "__attribute__", GnuAttributes)
@@ -126,6 +128,7 @@ EXTENSION_KEYWORD(Offsetof, "__builtin_offsetof", GnuOffsetof)
 EXTENSION_KEYWORD(VaArg, "__builtin_va_arg", GnuVaArg)
 EXTENSION_KEYWORD(BitCast, "__builtin_bit_cast", ClangBitCast)
 EXTENSION_KEYWORD(Convertvector, "__builtin_convertvector", ClangConvertvector)
+EXTENSION_KEYWORD(GenericSelection, "_Generic", ClangGenericSelection)
 EXTENSION_KEYWORD(Datasizeof, "__datasizeof", ClangDatasizeof)
 EXTENSION_KEYWORD(Atomic, "_Atomic", ClangAtomic)
 EXTENSION_KEYWORD(C11ThreadLocal, "_Thread_local", ClangC11ThreadLocal)

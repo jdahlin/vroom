@@ -8,6 +8,7 @@
  *         coroutine-return-statement
  *         goto identifier ;
  */
+#include "../template/unexpanded-packs.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
@@ -58,6 +59,10 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         auto analysed = InitializationRules(context).clause(operand);
         if (!analysed)
             return analysed.failure();
+        if (Checked checked =
+                expanded(context, *analysed, analysed->where(), "expression");
+            !checked)
+            return checked.failure();
         value = *analysed;
     }
     return returned(context.location(written), value,

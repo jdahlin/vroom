@@ -14,4 +14,6 @@ sema2-statement-expressions-ill-formed.cpp:14:34: error: statement expression no
 sema2-statement-expressions-ill-formed.cpp:16:15: error: static assertion expression is not an integral constant expression [dcl.pre]
 sema2-statement-expressions-ill-formed.cpp:15:52: note: this use of statement expressions is not supported in a constant expression
 sema2-statement-expressions-ill-formed.cpp:16:15: note: in call to 'k(1)'
+sema2-statement-expressions-ill-formed.cpp:17:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-statement-expressions-ill-formed.cpp:17:25: note: subexpression not valid in a constant expression
 sema2-statement-expressions-ill-formed.cpp:18:17: error: cannot initialize a variable of type 'int' with an rvalue of type 'void' [dcl.init]

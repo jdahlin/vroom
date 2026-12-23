@@ -1443,6 +1443,19 @@ class Context : public Diagnostics
             return none_value;
         return lambda_body;
     }
+    /* [temp.variadic]/5: the closure type of the innermost lambda-expression
+       being analysed, past its captures */
+    Optional<Class> lambda_closure;
+    /* ... if the current scope is in it */
+    Optional<Class> lambda_around() const
+    {
+        if (!lambda_closure || !lambda_closure->members().encloses(scope()))
+            return none_value;
+        return lambda_closure;
+    }
+    /* [temp.variadic]/7: whether a pack was named since the last statement
+       that names none unexpanded (what asks for the walk) */
+    bool pack_named = false;
     /* [basic.def.odr]/4: the names in lambda bodies of enclosing variables
        usable in constant expressions: whether each is an odr-use, which
        captures the variable, is known at the end of its body */
@@ -1468,6 +1481,9 @@ class Context : public Diagnostics
        named as the operator()'s specialization `call` is */
     void closure_invoker(Function invoker, Function call);
     void closure_written_captures(Closure closure, CaptureDefault by);
+    /* [temp.variadic]/5: a construct in the lambda-expression names `pack`,
+       declared outside it, unexpanded */
+    void closure_names_pack(Closure closure, const ClosurePack &pack);
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
     void closure_pattern(Closure closure, Closure pattern);
     /* [expr.prim.lambda.capture]/10: its next capture */

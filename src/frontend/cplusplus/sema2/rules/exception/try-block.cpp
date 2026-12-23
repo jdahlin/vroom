@@ -17,6 +17,7 @@
  *
  * Ported from the old analysis's sema/exception/try-block.cpp.
  */
+#include "../template/unexpanded-packs.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "../class/access.h"
@@ -118,7 +119,7 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
             return formed.failure();
         made.type = *formed;
     } else if (SyntaxElement named = written.declarator()) {
-        auto meaning = declarator(named, made.type);
+        auto meaning = composed_declarator(named, made.type, false);
         if (!meaning)
             return meaning.failure();
         if (meaning->function) {
@@ -128,6 +129,10 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
         }
         made = {.type = meaning->type, .id = meaning->id};
     }
+    if (Checked checked = expanded(context, made.type,
+                                   context.location(written), "exception type");
+        !checked)
+        return checked.failure();
     return made;
 }
 

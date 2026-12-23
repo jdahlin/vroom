@@ -3,6 +3,7 @@
  * classes and functions, and [namespace.memdef]/3's functions a friend
  * declaration first declares.
  */
+#include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
@@ -74,6 +75,9 @@ void DeclarationRules::friend_declaration(
         return;
     }
     if (declarators.empty()) {
+        if (!expanded(context, type, context.location(written),
+                      "friend declaration"))
+            return;
         if (auto friend_class = type.as_class())
             context.befriend(befriending, *friend_class);
         /* (a specialization's friend is known only with its arguments) */

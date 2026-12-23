@@ -2291,16 +2291,23 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     asked.alias_alignment = of_pattern.alias_alignment;
     asked.dependent_of_alias = of_pattern.dependent_of_alias;
     if (of_pattern.dependent_alignment) {
-        auto value = substitution.expression(
-            context.expression(*of_pattern.dependent_alignment));
-        if (!value)
-            return value.failure();
-        /* (of a member template's class, for its own instantiation) */
-        if (value->is_type_dependent() || value->is_value_dependent()) {
-            asked.dependent_alignment = value->index();
-        } else {
+        /* (one, or each element of an expansion) */
+        ScratchFrame<Expression> values(context.scratch);
+        if (Checked substituted = substitution.operand_of_list(
+                context.expression(*of_pattern.dependent_alignment), values);
+            !substituted)
+            return substituted.failure();
+        for (Expression value : values) {
+            /* (of a member template's class, for its own instantiation) */
+            if (value.is_type_dependent() || value.is_value_dependent()) {
+                if (asked.dependent_alignment)
+                    return context.not_yet(made.where(), "dcl.align",
+                                           "a second dependent alignment");
+                asked.dependent_alignment = value.index();
+                continue;
+            }
             auto bytes =
-                alignment_value(context, made.where(), *value, asked.alignas_);
+                alignment_value(context, made.where(), value, asked.alignas_);
             if (!bytes)
                 return bytes.failure();
             /* [ext:gnu_attributes] of a typedef-name, the type's
@@ -2862,14 +2869,12 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         /* [class.static.data]/4: "If a non-volatile non-inline const static
            data member is of integral or enumeration type, its declaration
            in the class definition can specify a brace-or-equal-initializer" */
-        if (!declared.is_inline() && !variable->is_defined() &&
-            !type->is_integral() && !type->is_enumeration() &&
-            !type->is_dependent())
-            return context.ill_formed(at, "class.static.data",
-                                      "in-class initializer for static data "
-                                      "member of type '{}' requires "
-                                      "'constexpr' specifier",
-                                      *type);
+        if (!declared.is_inline() && !variable->is_defined())
+            if (Checked allowed =
+                    DeclarationRules(context).initialized_in_its_class(at,
+                                                                       *type);
+                !allowed)
+                return allowed.failure();
         Analysed<Expression> value(*initializer);
         if (converted_initializer)
             value = *converted_initializer;

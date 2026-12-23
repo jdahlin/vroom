@@ -282,6 +282,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (Checked checked = captures(written.lambda_introducer(), lambda);
         !checked)
         return checked.failure();
+    Restore<Optional<Class>> around(context.lambda_closure, closure_class);
     uint32_t explicit_captures = 0;
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
          c = closure.next_capture(*c))
@@ -300,8 +301,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (specifiers.constexpr_)
             lambda.constexpr_ = true;
         if (specifiers.throws)
-            return context.not_yet(specifiers.throws, "except.spec",
-                                   "a dynamic-exception-specification");
+            declarations.dynamic_exceptions(specifiers.throws);
         if (specifiers.static_)
             if (Checked checked =
                     static_lambda(specifiers, closure.has_lambda_capture());

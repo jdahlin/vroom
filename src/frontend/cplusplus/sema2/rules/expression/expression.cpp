@@ -167,6 +167,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
         [&](ClangConvertvectorExpression e) -> Result {
             return convert_vector(e);
         },
+        [&](ClangGenericSelection e) -> Result { return generic_selection(e); },
         [&](ClangSourceLocationExpression e) -> Result {
             return SourceLocationRules(context).written(e);
         },

@@ -276,6 +276,19 @@ PRODUCTION(clang_bit_cast, "clang-bit-cast-expression", "__builtin_bit_cast ( ty
 PRODUCTION(clang_convertvector, "primary-expression", "clang-convertvector-expression")
 PRODUCTION(clang_convertvector, "clang-convertvector-expression", "__builtin_convertvector ( assignment-expression , type-id )")
 
+/* ---- clang Language Extensions, C11 generic selections ---- */
+
+PRODUCTION(clang_generic_selection, "primary-expression", "clang-generic-selection")
+PRODUCTION(clang_generic_selection, "clang-generic-selection",
+           "_Generic ( assignment-expression , clang-generic-association-list )")
+PRODUCTION(clang_generic_selection, "clang-generic-selection",
+           "_Generic ( type-id , clang-generic-association-list )")
+PRODUCTION(clang_generic_selection, "clang-generic-association-list", "clang-generic-association")
+PRODUCTION(clang_generic_selection, "clang-generic-association-list",
+           "clang-generic-association-list , clang-generic-association")
+PRODUCTION(clang_generic_selection, "clang-generic-association", "type-id : assignment-expression")
+PRODUCTION(clang_generic_selection, "clang-generic-association", "default : assignment-expression")
+
 /* ---- clang Language Extensions, C11 _Atomic in C++ ---- */
 
 PRODUCTION(clang_atomic, "simple-type-specifier", "clang-atomic-type-specifier")

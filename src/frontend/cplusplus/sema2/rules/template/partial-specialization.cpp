@@ -9,6 +9,7 @@
  * arguments when its parameters are deduced from them and substituting
  * them into that template-id gives the specialization again.
  */
+#include "unexpanded-packs.h"
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "templates.h"
@@ -319,6 +320,11 @@ Analysed<Template> DeclarationRules::partial_specialization(
             !checked)
             return checked.failure();
     }
+    for (TemplateArgument argument : arguments)
+        if (Checked checked = expanded(context, argument, context.location(id),
+                                       "partial specialization");
+            !checked)
+            return checked.failure();
     /* [temp.class.spec]/8.3 (C++20's /9 bullet 3 as clang words it): the
        primary template's own arguments in order specialize nothing */
     uint16_t depth = 0;

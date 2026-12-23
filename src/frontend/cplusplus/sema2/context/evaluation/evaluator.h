@@ -163,8 +163,9 @@ class Evaluator
     /* [impl.clang]: `init` as the object of `type`, when every part folds
        (StaticData); false: code is to initialize it */
     bool static_data(Expression init, Type type, StaticBytes &made);
-    /* [dcl.constexpr]/6: the one evaluation of a function without
-       parameters, at its definition */
+    /* [dcl.constexpr]/6: the one evaluation of a function at its
+       definition, its parameters and object without a value: a violation
+       that every invocation has, or none */
     EvaluationResult definition(Function f, Statement body);
     /* [expr.const]/2, /11: `variable` initialized with `init`, and its
        value kept on it (Variable::constant_value, a kept block's number of
@@ -300,6 +301,12 @@ class Evaluator
     [[gnu::cold]] Evaluated uninitialized(Expression at, ConstantAddress from);
     [[gnu::cold]] Evaluated inactive(Expression at, const ConstantView &in,
                                      ConstantAddress place);
+    /* [impl.clang]: in a definition's evaluation, what comes after a failed
+       part is evaluated too, for the violations every invocation has;
+       false: the failure ends the evaluation */
+    [[gnu::cold]] bool overlooked();
+    [[gnu::cold]] void keep_unconditional();
+    [[gnu::cold]] Evaluated either_arm(Expression conditional);
     [[gnu::cold]] void failed_in(Expression call, Function f, uint32_t first,
                                  uint32_t given);
     /* the failure's note is at `place` */
@@ -404,6 +411,11 @@ class Evaluator
     bool store(Expression at, ConstantAddress to, Type type,
                ConstantValue stored,
                Optional<DataMember> bit_field = none_value);
+    /* [class.ctor]/5: "const and volatile semantics ([dcl.type.cv]) are not
+       applied on an object under construction", [class.dtor]/5: nor "under
+       destruction" */
+    bool under_construction(ConstantAddress at, Class c) const;
+    bool in_const_part(ConstantAddress at, Type root) const;
     /* `to` may be modified (/5.16), by `at` */
     bool modifiable(Expression at, ConstantAddress to);
     /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
@@ -475,7 +487,8 @@ class Evaluator
     Evaluated cast_storage(Expression e);
     bool alive(ConstantAddress at);
     Evaluated deallocate(Expression e);
-    Evaluated construct_at(Expression e);
+    Optional<ConstantAddress> construction_place(Expression e,
+                                                 ConstantAddress at, Type type);
     Evaluated end_lifetime(Expression e);
 
     /* ---- complex values (complex.cpp) ---- */
@@ -663,6 +676,23 @@ class Evaluator
     /* [impl.clang]: a const variable of floating type is read (in what
        __builtin_constant_p probes and chooses) */
     bool reads_floating = false;
+    /* [ext:gnu_attributes] [impl.clang]: ... of any type, in an enable_if's
+       condition */
+    bool reads_const = false;
+    /* a definition's evaluation, and the first violation in it that does
+       not depend on what is not known */
+    bool defining = false;
+    Optional<EvaluationResult> unconditional;
+    /* ... and how many failures it went on after */
+    uint32_t overlooked_count = 0;
+    static constexpr uint32_t overlooked_limit = 1000;
+    /* the objects whose constructor or destructor is active, the outermost
+       first */
+    struct UnderConstruction {
+        ConstantAddress object;
+        Class of;
+    };
+    OwnedArray<UnderConstruction> constructing;
     /* [impl.clang]: what __builtin_constant_p speculates on is evaluated,
        and the address it converted to an integer */
     bool probing = false;

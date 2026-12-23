@@ -258,6 +258,7 @@ struct ClosureRecord {
     DeclarationIndex type;
     Optional<DeclarationIndex> call_operator;
     Optional<CaptureIndex> first, last;
+    Optional<ClosurePackIndex> packs;
     bool lambda_capture = false;
     CaptureDefault capture_default = CaptureDefault::None;
     Optional<DeclarationIndex> context;
@@ -273,6 +274,15 @@ struct CaptureRecord {
     bool by_copy = false, object = false, declared = false;
     bool pack = false, expansion = false;
     Optional<CaptureIndex> next, from;
+};
+
+/* [temp.variadic]/5: a pack declared outside a lambda-expression that a
+   construct in it names and does not expand: a template parameter pack by
+   its position, or a variable; and the next one of the same closure */
+struct ClosurePackRecord {
+    Optional<TemplateParameterPosition> parameter;
+    Optional<DeclarationIndex> variable;
+    Optional<ClosurePackIndex> next;
 };
 
 /* [namespace.udir]/1: a using-directive of a scope: the namespace it
@@ -1300,6 +1310,7 @@ struct Storage {
     Table<DependentFriendIndex, DependentFriendRecord> dependent_friends;
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;
+    Table<ClosurePackIndex, ClosurePackRecord> closure_packs;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
     /* what a lookup found in more than one namespace, each one's
        declarations (LookupResult) */

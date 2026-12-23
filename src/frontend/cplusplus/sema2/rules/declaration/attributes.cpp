@@ -12,6 +12,7 @@
  * attribute here is one clang knows: one with no row is one that changes
  * what is generated or laid out, and is refused.
  */
+#include "../template/unexpanded-packs.h"
 #include "attributes.h"
 
 #include "../expression/expressions.h"
@@ -384,19 +385,24 @@ Checked misplaced(Context &context, const syntax::SyntaxAttribute &a,
                   const AttributeRule &r, const char *named,
                   AttributeSubject subject)
 {
-    if (subject == AttributeSubject::Type)
-        return context.ill_formed(a.name, r.subclause,
-                                  "'{}' attribute cannot be applied to types",
-                                  named);
-    if (r.subjects == subject_bit(AttributeSubject::Statement))
-        return context.ill_formed(a.name, r.subclause,
-                                  "'{}' attribute cannot be applied to a "
-                                  "declaration",
-                                  named);
-    if (!r.elsewhere_ignored)
-        return context.ill_formed(a.name, r.subclause,
-                                  "'{}' attribute only applies to {}", named,
-                                  r.applies_to);
+    /* (reported, and what it is written on declared without it) */
+    if (subject == AttributeSubject::Type) {
+        context.ill_formed(a.name, r.subclause,
+                           "'{}' attribute cannot be applied to types", named);
+        return done;
+    }
+    if (r.subjects == subject_bit(AttributeSubject::Statement)) {
+        context.ill_formed(a.name, r.subclause,
+                           "'{}' attribute cannot be applied to a declaration",
+                           named);
+        return done;
+    }
+    if (!r.elsewhere_ignored) {
+        context.ill_formed(a.name, r.subclause,
+                           "'{}' attribute only applies to {}", named,
+                           r.applies_to);
+        return done;
+    }
     context.warning(context.location(a.name), "ignored-attributes",
                     "'{}' attribute only applies to {}", named, r.applies_to);
     return done;
@@ -570,7 +576,8 @@ Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
    [ext:gnu_attributes] aligned without an argument: the target's largest
    alignment, 16 ([impl.clang]) */
 Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
-                  bool alignas_, AttributeEffects &effects)
+                  SyntaxElement ellipsis, bool alignas_,
+                  AttributeEffects &effects)
 {
     effects.at = at;
     effects.symbol.alignas_ = effects.symbol.alignas_ || alignas_;
@@ -595,6 +602,17 @@ Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
         }();
         if (!value)
             return value.failure();
+        /* [temp.variadic]/5: "In an alignment-specifier ([dcl.align]); the
+           pattern is the alignment-specifier without the ellipsis." */
+        if (ellipsis) {
+            value = ExpressionRules(context).pack_expansion(ellipsis, *value);
+            if (!value)
+                return value.failure();
+        } else if (Checked checked =
+                       expanded(context, *value, place, "expression");
+                   !checked) {
+            return checked.failure();
+        }
         if (value->is_type_dependent() || value->is_value_dependent()) {
             if (effects.symbol.dependent_alignment)
                 return context.not_yet(at, "dcl.align",
@@ -798,7 +816,7 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         if (a.arguments && !operand)
             return context.not_yet(a.name, "ext:gnu_attributes",
                                    "an aligned attribute of these arguments");
-        return alignment(context, a.name, operand, false, effects);
+        return alignment(context, a.name, operand, {}, false, effects);
     }
     case AttributeMeaning::Mode: {
         SyntaxElement mode = syntax::attribute_only_argument(a.arguments);
@@ -933,7 +951,7 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
     if (token.names("align")) {
         SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
         if (here && operand)
-            return alignment(context, a.name, operand, false, *effects);
+            return alignment(context, a.name, operand, {}, false, *effects);
         return context.not_yet(a.name, "ext:microsoft_declspec",
                                "__declspec(align) here");
     }
@@ -1013,7 +1031,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return context.not_yet(a.other, "dcl.align",
                                    "an alignment-specifier");
         return alignment(context, a.other, syntax::alignment_operand(a.other),
-                         true, *effects);
+                         syntax::alignment_ellipsis(a.other), true, *effects);
     }
     /* (the parser keeps a calling convention in a declarator as a GNU
        specifier of its own) */
@@ -1334,6 +1352,13 @@ Checked no_effects(Context &context, const AttributeEffects &effects)
 {
     if (!effects.at)
         return done;
+    /* (reported, and what it is written on declared without it) */
+    if (effects.symbol.no_unique_address) {
+        context.ill_formed(effects.at, "dcl.attr.nouniqueaddr",
+                           "'no_unique_address' attribute only applies "
+                           "to non-bit-field non-static data members");
+        return done;
+    }
     return context.not_yet(effects.at, "ext:gnu_attributes",
                            "this attribute of this declaration");
 }

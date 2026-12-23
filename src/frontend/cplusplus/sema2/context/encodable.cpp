@@ -306,7 +306,9 @@ bool encodable(const Context &context, Expression e)
         /* (Initialize is a statement's) */
         if (e.dependent_form() == DependentForm::Initialize ||
             e.dependent_form() == DependentForm::VaArg ||
-            e.dependent_form() == DependentForm::Suspend)
+            e.dependent_form() == DependentForm::Suspend ||
+            e.dependent_form() == DependentForm::GenericSelection ||
+            e.dependent_form() == DependentForm::GenericAssociation)
             return false;
         /* (C++23's several subscripts: clang's encoding not taken yet) */
         if (e.dependent_form() == DependentForm::Subscript &&

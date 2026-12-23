@@ -112,6 +112,15 @@ class ConstantMemory
     {
         places[(*this)[at].serial] = 0;
     }
+    /* the type of the object on the stack with this serial, when its
+       lifetime ended */
+    Optional<StoredType> type_ended(uint32_t serial) const
+    {
+        for (const Object &object : objects)
+            if (object.serial == serial && !places[serial])
+                return object.block.type;
+        return none_value;
+    }
     /* [basic.life]: an object on the stack whose lifetime ended, its
        place still there, begins again */
     void revive(uint32_t serial)
@@ -136,6 +145,8 @@ class ConstantMemory
         bool array = false;
         /* its destructor runs */
         bool deleting = false;
+        /* [basic.life]: a destructor named ended the object, not the storage */
+        bool destroyed = false;
         /* [allocator.members]: std::allocator's storage, `elements` objects
            of `stride` bytes whose lifetimes begin one by one */
         bool storage = false;

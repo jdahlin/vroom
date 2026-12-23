@@ -122,6 +122,90 @@ void Evaluator::failed_in(Expression call, Function f, uint32_t first,
     trace.append(traced);
 }
 
+/* whether each invocation of the function defined has the violation: none
+   that its parameters or object decide, nor one that a later declaration or
+   a larger limit can change */
+static bool is_unconditional(const EvaluationResult &result)
+{
+    switch (result.violation) {
+    case Violation::None:
+    case Violation::UnknownInitializer:
+    case Violation::OutsideLifetime:
+    case Violation::InitializerNotConstant:
+    case Violation::UndefinedFunction:
+    case Violation::DepthExceeded:
+    case Violation::PointerToVariable:
+    case Violation::Allocation:
+        return false;
+    /* ([impl.clang]: a bit_cast of an uninitialized object counts, another
+       read of one does not) */
+    case Violation::Uninitialized:
+        return result.at->kind() == ExpressionKind::BitCast &&
+               !(result.variable && result.variable->scope().kind() ==
+                                        ScopeKind::FunctionParameters);
+    case Violation::NonConstantVariable:
+        return result.variable->scope().kind() != ScopeKind::FunctionParameters;
+    case Violation::Stated:
+        return !result.at || result.at->kind() != ExpressionKind::This;
+    case Violation::ReinterpretCast:
+    case Violation::CastFromVoid:
+    case Violation::StatedOfType:
+    case Violation::MutableMember:
+    case Violation::InactiveMember:
+    case Violation::Modification:
+    case Violation::NonConstexprCall:
+    case Violation::EnumerationRange:
+    case Violation::Operation:
+    case Violation::StepsExceeded:
+    case Violation::ElementRange:
+        return true;
+    }
+    return true;
+}
+
+/* ([impl.clang]: what fails inside a call is that function's to report) */
+void Evaluator::keep_unconditional()
+{
+    /* (a loop may end by what is not known) */
+    bool endless =
+        failure.violation == Violation::StepsExceeded && overlooked_count;
+    if (!unconditional && trace.empty() && is_unconditional(failure) &&
+        !endless)
+        unconditional = failure;
+    failure = {.status = EvaluationStatus::NotConstant};
+    trace.clear();
+    trace_values.clear();
+}
+
+bool Evaluator::overlooked()
+{
+    if (!defining || depth != 1 || steps > step_limit ||
+        ++overlooked_count > overlooked_limit)
+        return false;
+    keep_unconditional();
+    return true;
+}
+
+/* [expr.cond] [impl.clang]: of a condition not known, no invocation has a
+   value when neither operand has one */
+Evaluated Evaluator::either_arm(Expression conditional)
+{
+    if (!overlooked() || unconditional)
+        return {};
+    (void)prvalue(conditional.if_false());
+    keep_unconditional();
+    bool neither = unconditional.has_value();
+    unconditional = none_value;
+    (void)prvalue(conditional.if_true());
+    keep_unconditional();
+    neither = neither && unconditional;
+    unconditional = none_value;
+    if (neither)
+        return stated(conditional, "both arms of conditional operator are "
+                                   "unable to produce a constant expression");
+    return {};
+}
+
 /* ---- an evaluation ---- */
 
 /* [expr.const]: `run` as an evaluation of its own: its objects end with it, and
@@ -138,6 +222,7 @@ EvaluationResult Evaluator::outermost(bool two_words, Run run)
     Evaluated result;
     {
         Restore<Frame> outer(frame, {.base = mark});
+        Restore<bool> another(defining, false);
         steps = 0;
         result = run();
         if (auto made = memory.leaked(allocated); result && made)
@@ -226,11 +311,31 @@ EvaluationResult Evaluator::evaluate_condition(Expression prvalue)
 /* [dcl.constexpr] */
 EvaluationResult Evaluator::definition(Function f, Statement body)
 {
-    return outermost(false, [&] {
+    unconditional = none_value;
+    overlooked_count = 0;
+    EvaluationResult result = outermost(false, [&] {
+        defining = true;
         frame.returns_reference =
             static_cast<bool>(f.return_type().as_reference());
         frame.function = f;
         Restore<uint32_t> deeper(depth, depth + 1);
+        /* (no call: where one would be) */
+        Expression at = new (context) LiteralExpression(
+            body.where(), Type::fundamental(FundamentalType::Int), 0,
+            LiteralCategory::Integer);
+        frame.call = at;
+        /* its parameters, objects without a value ([impl.clang]: a
+           constructor's are not there at all) */
+        ScratchFrame<DeclarationIndex> variables(context.scratch);
+        if (auto scope = f.parameter_scope(); scope && !f.is_constructor())
+            for (Declaration d : *scope)
+                if (d.as_variable())
+                    variables.append(d.index());
+        uint32_t named = 0;
+        for (Parameter parameter : f.definition_parameters())
+            if (parameter.name && named < variables.size() &&
+                !make(body.where(), parameter.type, variables[named++]))
+                return Evaluated{};
         /* (a constructor's object is one of its own) */
         if (f.is_constructor()) {
             Type type = Type::of_class(*f.object_class());
@@ -238,9 +343,8 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
             if (!object)
                 return object;
             frame.object = object.address();
-            Expression at = new (context) LiteralExpression(
-                body.where(), Type::fundamental(FundamentalType::Int), 0,
-                LiteralCategory::Integer);
+            constructing.append(
+                {.object = frame.object, .of = *f.object_class()});
             if (!default_members(frame.object, *f.object_class(), f, at))
                 return Evaluated{};
         }
@@ -253,6 +357,12 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
         memory.release(allocated);
         return value(0);
     });
+    constructing.resize(0);
+    if (result.status == EvaluationStatus::NotConstant) {
+        failure = result;
+        keep_unconditional();
+    }
+    return unconditional.value_or(EvaluationResult{});
 }
 
 /* [expr.const] */
@@ -320,6 +430,7 @@ Evaluator::condition(Expression condition, Optional<Scope> scope,
                      CheckedSpan<const Optional<Expression>> arguments)
 {
     Optional<EvaluationResult> refused;
+    Restore<bool> reads(reads_const, true);
     EvaluationResult result = outermost(false, [&]() -> Evaluated {
         ScratchFrame<DeclarationIndex> variables(context.scratch);
         if (scope)

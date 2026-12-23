@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "class-completion.h"
 #include "../template/implied-checks.h"
@@ -992,10 +993,11 @@ Checked DeclarationRules::base_specifier(
         return context.ill_formed(parts.ellipsis, "temp.variadic",
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
-    if (!parts.ellipsis && packs)
-        return context.ill_formed(named_at, "temp.variadic",
-                                  "base type contains an unexpanded "
-                                  "parameter pack");
+    if (!parts.ellipsis)
+        if (Checked checked = expanded(context, *base_type,
+                                       context.location(named_at), "base type");
+            !checked)
+            return checked.failure();
     if (parts.ellipsis)
         base_type = context.pack_expansion(*base_type);
     /* [ext:clang_builtin_templates]: a dedup pack of known types, each
@@ -1237,6 +1239,11 @@ void DeclarationRules::member_specification(
         /* [ext:gnu_extension_keyword]: the member-declaration alone */
         while (!e.is_token() && GnuExtensionDeclaration::accepts(e.kind()))
             e = syntax::extended(e);
+        /* (a syntax error, reported by the parse: a member is missing) */
+        if (e.is(SyntaxKind::Erroneous)) {
+            context.lose_member(defined);
+            continue;
+        }
         /* (an access-specifier and its colon) */
         if (e.is_token()) {
             access_written = true;
@@ -1729,6 +1736,10 @@ DeclarationRules::bit_field_width(const syntax::MemberDeclaratorParts &parts)
     auto written_width = expressions.expression(parts.width);
     if (!written_width)
         return written_width.failure();
+    if (Checked checked = expanded(context, *written_width,
+                                   written_width->where(), "bit-field size");
+        !checked)
+        return checked.failure();
     /* (of a dependent type: the instantiation's to say) */
     if (!written_width->is_type_dependent() &&
         !written_width->type().is_integral() &&
@@ -1951,6 +1962,10 @@ static Checked default_member_initializer(Context &context,
         Specializations(context).instantiation(deferred.member, state);
         return value.failure();
     }
+    if (Checked checked =
+            expanded(context, *value, value->where(), "initializer");
+        !checked)
+        return checked.failure();
     if (of.local_type())
         LocalClassRules(context).initializer(*value, deferred.member.type());
     checks.keep(*value);

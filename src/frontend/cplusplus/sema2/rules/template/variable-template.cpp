@@ -7,6 +7,7 @@
  */
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
+#include "unexpanded-packs.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
 #include "port/stack-guard.h"
@@ -160,6 +161,11 @@ Checked DeclarationRules::variable_template(
     }
     if (!initializer)
         return done;
+    if (deducing_from)
+        if (Checked checked = expanded(context, *deducing_from,
+                                       deducing_from->where(), "initializer");
+            !checked)
+            return checked.failure();
     if (deduced_later) {
         context.deduced_when_instantiated(*pattern, *deduced_later);
         context.initialize_variable(*pattern, *deducing_from);
@@ -175,6 +181,10 @@ Checked DeclarationRules::variable_template(
         value = initialization.initialize(type, initializer);
     if (!value)
         return value.failure();
+    if (Checked checked =
+            expanded(context, *value, value->where(), "initializer");
+        !checked)
+        return checked.failure();
     context.initialize_variable(*pattern, *value);
     return done;
 }

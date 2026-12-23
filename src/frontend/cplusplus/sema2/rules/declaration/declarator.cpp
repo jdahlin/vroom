@@ -15,6 +15,7 @@
  *
  * ([dcl.meaning] is the meaning of a declarator)
  */
+#include "../template/unexpanded-packs.h"
 #include "../../syntax/packs.h"
 #include "../class/abstract-classes.h"
 #include "../class/local-class.h"
@@ -120,8 +121,10 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     /* [class.mfct]/2: "a member function definition that appears outside
        of the class definition shall appear in a namespace scope enclosing
        the class definition" (the loop below); [dcl.meaning]/1: the class
-       is complete there, its members declared */
+       is complete there, its members declared; [class.friend]/5: a
+       friend may be a member of the class being defined */
     if (region->kind() == QualifiedRegion::Kind::Class &&
+        !(befriends && region->members().encloses(context.scope())) &&
         !region->members().owner()->as_class()->is_defined())
         return context.ill_formed(written, "dcl.meaning",
                                   "incomplete type '{}' named in nested name "
@@ -331,8 +334,38 @@ static Failed pack_not_allowed(Context &context, SyntaxElement at)
    [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
    "function of (parameter-type-list) ... returning T" */
 Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
-                                                         Type specified,
-                                                         bool composed)
+                                                         Type specified)
+{
+    auto meaning = composed_declarator(written, specified, false);
+    if (!meaning || !context.pack_named)
+        return meaning;
+    const char *what = "declaration type";
+    if (declarator_of == DeclaratorOf::NonStaticMember && !meaning->function)
+        what = "data member type";
+    SyntaxElement at = meaning->id;
+    if (!at)
+        at = written;
+    if (Checked checked =
+            expanded(context, meaning->type, context.location(at), what);
+        !checked) {
+        context.drop_parameters(meaning->parameters);
+        return checked.failure();
+    }
+    /* (its type is the function's return type) */
+    if (meaning->function)
+        for (Parameter parameter : context.parameter_list(meaning->parameters))
+            if (Checked checked = expanded(context, parameter.type,
+                                           context.location(at), what);
+                !checked) {
+                context.drop_parameters(meaning->parameters);
+                return checked.failure();
+            }
+    return meaning;
+}
+
+Analysed<DeclaratorMeaning>
+DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
+                                      bool composed)
 {
     if (written.is_identifier())
         return DeclaratorMeaning{.id = written,
@@ -347,7 +380,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
         },
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
             if (SyntaxElement inner = syntax::parenthesized_declarator(d))
-                return declarator(inner, specified, composed);
+                return composed_declarator(inner, specified, composed);
             if (syntax::declares_pack(d) && !pack_declarator)
                 return pack_not_allowed(context, d);
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
@@ -377,7 +410,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                     specified);
                 if (!array)
                     return array.failure();
-                auto meaning = declarator(
+                auto meaning = composed_declarator(
                     syntax::declarator_before_parameters(d), *array, true);
                 if (!meaning)
                     return meaning;
@@ -429,7 +462,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             SyntaxElement inner = d.ptr_declarator();
             if (!inner)
                 inner = d.identifier();
-            auto meaning = declarator(inner, *made, true);
+            auto meaning = composed_declarator(inner, *made, true);
             if (!meaning)
                 return meaning;
             DeclaratorMeaning with = *meaning;
@@ -451,7 +484,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                before the declarator) */
             if (!qualified_declarator) {
                 if (SyntaxElement own = extra_qualification(d))
-                    return declarator(own, specified, composed);
+                    return composed_declarator(own, specified, composed);
                 /* [dcl.meaning]/1 (clang's words) */
                 if (SyntaxElement member = d.identifier();
                     member && context.scope().kind() == ScopeKind::Class)
@@ -1226,7 +1259,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         context.drop_parameters(parameters);
         if (!function)
             return function.failure();
-        return declarator(d1, *function, true);
+        return composed_declarator(d1, *function, true);
     }
     return DeclaratorMeaning{.id = id,
                              .type = specified,
@@ -1430,6 +1463,9 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         return checked.failure();
     list.object_cv = object_cv;
     list.object_ref = object_ref;
+    if (SyntaxElement removed =
+            syntax::dynamic_exception_specification(written))
+        dynamic_exceptions(removed);
     if (written.noexcept_specifier())
         if (Checked specified = noexcept_specifier(written.noexcept_specifier(),
                                                    list, declares);
@@ -1560,6 +1596,11 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     InitializerChecks checks(context);
     auto value = initialization.clause(written);
     if (value)
+        if (Checked checked =
+                expanded(context, *value, value->where(), "default argument");
+            !checked)
+            return checked.failure();
+    if (value)
         checks.keep(*value);
     if (value && context.scope().enclosing()->function())
         LocalClassRules(context).initializer(*value, type);
@@ -1600,7 +1641,7 @@ DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));
     Restore<bool> packs(pack_declarator, true);
-    auto meaning = declarator(written, specified);
+    auto meaning = composed_declarator(written, specified, false);
     if (!meaning)
         return meaning;
     if (Checked checked = attributes(context, meaning->attributes,

@@ -19,6 +19,8 @@
  * equivalent; an enumeration type declared with one of these is a scoped
  * enumeration, and its enumerators are scoped enumerators."
  */
+#include "../class/access.h"
+#include "../template/unexpanded-packs.h"
 #include "declarations.h"
 #include "../overload/user-conversion.h"
 #include "../../context/expression-nodes.h"
@@ -401,6 +403,10 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
         auto analysed = ExpressionRules(context).expression(initializer);
         if (!analysed)
             return analysed.failure();
+        if (Checked checked = expanded(context, *analysed, analysed->where(),
+                                       "enumerator value");
+            !checked)
+            return checked.failure();
         value = *analysed;
     }
     auto declared = declare(context.location(id), context.name(id), value, at);
@@ -741,6 +747,12 @@ Analysed<FundamentalType> DeclarationRules::enum_base(SyntaxElement base,
     auto type = decl_specifier_seq(EnumBase(base).type_specifier_seq(), false);
     if (!type)
         return type.failure();
+    if (Checked checked =
+            expanded(context, *type,
+                     context.location(EnumBase(base).type_specifier_seq()),
+                     "fixed underlying type");
+        !checked)
+        return checked.failure();
     Type named = type->unqualified();
     if (named.is_dependent()) {
         dependent = named;
@@ -1007,6 +1019,10 @@ DeclarationRules::enumeration_named(ElaboratedEnumSpecifier written,
                                                             LookupFor::Type);
         if (!looked_up)
             return looked_up.failure();
+        if (Checked checked =
+                AccessRules(context).accessible_found(id, *looked_up);
+            !checked)
+            return checked.failure();
         found = looked_up->first();
         if (!found && using_enum)
             return context.ill_formed(id, "basic.lookup.qual",

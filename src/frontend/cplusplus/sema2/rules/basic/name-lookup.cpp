@@ -2,6 +2,7 @@
  * name-lookup.cpp: [basic.lookup.unqual], [namespace.def]/7 and
  * [namespace.udir], see name-lookup.h.
  */
+#include "../../context/unexpanded.h"
 #include "name-lookup.h"
 #include "../../model/namespace.h"
 #include "../class/member-lookup.h"
@@ -99,6 +100,11 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
                                   "reference to unresolved using declaration "
                                   "'{}'",
                                   name);
+    if (first) {
+        auto position = first->template_parameter_position();
+        if ((position && position->pack) || names_pack(*first))
+            context.pack_named = true;
+    }
     return found;
 }
 

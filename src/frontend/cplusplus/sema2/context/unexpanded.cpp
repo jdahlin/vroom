@@ -117,6 +117,13 @@ static void in_lambda(const Context &context, Class type,
         if (auto body = call->body())
             unexpanded_packs(context, *body, inside);
     }
+    for (auto at = closure.first_pack(); at; at = closure.next_pack(*at)) {
+        ClosurePack pack = closure.pack(*at);
+        if (pack.parameter)
+            add(packs, *pack.parameter);
+        else
+            add(packs, *pack.variable);
+    }
     /* (its own members are what its captures' initializers name) */
     for (const UnexpandedPack &pack : inside) {
         if (!pack.variable) {
@@ -295,7 +302,11 @@ void unexpanded_packs(const Context &context, Expression pattern,
             return;
         }
         if (pattern.dependent_form() == DependentForm::Cast ||
-            pattern.dependent_form() == DependentForm::Construct)
+            pattern.dependent_form() == DependentForm::Construct ||
+            (pattern.dependent_form() == DependentForm::GenericSelection &&
+             !pattern.dependent_operator()) ||
+            (pattern.dependent_form() == DependentForm::GenericAssociation &&
+             !pattern.dependent_operator()))
             unexpanded_packs(context, pattern.type(), packs);
         break;
     case ExpressionKind::SizeOf:

@@ -8,6 +8,7 @@
  *         static_assert ( constant-expression ) ;
  *         static_assert ( constant-expression , string-literal ) ;
  */
+#include "../template/unexpanded-packs.h"
 #include "declarations.h"
 #include "../../context/expression-printer.h"
 #include "../expression/expressions.h"
@@ -150,6 +151,10 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
+    if (Checked checked =
+            expanded(context, *analysed, analysed->where(), "static assertion");
+        !checked)
+        return checked.failure();
     /* [temp.res]/8, [ext:clang_later_edition_features]: CWG2518: in a
        templated entity's definition the assertion, failed or not, waits for
        an instantiation */

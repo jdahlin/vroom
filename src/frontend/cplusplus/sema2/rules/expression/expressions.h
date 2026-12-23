@@ -480,6 +480,12 @@ class ExpressionRules
     /* [ext:gnu_compound_literals] */
     Analysed<Expression> compound_literal(GnuCompoundLiteral written);
     Analysed<Expression> convert_vector(ClangConvertvectorExpression written);
+    Analysed<Type> controlling_type(Expression control);
+    Analysed<Expression> generic_selection(ClangGenericSelection written);
+    Analysed<Expression>
+    generic_selection(Location at, Type control,
+                      Optional<Expression> controlling,
+                      ScratchFrame<Expression> &associations);
     Analysed<Expression> convert_vector(Location at, Type to,
                                         Expression operand);
     /* [expr.log.and], [expr.log.or] */
@@ -496,8 +502,11 @@ class ExpressionRules
                                         Expression right);
     /* [expr.comma] */
     /* (pack-expressions.cpp) */
+  public:
     Analysed<Expression> pack_expansion(SyntaxElement ellipsis,
                                         Expression pattern);
+
+  private:
     /* [ext:clang_pack_indexing]: `name`...[`index`] as an expression */
     Analysed<Expression>
     pack_index_expression(ClangPackIndexExpression written);
