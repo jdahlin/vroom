@@ -184,6 +184,24 @@ bool ArgumentDependentLookup::found_before(Declaration d) const
     return false;
 }
 
+bool ArgumentDependentLookup::befriended_before(Declaration d) const
+{
+    for (uint32_t i = 0; i < searched; i++) {
+        if (namespaces[i].kind() != ScopeKind::Class)
+            continue;
+        Optional<FriendIndex> cursor =
+            namespaces[i].owner()->as_class()->first_friend();
+        while (auto earlier = context.next_hidden_friend(name, cursor)) {
+            /* (the one `d` is, in the class searched now) */
+            if (i + 1 == searched && cursor == friend_at)
+                break;
+            if (NameLookup::same_entity(Declaration(*earlier), d))
+                return true;
+        }
+    }
+    return false;
+}
+
 Optional<Declaration> ArgumentDependentLookup::next()
 {
     for (;;) {
@@ -193,8 +211,11 @@ Optional<Declaration> ArgumentDependentLookup::next()
            their respective namespaces even if they are not visible during
            an ordinary lookup" */
         if (befriending) {
-            if (auto hidden = context.next_hidden_friend(name, friend_at))
+            if (auto hidden = context.next_hidden_friend(name, friend_at)) {
+                if (befriended_before(Declaration(*hidden)))
+                    continue;
                 return Declaration(*hidden);
+            }
             befriending = none_value;
         }
         while (at == LookupResult().end()) {
