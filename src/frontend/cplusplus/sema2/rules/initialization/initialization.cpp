@@ -2056,17 +2056,57 @@ void InitializationRules::warn_fault(Expression binary,
     }
 }
 
-/* an object of a class in one of its own default member initializers, not
-   all of them analysed yet */
+/* [class.mem]/6: whether a default member initializer of `of` is written
+   and not analysed yet, as the outermost class's end is waited for */
+bool InitializationRules::awaits_initializer(Class of)
+{
+    bool awaits = false;
+    for (Declaration d : of.members())
+        if (auto member = d.as_data_member())
+            awaits = awaits || (member->initializer_instantiation() ==
+                                    Instantiation::Used &&
+                                !member->default_initializer());
+    return awaits;
+}
+
+/* [class.mem]/10: a default member initializer may not need the implicit
+   default constructor of its own class, which needs them all */
 Checked InitializationRules::initializers_known(Location at, Type type)
 {
     auto pending = context.enclosing_initializer_class();
     auto c = type.as_class();
-    if (pending && c && *c == *pending && !c->has_constructors())
+    if (!pending || !c || !(*c == *pending) ||
+        !c->default_constructor_is_implicit())
+        return done;
+    /* (in a function written in the initializer it may be an operand of a
+       static_assert, [expr.const]/5.3: not told apart yet) */
+    if (c->is_pattern() || context.enclosing_function())
         return context.not_yet(at, "class.mem",
                                "an object of a class initialized in a default "
                                "member initializer of its own");
-    return done;
+    /* the one being analysed: of a specialization the one being
+       instantiated, else the first still waiting */
+    Optional<DataMember> needed;
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member();
+            member && !needed &&
+            (member->initializer_instantiation() == Instantiation::Defining ||
+             (member->initializer_instantiation() == Instantiation::Used &&
+              !member->default_initializer())))
+            needed = *member;
+    if (!needed)
+        return done;
+    /* (clang's words) */
+    if (needed->initializer_instantiation() == Instantiation::Defining)
+        return context.ill_formed(c->where(), "class.mem",
+                                  "default member initializer for '{}' uses "
+                                  "itself",
+                                  needed->name());
+    return context.ill_formed(
+        c->where(), "class.mem",
+        "default member initializer for '{}' needed within definition of "
+        "enclosing class '{}' outside of member functions",
+        needed->name(), Declaration(*c).name());
 }
 
 } // namespace cplusplus::sema2

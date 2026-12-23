@@ -896,7 +896,7 @@ src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	agree
 src/test/cxx/sema/gram/ext.gnu.constexpr-vector.cpp	agree
 src/test/cxx/sema/gram/ext.microsoft-declspec.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/friend-defined-in-namespace.cpp	agree
-src/test/cxx/sema/gram/friend-placeholder.cpp	not-yet	dcl.spec.auto
+src/test/cxx/sema/gram/friend-placeholder.cpp	agree
 src/test/cxx/sema/gram/friend-template-hidden.cpp	agree
 src/test/cxx/sema/gram/held-class-template-base.cpp	agree
 src/test/cxx/sema/gram/hold-names-initializer.cpp	agree

@@ -176,6 +176,7 @@ class InitializationRules
     /* [dcl.init]/8: value-initialization, of the model's scalar types
        zero-initialization ([dcl.init]/6.1) */
     Checked initializers_known(Location at, Type type);
+    static bool awaits_initializer(Class of);
     Analysed<Expression> value_initialize(Type destination, Location at);
     /* [dcl.init]/17.6.2: an object of class `c` initialized by its
        constructor chosen for these arguments ([over.match.ctor]), or a

@@ -1621,6 +1621,18 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             earlier =
                 context.hidden_friend(function->scope(), function->name(),
                                       context.parameter_list(*parameters));
+        /* [namespace.memdef]/3: a declaration alone declares one the
+           namespace has declared before again */
+        if (!earlier && !function->is_defined() &&
+            !function->trailing_requires_clause()) {
+            ParameterList list = context.parameter_list(*parameters);
+            for (Declaration d :
+                 context.lookup_in(function->scope(), function->name()))
+                if (auto visible = d.as_function();
+                    visible && !visible->specialization() &&
+                    visible->parameters() == list)
+                    earlier = visible;
+        }
         if (earlier && !function->is_defined() &&
             earlier->declared_return_type() == *returns) {
             context.befriend(made, *earlier);

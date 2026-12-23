@@ -2478,7 +2478,9 @@ sema2-floating	compiles
 sema2-folded-conditions	compiles
 sema2-folded-statics	compiles
 sema2-forwarded-value	compiles
+sema2-friend-constrained-declaration	compiles
 sema2-friend-declared-template	compiles
+sema2-friend-deduced-return	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-template-constrained	compiles

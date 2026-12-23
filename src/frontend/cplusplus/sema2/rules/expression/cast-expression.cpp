@@ -584,6 +584,14 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     if (to->is_void() && arguments.empty())
         return new (context) LiteralExpression(context.location(at), *to, 0,
                                                LiteralCategory::Initialized);
+    /* [temp.dep.expr]/3: T() of the current instantiation whose default
+       member initializers are still to be written, made at instantiation */
+    if (auto c = to->as_class(); c && arguments.empty() &&
+                                 Declaration(*c).is_pattern() &&
+                                 InitializationRules::awaits_initializer(*c) &&
+                                 c->default_constructor_is_implicit())
+        return made_dependent(context.location(at), DependentForm::Construct, 0,
+                              CheckedSpan<const Expression>(), *to);
     ScratchFrame<Expression> values(context.scratch);
     if (Checked analysed = call_arguments(arguments, &values); !analysed)
         return analysed.failure();

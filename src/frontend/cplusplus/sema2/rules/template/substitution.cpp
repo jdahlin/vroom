@@ -1225,7 +1225,12 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
        or operand */
     if (pattern.counts_pack())
         return pack_count(pattern);
-    if (!pattern.is_value_dependent())
+    /* (an operand of a value-dependent part is analysed again too: what it
+       needs, each specialization's default member initializers among them,
+       is needed then) */
+    if (!pattern.is_value_dependent() &&
+        !(pattern.measured_operand() &&
+          pattern.measured_operand()->is_value_dependent()))
         return pattern;
     Optional<Expression> measured;
     Optional<Type> operand;
@@ -1623,6 +1628,12 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     auto made = place(pattern);
+    /* [dcl.type.decltype]/1: a parenthesized id-expression or member access
+       stays one, whatever it names with the arguments */
+    if (made && pattern.parentheses() != 0 && made->parentheses() == 0 &&
+        (made->kind() == ExpressionKind::Name ||
+         made->kind() == ExpressionKind::Member))
+        context.parenthesized(*made);
     /* [ext:microsoft_declspec]: a property used as a value is read */
     if (made && made->kind() == ExpressionKind::Property) {
         ExpressionRules expressions(context);

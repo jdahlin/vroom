@@ -1,0 +1,16 @@
+_Z11constrained8DeclaredIiE weak comdat
+_Z3get7DefinedIiE weak comdat
+_Z3get7DefinedIsE weak comdat
+_Z3refR7DefinedIiE weak comdat
+_Z4late4LateIiE weak comdat
+_Z5early5EarlyI3TagE global
+_Z5first8DeclaredIiE global
+_Z5named8DeclaredIiE weak comdat
+_Z5smallRK7DefinedIiE weak comdat
+_Z7genericIiEDa8DeclaredIiET_ weak comdat
+_ZNK7DefinedIiE5afterEv weak comdat
+_ZNK7DefinedIiE6beforeEv weak comdat
+instantiated global
+made global
+main global
+object global

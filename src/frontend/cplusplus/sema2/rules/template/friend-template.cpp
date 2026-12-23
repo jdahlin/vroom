@@ -330,15 +330,13 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
                 equivalent_function_template(*t, meaning, parameters,
                                              constraints) == Equivalence::Same)
                 matched = t;
-        context.drop_parameters(meaning.parameters);
-        if (matched)
+        if (matched) {
+            context.drop_parameters(meaning.parameters);
             context.befriend(befriending, *matched);
-        else
-            /* (whether it depends through a member is not told) */
-            context.not_yet(meaning.id, "temp.friend",
-                            "a constrained friend template declaration of a "
-                            "class template");
-        return none_value;
+            return none_value;
+        }
+        /* [namespace.memdef]/3: else first declared here, the namespace's,
+           which argument-dependent lookup alone finds */
     }
     Optional<Template> declared;
     if (of_template) {
@@ -396,7 +394,11 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
         pattern.constexpr_kind());
     if (pattern.is_inline())
         function.mark_inline(context);
-    function.mark_friend_of_instance(context, made);
+    /* (not a constrained one only declared, the namespace's own:
+       [abi:mangling]) */
+    if (friend_.is_defined() ||
+        (!friend_.constraints().joined && !pattern.trailing_requires_clause()))
+        function.mark_friend_of_instance(context, made);
     context.instantiated_from(function, pattern);
     Template declared =
         context.declare_friend_template_instance(region, friend_, function);
@@ -447,9 +449,9 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
         if (same == Equivalence::Same)
             earlier = t;
     }
-    /* (one a member's value makes depend is not told from one that does
-       not) */
-    if (earlier &&
+    /* (of definitions, one a member's value makes depend is not told from
+       one that does not) */
+    if (earlier && friend_.is_defined() &&
         (friend_.constraints().joined || pattern.trailing_requires_clause()))
         return context.not_yet(friend_.where(), "temp.friend",
                                "a constrained friend template two "

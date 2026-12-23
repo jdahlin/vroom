@@ -1387,7 +1387,10 @@ void DeclarationRules::member_declaration(
     /* (virtual ~C(); declares a destructor, as one with no
        decl-specifiers) */
     Restore<bool> constructor(constructor_declarator, flags.typeless);
-    if (flags.placeholder && (flags.friend_ || flags.typedef_)) {
+    /* [dcl.spec.auto]: a friend function may have one, declared or
+       defined */
+    if (flags.placeholder &&
+        (flags.typedef_ || (flags.friend_ && declarators.empty()))) {
         context.not_yet(flags.placeholder, "dcl.spec.auto",
                         "a placeholder type");
         return;

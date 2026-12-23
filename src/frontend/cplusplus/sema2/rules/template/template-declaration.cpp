@@ -2325,6 +2325,16 @@ Analysed<Template> DeclarationRules::function_template_named(
     if (Checked checked = one_default_each(context, parameters, *earlier);
         !checked)
         return checked.failure();
+    /* (one a class template's friend declaration made for a specialization
+       keeps that declaration's requires-clause, whose parameter depths the
+       symbols would have) */
+    if (!befriended_in && earlier->instantiated_from() &&
+        !earlier->origin().is_defined() &&
+        (constraints.requires_clause || constraints.trailing))
+        return context.not_yet(id, "temp.friend",
+                               "a friend template with a requires-clause "
+                               "declared by the namespace after a class "
+                               "template's specialization");
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;
