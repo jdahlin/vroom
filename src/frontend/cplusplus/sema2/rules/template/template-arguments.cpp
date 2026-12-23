@@ -674,25 +674,9 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
     return done;
 }
 
-/* [namespace.def]: the template `name` that `region`, or its inline
-   namespace set, declares: a partial specialization may be written where
-   its primary template is a member only so */
-static Optional<Template> member_template(Scope region, Name name)
-{
-    if (auto named = region.find(name); named && named->as_template())
-        return named->as_template();
-    for (auto inner = region.first_inline_namespace(); inner;
-         inner = inner->next_inline())
-        if (auto of = member_template(inner->members(), name))
-            return of;
-    return none_value;
-}
-
 /* [temp.local]/1: "the injected-class-name can be used as a template-name
    or a type-name.  When it is used ... as the template-name in a
-   template-id, it refers to the class template itself": the pattern class
-   is declared in its template's parameter scope, the template in the
-   scope around that */
+   template-id, it refers to the class template itself" */
 Optional<Template> injected_template(Declaration found)
 {
     if (auto of = found.as_template())
@@ -704,15 +688,7 @@ Optional<Template> injected_template(Declaration found)
        from it) */
     if (auto made = class_->specialization())
         return made->of();
-    if (!found.scope().is_template_parameters())
-        return none_value;
-    /* (a specialization's, found in a class derived from it) */
-    if (auto made = found.as_class()->specialization())
-        return made->of();
-    Optional<Scope> around = found.scope().enclosing();
-    if (!around)
-        return none_value;
-    return member_template(*around, found.name());
+    return class_->class_template();
 }
 
 /* [temp.names]/1: a simple-template-id whose template-name names a class

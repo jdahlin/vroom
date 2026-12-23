@@ -464,11 +464,13 @@ bool Context::hides_types(DeclarationIndex introduction) const
 
 void Context::record_initializer_check(Expression initializer, Expression held)
 {
+    check_element(initializer.stored_in(storage) && held.stored_in(storage));
     storage.initializer_checks.replace(initializer.index(), held.index());
 }
 
 Optional<Expression> Context::initializer_check(Expression initializer) const
 {
+    check_element(initializer.stored_in(storage));
     if (auto held = storage.initializer_checks.find(initializer.index()))
         return expression(*held);
     return none_value;
@@ -476,6 +478,8 @@ Optional<Expression> Context::initializer_check(Expression initializer) const
 
 void Context::record_local_instance(Variable pattern, Variable instance)
 {
+    check_element(Declaration(pattern).stored_in(storage) &&
+                  Declaration(instance).stored_in(storage));
     if (auto function = instance.scope().function())
         storage.local_instances.add(Declaration(pattern).index(),
                                     Declaration(*function).index(),
@@ -485,6 +489,8 @@ void Context::record_local_instance(Variable pattern, Variable instance)
 Optional<Variable> Context::local_instance(Variable pattern,
                                            Function function) const
 {
+    check_element(Declaration(pattern).stored_in(storage) &&
+                  Declaration(function).stored_in(storage));
     if (auto found = storage.local_instances.find(
             Declaration(pattern).index(), Declaration(function).index()))
         return Declaration(storage, *found).as_variable();

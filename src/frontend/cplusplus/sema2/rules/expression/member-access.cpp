@@ -685,6 +685,29 @@ Optional<Type> ExpressionRules::this_object()
     return context.declarator_object();
 }
 
+/* [class.mfct.non-static]/3, [class.access.base]/6: X::m of a non-static
+   member of a base X of this class is (*this).X::m, `this` converted to X
+   and the member named through an object of this class
+   ([class.protected]/1) */
+Checked ExpressionRules::qualified_member_access(Location at,
+                                                 const LookupResult &found,
+                                                 Optional<Class> of)
+{
+    Optional<Class> through;
+    Optional<DataMember> member;
+    if (auto first = found.first())
+        member = first->as_data_member();
+    if (of && member && derives_from_this_class(*of) &&
+        implies_object(*member)) {
+        through = this_object()->as_class();
+        if (Checked converts =
+                AccessRules(context).base_accessible(at, *through, *of);
+            !converts)
+            return converts;
+    }
+    return AccessRules(context).accessible_found(at, found, through);
+}
+
 bool ExpressionRules::implies_object(Declaration member)
 {
     Optional<Class> class_;

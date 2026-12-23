@@ -2465,8 +2465,11 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
         context.instantiated_from(declared, member);
     if (member.name().is_destructor())
         declared.mark_destructor_of(context, made);
-    else if (function->is_constructor())
+    else if (function->is_constructor()) {
         declared.mark_constructor_of(context, made, *eligible);
+        if (copy_member(declared, made))
+            declared.mark_copying_constructor(context, made, *eligible);
+    }
     if (!*eligible)
         declared.mark_ineligible(context);
     if (declared.object_class() && !declared.is_constructor())

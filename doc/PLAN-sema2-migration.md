@@ -928,6 +928,14 @@ default.
   of closures, member aliases and constraints; `vtest sema2-run -O 0`
   lists them.
 
+- [temp.alias]/2, [temp.deduct]/8: a dependent use of a template that takes
+  a constrained default is accepted where clang rejects it: with
+  `B<T, U = A<T>>` and `A` constrained, `g<int>()` of a `g` that names
+  `B<T>`, and `W<int>::type` where `using type = B<T>`.  The specialization
+  kept for the instantiation holds every argument, so a defaulted one is not
+  told from an explicit one.  Also a class template default that only a
+  later redeclaration adds is not checked.
+
 One program is rejected: `address_of_temporary` takes the address of an
 rvalue, an error clang lets a flag turn into a warning.
 

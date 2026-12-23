@@ -38,6 +38,8 @@ void Template::set_pattern(Context &context, Declaration pattern) const
 {
     auto &record = mutable_record(context);
     record.pattern = pattern.index();
+    if (auto c = pattern.as_class())
+        context.get_record(*c).templated_by = index();
 }
 
 void Template::define_by(Context &context, Template friend_) const

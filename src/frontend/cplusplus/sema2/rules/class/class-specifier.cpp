@@ -2251,8 +2251,11 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     Class of = *context.scope().owner()->as_class();
     if (name.is_destructor())
         declared.mark_destructor_of(context, of);
-    else if (constructor_declarator)
+    else if (constructor_declarator) {
         declared.mark_constructor_of(context, of);
+        if (copy_member(declared, of))
+            declared.mark_copying_constructor(context, of);
+    }
     if (!static_ && (!constructor_declarator || name.is_destructor()))
         if (Checked checked = virtual_function(id, declared, of, virtuals);
             !checked)
