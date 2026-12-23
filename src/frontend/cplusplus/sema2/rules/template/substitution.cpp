@@ -1700,15 +1700,128 @@ Analysed<Expression> Substitution::place(Expression pattern)
         return shared->to;
     /* (each in a frame of its own, ended before the operands': what nests
        deeply, a specialization naming the next, needs little stack) */
-    if (pattern.kind() == ExpressionKind::VariableTemplateId)
+    switch (pattern.kind()) {
+    case ExpressionKind::VariableTemplateId:
         return variable_template_id(pattern);
+    case ExpressionKind::DependentScopeName:
+        return scoped_name(pattern);
+    case ExpressionKind::OverloadSet:
+        return overload_set(pattern);
+    case ExpressionKind::TypeTrait:
+        return type_trait(pattern);
+    case ExpressionKind::SizeOf:
+        return size_of(pattern);
+    case ExpressionKind::VariableBound:
+        return variable_bound_value(pattern);
+    case ExpressionKind::VariableSize:
+        return variable_size(pattern);
+    case ExpressionKind::BitCast:
+        return bit_cast(pattern);
+    case ExpressionKind::OffsetOf:
+        return offset_of(pattern);
+    case ExpressionKind::Assigned:
+        return assigned_value(pattern);
+    case ExpressionKind::StatementExpression:
+        return statement_expression(pattern);
+    default:
+        break;
+    }
     SubstitutedByKind special = of_kind(pattern);
     if (!special.of_operands())
         return special.made();
     return of_substituted_operands(pattern);
 }
 
-/* the kinds substituted by a rule of their own */
+Analysed<Expression> Substitution::variable_bound_value(Expression pattern)
+{
+    Location at = pattern.where();
+    auto bound = variable_bound(pattern.operand().index());
+    if (!bound)
+        return bound.failure();
+    /* (a constant's: nothing of it is used) */
+    Expression count = bound->to;
+    if (!bound->run_time && !count.is_value_dependent())
+        count = Expression(new (context) LiteralExpression(
+            at, Type::fundamental(context.size_type()), 0,
+            LiteralCategory::Integer));
+    return Expression(new (context) VariableBoundNode(at, count));
+}
+
+Analysed<Expression> Substitution::variable_size(Expression pattern)
+{
+    Location at = pattern.where();
+    auto measured = type(pattern.measured_type());
+    if (!measured)
+        return measured.failure();
+    if (!*measured)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    return Expression(new (context)
+                          VariableSizeNode(at, pattern.type(), **measured));
+}
+
+/* [ext:clang_bit_cast]: made again */
+Analysed<Expression> Substitution::bit_cast(Expression pattern)
+{
+    Location at = pattern.where();
+    auto made = expression(pattern.operand());
+    if (!made)
+        return made.failure();
+    auto to = type(pattern.type());
+    if (!to)
+        return to.failure();
+    if (!*to)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    if (*made == pattern.operand() && **to == pattern.type())
+        return pattern;
+    return ExpressionRules(context).bit_cast(at, **to, *made);
+}
+
+/* [ext:gnu_offsetof]: made again */
+Analysed<Expression> Substitution::offset_of(Expression pattern)
+{
+    Location at = pattern.where();
+    if (!pattern.is_value_dependent())
+        return pattern;
+    /* [temp.inst]/2: the class is completed before its member is found,
+       which nothing else may have asked for */
+    Expression object = pattern.operand().designated_object();
+    if (object.kind() == ExpressionKind::Assigned) {
+        auto queried = type(object.type());
+        if (!queried)
+            return queried.failure();
+        if (*queried)
+            if (Checked completed = TemplateRules(context).complete(**queried);
+                !completed)
+                return completed.failure();
+    }
+    auto made = expression(pattern.operand());
+    if (!made)
+        return made.failure();
+    return ExpressionRules(context).offset_of(at, *made);
+}
+
+Analysed<Expression> Substitution::assigned_value(Expression pattern)
+{
+    Location at = pattern.where();
+    /* (a member or local class of the pattern too: offsetof's) */
+    if (!pattern.type().is_instantiation_dependent())
+        return pattern;
+    auto declared = type(pattern.type());
+    if (!declared)
+        return declared.failure();
+    if (!*declared)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    return new (context) DeclaredValue(at, **declared, pattern.category());
+}
+
+/* the other kinds substituted by a rule of their own (place has those that
+   are a function each) */
 SubstitutedByKind Substitution::of_kind(Expression pattern)
 {
     Location at = pattern.where();
@@ -1743,8 +1856,6 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
             break;
         return InitializationRules(context).value_initialize(**of, at);
     }
-    case ExpressionKind::DependentScopeName:
-        return scoped_name(pattern);
     case ExpressionKind::Lambda:
         return LambdaRules(context).instantiated(
             at, *pattern.lambda_type().closure(), *this);
@@ -1778,87 +1889,6 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
     }
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
-    case ExpressionKind::OverloadSet:
-        return overload_set(pattern);
-    case ExpressionKind::TypeTrait:
-        return type_trait(pattern);
-    case ExpressionKind::SizeOf:
-        return size_of(pattern);
-    case ExpressionKind::VariableBound: {
-        auto bound = variable_bound(pattern.operand().index());
-        if (!bound)
-            return bound.failure();
-        /* (a constant's: nothing of it is used) */
-        Expression count = bound->to;
-        if (!bound->run_time && !count.is_value_dependent())
-            count = Expression(new (context) LiteralExpression(
-                at, Type::fundamental(context.size_type()), 0,
-                LiteralCategory::Integer));
-        return Expression(new (context) VariableBoundNode(at, count));
-    }
-    case ExpressionKind::VariableSize: {
-        auto measured = type(pattern.measured_type());
-        if (!measured)
-            return measured.failure();
-        if (!*measured)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
-        return Expression(new (context)
-                              VariableSizeNode(at, pattern.type(), **measured));
-    }
-    /* [ext:clang_bit_cast], [ext:gnu_offsetof]: made again */
-    case ExpressionKind::BitCast: {
-        auto made = expression(pattern.operand());
-        if (!made)
-            return made.failure();
-        auto to = type(pattern.type());
-        if (!to)
-            return to.failure();
-        if (!*to)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
-        if (*made == pattern.operand() && **to == pattern.type())
-            return pattern;
-        return ExpressionRules(context).bit_cast(at, **to, *made);
-    }
-    case ExpressionKind::OffsetOf: {
-        if (!pattern.is_value_dependent())
-            return pattern;
-        /* [temp.inst]/2: the class is completed before its member is found,
-           which nothing else may have asked for */
-        Expression object = pattern.operand().designated_object();
-        if (object.kind() == ExpressionKind::Assigned) {
-            auto queried = type(object.type());
-            if (!queried)
-                return queried.failure();
-            if (*queried)
-                if (Checked completed =
-                        TemplateRules(context).complete(**queried);
-                    !completed)
-                    return completed.failure();
-        }
-        auto made = expression(pattern.operand());
-        if (!made)
-            return made.failure();
-        return ExpressionRules(context).offset_of(at, *made);
-    }
-    case ExpressionKind::Assigned: {
-        /* (a member or local class of the pattern too: offsetof's) */
-        if (!pattern.type().is_instantiation_dependent())
-            return pattern;
-        auto declared = type(pattern.type());
-        if (!declared)
-            return declared.failure();
-        if (!*declared)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
-        return new (context) DeclaredValue(at, **declared, pattern.category());
-    }
-    case ExpressionKind::StatementExpression:
-        return statement_expression(pattern);
     case ExpressionKind::LabelAddress:
         return StatementRules(context).address_of_label(at,
                                                         pattern.label().name());

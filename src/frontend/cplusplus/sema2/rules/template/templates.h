@@ -48,42 +48,37 @@ enum class ArgumentMatching : uint8_t {
 };
 
 /* what substituting an expression by a rule of its kind gave: the expression
-   made, a failure, or neither, its substituted operands making it */
+   made, a failure, or neither, its substituted operands making it (built in
+   place: a temporary at each of of_kind's returns is stack that every level
+   of a recursive instantiation pays) */
 class SubstitutedByKind
 {
   public:
     template <class Made>
         requires std::is_convertible_v<Made, Analysed<Expression>>
     // NOLINTNEXTLINE(google-explicit-constructor): a rule returns what it made
-    SubstitutedByKind(Made made) : SubstitutedByKind(Analysed<Expression>(made))
+    SubstitutedByKind(const Made &made) : result(made)
     {
-    }
-    // NOLINTNEXTLINE(google-explicit-constructor): ... or what another did
-    SubstitutedByKind(Analysed<Expression> made) : result(made.value())
-    {
-        if (!made)
-            result = made.failure();
     }
     static SubstitutedByKind from_operands()
     {
-        return {};
+        SubstitutedByKind made(Failed{});
+        made.operands = true;
+        return made;
     }
     bool of_operands() const
     {
-        return result && !*result;
+        return operands;
     }
-    Analysed<Expression> made() const
+    const Analysed<Expression> &made() const
     {
-        if (!result)
-            return result.failure();
-        return **result;
+        VCHECK(!operands);
+        return result;
     }
 
   private:
-    SubstitutedByKind() : result(Optional<Expression>())
-    {
-    }
-    Analysed<Optional<Expression>> result;
+    Analysed<Expression> result;
+    bool operands = false;
 };
 
 /* the template arguments a substitution reads: a specialization's, read
@@ -1088,6 +1083,12 @@ class Substitution
     [[gnu::noinline]] Analysed<Expression>
     of_substituted_operands(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> size_of(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    variable_bound_value(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> variable_size(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> bit_cast(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> offset_of(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> assigned_value(Expression pattern);
     [[gnu::noinline]] Analysed<Optional<Expression>> named(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> destroyed(Expression pattern);
     [[gnu::noinline]] Analysed<Expression>
