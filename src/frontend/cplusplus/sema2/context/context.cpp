@@ -2103,9 +2103,16 @@ void Context::set_symbol_attributes(Declaration entity,
         named = Type::of_class(entity);
     else if (auto enumeration = entity.as_enumeration())
         named = Type::of_enumeration(*enumeration);
-    if (named)
-        realigned.append(
-            {.type = named->stored(), .alignment = asked.alias_alignment});
+    if (!named)
+        return;
+    /* (one that says the type's own alignment again changes nothing, in a
+       packed class either: [impl.clang]) */
+    if (!named->is_dependent())
+        if (auto natural = layout(*named);
+            natural && natural->alignment == asked.alias_alignment)
+            return;
+    realigned.append(
+        {.type = named->stored(), .alignment = asked.alias_alignment});
 }
 
 /* [ext:gnu_vector_size] the elements' bytes, rounded up to a power of two

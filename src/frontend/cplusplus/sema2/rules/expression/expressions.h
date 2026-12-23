@@ -325,7 +325,8 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> qualified_id(QualifiedId written);
-    Expression dependent_base_member(SyntaxElement id);
+    Expression dependent_base_member(SyntaxElement id,
+                                     const LookupResult &found);
     /* (unqualified: its access is checked here, a qualified-id's by
        qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
@@ -1034,6 +1035,11 @@ class ExpressionRules
         Location parenthesis;
         Location closing;
     };
+    /* a callee no arguments could be passed to, of a call that waits for the
+       instantiation */
+    static bool never_called(Expression callee);
+    /* clang's words of a callee of `type` */
+    Failed not_a_function(Location at, Type type);
     /* a call through the value or object `target` */
     Analysed<Expression>
     called_value(const CallPlace &place, Expression target,

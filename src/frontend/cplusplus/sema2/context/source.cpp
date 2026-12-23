@@ -363,6 +363,17 @@ bool SourceReader::spells(SyntaxElement identifier, const char *text)
     return tokens.spells(identifier.token(), text);
 }
 
+bool SourceReader::nullable_class(SyntaxRef written, SyntaxElement name)
+{
+    if (!name)
+        return false;
+    TokenIndex end = location(name).token;
+    for (TokenIndex at = written.first_token() + 1; at < end; at++)
+        if (tokens.spells(at, "_Nullable"))
+            return true;
+    return false;
+}
+
 LiteralKind SourceReader::literal_kind(SyntaxElement literal)
 {
     return tokens[literal.token()].literal;

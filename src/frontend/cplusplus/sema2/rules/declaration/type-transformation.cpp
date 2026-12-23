@@ -4,6 +4,8 @@
  * <type_traits> ([meta.trans]) its name says.
  */
 #include "type-transformation.h"
+
+#include "nullability.h"
 #include "declarations.h"
 
 namespace cplusplus::sema2
@@ -109,6 +111,16 @@ Analysed<Type> TypeTransformationRules::with_signedness(Location at, Type type,
     return Type::fundamental(made).qualified(type.qualifiers());
 }
 
+void TypeTransformationRules::check_later(TypeTransformation which, Type type)
+{
+    Context::Obliged asked{.type = context.type_transformation(which, type),
+                           .default_of = {}};
+    if (context.collecting_obligations)
+        context.obligations.append(asked);
+    else if (context.saves_checks)
+        context.saved_checks.append(asked);
+}
+
 Analysed<Type> TypeTransformationRules::transformed(Location at,
                                                     TypeTransformation which,
                                                     Type operand)
@@ -190,6 +202,23 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
                                       operand);
         return Type::fundamental(underlying);
     }
+    case TypeTransformation::Nonnull:
+    case TypeTransformation::Nullable:
+    case TypeTransformation::NullableResult:
+    case TypeTransformation::NullUnspecified:
+        if (takes_nullability(context, operand))
+            return operand;
+        return context.ill_formed(at, "ext:clang_nullability",
+                                  "nullability specifier '{}' cannot be "
+                                  "applied to non-pointer type '{}'",
+                                  type_transformation_name(which), operand);
+    case TypeTransformation::Restrict:
+        if (reference || (!operand.as_array() && operand.as_pointer()))
+            return operand;
+        return context.ill_formed(at, "ext:gnu_restrict",
+                                  "restrict requires a pointer or reference "
+                                  "('{}' is invalid)",
+                                  operand);
     }
     VBUG("a type transformation of no rule");
 }

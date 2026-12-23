@@ -9,6 +9,7 @@
 #include "attributes.h"
 #include "decl-specifiers.h"
 #include "declarator-meaning.h"
+#include "nullability.h"
 #include "simple-type-keywords.h"
 
 namespace cplusplus::sema2
@@ -581,6 +582,7 @@ class DeclarationRules
                                   Optional<DeclSpecifiers &> specifiers,
                                   AttributeEffects::VectorSize &vector,
                                   SyntaxElement &atomic,
+                                  Nullability &nullability,
                                   Optional<AliasAlignment &> alias);
     /* [dcl.spec.auto]/1: `base`, auto or decltype(auto), with the
        type-constraint `written` */

@@ -155,6 +155,9 @@ Substitution::still_dependent(Expression pattern,
     }
     if (!dependent)
         return Optional<Expression>();
+    if (call && ExpressionRules::never_called(made[0]))
+        return ExpressionRules(context).not_a_function(pattern.where(),
+                                                       made[0].type());
     return Optional<Expression>(
         context.rebuilt(pattern, made.span(), result, none_value));
 }

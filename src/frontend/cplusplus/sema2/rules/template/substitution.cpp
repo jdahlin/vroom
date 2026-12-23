@@ -296,10 +296,13 @@ Substitution::of_operands(Expression pattern,
     Optional<Declaration> named = pattern.declaration();
     Optional<Declaration> renamed;
     /* [temp.inst]/2: a member access completes the object's class, whose
-       members are the specialization's only then */
-    if (pattern.kind() == ExpressionKind::Member) {
+       members are the specialization's only then (a call of one passes the
+       object's address) */
+    bool calls_member = pattern.kind() == ExpressionKind::MemberCall;
+    if (calls_member || pattern.kind() == ExpressionKind::Member) {
         Type of = substituted[0].type();
-        if (auto pointer = of.as_pointer(); pointer && pattern.through_arrow())
+        if (auto pointer = of.as_pointer();
+            pointer && (calls_member || pattern.through_arrow()))
             of = pointer->pointee();
         if (auto c = of.unqualified().as_class())
             if (Checked complete = TemplateRules(context).complete(*c);
@@ -360,13 +363,12 @@ Substitution::of_operands(Expression pattern,
     }
     /* [expr.call]/13: a call whose dependent return type became a
        reference is a glvalue of what it refers to */
-    bool member_call = pattern.kind() == ExpressionKind::MemberCall;
     if (made_type->as_reference() && renamed && renamed->as_function() &&
-        (member_call || pattern.kind() == ExpressionKind::Call)) {
+        (calls_member || pattern.kind() == ExpressionKind::Call)) {
         ScratchFrame<Expression> passed(context.scratch);
-        for (uint32_t i = member_call; i < substituted.size(); i++)
+        for (uint32_t i = calls_member; i < substituted.size(); i++)
             passed.append(substituted[i]);
-        if (member_call)
+        if (calls_member)
             return Expression(new (context) MemberCall(
                 at, *renamed->as_function(), substituted[0], passed,
                 pattern.is_qualified_call()));

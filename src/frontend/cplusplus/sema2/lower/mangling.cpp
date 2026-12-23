@@ -2373,8 +2373,7 @@ void Mangler::compound_type(Type written)
        (clang's, of a transformation) */
     if (auto made = written.as_transformation()) {
         writer.write(itanium::Terminal::UVendorType);
-        const char *keyword =
-            type_transformation_names[static_cast<size_t>(made->which)];
+        const char *keyword = type_transformation_name(made->which);
         writer.source_name(keyword, strlen(keyword));
         writer.write(itanium::Terminal::ITemplateArgs);
         type(made->operand);

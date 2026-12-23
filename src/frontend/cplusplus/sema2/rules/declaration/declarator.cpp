@@ -909,7 +909,7 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
     /* [ext:clang_atomic]: T *_Atomic is _Atomic(T *), the other
        qualifiers the atomic type's */
     SyntaxElement atomic;
-    Optional<const char *> nullability;
+    Nullability nullability(context);
     for (SyntaxElement qualifier : qualifiers) {
         /* [dcl.decl]/5: "the cv-qualifier-seq" of a ptr-operator; one
            written twice is the same qualifier (clang: a warning, which
@@ -926,29 +926,14 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
             atomic = qualifier;
         else if (qualifier.extension_keyword() == ExtensionKeyword::Unaligned)
             cv.unaligned_ = true;
-        /* [ext:clang_nullability]: a promise about the value, which
-           changes neither the type's identity nor its name: nothing is
-           recorded, but two that differ conflict */
+        /* [ext:clang_nullability]: a pointer can always have one */
         else if (is_convention_or_nullability(qualifier)) {
             auto convention = calling_convention(context, qualifier);
             if (!convention)
                 return convention.failure();
-            if (*convention)
-                continue;
-            static constexpr std::array spellings{"_Nonnull", "_Nullable",
-                                                  "_Nullable_result",
-                                                  "_Null_unspecified"};
-            for (const char *spelling : spellings) {
-                if (!context.spells(qualifier, spelling))
-                    continue;
-                if (nullability && *nullability != spelling)
-                    return context.ill_formed(
-                        qualifier, "ext:clang_nullability",
-                        "nullability specifier '{}' conflicts with existing "
-                        "specifier '{}'",
-                        spelling, *nullability);
-                nullability = spelling;
-            }
+            if (!*convention)
+                if (Checked added = nullability.add(qualifier); !added)
+                    return added.failure();
         } else
             return context.not_yet(qualifier, "dcl.ptr",
                                    "a qualifier of a pointer other than "

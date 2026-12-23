@@ -321,22 +321,36 @@ Checked ExpressionRules::not_being_deduced(SyntaxElement identifier, Name name,
                               name);
 }
 
-/* [temp.dep.expr]: the name `id` of a member of the class whose member this
-   is, known in each specialization: (*this).id, or where there is no
-   object, the class's */
-Expression ExpressionRules::dependent_base_member(SyntaxElement id)
+/* [temp.dep.expr]: the name `id` that a using-declaration `found` brings from
+   a dependent base, known in each specialization: (*this).id of the class
+   whose member this is; an enclosing class's, or where there is no object,
+   the class's */
+Expression ExpressionRules::dependent_base_member(SyntaxElement id,
+                                                  const LookupResult &found)
 {
+    Class declaring = *found.first()->scope().owner()->as_class();
     Location at = context.location(id);
     Name name = context.name(id);
-    if (this_object())
+    Optional<Class> innermost;
+    Optional<Class> of;
+    for (Optional<Scope> s = context.scope(); s && !of; s = s->enclosing()) {
+        auto owner = s->owner();
+        if (!owner || !owner->as_class() || owner->as_class()->is_closure())
+            continue;
+        Class c = *owner->as_class();
+        if (!innermost)
+            innermost = c;
+        if (Declaration(c) == Declaration(declaring) ||
+            c.derives_from(declaring))
+            of = c;
+    }
+    if (!of)
+        of = innermost;
+    if (this_object() && Declaration(*of) == Declaration(*innermost))
         if (auto object = this_expression(at))
             return new (context) DependentMemberNode(
                 at, *object,
                 context.dependent_name_type(Type::placeholder(), name), true);
-    Optional<Class> of;
-    for (Optional<Scope> s = context.scope(); s && !of; s = s->enclosing())
-        if (auto owner = s->owner())
-            of = owner->as_class();
     return new (context) DependentScopeNameNode(
         id, context.dependent_name_type(Type::of_class(*of), name),
         WrittenQualifier());
@@ -350,7 +364,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
 {
     /* [temp.dep.type]/6: a using-declaration's of a dependent base */
     if (found.base_using())
-        return dependent_base_member(identifier);
+        return dependent_base_member(identifier, found);
     /* [ext:microsoft_declspec]: a property named alone is (*this)'s */
     if (auto property = found.first()->as_property()) {
         auto object = implicit_object(context.location(identifier), *property);

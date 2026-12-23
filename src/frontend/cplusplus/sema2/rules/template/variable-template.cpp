@@ -386,6 +386,10 @@ Checked DeclarationRules::explicitly_instantiated_variable(
     return done;
 }
 
+/* the instantiations around an error that its notes list, the outermost ones
+   (clang's -ftemplate-backtrace-limit, which counts five from each end) */
+static constexpr uint32_t backtrace_limit = 10;
+
 /* [temp.spec]/4, [temp.inst]/7: the specialization of the variable
    template `of` for `arguments`: from the partial specialization that
    matches or the primary template, its type substituted, and its
@@ -402,6 +406,22 @@ Analysed<Variable> TemplateRules::variable_specialization(
         return *made->declaration().as_variable();
     if (Checked checked = constraints_hold(of, kept, at); !checked)
         return checked.failure();
+    auto made = instantiate_variable(of, kept, at);
+    if (!made && made.failure().why == Failure::Diagnosed &&
+        context.instantiation_depth < backtrace_limit)
+        context.note(at,
+                     "in instantiation of variable template specialization "
+                     "'{}' requested here",
+                     of.name());
+    return made;
+}
+
+/* ... not made yet, its arguments satisfying the constraints */
+Analysed<Variable> TemplateRules::instantiate_variable(
+    Template of, CheckedSpan<const TemplateArgument> written, Location at)
+{
+    Specializations published(context);
+    CheckedSpan<const TemplateArgument> kept = written;
     OwnedArray<TemplateArgument> deduced;
     auto partial = instantiated_from(of, kept, at, deduced);
     /* (an error in matching one is reported; [impl.clang] takes the
@@ -448,8 +468,7 @@ Analysed<Variable> TemplateRules::variable_specialization(
         type = **type_substituted;
     }
     /* (substituting may have used the same specialization) */
-    CheckedSpan<const TemplateArgument> own(copied.data(), copied.size());
-    if (auto made = published.find(of, own))
+    if (auto made = published.find(of, written))
         return *made->declaration().as_variable();
     Variable made = context.declare_hidden_variable(
         of.scope(), at, pattern.name(), type,
@@ -460,7 +479,7 @@ Analysed<Variable> TemplateRules::variable_specialization(
          .inline_ = pattern.is_inline(),
          .constinit_ = pattern.is_constinit(),
          .thread_ = pattern.thread_storage()});
-    published.add(of, own, made);
+    published.add(of, written, made);
     context.instantiated_from(made, pattern);
     /* (a template defined after this use: [temp.point]/7) */
     if (!made.is_defined()) {

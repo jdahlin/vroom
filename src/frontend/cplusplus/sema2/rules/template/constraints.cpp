@@ -171,7 +171,7 @@ static bool is_named(const Context &context, Name name, std::string_view text)
     return std::string_view(spelled, length) == text;
 }
 
-static bool declared_in_std(Declaration d)
+bool declared_in_std(Declaration d)
 {
     for (Optional<Scope> s = d.scope(); s; s = s->enclosing())
         if (auto owner = s->owner())

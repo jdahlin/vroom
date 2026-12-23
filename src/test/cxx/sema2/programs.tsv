@@ -2407,12 +2407,15 @@ sema2-constexpr-classes	compiles
 sema2-constexpr-destructor-needed	compiles
 sema2-constexpr-references	compiles
 sema2-constexpr-statements	compiles
+sema2-constinit-thread-local	compiles
 sema2-constrained-alias-checks	compiles
 sema2-constrained-alias-constraints	compiles
 sema2-constrained-alias-initializers	compiles
 sema2-constrained-alias-members	compiles
 sema2-constrained-alias-signature	compiles
+sema2-constrained-converting-constructors	compiles
 sema2-constrained-friend-symbols	compiles
+sema2-constrained-member-template-call	compiles
 sema2-constraint-access	compiles
 sema2-constraint-alias-symbol	compiles
 sema2-constraint-private-member	compiles
@@ -2435,6 +2438,7 @@ sema2-declared-template	compiles
 sema2-decltype-literals	compiles
 sema2-decltype-result-not-materialized	compiles
 sema2-deduced-member-in-template	compiles
+sema2-deduced-return-member-template	compiles
 sema2-deduced-return-member	compiles
 sema2-deduced-types	compiles
 sema2-deduction-through-bases	compiles
@@ -2491,6 +2495,7 @@ sema2-empty-pack-substitution	compiles
 sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles
 sema2-enable-if	compiles
+sema2-enum-hidden-by-function	compiles
 sema2-enumeration-operator-arrays	compiles
 sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
@@ -2499,6 +2504,7 @@ sema2-excluded-from-explicit-instantiation	compiles
 sema2-explicit-argument-kinds	compiles
 sema2-explicit-arguments-many-templates	compiles
 sema2-explicit-bool-argument	compiles
+sema2-explicit-copy-constructor	compiles
 sema2-explicit-instantiation-members	compiles
 sema2-explicit-instantiation	compiles
 sema2-explicit-list-element	compiles
@@ -2596,6 +2602,7 @@ sema2-mangle-template-within-itself	compiles
 sema2-member-access-substitution	compiles
 sema2-member-access	compiles
 sema2-member-alias	compiles
+sema2-member-call-completes-class	compiles
 sema2-member-call-results	compiles
 sema2-member-call-with-this-in-template	compiles
 sema2-member-class-definition	compiles
@@ -2628,6 +2635,8 @@ sema2-no-exceptions-system	compiles
 sema2-noexcept-sizeof	compiles
 sema2-noexcept-try	compiles
 sema2-noexcept	compiles
+sema2-nullability-of-a-dependent-type	compiles
+sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
 sema2-out-of-line-dependent	compiles
 sema2-out-of-line-operators	compiles
@@ -2677,6 +2686,7 @@ sema2-reference-members	compiles
 sema2-renamed-pack-expansions	compiles
 sema2-replaced-operator-new	compiles
 sema2-requires	compiles
+sema2-restrict-of-a-dependent-type	compiles
 sema2-restrict	compiles
 sema2-result-of-later-member-class	compiles
 sema2-review	compiles
@@ -2718,12 +2728,14 @@ sema2-traits-bases-lifetime	compiles
 sema2-traits	compiles
 sema2-trivial-abi-calls	compiles
 sema2-type-traits	compiles
+sema2-typedef-natural-alignment	compiles
 sema2-union-copies	compiles
 sema2-unmet-requirement-under-trait	compiles
 sema2-unnamed-class-implicit-members	compiles
 sema2-unnamed-class	compiles
 sema2-user-defined-literals	compiles
 sema2-using-declaration	compiles
+sema2-using-member-in-nested-class	compiles
 sema2-using-through-dependent-base	compiles
 sema2-using-typename-qualifier	compiles
 sema2-value-initialization	compiles
@@ -2741,9 +2753,11 @@ sema2-vla	compiles
 sema2-void-function	compiles
 sema2-void-t-function	compiles
 sema2-void-t	compiles
+sema2-void-value-initialization	compiles
 sema2-wide-assigned-once	compiles
 sema2-x86-header-signature	compiles
 sema2-x86-vector-builtins	compiles
+sema2-zero-length-array-initializer	compiles
 setjmp-in-try	compiles
 setjmp-invoke-dtor	compiles
 setjmp-longjmp-direct	compiles

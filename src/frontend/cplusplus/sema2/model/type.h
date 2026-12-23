@@ -212,16 +212,43 @@ enum class TypeTransformation : uint8_t {
     MakeSigned,
     MakeUnsigned,
     UnderlyingType,
+    /* [ext:clang_nullability]: the type itself, where it can have a
+       nullability (nullability.h) */
+    Nonnull,
+    Nullable,
+    NullableResult,
+    NullUnspecified,
+    /* [ext:gnu_restrict]: the type itself, where it is a pointer or a
+       reference */
+    Restrict,
 };
-inline constexpr std::array type_transformation_names{
-    "__remove_cv",       "__remove_const",         "__remove_volatile",
-    "__remove_restrict", "__remove_cvref",         "__remove_reference_t",
-    "__remove_pointer",  "__remove_extent",        "__remove_all_extents",
-    "__add_pointer",     "__add_lvalue_reference", "__add_rvalue_reference",
-    "__decay",           "__make_signed",          "__make_unsigned",
-    "__underlying_type"};
+inline constexpr std::array type_transformation_names{"__remove_cv",
+                                                      "__remove_const",
+                                                      "__remove_volatile",
+                                                      "__remove_restrict",
+                                                      "__remove_cvref",
+                                                      "__remove_reference_t",
+                                                      "__remove_pointer",
+                                                      "__remove_extent",
+                                                      "__remove_all_extents",
+                                                      "__add_pointer",
+                                                      "__add_lvalue_reference",
+                                                      "__add_rvalue_reference",
+                                                      "__decay",
+                                                      "__make_signed",
+                                                      "__make_unsigned",
+                                                      "__underlying_type",
+                                                      "_Nonnull",
+                                                      "_Nullable",
+                                                      "_Nullable_result",
+                                                      "_Null_unspecified",
+                                                      "__restrict"};
 static_assert(type_transformation_names.size() ==
-              static_cast<size_t>(TypeTransformation::UnderlyingType) + 1);
+              static_cast<size_t>(TypeTransformation::Restrict) + 1);
+constexpr const char *type_transformation_name(TypeTransformation which)
+{
+    return type_transformation_names[static_cast<size_t>(which)];
+}
 
 /* [basic.compound]/1: the kinds of compound type interned so far */
 enum class CompoundKind : uint8_t {

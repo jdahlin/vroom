@@ -77,6 +77,11 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
                                "a class in a region of a layout pragma other "
                                "than #pragma pack");
     effects.symbol.alignment_limit = limit;
+    SyntaxElement name = written.class_head().identifier();
+    if (!name)
+        name = written.class_head().class_head_name();
+    effects.symbol.nullable =
+        context.nullable_class(written.class_head(), name);
     if (Checked checked =
             attributes(context, written.class_head().attribute_specifier_seq(),
                        AttributeSubject::Class, effects);
@@ -97,6 +102,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     SymbolAttributes rest =
         effects.symbol.without_alignment().without_visibility();
     rest.trivial_abi = false;
+    rest.nullable = false;
     rest.abi_tag = none_value;
     rest.take_back(SymbolRequest::Excluded);
     if (!(rest == SymbolAttributes()))
@@ -712,11 +718,14 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
-    /* (trivial_abi on a declaration alone is the class's, however it is
-       later defined) */
+    effects.symbol.nullable =
+        context.nullable_class(written, written.identifier());
+    /* (trivial_abi or _Nullable on a declaration alone is the class's,
+       however it is later defined) */
     SymbolAttributes others =
         effects.symbol.without_visibility().without_alignment();
     others.trivial_abi = false;
+    others.nullable = false;
     if (!(others == SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();

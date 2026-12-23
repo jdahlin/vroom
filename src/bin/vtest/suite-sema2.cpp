@@ -57,6 +57,7 @@ struct Run {
     Array<int> errors;        /* clang's error lines */
     Array<int>
         syntax; /* ... of those its parser reports: an error of ours there is right */
+    int crash = 0; /* the line clang crashed at: it judged none from there on */
     Outcome outcome = Outcome::NotYet;
     char *detail = nullptr; /* not-yet: the subclause; wrong: the lines */
     InventoryUnit unit;     /* every refusal, a header's too */
@@ -274,7 +275,8 @@ void run_one(Run &r)
                     in_copy = ours && included;
                 }
             }
-            if (!in_copy && !contains(lines, number))
+            bool judged = !r.crash || number < r.crash;
+            if (!in_copy && judged && !contains(lines, number))
                 lines.add() = number;
         }
         included = !strncmp(line, "In file included from ", 22);
@@ -417,7 +419,7 @@ bool record_load(const Host &h, const char *relative)
         if (next)
             *next = 0;
         /* TEST TAB OPTIONS TAB err=LINES|skip=WHY [TAB syn=LINES ...] */
-        std::array<char *, 4> f = {};
+        std::array<char *, 8> f = {};
         size_t k = 0;
         for (char *rest = line; rest && k < f.size();) {
             f[k++] = rest;
@@ -450,6 +452,9 @@ bool record_load(const Host &h, const char *relative)
             numbers_read(f[2] + 4, &r.errors);
             if (f[3] && !strncmp(f[3], "syn=", 4))
                 numbers_read(f[3] + 4, &r.syntax);
+            for (const char *field : f)
+                if (field && !strncmp(field, "crash=", 6))
+                    r.crash = atoi(field + 6);
         }
         if (!next)
             break;

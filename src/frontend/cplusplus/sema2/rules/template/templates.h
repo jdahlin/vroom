@@ -354,6 +354,8 @@ class TemplateRules
     variable_specialization(Template of,
                             CheckedSpan<const TemplateArgument> arguments,
                             Location at);
+    Analysed<Variable> instantiate_variable(
+        Template of, CheckedSpan<const TemplateArgument> written, Location at);
     /* [temp.spec]/4: the specialization for `arguments`, declared (none:
        a type invalid with them, [temp.deduct]/8) */
     Analysed<Optional<Function>>
@@ -1177,5 +1179,8 @@ class Substitution
     Analysed<Statement> range_for(Statement pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);
 };
+
+/* in namespace std, or an entity within it */
+bool declared_in_std(Declaration d);
 
 } // namespace cplusplus::sema2

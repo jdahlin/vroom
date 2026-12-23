@@ -610,12 +610,6 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                      Declaration(*c));
         return failed;
     }
-    /* /2: "if the type is cv void and the initializer is () or {} (after
-       pack expansion, if any), the expression is a prvalue of the
-       specified type that performs no initialization" */
-    if (to->is_void() && arguments.empty())
-        return new (context) LiteralExpression(context.location(at), *to, 0,
-                                               LiteralCategory::Initialized);
     /* [temp.dep.expr]/3: T() of the current instantiation whose default
        member initializers are still to be written, made at instantiation */
     if (auto c = to->as_class(); c && arguments.empty() &&

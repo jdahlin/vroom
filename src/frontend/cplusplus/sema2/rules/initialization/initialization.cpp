@@ -338,6 +338,12 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
             at, DependentForm::Construct, static_cast<uint8_t>(form), {},
             destination);
     }
+    /* [expr.type.conv]/2: "if the type is cv void and the initializer is ()
+       or {} (after pack expansion, if any), the expression is a prvalue of
+       the specified type that performs no initialization" */
+    if (destination.is_void())
+        return new (context)
+            LiteralExpression(at, destination, 0, LiteralCategory::Initialized);
     if (destination.as_reference())
         return context.ill_formed(at, "dcl.init",
                                   "reference to type '{}' requires an "
@@ -753,13 +759,8 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
     Location at = from.where();
     if (entity.written || entity.place)
         at = entity_place(from);
-    auto made = construct(entity.written, at, c, arguments);
-    /* [over.match.copy]/1.1: of the converting constructors alone */
-    if (made && made->kind() == ExpressionKind::Construct &&
-        made->called().is_explicit())
-        return context.not_yet(from.where(), "over.match.copy",
-                               "an explicit copy or move constructor");
-    return made;
+    Restore<bool> copies(converting, true);
+    return construct(entity.written, at, c, arguments);
 }
 
 /* the variable of automatic storage duration that the operand of a return

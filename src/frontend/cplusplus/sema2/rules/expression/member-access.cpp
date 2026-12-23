@@ -131,6 +131,25 @@ Analysed<Class> ExpressionRules::enumerator_class(Enumeration e,
     return *owner->as_class();
 }
 
+/* the pointer type a dependent `object` has whatever the template's
+   arguments are: its own, or that of what a pointer to a pointer points to */
+static Optional<Type> always_pointer(Expression object)
+{
+    Type type = object.type();
+    if (object.kind() == ExpressionKind::Dependent &&
+        object.dependent_form() == DependentForm::Subscript &&
+        !object.operand(1).is_type_dependent())
+        if (auto elements = object.operand(0).type().as_pointer())
+            type = elements->pointee();
+    if (object.kind() == ExpressionKind::Dependent &&
+        object.dependent_form() == DependentForm::Indirection)
+        if (auto pointer = object.operand(0).type().as_pointer())
+            type = pointer->pointee();
+    if (type.as_pointer())
+        return type;
+    return none_value;
+}
+
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
    a glvalue.  For the second option (arrow) the first expression shall be
    a prvalue having pointer type.  The expression E1->E2 is converted to
@@ -193,6 +212,12 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
             return type.failure();
         converts_to = *type;
     }
+    /* [expr.ref]/2: "For the first option (dot) the first expression shall be
+       a glvalue" of class type; (a pseudo-destructor's may be a pointer) */
+    if (!arrow && !qualified && !conversion && id.is_token() &&
+        object->is_type_dependent())
+        if (auto pointer = always_pointer(*object))
+            return not_a_class(context.location(written.op()), *pointer);
     /* [temp.dep.expr]/5: what a dependent object, qualifier or
        conversion-function-id names waits */
     bool waits = object->is_type_dependent() ||
