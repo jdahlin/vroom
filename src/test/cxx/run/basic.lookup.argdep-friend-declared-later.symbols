@@ -1,0 +1,5 @@
+_ZN1n1fENS_1AES0_ global
+_ZN1n1fENS_1AEi global
+_ZN1n1gENS_1AE global
+_ZN1n4callINS_1AEEEiT_ weak comdat
+main global
