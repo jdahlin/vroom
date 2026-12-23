@@ -5,7 +5,7 @@ _ZN4Base3addEi weak comdat
 _ZN4BaseC2Ev weak comdat
 _ZN7DerivedC2Ev weak comdat
 _ZNK5TimesclEi weak comdat
-_ZNKSt17reference_wrapperI7DerivedEcvRS0_Ev weak comdat
+_ZNKSt17reference_wrapperI7DerivedE3getEv weak comdat
 _ZNO4Base5whichEv weak comdat
 _ZNSt17reference_wrapperI7DerivedEC2ERS0_ weak comdat
 main global
