@@ -874,13 +874,17 @@ Value Lowering::cpu_builtin(Expression e, FunctionBuilder &b)
         return none;
     }
     StringUnits units = text.string_units();
+    /* [impl.clang] one with a null character in it names none */
     std::array<char, 64> name{};
-    if (units.count > name.size()) {
+    bool fits = units.count < name.size();
+    for (uint32_t i = 0; fits && i < units.count; i++) {
+        name[i] = static_cast<char>(context.code_unit(units, i));
+        fits = name[i] != '\0';
+    }
+    if (!fits) {
         refuse(e.where(), "expr.call", "a CPU builtin's name");
         return none;
     }
-    for (uint32_t i = 0; i < units.count; i++)
-        name[i] = static_cast<char>(context.code_unit(units, i));
     auto query = back_end.x86_cpu_query(name.data(), is);
     if (!query) {
         refuse(e.where(), "expr.call", "a CPU builtin's name");
