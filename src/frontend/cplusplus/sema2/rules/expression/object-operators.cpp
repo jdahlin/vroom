@@ -40,7 +40,8 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
 {
     TemplateRules templates(context);
     OwnedArray<Candidate> candidates;
-    for (Declaration d : operators) {
+    for (auto it = operators.begin(); it != operators.end(); ++it) {
+        Declaration d = *it;
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template()) {
             auto made = templates.call_candidate(*t, arguments);
@@ -49,7 +50,9 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
             f = *made;
         }
         if (f)
-            candidates.append({.function = *f});
+            candidates.append(
+                {.function = *f,
+                 .introduction = it.entry().using_introduction()});
     }
     /* "a surrogate call function with the unique name call-function and
        having the form R call-function ( conversion-type-id F, P_1 a_1, ...,

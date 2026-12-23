@@ -1,0 +1,6 @@
+sema2-requires-written-casts.cpp:29:9: error: call to 'cast' is ambiguous [over.match.best]
+sema2-requires-written-casts.cpp:10:5: note: candidate function [with T = int]
+sema2-requires-written-casts.cpp:16:5: note: candidate function [with T = int]
+sema2-requires-written-casts.cpp:30:9: error: call to 'discarded' is ambiguous [over.match.best]
+sema2-requires-written-casts.cpp:22:5: note: candidate function [with T = int]
+sema2-requires-written-casts.cpp:28:5: note: candidate function [with T = int]

@@ -811,7 +811,7 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
             if (!wanted)
                 wanted = deallocation_type(allocation);
             auto made = TemplateRules(context).addressed_specialization(
-                *t, *wanted, {});
+                *t, *wanted, {}, at);
             if (!made)
                 return made.failure();
             f = *made;

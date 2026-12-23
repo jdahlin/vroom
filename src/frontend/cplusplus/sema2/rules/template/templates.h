@@ -143,6 +143,13 @@ class TemplateRules
     Analysed<Optional<Function>>
     call_candidate(Template of, const ScratchFrame<Expression> &arguments,
                    CheckedSpan<const TemplateArgument> specified = {});
+    /* [temp.arg.explicit]: call_candidate of explicit arguments kept as
+       written (a dependent call's, an overload set's): each template
+       converts them to its own parameters ([temp.deduct]/2: one that
+       cannot is no candidate); the call is at `at` */
+    Analysed<Optional<Function>>
+    written_candidate(Template of, const ScratchFrame<Expression> &arguments,
+                      CheckedSpan<const TemplateArgument> written, Location at);
     /* [temp.deduct.conv]: the specialization of the conversion function
        template `of` that converts to `to` */
     Analysed<Optional<Function>> conversion_candidate(Template of, Type to);
@@ -161,10 +168,12 @@ class TemplateRules
     /* [temp.deduct.funcaddr]/1: the specialization of `of` whose type is
        `target`'s, "using the function template's type as P and the
        specified type as A" (no target: of the arguments specified alone,
-       [over.over]) */
+       [over.over]); `written`: the explicit arguments as written,
+       converted for `of` */
     Analysed<Optional<Function>>
     addressed_specialization(Template of, Optional<FunctionType> target,
-                             CheckedSpan<const TemplateArgument> specified);
+                             CheckedSpan<const TemplateArgument> written,
+                             Location at);
     /* [class.base.init]: a pattern's mem-initializer instantiated */
     Checked instantiate_initializer(Substitution &substitution, Function used,
                                     MemberInitializer initializer,
@@ -743,7 +752,7 @@ class Substitution
     Analysed<Expression> expression(Expression pattern);
     /* ... of an initializer, a default argument or a noexcept-specifier,
        whose constrained aliases' checks are made first
-       (Context::initializer_checks) */
+       (Context::initializer_check) */
     Analysed<Expression> initializer(Expression pattern);
     /* ... a property named left unread (an operand written or
        subscripted) */
@@ -755,6 +764,11 @@ class Substitution
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<bool> requirements(Expression pattern);
+    /* the explicit arguments of a dependent call or overload set,
+       substituted and still as written: each template converts its own */
+    Analysed<bool>
+    substituted_written_arguments(SpecializationIndex written,
+                                  ScratchFrame<TemplateArgument> &made);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8), from the
        `from`th on; `leading`, the explicit arguments of a function

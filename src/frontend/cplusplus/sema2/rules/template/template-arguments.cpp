@@ -521,7 +521,7 @@ DeclarationRules::written_member_name(Type qualifier,
 }
 
 Analysed<SpecializationIndex>
-DeclarationRules::dependent_arguments(SyntaxElement list)
+DeclarationRules::dependent_arguments(SyntaxElement list, Optional<Template> of)
 {
     ScratchFrame<SyntaxElement> written(context.scratch);
     template_argument_items(list, &written);
@@ -531,8 +531,17 @@ DeclarationRules::dependent_arguments(SyntaxElement list)
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
             ellipsis = argument;
         } else {
-            if (Checked checked =
-                    template_argument(none_value, 0, argument, true, analysed);
+            Optional<TemplateParameterKind> form;
+            if (of) {
+                auto i = TemplateRules(context).parameter_of_argument(
+                    *of, analysed.size(), context.location(argument));
+                if (!i)
+                    return i.failure();
+                if (*i < of->parameter_count())
+                    form = of->parameter(*i).kind;
+            }
+            if (Checked checked = template_argument(none_value, 0, argument,
+                                                    true, analysed, form);
                 !checked)
                 return checked.failure();
             ellipsis = syntax::expanded_type_id(argument).ellipsis;
@@ -558,10 +567,13 @@ DeclarationRules::dependent_arguments(SyntaxElement list)
 Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                                             SyntaxElement argument,
                                             bool unknown,
-                                            ScratchFrame<TemplateArgument> &out)
+                                            ScratchFrame<TemplateArgument> &out,
+                                            Optional<TemplateParameterKind> as)
 {
     TemplateParameterKind form{};
-    if (unknown) {
+    if (as) {
+        form = *as;
+    } else if (unknown) {
         auto written = written_form(context, argument);
         if (!written)
             return written.failure();
@@ -862,48 +874,33 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
                                    "an alias template used in its own "
                                    "declaration");
         /* [temp.names]/7: its constraints hold, checked before the alias
-           is replaced.  A dependent one's are kept, as the specialization
+           is replaced, and [temp.alias]/2: what its own defining-type-id
+           requires.  Dependent ones (on the arguments, or of a member of a
+           template on the enclosing one's) are kept, as the specialization
            written, with the obligations of a declaration that keeps them,
            or for the instantiation of a member or a statement */
-        if (of.constraint()) {
+        bool constrained = of.constraint().has_value();
+        if (constrained || TemplateRules::origin(of).obligation_count() != 0) {
             bool dependent = TemplateRules(context).is_dependent(of, analysed);
             bool saved = context.saves_checks && !context.constraint_observable;
-            if (dependent && !context.collecting_obligations && !saved)
+            if (dependent && (context.collecting_obligations || saved)) {
+                Context::Obliged asked{.type = Specializations(context).written(
+                                           of, analysed.span()),
+                                       .default_of = {}};
+                if (context.collecting_obligations)
+                    context.obligations.append(asked);
+                else
+                    context.saved_checks.append(asked);
+            } else if (dependent && constrained) {
                 return context.not_yet(written, "temp.names",
                                        "a constrained alias template with "
                                        "dependent arguments here");
-            if (dependent && !context.collecting_obligations)
-                context.saved_checks.append(
-                    {.type =
-                         Specializations(context).written(of, analysed.span()),
-                     .default_of = {}});
-            if (dependent && context.collecting_obligations)
-                context.obligations.append(
-                    {.type =
-                         Specializations(context).written(of, analysed.span()),
-                     .default_of = {}});
-            if (!dependent)
+            } else if (constrained) {
                 if (Checked checked = TemplateRules(context).constraints_hold(
                         of, analysed.span(), context.location(written));
                     !checked)
                     return checked.failure();
-        }
-        /* [temp.alias]/2: what the alias template's own defining-type-id
-           requires, asked again where the arguments are known */
-        bool kept = context.collecting_obligations ||
-                    (context.saves_checks && !context.constraint_observable);
-        if (!of.constraint() && kept &&
-            TemplateRules::origin(of).obligation_count() != 0) {
-            bool dependent = false;
-            for (TemplateArgument argument : analysed)
-                dependent = dependent || context.is_dependent(argument);
-            Context::Obliged asked{
-                .type = Specializations(context).written(of, analysed.span()),
-                .default_of = {}};
-            if (dependent && context.collecting_obligations)
-                context.obligations.append(asked);
-            else if (dependent)
-                context.saved_checks.append(asked);
+            }
         }
         /* [temp.alias]/3: the arguments the type does not keep are still
            substituted into when deducing ([temp.deduct]/8) */

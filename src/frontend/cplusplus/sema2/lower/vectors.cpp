@@ -18,15 +18,6 @@ using codegen::gen::scalar_is_signed;
 using codegen::gen::scalar_type;
 using codegen::gen::Value;
 
-/* the alignment of what is `offset` past an address aligned to `align` */
-static uint32_t alignment_past(uint32_t align, uint64_t offset)
-{
-    if (!offset)
-        return align;
-    return static_cast<uint32_t>(
-        std::min<uint64_t>(align, offset & (~offset + 1)));
-}
-
 bool VectorLowering::refuse(Expression e, const char *what)
 {
     lowering.refuse(e.where(), "ext:gnu_vector_size", what);

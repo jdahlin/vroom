@@ -219,7 +219,12 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         if (a.unary_operator() != b.unary_operator())
             return Equivalence::Different;
         return both(types, equivalent_operands(context, a, b));
+    /* /5: the casts written are other tokens, though they convert alike
+       (static_cast<T>(e), (T)e, T(e)) */
     case ExpressionKind::Conversion:
+        if (a.written_cast() != b.written_cast())
+            return Equivalence::Different;
+        return both(types, equivalent_operands(context, a, b));
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::BitCast:

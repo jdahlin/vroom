@@ -431,7 +431,10 @@ class DeclarationRules
        is not known yet (a name of a dependent type or object), each read
        by its written form, kept as one list
        (Specializations::pack) */
-    Analysed<SpecializationIndex> dependent_arguments(SyntaxElement list);
+    /* (`of`, a template that took them: each is read as the kind of its
+       parameter, still unconverted) */
+    Analysed<SpecializationIndex>
+    dependent_arguments(SyntaxElement list, Optional<Template> of = none_value);
     /* [dcl.type.decltype]/1 */
     Analysed<Type>
     decltype_specifier(DecltypeSpecifier written,
@@ -1194,10 +1197,12 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */
-    /* [temp.arg]: one template-argument, for `of`'s parameter `i` */
+    /* [temp.arg]: one template-argument, for `of`'s parameter `i`; `as`,
+       the kind to read it as, whatever `of` and `unknown` say */
     Checked template_argument(Optional<Template> of, uint32_t i,
                               SyntaxElement argument, bool unknown,
-                              ScratchFrame<TemplateArgument> &out);
+                              ScratchFrame<TemplateArgument> &out,
+                              Optional<TemplateParameterKind> as = none_value);
     /* [temp.arg.template]/1: the template a template-argument names */
     Analysed<TemplateArgument>
     template_template_argument(SyntaxElement written);

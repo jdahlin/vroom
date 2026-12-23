@@ -471,6 +471,35 @@ bool Context::hides_types(DeclarationIndex introduction) const
            target.as_data_member() || target.as_enumerator();
 }
 
+void Context::record_initializer_check(Expression initializer, Expression held)
+{
+    storage.initializer_checks.replace(initializer.index(), held.index());
+}
+
+Optional<Expression> Context::initializer_check(Expression initializer) const
+{
+    if (auto held = storage.initializer_checks.find(initializer.index()))
+        return expression(*held);
+    return none_value;
+}
+
+void Context::record_local_instance(Variable pattern, Variable instance)
+{
+    if (auto function = instance.scope().function())
+        storage.local_instances.add(Declaration(pattern).index(),
+                                    Declaration(*function).index(),
+                                    Declaration(instance).index());
+}
+
+Optional<Variable> Context::local_instance(Variable pattern,
+                                           Function function) const
+{
+    if (auto found = storage.local_instances.find(
+            Declaration(pattern).index(), Declaration(function).index()))
+        return Declaration(storage, *found).as_variable();
+    return none_value;
+}
+
 /* its name's chain in scope `in`: an overload set, or a declaration a
    later one hides */
 void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)

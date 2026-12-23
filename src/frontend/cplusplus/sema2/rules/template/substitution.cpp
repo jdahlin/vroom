@@ -780,6 +780,13 @@ Substitution::substituted_argument(TemplateArgument written)
     return Result(*constant);
 }
 
+Analysed<bool> Substitution::substituted_written_arguments(
+    SpecializationIndex written, ScratchFrame<TemplateArgument> &made)
+{
+    Restore<bool> as_written(unmatched_arguments, true);
+    return substituted_arguments(written, made, 0, true);
+}
+
 /* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
    substituted (none: one invalid, [temp.deduct]/8) */
 Analysed<bool> Substitution::substituted_arguments(
@@ -1140,7 +1147,7 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
         return new (context) OverloadSetNode(at, candidates.span(), none_value,
                                              pattern.overload_address(), false);
     ScratchFrame<TemplateArgument> made(context.scratch);
-    auto valid = substituted_arguments(*written, made, 0, true);
+    auto valid = substituted_written_arguments(*written, made);
     if (!valid)
         return valid.failure();
     if (!*valid)
@@ -1149,7 +1156,7 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
                                   "with the template's arguments");
     bool dependent = false;
     for (TemplateArgument argument : made)
-        dependent = dependent || context.is_dependent(argument);
+        dependent = dependent || context.awaits_instantiation(argument);
     Expression set = new (context)
         OverloadSetNode(at, candidates.span(),
                         Specializations(context).written(
@@ -2094,21 +2101,17 @@ Substitution::explicit_overload_set(const LookupResult &found,
                                   "'{}' following the 'template' keyword does "
                                   "not refer to a template",
                                   found.first()->name());
+    /* (kept as written: each template converts them) */
     ScratchFrame<TemplateArgument> read(context.scratch);
-    for (TemplateArgument argument :
-         context.specialization(written).arguments())
-        read.append(argument);
-    ScratchFrame<TemplateArgument> given(context.scratch);
-    auto matched =
-        TemplateRules(context).matched_leading(*first, read.span(), given, at);
-    if (!matched)
-        return matched.failure();
     bool dependent = false;
-    for (TemplateArgument argument : given)
-        dependent = dependent || context.is_dependent(argument);
+    for (TemplateArgument argument :
+         context.specialization(written).arguments()) {
+        read.append(argument);
+        dependent = dependent || context.awaits_instantiation(argument);
+    }
     Expression set = new (context)
         OverloadSetNode(at, candidates.span(),
-                        Specializations(context).written(*first, given.span()),
+                        Specializations(context).written(*first, read.span()),
                         address, dependent);
     if (dependent || address)
         return set;
@@ -2332,8 +2335,7 @@ void Substitution::record_local(Variable pattern, Variable instance)
 {
     if (pattern.storage_duration() != StorageDuration::Automatic ||
         pattern.is_constexpr() || pattern.type().qualifiers().const_)
-        context.local_instances.append(
-            {.pattern = pattern, .instance = instance});
+        context.record_local_instance(pattern, instance);
 }
 
 /* the variable that the body around the lambda-expressions being
@@ -2342,10 +2344,8 @@ Optional<Variable> Substitution::enclosing_instance(Variable pattern) const
 {
     Optional<Function> function = context.scope().function();
     while (function) {
-        for (const Context::LocalInstance &local : context.local_instances)
-            if (local.pattern == pattern &&
-                local.instance.scope().function() == function)
-                return local.instance;
+        if (auto instance = context.local_instance(pattern, *function))
+            return instance;
         auto member_of = function->member_of();
         if (!member_of || !member_of->is_closure())
             break;
@@ -2583,7 +2583,7 @@ Analysed<Expression> Substitution::callee(Expression pattern)
     if (!specified)
         return pattern;
     ScratchFrame<TemplateArgument> given(context.scratch);
-    auto valid = substituted_arguments(*specified, given, 0, true);
+    auto valid = substituted_written_arguments(*specified, given);
     if (!valid)
         return valid.failure();
     if (!*valid)
@@ -2649,7 +2649,7 @@ Substitution::still_dependent(Expression pattern,
         else if (auto specified = target->type().as_dependent_specialization())
             for (TemplateArgument argument :
                  context.specialization(*specified).arguments())
-                dependent = dependent || context.is_dependent(argument);
+                dependent = dependent || context.awaits_instantiation(argument);
         else if (target->kind() != ExpressionKind::UnresolvedName)
             dependent = target->is_type_dependent();
         else if (target->type().as_dependent_name())
@@ -2954,7 +2954,7 @@ Substitution::dependent(Expression pattern,
         ScratchFrame<TemplateArgument> specified(context.scratch);
         auto explicit_ = callee.type().as_dependent_specialization();
         if (explicit_) {
-            auto valid = substituted_arguments(*explicit_, specified, 0, true);
+            auto valid = substituted_written_arguments(*explicit_, specified);
             if (!valid)
                 return valid.failure();
             if (!*valid)
@@ -3541,13 +3541,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
 Analysed<Expression> Substitution::initializer(Expression pattern)
 {
     Optional<Expression> kept;
-    Optional<ExpressionIndex> asked;
-    for (const Context::InitializerCheck &check : context.initializer_checks)
-        if (check.initializer == pattern.index())
-            asked = check.held;
-    /* (after the search: what it instantiates adds to the list) */
-    if (asked) {
-        auto held = expression(context.expression(*asked));
+    if (auto asked = context.initializer_check(pattern)) {
+        auto held = expression(*asked);
         if (!held)
             return held.failure();
         if (held->is_value_dependent())
@@ -3559,9 +3554,9 @@ Analysed<Expression> Substitution::initializer(Expression pattern)
             return holds.failure();
     }
     auto made = expression(pattern);
+    /* (a dependent one goes on to what was made) */
     if (made && kept)
-        context.initializer_checks.append(
-            {.initializer = made->index(), .held = kept->index()});
+        context.record_initializer_check(*made, *kept);
     return made;
 }
 

@@ -380,12 +380,21 @@ bool AccessRules::inherited_accessible(Declaration member, Class naming)
     return through != 0;
 }
 
-Checked AccessRules::nameable(Location at, Declaration member, Class naming)
+Checked AccessRules::nameable(Location at, Declaration member, Class naming,
+                              Optional<Declaration> introduction)
 {
-    if (named_accessible(here(), introduced(naming, member), naming,
+    if (named_accessible(here(), named_by(naming, member, introduction), naming,
                          Optional<Class>()))
         return done;
-    return accessible(at, member, naming);
+    return accessible(at, member, naming, introduction);
+}
+
+Declaration AccessRules::named_by(Class naming, Declaration member,
+                                  Optional<Declaration> introduction)
+{
+    if (introduction)
+        return *introduction;
+    return introduced(naming, member);
 }
 
 /* [temp.friend]/1: `n` befriends a specialization of the function template
@@ -427,7 +436,8 @@ Checked AccessRules::check_specialization(Function made, Function pattern)
     return checked;
 }
 
-Checked AccessRules::accessible(Location at, Declaration member, Class naming)
+Checked AccessRules::accessible(Location at, Declaration member, Class naming,
+                                Optional<Declaration> introduction)
 {
     /* [namespace.udecl]/19: an inherited constructor is accessible where
        the base class's own would be; [class.protected]/1: a protected one
@@ -442,7 +452,7 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
                 return done;
             return accessible(at, *from, *from->object_class());
         }
-    Declaration declaration = introduced(naming, member);
+    Declaration declaration = named_by(naming, member, introduction);
     MemberAccess declared = declaration.member_access();
     auto class_ = member_class(declaration);
     /* (a namespace's enumerator, [enum.udecl], hidden by nothing) */

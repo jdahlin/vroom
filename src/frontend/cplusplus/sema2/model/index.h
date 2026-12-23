@@ -21,6 +21,7 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
 template <typename Declared> class RegionNames;
+template <typename Value> class IndexMap;
 class TypeInterner;
 struct TemplateArgument;
 class ConstantAddress;
@@ -60,6 +61,7 @@ template <typename Tag> class Index
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
     template <typename Declared> friend class RegionNames;
+    template <typename Value> friend class IndexMap;
     friend class TypeInterner;
     friend class SpecializationKeys;
     friend struct TemplateArgument;

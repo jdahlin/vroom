@@ -365,16 +365,18 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     OverloadResolution resolution(context, at, name, operands);
     resolution.operands();
     TemplateRules templates(context);
-    for (Declaration d : found->found) {
+    for (auto it = found->found.begin(); it != found->found.end(); ++it) {
+        Declaration d = *it;
         if (auto t = d.as_template()) {
             auto candidate = templates.call_candidate(*t, arguments);
             if (!candidate)
                 return candidate.failure();
             if (*candidate)
-                resolution.consider(**candidate);
+                resolution.consider(**candidate,
+                                    it.entry().using_introduction());
             continue;
         }
-        resolution.consider(*d.as_function());
+        resolution.consider(*d.as_function(), it.entry().using_introduction());
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);

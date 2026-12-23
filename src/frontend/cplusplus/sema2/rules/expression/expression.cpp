@@ -589,6 +589,20 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
                 dependent = dependent || owner->as_class().has_value();
         candidates.append(d);
     }
+    if (arguments) {
+        /* [temp.arg.explicit]: kept as written; whoever takes a template
+           of the set converts them to its parameters */
+        Template of =
+            context.specialization(*arguments->as_dependent_specialization())
+                .of();
+        OwnedArray<TemplateArgument> kept;
+        if (Checked read = written_arguments_of(
+                syntax::unqualified_name(*written).arguments, of, kept);
+            !read)
+            return read.failure();
+        arguments =
+            Specializations(context).written(of, {kept.data(), kept.size()});
+    }
     if (of_objects && of_objects == candidates.size() && !address_of_member)
         return non_static_named(at);
     if (candidates.empty())

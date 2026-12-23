@@ -163,7 +163,7 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
                 of_object)
             continue;
         auto made = TemplateRules(context).addressed_specialization(
-            *t, wanted, {specified.data(), specified.size()});
+            *t, wanted, {specified.data(), specified.size()}, set.where());
         if (!made)
             return made.failure();
         if (*made && EnableIfRules::has_conditions(**made))
@@ -283,7 +283,7 @@ Analysed<Expression> OverloadedAddress::single_specialization(Expression set)
         if (!t)
             return set;
         auto made = TemplateRules(context).addressed_specialization(
-            *t, none_value, {specified.data(), specified.size()});
+            *t, none_value, {specified.data(), specified.size()}, set.where());
         if (!made)
             return made.failure();
         if (*made && single)

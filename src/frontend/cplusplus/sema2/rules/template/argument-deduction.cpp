@@ -127,6 +127,20 @@ Checked TemplateRules::complete_argument(Expression argument)
     return complete(type);
 }
 
+Analysed<Optional<Function>> TemplateRules::written_candidate(
+    Template of, const ScratchFrame<Expression> &arguments,
+    CheckedSpan<const TemplateArgument> written, Location at)
+{
+    called_at = at;
+    ScratchFrame<TemplateArgument> matched_arguments(context.scratch);
+    auto matched = matched_leading(of, written, matched_arguments, at);
+    if (!matched)
+        return matched.failure();
+    if (!*matched)
+        return Optional<Function>();
+    return call_candidate(of, arguments, matched_arguments.span());
+}
+
 /* [temp.deduct.call]/1: "Template argument deduction is done by comparing
    each function template parameter type (call it P) ... with the type of
    the corresponding argument of the call (call it A)"; [temp.over]/1: a
@@ -573,13 +587,19 @@ bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
 
 Analysed<Optional<Function>> TemplateRules::addressed_specialization(
     Template of, Optional<FunctionType> target,
-    CheckedSpan<const TemplateArgument> specified)
+    CheckedSpan<const TemplateArgument> written, Location at)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern || !pattern->as_function())
         return Optional<Function>();
+    ScratchFrame<TemplateArgument> specified(context.scratch);
+    auto matched = matched_leading(of, written, specified, at);
+    if (!matched)
+        return matched.failure();
+    if (!*matched)
+        return Optional<Function>();
     ScratchFrame<Deduced> deduced(context.scratch);
-    if (!specified_arguments(of, specified, deduced))
+    if (!specified_arguments(of, specified.span(), deduced))
         return Optional<Function>();
     depth = of.depth();
     if (target) {

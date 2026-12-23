@@ -2451,6 +2451,7 @@ sema2-deleted-function-templates	compiles
 sema2-deleted	compiles
 sema2-dependent-alias-qualifier	compiles
 sema2-dependent-array-bound	compiles
+sema2-dependent-call-explicit-arguments	compiles
 sema2-dependent-call-lookup	compiles
 sema2-dependent-call	compiles
 sema2-dependent-calls	compiles
