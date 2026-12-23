@@ -2388,6 +2388,7 @@ sema2-conversion-choice	compiles
 sema2-conversion-class-results	compiles
 sema2-conversion-functions	compiles
 sema2-conversion-operands	compiles
+sema2-cpu-supports-unknown	compiles
 sema2-cv	compiles
 sema2-declarations	compiles
 sema2-declared-specialization	compiles
