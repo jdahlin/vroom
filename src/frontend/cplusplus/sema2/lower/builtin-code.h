@@ -16,6 +16,9 @@ namespace cplusplus::sema2
 struct BuiltinOperand {
     codegen::gen::Value value;
     codegen::gen::Scalar scalar = codegen::gen::Scalar::I32;
+    /* of a _BitInt its scalar holds, its width: the bits above are padding;
+       0: the scalar's */
+    uint32_t width = 0;
 };
 
 class BuiltinCode

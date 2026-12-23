@@ -153,6 +153,9 @@ class Class : public Declaration
     bool is_closure() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
+    /* [temp.local]/1: of a class template's definition, or of a partial
+       specialization's, the class template */
+    Optional<Template> class_template() const;
     /* [temp.inst]/1: a specialization's: the class its definition was
        instantiated from, the primary's or a partial specialization's
        (none: not instantiated) */

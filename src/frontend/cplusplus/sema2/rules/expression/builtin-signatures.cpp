@@ -148,6 +148,19 @@ Analysed<Type> BuiltinSignatures::bit_function()
        it is) */
     if (!any && (is_bool(*of) || of->is_enumeration()))
         return not_yet("this builtin of a bool or an enumeration");
+    /* [ext:clang_bit_int]: bytes are swapped in pairs, so a _BitInt has a
+       multiple of 16 bits (or one byte, or one bit).  Clang sees only a type
+       written so, not through an alias: a slip of its own, not followed */
+    if (builtin.id == BuiltinId::Bswapg && of->is_integral() &&
+        is_bit_int(of->fundamental_type())) {
+        uint32_t width = context.width(of->representation());
+        if (width != 1 && width != 8 && width % 16)
+            return context.ill_formed(
+                place, "ext:clang_bit_int",
+                "_BitInt type '{}' ({} bits) must be a multiple of 16 bits "
+                "for byte swapping",
+                *of, width);
+    }
     parameters.append(*of);
     switch (builtin.id) {
     case BuiltinId::StdcRotateLeft:

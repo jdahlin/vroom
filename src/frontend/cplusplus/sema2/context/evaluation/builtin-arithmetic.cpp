@@ -308,8 +308,17 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
     }
     if (!made)
         return none_value;
-    if (call.type().is_int128())
-        return made;
+    /* (a result wider than integral_value's 64 bits: of its own width, as
+       its signedness extends it) */
+    uint32_t of = context.width(call.type().representation());
+    if (of > 64) {
+        common::UInt128 kept = ~common::UInt128{0} >> (128 - of);
+        common::UInt128 value = *made & kept;
+        if (context.is_signed(call.type().representation()) &&
+            (value >> (of - 1)) != 0)
+            value |= ~kept;
+        return value;
+    }
     return common::UInt128{context.integral_value(
         static_cast<uint64_t>(*made), call.type().representation())};
 }

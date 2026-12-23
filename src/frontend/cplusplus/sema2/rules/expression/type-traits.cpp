@@ -100,23 +100,19 @@ static bool has_constexpr_constructor(Class c)
             continue;
         }
         Optional<Function> f = d.as_function();
-        if (auto t = d.as_template(); t && t->pattern())
+        /* [class.copy.ctor]/1: a template is never a copy constructor */
+        bool templated = false;
+        if (auto t = d.as_template(); t && t->pattern()) {
             f = t->pattern()->as_function();
+            templated = true;
+        }
         if (!f || !f->is_constructor())
             continue;
         /* (a defaulted default constructor's subobjects are literal) */
         bool constexpr_ = f->constexpr_kind() != ConstexprKind::None ||
                           (f->is_defaulted() && f->parameters().empty());
-        if (!constexpr_)
-            continue;
-        if (f->parameters().size() != 1) {
-            found = true;
-            continue;
-        }
-        auto reference = (*f->parameters().begin()).type.as_reference();
-        found =
-            found || !reference || !reference->referred().as_class() ||
-            Declaration(*reference->referred().as_class()) != Declaration(c);
+        if (constexpr_)
+            found = found || templated || !copy_member(*f, c);
     }
     return found;
 }

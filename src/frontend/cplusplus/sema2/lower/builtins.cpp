@@ -66,7 +66,10 @@ Value BuiltinCode::count_zeros(vir::Op bit, Value of)
 Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
 {
     /* the operation of the operand's own width, undefined of zero */
-    if (scalar_bits(of.scalar) >= 32) {
+    uint32_t width = scalar_bits(of.scalar);
+    if (of.width)
+        width = of.width;
+    if (width == 32 || width == 64) {
         Optional<vir::Op> direct;
         if (id == BuiltinId::Clz)
             direct = vir::Op::Clz;
@@ -81,7 +84,6 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
             id == BuiltinId::StdcCountOnes)
             return b.convert(b.population(of.value, popcount), of.scalar, to);
     }
-    uint32_t width = scalar_bits(of.scalar);
     uint64_t mask = ~uint64_t{0} >> (64 - width);
     Value x = op(Binary::And, b.convert(of.value, of.scalar, Scalar::I64),
                  word(mask));
@@ -215,6 +217,26 @@ Value BuiltinCode::bits_or(BuiltinId id, BuiltinOperand of, Value of_zero,
 /* the count modulo the width */
 Value BuiltinCode::rotate(BuiltinOperand of, BuiltinOperand count, bool right)
 {
+    if (of.width) {
+        /* (of its own width: both shifts in 64 bits) */
+        Value x = op(Binary::And, b.convert(of.value, of.scalar, Scalar::I64),
+                     word(~uint64_t{0} >> (64 - of.width)));
+        /* (the count modulo the width, a negative one turning the other
+           way) */
+        bool negative = codegen::gen::scalar_is_signed(count.scalar);
+        Value by = b.binary(Binary::Rem,
+                            b.convert(count.value, count.scalar, Scalar::I64),
+                            word(of.width), negative, false);
+        if (negative)
+            by = op(Binary::Rem, op(Binary::Add, by, word(of.width)),
+                    word(of.width));
+        Value back = op(Binary::Sub, word(of.width), by);
+        if (right)
+            std::swap(by, back);
+        Value turned =
+            op(Binary::Or, op(Binary::Shl, x, by), op(Binary::Shr, x, back));
+        return b.convert(turned, Scalar::I64, of.scalar);
+    }
     vir::Type type = codegen::gen::scalar_type(of.scalar);
     Value mask = b.integer(type, int64_t{scalar_bits(of.scalar)} - 1);
     Value by = b.convert(count.value, count.scalar, of.scalar);
@@ -948,6 +970,41 @@ Optional<Value> Lowering::header_instruction(Expression e, FunctionBuilder &b)
     return b.integer(vir::Type::I32, 0);
 }
 
+/* [ext:clang_bit_int]: a builtin function of a _BitInt's own width: the
+   generic bit functions, rotations and alignments */
+static bool takes_bit_precise(BuiltinId id)
+{
+    switch (id) {
+    case BuiltinId::Popcountg:
+    case BuiltinId::Clzg:
+    case BuiltinId::Ctzg:
+    case BuiltinId::Bswapg:
+    case BuiltinId::Bitreverseg:
+    case BuiltinId::AlignUp:
+    case BuiltinId::AlignDown:
+    case BuiltinId::IsAligned:
+    case BuiltinId::StdcRotateLeft:
+    case BuiltinId::StdcRotateRight:
+    case BuiltinId::StdcLeadingZeros:
+    case BuiltinId::StdcLeadingOnes:
+    case BuiltinId::StdcTrailingZeros:
+    case BuiltinId::StdcTrailingOnes:
+    case BuiltinId::StdcFirstLeadingZero:
+    case BuiltinId::StdcFirstLeadingOne:
+    case BuiltinId::StdcFirstTrailingZero:
+    case BuiltinId::StdcFirstTrailingOne:
+    case BuiltinId::StdcCountZeros:
+    case BuiltinId::StdcCountOnes:
+    case BuiltinId::StdcHasSingleBit:
+    case BuiltinId::StdcBitWidth:
+    case BuiltinId::StdcBitFloor:
+    case BuiltinId::StdcBitCeil:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* [impl.clang]: the operation of a builtin function's call */
 Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                              Optional<Value> into)
@@ -1044,27 +1101,22 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         else
             value = address(argument, b);
         /* [ext:clang_bit_int]: of a _BitInt narrower than its holder, the
-           bit counts alone, its leading zeros counted from its own top */
-        if (auto width = padded_width(argument.type().loaded_type());
-            width && !e.called().builtin_descriptor()->atomic) {
-            if (id == BuiltinId::Clzg && count == 0) {
-                uint32_t above =
-                    codegen::gen::scalar_size(*scalar) * 8 - *width;
-                value = b.binary(
-                    codegen::gen::Binary::Shl, value,
-                    b.integer(codegen::gen::scalar_type(*scalar), above), false,
-                    false);
-            } else if (id != BuiltinId::Popcountg && id != BuiltinId::Ctzg &&
-                       id != BuiltinId::Clzg && id != BuiltinId::VaArg) {
+           builtins that take its own width, and the alignments */
+        uint32_t width = 0;
+        if (auto narrower = padded_width(argument.type().loaded_type());
+            narrower && !e.called().builtin_descriptor()->atomic) {
+            if (!takes_bit_precise(id)) {
                 refuse(e.where(), "ext:clang_bit_int",
                        "lowering this builtin of a _BitInt");
                 return none;
             }
+            width = *narrower;
         }
         values.append(value);
         if (count < operands.size())
             operands[count++] = {.value = value,
-                                 .scalar = scalar.value_or(Scalar::Ptr)};
+                                 .scalar = scalar.value_or(Scalar::Ptr),
+                                 .width = width};
     }
     if (!held) {
         refuse(e.where(), "basic.fundamental",

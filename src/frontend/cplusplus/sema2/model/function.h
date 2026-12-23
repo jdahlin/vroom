@@ -496,6 +496,10 @@ class Function : public Declaration
     void mark_defaulted_later(Context &context);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of, bool eligible = true);
+    /* ... and one of `of`'s copy or move constructors (the rules classify
+       it, copy_member) */
+    void mark_copying_constructor(Context &context, Class of,
+                                  bool eligible = true);
     /* [temp.mem]: the pattern of a constructor template of `of`, a
        user-declared constructor that is never a default, copy or move
        constructor of the model ([class.copy.ctor]/1) */

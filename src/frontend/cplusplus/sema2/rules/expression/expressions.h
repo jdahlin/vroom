@@ -249,6 +249,11 @@ class ExpressionRules
     bool inside_dependent_bases();
     /* `*this` is of a class derived from `base` */
     bool derives_from_this_class(Class base);
+    /* [class.access]: the access to the name `found` in class `of` (a
+       qualified name's; none otherwise), where it names a non-static data
+       member of `*this` through it too (member-access.cpp) */
+    Checked qualified_member_access(Location at, const LookupResult &found,
+                                    Optional<Class> of);
     static bool related_at_instantiation(Expression operand, Type to);
     /* [temp.dep.expr]/3: `object` is of a class of the current instantiation
        with an operator[] "declared with a return type that contains a
