@@ -241,11 +241,23 @@ void run_one(Run &r)
        file includes of itself, which has its name, is left out by the
        include stack printed before it) */
     bool included = false;
+    /* the last warning's PATH:LINE:COL; the last error is at the same */
+    const char *warned = nullptr;
+    size_t warned_length = 0;
+    bool after_warning = false;
     for (char *line = diagnostics; line && *line;) {
         char *next = strchr(line, '\n');
         if (next)
             *next = 0;
         char *error = strstr(line, ": error: ");
+        if (char *warning = strstr(line, ": warning: ")) {
+            warned = line;
+            warned_length = static_cast<size_t>(warning - line);
+        }
+        if (error)
+            after_warning =
+                warned && warned_length == static_cast<size_t>(error - line) &&
+                !memcmp(warned, line, warned_length);
         if (!error)
             if (char *note = strstr(line, ": note: in instantiation of "))
                 if (!next || !next_line_instantiation(next + 1))
@@ -255,6 +267,13 @@ void run_one(Run &r)
             if (char *note = strstr(line, ": note: while checking "))
                 if (strstr(note, " requested here") ||
                     strstr(note, " required here"))
+                    error = note;
+        /* (and the use of a defaulted comparison, of its definition's: clang
+           prints it with the definition's first diagnostic, which may be a
+           warning, whose notes the record has not) */
+        if (!error)
+            if (char *note = strstr(line, ": note: in defaulted "))
+                if (strstr(note, " first required here") && !after_warning)
                     error = note;
         if (error) {
             bool in_copy = false;

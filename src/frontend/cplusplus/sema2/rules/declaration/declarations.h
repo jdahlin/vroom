@@ -749,6 +749,11 @@ class DeclarationRules
     Checked cleanup_compatible(Variable variable, Function f, Location at);
 
   public:
+    /* [temp.inst]/1: the block-scope declaration of a function in a
+       template's specialization, `pattern` the template's */
+    Analysed<Function>
+    instantiated_block_function(Function pattern, Type returns,
+                                const FunctionParameters &made);
     Checked cleanup_instantiated(Variable pattern, Variable made);
 
   private:
@@ -894,7 +899,8 @@ class DeclarationRules
     Checked special_member(syntax::FunctionBody written, Function function,
                            Class of);
     Analysed<Function> defaulted_definition(syntax::FunctionBody written,
-                                            Function function, Class of);
+                                            Function function, Class of,
+                                            bool first = true);
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
     Analysed<Statement> function_body(syntax::FunctionBody written,

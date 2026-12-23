@@ -654,6 +654,17 @@ class Context : public Diagnostics
         bool taken = false;
     };
     OwnedArray<ComparisonUse> comparison_uses;
+    /* [basic.scope.block]: the functions of a dependent type that blocks of
+       templates declare, which each specialization declares again */
+    OwnedArray<DeclarationIndex> block_functions;
+    /* ... one defaulted in its class, at `at`, that was declared before it;
+       `implicit`: the operator== of a defaulted operator<=> there */
+    struct ComparisonDeclaredBefore {
+        DeclarationIndex comparison;
+        Location at;
+        bool implicit = false;
+    };
+    OwnedArray<ComparisonDeclaredBefore> comparisons_declared_before;
     Optional<DeclarationIndex> comparing;
     /* ... or a substitution of one is under way: the declarations met are
        the specialization's, no longer the template's */

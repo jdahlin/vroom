@@ -336,6 +336,8 @@ Checked DeclarationRules::instantiated_virtual_function(Context &context,
                                                         Function f, Class of,
                                                         Function pattern)
 {
+    f.mark_virtual_written(context, pattern.is_virtual_written(),
+                           pattern.is_override_written());
     OwnedArray<Function> overridden;
     overridden_functions(f, of, overridden);
     if (!pattern.is_virtual() && overridden.empty())
@@ -359,6 +361,8 @@ bool DeclarationRules::overrides_any(Function f, Class of)
 Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
                                            Class of, VirtualSpecifiers virtuals)
 {
+    f.mark_virtual_written(context, static_cast<bool>(virtuals.virtual_),
+                           static_cast<bool>(virtuals.override_));
     OwnedArray<Function> overridden;
     overridden_functions(f, of, overridden);
     /* [class.virtual]/2: "then Derived::vf overrides Base::vf" and is

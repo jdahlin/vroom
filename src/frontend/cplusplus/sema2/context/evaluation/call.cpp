@@ -283,6 +283,11 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
     if (f.constexpr_kind() == ConstexprKind::None)
         return violated(Violation::NonConstexprCall, call, f);
+    /* ([impl.clang]: clang takes the last declaration for the function's
+       only one, a FIXME of its own: has the call undefined) */
+    if (f.is_comparison_redeclared())
+        return unsupported(call, "the constant evaluation of a defaulted "
+                                 "comparison declared again");
     auto body = f.body();
     if (!body) {
         bool instantiates = f.specialization() || f.instantiated_from();
@@ -292,7 +297,8 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         body = f.body();
         bool refused = !made && made.failure().why == Failure::Unsupported;
         if (!body &&
-            (refused || f.is_defaulted() || (instantiates && folding())))
+            (refused || (f.is_defaulted() && !f.is_comparison_reported()) ||
+             (instantiates && folding())))
             return unsupported(call, "the constant evaluation of an "
                                      "uninstantiated function");
         /* /5.3: "an invocation of an undefined constexpr function" */

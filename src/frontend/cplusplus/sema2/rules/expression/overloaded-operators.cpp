@@ -253,15 +253,20 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
             return found.failure();
         unqualified = *found;
     }
-    /* (member functions ignored: looked up again from the namespace
-       around the classes that declare them) */
-    bool members_found = false;
-    for (Declaration d : unqualified)
-        members_found =
-            members_found || (d.as_function() && d.as_function()->member_of());
-    if (members_found) {
-        Scope outer = context.scope();
-        while (outer.kind() != ScopeKind::Namespace && outer.enclosing())
+    /* (member functions ignored: looked up again from the scope around the
+       class that declares them, a function's body for a local class) */
+    Scope outer = context.scope();
+    for (;;) {
+        bool members_found = false;
+        for (Declaration d : unqualified)
+            members_found = members_found ||
+                            (d.as_function() && d.as_function()->member_of());
+        if (!members_found)
+            break;
+        while (outer.kind() != ScopeKind::Class &&
+               outer.kind() != ScopeKind::Namespace)
+            outer = *outer.enclosing();
+        if (outer.kind() == ScopeKind::Class)
             outer = *outer.enclosing();
         EnteredScope around(context, outer);
         auto found = lookup.unqualified(name, at);

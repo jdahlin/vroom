@@ -6,18 +6,18 @@ CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	expr.prim.id.unqual
 CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	agree
 CXX/class.derived/class.virtual/p6.cpp	not-yet	dcl.pre
 CXX/class/class.bit/p1.cpp	not-yet	dcl.pre
-CXX/class/class.compare/class.compare.default/p1.cpp	not-yet	class.compare.default
-CXX/class/class.compare/class.compare.default/p2.cpp	not-yet	class.spaceship
-CXX/class/class.compare/class.compare.default/p3.cpp	not-yet	class.spaceship
-CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	class.compare.default
+CXX/class/class.compare/class.compare.default/p1.cpp	agree
+CXX/class/class.compare/class.compare.default/p2.cpp	agree
+CXX/class/class.compare/class.compare.default/p3.cpp	agree
+CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	expr.const
 CXX/class/class.compare/class.compare.default/p5.cpp	agree
 CXX/class/class.compare/class.compare.secondary/p2.cpp	agree
 CXX/class/class.compare/class.eq/p1.cpp	agree
-CXX/class/class.compare/class.eq/p2.cpp	not-yet	class.compare.default
+CXX/class/class.compare/class.eq/p2.cpp	agree
 CXX/class/class.compare/class.eq/p3.cpp	agree
 CXX/class/class.compare/class.rel/p1.cpp	agree
 CXX/class/class.compare/class.rel/p2.cpp	agree
-CXX/class/class.compare/class.spaceship/p1.cpp	not-yet	class.compare.default
+CXX/class/class.compare/class.spaceship/p1.cpp	agree
 CXX/class/class.compare/class.spaceship/p2.cpp	not-yet	dcl.typedef
 CXX/class/class.compare/class.spaceship/p3.cpp	agree
 CXX/class/class.dtor/p4.cpp	agree
@@ -126,8 +126,8 @@ CXX/drs/cwg7xx.cpp	not-yet	temp.class.spec
 CXX/drs/cwg8xx.cpp	agree
 CXX/drs/cwg98.cpp	agree
 CXX/drs/cwg9xx.cpp	not-yet	dcl.enum
-CXX/except/except.spec/p11-2a.cpp	not-yet	class.compare.default
-CXX/except/except.spec/p11-2a.cpp#2	not-yet	class.compare.default
+CXX/except/except.spec/p11-2a.cpp	agree
+CXX/except/except.spec/p11-2a.cpp#2	agree
 CXX/expr/expr.arith.conv/p2.cpp	agree
 CXX/expr/expr.const/p2-0x.cpp	not-yet	stmt.pre
 CXX/expr/expr.const/p6-2a.cpp	not-yet	expr.const
@@ -484,7 +484,7 @@ SemaCXX/shift.cpp	agree
 SemaCXX/size_t-literal.cpp	agree
 SemaCXX/source_location.cpp	not-yet	ext:clang_source_location
 SemaCXX/source_location.cpp#2	not-yet	lex.name
-SemaCXX/std-compare-cxx2a.cpp	not-yet	class.spaceship
+SemaCXX/std-compare-cxx2a.cpp	agree
 SemaCXX/std-compare-cxx2a.cpp#2	agree
 SemaCXX/thread-safety-coro.cpp	agree
 SemaCXX/try-print-as-string-literal-type-check.cpp	agree
@@ -596,7 +596,7 @@ SemaCXX/warn-unsafe-buffer-usage.cpp#2	agree
 SemaCXX/warn-unsequenced-coro.cpp	agree
 SemaCXX/warn-unsequenced-paren-list-init.cpp	agree
 SemaCXX/warn-unused-parameters-coroutine.cpp	agree
-SemaCXX/warn-unused-private-field.cpp	not-yet	class.spaceship
+SemaCXX/warn-unused-private-field.cpp	agree
 SemaCXX/warn-zero-nullptr-cxx20.cpp	agree
 SemaCXX/wasm-refs-and-tables.cpp	agree
 SemaCXX/zero-length-arrays.cpp	agree
@@ -630,7 +630,7 @@ SemaTemplate/deduction-guide-partial-ordering.cpp	agree
 SemaTemplate/deduction-guide.cpp	not-yet	temp.inst
 SemaTemplate/default-arguments-cxx0x.cpp	agree
 SemaTemplate/default-member-init.cpp	agree
-SemaTemplate/defaulted.cpp	not-yet	class.spaceship
+SemaTemplate/defaulted.cpp	agree
 SemaTemplate/deferred-concept-inst.cpp	agree
 SemaTemplate/dependent-expr.cpp	not-yet	ext:gnu_statement_expressions
 SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend

@@ -1,6 +1,7 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "../class/defaulted-comparison.h"
 #include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
@@ -496,6 +497,7 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
         return known.failure();
     if (function.parameters().exception_state() != ExceptionState::Known)
         return exception_unknown(at, function);
+    ComparisonRules::needed(context, function, at);
     /* [temp.dep.expr]/3: the name of a member function "of the current
        instantiation declared with a return type that contains a placeholder
        type" is type-dependent: each specialization names its own, deduced

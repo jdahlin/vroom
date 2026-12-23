@@ -5,6 +5,7 @@
  * from sema/expression/pointer-to-member-operator.cpp and
  * pointer-to-member-conversions.cpp.
  */
+#include "../class/defaulted-comparison.h"
 #include "../class/special-members.h"
 #include "../overload/enable-if.h"
 #include "expressions.h"
@@ -169,6 +170,7 @@ ExpressionRules::member_address(Location at, Location name,
         return known.failure();
     if (function->parameters().exception_state() != ExceptionState::Known)
         return exception_unknown(name, *function);
+    ComparisonRules::needed(context, *function, at);
     if (Checked defined = templates.use(*function, at); !defined)
         return defined.failure();
     return Optional<Expression>(pointer_to(at, *function));

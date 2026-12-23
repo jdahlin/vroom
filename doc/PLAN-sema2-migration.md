@@ -117,6 +117,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with classes, lambdas, templates and names (thread_local, attributes) | | 2,790 of 3,356 | 2 | 503 of 978 | 3,191 |
 | 2026-12-23, with R1-R20 (the remaining programs) | | 3,429 of 3,429 | 0 | 660 of 1,017 | 2,391 |
 | 2026-12-23, with module units | | | | 689 of 1,017 | 2,104 |
+| 2026-12-23, with defaulted comparisons | | | | 699 of 1,017 | 2,046 |
 
 Module units (`rules/module/export-declaration.cpp`): the parser recognizes
 the module-keyword and import-keyword, and sema2 has the rules of
@@ -125,6 +126,15 @@ module.  vcc writes and reads no compiled module interfaces, so an import, and
 an implementation unit's implicit one, is clang's "module not found"; the code
 of a module unit refuses (its names' mangling carries the module's, and it has
 an initializer of its own).
+
+Defaulted comparisons (`rules/class/defaulted-comparison.cpp`): a `<=>` of
+any return type but a reference; one whose definition is ill-formed is an
+error at its first use; one defaulted after its first declaration, a class
+template's member among them; one declared before its class; the implicit
+`==` of a `<=>` that is virtual or overrides.  Left, each refused: a
+reference return, an ill-formed virtual one, an ill-formed subobject
+comparison under `auto`, and the constant evaluation of one declared again
+after its class (clang 23 calls it undefined, a FIXME of its own).
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and

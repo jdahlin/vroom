@@ -193,7 +193,7 @@ void Function::define_comparison(Context &context, bool constexpr_,
     if (constexpr_ && record.constexpr_kind == ConstexprKind::None &&
         record.inline_)
         record.constexpr_kind = ConstexprKind::Constexpr;
-    if (!record.parameters.noexcept_written)
+    if (!record.parameters.noexcept_written && !record.defaulted_later)
         record.parameters.non_throwing = non_throwing;
 }
 
@@ -225,6 +225,29 @@ void Function::mark_deleted(Context &context, Optional<Name> message)
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
        function" */
     mark_inline(context);
+}
+
+void Function::mark_virtual_written(Context &context, bool virtual_,
+                                    bool override_)
+{
+    auto &record = mutable_record(context);
+    record.virtual_written = virtual_;
+    record.override_written = override_;
+}
+
+void Function::mark_comparison_reported(Context &context)
+{
+    mutable_record(context).comparison_reported = true;
+}
+
+void Function::mark_comparison_redeclared(Context &context)
+{
+    mutable_record(context).comparison_redeclared = true;
+}
+
+void Function::mark_ill_formed_comparison(Context &context, bool ill_formed)
+{
+    mutable_record(context).ill_formed_comparison = ill_formed;
 }
 
 void Function::mark_defaulted_later(Context &context)

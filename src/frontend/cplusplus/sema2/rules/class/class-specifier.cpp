@@ -2059,8 +2059,18 @@ void DeclarationRules::member_function_definition(
             return;
         }
         if (written.function_body().defaulted()) {
+            /* [class.compare.default]/1: "shall be the first declaration of
+               that function" (clang reports that once it is defined) */
+            Location here = context.location(meaning->id);
+            bool first = befriended->where() == here;
+            if (!first) {
+                Function(*befriended).mark_defaulted_later(context);
+                context.comparisons_declared_before.append(
+                    {.comparison = befriended->index(), .at = here});
+            }
             (void)defaulted_definition(written.function_body(), *befriended,
-                                       *context.scope().owner()->as_class());
+                                       *context.scope().owner()->as_class(),
+                                       first);
             return;
         }
         if (!noreturn_declared(*meaning, written.attribute_specifier_seq(),

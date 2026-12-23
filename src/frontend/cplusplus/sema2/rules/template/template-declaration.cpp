@@ -768,7 +768,9 @@ static Checked explicitly_instantiated_of(Context &context, Declaration member,
     auto f = member.as_function();
     if (!f || f->explicitly() == Explicitly::Specialized)
         return done;
-    if (!from || !from->as_function() || !from->as_function()->body())
+    if (!from || !from->as_function() ||
+        (!from->as_function()->body() &&
+         !from->as_function()->is_defaulted_later()))
         return done;
     /* [temp.explicit]/10: "... those members that ... satisfy the
        constraints" */

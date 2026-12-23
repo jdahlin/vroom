@@ -718,12 +718,43 @@ Checked Substitution::destroyed(Variable instance)
     return done;
 }
 
+/* [temp.inst]/1: the block-scope declaration of the function `pattern`,
+   whose type depends on a template parameter: the specialization's */
+Checked Substitution::block_function(Function pattern)
+{
+    Location at = pattern.where();
+    auto returns = type(pattern.declared_return_type());
+    if (!returns)
+        return returns.failure();
+    Optional<FunctionParameters> made;
+    if (*returns) {
+        auto substituted = parameters(pattern);
+        if (!substituted)
+            return substituted.failure();
+        made = *substituted;
+    }
+    if (!made)
+        return context.ill_formed(at, "temp.inst",
+                                  "a function's type invalid with the "
+                                  "template's arguments");
+    auto function = DeclarationRules(context).instantiated_block_function(
+        pattern, **returns, *made);
+    if (!function)
+        return function.failure();
+    bindings.append({.from = pattern, .to = *function});
+    return done;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
     /* [class.local]: a class or enumeration no variable is of too */
-    if (auto declared = pattern.declared_type()) {
+    auto declared_here = pattern.declared_type();
+    if (declared_here && declared_here->as_function()) {
+        if (Checked made = block_function(*declared_here->as_function()); !made)
+            return made.failure();
+    } else if (auto declared = declared_here) {
         Type named = Type::placeholder();
         if (auto enumeration = declared->as_enumeration())
             named = Type::of_enumeration(*enumeration);

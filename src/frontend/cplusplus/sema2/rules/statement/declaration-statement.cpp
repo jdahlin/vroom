@@ -23,6 +23,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     Optional<Declaration> before = block.last();
     DeclarationRules declarations(context);
     uint32_t refusals = context.refusals();
+    uint32_t functions_before = context.block_functions.size();
     /* [ext:clang_vla] a typedef-name's bounds, which the variables' are
        not: evaluated where it is declared */
     BoundsCollector bounds(context);
@@ -45,6 +46,19 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
         else if (!type && (member.as_class() || member.as_enumeration()))
             type = member.index();
     }
+    /* (each specialization of a template declares its own) */
+    bool functions = context.block_functions.size() != functions_before;
+    if (functions &&
+        (type || context.block_functions.size() != functions_before + 1))
+        return context.not_yet(written, "temp.inst",
+                               "a block-scope function declaration of a "
+                               "dependent type with another declaration");
+    if (functions)
+        type = context.block_functions[functions_before];
+    if (functions && !declared.empty())
+        return context.not_yet(written, "temp.inst",
+                               "a block-scope function declaration of a "
+                               "dependent type with a variable");
     /* [dcl.constexpr]/3: the function-body shall not enclose "a definition
        of a variable of non-literal type" (clang's words) */
     auto function = context.enclosing_function();

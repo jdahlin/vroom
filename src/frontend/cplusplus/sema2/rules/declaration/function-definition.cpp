@@ -33,7 +33,7 @@ namespace cplusplus::sema2
 /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
    its class */
 static Analysed<Function> defaulted_comparison(Context &context,
-                                               Function function);
+                                               Function function, Location at);
 
 Analysed<Function>
 DeclarationRules::function_definition(syntax::FunctionDefinition written,
@@ -242,7 +242,7 @@ Analysed<Function> DeclarationRules::function_defined(
        it is a member or friend of, defaulted after its first declaration */
     if (written.function_body().defaulted() &&
         ComparisonRules::is_comparison(function->name()))
-        return defaulted_comparison(context, *function);
+        return defaulted_comparison(context, *function, *definition_at);
     if (written.function_body().defaulted() && redeclared &&
         function->object_class())
         return defaulted_after_declaration(written.function_body(), *function,
@@ -636,11 +636,11 @@ Checked DeclarationRules::special_member(syntax::FunctionBody written,
    [class.copy.ctor]/14, [class.copy.assign]/12, [class.dtor]/10) */
 Analysed<Function>
 DeclarationRules::defaulted_definition(syntax::FunctionBody written,
-                                       Function function, Class of)
+                                       Function function, Class of, bool first)
 {
     if (ComparisonRules::is_comparison(function.name())) {
         if (Checked declared =
-                ComparisonRules(context, of).declared(function, of);
+                ComparisonRules(context, of).declared(function, of, first);
             !declared)
             return declared.failure();
         return function;
@@ -655,7 +655,7 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
    where it is explicitly defaulted; if such a function is implicitly
    defined as deleted, the program is ill-formed" */
 static Analysed<Function> defaulted_comparison(Context &context,
-                                               Function function)
+                                               Function function, Location at)
 {
     Optional<Class> of = function.object_class();
     for (Parameter parameter : function.parameters()) {
@@ -679,15 +679,13 @@ static Analysed<Function> defaulted_comparison(Context &context,
                                   "{} is not a friend of '{}'",
                                   ComparisonRules::kind_of(function.name()),
                                   *of);
-    ComparisonRules comparison(context, *of);
-    if (Checked declared = comparison.declared(function, *of, false); !declared)
-        return declared.failure();
-    if (Checked defined = comparison.define(function, *of); !defined)
+    context.comparisons_declared_before.append(
+        {.comparison = function.index(), .at = at});
+    if (Checked defined =
+            ComparisonRules(context, *of)
+                .define_after_declaration(function, *of, function);
+        !defined)
         return defined.failure();
-    if (function.is_deleted())
-        return context.ill_formed(function.where(), "dcl.fct.def.default",
-                                  "defaulting this comparison operator would "
-                                  "delete it after its first declaration");
     return function;
 }
 

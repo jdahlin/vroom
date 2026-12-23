@@ -391,6 +391,16 @@ class Function : public Declaration
     /* a class template's copy or move member defaulted after its first
        declaration ([dcl.fct.def.default]/5) */
     bool is_defaulted_later() const;
+    /* its declaration says virtual, or override */
+    bool is_virtual_written() const;
+    bool is_override_written() const;
+    /* a defaulted comparison whose definition is ill-formed, an error once
+       it is used */
+    bool is_ill_formed_comparison() const;
+    /* ... whose errors are reported: it stays undefined */
+    bool is_comparison_reported() const;
+    /* a defaulted friend comparison declared again after its class */
+    bool is_comparison_redeclared() const;
     Optional<Name> deleted_message() const;
     /* [special]/1: implicitly declared, as defaulted */
     bool is_implicit() const;
@@ -533,6 +543,10 @@ class Function : public Declaration
     /* `message`: [ext:clang_deleted_function_message] its text after ": " */
     void mark_deleted(Context &context, Optional<Name> message = none_value);
     void mark_defaulted_later(Context &context);
+    void mark_virtual_written(Context &context, bool virtual_, bool override_);
+    void mark_comparison_reported(Context &context);
+    void mark_comparison_redeclared(Context &context);
+    void mark_ill_formed_comparison(Context &context, bool ill_formed);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of, bool eligible = true);
     /* ... and one of `of`'s copy or move constructors (the rules classify

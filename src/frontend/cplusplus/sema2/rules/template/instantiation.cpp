@@ -182,7 +182,7 @@ Checked TemplateRules::use(Function used, Location at)
             context.comparison_uses.append(
                 {.comparison = *context.comparing, .of = use});
         else
-            use_compared(used);
+            use_compared(used, at);
     }
     /* ([temp.inst]/8: not for an unevaluated operand; one that a constant
        expression in it evaluates is defined then,
@@ -222,11 +222,13 @@ Checked TemplateRules::use(Function used, Location at)
 
 /* the functions a defaulted comparison calls, used now that it is (one
    itself a defaulted comparison uses its own) */
-void TemplateRules::use_compared(Function comparison)
+void TemplateRules::use_compared(Function comparison, Location at)
 {
     OwnedArray<DeclarationIndex> used;
     used.append(comparison.index());
-    for (uint32_t next = 0; next < used.size(); next++)
+    for (uint32_t next = 0; next < used.size(); next++) {
+        ComparisonRules::needed(
+            context, *context.declaration(used[next]).as_function(), at);
         for (Context::ComparisonUse &one : context.comparison_uses) {
             if (!(one.comparison == used[next]) || one.taken)
                 continue;
@@ -244,6 +246,7 @@ void TemplateRules::use_compared(Function comparison)
                 context.used_instantiations.append(one.of);
             }
         }
+    }
 }
 
 void TemplateRules::note_requested(Declaration used, Location at)
@@ -964,6 +967,14 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
 Checked TemplateRules::substituted_body(Substitution &substitution,
                                         Function used, Function pattern)
 {
+    /* (a comparison, too, for its class's specialization) */
+    if (pattern.is_defaulted_later() &&
+        ComparisonRules::is_comparison(pattern.name())) {
+        if (used.is_defaulted())
+            return done;
+        return ComparisonRules(context, *used.object_class())
+            .define_after_declaration(used, *used.object_class(), pattern);
+    }
     Optional<Statement> body = pattern.body();
     /* (a template defined after its use: not yet, [temp.point]/7 would
        define it at the end of the translation unit) */
@@ -987,7 +998,12 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     /* [temp.res]/1: the definition's names were bound where it is; the
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
-    EnteredScope template_scope(context, pattern.scope());
+    Scope around = pattern.scope();
+    /* ([class.local]/1: a local class's member, in the scope of the
+       specialization's function, whose block-scope declarations it finds) */
+    if (auto of = used.member_of(); of && of->scope().function())
+        around = used.scope();
+    EnteredScope template_scope(context, around);
     substitution.definition = pattern.defined_before();
     ParameterList definition = pattern.definition_parameters();
     OwnedArray<uint32_t> counts;
@@ -2074,6 +2090,17 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             if (Checked checked =
                     instantiate_member(substitution, made, member);
                 !checked) {
+                /* ([impl.clang]: a member function whose type is invalid is
+                   no member, and its class is complete without it) */
+                if (member.as_function() && !context.is_trapping() &&
+                    checked.failure().why == Failure::Diagnosed) {
+                    if (needed_at)
+                        context.note(*needed_at,
+                                     "in instantiation of template class "
+                                     "'{}' requested here",
+                                     Type::of_class(made));
+                    continue;
+                }
                 failed.add(checked);
                 context.member_name_refused(made, member.name());
                 context.lose_member(made);
@@ -2513,8 +2540,11 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
             return checked.failure();
     if (function->is_explicit())
         declared.mark_explicit(context);
-    if (function->is_defaulted() &&
-        ComparisonRules::is_comparison(function->name()))
+    if (function->is_defaulted_later() &&
+        ComparisonRules::is_comparison(function->name())) {
+        /* ([temp.inst]/3: not its definition, substituted_body's) */
+    } else if (function->is_defaulted() &&
+               ComparisonRules::is_comparison(function->name()))
         (void)ComparisonRules(context, made).declared(declared, made);
     else if (function->is_defaulted())
         declared.mark_defaulted_in(context, made);

@@ -729,10 +729,6 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
     if (qualified_declarator &&
         declared->where() == context.location(meaning.id))
         return no_previous_declaration(meaning, true, false);
-    if (declared->is_defaulted() &&
-        declared->where() != context.location(meaning.id))
-        return context.not_yet(meaning.id, "class.compare.default",
-                               "a defaulted comparison declared again");
     /* (its first declaration: where it was declared) */
     return noreturn_declared(meaning, specifiers.attributes,
                              Function(*declared),
@@ -1042,6 +1038,12 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "dcl.stc",
                                       "a static declaration after a "
                                       "non-static one");
+        if (Checked same =
+                same_exception_specification(id, *hidden, parameters);
+            !same)
+            return same.failure();
+        if (hidden->is_defaulted())
+            Function(*hidden).mark_comparison_redeclared(context);
         context.reveal(*hidden);
         return *hidden;
     }

@@ -248,7 +248,7 @@ class TemplateRules
     static bool of_class_pattern(Function used);
     /* ... one of whose class or an enclosing one's parameters is a pack */
     bool of_class_with_packs(Function used);
-    void use_compared(Function comparison);
+    void use_compared(Function comparison, Location at);
     /* [class.mem]/10: the default member initializer of a specialization's
        member, used by an initialization: made now from the template's */
     Checked member_initializer(DataMember member);
@@ -1154,6 +1154,7 @@ class Substitution
     bool deduces_return() const;
     bool is_bound(Statement pattern, Variable e) const;
     Checked bind(Statement pattern, Variable e);
+    Checked block_function(Function pattern);
 
   public:
     struct Deduced {

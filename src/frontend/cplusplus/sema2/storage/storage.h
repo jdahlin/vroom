@@ -1141,6 +1141,16 @@ struct Storage {
            destructor's two from it); /4: marked final */
         bool virtual_ : 1 = false;
         bool final_ : 1 = false;
+        /* its declaration says virtual, or override */
+        bool virtual_written : 1 = false;
+        bool override_written : 1 = false;
+        /* a defaulted comparison whose definition is ill-formed, an error
+           once it is used */
+        bool ill_formed_comparison : 1 = false;
+        /* ... whose errors are reported: it stays undefined */
+        bool comparison_reported : 1 = false;
+        /* ... one its class defaulted, declared again after it */
+        bool comparison_redeclared : 1 = false;
         /* [class.abstract]/2: declared with a pure-specifier */
         bool pure : 1 = false;
         /* [dcl.fct.def.delete]/1: defined as deleted */
@@ -1153,8 +1163,9 @@ struct Storage {
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted : 1 = false;
-        /* ... a copy or move member of a class template, after its first
-           declaration: each specialization's is defined memberwise */
+        /* ... after its first declaration: a copy or move member of a class
+           template, each specialization's defined memberwise, or a
+           comparison */
         bool defaulted_later : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the
            defaulted copy or move member is, once its class's subobjects

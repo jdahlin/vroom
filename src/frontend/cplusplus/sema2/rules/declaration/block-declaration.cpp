@@ -28,8 +28,7 @@ static Scope innermost_namespace(Scope region)
 
 /* the name of `entity` introduced in the block; [basic.scope.declarative]/4:
    another entity's name there */
-static Checked block_name(Context &context, SyntaxElement id,
-                          Declaration entity)
+static Checked block_name(Context &context, Location id, Declaration entity)
 {
     LookupResult here = context.declarations_here(entity.name());
     for (Declaration earlier : here) {
@@ -45,7 +44,7 @@ static Checked block_name(Context &context, SyntaxElement id,
         context.note(earlier.where(), "previous definition is here");
         return failed;
     }
-    context.declare_in_block(context.location(id), entity);
+    context.declare_in_block(id, entity);
     return done;
 }
 
@@ -88,6 +87,15 @@ Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
     return same_exception_specification(id, earlier, parameters);
 }
 
+/* [temp.dep.type]/9: whether the function's type is dependent */
+static bool has_dependent_type(Function function)
+{
+    bool dependent = function.declared_return_type().is_dependent();
+    for (Parameter parameter : function.parameters())
+        dependent = dependent || parameter.type.is_dependent();
+    return dependent;
+}
+
 Analysed<Function>
 DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                                  const DeclSpecifiers &specifiers)
@@ -122,9 +130,36 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                                        specifiers.constexpr_.kind);
              !same)
         return same.failure();
-    if (Checked introduced = block_name(context, id, *earlier); !introduced)
+    if (Checked introduced =
+            block_name(context, context.location(id), *earlier);
+        !introduced)
         return introduced.failure();
+    if (context.scope().is_templated() && has_dependent_type(*earlier))
+        context.block_functions.append(earlier->index());
     return *earlier;
+}
+
+Analysed<Function>
+DeclarationRules::instantiated_block_function(Function pattern, Type returns,
+                                              const FunctionParameters &made)
+{
+    Location at = pattern.where();
+    ParameterList parameters = context.parameter_list(made);
+    Scope target = innermost_namespace(context.scope());
+    Optional<Function> function =
+        earlier_function(target, pattern.name(), parameters);
+    /* [over.load]/2.1 */
+    if (function && !(function->return_type() == returns))
+        return context.ill_formed(at, "over.load",
+                                  "functions that differ only in their "
+                                  "return type cannot be overloaded");
+    if (!function)
+        function =
+            context.declare_hidden_function(target, at, pattern.name(), returns,
+                                            made, pattern.constexpr_kind());
+    if (Checked introduced = block_name(context, at, *function); !introduced)
+        return introduced.failure();
+    return *function;
 }
 
 Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
@@ -152,7 +187,9 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
              .defined = false,
              .inline_ = false});
     }
-    if (Checked introduced = block_name(context, id, *earlier); !introduced)
+    if (Checked introduced =
+            block_name(context, context.location(id), *earlier);
+        !introduced)
         return introduced.failure();
     return *earlier;
 }

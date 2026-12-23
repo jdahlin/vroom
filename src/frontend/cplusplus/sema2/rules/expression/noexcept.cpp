@@ -6,6 +6,7 @@
  *
  * and [except.spec]/6, which expressions are potentially-throwing.
  */
+#include "../class/defaulted-comparison.h"
 #include "../../context/exception-specification.h"
 #include "../../context/restore.h"
 #include "expressions.h"
@@ -100,6 +101,15 @@ ExpressionRules::noexcept_expression(NoexceptExpression written)
     auto operand = expression(written_operand);
     if (!operand)
         return operand.failure();
+    /* (the exception specification of a defaulted comparison is its
+       definition's: [except.spec]/11) */
+    Expression called = *operand;
+    while (called.kind() == ExpressionKind::Unary ||
+           called.kind() == ExpressionKind::Conversion)
+        called = called.operand();
+    if (called.kind() == ExpressionKind::Call ||
+        called.kind() == ExpressionKind::MemberCall)
+        ComparisonRules::needed(context, called.called(), operand->where());
     /* [impl.clang] -Wunevaluated-expression: an effect the unevaluated
        operand does not have */
     if (temporary_effects(*operand).side_effects)
