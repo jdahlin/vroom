@@ -40,6 +40,12 @@ static bool replaceable(Context &context, Name name, ParameterList parameters)
     return !parameters.variadic();
 }
 
+bool replaceable_function(Context &context, Function f)
+{
+    return f.scope().is_global() && !f.specialization() &&
+           replaceable(context, f.name(), f.parameters());
+}
+
 Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
                                      ParameterList parameters, bool static_,
                                      SyntaxElement inline_)

@@ -183,6 +183,8 @@ class TemplateRules
        `at`, which an ill-formed definition's note names */
     Checked use(Function used, Location at);
     Checked define_at(Function used, Location at);
+    /* "in instantiation of ... requested here", of a function `used` */
+    void note_requested(Declaration used, Location at);
     void define_used();
     /* [temp.inst]/11: the destructors and virtual functions of the class template
        specializations the program makes objects of */

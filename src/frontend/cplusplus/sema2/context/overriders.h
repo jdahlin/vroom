@@ -69,6 +69,9 @@ struct ReturnAdjustment {
     bool needed = false;
     Optional<Class> from;
     Class::BaseSubobjects found;
+    /* (a base met twice, needed or not: which, the overriders between
+       say) */
+    bool repeated = false;
 };
 ReturnAdjustment return_adjustment(Function f, Function overridden);
 

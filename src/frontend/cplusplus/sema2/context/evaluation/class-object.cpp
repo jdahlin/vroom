@@ -340,6 +340,10 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
             (void)unsupported(at, "this default-initialization");
             return false;
         }
+        /* [expr.const]/13: of a consteval constructor, the value its
+           immediate invocation was evaluated to */
+        if (construction->kind() != ExpressionKind::Construct)
+            return initialize(place, type, *construction);
         /* (its default arguments are its operands) */
         if (construction->operands().empty())
             return static_cast<bool>(

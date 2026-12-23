@@ -590,8 +590,14 @@ static int analyse_translation_unit(
                               "-std=c++20 or -std=gnu++20\n");
             return 1;
         }
-        if (diagnostics.error_count || diagnostics.fatal_count ||
-            pp::error_count(p)) {
+        /* after syntax errors, what parsed is checked all the same; there
+           is nothing to lower or to claim then, nor anything to read after a
+           fatal one */
+        const bool in_error =
+            diagnostics.error_count != 0 || pp::error_count(p) != 0;
+        if (diagnostics.fatal_count ||
+            (in_error &&
+             (co->emit || request.phase() == DumpPhase::Analysis))) {
             dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
                               "syntax errors\n");
             return 1;
@@ -600,6 +606,9 @@ static int analyse_translation_unit(
             dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
             return 1;
         }
+        if (in_error)
+            dprintf(o->errfd, "vcc: note: -fsema2: analysed what parsed, "
+                              "after syntax errors\n");
         Optional<cc::Context &> unit;
         if (co->emit)
             unit = *cc::ast_builder_open(p, co);
@@ -612,7 +621,7 @@ static int analyse_translation_unit(
                  .lookups = request.has(DumpOutput::LookupClaims),
                  .layouts = request.has(DumpOutput::LayoutClaims)},
                 out);
-        if (errors) {
+        if (errors || in_error) {
             if (unit)
                 cc::ast_builder_close(&*unit);
             return 1;

@@ -208,7 +208,8 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         syntax::parenthesized_items(syntax_parts.parenthesized, &clause_items);
     } else if (syntax_parts.braced) {
         parts.form = NewInitializerForm::Braced;
-        if (dependent || named->placeholder) {
+        /* (an array's elements are initialized clause by clause) */
+        if (dependent || named->placeholder || parts.count) {
             if (!syntax::braced_init_list_items(
                     BracedInitList(syntax_parts.braced), &clause_items))
                 return context.not_yet(syntax_parts.braced, "dcl.init.list",
@@ -216,8 +217,9 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
             for (SyntaxElement item : clause_items)
                 if (!item.is_token() && BracedInitList::accepts(item.kind()))
                     return context.not_yet(item, "expr.new",
-                                           "braces in the initializer of a "
-                                           "dependent new-expression");
+                                           "braces in the initializer of an "
+                                           "array or dependent "
+                                           "new-expression");
         }
     }
     ScratchFrame<Expression> clauses(context.scratch);
@@ -376,6 +378,7 @@ ExpressionRules::new_values(NewParts parts,
         return allocation.failure();
     Function function = **allocation;
     form.initialized = static_cast<bool>(*initializer);
+    form.replaceable = replaceable_function(context, function);
     /* [new.delete.placement]: the global functions that return their
        argument */
     bool global = function.scope().is_global();
@@ -535,14 +538,41 @@ ExpressionRules::new_initializer(const NewParts &parts,
                                                    &items) &&
                     items.empty();
         }
-        if (!empty)
-            return context.not_yet(at, "dcl.init.aggr",
-                                   "a new-initializer of an array's elements");
-        if (c) {
+        /* (a bound the clauses fill leaves no element to initialize after
+           them: the last clause's stands for the rest) */
+        bool filled = false;
+        if (!empty && parts.count && !parts.count->is_value_dependent()) {
+            auto constant = initialization.constant_value(*parts.count);
+            if (!constant)
+                return constant.failure();
+            filled = *constant &&
+                     context.integer_of(**constant, context.size_type()) ==
+                         static_cast<common::Int128>(clauses.size());
+        }
+        if (!filled && c) {
             ScratchFrame<Expression> none(context.scratch);
             made = initialization.construct(parts.written, at, *c, none);
-        } else {
+        } else if (!filled) {
             made = initialization.value_initialize(object, at);
+        }
+        if (!empty && (filled || made)) {
+            /* (braces elided in an aggregate element, a string literal for
+               an array of characters) */
+            bool listed = parts.form == NewInitializerForm::Braced &&
+                          !clauses.empty() && !parts.allocated.as_array() &&
+                          (!c || c->has_constructors());
+            for (Expression clause : clauses)
+                listed =
+                    listed && clause.kind() != ExpressionKind::StringLiteral;
+            if (!listed)
+                return context.not_yet(at, "dcl.init.aggr",
+                                       "a new-initializer of an array's "
+                                       "elements");
+            Optional<Expression> rest;
+            if (!filled)
+                rest = *made;
+            made =
+                initialization.new_array_list(object, clauses.span(), rest, at);
         }
     } else if (parts.form == NewInitializerForm::Braced && parts.braced) {
         made = initialization.list_initialize(parts.allocated,

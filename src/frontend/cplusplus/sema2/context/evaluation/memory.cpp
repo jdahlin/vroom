@@ -37,6 +37,36 @@ void ConstantMemory::truncate(uint32_t mark)
     names.truncate(mark);
 }
 
+Optional<ConstantAddress>
+ConstantMemory::allocate(StoredType type, uint32_t size, uint32_t unions,
+                         ExpressionIndex made, bool array)
+{
+    uint32_t serial = places.size();
+    uint32_t at = heap.size();
+    uint32_t wanted = footprint(size, unions);
+    if (serial > ConstantAddress::index_mask || wanted > UINT32_MAX / 2 - at)
+        return none_value;
+    memset(heap.extend(wanted), 0, size_t{wanted} * 8);
+    places.append(heap_bit | (allocations.size() + 1));
+    allocations.append(
+        {.object =
+             {.block = {.at = at, .size = size, .unions = unions, .type = type},
+              .serial = serial},
+         .made = made,
+         .array = array});
+    return ConstantAddress::of_object(serial);
+}
+
+void ConstantMemory::release(uint32_t mark)
+{
+    if (mark == allocations.size())
+        return;
+    for (uint32_t i = mark; i < allocations.size(); i++)
+        places[allocations[i].object.serial] = 0;
+    heap.truncate(allocations[mark].object.block.at);
+    allocations.truncate(mark);
+}
+
 uint32_t ConstantMemory::keep(uint32_t object)
 {
     if (objects[object].kept)

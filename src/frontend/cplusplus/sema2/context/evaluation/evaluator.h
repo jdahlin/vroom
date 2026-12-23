@@ -441,6 +441,12 @@ class Evaluator
     bool end_full_expression(uint32_t mark, Expression at);
     Flow leave(uint32_t mark, Flow flow);
 
+    /* ---- allocation (allocation.cpp) ---- */
+    Evaluated allocate(Expression e);
+    Evaluated deallocate(Expression e);
+    Evaluated construct_at(Expression e);
+    Evaluated end_lifetime(Expression e);
+
     /* ---- vectors (vector.cpp) ---- */
     Evaluated lane(Expression at, ConstantAddress vector, VectorType type,
                    uint32_t i);
@@ -508,6 +514,16 @@ class Evaluator
        becomes that function's */
     Optional<Function> dynamic_overrider(Expression call, Function f,
                                          ConstantAddress &object);
+    struct DynamicType {
+        Class of;
+        /* where in an object of it the one asked about is, and that
+           object ([intro.object]/6: the most derived object) */
+        uint64_t offset = 0;
+        ConstantAddress whole;
+    };
+    Optional<DynamicType> dynamic_type(Expression at, ConstantAddress object);
+    /* ---- run-time types (dynamic-cast.cpp) ---- */
+    Evaluated cast_dynamically(Expression e);
 
     /* ---- statements (statement.cpp) ---- */
     Flow execute(Statement s);

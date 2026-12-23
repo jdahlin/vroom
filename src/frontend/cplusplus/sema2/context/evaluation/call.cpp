@@ -9,16 +9,17 @@
 namespace cplusplus::sema2
 {
 
-/* [class.virtual]/2: the final overrider of `f` in the dynamic type of
-   `object`, which becomes that function's object */
-Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
-                                                ConstantAddress &object)
+/* [class.cdtor]/5: what the object at `object` is part of: the virtual
+   table it holds says the class, and where in it the object is; none, the
+   failure said */
+Optional<Evaluator::DynamicType> Evaluator::dynamic_type(Expression at,
+                                                         ConstantAddress object)
 {
     Optional<ConstantView> in = view(object);
     if (object.base() == Base::Variable) {
         Variable variable =
             *context.declaration(object.declaration()).as_variable();
-        Evaluated known = variable_value(call, variable);
+        Evaluated known = variable_value(at, variable);
         if (!known)
             return none_value;
         in = memory.kept(static_cast<uint32_t>(known.value));
@@ -29,13 +30,27 @@ Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
         memcpy(&bits, in->bytes + object.offset(), sizeof bits);
     ConstantAddress table = ConstantAddress::from_value(bits);
     if (table.base() != Base::VirtualTable) {
-        (void)violated(Violation::OutsideLifetime, call);
+        (void)violated(Violation::OutsideLifetime, at);
         return none_value;
     }
-    Class dynamic = *context.declaration(table.declaration()).as_class();
+    return DynamicType{
+        .of = *context.declaration(table.declaration()).as_class(),
+        .offset = table.offset(),
+        .whole = object.at_offset(object.offset() - table.offset(), false)};
+}
+
+/* [class.virtual]/2: the final overrider of `f` in the dynamic type of
+   `object`, which becomes that function's object */
+Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
+                                                ConstantAddress &object)
+{
+    Optional<DynamicType> type = dynamic_type(call, object);
+    if (!type)
+        return none_value;
+    Class dynamic = type->of;
     /* ([abi:vtable-general]: the table is the one of the subobject at
        `offset`, that of the class that declares `f`) */
-    uint64_t offset = table.offset();
+    uint64_t offset = type->offset;
     VirtualMember called{
         .function = f,
         .destructor = f.name().is_destructor(),
@@ -43,7 +58,8 @@ Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
         .at = {.of = *f.object_class(), .in = none_value, .within = offset}};
     VirtualMember last = final_overrider(dynamic, called);
     Optional<Function> found = last.function;
-    if (!found || last.at.in || return_adjustment(*found, f).needed) {
+    if (!found || last.at.in ||
+        return_adjustment(*found, f).found.virtual_base) {
         (void)unsupported(call, "a virtual call of this function");
         return none_value;
     }
@@ -116,6 +132,8 @@ static bool right_first(Expression e)
 Evaluated Evaluator::call(Expression e, ConstantAddress into)
 {
     Optional<Function> f;
+    /* what a virtual call names, whose return type its value has */
+    Optional<Function> named;
     ConstantAddress object;
     if (e.kind() == ExpressionKind::IndirectCall && folding())
         return violated(Violation::None, e);
@@ -124,8 +142,10 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         f = member_pointer_callee(e, object);
         if (!f)
             return {};
-        if (f->is_virtual())
+        if (f->is_virtual()) {
+            named = f;
             f = dynamic_overrider(e, *f, object);
+        }
         if (!f)
             return {};
     } else if (e.kind() == ExpressionKind::IndirectCall) {
@@ -170,12 +190,24 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         if (object.base() == Base::Object && !memory.find(object.number()))
             return violated(Violation::OutsideLifetime, e);
         if (f->is_virtual()) {
+            named = f;
             f = dynamic_overrider(e, *f, object);
             if (!f)
                 return {};
         }
     }
-    return invoke(e, *f, object, into, true, bound);
+    Evaluated result = invoke(e, *f, object, into, true, bound);
+    if (!result || !named || result.address().is_null())
+        return result;
+    /* [class.virtual]/10: "the value returned ... is converted to the type
+       returned by the overridden function" */
+    ReturnAdjustment adjusted = return_adjustment(*f, *named);
+    if (adjusted.repeated)
+        return unsupported(e, "a covariant return of a repeated base class");
+    if (!adjusted.needed)
+        return result;
+    return value(result.address().moved(
+        static_cast<uint32_t>(adjusted.found.first_offset)));
 }
 
 /* [expr.call]/7: each parameter initialized with its argument, then each

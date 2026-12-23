@@ -496,8 +496,12 @@ class Context : public Diagnostics
         /* [temp.explicit]/7: an explicit instantiation definition's, whose
            function must be defined by the end */
         bool required = false;
+        /* 1 more than the entry whose definition used it (0: none) */
+        uint32_t within = 0;
     };
     OwnedArray<UsedInstantiation> used_instantiations;
+    /* ... of the entry being defined */
+    uint32_t defining_use = 0;
     /* [class.compare.default]: what the definition of a defaulted
        comparison (`comparing`, while it is made) calls is used when the
        comparison itself is */
@@ -531,6 +535,9 @@ class Context : public Diagnostics
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;
+    /* the translation unit has syntax errors: what did not parse is left
+       out (declaration.cpp) */
+    bool after_syntax_errors = false;
     /* [temp.alias]/3: while a partial specialization's template-id or a
        function template's signature is analysed, the dependent arguments
        of its alias templates: `default_of` the parameter whose default

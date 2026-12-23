@@ -189,6 +189,7 @@ Checked TemplateRules::use(Function used, Location at)
         return done;
     }
     Specializations(context).instantiation(used, Instantiation::Used);
+    use.within = context.defining_use;
     context.used_instantiations.append(use);
     return done;
 }
@@ -212,8 +213,27 @@ void TemplateRules::use_compared(Function comparison)
                 called.instantiation() != Instantiation::NotBegun)
                 continue;
             Specializations(context).instantiation(called, Instantiation::Used);
-            context.used_instantiations.append(one.of);
+            {
+                one.of.within = context.defining_use;
+                context.used_instantiations.append(one.of);
+            }
         }
+}
+
+void TemplateRules::note_requested(Declaration used, Location at)
+{
+    auto f = used.as_function();
+    if (!f)
+        return;
+    if (f->specialization())
+        context.note(at,
+                     "in instantiation of function template specialization "
+                     "'{}' requested here",
+                     used);
+    else
+        context.note(at,
+                     "in instantiation of member function '{}' requested here",
+                     used);
 }
 
 Checked TemplateRules::define_at(Function used, Location at)
@@ -224,15 +244,7 @@ Checked TemplateRules::define_at(Function used, Location at)
     if (defined || defined.failure().why != Failure::Diagnosed ||
         (before != Instantiation::NotBegun && before != Instantiation::Used))
         return defined;
-    if (used.specialization())
-        context.note(at,
-                     "in instantiation of function template specialization "
-                     "'{}' requested here",
-                     Declaration(used));
-    else
-        context.note(at,
-                     "in instantiation of member function '{}' requested here",
-                     Declaration(used));
+    note_requested(Declaration(used), at);
     return defined;
 }
 
@@ -247,6 +259,7 @@ void TemplateRules::define_used()
                 context.used_instantiations[next++];
             Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
             Declaration entity = context.declaration(used.function);
+            Restore<uint32_t> within(context.defining_use, next);
             if (auto variable = entity.as_variable()) {
                 (void)define(*variable);
                 if (used.required && !variable->is_defined() &&
@@ -256,10 +269,20 @@ void TemplateRules::define_used()
                                              "undefined static data member "
                                              "'{}'",
                                              entity);
-            } else if (define_at(*entity.as_function(), used.at) &&
-                       used.required && !entity.as_function()->body() &&
-                       /* (a definition that failed has no body either) */
-                       !context.errors())
+                continue;
+            }
+            Checked defined = define_at(*entity.as_function(), used.at);
+            /* each use that led to what failed is where it was requested */
+            if (!defined && defined.failure().why == Failure::Diagnosed)
+                for (uint32_t outer = used.within; outer;) {
+                    Context::UsedInstantiation by =
+                        context.used_instantiations[outer - 1];
+                    note_requested(context.declaration(by.function), by.at);
+                    outer = by.within;
+                }
+            if (defined && used.required && !entity.as_function()->body() &&
+                /* (a definition that failed has no body either) */
+                !context.errors())
                 (void)context.ill_formed(used.at, "temp.explicit",
                                          "explicit instantiation of the "
                                          "undefined function '{}'",
@@ -396,7 +419,8 @@ Checked TemplateRules::define(Variable used)
             context.used_instantiations.append(
                 {.function = used.index(),
                  .depth = context.instantiation_depth,
-                 .at = used.where()});
+                 .at = used.where(),
+                 .within = context.defining_use});
         published.instantiation(used, Instantiation::Used);
         return done;
     }
