@@ -179,9 +179,16 @@ Analysed<bool> RangeForRules::ends_wait(Expression initializer)
             Optional<Function> f = d.as_function();
             if (auto t = d.as_template(); t && t->pattern())
                 f = t->pattern()->as_function();
-            waits = waits || (f && f->is_templated() &&
-                              (f->has_undeduced_return() ||
-                               f->return_type().is_dependent()));
+            if (!f || !f->is_templated())
+                continue;
+            /* ([temp.dep.type]/9: a class of the current instantiation is
+               dependent too, its operators the instantiation's) */
+            Type returns = f->return_type();
+            if (auto reference = returns.as_reference())
+                returns = reference->referred();
+            auto of = returns.unqualified().as_class();
+            waits = waits || f->has_undeduced_return() ||
+                    returns.is_dependent() || (of && of->is_pattern());
         }
     return waits;
 }

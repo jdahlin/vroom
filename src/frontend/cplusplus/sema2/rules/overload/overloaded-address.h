@@ -36,6 +36,11 @@ class OverloadedAddress
     /* [over.over] with no target: a template-id that "identifies a single
        function template specialization" is that one; any other set stays */
     Analysed<Expression> alone(Expression set);
+    /* [impl.clang]: a cast to a type of no function chooses the one of the
+       set whose address can be taken (else: the set) */
+    Analysed<Expression> only_addressable(Expression set);
+    /* the function type a target of that type asks for */
+    static Optional<FunctionType> function_of(Type target);
     /* `e`, of a set the one it identifies, where no target can come */
     Analysed<Expression> settled(Expression e)
     {
@@ -58,8 +63,6 @@ class OverloadedAddress
     Analysed<Expression> most_constrained(Expression set);
     /* a set where no target chooses of it */
     [[gnu::cold, gnu::noinline]] Failed unresolved(Expression set);
-    /* the function type a target of that type asks for */
-    static Optional<FunctionType> function_of(Type target);
     /* the set's explicit arguments */
     void explicit_arguments(Expression set, OwnedArray<TemplateArgument> *out);
     /* the function chosen, named at the set's place */

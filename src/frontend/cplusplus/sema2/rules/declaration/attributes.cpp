@@ -528,9 +528,13 @@ Checked initialization_priority(Context &context,
         return context.ill_formed(only, "ext:gnu_attributes",
                                   "'init_priority' attribute requires integer "
                                   "constant between 0 and 65535 inclusive");
-    if (priority < 101)
-        return context.not_yet(only, "ext:gnu_attributes",
-                               "a reserved init_priority");
+    if (priority < 101 && !context.in_system_header(context.location(only))) {
+        ModelInteger asked{.value = priority, .is_signed = false};
+        return context.ill_formed(only, "ext:gnu_attributes",
+                                  "requested 'init_priority' {} is reserved "
+                                  "for internal use",
+                                  asked);
+    }
     effects.symbol.init_priority = static_cast<uint16_t>(priority);
     return done;
 }

@@ -174,7 +174,7 @@ static bool is_named(const Context &context, Name name, std::string_view text)
     return std::string_view(spelled, length) == text;
 }
 
-static bool declared_in_std(Declaration d)
+bool declared_in_std(Declaration d)
 {
     for (Optional<Scope> s = d.scope(); s; s = s->enclosing())
         if (auto owner = s->owner())
@@ -493,11 +493,12 @@ Analysed<Satisfaction> Substitution::requirement(Expression pattern)
     switch (pattern.requirement_kind()) {
     /* [expr.prim.req.type]/1: "The enclosing requires-expression will
        evaluate to false if substitution of template arguments fails." */
+    /* (an implied one may be an alias's argument that is an expansion) */
     case RequirementKind::Type: {
-        auto substituted = type(pattern.requirement_type());
-        if (!substituted)
-            return substituted.failure();
-        if (!*substituted)
+        auto valid = obligation_valid(pattern.requirement_type());
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
             return Satisfaction::Unsatisfied;
         return Satisfaction::Satisfied;
     }

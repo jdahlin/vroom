@@ -293,7 +293,8 @@ Substitution::scoped_call(Expression callee, Location at,
             return target.failure();
         return expressions.member_function_call(
             SyntaxElement(), at, name, target->object, target->found,
-            call_arguments, written, at, none_value, substituted, true);
+            call_arguments, written, at, none_value, substituted, true,
+            target->through);
     }
     return expressions.named_call(SyntaxElement(), at, name, member->found,
                                   false, call_arguments, written, none_value,
@@ -329,8 +330,13 @@ Substitution::scoped_member_address(Location at, Expression named)
                                "conversion function templates");
     /* &T::template f<args>: the address of the set ([over.over]/1) */
     if (parts->arguments && !parts->name.is_conversion()) {
-        auto first = member->found.first()->as_template();
-        if (!first || first->templated() != DeclarationKind::Function)
+        /* (beside functions that are no templates) */
+        bool of_functions = false;
+        for (Declaration d : member->found)
+            if (auto t = d.as_template())
+                of_functions =
+                    of_functions || t->templated() == DeclarationKind::Function;
+        if (!of_functions)
             return Optional<Expression>();
         auto set = explicit_overload_set(member->found, *parts->arguments,
                                          named.where(), true);

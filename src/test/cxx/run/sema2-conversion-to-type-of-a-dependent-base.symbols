@@ -1,0 +1,7 @@
+_ZN3Sem2ExC2Ei weak comdat
+_ZN3Sem3setENS_2ExE weak comdat
+_ZN3SemC2Ev weak comdat
+_ZN4BaseIjEC2Ev weak comdat
+_ZN4ImplIjE3putEj weak comdat
+_ZN4ImplIjEC2Ev weak comdat
+main global

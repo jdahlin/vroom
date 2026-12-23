@@ -626,7 +626,8 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .name = parameter.name,
                            .has_default = parameter.has_default,
                            .object_size = parameter.object_size,
-                           .alias_alignment = parameter.alias_alignment};
+                           .alias_alignment = parameter.alias_alignment,
+                           .explicit_object = parameter.explicit_object};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
     storage.parameters.append(record);
@@ -2122,9 +2123,16 @@ void Context::set_symbol_attributes(Declaration entity,
         named = Type::of_class(entity);
     else if (auto enumeration = entity.as_enumeration())
         named = Type::of_enumeration(*enumeration);
-    if (named)
-        realigned.append(
-            {.type = named->stored(), .alignment = asked.alias_alignment});
+    if (!named)
+        return;
+    /* (one that says the type's own alignment again changes nothing, in a
+       packed class either: [impl.clang]) */
+    if (!named->is_dependent())
+        if (auto natural = layout(*named);
+            natural && natural->alignment == asked.alias_alignment)
+            return;
+    realigned.append(
+        {.type = named->stored(), .alignment = asked.alias_alignment});
 }
 
 /* [ext:gnu_vector_size] the elements' bytes, rounded up to a power of two

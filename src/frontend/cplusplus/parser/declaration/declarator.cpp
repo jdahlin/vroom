@@ -218,6 +218,18 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     return facts.node;
 }
 
+/* [class.static.data]/3: a declarator-id that names an object of the class,
+   as its definition does; none of its parentheses are parameters' */
+bool Parser::names_data_member(const DeclaratorFacts &facts)
+{
+    if (!facts.has_member_of ||
+        tokens[facts.id_first].kind != TokenKind::Identifier)
+        return false;
+    NameKind kind = names.lookup_qualified(facts.member_of,
+                                           tokens.identifier(facts.id_first));
+    return kind == NameKind::Other || kind == NameKind::VariableTemplate;
+}
+
 /*
  *     noptr-declarator:
  *         declarator-id attribute-specifier-seq_opt
@@ -360,11 +372,12 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                 {
                     TentativeParse attempt(*this);
                     /* [temp.res]/5: so are those of a declarator with a
-                       qualified declarator-id */
+                       qualified declarator-id, of a function: a static data
+                       member's S::value is its initializer */
                     FlagSet implicit(
                         parameters_implicit_typename,
                         parameters_implicit_typename ||
-                            (facts.qualified_id &&
+                            (facts.qualified_id && !names_data_member(facts) &&
                              template_scope == names.declaring_scope() &&
                              tokens.files.behavior.has(
                                  LanguageFeature::ImplicitTypename)));

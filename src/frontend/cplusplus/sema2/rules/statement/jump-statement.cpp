@@ -84,7 +84,10 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
            declared type occurs when the definition is instantiated even if
            the function body contains a return statement with a
            non-type-dependent operand." */
-        if (f->is_templated() || context.nesting.discarded) {
+        /* (a friend defined in a class template is one too, [temp.pre]/8,
+           by where it is written) */
+        if (f->is_templated() || context.scope().is_templated() ||
+            context.nesting.discarded) {
             if (value && value->kind() == ExpressionKind::BracedList)
                 return context.ill_formed(value->where(),
                                           "dcl.type.auto.deduct",

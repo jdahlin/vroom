@@ -400,6 +400,8 @@ static Checked no_virtual_bases(Context &context, Function defined)
 Checked DeclarationRules::literal_signature(Context &context, Function defined,
                                             ParameterList parameters)
 {
+    if (context.has(LanguageFeature::ConstexprWithoutConstantResult))
+        return done;
     if (defined.constexpr_kind() == ConstexprKind::None ||
         defined.scope().is_templated())
         return done;
@@ -445,7 +447,8 @@ Checked DeclarationRules::literal_signature(Context &context, Function defined,
 static Checked constexpr_subobjects(Context &context, Function destructor)
 {
     Class c = *destructor.object_class();
-    if (destructor.constexpr_kind() == ConstexprKind::None)
+    if (destructor.constexpr_kind() == ConstexprKind::None ||
+        context.has(LanguageFeature::ConstexprWithoutConstantResult))
         return done;
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())

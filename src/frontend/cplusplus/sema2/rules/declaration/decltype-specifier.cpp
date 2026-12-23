@@ -44,9 +44,11 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     if (Checked checked = analysed.finish(*e); !checked)
         return checked.failure();
     /* [temp.over.link]/5: two lambda-expressions are never equivalent, which
-       a declared type without them would not say */
-    if (context.scope().is_templated() && e->kind() != ExpressionKind::Lambda &&
-        holds_lambda(*e))
+       a declared type without them would not say (in a block no type is
+       compared with another declaration's) */
+    if (context.scope().is_templated() &&
+        context.scope().kind() != ScopeKind::Block &&
+        e->kind() != ExpressionKind::Lambda && holds_lambda(*e))
         return context.not_yet(operand, "temp.over.link",
                                "decltype of an expression with a "
                                "lambda-expression in a template");
@@ -63,7 +65,7 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
        which may fail ([temp.deduct]/8: decltype((void)f(T()))).  A
        parameter's or variable's name elsewhere is of its own type */
     bool named = e->kind() == ExpressionKind::Name && e->parentheses() == 0 &&
-                 !(e->type() == context.dependent_type());
+                 !e->type().is_undeduced() && !e->type().as_deduced_class();
     if ((e->is_type_dependent() && !named) ||
         (context.collecting_obligations && e->involves_template_parameter()))
         return context.dependent_decltype(*e);

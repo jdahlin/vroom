@@ -1387,7 +1387,10 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
                                   "inline declaration of '{}' not allowed "
                                   "in block scope",
                                   context.name(id));
-    if (block && !static_ && !extern_ && specifiers.constinit_)
+    /* [dcl.constinit]/1: "The constinit specifier shall be applied only to a
+       declaration of a variable with static or thread storage duration" */
+    if (block && !static_ && !extern_ && !specifiers.thread_ &&
+        specifiers.constinit_)
         return context.ill_formed(specifiers.constinit_, "dcl.constinit",
                                   "local variable cannot be declared "
                                   "'constinit'");

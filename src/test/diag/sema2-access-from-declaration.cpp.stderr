@@ -1,0 +1,8 @@
+sema2-access-from-declaration.cpp:7:23: error: 'S' is a private member of 'G' [class.access]
+sema2-access-from-declaration.cpp:4:11: note: implicitly declared private here
+sema2-access-from-declaration.cpp:8:26: error: 'S' is a private member of 'G' [class.access]
+sema2-access-from-declaration.cpp:4:11: note: implicitly declared private here
+sema2-access-from-declaration.cpp:11:43: error: 'p' is a private member of 'G' [class.access]
+sema2-access-from-declaration.cpp:5:22: note: implicitly declared private here
+sema2-access-from-declaration.cpp:19:27: error: no matching function for call [over.match.viable]
+sema2-access-from-declaration.cpp:23:14: note: in instantiation of member function 'Current::f' requested here

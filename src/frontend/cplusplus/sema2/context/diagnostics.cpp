@@ -508,7 +508,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     } else if (auto of = type.as_deduced_class()) {
         d.append_qualified_name(out, *of);
     } else if (auto made = type.as_transformation()) {
-        out.append(type_transformation_names[static_cast<size_t>(made->which)]);
+        out.append(type_transformation_name(made->which));
         out.append("(");
         spell(d, out, made->operand, DiagnosticText());
         out.append(")");

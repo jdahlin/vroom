@@ -843,7 +843,9 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
         return;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
-        if (!f || !f->is_defaulted() || f->instantiated_from() ||
+        /* (an implicit one is constexpr or not, [class.copy.assign]/10) */
+        if (!f || !f->is_defaulted() || f->is_implicit() ||
+            f->instantiated_from() ||
             f->constexpr_kind() == ConstexprKind::None)
             continue;
         const char *what = "default constructor";
@@ -863,7 +865,8 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
             what = "destructor";
             constant = c.has_constexpr_destructor();
         }
-        if (!constant)
+        if (!constant &&
+            !context.has(LanguageFeature::ConstexprWithoutConstantResult))
             (void)not_constexpr(f->where(), what);
     }
 }
@@ -898,7 +901,8 @@ Checked SpecialMemberRules::define_after_declaration(Function f, Location at)
         deleted_copy_because(of, kind, from);
         return failed;
     }
-    if (f.constexpr_kind() != ConstexprKind::None && !found.constexpr_)
+    if (f.constexpr_kind() != ConstexprKind::None && !found.constexpr_ &&
+        !context.has(LanguageFeature::ConstexprWithoutConstantResult))
         return not_constexpr(at, spelled(kind));
     return define_memberwise(f, kind);
 }

@@ -58,6 +58,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
         owner && owner->is_closure() && !(lambda && lambda->constexpr_);
     if (function && !implied &&
         function->constexpr_kind() != ConstexprKind::None &&
+        !context.has(LanguageFeature::NonLiteralConstexprVariables) &&
         !function->is_templated())
         for (Variable variable : declared)
             if (!variable.type().is_dependent() && !is_literal(variable.type()))

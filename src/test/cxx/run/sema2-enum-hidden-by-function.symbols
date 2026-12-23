@@ -1,0 +1,6 @@
+_ZN7DefaultC2Ev weak comdat
+_ZN9AllocatorC2Ev weak comdat
+_ZNK7Default4TypeEv global
+_ZTV7Default global
+_ZTV9Allocator weak comdat
+main global

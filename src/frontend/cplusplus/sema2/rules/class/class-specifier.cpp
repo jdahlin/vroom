@@ -77,6 +77,11 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
                                "a class in a region of a layout pragma other "
                                "than #pragma pack");
     effects.symbol.alignment_limit = limit;
+    SyntaxElement name = written.class_head().identifier();
+    if (!name)
+        name = written.class_head().class_head_name();
+    effects.symbol.nullable =
+        context.nullable_class(written.class_head(), name);
     if (Checked checked =
             attributes(context, written.class_head().attribute_specifier_seq(),
                        AttributeSubject::Class, effects);
@@ -97,6 +102,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     SymbolAttributes rest =
         effects.symbol.without_alignment().without_visibility();
     rest.trivial_abi = false;
+    rest.nullable = false;
     rest.abi_tag = none_value;
     rest.take_back(SymbolRequest::Excluded);
     if (!(rest == SymbolAttributes()))
@@ -712,11 +718,14 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
-    /* (trivial_abi on a declaration alone is the class's, however it is
-       later defined) */
+    effects.symbol.nullable =
+        context.nullable_class(written, written.identifier());
+    /* (trivial_abi or _Nullable on a declaration alone is the class's,
+       however it is later defined) */
     SymbolAttributes others =
         effects.symbol.without_visibility().without_alignment();
     others.trivial_abi = false;
+    others.nullable = false;
     if (!(others == SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
@@ -1062,6 +1071,11 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
        at instantiation (their members not found before: [temp.dep]/3) */
     OwnedArray<DependentBaseRecord> dependent;
     uint32_t written_before = 0;
+    /* [class.access]/7: "checking of base-specifiers must be deferred until
+       the entire base-specifier-list has been seen", as the class's own */
+    DeferredAccessCheck access(context);
+    context.access_as = Declaration(derived);
+    context.access_from = derived.members();
     /* (each specifier's errors are its own) */
     Failures failed;
     for (syntax::BaseSpecifierParts parts : specifiers)
@@ -1704,7 +1718,9 @@ DeclarationRules::bit_field_width(const syntax::MemberDeclaratorParts &parts)
     auto written_width = expressions.expression(parts.width);
     if (!written_width)
         return written_width.failure();
-    if (!written_width->type().is_integral() &&
+    /* (of a dependent type: the instantiation's to say) */
+    if (!written_width->is_type_dependent() &&
+        !written_width->type().is_integral() &&
         !written_width->type().is_enumeration())
         return context.ill_formed(parts.width, "class.bit",
                                   "integral constant expression must have "
@@ -2128,6 +2144,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
        static member (even if not explicitly declared static)", and any
        deallocation function */
     static_ = static_ || context.name(id).is_allocation();
+    if (Checked checked = explicit_object_member(
+            meaning, static_, static_cast<bool>(virtuals.virtual_));
+        !checked) {
+        context.drop_parameters(meaning.parameters);
+        return checked.failure();
+    }
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function"; of a
        constructor, clang's "constructor cannot be declared 'virtual'" */

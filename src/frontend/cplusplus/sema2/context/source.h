@@ -96,6 +96,11 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
+    /* what the edition of -std= has (diff/language-features.inc) */
+    bool has(LanguageFeature feature) const
+    {
+        return tokens.files.behavior.has(feature);
+    }
     /* [ext:clang_matrix_type]: -fenable-matrix */
     bool matrix_enabled() const
     {
@@ -182,6 +187,10 @@ class SourceReader
     CheckedSpan<const Name> preferred_names();
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
+    /* [ext:clang_nullability]: _Nullable between the class-key `written`
+       starts with and the class's name `name` (the parser keeps it out of
+       the tree) */
+    bool nullable_class(SyntaxRef written, SyntaxElement name);
     /* [lex.name]/3: the name is reserved to the implementation: it has a
        double underscore, or begins with an underscore and an uppercase
        letter (what the implementation declares itself, its builtins) */

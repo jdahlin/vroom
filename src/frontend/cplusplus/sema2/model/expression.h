@@ -378,7 +378,9 @@ enum class DependentConstruct : uint8_t {
     Parenthesized,
     Braced,
     Subobject,
-    BracedSubobject
+    BracedSubobject,
+    DecayCopy, /* P0849R8 (C++23): auto(x), of a dependent type */
+    BracedDecayCopy
 };
 
 /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: what a
@@ -610,6 +612,8 @@ class Expression : public Handle<ExpressionIndex>
     /* its operands, in the one order of storage/expression-shape.h (none
        of a leaf): the fields, then a call's or dependent operation's
        list */
+    /* a dependent auto(x) or auto{x}: of a type deduced at instantiation */
+    bool is_decay_copy() const;
     uint32_t operand_count() const;
     Expression operand(uint32_t i) const;
     using Operands = Positions<Expression, Expression, &Expression::operand,
@@ -875,6 +879,8 @@ class Expression : public Handle<ExpressionIndex>
        of a rewritten or reversed candidate */
     bool written_as_operator() const;
     bool from_rewritten_operator() const;
+    /* a Construct's: an implicit conversion, not written */
+    bool is_implicit_construction() const;
     /* an Aggregate's: initialized from parentheses */
     bool from_parentheses() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall

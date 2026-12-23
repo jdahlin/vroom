@@ -93,6 +93,11 @@ class NameLookup
     /* ... any class's or enumeration's */
     static bool hides(Declaration d);
 
+    /* [basic.lookup]/1, [basic.lookup.elab]/1: the declaration of `name` in
+       `region` itself that this lookup considers, a class or enumeration
+       another name hides there too */
+    Optional<Declaration> considered(Scope region, Name name) const;
+
   private:
     /* [namespace.udir]/2: a nominated namespace, and the namespace "which
        contains both the using-directive and the nominated namespace", as
@@ -113,8 +118,6 @@ class NameLookup
     /* [namespace.udir]/6: `found` as one result, or an ambiguity */
     Analysed<LookupResult> together(const ScratchFrame<Declaration> &found,
                                     Name name, Location at);
-    /* the first considered introduction of the name in this one scope */
-    Optional<Declaration> considered(Scope region, Name name) const;
     bool considers(Declaration target) const;
     /* [impl.sema2]: a declaration of the name in `region` or its inline
        namespace set was refused */

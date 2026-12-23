@@ -66,6 +66,11 @@ ExpressionRules::postfix_operation(PostfixOperation written)
                 context.name(call.callee()), call.callee());
             if (!looked_up)
                 return also_items(looked_up.failure(), call.arguments());
+            /* [namespace.udecl]/20: a dependent base's, with typename */
+            if (auto using_ = looked_up->base_using();
+                using_ && using_->typename_)
+                return type_conversion(written, call.callee(),
+                                       call.arguments());
             if (auto named = looked_up->first();
                 named &&
                 (named->as_enumeration() || named->as_type_alias() ||
@@ -135,8 +140,7 @@ ExpressionRules::subscript_operation(PostfixOperation at,
     SyntaxElement index = written.index();
     if (!index ||
         (!index.is_token() && InitializerClauses::accepts(index.kind())))
-        return context.not_yet(written.bracket(), "expr.sub",
-                               "a subscript of other than one expression");
+        return several_subscripts(at, written);
     auto array = place_operand(written.operand());
     /* [over.sub]/1: a braced-init-list is the operator[]'s argument */
     bool braced = !index.is_token() && BracedInitList::accepts(index.kind());
@@ -162,6 +166,54 @@ ExpressionRules::subscript_operation(PostfixOperation at,
                             *subscript);
 }
 
+/* P2128R6 (C++23's [expr.sub]/1): a postfix expression and an
+   expression-list of none or several in square brackets, a class object's
+   operator[] alone */
+Analysed<Expression>
+ExpressionRules::several_subscripts(PostfixOperation at,
+                                    PostfixOperationSubscript written)
+{
+    if (!context.has(LanguageFeature::MultidimensionalSubscript))
+        return context.ill_formed(written.bracket(), "expr.sub",
+                                  "a subscript of other than one expression "
+                                  "is a C++23 extension");
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::expression_list_items(written.index(), &items);
+    auto object = place_operand(written.operand());
+    if (!object)
+        return also_items(object.failure(), written.index());
+    ScratchFrame<Expression> operands(context.scratch);
+    operands.append(*object);
+    if (Checked analysed = call_arguments(items, &operands); !analysed)
+        return analysed.failure();
+    bool dependent = false;
+    for (Expression operand : operands)
+        dependent = dependent || operand.is_type_dependent() ||
+                    operand.kind() == ExpressionKind::Dependent;
+    if (dependent)
+        return made_dependent(context.location(at), DependentForm::Subscript, 0,
+                              operands.span(), none_value);
+    return subscripts_values(context.location(written.bracket()), operands);
+}
+
+/* the subscript of operands[0] by the rest, however many (an
+   instantiation's too) */
+Analysed<Expression>
+ExpressionRules::subscripts_values(Location at,
+                                   const ScratchFrame<Expression> &operands)
+{
+    if (operands.size() == 2)
+        return subscript_values(at, operands[0], operands[1]);
+    if (!operands[0].type().as_class())
+        return context.ill_formed(
+            at, "expr.sub", "type '{}' does not provide a subscript operator",
+            operands[0].type());
+    ScratchFrame<Expression> arguments(context.scratch);
+    for (uint32_t i = 1; i < operands.size(); i++)
+        arguments.append(operands[i]);
+    return object_subscript(at, operands[0], arguments);
+}
+
 /* [over.call.func]/1: "Of interest in [over.call.func] are only those
    function calls in which the postfix-expression ultimately contains an
    id-expression that denotes one or more functions.  Such a
@@ -185,21 +237,119 @@ ExpressionRules::dependent_call(Location at, Expression callee,
                           none_value);
 }
 
-/* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current instantiation, or a
-   pointer to it, makes a call's name dependent, [temp.dep]/2: its
+/* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current
+   instantiation, or a type made from it, "a compound type constructed from
+   any dependent type", makes a call's name dependent, [temp.dep]/2: its
    associated entities are the specialization's */
 static bool associates_current_instantiation(Type type)
 {
     Type t = type.without_reference();
-    if (auto pointer = t.as_pointer())
-        t = pointer->pointee();
+    for (;;) {
+        if (auto pointer = t.as_pointer())
+            t = pointer->pointee();
+        else if (auto array = t.as_array())
+            t = array->element();
+        else
+            break;
+    }
+    if (auto member = t.as_member_pointer())
+        return associates_current_instantiation(member->class_type()) ||
+               associates_current_instantiation(member->member_type());
+    if (auto function = t.as_function_type()) {
+        bool associates =
+            associates_current_instantiation(function->return_type());
+        for (Type parameter : function->parameter_types())
+            associates =
+                associates || associates_current_instantiation(parameter);
+        return associates;
+    }
     return ExpressionRules::of_current_instantiation(t);
+}
+
+/* the templated function of `t`, a member of the current instantiation */
+static Optional<Function> current_member_template(Optional<Template> t)
+{
+    if (!t)
+        return none_value;
+    auto owner = t->scope().owner();
+    if (!owner || !owner->as_class() || !owner->as_class()->is_pattern())
+        return none_value;
+    auto pattern = t->pattern();
+    if (!pattern)
+        return none_value;
+    return pattern->as_function();
+}
+
+/* a call of `t`, a member template of the current instantiation, is the
+   instantiation's: its return type is deduced from a templated body
+   ([dcl.spec.auto]/12), or its constraint may name the class's parameters */
+static bool instantiation_decides(Optional<Template> t)
+{
+    auto pattern = current_member_template(t);
+    return pattern && (t->constraint() || pattern->has_undeduced_return());
+}
+
+/* whether the arguments of a call may convert to `parameters`: one of a
+   dependent type, or an argument whose conversion overload resolution alone
+   knows, may */
+static bool may_take(Context &context, ParameterList parameters,
+                     const ScratchFrame<Expression> &arguments)
+{
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        if (i == arguments.size() || parameter.type.as_pack_expansion())
+            break;
+        Expression argument = arguments[i++];
+        if (parameter.type.is_dependent() ||
+            argument.type() == parameter.type ||
+            argument.kind() == ExpressionKind::BracedList ||
+            argument.kind() == ExpressionKind::OverloadSet)
+            continue;
+        auto sequence =
+            ConversionSequenceRules(context).implicit(argument, parameter.type);
+        if (sequence && sequence->form == ConversionSequence::Form::Bad)
+            return false;
+    }
+    return true;
+}
+
+/* [impl.clang]: a call of non-static members of the current instantiation,
+   whose object is type-dependent, that none of them takes `arguments`: an
+   error of the instantiation, if there is one ([temp.res]/8) */
+static bool none_takes(Context &context, const LookupResult &found,
+                       const ScratchFrame<Expression> &arguments)
+{
+    uint32_t count = arguments.size();
+    for (Declaration d : found) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        if (!f || f->is_static_member() || f->has_explicit_object())
+            return false;
+        /* (a base class's too, named in the class or of an object of it) */
+        auto of = found.naming();
+        if (!of)
+            of = f->object_class();
+        if (!of || !of->is_pattern())
+            return false;
+        ParameterList parameters = f->parameters();
+        bool pack = false;
+        for (Parameter parameter : parameters)
+            pack = pack || parameter.type.as_pack_expansion();
+        bool counted =
+            pack || (count >= parameters.required() &&
+                     (parameters.variadic() || count <= parameters.size()));
+        if (counted && may_take(context, parameters, arguments))
+            return false;
+    }
+    return !found.empty();
 }
 
 /* [temp.dep]/1: overload resolution of a call of `found` is the
    instantiation's: an argument is type-dependent, or a function's return
    type is deduced from a templated body ([dcl.spec.auto]/12), or its
-   constraint is one of the class's arguments */
+   constraint, or that of a member template (whose default arguments may name
+   the class's parameters), is one of the class's arguments */
 bool ExpressionRules::waits_for_instantiation(
     const LookupResult &found, const ScratchFrame<Expression> &arguments)
 {
@@ -216,22 +366,11 @@ bool ExpressionRules::waits_for_instantiation(
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
             ranking.add(*f, arguments.size());
+        } else {
+            decides = decides || instantiation_decides(d.as_template());
         }
-    return decides || ranking.waits() || told_apart_by_heads(found);
-}
-
-/* the templated function of `t`, a member of the current instantiation */
-static Optional<Function> current_member_template(Optional<Template> t)
-{
-    if (!t)
-        return none_value;
-    auto owner = t->scope().owner();
-    if (!owner || !owner->as_class() || !owner->as_class()->is_pattern())
-        return none_value;
-    auto pattern = t->pattern();
-    if (!pattern)
-        return none_value;
-    return pattern->as_function();
+    return decides || ranking.waits() || told_apart_by_heads(found) ||
+           none_takes(context, found, arguments);
 }
 
 /* a parameter list's place among others: equal lists have equal keys */
@@ -322,6 +461,8 @@ static bool names_one_member(const LookupResult &found)
 
 bool ExpressionRules::of_current_instantiation(Type type)
 {
+    if (auto enumeration = type.as_enumeration())
+        return enumeration->is_pattern();
     auto c = type.as_class();
     return c && c->is_pattern();
 }
@@ -365,6 +506,12 @@ bool ExpressionRules::derives_from_this_class(Class base)
 
 bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
 {
+    /* (another class's constructor, which may be a template, takes the
+       specialization's type: `Label done(this)`) */
+    if (auto made = destination.without_reference().as_class();
+        made && !made->is_pattern() && !source.as_class() &&
+        associates_current_instantiation(source))
+        return true;
     /* (a pointer to it too, whose dependent bases may hold the other
        class) */
     if (auto pointer = source.as_pointer()) {
@@ -433,10 +580,10 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
             written.node,
             new (context) DependentMemberNode(at, object, named, false, levels),
             arguments);
-    return member_function_call(conversion, at, name, member->object,
-                                member->found, arguments, written_arguments,
-                                context.last_location(written.node), none_value,
-                                none_value, naming.has_value());
+    return member_function_call(
+        conversion, at, name, member->object, member->found, arguments,
+        written_arguments, context.last_location(written.node), none_value,
+        none_value, naming.has_value(), member->through);
 }
 
 /* [temp.arg.explicit]: a call of the function templates `found` by the
@@ -449,7 +596,7 @@ bool names_static_member(LookupResult found)
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
-        static_ = static_ || (f && !f->object_class());
+        static_ = static_ || (f && !f->is_called_on_object());
     }
     return static_;
 }
@@ -461,7 +608,7 @@ bool names_non_static_member(LookupResult found)
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
-        non_static = non_static || (f && f->object_class());
+        non_static = non_static || (f && f->is_called_on_object());
     }
     return non_static;
 }
@@ -514,6 +661,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
         return checked.failure();
     for (TemplateArgument argument : given)
         dependent = dependent || context.is_dependent(argument);
+    for (Declaration d : found)
+        dependent = dependent || instantiation_decides(d.as_template());
     /* /2.3: of no template found, the arguments are kept as they are
        written, for the ones argument-dependent lookup finds */
     Optional<Type> unfound;
@@ -657,7 +806,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 member->member, member->place, member->name, member->object,
                 member->found, arguments, written_arguments,
                 context.last_location(written.node), member->specified,
-                none_value, member->qualified);
+                none_value, member->qualified, member->through);
         /* (a data member's value is called through: [expr.call]/1;
            its object, analysed already, is not analysed again) */
         if (!member->found.first()->as_data_member() &&
@@ -725,7 +874,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         LookupResult found = *looked_up;
         if (found.base_using())
             return dependent_call(context.location(written.node),
-                                  dependent_base_member(name_written),
+                                  dependent_base_member(name_written, found),
                                   arguments);
         /* [temp.dep.candidate]: a name called with a type-dependent
            argument is looked up again at instantiation, by ADL too, from
@@ -947,7 +1096,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 if (auto t = d.as_template())
                     if (auto pattern = t->pattern())
                         f = pattern->as_function();
-                non_static = non_static || (f && f->object_class());
+                non_static = non_static || (f && f->is_called_on_object());
                 functions = functions && f;
             }
             /* [temp.dep.expr]/3, [temp.dep.type]/4: a member of the current
@@ -995,11 +1144,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                             name, false, naming);
                 if (!target)
                     return target.failure();
-                return member_function_call(identifier, place, name,
-                                            target->object, target->found,
-                                            arguments, written_arguments,
-                                            context.last_location(written.node),
-                                            none_value, none_value, true);
+                return member_function_call(
+                    identifier, place, name, target->object, target->found,
+                    arguments, written_arguments,
+                    context.last_location(written.node), none_value, none_value,
+                    true, target->through);
             }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,
@@ -1210,17 +1359,31 @@ Checked ExpressionRules::consider_found(
                 next_given++;
                 continue;
             }
-            if (substituted) {
-                candidate = templates.written_candidate(
-                    *t, arguments, {written.data(), written.size()},
-                    resolution.where());
-            } else {
-                CheckedSpan<const TemplateArgument> mine;
-                if (specified)
-                    mine = explicit_of({written.data(), written.size()},
-                                       specified->ends, next_given++);
-                templates.called_at = resolution.where();
-                candidate = templates.call_candidate(*t, arguments, mine);
+            CheckedSpan<const TemplateArgument> mine;
+            if (specified && !substituted)
+                mine = explicit_of({written.data(), written.size()},
+                                   specified->ends, next_given++);
+            templates.called_at = resolution.where();
+            {
+                /* ([temp.deduct.call] of an explicit object parameter: the
+                   object is its argument) */
+                ScratchFrame<Expression> all(context.scratch);
+                const ScratchFrame<Expression> *given = &arguments;
+                auto pattern = t->pattern();
+                if (auto object = resolution.implied();
+                    object && pattern && pattern->as_function() &&
+                    pattern->as_function()->has_explicit_object()) {
+                    all.append(*object);
+                    for (Expression argument : arguments)
+                        all.append(argument);
+                    given = &all;
+                }
+                if (substituted)
+                    candidate = templates.written_candidate(
+                        *t, *given, {written.data(), written.size()},
+                        resolution.where());
+                else
+                    candidate = templates.call_candidate(*t, *given, mine);
             }
             if (!candidate)
                 return candidate.failure();
@@ -1314,7 +1477,7 @@ ExpressionRules::overload_set_call(SyntaxElement callee, Location place,
         auto t = set.overload(i).as_template();
         if (t && t->pattern())
             f = t->pattern()->as_function();
-        if (!f || f->object_class())
+        if (!f || f->is_called_on_object())
             continue;
         if (t) {
             auto candidate = TemplateRules(context).written_candidate(
@@ -1345,7 +1508,7 @@ Analysed<Expression> ExpressionRules::resolved_call(
        invocation of an immediate function" */
     /* [over.call.func]/3: "overload resolution selects one of the
        non-static member functions of T, the call is ill-formed" */
-    if (best->object_class())
+    if (best->is_called_on_object())
         return context.ill_formed(place, "class.mfct.non-static",
                                   "call to non-static member function "
                                   "without an object argument");
@@ -1383,17 +1546,6 @@ Analysed<Expression> ExpressionRules::resolved_call(
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
-/* `object` is *this, as one of a base class or not: its class is the one
-   whose member names it ([class.protected]/1) */
-static bool names_this_object(Expression object)
-{
-    while (object.kind() == ExpressionKind::Conversion &&
-           object.conversion() == ConversionKind::DerivedToBase)
-        object = object.operand();
-    return object.kind() == ExpressionKind::Indirection &&
-           object.operand().kind() == ExpressionKind::This;
-}
-
 /* [expr.call]/2: "For a call to a non-static member function, the postfix
    expression shall be an implicit ([class.mfct.non-static],
    [class.static]) or explicit class member access ([expr.ref]) whose
@@ -1408,7 +1560,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     LookupResult found, const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Location closing,
     Optional<SyntaxElement> specified,
-    Optional<CheckedSpan<const TemplateArgument>> substituted, bool qualified)
+    Optional<CheckedSpan<const TemplateArgument>> substituted, bool qualified,
+    Optional<Class> through)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (specified)
@@ -1450,24 +1603,37 @@ Analysed<Expression> ExpressionRules::member_function_call(
     Optional<Declaration> introduction;
     if (!qualified)
         introduction = resolution.chosen().introduction;
-    Checked accessible = done;
-    if (names_this_object(object))
-        accessible =
-            AccessRules(context).nameable(place, *best, naming, introduction);
-    else
-        accessible =
-            AccessRules(context).accessible(place, *best, naming, introduction);
+    Checked accessible = AccessRules(context).accessible(place, *best, naming,
+                                                         introduction, through);
     if (!accessible)
         return accessible.failure();
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
+    /* P0847R7: the object expression is the first argument */
+    ScratchFrame<Expression> all(context.scratch);
+    if (best->has_explicit_object()) {
+        all.append(object);
+        for (Expression argument : arguments)
+            all.append(argument);
+    }
     ScratchFrame<Expression> converted(context.scratch);
+    Analysed<bool> passed = true;
     /* (the row's first sequence is the implied object's) */
-    auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 attempt.sequences, 1, &converted, *best);
+    if (best->has_explicit_object())
+        passed = pass_arguments(callee, place, parameters, all, written,
+                                attempt.sequences, 0, &converted, *best);
+    else
+        passed = pass_arguments(callee, place, parameters, arguments, written,
+                                attempt.sequences, 1, &converted, *best);
     if (!passed)
         return passed.failure();
+    if (best->has_explicit_object()) {
+        Expression call = new (context) CallExpression(place, *best, converted);
+        if (best->constexpr_kind() != ConstexprKind::Consteval)
+            return call;
+        return ConstantExpressionRules(context).immediate(place, call, *best);
+    }
     /* [class.static]/2: a static member function called through a class
        member access: "the object expression is evaluated" ([expr.ref]/2;
        a name's or *this does nothing), the call of no object */
@@ -1516,6 +1682,29 @@ Analysed<Expression> ExpressionRules::member_function_call(
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
+/* [impl.clang]: a prvalue that is neither a pointer to a function nor an
+   object that may have an operator() is an error before the instantiation
+   makes the call; a glvalue's type, or a named value's, is not asked until
+   then */
+bool ExpressionRules::never_called(Expression callee)
+{
+    Type type = callee.type();
+    if (!callee.is_prvalue() || callee.is_type_dependent() ||
+        type.is_dependent() || callee.kind() == ExpressionKind::Enumerator ||
+        callee.kind() == ExpressionKind::TemplateParameterValue)
+        return false;
+    if (auto pointer = type.as_pointer())
+        return !pointer->pointee().as_function_type();
+    return type.is_arithmetic() || type.is_enumeration();
+}
+
+Failed ExpressionRules::not_a_function(Location at, Type type)
+{
+    return context.ill_formed(
+        at, "expr.call",
+        "called object type '{}' is not a function or function pointer", type);
+}
+
 /* [expr.call]/1: "For a call to a non-member function or to a static
    member function, the postfix expression shall be either an lvalue that
    refers to a function (in which case the function-to-pointer standard
@@ -1549,6 +1738,9 @@ ExpressionRules::call_through(PostfixOperationCall call,
     /* [temp.dep.expr]/1: made at instantiation; [temp.variadic]/7: so is
        one of as many arguments as a pack has elements */
     bool dependent = analysed->is_type_dependent();
+    if (never_called(*analysed))
+        return not_a_function(context.location(call.parenthesis()),
+                              analysed->type());
     for (Expression argument : arguments)
         dependent = dependent ||
                     (argument.kind() == ExpressionKind::Dependent &&
@@ -1574,6 +1766,8 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
     bool dependent = target.is_type_dependent();
     for (Expression argument : arguments)
         dependent = dependent || argument.is_type_dependent();
+    if (dependent && never_called(target))
+        return not_a_function(place.parenthesis, type);
     if (dependent)
         return dependent_call(place.at, target, arguments);
     /* [over.call.object]: an object of class type is called by its
@@ -1603,10 +1797,7 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
         return context.not_yet(place.parenthesis, "ext:clang_blocks",
                                "a call of a block");
     if (!function)
-        return context.ill_formed(
-            place.parenthesis, "expr.call",
-            "called object type '{}' is not a function or function pointer",
-            type);
+        return not_a_function(place.parenthesis, type);
     ScratchFrame<Type> parameters(context.scratch);
     for (Type parameter : function->parameter_types())
         parameters.append(parameter);
@@ -1788,6 +1979,21 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
     return ConversionRules(context).promote(*value);
 }
 
+/* the function of a template's definition `f` is an instance of */
+static Optional<Function> made_from(Function f)
+{
+    if (auto made = f.specialization()) {
+        auto pattern = made->of().pattern();
+        if (!pattern)
+            return none_value;
+        return pattern->as_function();
+    }
+    auto from = f.instantiated_from();
+    if (!from)
+        return none_value;
+    return from->as_function();
+}
+
 Analysed<Expression> ExpressionRules::default_argument_of(Function called,
                                                           uint32_t i)
 {
@@ -1797,6 +2003,16 @@ Analysed<Expression> ExpressionRules::default_argument_of(Function called,
     for (Parameter parameter : called.parameters()) {
         if (at++ != i)
             continue;
+        /* [class.mem]/6: an instance made while a class around its template
+           was incomplete: the template's, analysed since */
+        for (auto pattern = made_from(called);
+             pattern && !parameter.default_argument;
+             pattern = made_from(*pattern))
+            for (Parameter written : pattern->parameters())
+                if (written.default_argument &&
+                    written.where == parameter.where)
+                    return TemplateRules(context).function_default_argument(
+                        called, *written.default_argument);
         if (!parameter.default_argument)
             return context.not_yet(parameter.where, "dcl.fct.default",
                                    "a default argument used before it is "

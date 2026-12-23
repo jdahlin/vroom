@@ -584,10 +584,11 @@ static int analyse_translation_unit(
     /* -fsema2: the rewritten rules alone, lowered by sema2/lower
        (doc/PLAN-sema2.md) */
     if (tokens.files.behavior.sema2) {
-        /* sema2 follows C++20 (n4861) alone */
-        if (tokens.files.behavior.edition != StandardEdition::Cplusplus20) {
-            dprintf(o->errfd, "vcc: error: -fsema2 analyses C++20 only: use "
-                              "-std=c++20 or -std=gnu++20\n");
+        /* sema2 follows C++20 (n4861); what a later edition adds is behind
+           its LanguageFeature */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+            dprintf(o->errfd, "vcc: error: -fsema2 analyses C++20 and later: "
+                              "use -std=c++20 or -std=gnu++20\n");
             return 1;
         }
         /* after syntax errors, what parsed is checked all the same; there

@@ -1,2 +1,12 @@
 sema2-variable-template-recursion.cpp:4:36: error: recursive template instantiation exceeded maximum depth of 1024 [temp.inst]
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:4:36: note: in instantiation of variable template specialization 'v' requested here
+sema2-variable-template-recursion.cpp:5:9: note: in instantiation of variable template specialization 'v' requested here
 sema2-variable-template-recursion.cpp:7:31: error: 'const' and 'volatile' are invalid in a friend declaration of a class [class.friend]

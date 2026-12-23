@@ -295,10 +295,13 @@ Substitution::of_operands(Expression pattern,
     Optional<Declaration> named = pattern.declaration();
     Optional<Declaration> renamed;
     /* [temp.inst]/2: a member access completes the object's class, whose
-       members are the specialization's only then */
-    if (pattern.kind() == ExpressionKind::Member) {
+       members are the specialization's only then (a call of one passes the
+       object's address) */
+    bool calls_member = pattern.kind() == ExpressionKind::MemberCall;
+    if (calls_member || pattern.kind() == ExpressionKind::Member) {
         Type of = substituted[0].type();
-        if (auto pointer = of.as_pointer(); pointer && pattern.through_arrow())
+        if (auto pointer = of.as_pointer();
+            pointer && (calls_member || pattern.through_arrow()))
             of = pointer->pointee();
         if (auto c = of.unqualified().as_class())
             if (Checked complete = TemplateRules(context).complete(*c);
@@ -325,14 +328,15 @@ Substitution::of_operands(Expression pattern,
             at, substituted[0], *renamed->as_data_member(),
             pattern.through_arrow());
     bool same_declaration = !named || *renamed == *named;
-    /* [temp.inst]/4: a member function of the specialization the pattern
-       calls is used, its definition instantiated */
-    if (!same_declaration) {
+    /* [temp.inst]/4: a function the pattern calls is used, its definition
+       instantiated: the template's own definition used none */
+    if (renamed)
         if (auto function = renamed->as_function();
             function && (!function->is_pure() || pattern.is_qualified_call()))
             if (Checked defined = TemplateRules(context).use(*function, at);
                 !defined)
                 return defined.failure();
+    if (!same_declaration) {
         if (auto variable = renamed->as_variable()) {
             if (Checked defined =
                     TemplateRules(context).variable_named(*variable);
@@ -359,13 +363,12 @@ Substitution::of_operands(Expression pattern,
     }
     /* [expr.call]/13: a call whose dependent return type became a
        reference is a glvalue of what it refers to */
-    bool member_call = pattern.kind() == ExpressionKind::MemberCall;
     if (made_type->as_reference() && renamed && renamed->as_function() &&
-        (member_call || pattern.kind() == ExpressionKind::Call)) {
+        (calls_member || pattern.kind() == ExpressionKind::Call)) {
         ScratchFrame<Expression> passed(context.scratch);
-        for (uint32_t i = member_call; i < substituted.size(); i++)
+        for (uint32_t i = calls_member; i < substituted.size(); i++)
             passed.append(substituted[i]);
-        if (member_call)
+        if (calls_member)
             return Expression(new (context) MemberCall(
                 at, *renamed->as_function(), substituted[0], passed,
                 pattern.is_qualified_call()));
@@ -472,8 +475,13 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
             return made.failure();
         return Optional<Expression>(*made);
     }
-    if (instances.empty())
+    if (instances.empty()) {
+        if (auto function = from.as_function())
+            if (Checked defined = TemplateRules(context).use(*function, at);
+                !defined)
+                return defined.failure();
         return Optional<Expression>(pattern);
+    }
     /* (its type, the instantiation's: a bound its definition gives) */
     if (pattern.is_type_dependent())
         if (auto variable = declaration(from)->as_variable()) {
@@ -695,7 +703,19 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
             argument.kind != TemplateArgumentKind::Expression)
             return context.ill_formed(at, "temp.arg.nontype",
                                       "a type for a non-type parameter");
-        return TemplateRules(context).argument_expression(argument, at);
+        Expression value =
+            TemplateRules(context).argument_expression(argument, at);
+        /* [temp.inst]/4: the function an argument is, used here */
+        Expression named = value;
+        while (named.kind() == ExpressionKind::Conversion ||
+               named.kind() == ExpressionKind::AddressOf)
+            named = named.operand();
+        if (named.kind() == ExpressionKind::Name)
+            if (auto function = named.named().as_function())
+                if (Checked defined = TemplateRules(context).use(*function, at);
+                    !defined)
+                    return defined.failure();
+        return value;
     }
     /* ([temp.dep.type]/1: an object of the current instantiation: the
        specialization's default constructor makes it) */
@@ -799,11 +819,16 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         break;
     /* (each analysed again of the substituted operand) */
     case ExpressionKind::Delete: {
-        if (!pattern.delete_form().dependent)
-            break;
+        /* (an object of the current instantiation, or of a member class of
+           it: the class instantiated has a destructor and a deallocation
+           function of its own, which this uses) */
         auto made = expression(pattern.operand());
         if (!made)
             return made.failure();
+        if (!pattern.delete_form().dependent &&
+            made->type() == pattern.operand().type())
+            return new (context) DeleteNode(at, *made, pattern.delete_form(),
+                                            pattern.deallocation_function());
         return ExpressionRules(context).delete_value(
             at, pattern.delete_form().global, pattern.delete_form().array,
             *made);

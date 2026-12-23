@@ -909,7 +909,7 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
     /* [ext:clang_atomic]: T *_Atomic is _Atomic(T *), the other
        qualifiers the atomic type's */
     SyntaxElement atomic;
-    Optional<const char *> nullability;
+    Nullability nullability(context);
     for (SyntaxElement qualifier : qualifiers) {
         /* [dcl.decl]/5: "the cv-qualifier-seq" of a ptr-operator; one
            written twice is the same qualifier (clang: a warning, which
@@ -926,29 +926,14 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
             atomic = qualifier;
         else if (qualifier.extension_keyword() == ExtensionKeyword::Unaligned)
             cv.unaligned_ = true;
-        /* [ext:clang_nullability]: a promise about the value, which
-           changes neither the type's identity nor its name: nothing is
-           recorded, but two that differ conflict */
+        /* [ext:clang_nullability]: a pointer can always have one */
         else if (is_convention_or_nullability(qualifier)) {
             auto convention = calling_convention(context, qualifier);
             if (!convention)
                 return convention.failure();
-            if (*convention)
-                continue;
-            static constexpr std::array spellings{"_Nonnull", "_Nullable",
-                                                  "_Nullable_result",
-                                                  "_Null_unspecified"};
-            for (const char *spelling : spellings) {
-                if (!context.spells(qualifier, spelling))
-                    continue;
-                if (nullability && *nullability != spelling)
-                    return context.ill_formed(
-                        qualifier, "ext:clang_nullability",
-                        "nullability specifier '{}' conflicts with existing "
-                        "specifier '{}'",
-                        spelling, *nullability);
-                nullability = spelling;
-            }
+            if (!*convention)
+                if (Checked added = nullability.add(qualifier); !added)
+                    return added.failure();
         } else
             return context.not_yet(qualifier, "dcl.ptr",
                                    "a qualifier of a pointer other than "
@@ -1629,6 +1614,82 @@ DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
                              .pack = meaning->pack};
 }
 
+/* P0847R7 (C++23's [dcl.fct]/6): "An explicit-object-parameter-declaration
+   is a parameter-declaration with a this specifier.  An explicit-object-
+   parameter-declaration shall appear only as the first parameter-declaration
+   of a parameter-declaration-list of" a member-declarator that declares a
+   member function, or a lambda-declarator (clang's words) */
+Checked DeclarationRules::explicit_object_parameter(
+    SyntaxElement at, syntax::ParameterDeclaration written,
+    const FunctionParameters &before)
+{
+    if (!context.has(LanguageFeature::ExplicitObjectParameters))
+        return context.ill_formed(at, "dcl.fct",
+                                  "explicit object parameters are "
+                                  "incompatible with C++ standards before "
+                                  "C++2b");
+    if (before.count)
+        return context.ill_formed(at, "dcl.fct",
+                                  "an explicit object parameter can only "
+                                  "appear as the first parameter of the "
+                                  "function");
+    if (syntax::parameter_declaration_parts(written).equal)
+        return context.ill_formed(at, "dcl.fct",
+                                  "the explicit object parameter cannot have "
+                                  "a default argument");
+    Optional<Scope> around = context.scope();
+    while (around && (around->is_template_parameters() ||
+                      around->kind() == ScopeKind::FunctionParameters))
+        around = around->enclosing();
+    if (!around || around->kind() != ScopeKind::Class)
+        return context.ill_formed(at, "dcl.fct",
+                                  "an explicit object parameter cannot appear "
+                                  "in a non-member function");
+    return done;
+}
+
+/* P0847R7: the member function an explicit object parameter is of is no
+   static, virtual, cv- or ref-qualified one, constructor or destructor
+   (clang's words) */
+Checked
+DeclarationRules::explicit_object_member(const DeclaratorMeaning &meaning,
+                                         bool static_, bool virtual_)
+{
+    ParameterList parameters = context.parameter_list(meaning.parameters);
+    if (parameters.empty() || !(*parameters.begin()).explicit_object)
+        return done;
+    Location at = (*parameters.begin()).where;
+    const char *of = "";
+    if (static_)
+        of = "a static";
+    else if (virtual_)
+        of = "a virtual";
+    if (static_ || virtual_)
+        return context.ill_formed(at, "dcl.fct",
+                                  "an explicit object parameter cannot appear "
+                                  "in {} function",
+                                  of);
+    if (meaning.names_constructor)
+        return context.ill_formed(at, "dcl.fct",
+                                  "an explicit object parameter cannot appear "
+                                  "in a constructor");
+    Name name = context.name(meaning.id);
+    if (name.is_destructor())
+        return context.ill_formed(at, "dcl.fct",
+                                  "an explicit object parameter cannot appear "
+                                  "in a destructor");
+    if (meaning.parameters.of_object())
+        return context.ill_formed(meaning.id, "dcl.fct",
+                                  "explicit object member function cannot "
+                                  "have '{}' qualifier",
+                                  meaning.parameters.object_qualifiers());
+    if (name.is_conversion())
+        return context.not_yet(meaning.id, "class.conv.fct",
+                               "a conversion function with an explicit object "
+                               "parameter");
+    return done;
+}
+
 Analysed<bool> DeclarationRules::parameter_declaration(
     syntax::ParameterDeclaration written, FunctionParameters &list,
     ScratchFrame<Name> &names, bool adjoining)
@@ -1643,12 +1704,13 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                      AttributeSubject::Parameter, taken);
         !checked)
         return checked.failure();
-    /* (C++23's [dcl.fct]/6, no grammar of C++20: the parse keeps `this`) */
-    if (SyntaxElement object = syntax::explicit_object(written))
-        return context.ill_formed(object, "dcl.fct",
-                                  "explicit object parameters are "
-                                  "incompatible with C++ standards before "
-                                  "C++2b");
+    /* (C++23's [dcl.fct]/6, no grammar of C++20: the parse keeps `this`,
+       LanguageFeature::ExplicitObjectParameters) */
+    SyntaxElement object = syntax::explicit_object(written);
+    if (object)
+        if (Checked checked = explicit_object_parameter(object, written, list);
+            !checked)
+            return checked.failure();
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
     AliasAlignment alias;
@@ -1679,7 +1741,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     /* (an unnamed parameter is where its omitted declarator would be) */
     Parameter parameter{.type = *type,
                         .where = context.location_after(
-                            SyntaxRef(written.decl_specifier_seq()))};
+                            SyntaxRef(written.decl_specifier_seq())),
+                        .explicit_object = static_cast<bool>(object)};
     syntax::ParameterDeclarationParts parts =
         syntax::parameter_declaration_parts(written);
     /* a declarator other than the identifier: its type and declarator-id
@@ -1755,6 +1818,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                   "not contain any unexpanded parameter "
                                   "packs",
                                   parameter.type);
+    if (pack && object)
+        return context.ill_formed(object, "dcl.fct",
+                                  "the explicit object parameter cannot be a "
+                                  "function parameter pack");
     if (pack)
         parameter.type = context.pack_expansion(parameter.type);
     parameter.object_size = std::exchange(taken.object_size, uint8_t{0});

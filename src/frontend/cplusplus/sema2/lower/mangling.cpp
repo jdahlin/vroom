@@ -623,6 +623,8 @@ void Mangler::specialization_encoding(Specialization specialization,
         if (named.object_class()) {
             cv_qualifiers(named.object_qualifiers());
             ref_qualifier(named.ref_qualifier());
+        } else if (named.has_explicit_object()) {
+            writer.write(itanium::Terminal::HExplicitObject);
         }
     }
     /* [abi:mangling-compression]: "<unscoped-template-name>" and
@@ -1287,6 +1289,8 @@ void Mangler::nested_name(Declaration entity,
         function && function->object_class()) {
         cv_qualifiers(function->object_qualifiers());
         ref_qualifier(function->ref_qualifier());
+    } else if (function && function->has_explicit_object()) {
+        writer.write(itanium::Terminal::HExplicitObject);
     }
     Scope region = enclosing_region(entity);
     /* (a <template-prefix> written before stands for the whole of it) */
@@ -1771,7 +1775,7 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
     if (entity.name().is_operator()) {
         Function f = *entity.as_function();
         uint32_t operands = f.parameters().size();
-        if (f.member_of() && !f.is_static_member())
+        if (f.object_class())
             operands++;
         writer.write(operator_name(f.name(), operands));
         return;
@@ -2373,8 +2377,7 @@ void Mangler::compound_type(Type written)
        (clang's, of a transformation) */
     if (auto made = written.as_transformation()) {
         writer.write(itanium::Terminal::UVendorType);
-        const char *keyword =
-            type_transformation_names[static_cast<size_t>(made->which)];
+        const char *keyword = type_transformation_name(made->which);
         writer.source_name(keyword, strlen(keyword));
         writer.write(itanium::Terminal::ITemplateArgs);
         type(made->operand);

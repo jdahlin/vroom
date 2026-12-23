@@ -2030,11 +2030,13 @@ SymbolAttributes Lowering::asked_of(Declaration entity) const
 {
     SymbolAttributes asked;
     if (auto pattern = entity.instantiated_from())
-        asked = pattern->symbol_attributes();
+        asked = asked_of(*pattern);
+    /* (a member template of a class template's specialization has a pattern
+       that is instantiated itself) */
     if (auto f = entity.as_function())
         if (auto made = f->specialization())
             if (auto pattern = made->of().pattern())
-                asked.merge(pattern->symbol_attributes());
+                asked.merge(asked_of(*pattern));
     asked.merge(entity.symbol_attributes());
     return asked;
 }

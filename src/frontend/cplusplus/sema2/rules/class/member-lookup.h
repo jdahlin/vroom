@@ -13,6 +13,8 @@
 namespace cplusplus::sema2
 {
 
+class NameLookup;
+
 /* [class.member.lookup]/3: the declaration set of a lookup in a class, and
    the class of the subobjects it was found in (none when empty); `shared`:
    those are one subobject in (or that is) a virtual base of this class */
@@ -25,7 +27,12 @@ struct ClassLookup {
 class MemberLookupRules
 {
   public:
-    explicit MemberLookupRules(Context &context) : context(context)
+    /* `by`: the lookup that considers only some declarations, the others
+       hiding no base's ([basic.lookup.elab]/1: "ignoring any non-type
+       names") */
+    explicit MemberLookupRules(Context &context,
+                               Optional<const NameLookup &> by = none_value)
+        : context(context), by(by)
     {
     }
     /* [class.member.lookup]/4-/7: S(name, c); an ambiguous result is an
@@ -41,6 +48,7 @@ class MemberLookupRules
     static bool is_hidden(const LookupSet &set, uint32_t hidden);
     void lookup_set(Class c, Name name, LookupSet &set);
     Context &context;
+    Optional<const NameLookup &> by;
 };
 
 } // namespace cplusplus::sema2

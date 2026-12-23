@@ -37,15 +37,6 @@ enum class ConstexprKind : uint8_t {
     Consteval,
 };
 
-/* [temp.expl.spec]/14: what an explicit specialization's own declaration
-   says of the specialization it declares, in place of its template's
-   (none: an implicit instantiation's or explicit instantiation's, as the
-   template) */
-struct SpecializationDeclared {
-    ConstexprKind constexpr_kind = ConstexprKind::None;
-    bool inline_ = false;
-};
-
 /* [dcl.fct]/3: a parameter of the parameter-type-list: its type, after
    /5's adjustments, and where it is declared */
 struct Parameter {
@@ -64,6 +55,9 @@ struct Parameter {
        object the body declares, or of a pointer's pointee (0: the type's;
        the function type's parameter has that) */
     uint32_t alias_alignment = 0;
+    /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
+       function's */
+    bool explicit_object = false;
 
     static uint8_t object_size_code(uint32_t type, bool dynamic)
     {
@@ -114,6 +108,9 @@ struct EnableIf {
     /* the first one written with an equivalent condition: two functions that
        differ in theirs are overloads */
     EnableIfIndex same;
+    /* the name of the function it is of, functions of another one's being
+       no overloads of it (none: other than an identifier) */
+    Optional<Name> function;
     /* diagnose_if's: a call whose condition holds is an error, or a
        warning (0: an enable_if) */
     uint8_t severity = 0;
@@ -305,6 +302,19 @@ class ParameterList
     FunctionParameters list;
 };
 
+/* [temp.expl.spec]/14: what an explicit specialization's own declaration
+   says of the specialization it declares, in place of its template's
+   (none: an implicit instantiation's or explicit instantiation's, as the
+   template) */
+struct SpecializationDeclared {
+    ConstexprKind constexpr_kind = ConstexprKind::None;
+    bool inline_ = false;
+    /* the types it declares: a template whose specialization has others is
+       not the one it specializes */
+    Optional<Type> returns;
+    Optional<FunctionParameters> parameters;
+};
+
 class Specialization;
 
 /* [class.base.init]: one mem-initializer, the base class or data member
@@ -431,6 +441,11 @@ class Function : public Declaration
     bool is_inline() const;
     /* [class.static.mfct]: a static member function, of no object */
     bool is_static_member() const;
+    /* P0847R7 (C++23): its first parameter is its explicit object
+       parameter; it has no `this`, as a static one (object_class()) */
+    bool has_explicit_object() const;
+    /* a member function called on an object, implicit or explicit */
+    bool is_called_on_object() const;
     /* [class.virtual]/1: a virtual function; its first slot among its
        class's virtual function pointers; /4: declared final */
     bool is_virtual() const;

@@ -1,0 +1,8 @@
+sema2-protected-through-base.cpp:10:52: error: 'at' is a protected member of 'Segment' [class.access]
+sema2-protected-through-base.cpp:6:10: note: member is declared here
+sema2-protected-through-base.cpp:11:48: error: 'entry' is a protected member of 'Segment' [class.protected]
+sema2-protected-through-base.cpp:5:9: note: can only access this member on an object of type 'Table'
+sema2-protected-through-base.cpp:12:56: error: 'at' is a protected member of 'Segment' [class.access]
+sema2-protected-through-base.cpp:6:10: note: member is declared here
+sema2-protected-through-base.cpp:15:52: error: 'at' is a protected member of 'Segment' [class.protected]
+sema2-protected-through-base.cpp:6:10: note: can only access this member on an object of type 'Table'

@@ -1,0 +1,10 @@
+_ZN1DIiE2goE2ItIiES2_ weak comdat
+_ZN1DIiE3tgoIiEEi2ItIiES3_T_ weak comdat
+_ZN1DIiE5RangeppEv weak comdat
+_ZNK1DIiE5Range3endEv weak comdat
+_ZNK1DIiE5Range5beginEv weak comdat
+_ZNK1DIiE5RangedeEv weak comdat
+_ZeqRK2ItIiES2_ weak comdat
+_ZeqRKN1DIiE5RangeES3_ weak comdat
+_ZneRKN1DIiE5RangeES3_ weak comdat
+main global
