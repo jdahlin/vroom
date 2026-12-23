@@ -1067,6 +1067,7 @@ enums	compiles
 except.ctor-unwinding-order	compiles
 except.dtor-throw-and-function-try	compiles
 except.handle-dependent-type	compiles
+except.handle-many-values	compiles
 except.handle-switch-inside-try	compiles
 except.pre-function-try-block	compiles
 except.spec-complete-class-context	compiles

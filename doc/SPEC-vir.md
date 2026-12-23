@@ -1328,7 +1328,11 @@ like a `VB_ADDR` block. Every other edge gets a parallel move
 that produces the entry state: a move for a value in another register, a
 reload for a value only in its slot, nothing for a value the entry state has
 in its slot; block arguments are part of the same parallel move. A move whose
-source is neither in a register nor has a slot is omitted (15.5). A `VB_ADDR`
+source is neither in a register nor has a slot is omitted (15.5). A landing pad's
+edges come from invokes and carry no moves (8.8): a value is in a register at
+its entry only when every one of those invokes leaves it in that register, and
+otherwise is in its slot, stored at its definition; so is every value when one
+of the invokes is laid out behind the pad. A `VB_ADDR`
 block starts with every live-in value in its slot and none in a register. A
 cycle is broken with a free register (one the target's entry state does not
 use), else an exchange of two registers, else the scratch register (a cycle
