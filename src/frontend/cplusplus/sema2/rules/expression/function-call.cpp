@@ -190,14 +190,32 @@ ExpressionRules::dependent_call(Location at, Expression callee,
                           none_value);
 }
 
-/* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current instantiation, or a
-   pointer to it, makes a call's name dependent, [temp.dep]/2: its
+/* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current
+   instantiation, or a type made from it, "a compound type constructed from
+   any dependent type", makes a call's name dependent, [temp.dep]/2: its
    associated entities are the specialization's */
 static bool associates_current_instantiation(Type type)
 {
     Type t = type.without_reference();
-    if (auto pointer = t.as_pointer())
-        t = pointer->pointee();
+    for (;;) {
+        if (auto pointer = t.as_pointer())
+            t = pointer->pointee();
+        else if (auto array = t.as_array())
+            t = array->element();
+        else
+            break;
+    }
+    if (auto member = t.as_member_pointer())
+        return associates_current_instantiation(member->class_type()) ||
+               associates_current_instantiation(member->member_type());
+    if (auto function = t.as_function_type()) {
+        bool associates =
+            associates_current_instantiation(function->return_type());
+        for (Type parameter : function->parameter_types())
+            associates =
+                associates || associates_current_instantiation(parameter);
+        return associates;
+    }
     return ExpressionRules::of_current_instantiation(t);
 }
 

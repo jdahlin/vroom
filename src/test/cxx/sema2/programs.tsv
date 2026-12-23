@@ -2365,6 +2365,7 @@ sema2-call-of-current-instantiation-arguments	compiles
 sema2-call-of-instantiated-return	compiles
 sema2-call-of-too-few-arguments-uninstantiated	compiles
 sema2-call-through-pointer-completes	compiles
+sema2-calls-with-compound-types-of-the-instantiation	compiles
 sema2-calls	compiles
 sema2-captured-packs	compiles
 sema2-cast-notation-private-member	compiles
