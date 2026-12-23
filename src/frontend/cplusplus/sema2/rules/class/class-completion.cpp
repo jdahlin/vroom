@@ -1,0 +1,307 @@
+/*
+ * class-completion.cpp: what a class is once it is complete, see
+ * class-completion.h.
+ */
+#include "class-completion.h"
+#include "special-members.h"
+#include "../../context/overriders.h"
+#include "../expression/literal-type.h"
+
+namespace cplusplus::sema2
+{
+
+/* each base class subobject of `c`, by its class, depth first */
+static void base_subobjects(Class c, OwnedArray<Class> &out)
+{
+    for (BaseClass base : c.bases()) {
+        out.append(base.base);
+        base_subobjects(base.base, out);
+    }
+}
+
+/* [class.prop]/3: "S has at most one base class subobject of any given
+   type": no class is a base of `c` along two paths */
+static bool repeated_base(Class c)
+{
+    OwnedArray<Class> subobjects;
+    base_subobjects(c, subobjects);
+    for (const Class &later : subobjects)
+        for (const Class &earlier : subobjects) {
+            if (&earlier == &later)
+                break;
+            if (Declaration(earlier) == Declaration(later))
+                return true;
+        }
+    return false;
+}
+
+/* [class.prop]/3, a class in the set M(X) of types: `x` holds an object of class `c`
+   that may be at its own address: in its first non-static data member, any
+   of a union's, or one of zero size, or in theirs */
+static bool may_begin_with(Class x, Class c)
+{
+    bool found = false;
+    bool first = true;
+    for (Declaration d : x.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        auto inner = member->element_type().unqualified().as_class();
+        bool considered = first || x.key() == ClassKey::Union ||
+                          (member->is_overlapping() && inner->is_empty());
+        first = false;
+        if (inner && considered)
+            found = found || Declaration(*inner) == Declaration(c) ||
+                    may_begin_with(*inner, c);
+    }
+    return found;
+}
+
+/* ... "has no element of the set M(S) of types as a base class" */
+static bool base_at_first_member(Class s, Class of)
+{
+    bool found = false;
+    for (BaseClass base : of.bases())
+        found = found || may_begin_with(s, base.base) ||
+                base_at_first_member(s, base.base);
+    return found;
+}
+
+static bool has_data_members(Class c)
+{
+    /* (an unnamed bit-field is one, [class.prop]/3.6, though no member) */
+    bool has = c.data_member_access() != 0 ||
+               static_cast<bool>(c.first_unnamed_bit_field());
+    for (BaseClass base : c.bases())
+        has = has || has_data_members(base.base);
+    return has;
+}
+
+/* [class.prop]/3: a standard-layout class "has the same access control
+   ([class.access]) for all non-static data members", members and base
+   classes of standard-layout types, "has all non-static data members and
+   bit-fields in the class and its base classes first declared in the same
+   class", at most one base class subobject of a type, and no base class
+   of a type in M(S); "has no virtual functions" and no virtual
+   base classes.  Each member's and base's class is complete
+   before it, so its answer is already known */
+static bool standard_layout(Class c)
+{
+    uint8_t access = c.data_member_access();
+    bool standard = (access & (access - 1)) == 0 && !c.is_dynamic();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member()) {
+            /* [class.prop]/3.1: no member "of type ... reference" */
+            if (member->type().as_reference())
+                standard = false;
+            if (auto inner = member->element_type().unqualified().as_class())
+                standard = standard && inner->is_standard_layout();
+        }
+    /* (the classes with non-static data members: itself and its bases) */
+    uint32_t with_members = 0;
+    if (access || c.first_unnamed_bit_field())
+        with_members++;
+    for (BaseClass base : c.bases()) {
+        standard = standard && base.base.is_standard_layout();
+        if (has_data_members(base.base))
+            with_members++;
+    }
+    return standard && with_members <= 1 && !repeated_base(c) &&
+           !base_at_first_member(c, c);
+}
+
+/* [basic.types]/10.5.2: a constexpr constructor or constructor template of
+   `c`'s, declared or inherited, that is no copy or move constructor */
+static bool has_constexpr_constructor(Class c)
+{
+    bool found = false;
+    for (Declaration d : c.members()) {
+        if (auto using_ = d.as_base_using();
+            using_ && using_->constructors && using_->qualifier.as_class()) {
+            found = found ||
+                    has_constexpr_constructor(*using_->qualifier.as_class());
+            continue;
+        }
+        Optional<Function> f = d.as_function();
+        /* [class.copy.ctor]/1: a template is never a copy constructor */
+        bool templated = false;
+        if (auto t = d.as_template(); t && t->pattern()) {
+            f = t->pattern()->as_function();
+            templated = true;
+        }
+        if (!f || !f->is_constructor())
+            continue;
+        /* (a defaulted default constructor's subobjects are literal) */
+        bool constexpr_ = f->constexpr_kind() != ConstexprKind::None ||
+                          (f->is_defaulted() && f->parameters().empty());
+        if (constexpr_)
+            found = found || templated || !copy_member(*f, c);
+    }
+    return found;
+}
+
+/* [basic.types]/10.5.2: "is either a closure type, an aggregate type, or
+   has at least one constexpr constructor or constructor template
+   (possibly inherited from a base class) that is not a copy or move
+   constructor" */
+static bool constexpr_constructible(Class c)
+{
+    if (c.is_aggregate())
+        return true;
+    if (!c.has_constructors())
+        return !c.has_virtual_bases();
+    return has_constexpr_constructor(c);
+}
+
+/* [dcl.constexpr]/5, [class.dtor]/9: "A defaulted destructor is a constexpr
+   destructor if it satisfies the requirements for a constexpr destructor":
+   no virtual base classes, and its subobjects' are; a union's invokes none
+   (it is trivial or deleted) */
+static bool constexpr_destructor(Class c)
+{
+    if (auto provided = c.provided_destructor())
+        return provided->constexpr_kind() != ConstexprKind::None;
+    if (c.key() == ClassKey::Union)
+        return true;
+    if (c.has_virtual_bases())
+        return false;
+    bool all = true;
+    for (BaseClass base : c.bases())
+        all = all && base.base.has_constexpr_destructor();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                all = all && inner->has_constexpr_destructor();
+    return all;
+}
+
+/* [basic.types]/10.5.3: "if it is a union, at least one of its non-static
+   data members is of non-volatile literal type"; /10.5.4: "if it is not a
+   union, all of its non-static data members and base classes are of
+   non-volatile literal types" */
+static bool literal_class(Class c, bool constexpr_destructor)
+{
+    if (!constexpr_destructor || !constexpr_constructible(c))
+        return false;
+    uint32_t members = 0;
+    uint32_t literal = 0;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member()) {
+            members++;
+            if (!member->element_type().is_volatile() &&
+                is_literal(member->type()))
+                literal++;
+        }
+    if (c.key() == ClassKey::Union)
+        return !members || literal;
+    for (BaseClass base : c.bases())
+        if (base.virtual_ || !base.base.is_literal())
+            return false;
+    return members == literal;
+}
+
+/* [class.default.ctor]/3: "A default constructor is trivial if it is not
+   user-provided and if": /3.1 no virtual functions and no virtual base
+   classes, /3.2 the direct bases' are, /3.3 no default member initializer
+   (counted as the members are declared), /3.4 the members' are.  A
+   member's class with no default constructor at all has no trivial one
+   either */
+static bool nontrivial_default_constructor(Class c)
+{
+    if (!c.has_trivial_default_constructor() || c.is_dynamic())
+        return true;
+    for (BaseClass base : c.bases())
+        if (!base.base.has_trivial_default_constructor())
+            return true;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        auto inner = member->element_type().as_class();
+        if (inner && (!inner->has_trivial_default_constructor() ||
+                      !(inner->default_constructor() ||
+                        inner->default_constructor_is_implicit())))
+            return true;
+    }
+    return false;
+}
+
+/* [class.copy.ctor]/11: no virtual functions and no virtual base classes
+   (/11.1), and the constructor "selected" for each base (/11.2) and member
+   (/11.3), the declared one or the implicit one, is trivial */
+static bool nontrivial_copy(Class c)
+{
+    bool found = c.has_nontrivial_copy() || c.is_dynamic();
+    for (BaseClass base : c.bases())
+        found = found || base.base.has_nontrivial_copy();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                found = found || inner->has_nontrivial_copy();
+    return found;
+}
+
+/* [class.dtor]/8: a virtual destructor (/8.1; a base's makes the implicit
+   one virtual, /13) is not trivial, nor one whose bases' (/8.2) or members'
+   (/8.3) are not */
+static bool nontrivial_destructor(Class c)
+{
+    bool found = c.has_nontrivial_destructor() ||
+                 c.virtual_destructor_slot().has_value();
+    for (BaseClass base : c.bases())
+        found = found || base.base.has_nontrivial_destructor();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                found = found || inner->has_nontrivial_destructor();
+    return found;
+}
+
+/* Class::has_restricted_destructor; a union's implicit one is deleted by a
+   variant member's that is not trivial ([class.dtor]/7.1) */
+static bool restricted_destructor(Class c)
+{
+    bool found = c.has_restricted_destructor();
+    if (auto destructor = c.destructor())
+        found = found || destructor->is_deleted() ||
+                destructor->member_access() != MemberAccess::Public;
+    for (BaseClass base : c.bases())
+        found = found || base.base.has_restricted_destructor();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                found = found || inner->has_restricted_destructor() ||
+                        (c.key() == ClassKey::Union &&
+                         inner->has_nontrivial_destructor());
+    return found;
+}
+
+static bool declares_assignment(Class c)
+{
+    Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    bool found = false;
+    for (Declaration d : c.members())
+        found = found || d.name() == assign;
+    return found;
+}
+
+void ClassCompletion::complete(Class defined)
+{
+    context.define_class(defined);
+    ClassProperties found{
+        .standard_layout = standard_layout(defined),
+        .abstract =
+            defined.is_polymorphic() && contains_pure_overrider(defined),
+        .nontrivial_default_constructor =
+            nontrivial_default_constructor(defined),
+        .nontrivial_copy = nontrivial_copy(defined),
+        .nontrivial_destructor = nontrivial_destructor(defined),
+        .restricted_destructor = restricted_destructor(defined),
+        .declares_assignment = declares_assignment(defined),
+        .constexpr_destructor = constexpr_destructor(defined),
+    };
+    found.literal = literal_class(defined, found.constexpr_destructor);
+    defined.record_properties(context, found);
+}
+
+} // namespace cplusplus::sema2

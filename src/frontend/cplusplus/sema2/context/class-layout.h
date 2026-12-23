@@ -15,6 +15,25 @@
 namespace cplusplus::sema2
 {
 
+/* [abi:class-types] I: the primary base class of `c`, whose virtual table
+   pointer `c` shares (its direct and virtual bases are known) */
+struct PrimaryBase {
+    Class base;
+    bool virtual_ = false;
+};
+Optional<PrimaryBase> primary_base_of(Class c, uint64_t pointer_size);
+
+/* [abi:vtable-components]: how many function slots a class's virtual table
+   has, and its virtual destructor's first */
+struct VtableSlots {
+    uint32_t functions = 0;
+    Optional<uint32_t> destructor;
+};
+/* gives the virtual functions of `defined`, laid out, their slots: its
+   primary base's first, then one for each function that overrides none of
+   those, or whose result needs an adjustment to be theirs */
+VtableSlots assign_vtable_slots(Context &context, Class defined);
+
 class ClassLayout
 {
   public:

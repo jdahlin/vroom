@@ -8,6 +8,7 @@
  * lambda's is a member function template, whose specializations read the
  * enclosing templates' arguments when a call makes them.
  */
+#include "../class/class-completion.h"
 #include "lambda.h"
 #include "../../context/specializations.h"
 #include "../class/special-members.h"
@@ -151,8 +152,7 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
             return defined.failure();
         published.instantiation(*function, Instantiation::Defined);
     }
-    context.define_class(made_class);
-    SpecialMemberRules(context).completed_class_constants(made_class);
+    ClassCompletion(context).complete(made_class);
     ScratchFrame<Expression> values(context.scratch);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
          c = closure.next_capture(*c))

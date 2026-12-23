@@ -1925,106 +1925,6 @@ void Context::hide_using(Declaration introduction)
     storage.declarations[introduction.index()].hidden = true;
 }
 
-/* each base class subobject of `c`, by its class, depth first */
-static void base_subobjects(Class c, OwnedArray<Class> &out)
-{
-    for (BaseClass base : c.bases()) {
-        out.append(base.base);
-        base_subobjects(base.base, out);
-    }
-}
-
-/* [class.prop]/3: "S has at most one base class subobject of any given
-   type": no class is a base of `c` along two paths */
-static bool repeated_base(Class c)
-{
-    OwnedArray<Class> subobjects;
-    base_subobjects(c, subobjects);
-    for (const Class &later : subobjects)
-        for (const Class &earlier : subobjects) {
-            if (&earlier == &later)
-                break;
-            if (Declaration(earlier) == Declaration(later))
-                return true;
-        }
-    return false;
-}
-
-/* [class.prop]/3, a class in the set M(X) of types: `x` holds an object of class `c`
-   that may be at its own address: in its first non-static data member, any
-   of a union's, or one of zero size, or in theirs */
-static bool may_begin_with(Class x, Class c)
-{
-    bool found = false;
-    bool first = true;
-    for (Declaration d : x.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        auto inner = member->element_type().unqualified().as_class();
-        bool considered = first || x.key() == ClassKey::Union ||
-                          (member->is_overlapping() && inner->is_empty());
-        first = false;
-        if (inner && considered)
-            found = found || Declaration(*inner) == Declaration(c) ||
-                    may_begin_with(*inner, c);
-    }
-    return found;
-}
-
-/* ... "has no element of the set M(S) of types as a base class" */
-static bool base_at_first_member(Class s, Class of)
-{
-    bool found = false;
-    for (BaseClass base : of.bases())
-        found = found || may_begin_with(s, base.base) ||
-                base_at_first_member(s, base.base);
-    return found;
-}
-
-static bool has_data_members(Class c)
-{
-    /* (an unnamed bit-field is one, [class.prop]/3.6, though no member) */
-    bool has = c.data_member_access() != 0 ||
-               static_cast<bool>(c.first_unnamed_bit_field());
-    for (BaseClass base : c.bases())
-        has = has || has_data_members(base.base);
-    return has;
-}
-
-/* [class.prop]/3: a standard-layout class "has the same access control
-   ([class.access]) for all non-static data members", members and base
-   classes of standard-layout types, "has all non-static data members and
-   bit-fields in the class and its base classes first declared in the same
-   class", at most one base class subobject of a type, and no base class
-   of a type in M(S); "has no virtual functions" and no virtual
-   base classes.  Each member's and base's class is complete
-   before it, so its answer is already known */
-static bool standard_layout(Class c)
-{
-    uint8_t access = c.data_member_access();
-    bool standard = (access & (access - 1)) == 0 && !c.is_dynamic();
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member()) {
-            /* [class.prop]/3.1: no member "of type ... reference" */
-            if (member->type().as_reference())
-                standard = false;
-            if (auto inner = member->element_type().unqualified().as_class())
-                standard = standard && inner->is_standard_layout();
-        }
-    /* (the classes with non-static data members: itself and its bases) */
-    uint32_t with_members = 0;
-    if (access || c.first_unnamed_bit_field())
-        with_members++;
-    for (BaseClass base : c.bases()) {
-        standard = standard && base.base.is_standard_layout();
-        if (has_data_members(base.base))
-            with_members++;
-    }
-    return standard && with_members <= 1 && !repeated_base(c) &&
-           !base_at_first_member(c, c);
-}
-
 void Context::add_base(Class derived, Class base, MemberAccess access,
                        Location where, bool virtual_)
 {
@@ -2056,49 +1956,6 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     record.base_count++;
 }
 
-/* `v` is a base class subobject's primary base along `c`'s chain of
-   primary bases */
-static bool primary_chain_has(Class c, Class v)
-{
-    auto shared = c.primary_virtual_base();
-    return shared && Declaration(*shared) == Declaration(v);
-}
-
-/* [abi:class-types] I, the primary base of `c`: its first non-virtual
-   dynamic base in declaration order; without one the first nearly empty
-   virtual base, depth first, that is no other base's primary base
-   already, or else the first of them */
-static Optional<Class> choose_primary(Class c, uint64_t pointer_size,
-                                      bool &is_virtual)
-{
-    is_virtual = false;
-    for (BaseClass base : c.bases())
-        if (!base.virtual_ && base.base.is_dynamic())
-            return base.base;
-    is_virtual = true;
-    Optional<Class> first;
-    for (BaseClass each : c.virtual_bases()) {
-        Class v = each.base;
-        /* (nearly empty: its virtual table pointer alone) */
-        if (!v.is_dynamic() || v.nonvirtual_size() != pointer_size)
-            continue;
-        if (!first)
-            first = v;
-        bool indirect = false;
-        for (BaseClass other : c.virtual_bases())
-            indirect =
-                indirect || (!(Declaration(other.base) == Declaration(v)) &&
-                             primary_chain_has(other.base, v));
-        for (BaseClass other : c.bases())
-            indirect =
-                indirect || (!(Declaration(other.base) == Declaration(v)) &&
-                             primary_chain_has(other.base, v));
-        if (!indirect)
-            return v;
-    }
-    return first;
-}
-
 /* (a base's own virtual bases are a run already, in its preorder) */
 void Context::bases_complete(Class derived)
 {
@@ -2124,77 +1981,11 @@ void Context::bases_complete(Class derived)
         for (BaseClass inner : base.base.virtual_bases())
             add(inner);
     }
-    bool primary_virtual = false;
-    auto primary =
-        choose_primary(derived, pointer_layout().size, primary_virtual);
+    auto primary = primary_base_of(derived, pointer_layout().size);
     if (!primary)
         return;
-    record.primary_base = primary->index();
-    record.primary_virtual = primary_virtual;
-}
-
-/* the virtual function of a primary base of `c` that `f` overrides, whose
-   slot is its own too */
-static Optional<Function> shares_slot(Class c, Function f)
-{
-    for (auto base = c.primary_base(); base; base = base->primary_base())
-        for (Declaration d : base->members()) {
-            auto candidate = d.as_function();
-            if (candidate && candidate->is_virtual() &&
-                same_virtual_signature(*candidate, f) &&
-                !return_adjustment(f, *candidate).needed)
-                return candidate;
-        }
-    return none_value;
-}
-
-void Context::assign_vtable_slots(Class defined)
-{
-    uint32_t next = 0;
-    Optional<uint32_t> inherited;
-    if (auto primary = defined.primary_base()) {
-        next = primary->vtable_functions();
-        inherited = primary->virtual_destructor_slot();
-    }
-    /* [class.dtor]/13: a base's virtual destructor makes the class's own,
-       implicit too, virtual */
-    bool destructor = false;
-    for (BaseClass base : defined.bases())
-        destructor =
-            destructor || base.base.virtual_destructor_slot().has_value();
-    Optional<uint32_t> destructor_slot = inherited;
-    for (Declaration d : defined.members()) {
-        auto declared = d.as_function();
-        if (!declared || !declared->is_virtual())
-            continue;
-        Function f = *declared;
-        if (f.name().is_destructor()) {
-            /* (two: complete and deleting, [abi:vtable-components]) */
-            if (!destructor_slot) {
-                destructor_slot = next;
-                next += 2;
-            }
-            f.assign_vtable_slot(*this, *destructor_slot);
-            continue;
-        }
-        if (auto shared = shares_slot(defined, f)) {
-            f.assign_vtable_slot(*this, shared->vtable_slot());
-            continue;
-        }
-        f.assign_vtable_slot(*this, next++);
-    }
-    /* [abi:vtable-components]: the implicit one's after the declared
-       functions' */
-    if (destructor && !destructor_slot) {
-        destructor_slot = next;
-        next += 2;
-    }
-    auto &record = get_record(defined);
-    record.vtable_functions = next;
-    record.destructor_slot = destructor_slot;
-    record.nontrivial_destructor =
-        record.nontrivial_destructor || destructor_slot.has_value();
-    record.abstract = contains_pure_overrider(defined);
+    record.primary_base = primary->base.index();
+    record.primary_virtual = primary->virtual_;
 }
 
 void Context::defined_with_key(Class defined, ClassKey key)
@@ -2206,8 +1997,6 @@ void Context::defined_with_key(Class defined, ClassKey key)
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
-    storage.classes[storage.declarations[defined.index()].detail.class_record()]
-        .standard_layout = standard_layout(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
     if (!get_record(defined).member_refused) {
         /* (virtual bases are placed as the Itanium ABI says on every
@@ -2217,82 +2006,16 @@ void Context::define_class(Class defined)
         else
             ClassLayout(*this, defined).run();
     }
+    VtableSlots slots;
     if (defined.is_polymorphic())
-        assign_vtable_slots(defined);
-    get_record(defined).fundamental_type_info =
+        slots = assign_vtable_slots(*this, defined);
+    uint32_t unions = count_union_objects(defined);
+    Storage::ClassRecord &record = get_record(defined);
+    record.vtable_functions = slots.functions;
+    record.destructor_slot = slots.destructor;
+    record.union_objects = unions;
+    record.fundamental_type_info =
         Declaration(defined).name() == library_names().fundamental_type_info;
-    /* [class.default.ctor]/3: "A default constructor is trivial if ... for
-       all the non-static data members of its class that are of class type
-       (or array thereof), each such class has a trivial default
-       constructor" (/3.3, its own default member initializers, comes as
-       they are analysed) */
-    /* /3.2: "all the direct base classes of its class have trivial
-       default constructors" */
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[defined.index()]
-                            .detail.class_record()];
-    for (BaseClass base : defined.bases())
-        record.nontrivial_default_constructor =
-            record.nontrivial_default_constructor ||
-            !base.base.has_trivial_default_constructor();
-    /* [class.default.ctor]/3.1, [class.copy.ctor]/11.1: "its class has no
-       virtual functions" and no virtual base classes; [class.dtor]/8: a virtual destructor is not
-       trivial (made by make_destructor) */
-    if (defined.is_dynamic()) {
-        record.nontrivial_default_constructor = true;
-        record.nontrivial_copy = true;
-    }
-    Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
-    if (record.key == ClassKey::Union)
-        record.union_objects = 1;
-    for (BaseClass base : defined.bases())
-        record.union_objects += base.base.union_objects();
-    for (Declaration d : defined.members()) {
-        if (d.name() == assign)
-            record.assignment_declared = true;
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Type type = member->type();
-        /* (more than are kept: the count stays past the limit) */
-        record.union_objects = std::min(
-            record.union_objects + union_objects(type).value_or(unkept_unions),
-            unkept_unions);
-        type = type.element_type();
-        auto inner = type.as_class();
-        /* (a member's class with no default constructor at all has no
-           trivial one either) */
-        record.nontrivial_default_constructor =
-            record.nontrivial_default_constructor ||
-            (inner && (!inner->has_trivial_default_constructor() ||
-                       !(inner->default_constructor() ||
-                         inner->default_constructor_is_implicit())));
-        /* [class.copy.ctor]/11.3, [class.dtor]/8.3: a member's (a copy
-       constructor "selected" is the declared one or the implicit one) */
-        record.nontrivial_copy =
-            record.nontrivial_copy || (inner && inner->has_nontrivial_copy());
-        record.nontrivial_destructor =
-            record.nontrivial_destructor ||
-            (inner && inner->has_nontrivial_destructor());
-        record.restricted_destructor =
-            record.restricted_destructor ||
-            (inner && (inner->has_restricted_destructor() ||
-                       (defined.key() == ClassKey::Union &&
-                        inner->has_nontrivial_destructor())));
-    }
-    /* [class.copy.ctor]/11.2, [class.dtor]/8.2: a base's */
-    if (auto destructor = defined.destructor())
-        record.restricted_destructor =
-            record.restricted_destructor || destructor->is_deleted() ||
-            destructor->member_access() != MemberAccess::Public;
-    for (BaseClass base : defined.bases()) {
-        record.restricted_destructor = record.restricted_destructor ||
-                                       base.base.has_restricted_destructor();
-        record.nontrivial_copy =
-            record.nontrivial_copy || base.base.has_nontrivial_copy();
-        record.nontrivial_destructor = record.nontrivial_destructor ||
-                                       base.base.has_nontrivial_destructor();
-    }
 }
 
 bool Context::in_definition_of(Class c) const
@@ -2638,6 +2361,9 @@ Class Context::declare_va_list_class(Location at, VaListForm form)
         member("reg_save_area", address);
     }
     define_class(made);
+    made.record_properties(*this, {.standard_layout = true,
+                                   .constexpr_destructor = true,
+                                   .literal = true});
     current = outer;
     c_language = language;
     return made;

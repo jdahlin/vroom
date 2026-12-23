@@ -3379,6 +3379,18 @@ bool Class::has_nontrivial_destructor() const
     return record().nontrivial_destructor;
 }
 
+bool Class::is_destroyed_elsewhere() const
+{
+    auto provided = provided_destructor();
+    return provided && !provided->is_defaulted() && !provided->body() &&
+           !provided->instantiated_from();
+}
+
+bool Class::is_constructed_elsewhere() const
+{
+    return has_constructors() && !default_constructor_is_implicit();
+}
+
 bool Class::has_constexpr_destructor() const
 {
     return !record().nonconstexpr_destructor;

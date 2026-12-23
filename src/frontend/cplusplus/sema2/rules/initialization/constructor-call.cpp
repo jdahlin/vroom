@@ -101,7 +101,7 @@ Checked InitializationRules::object_made(Location at, Class c)
     /* ([expr.new]: a new-expression destroys no object; a constructor
        declared by the class makes its subobjects where it is defined) */
     bool allocated = entity.kind == InitializedEntity::Kind::Allocated;
-    bool elsewhere = allocated && context.constructed_elsewhere(c);
+    bool elsewhere = allocated && c.is_constructed_elsewhere();
     /* (a default member initializer's T() is the member: destroyed where
        the class is, as one named in no T()) */
     bool member = entity.default_member ||

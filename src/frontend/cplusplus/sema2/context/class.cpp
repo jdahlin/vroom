@@ -96,20 +96,9 @@ void Context::mark_constructed(Class c, Location at, bool destroyed)
     constructed_classes.append({.class_ = c, .at = at, .destroyed = destroyed});
     /* (the subobjects with the first; a constructor or destructor defined
        later marks them itself) */
-    if (!constructed && !(destroyed_elsewhere(c) && constructed_elsewhere(c)))
+    if (!constructed &&
+        !(c.is_destroyed_elsewhere() && c.is_constructed_elsewhere()))
         mark_subobjects(c);
-}
-
-bool Context::destroyed_elsewhere(Class c) const
-{
-    auto destructor = c.provided_destructor();
-    return destructor && !destructor->is_defaulted() && !destructor->body() &&
-           !destructor->instantiated_from();
-}
-
-bool Context::constructed_elsewhere(Class c) const
-{
-    return c.has_constructors() && !c.default_constructor_is_implicit();
 }
 
 void Context::mark_subobjects(Class c)
@@ -173,14 +162,19 @@ auto &DataMember::mutable_record(Context &context)
     return context.get_record(*this);
 }
 
-void Class::rule_out_constexpr_destructor(Context &context)
+void Class::record_properties(Context &context, const ClassProperties &found)
 {
-    mutable_record(context).nonconstexpr_destructor = true;
-}
-
-void Class::rule_out_literal(Context &context)
-{
-    mutable_record(context).nonliteral = true;
+    auto &record = mutable_record(context);
+    record.standard_layout = found.standard_layout;
+    record.abstract = found.abstract;
+    record.nontrivial_default_constructor =
+        found.nontrivial_default_constructor;
+    record.nontrivial_copy = found.nontrivial_copy;
+    record.nontrivial_destructor = found.nontrivial_destructor;
+    record.restricted_destructor = found.restricted_destructor;
+    record.assignment_declared = found.declares_assignment;
+    record.nonconstexpr_destructor = !found.constexpr_destructor;
+    record.nonliteral = !found.literal;
 }
 
 void Class::record_layout(Context &context, const LaidOutClass &laid_out)

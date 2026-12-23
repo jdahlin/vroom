@@ -271,7 +271,7 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
     /* [temp.inst]: a destructor written and not defined here destroys the
        subobjects where it is, so their destructors are not needed here (one
        defined later marks the class then) */
-    if (!context.unevaluated && !context.destroyed_elsewhere(*of))
+    if (!context.unevaluated && !of->is_destroyed_elsewhere())
         context.mark_constructed(*of, at);
     return new (context) DestructorCall(at, object, Type::of_class(*of),
                                         !qualified && virtual_destructor(*of));
