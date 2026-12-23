@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace cplusplus::sema2
 {
@@ -192,46 +193,48 @@ struct AttributeEffects {
         if (other.at)
             at = other.at;
     }
-    /* the vector attribute, honoured: no longer an effect to refuse */
+    /* an attribute honoured: no longer an effect to refuse */
     VectorSize take_vector()
     {
-        VectorSize taken = vector;
-        vector = {};
-        if (taken.at && asks_nothing_else())
-            at = {};
-        return taken;
+        return take(vector, vector.at);
     }
-    /* the property and the thread storage, taken: likewise */
     PropertyAccessors take_property()
     {
-        PropertyAccessors taken = property;
-        property = {};
-        if (taken.at && asks_nothing_else())
-            at = {};
-        return taken;
+        return take(property, property.at);
     }
     SyntaxElement take_thread()
     {
-        SyntaxElement taken = thread;
-        thread = {};
-        if (taken && asks_nothing_else())
-            at = {};
-        return taken;
+        return take(thread, thread);
     }
-    /* the calling convention, given to the type: likewise */
+    SyntaxElement take_cleanup()
+    {
+        return take(cleanup, cleanup);
+    }
     CallingConvention take_convention()
     {
-        CallingConvention taken = convention;
-        convention = CallingConvention::Standard;
-        if (taken != CallingConvention::Standard && asks_nothing_else())
+        return take(convention, convention != CallingConvention::Standard);
+    }
+    /* after one was taken: nothing to refuse when it was the last */
+    void settle()
+    {
+        if (asks_nothing_else())
             at = {};
-        return taken;
     }
     bool asks_nothing_else() const
     {
         return symbol == SymbolAttributes() && !mode && !vector.at &&
                !cleanup && !property.at && !thread &&
                convention == CallingConvention::Standard;
+    }
+
+  private:
+    template <class Attribute, class Asked>
+    Attribute take(Attribute &one, Asked asked)
+    {
+        Attribute taken = std::exchange(one, {});
+        if (asked)
+            settle();
+        return taken;
     }
 };
 

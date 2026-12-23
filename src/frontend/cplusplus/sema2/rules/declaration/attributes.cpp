@@ -943,14 +943,10 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
         token.names("process"))
         return done;
     /* of the Microsoft layout and its sections alone */
-    if (token.names("empty_bases") || token.names("layout_version") ||
-        token.names("code_seg")) {
-        if (!context.is_windows())
-            return done;
-        DiagnosticText what;
-        context.format(what, "__declspec({})", context.name(a.name));
-        return context.not_yet(a.name, "ext:microsoft_declspec", what.text());
-    }
+    bool layout = token.names("empty_bases") || token.names("layout_version") ||
+                  token.names("code_seg");
+    if (layout && !context.is_windows())
+        return done;
     /* [impl.clang]: a class's __declspec(nothrow) is ignored */
     if (token.names("nothrow") && subject == AttributeSubject::Class) {
         context.warning(context.location(a.name), "ignored-attributes",
@@ -967,7 +963,7 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
         taken = false;
         return done;
     }
-    if (token.names("naked") || token.names("cpu_dispatch") ||
+    if (layout || token.names("naked") || token.names("cpu_dispatch") ||
         token.names("cpu_specific")) {
         DiagnosticText what;
         context.format(what, "__declspec({})", context.name(a.name));

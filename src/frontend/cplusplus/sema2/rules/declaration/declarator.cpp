@@ -738,8 +738,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
             return value.failure();
     }
     Type read = value->type().loaded_type();
-    if (!read.is_integral() &&
-        (!read.is_enumeration() || read.is_scoped_enumeration())) {
+    if (!read.is_integral() && !read.is_unscoped_enumeration()) {
         if (!declared)
             return context.ill_formed(bound, "dcl.array",
                                       "array size is not an integral constant "
@@ -749,11 +748,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                   value->type());
     }
     Expression prvalue = *value;
-    if (!prvalue.is_prvalue())
-        prvalue = new (context) LvalueToRvalue{prvalue};
-    prvalue = ConversionRules(context).promote_enumeration(prvalue);
-    InitializationRules initialization(context);
-    auto constant = initialization.constant_value(prvalue);
+    auto constant = InitializationRules(context).promoted_value(prvalue);
     if (!constant)
         return constant.failure();
     if (!*constant)

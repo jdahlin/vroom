@@ -1305,13 +1305,9 @@ Analysed<Optional<Expression>> Substitution::run_time_bound(Expression bound)
         bound = *converted;
     }
     Type read = bound.type().loaded_type();
-    if (!read.is_integral() &&
-        (!read.is_enumeration() || read.is_scoped_enumeration()))
+    if (!read.is_integral() && !read.is_unscoped_enumeration())
         return Optional<Expression>();
-    if (!bound.is_prvalue())
-        bound = Expression(new (context) LvalueToRvalue{bound});
-    bound = ConversionRules(context).promote_enumeration(bound);
-    auto constant = InitializationRules(context).constant_value(bound);
+    auto constant = InitializationRules(context).promoted_value(bound);
     if (!constant)
         return constant.failure();
     if (*constant)

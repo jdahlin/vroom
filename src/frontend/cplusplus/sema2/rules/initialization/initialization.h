@@ -140,6 +140,8 @@ class InitializationRules
                             Optional<Location> reported = none_value);
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<ConstantValue>> constant_value(Expression prvalue);
+    /* ... of `value` made a prvalue, an enumeration promoted */
+    Analysed<Optional<ConstantValue>> promoted_value(Expression &value);
     /* [expr.const]/10: `value` as a converted constant expression of type
        `destination` (none: not a constant expression, the caller says
        so); a narrowing integral conversion or a floating-integral one is

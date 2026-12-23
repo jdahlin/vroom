@@ -370,8 +370,19 @@ class DeclarationRules
     Optional<uint32_t> folded_bound(Expression bound);
     Analysed<Type> type_id(SyntaxElement written, bool placeholder = false,
                            Optional<AliasAlignment &> alias = none_value);
+    /* the type of a type-id's specifiers, and with its declarator's; and
+       the alignment of the typedef-name written */
+    struct NamedType {
+        Type specified = Type::fundamental(FundamentalType::Void);
+        Type type = specified;
+        AliasAlignment alias;
+    };
+    Checked named_type(SyntaxElement specifiers, SyntaxElement abstract,
+                       Optional<DeclSpecifiers &> allowed, NamedType &named);
     Checked aligned_elements(SyntaxElement at, Type declared,
                              AliasAlignment alias);
+    /* ... of an array of `element` */
+    Checked aligned_element(SyntaxElement at, Type element, uint32_t alignment);
     /* a placeholder deduced where no typedef-name's alignment is kept, of
        an initializer that has or may have one: refused */
     Checked alias_not_kept(Location at, Type deduced, Expression initial);
@@ -544,7 +555,7 @@ class DeclarationRules
                        Optional<DeclSpecifiers &> specifiers = none_value,
                        Optional<AliasAlignment &> alias = none_value);
     /* `alias`: where the declaration may have a typedef-name of
-       another alignment than its type's, that (aliased_type) */
+       another alignment than its type's, that */
     Analysed<Type> specified_type(SyntaxRef written, bool declarators,
                                   Optional<DeclSpecifiers &> specifiers,
                                   AttributeEffects::VectorSize &vector,
@@ -570,6 +581,8 @@ class DeclarationRules
        is a placeholder for a class deduced */
     bool deduces_class = false;
     Analysed<Type> template_as_type(SyntaxElement identifier, Template of);
+    Analysed<Type> found_type(SyntaxElement identifier, Declaration found,
+                              Optional<AliasAlignment &> alias);
     /* [dcl.type.class.deduct]/2: "The placeholder is replaced by the return
        type of the function selected"; no type is made of it (clang's words
        for `what`) */
@@ -630,8 +643,7 @@ class DeclarationRules
     /* "function of (parameters) returning T", whose exception specification
        must be known */
     Analysed<Type> trailing_type_id(SyntaxRef written,
-                                    TrailingAbstractDeclarator abstract,
-                                    Optional<AliasAlignment &> alias);
+                                    TrailingAbstractDeclarator abstract);
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);

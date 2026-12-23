@@ -614,16 +614,10 @@ Analysed<Type> DeclarationRules::bit_int_of_width(Expression value,
                                                   bool is_unsigned, Location at)
 {
     Type read = value.type().loaded_type();
-    if (!read.is_integral() &&
-        (!read.is_enumeration() || read.is_scoped_enumeration()))
+    if (!read.is_integral() && !read.is_unscoped_enumeration())
         return context.ill_formed(at, "ext:clang_bit_int",
                                   "a _BitInt width of no integral type");
-    Expression prvalue = value;
-    if (!prvalue.is_prvalue())
-        prvalue = new (context) LvalueToRvalue{prvalue};
-    prvalue = ConversionRules(context).promote_enumeration(prvalue);
-    InitializationRules initialization(context);
-    auto constant = initialization.constant_value(prvalue);
+    auto constant = InitializationRules(context).promoted_value(value);
     if (!constant)
         return constant.failure();
     if (!*constant)
@@ -631,7 +625,7 @@ Analysed<Type> DeclarationRules::bit_int_of_width(Expression value,
                                   "a _BitInt width that is not a constant "
                                   "expression");
     common::Int128 bits =
-        context.integer_of(**constant, prvalue.type().representation());
+        context.integer_of(**constant, value.type().representation());
     common::Int128 least = 2;
     if (is_unsigned)
         least = 1;
@@ -658,34 +652,52 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
     Optional<DeclSpecifiers &> allowed;
     if (placeholder)
         allowed = specifiers;
-    if (SyntaxElement abstract = view.abstract_declarator();
-        abstract && TrailingAbstractDeclarator::accepts(abstract.kind()) &&
-        TrailingAbstractDeclarator(abstract).trailing_return_type())
-        return trailing_type_id(SyntaxRef(view.type_specifier_seq()),
-                                TrailingAbstractDeclarator(abstract), alias);
-    AliasAlignment named;
-    auto type =
-        decl_specifier_seq(view.type_specifier_seq(), true, allowed, named);
-    if (!type)
-        return type;
     SyntaxElement abstract = view.abstract_declarator();
-    if (!abstract) {
-        if (alias)
-            *alias = named;
-        return type;
+    NamedType named;
+    if (Checked checked =
+            named_type(view.type_specifier_seq(), abstract, allowed, named);
+        !checked)
+        return checked.failure();
+    if (abstract && named.alias) {
+        named.alias = kept_alias(named.specified, named.type, named.alias);
+        if (Checked divides =
+                aligned_elements(abstract, named.type, named.alias);
+            !divides)
+            return divides.failure();
     }
-    if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
-        return context.not_yet(abstract, syntax_kind_subclause(abstract.kind()),
-                               syntax_kind_name(abstract.kind()));
-    auto made = abstract_declarator(abstract, *type);
-    if (!made || !named)
-        return made;
-    AliasAlignment kept = kept_alias(*type, *made, named);
-    if (Checked divides = aligned_elements(abstract, *made, kept); !divides)
-        return divides.failure();
     if (alias)
-        *alias = kept;
-    return made;
+        *alias = named.alias;
+    return named.type;
+}
+
+Checked DeclarationRules::named_type(SyntaxElement specifiers,
+                                     SyntaxElement abstract,
+                                     Optional<DeclSpecifiers &> allowed,
+                                     NamedType &named)
+{
+    bool trailing = abstract &&
+                    TrailingAbstractDeclarator::accepts(abstract.kind()) &&
+                    TrailingAbstractDeclarator(abstract).trailing_return_type();
+    Analysed<Type> type = named.type;
+    if (trailing)
+        type = trailing_type_id(SyntaxRef(specifiers),
+                                TrailingAbstractDeclarator(abstract));
+    else
+        type = decl_specifier_seq(specifiers, true, allowed, named.alias);
+    if (!type)
+        return type.failure();
+    named.specified = *type;
+    if (abstract && !trailing) {
+        if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
+            return context.not_yet(abstract,
+                                   syntax_kind_subclause(abstract.kind()),
+                                   syntax_kind_name(abstract.kind()));
+        type = abstract_declarator(abstract, *type);
+        if (!type)
+            return type.failure();
+    }
+    named.type = *type;
+    return done;
 }
 
 /* whether a parameter of `abstract`'s function declarator has a name */
@@ -717,8 +729,7 @@ static bool names_parameter(Context &context,
    stands for nothing else) */
 Analysed<Type>
 DeclarationRules::trailing_type_id(SyntaxRef written,
-                                   TrailingAbstractDeclarator abstract,
-                                   Optional<AliasAlignment &> alias)
+                                   TrailingAbstractDeclarator abstract)
 {
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto type = decl_specifier_seq(written, true, specifiers);
@@ -749,8 +760,6 @@ DeclarationRules::trailing_type_id(SyntaxRef written,
         return context.ill_formed(abstract.trailing_return_type(), "dcl.fct",
                                   "a function returning an array or a "
                                   "function");
-    if (alias)
-        *alias = {};
     Type made = *returns;
     if (own) {
         auto parameters =
@@ -797,16 +806,21 @@ Checked DeclarationRules::aligned_elements(SyntaxElement at, Type declared,
     auto array = declared.as_array();
     if (!array || !alias.bytes || declared.is_dependent())
         return done;
-    Type element = array->element().element_type();
+    return aligned_element(at, array->element().element_type(), alias.bytes);
+}
+
+Checked DeclarationRules::aligned_element(SyntaxElement at, Type element,
+                                          uint32_t alignment)
+{
     auto layout = context.layout(element);
-    if (!layout || layout->size % alias.bytes == 0)
+    if (!layout || layout->size % alignment == 0)
         return done;
     return context.ill_formed(
         at, "dcl.array",
         "size of array element of type '{}' ({} bytes) isn't a multiple of "
         "its alignment ({} bytes)",
         element, ModelInteger{.value = layout->size},
-        ModelInteger{.value = alias.bytes});
+        ModelInteger{.value = alignment});
 }
 
 Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
@@ -889,18 +903,6 @@ static Optional<Type> predeclared_type(Context &context,
     return context.builtin_va_list(context.location(identifier));
 }
 
-/* the type of a typedef-name, and in `alignment` where it asks, what it is
-   aligned to ([ext:gnu_attributes] aligned; an entity declared through it
-   takes that, other uses of the name drop it, as clang's template
-   arguments do) */
-static Analysed<Type> aliased_type(Declaration alias,
-                                   Optional<AliasAlignment &> alignment)
-{
-    if (alignment)
-        *alignment = alias.symbol_attributes().alias();
-    return *alias.as_type_alias();
-}
-
 /* [dcl.type.simple]/2: "A type-specifier of the form typename_opt
    nested-name-specifier_opt template-name is a placeholder for a deduced
    class type" */
@@ -968,40 +970,50 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
             AccessRules(context).injected_unambiguous(identifier, *looked_up);
         !one)
         return one.failure();
+    return found_type(identifier, *found, alias);
+}
+
+/* the type `found`, of the name `identifier`, denotes */
+Analysed<Type> DeclarationRules::found_type(SyntaxElement identifier,
+                                            Declaration found,
+                                            Optional<AliasAlignment &> alias)
+{
     /* [temp.dep.type]/1: inside a class template, its name is the current
        instantiation, the pattern class (an instantiation's substitution
        makes it the specialization) */
-    if (found->as_class()) {
+    if (found.as_class()) {
         if (alias)
-            *alias = found->symbol_attributes().alias();
-        return Type::of_class(*found);
+            *alias = found.symbol_attributes().alias();
+        return Type::of_class(found);
     }
     /* [dcl.enum]/1: an enum-name; [dcl.enum]/6: incomplete before its
        closing brace when its underlying type is not fixed */
-    if (auto enumeration = found->as_enumeration()) {
+    if (auto enumeration = found.as_enumeration()) {
         if (enumeration->underlying_type() == FundamentalType::None)
             return context.not_yet(identifier, "dcl.enum",
                                    "an enumeration named before its "
                                    "closing brace");
         if (alias)
-            *alias = found->symbol_attributes().alias();
+            *alias = found.symbol_attributes().alias();
         return Type::of_enumeration(*enumeration);
     }
-    if (found->as_type_alias()) {
-        return aliased_type(*found, alias);
+    if (found.as_type_alias()) {
+        if (alias)
+            *alias = found.symbol_attributes().alias();
+        return *found.as_type_alias();
     }
     /* [namespace.udecl]/20: "the name introduced by the using-declaration is
        treated as a typedef-name" */
-    if (auto using_ = found->as_base_using(); using_ && using_->typename_)
+    if (auto using_ = found.as_base_using(); using_ && using_->typename_)
         return context.dependent_name_type(using_->qualifier,
                                            context.name(identifier));
-    if (auto of = found->as_template())
+    if (auto of = found.as_template())
         return template_as_type(identifier, *of);
     /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
        a type not known until instantiation */
-    if (found->as_template_parameter() == TemplateParameterKind::Type)
+    if (found.as_template_parameter() == TemplateParameterKind::Type)
         return context.template_parameter_type(
-            *found->template_parameter_position());
+            *found.template_parameter_position());
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }
@@ -1135,29 +1147,10 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
             AccessRules(context).injected_unambiguous(identifier, *in);
         !one)
         return one.failure();
-    if (auto of = found->as_template())
-        return template_as_type(identifier, *of);
-    if (found->scope().is_template_parameters())
+    if (!found->as_template() && found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");
-    if (found->as_class()) {
-        if (alias)
-            *alias = found->symbol_attributes().alias();
-        return Type::of_class(*found);
-    }
-    if (auto enumeration = found->as_enumeration()) {
-        if (enumeration->underlying_type() == FundamentalType::None)
-            return context.not_yet(identifier, "dcl.enum",
-                                   "an enumeration named before its "
-                                   "closing brace");
-        if (alias)
-            *alias = found->symbol_attributes().alias();
-        return Type::of_enumeration(*enumeration);
-    }
-    if (found->as_type_alias())
-        return aliased_type(*found, alias);
-    return context.ill_formed(identifier, "dcl.type.simple",
-                              "a type-name that names no type");
+    return found_type(identifier, *found, alias);
 }
 
 /* the keywords Table 14 is made of, each a 2-bit field of a key */

@@ -73,10 +73,7 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
     meaning = aligned;
     /* [ext:gnu_attributes] cleanup alone of a condition's */
     AttributeEffects others = meaning->effects;
-    SyntaxElement cleanup = others.cleanup;
-    others.cleanup = {};
-    if (cleanup && others.asks_nothing_else())
-        others.at = {};
+    SyntaxElement cleanup = others.take_cleanup();
     if (Checked checked = no_effects(context, others); !checked)
         return checked.failure();
     if (meaning->function || meaning->type.as_function_type())
