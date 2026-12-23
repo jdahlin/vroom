@@ -683,10 +683,17 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::Noexcept:
         return operand().is_value_dependent() ||
                operand().has_dependent_exception();
-    /* ([impl.clang], [ext:gnu_offsetof]) an unevaluated operand */
+    /* ([impl.clang]) an unevaluated operand */
     case ExpressionKind::ConstantProbe:
-    case ExpressionKind::OffsetOf:
         return operand().is_value_dependent();
+    /* [ext:gnu_offsetof]: the class's layout is the value, also where the
+       member of the current instantiation is not dependent */
+    case ExpressionKind::OffsetOf:
+        return operand().is_value_dependent() ||
+               operand()
+                   .designated_object()
+                   .type()
+                   .is_instantiation_dependent();
     /* (its third operand, the value stored, has the other two in it) */
     case ExpressionKind::Assignment:
         return assigned_object().is_value_dependent() ||
@@ -1857,6 +1864,31 @@ DataMember Expression::accessed_member() const
 {
     return {*home,
             home->expressions[slot].of(ExpressionKind::Member).member.member};
+}
+
+Expression Expression::designated_object() const
+{
+    /* member accesses, their base conversions and subscripts, as
+       ExpressionRules::offset_of walks them and as they are before
+       instantiation */
+    Expression e = *this;
+    while (true) {
+        if (e.kind() == ExpressionKind::Member)
+            e = e.object();
+        else if (e.kind() == ExpressionKind::Conversion)
+            e = e.operand();
+        else if (e.kind() == ExpressionKind::Indirection &&
+                 e.operand().kind() == ExpressionKind::Binary &&
+                 e.operand().left().kind() == ExpressionKind::Conversion)
+            e = e.operand().left().operand();
+        else if (e.kind() == ExpressionKind::Dependent ||
+                 e.kind() == ExpressionKind::DependentMember)
+            /* (a dependent subscript's array, or a member of a dependent
+               base's object) */
+            e = e.operand(0);
+        else
+            return e;
+    }
 }
 
 bool Expression::through_arrow() const

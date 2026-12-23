@@ -45,6 +45,9 @@ struct ConversionSequence {
     /* [over.ics.rank]/3.2.3: an implicit object parameter of a function
        declared without a ref-qualifier */
     bool plain_object = false;
+    /* [over.match.best]/1: a static member function's implicit object
+       argument: its sequence is neither better nor worse than another's */
+    bool static_object = false;
     /* [dcl.init.ref]/5.4.2: the reference is bound to a temporary of the
        converted argument, not directly to it */
     bool temporary = false;

@@ -195,7 +195,11 @@ void DeclarationRules::alias_template(
     const TemplateConstraints &constraints)
 {
     Restore<bool> observable(context.constraint_observable, true);
-    Restore<bool> none(context.collecting_obligations, false);
+    /* [temp.alias]/2: what the defining-type-id requires of the arguments
+       is kept with the template, to be asked where they are known (the
+       head's own are not: a default argument is substituted where used) */
+    Restore<bool> collecting(context.collecting_obligations, true);
+    context.obligations.clear();
     AliasAlignment alias;
     context.alias_named = none_value;
     auto aliased = alias_type(written, alias);
@@ -239,6 +243,7 @@ void DeclarationRules::alias_template(
         carry_alias(*aliased, alias);
     }
     declared->set_pattern(context, pattern);
+    context.set_obligations(*declared);
     if (through)
         if (Checked checked = ClassDeduction(context).written_through(
                 *declared, *context.declaration(*through).as_template());
@@ -1449,6 +1454,8 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
                                            QualifiedId id,
                                            syntax::InitDeclaratorParts parts)
 {
+    /* (as a member function's: no function template's signature) */
+    Restore<bool> signature(context.collecting_obligations, false);
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true,
@@ -1672,8 +1679,10 @@ void DeclarationRules::class_template(
                             syntax_kind_name(s.kind()));
         },
         [&](ClassSpecifier s) {
-            if (!s.class_head().identifier()) {
-                /* [temp.class.spec]/1: a simple-template-id there */
+            /* [temp.class.spec]/1: a simple-template-id there (beside
+               one, the identifier is the class-virt-specifier) */
+            if (s.class_head().class_head_name() ||
+                !s.class_head().identifier()) {
                 s.class_head().class_head_name().visit(Overloaded{
                     [&](ClassHeadName name) {
                         qualified_class_template(s, name, specifiers,
@@ -1861,6 +1870,9 @@ void DeclarationRules::templated_function_definition(
             function_template_definition(written, parameters, constraints);
             return;
         }
+        /* (a class template's member is no function template: its types
+           are what they are in the class, `decltype(N + 1)` an int) */
+        Restore<bool> signature(context.collecting_obligations, false);
         (void)function_definition(written, true);
         return;
     }
@@ -2433,6 +2445,12 @@ Equivalence DeclarationRules::same_template_head(
 {
     if (earlier.parameter_count() != parameters.size())
         return Equivalence::Different;
+    /* (one of a friend declaration in a class template: deeper) */
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (!parameters.empty() && parameters[0].position.depth != earlier.depth())
+        context.equivalent_depths = Context::Depths{
+            .a = earlier.depth(), .b = parameters[0].position.depth};
     Equivalence result = Equivalence::Same;
     for (uint32_t i = 0; i < parameters.size(); i++)
         result = both(result, TemplateRules(context).equivalent(

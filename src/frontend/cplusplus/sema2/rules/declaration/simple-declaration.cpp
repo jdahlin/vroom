@@ -28,7 +28,8 @@ static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
 /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
 static Checked declare_typedef_name(Context &context, SyntaxElement id,
                                     Type type, AliasAlignment alias = {});
-static Type earlier_bound(Context &context, SyntaxElement id, Type type);
+static Type earlier_bound(Context &context, SyntaxElement id, Type type,
+                          bool constexpr_);
 static Failed exception_specification_mismatch(Context &context,
                                                SyntaxElement id,
                                                Function earlier);
@@ -797,6 +798,32 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     return declared;
 }
 
+/* [over.load]/1, [temp.over.link]/5: one parameter-type-list; a dependent
+   expression written again (`W<L>`, `int (&)[L]` in a member's definition
+   outside its class) is another node, so the types are compared as written
+   alike */
+static bool same_parameter_list(Context &context, ParameterList earlier,
+                                ParameterList later)
+{
+    if (earlier == later)
+        return true;
+    /* (lists of no dependent type differ by more than their types:
+       [ext:gnu_attributes]'s pass_object_size) */
+    bool dependent = false;
+    for (Parameter parameter : later)
+        dependent = dependent || parameter.type.is_dependent();
+    if (!dependent)
+        return false;
+    Type nothing = Type::fundamental(FundamentalType::Void);
+    return TemplateRules(context).equivalent(
+               FunctionSignature{.returns = nothing,
+                                 .parameters = earlier,
+                                 .constraints = {}},
+               FunctionSignature{.returns = nothing,
+                                 .parameters = later,
+                                 .constraints = {}}) == Equivalence::Same;
+}
+
 Analysed<Function>
 DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                   Type returns,
@@ -924,7 +951,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                       "entity");
         /* [over.load]/1: another parameter-type-list, an overload;
            [class.conv.fct]/1: another type, another conversion function */
-        if (!(function->parameters() == parameters) ||
+        if (!same_parameter_list(context, function->parameters(), parameters) ||
             (name.is_conversion() &&
              !(function->declared_return_type() == returns)))
             continue;
@@ -1432,7 +1459,8 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
        specifies the bound ... the omitted bound is taken to be the same
        as in that earlier declaration" */
     if (!block && type.as_array())
-        type = earlier_bound(context, id, type);
+        type = earlier_bound(context, id, type,
+                             constexpr_.kind == ConstexprKind::Constexpr);
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
        unless it contains the extern specifier and has no initializer";
        [class.static.data]/3: "The declaration of a non-inline static data
@@ -1848,7 +1876,8 @@ static Analysed<Expression> initial_value(InitializationRules &initialization,
 /* [dcl.array]/3: `type`, a namespace-scope array, or the earlier
    declaration's when `type` is of unknown bound of the same element (another element is left
    to variable_redeclaration's [basic.link]/11) */
-static Type earlier_bound(Context &context, SyntaxElement id, Type type)
+static Type earlier_bound(Context &context, SyntaxElement id, Type type,
+                          bool constexpr_)
 {
     auto array = type.as_array();
     if (array->has_bound())
@@ -1860,8 +1889,14 @@ static Type earlier_bound(Context &context, SyntaxElement id, Type type)
     if (!earlier)
         return type;
     auto earlier_array = earlier->type().as_array();
-    if (!earlier_array || !earlier_array->has_bound() ||
-        !(earlier_array->element() == array->element()))
+    if (!earlier_array || !earlier_array->has_bound())
+        return type;
+    Type element = array->element();
+    /* ([depr.static.constexpr]/1: its const is the specifier's,
+       [dcl.constexpr]/6, not yet in the type) */
+    if (constexpr_ && earlier->is_constexpr())
+        element = context.qualified(element, {.const_ = true});
+    if (!(earlier_array->element() == element))
         return type;
     return earlier->type();
 }
@@ -1893,6 +1928,17 @@ static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
     return done;
 }
 
+/* [basic.link]/11, [temp.over.link]/5: one type; a dependent expression in
+   it written again (a static data member's definition outside its class
+   template) is another node */
+static bool same_declared_type(Context &context, Type earlier, Type later)
+{
+    if (earlier == later)
+        return true;
+    return later.is_dependent() && TemplateRules(context).equivalent(
+                                       earlier, later) == Equivalence::Same;
+}
+
 /* [basic.def]/2: a declaration of a namespace-scope variable declared
    before, as the same variable (the one declared first) */
 Analysed<Variable>
@@ -1917,11 +1963,11 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
        to a given variable or function shall be identical, except that
        declarations for an array object can specify array types that
        differ by the presence or absence of a major array bound" */
-    if (!(earlier.type() == type)) {
+    if (!same_declared_type(context, earlier.type(), type)) {
         auto before = earlier.type().as_array();
         auto now = type.as_array();
         if (!before || !now || before->has_bound() == now->has_bound() ||
-            !(before->element() == now->element()))
+            !same_declared_type(context, before->element(), now->element()))
             return context.ill_formed(id, "basic.link",
                                       "a variable redeclared with another "
                                       "type");

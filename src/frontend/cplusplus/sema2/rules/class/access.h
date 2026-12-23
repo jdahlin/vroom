@@ -150,6 +150,7 @@ class AccessRules
        ([class.access.base]/4) */
     bool in_member_or_friend(const Site &r, Class n) const;
     static bool within_member_or_friend(Optional<Scope> from, Class n);
+    static Optional<Function> local_in(Scope s);
     static bool within_derived(Optional<Scope> from, Class n,
                                Optional<Class> object);
     /* [class.access]/1: `access` as a member of `n` permits a use at `r`;

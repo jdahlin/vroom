@@ -1,0 +1,7 @@
+_ZN6commonIicEC2Ev weak comdat
+_ZN6commonIilEC2Ev weak comdat
+_ZN7countedIcEC2Ev weak comdat
+_ZN7countedIiEC2Ev weak comdat
+_ZNK6commonIilE4readIcEEiRKS_IiT_E weak comdat
+_ZNK7countedIiE4readIcEEiRKS_IT_E weak comdat
+main global

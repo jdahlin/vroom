@@ -482,6 +482,18 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
         return known.failure();
     if (function.parameters().exception_state() != ExceptionState::Known)
         return exception_unknown(at, function);
+    /* [temp.dep.expr]/3: the name of a member function "of the current
+       instantiation declared with a return type that contains a placeholder
+       type" is type-dependent: each specialization names its own, deduced
+       then ([dcl.spec.auto]/12) */
+    if (function.has_undeduced_return() && function.is_templated())
+        if (auto owner = function.scope().owner())
+            if (auto of = owner->as_class())
+                return Expression(new (context) DependentScopeNameNode(
+                    at,
+                    context.dependent_name_type(Type::of_class(*of),
+                                                function.name()),
+                    WrittenQualifier()));
     if (Checked deduced =
             DeclarationRules(context).return_deduced(at, function);
         !deduced)
@@ -569,6 +581,12 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
                                    "functions");
         if (function->object_class())
             of_objects++;
+        /* [temp.dep.expr]/3: a template-id of a member template of the
+           current instantiation with a placeholder in its return type */
+        if (written && function->has_undeduced_return() &&
+            function->is_templated())
+            if (auto owner = d.scope().owner())
+                dependent = dependent || owner->as_class().has_value();
         candidates.append(d);
     }
     if (of_objects && of_objects == candidates.size() && !address_of_member)

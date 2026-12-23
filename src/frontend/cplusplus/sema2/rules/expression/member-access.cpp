@@ -62,6 +62,13 @@ ExpressionRules::object_qualifier(NestedNameSpecifier written,
             if (auto aliased = first->as_type_alias()) {
                 named = aliased->as_class();
                 enumeration = aliased->as_enumeration();
+                /* [temp.dep.type]/9, [temp.dep.expr]/5: a typedef-name of
+                   a type the arguments decide qualifies as the
+                   instantiation finds it */
+                if (!named && !enumeration && aliased->is_dependent())
+                    return Qualifier{.region = {},
+                                     .dependent = *aliased,
+                                     .written = {.levels = 1}};
             }
             if (enumeration)
                 return Qualifier{

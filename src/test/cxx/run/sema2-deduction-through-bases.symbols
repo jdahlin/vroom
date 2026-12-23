@@ -1,0 +1,7 @@
+_Z3getILm0EJiliEERDaR5tupleIJDpT0_EE weak comdat
+_Z3getILm1EJiliEERDaR5tupleIJDpT0_EE weak comdat
+_Z3getILm2EJiliEERDaR5tupleIJDpT0_EE weak comdat
+_Z6helperILm0EiJliEERT0_R4ImplIXT_EJS0_DpT1_EE weak comdat
+_Z6helperILm1ElJiEERT0_R4ImplIXT_EJS0_DpT1_EE weak comdat
+_Z6helperILm2EiJEERT0_R4ImplIXT_EJS0_DpT1_EE weak comdat
+main global

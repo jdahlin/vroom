@@ -196,6 +196,14 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             } else if (kind == NameKind::TypeName ||
                        kind == NameKind::TemplateName) {
                 class_name = name;
+                /* [temp.local]/1: with arguments, the injected-class-name of
+                   a specialization is its template's name */
+                for (size_t s = p.specialization_regions.size();
+                     arguments && s-- > 0;)
+                    if (p.specialization_regions[s].region == found) {
+                        found = p.specialization_regions[s].primary;
+                        break;
+                    }
                 /* [temp.dep.type]/1: a typedef-name of the current
                    instantiation is dependent, but its members are known */
                 class_known =

@@ -333,6 +333,10 @@ Analysed<bool> TemplateRules::arranged(Template of,
 Analysed<bool> TemplateRules::defaulted(Template of,
                                         ScratchFrame<TemplateArgument> &made)
 {
+    /* [class.access]/1, [temp.deduct]/8: what a default argument names is
+       checked as the template's declaration does, a member template's as a
+       member of its class */
+    EnteredScope declared_in(context, of.scope());
     for (uint32_t i = made.size(); i < of.parameter_count(); i++) {
         if (of.parameter(i).pack) {
             made.append(Specializations(context).pack({}));
@@ -570,9 +574,13 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
     case TemplateParameterKind::Type: {
         /* [temp.arg]/2: "In a template-argument, an ambiguity between a
            type-id and an expression is resolved to a type-id" */
+        /* (a keyword that is an expression by itself is one too) */
         bool literal =
             argument.is_token() &&
-            syntax_ambient->tokens[argument.token()].kind == TokenKind::Literal;
+            (syntax_ambient->tokens[argument.token()].kind ==
+                 TokenKind::Literal ||
+             argument.is(StandardKeyword::True, StandardKeyword::False,
+                         StandardKeyword::Nullptr, StandardKeyword::This));
         if (literal || (!argument.is_token() &&
                         !cplusplus::TypeId::accepts(argument.kind()) &&
                         !SimpleTypeSpecifier::accepts(argument.kind())))
@@ -743,6 +751,11 @@ TemplateRules::aliased_type(Template of,
         return context.not_yet(at, "temp.alias",
                                "an alias template used in its own "
                                "declaration");
+    auto valid = alias_obligations_hold(of, arguments, at);
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
     if (!alias)
@@ -868,6 +881,19 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
                     !checked)
                     return checked.failure();
         }
+        /* [temp.alias]/2: what the alias template's own defining-type-id
+           requires, asked again where the arguments are known */
+        if (!of.constraint() && context.collecting_obligations &&
+            TemplateRules::origin(of).obligation_count() != 0) {
+            bool dependent = false;
+            for (TemplateArgument argument : analysed)
+                dependent = dependent || context.is_dependent(argument);
+            if (dependent)
+                context.obligations.append(
+                    {.type =
+                         Specializations(context).written(of, analysed.span()),
+                     .default_of = {}});
+        }
         /* [temp.alias]/3: the arguments the type does not keep are still
            substituted into when deducing ([temp.deduct]/8) */
         if (context.collecting_obligations)
@@ -878,6 +904,16 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
                    parameters: always valid) */
                 if (argument.kind == TemplateArgumentKind::Pack) {
                     oblige_elements(context, argument);
+                    continue;
+                }
+                /* (a value's expression, as its decltype: a default argument's
+                   may be invalid) */
+                if (argument.kind == TemplateArgumentKind::Expression) {
+                    Expression value = context.expression(*argument.dependent);
+                    if (value.kind() != ExpressionKind::TemplateParameterValue)
+                        context.obligations.append(
+                            {.type = context.dependent_decltype(value),
+                             .default_of = {}});
                     continue;
                 }
                 if (argument.kind != TemplateArgumentKind::Type)

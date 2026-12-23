@@ -186,13 +186,34 @@ bool ExpressionRules::waits_for_instantiation(
     for (Expression argument : arguments)
         decides = decides || argument.is_type_dependent() ||
                   of_template_block(argument.type());
+    DependentRanking ranking;
     for (Declaration d : found)
-        if (auto f = d.as_function())
+        if (auto f = d.as_function()) {
             decides =
                 decides ||
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
-    return decides;
+            ranking.add(*f, arguments.size());
+        }
+    return decides || ranking.waits();
+}
+
+void ExpressionRules::DependentRanking::add(Function f, uint32_t given)
+{
+    candidates++;
+    if (!f.is_templated())
+        return;
+    ParameterList parameters = f.parameters();
+    if (given < parameters.required() ||
+        (given > parameters.size() && !parameters.variadic()))
+        return;
+    /* (the class of the current instantiation is known to be itself; an
+       array's qualifiers are its elements') */
+    for (Parameter parameter : parameters) {
+        Type type = parameter.type.without_reference();
+        dependent = dependent ||
+                    (type.is_dependent() && !of_current_instantiation(type));
+    }
 }
 
 /* [temp.dep.type]/9: an enumeration of a template's block, another type in
@@ -353,8 +374,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
                                   "'{}' does not name a template", name);
     /* [temp.dep.candidate]: called with a type-dependent argument, or
        of a dependent explicit argument, the call is made at
-       instantiation, the explicit arguments kept as the first
-       template's dependent specialization */
+       instantiation, the explicit arguments kept as a dependent
+       specialization of the first template that takes them */
     bool dependent = false;
     for (Expression argument : arguments)
         dependent = dependent || argument.is_type_dependent();
@@ -388,10 +409,25 @@ Analysed<Expression> ExpressionRules::template_id_call(
         return undeclared(id, name);
     if (dependent) {
         Type unresolved_id = Type::placeholder();
-        if (first)
+        /* (of the first template that takes them: `true` is no argument
+           of one whose parameter is a type) */
+        if (first) {
+            Optional<Template> takes;
+            uint32_t taken = 0;
+            uint32_t i = 0;
+            for (Declaration d : found) {
+                auto t = d.as_template();
+                if (!t)
+                    continue;
+                if (!takes && !(ends[i] & invalid_arguments)) {
+                    takes = t;
+                    taken = i;
+                }
+                i++;
+            }
             unresolved_id = Specializations(context).written(
-                *first, explicit_of(given.span(), ends, 0));
-        else
+                takes.value_or(*first), explicit_of(given.span(), ends, taken));
+        } else
             unresolved_id = *unfound;
         if (Checked captured = LambdaRules(context).dependent_member_call(
                 context.location(id), found, arguments, given.span());

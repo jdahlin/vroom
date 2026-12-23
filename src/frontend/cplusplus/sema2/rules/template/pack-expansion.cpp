@@ -40,6 +40,8 @@ Substitution::expansion(const UnexpandedPacks &named)
 {
     Optional<uint32_t> count;
     bool kept = false;
+    /* each pack with arguments has one, itself an expansion */
+    bool renamed = true;
     for (const UnexpandedPack &pack : named) {
         uint32_t mine = 0;
         if (pack.variable) {
@@ -54,6 +56,8 @@ Substitution::expansion(const UnexpandedPacks &named)
                 continue;
             }
             mine = variables->count;
+            renamed = renamed && mine == 1 &&
+                      names_pack(pack_variables[variables->first]);
         } else {
             auto argument = whole(*pack.parameter);
             if (!argument) {
@@ -62,7 +66,9 @@ Substitution::expansion(const UnexpandedPacks &named)
             }
             if (argument->kind != TemplateArgumentKind::Pack)
                 return Expansion{.state = Expansion::State::Invalid};
-            mine = context.elements(*argument).argument_count();
+            Specialization elements = context.elements(*argument);
+            mine = elements.argument_count();
+            renamed = renamed && mine == 1 && elements.argument(0).expansion;
         }
         if (count && *count != mine) {
             bool expands = false;
@@ -82,7 +88,10 @@ Substitution::expansion(const UnexpandedPacks &named)
         mixed = true;
         return Expansion{.state = Expansion::State::Invalid};
     }
-    if (kept)
+    /* [temp.variadic]/5: with the others' packs renamed (an alias
+       template's, given the pack of a template-id written in a template),
+       the one element is an expansion of them all */
+    if (kept && !renamed)
         return context.not_yet(point, "temp.variadic",
                                "an expansion of packs of a template and of "
                                "a member template of it");

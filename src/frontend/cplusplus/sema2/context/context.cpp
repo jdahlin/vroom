@@ -1378,6 +1378,18 @@ Expression Context::rebuilt(Expression e,
     Storage::ExpressionRecord r = storage.expressions[e.index()];
     r.type = type.stored();
     r.lowering_nonconstant = false;
+    /* [expr.type]/1, [expr.call]/14: a call whose dependent result type is a
+       reference now is a glvalue of what it refers to */
+    if (r.kind == ExpressionKind::Call ||
+        r.kind == ExpressionKind::MemberCall ||
+        r.kind == ExpressionKind::IndirectCall)
+        if (auto reference = type.as_reference()) {
+            r.category = ValueCategory::Xvalue;
+            if (reference->is_lvalue() ||
+                reference->referred().as_function_type())
+                r.category = ValueCategory::Lvalue;
+            r.type = reference->referred().stored();
+        }
     auto shape = expression_shape(r);
     if (declaration && shape.declaration)
         *shape.declaration = declaration->index();
@@ -2676,7 +2688,11 @@ void Context::names_refused(SyntaxElement e)
         return;
     }
     if (ClassSpecifier::accepts(e.kind())) {
-        name_refused(ClassSpecifier(e).class_head().identifier());
+        /* (beside a class-head-name, the identifier is the
+           class-virt-specifier) */
+        auto head = ClassSpecifier(e).class_head();
+        if (!head.class_head_name())
+            name_refused(head.identifier());
         return;
     }
     if (ElaboratedClassSpecifier::accepts(e.kind())) {

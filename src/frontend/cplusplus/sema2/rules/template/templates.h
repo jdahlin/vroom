@@ -244,6 +244,13 @@ class TemplateRules
     Checked constraints_hold(Template of,
                              CheckedSpan<const TemplateArgument> arguments,
                              Location at);
+    /* [temp.alias]/2, [temp.deduct]/8: whether what the alias template's
+       defining-type-id requires of its arguments (its obligations) is valid
+       with `arguments`; true while one is dependent */
+    Analysed<bool>
+    alias_obligations_hold(Template of,
+                           CheckedSpan<const TemplateArgument> arguments,
+                           Location at);
     /* ... of a template template-parameter's template-id */
     Checked
     parameter_constraints_hold(Template parameter,
@@ -783,6 +790,8 @@ class Substitution
        an expansion), and the value of each */
     Analysed<Optional<uint32_t>> elements_of(Expression pattern);
     Analysed<Expression> element_of(Expression pattern, uint32_t i);
+    void record_local(Variable pattern, Variable instance);
+    Optional<Variable> enclosing_instance(Variable pattern) const;
     /* ... the last binding of `from`, if one */
     Optional<Declaration> renamed(Declaration from) const;
     /* [temp.dep.type]/1: within a class template's members, the class

@@ -149,6 +149,18 @@ class ExpressionRules
                                              Expression right);
     Analysed<Expression> property_increment(Location at, uint8_t how,
                                             Expression property);
+    /* [temp.dep.expr]/3.1: whether ranking the functions of a name, given
+       so many arguments, is the instantiation's: one of several takes that
+       many, with a dependent parameter (function-call.cpp) */
+    struct DependentRanking {
+        uint32_t candidates = 0;
+        bool dependent = false;
+        void add(Function f, uint32_t given);
+        bool waits() const
+        {
+            return dependent && candidates > 1;
+        }
+    };
     /* [temp.dep]/1: overload resolution of a call of `found` is the
        instantiation's (function-call.cpp) */
     static bool

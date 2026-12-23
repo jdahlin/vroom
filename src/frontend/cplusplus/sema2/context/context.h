@@ -507,6 +507,13 @@ class Context : public Diagnostics
         uint16_t a, b;
     };
     Optional<Depths> equivalent_depths;
+    /* [temp.over.link]/5: while two requires-expressions are compared:
+       their local parameters' scopes, and those of the ones around */
+    struct RequirementScopes {
+        Scope a, b;
+        Optional<const RequirementScopes &> outer;
+    };
+    mutable Optional<const RequirementScopes &> equivalent_requirements;
     /* [abi:mangle.template-param]: while the types of a mangled name are
        compared, whose template parameters are written by their index */
     bool equivalent_by_index = false;
@@ -989,6 +996,13 @@ class Context : public Diagnostics
                             .again = true,
                             .redundant = local.is_defined()});
     }
+    /* [temp.inst], [expr.prim.lambda.capture]/7: a variable of a pattern's
+       body that a lambda may name without capturing it, and the variable
+       an instantiation's body has for it */
+    struct LocalInstance {
+        Variable pattern, instance;
+    };
+    OwnedArray<LocalInstance> local_instances;
     /* ... all of them, in order */
     CheckedSpan<const BlockType> block_types() const
     {

@@ -91,7 +91,10 @@ Checked TemplateRules::define(Function used)
        and one's whose return type is deduced from it */
     if (used.explicitly() == Explicitly::InstantiatedElsewhere &&
         used.constexpr_kind() == ConstexprKind::None &&
-        !used.has_undeduced_return())
+        !used.has_undeduced_return() &&
+        !used.symbol_attributes().always_inline &&
+        !(used.instantiated_from() &&
+          used.instantiated_from()->symbol_attributes().always_inline))
         return done;
     Diagnostics::Reported outside_immediate_context(context);
     Specializations published(context);
@@ -1895,6 +1898,9 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                                   "exceeded maximum depth of 1024");
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
+    /* [class.pre]/2: a specialization of a final class template is final */
+    if (pattern.is_final())
+        context.make_final(made);
     if (Checked befriended = instantiate_friends(substitution, pattern, made);
         !befriended)
         return befriended;

@@ -148,8 +148,23 @@ bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n)
             return true;
         if (auto owner = s->owner(); owner && befriends(n, *owner))
             return true;
+        /* (an instantiation's local class is in its template's scope, but
+           the function is the specialization's) */
+        if (auto f = local_in(*s);
+            f && (befriends(n, *f) || within_member_or_friend(f->scope(), n)))
+            return true;
     }
     return false;
+}
+
+/* [class.local]/1, [class.access]/2: the function a local class is
+   declared in, whose access its members have */
+Optional<Function> AccessRules::local_in(Scope s)
+{
+    auto c = scope_class(s);
+    if (!c || s != c->members())
+        return none_value;
+    return c->scope().function();
 }
 
 /* [class.access.base]/1: "If a class is declared to be a base class
@@ -200,6 +215,8 @@ bool AccessRules::within_derived(Optional<Scope> from, Class n,
                                  Optional<Class> object)
 {
     for (Optional<Scope> s = from; s; s = s->enclosing()) {
+        if (auto f = local_in(*s); f && within_derived(f->scope(), n, object))
+            return true;
         auto p = scope_class(*s);
         if (!p || !p->derives_from(n) || *s != p->members())
             continue;
@@ -392,8 +409,14 @@ Checked AccessRules::check_specialization(Function made, Function pattern)
     for (const Context::SpecializationAccess &kept :
          context.specialization_access) {
         const Context::DeferredAccess &use = kept.use;
-        if (kept.pattern != pattern.index() ||
-            named_accessible(site, use.member, use.naming, use.naming))
+        if (kept.pattern != pattern.index())
+            continue;
+        /* [class.protected]/1: of a non-static member through its object */
+        Optional<Class> object;
+        auto called = use.member.as_function();
+        if (use.member.as_data_member() || (called && called->object_class()))
+            object = use.naming;
+        if (named_accessible(site, use.member, use.naming, object))
             continue;
         MemberAccess access = use.member.member_access();
         checked = context.ill_formed(
@@ -459,6 +482,19 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
             {.pattern = f->index(),
              .use = {.at = at, .member = member, .naming = naming}});
         return done;
+    }
+    /* [temp.dep.type]: a dependent base of a class template may derive
+       from the member's class: a protected name is asked again of each
+       specialization */
+    if (auto f = context.enclosing_function();
+        f && declared == MemberAccess::Protected) {
+        auto p = f->member_of();
+        if (p && p->dependent_base_count() != 0) {
+            context.specialization_access.append(
+                {.pattern = f->index(),
+                 .use = {.at = at, .member = member, .naming = naming}});
+            return done;
+        }
     }
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&

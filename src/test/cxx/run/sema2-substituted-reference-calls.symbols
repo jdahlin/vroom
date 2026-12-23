@@ -1,0 +1,9 @@
+_ZN1VIiE3setEi weak comdat
+_ZN1VIiE4backEv weak comdat
+_ZN1VIiE4copyEv weak comdat
+_ZN1VIiE5againEv weak comdat
+_ZN1VIiE5firstERS0_ weak comdat
+_ZN1VIiE5twiceEv weak comdat
+_ZN1VIiE6as_intEv weak comdat
+_ZN1VIiEC2Ev weak comdat
+main global

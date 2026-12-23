@@ -329,6 +329,14 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 alias = context.name(component);
             continue;
         }
+        /* [namespace.udecl]/20: "the name introduced by the
+           using-declaration is treated as a typedef-name", of a dependent
+           type */
+        if (auto using_ = found->as_base_using(); using_ && using_->typename_) {
+            dependent = context.dependent_name_type(using_->qualifier, name);
+            before.levels = WrittenQualifier::Unnamed;
+            continue;
+        }
         /* [temp.names]: a template is named with its arguments.  [impl.sema2]:
            -fms-compatibility finds a dependent base's there */
         if (found->as_template() && in_class_of_dependent_bases(context))
