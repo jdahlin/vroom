@@ -40,9 +40,17 @@ X yet [label]").  Without the flag nothing changes.
 
 ## Scope: C++20, measured on clang's tests
 
-sema2 follows C++20 (n4861) alone: `-fsema2` with another `-std=` is an
-error.  Its measure is `vtest sema2`: the 978 C++20 runs (last `-std=` is
-c++20, gnu++20 or c++2a, as `cxx-sema --by-std` counts them) of cxx-sema's
+sema2 follows C++20 (n4861).  `-fsema2` takes `-std=c++20` and later; an
+older edition is an error.  What a later edition adds is a rule asked for by
+its row of `diff/language-features.inc` (`context.has(LanguageFeature::X)`),
+so C++20 refuses it as clang does; today: `auto(x)`, explicit object
+parameters and `operator[]` of any number of arguments (C++23), what libc++
+and libc++abi need in V8's C++26 build.  Not yet: an explicit object
+parameter of a lambda with captures or of a conversion function, and
+[basic.scope.scope]'s rule that `f(int)` and `f(this A &, int)` are one
+function declared twice.
+
+sema2's measure is `vtest sema2`: the 978 C++20 runs (last `-std=` is c++20, gnu++20 or c++2a, as `cxx-sema --by-std` counts them) of cxx-sema's
 tests (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
 against clang's recorded error lines (`src/test/cxx/sema/clang-oracle.tsv`,
 no clang runs): agree, not yet (a refusal), not parsed (the parser's or

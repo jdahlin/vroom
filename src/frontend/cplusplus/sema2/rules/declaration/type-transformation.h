@@ -23,6 +23,10 @@ class TypeTransformationRules
        dependent one */
     Analysed<Type> transformed(Location at, TypeTransformation which,
                                Type operand);
+    /* that `which` accepts the dependent `type`, asked where it is
+       instantiated ([temp.deduct]/8: a substitution failure in a
+       signature) */
+    void check_later(TypeTransformation which, Type type);
 
   private:
     Type without(Type type, CvQualifiers removed);

@@ -284,6 +284,9 @@ class InitializationRules
     /* [dcl.init]/16: direct-initialization, which an explicit conversion
        function converts for too ([class.conv.fct]/2) */
     bool direct = false;
+    /* [over.match.ctor]/1: copy-initialization, for which "the candidate
+       functions are all of the converting constructors" */
+    bool converting = false;
     /* [dcl.init.list]/7: the standard conversion after a conversion function
        may not narrow */
     bool narrowing_checked = false;

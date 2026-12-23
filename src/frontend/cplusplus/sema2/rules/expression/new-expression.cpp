@@ -248,7 +248,10 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
     if (placement.size() > UINT8_MAX)
         return context.not_yet(written, "expr.new",
                                "a new-placement of so many arguments");
+    /* (of the current instantiation too: which constructor and allocation
+       function it calls are the specialization's) */
     bool dependent = parts.allocated.is_dependent() ||
+                     of_current_instantiation(parts.allocated.element_type()) ||
                      (parts.count && parts.count->is_type_dependent());
     for (Expression argument : placement)
         dependent = dependent || argument.is_type_dependent();
@@ -324,16 +327,14 @@ ExpressionRules::new_values(NewParts parts,
         parts.allocated = *deduced;
     }
     bool dependent = parts.allocated.is_dependent() ||
+                     of_current_instantiation(parts.allocated.element_type()) ||
                      (parts.count && parts.count->is_type_dependent());
     for (Expression argument : placement)
         dependent = dependent || argument.is_type_dependent();
     for (Expression clause : clauses)
-        dependent = dependent || clause.is_type_dependent();
-    /* (with no initializer nothing kept would say which constructor a
-       specialization of the current instantiation calls) */
-    auto current = parts.allocated.element_type().as_class();
-    dependent = dependent || (parts.form == NewInitializerForm::None &&
-                              current && current->is_pattern());
+        dependent = dependent || clause.is_type_dependent() ||
+                    converts_at_instantiation(clause.type(),
+                                              parts.allocated.element_type());
     NewForm form{.placement = static_cast<uint8_t>(placement.size()),
                  .written = parts.form,
                  .counted = static_cast<bool>(parts.count),

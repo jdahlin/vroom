@@ -248,6 +248,30 @@ Analysed<Expression> OverloadedAddress::without_target(Expression set)
     return single;
 }
 
+Analysed<Expression> OverloadedAddress::only_addressable(Expression set)
+{
+    Optional<Function> only;
+    for (uint32_t i = 0; i < set.overload_count(); i++) {
+        auto f = set.overload(i).as_function();
+        if (!f)
+            return set;
+        /* [ext:gnu_attributes]: it has no address */
+        if (f->first_sized_parameter())
+            continue;
+        auto satisfied = TemplateRules(context).satisfies(*f, set.where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            continue;
+        if (only || EnableIfRules::has_conditions(*f))
+            return set;
+        only = *f;
+    }
+    if (!only)
+        return set;
+    return named(set, *only);
+}
+
 /* /2: "If there is no target, all non-template functions named are
    selected"; /5: those whose constraints are not satisfied, and those
    another is more constrained than, are eliminated: the one left */

@@ -683,7 +683,8 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
    a return without an operand ([stmt.return]/2) */
 Checked DeclarationRules::finish_return_deduction(Function f)
 {
-    if (!f.has_undeduced_return() || f.is_templated())
+    if (!f.has_undeduced_return() || f.is_templated() ||
+        context.scope().is_templated())
         return done;
     Type declared = f.return_type();
     if (!declared.is_placeholder() && !declared.is_decltype_auto())

@@ -1,0 +1,9 @@
+_Z2fr1AIiE weak comdat
+_Z2ftIiEDv4_xS0_T_ weak comdat
+_Z3runv global
+_ZN1AIiE2stEDv4_x weak comdat
+_ZNK1AIiE2inEDv4_x weak comdat
+_ZNK1AIiE2tmIiEEDv4_xS2_T_ weak comdat
+_ZNK1AIiE3outEDv4_x weak comdat
+_ZNK1N2inEDv4_x weak comdat
+main global

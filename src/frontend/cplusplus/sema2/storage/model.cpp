@@ -319,6 +319,16 @@ uint8_t Expression::dependent_operator() const
     return home->expressions[slot].of(ExpressionKind::Dependent).dependent.op;
 }
 
+bool Expression::is_decay_copy() const
+{
+    if (kind() != ExpressionKind::Dependent ||
+        dependent_form() != DependentForm::Construct)
+        return false;
+    auto written = static_cast<DependentConstruct>(dependent_operator());
+    return written == DependentConstruct::DecayCopy ||
+           written == DependentConstruct::BracedDecayCopy;
+}
+
 TemplateParameterPosition Expression::template_parameter() const
 {
     return TemplateParameterPosition::unpacked(
@@ -735,6 +745,11 @@ bool Expression::is_value_dependent() const
     for (Expression operand : operands())
         dependent = dependent || operand.is_value_dependent();
     return dependent;
+}
+
+bool Expression::is_implicit_construction() const
+{
+    return home->expressions[slot].implicit_construction;
 }
 
 bool Expression::from_parentheses() const
@@ -1282,7 +1297,8 @@ Parameter ParameterList::Iterator::operator*() const
                         .name = stored.name,
                         .has_default = stored.has_default,
                         .object_size = stored.object_size,
-                        .alias_alignment = stored.alias_alignment};
+                        .alias_alignment = stored.alias_alignment,
+                        .explicit_object = stored.explicit_object};
     if (stored.default_argument)
         parameter.default_argument =
             Expression(*home, *stored.default_argument);
@@ -1358,7 +1374,8 @@ bool ParameterList::same_types(ParameterList b) const
         /* [ext:gnu_attributes]: functions that differ in it are
            overloads */
         if (!(parameter.type.unqualified() == (*other).type.unqualified()) ||
-            parameter.object_size != (*other).object_size)
+            parameter.object_size != (*other).object_size ||
+            parameter.explicit_object != (*other).explicit_object)
             return false;
         ++other;
     }
@@ -1585,9 +1602,20 @@ bool Function::friend_constraint_enclosing() const
 
 Optional<Class> Function::object_class() const
 {
-    if (is_static_member())
+    if (is_static_member() || has_explicit_object())
         return none_value;
     return member_of();
+}
+
+bool Function::has_explicit_object() const
+{
+    ParameterList list = parameters();
+    return !list.empty() && (*list.begin()).explicit_object;
+}
+
+bool Function::is_called_on_object() const
+{
+    return member_of() && !is_static_member();
 }
 
 ConstexprKind Function::constexpr_kind() const
@@ -2327,7 +2355,7 @@ bool LookupResult::has_non_static_member_function() const
         if (auto t = d.as_template())
             if (auto pattern = t->pattern())
                 f = pattern->as_function();
-        if (f && f->object_class())
+        if (f && f->is_called_on_object())
             return true;
     }
     return false;

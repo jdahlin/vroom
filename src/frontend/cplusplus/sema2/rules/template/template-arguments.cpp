@@ -80,6 +80,32 @@ static Analysed<bool> names_template(Context &context, SyntaxElement argument)
     return first && first->as_template();
 }
 
+/* [temp.arg]/2: `argument`, read as an expression where the grammar alone
+   does not say what X::Y is (a member of a base class that is a template's
+   argument), is a qualified-id of a type */
+static Analysed<bool> names_member_type(Context &context,
+                                        SyntaxElement argument)
+{
+    SyntaxElement name = syntax::id_expression_in(argument);
+    if (!name || name.is_token() || !QualifiedId::accepts(name.kind()))
+        return false;
+    auto [nested, identifier] = syntax::qualified_name(name);
+    if (!nested || !identifier)
+        return false;
+    auto region = qualifier(context, NestedNameSpecifier(nested));
+    if (!region)
+        return region.failure();
+    if (region->dependent)
+        return false;
+    auto found = QualifiedNameRules(context).lookup(
+        *region->region, context.name(identifier), identifier);
+    if (!found)
+        return found.failure();
+    auto first = found->first();
+    return first && (first->as_class() || first->as_enumeration() ||
+                     first->as_type_alias());
+}
+
 /* [temp.arg]/1: the form a template-argument is written in, for one whose
    parameter is not known: an expansion's before it, or a dependent name's */
 static Analysed<TemplateParameterKind> written_form(Context &context,
@@ -93,6 +119,11 @@ static Analysed<TemplateParameterKind> written_form(Context &context,
                 nested && identifier &&
                 syntax::template_keyword_before(id, identifier))
                 return TemplateParameterKind::Template;
+        auto type = names_member_type(context, argument);
+        if (!type)
+            return type.failure();
+        if (*type)
+            return TemplateParameterKind::Type;
         return TemplateParameterKind::NonType;
     }
     /* (a token: a type's keyword, or a literal) */
@@ -644,17 +675,31 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                          StandardKeyword::Nullptr, StandardKeyword::This));
         /* (a simple-template-id that is no type-id is a variable's, a
            function's or a concept's) */
-        if (literal || (!argument.is_token() &&
+        bool expression =
+            literal || (!argument.is_token() &&
                         !cplusplus::TypeId::accepts(argument.kind()) &&
                         (SimpleTemplateId::accepts(argument.kind()) ||
-                         !SimpleTypeSpecifier::accepts(argument.kind()))))
+                         !SimpleTypeSpecifier::accepts(argument.kind())));
+        bool member = false;
+        if (expression && !literal) {
+            auto named = names_member_type(context, argument);
+            if (!named)
+                return named.failure();
+            member = *named;
+        }
+        if (expression && !member)
             return context.ill_formed(argument, "temp.arg.type",
                                       "template argument for template type "
                                       "parameter must be a type");
         Analysed<Type> type = Failed{Failure::Diagnosed};
         /* [ext:clang_vla]: clang's error for a variably modified one */
         BoundsCollector bounds(context);
-        if (argument.is_token())
+        if (member) {
+            auto [nested, identifier] =
+                syntax::qualified_name(syntax::id_expression_in(argument));
+            type = type_named_in(NestedNameSpecifier(nested), identifier,
+                                 SimpleTemplateId(), false);
+        } else if (argument.is_token())
             type = simple_type_specifier(argument);
         else
             type = type_id(argument);

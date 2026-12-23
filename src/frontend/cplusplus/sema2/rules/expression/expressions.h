@@ -42,6 +42,9 @@ struct MemberLookup {
     bool qualified = false;
     /* ... and the class that qualified-id names */
     Optional<Class> naming;
+    /* [class.protected]/1: the class of the object expression, where
+       `object` is its subobject of class `naming` */
+    Optional<Class> through;
     /* a dependent one's name as written, a DependentName type, and the
        names of its nested-name-specifier */
     Optional<Type> written;
@@ -324,7 +327,8 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> qualified_id(QualifiedId written);
-    Expression dependent_base_member(SyntaxElement id);
+    Expression dependent_base_member(SyntaxElement id,
+                                     const LookupResult &found);
     /* (unqualified: its access is checked here, a qualified-id's by
        qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
@@ -730,6 +734,10 @@ class ExpressionRules
                                                 SyntaxElement list);
     Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
                                          SyntaxElement list);
+    /* P0849R8 (C++23): auto(x), or auto{x}; ... of `value`, analysed */
+    Analysed<Expression> decay_copy(SyntaxElement at, SyntaxElement list,
+                                    bool braced);
+    Analysed<Expression> decay_copy(Location at, Expression value, bool braced);
     Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,
                                                         Type result);
     /* [over.over]/1: an overload set `set` cast to `to` */
@@ -820,7 +828,7 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value,
         Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
-        bool qualified = false);
+        bool qualified = false, Optional<Class> through = none_value);
     using ExplicitEnds = std::array<uint32_t, 64>;
     /* (in an end: the arguments are none of this template's,
        [temp.deduct]/2) */
@@ -1033,6 +1041,11 @@ class ExpressionRules
         Location parenthesis;
         Location closing;
     };
+    /* a callee no arguments could be passed to, of a call that waits for the
+       instantiation */
+    static bool never_called(Expression callee);
+    /* clang's words of a callee of `type` */
+    Failed not_a_function(Location at, Type type);
     /* a call through the value or object `target` */
     Analysed<Expression>
     called_value(const CallPlace &place, Expression target,
@@ -1056,6 +1069,14 @@ class ExpressionRules
                 const ScratchFrame<SyntaxElement> &written);
     Analysed<Expression> object_subscript(Location at, Expression object,
                                           Expression index);
+    Analysed<Expression>
+    object_subscript(Location at, Expression object,
+                     const ScratchFrame<Expression> &arguments);
+    /* P2128R6 (C++23): object[a, b], object[] */
+    Analysed<Expression> several_subscripts(PostfixOperation at,
+                                            PostfixOperationSubscript written);
+    Analysed<Expression>
+    subscripts_values(Location at, const ScratchFrame<Expression> &operands);
     Analysed<Expression> arrow_operand(Location op, Expression object);
     Analysed<Expression>
     call_through(PostfixOperationCall call, Optional<Expression> analysed,

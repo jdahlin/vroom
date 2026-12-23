@@ -1698,6 +1698,9 @@ class Parser
     /* *parameters: the function parameter scope it made */
     NodeIndex parameters_and_qualifiers(Optional<ScopeIndex &> parameters = {});
     bool parameters_follow(DeclaratorForm form);
+    /* whether the declarator-id of `facts` is a member its class declares as
+       an object */
+    bool names_data_member(const DeclaratorFacts &facts);
     NodeIndex parameter_declaration_clause(Optional<bool &> placeholder = {});
     NodeIndex parameter_declaration(Optional<bool &> placeholder = {});
     NodeIndex trailing_return_type();

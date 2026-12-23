@@ -551,6 +551,20 @@ void Mangler::dependent(Expression e)
         writer.write(itanium::Terminal::EEnd);
         return;
     case DependentForm::Construct:
+        /* (auto(x) and auto{x}, clang's: of the type Da) */
+        if (op == static_cast<uint8_t>(DependentConstruct::DecayCopy)) {
+            writer.write(itanium::Terminal::CvCast);
+            type(Type::placeholder());
+            operands(e);
+            return;
+        }
+        if (op == static_cast<uint8_t>(DependentConstruct::BracedDecayCopy)) {
+            writer.write(itanium::Terminal::TlBracedCast);
+            type(Type::placeholder());
+            operands(e);
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
         if (op != 0) {
             writer.write(itanium::Terminal::TlBracedCast);
             type(e.type());

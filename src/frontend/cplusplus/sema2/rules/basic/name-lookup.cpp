@@ -187,7 +187,8 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
     /* [class.member.lookup]: a class's scope, its bases' too */
     if (auto owner = region.owner())
         if (auto class_ = owner->as_class()) {
-            auto members = MemberLookupRules(context).lookup(*class_, name, at);
+            auto members =
+                MemberLookupRules(context, *this).lookup(*class_, name, at);
             if (!members)
                 return members.failure();
             if (which == LookupFor::Any || members->found.empty() ||

@@ -93,7 +93,7 @@ uint32_t Context::last_guide(Template of)
 }
 
 /* [temp.dep.type]/1, /7.1: whether `type`, itself not dependent in the
-   model, is made of a class of the current instantiation */
+   model, is made of a class or an enumeration of the current instantiation */
 static bool of_current_instantiation(Type type)
 {
     if (auto pointer = type.as_pointer())
@@ -112,6 +112,8 @@ static bool of_current_instantiation(Type type)
         return found;
     }
     /* (a closure type of an instantiation is in the template's scope) */
+    if (auto enumeration = type.as_enumeration())
+        return enumeration->is_pattern();
     auto c = type.as_class();
     return c && c->is_pattern();
 }

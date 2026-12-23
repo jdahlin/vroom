@@ -37,11 +37,12 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
         type.fundamental_type() == FundamentalType::StdNullptrT)
         return Scalar::Ptr;
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t (one
-       to a member function is no scalar: held_in_memory()) */
+       to a member function is no scalar: held_in_memory()), an int in the
+       Microsoft ABI */
     if (auto pointer = type.as_member_pointer()) {
-        if (pointer->to_function() || back_end.windows())
+        if (pointer->to_function())
             return none_value;
-        return Scalar::I64;
+        return data_member_scalar();
     }
     /* [basic.fundamental]/12: float and double are IEEE-754's binary32 and
        binary64 on the targets, and long double on some */
@@ -92,7 +93,7 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
 
 /* a constant of the model (a float's or a double's: the bits of a double)
    in a register of the scalar's type */
-static Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
+Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
 {
     vir::Type type = codegen::gen::scalar_type(scalar);
     if (codegen::gen::scalar_is_float(scalar))
@@ -645,6 +646,7 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
        [ext:gnu_attributes]: a sized one is followed by its size) */
     Scope::Members variable = f.parameter_scope()->begin();
     uint32_t group = implicit;
+    uint32_t mark = live.size();
     for (Parameter parameter : f.definition_parameters()) {
         const Passed &p = passed[group];
         uint32_t pieces = first[group];
@@ -689,6 +691,11 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
                             size, b);
         ++variable;
     }
+    /* [impl.clang]: the Microsoft ABI's are destroyed in the order of the
+       list */
+    if (context.microsoft_layout())
+        for (uint32_t end = live.size(); mark + 1 < end; mark++, end--)
+            std::swap(live[mark], live[end - 1]);
 }
 
 /* the parameter types as passed: after a pass_object_size parameter the
@@ -1160,7 +1167,8 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
         }
         if (points_to_member_function(type)) {
             store_member_function(
-                member_function_words(type, v.constant_value()), object, b);
+                type, member_function_words(type, v.constant_value()), object,
+                b);
             return;
         }
         copy_constant(static_cast<uint32_t>(v.constant_value()), object,
@@ -1752,12 +1760,6 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     bool through_member =
         e.kind() == ExpressionKind::IndirectCall &&
         e.callee().kind() == ExpressionKind::MemberPointerAccess;
-    if (through_member && back_end.windows()) {
-        refuse(e.where(), "expr.mptr.oper",
-               "a call through a pointer to member function of the "
-               "Microsoft ABI");
-        return b.integer(vir::Type::I32, 0);
-    }
     bool member = e.kind() == ExpressionKind::MemberCall ||
                   e.kind() == ExpressionKind::Construct || through_member;
     /* [expr.call]/12: the arguments with no parameter, of the types the
@@ -1947,9 +1949,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
 
 bool Lowering::destroyed_by_callee(Type type) const
 {
-    auto c = type.as_class();
-    return c && c->has_nontrivial_destructor() &&
-           !c->is_nontrivial_for_calls().value_or(true);
+    return context.destroyed_by_callee(type);
 }
 
 void Lowering::hand_over(uint32_t mark)
@@ -1977,13 +1977,13 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
     initialize_object(argument, object, false, b);
     /* [abi:non-trivial-parameters]: destroyed by the caller, at the end of
        the full-expression */
-    if (p.by_address && !trivially_destructible(type))
-        live.append({.of = type, .at = object});
-    else if (destroyed_by_callee(type))
+    if (destroyed_by_callee(type))
         live.append({.of = type,
                      .at = object,
                      .unwinding_only = true,
                      .argument = true});
+    else if (p.by_address && !trivially_destructible(type))
+        live.append({.of = type, .at = object});
     if (p.by_address)
         object = b.to_piece(object, Scalar::Ptr);
     append_pieces(object, type, p, arguments, b);
@@ -2006,21 +2006,21 @@ void Lowering::append_pieces(Value object, Type type, const Passed &p,
 
 /* [class.inhctor.init]/1, [expr.prim.lambda.closure]/7: the parameter's
    own object passed on: by address the caller of this function destroys
-   it, by value the callee of this call if any does (trivial_abi) */
+   it, but where the callee of this call does (destroyed_by_callee) */
 void Lowering::forward_argument(Expression argument, Type type, const Passed &p,
                                 OwnedArray<Value> &arguments,
                                 FunctionBuilder &b)
 {
     Value object = address(argument.operand(), b);
-    if (p.by_address) {
-        arguments.append(b.to_piece(object, Scalar::Ptr));
-        return;
-    }
     if (destroyed_by_callee(type))
         for (uint32_t i = 0; i < live.size(); i++)
             if (live[i].at.id == object.id &&
                 live[i].kind == LiveObject::Kind::Object)
                 retire(i);
+    if (p.by_address) {
+        arguments.append(b.to_piece(object, Scalar::Ptr));
+        return;
+    }
     append_pieces(object, type, p, arguments, b);
 }
 
@@ -2030,11 +2030,13 @@ SymbolAttributes Lowering::asked_of(Declaration entity) const
 {
     SymbolAttributes asked;
     if (auto pattern = entity.instantiated_from())
-        asked = pattern->symbol_attributes();
+        asked = asked_of(*pattern);
+    /* (a member template of a class template's specialization has a pattern
+       that is instantiated itself) */
     if (auto f = entity.as_function())
         if (auto made = f->specialization())
             if (auto pattern = made->of().pattern())
-                asked.merge(pattern->symbol_attributes());
+                asked.merge(asked_of(*pattern));
     asked.merge(entity.symbol_attributes());
     return asked;
 }
@@ -2354,7 +2356,8 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
             if (e.operand().kind() != ExpressionKind::Literal)
                 discarded(e.operand(), b);
             if (e.type().as_member_pointer())
-                return b.integer(vir::Type::I64, zero_value(e.type()));
+                return constant_value(data_member_scalar(),
+                                      zero_value(e.type()), b);
             return b.integer(vir::Type::Ptr, 0);
         /* [conv.qual], [conv.ptr]/2: the same address */
         case ConversionKind::Qualification:
@@ -2927,7 +2930,7 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
         return ComplexLowering(*this, b).compare(e);
     if (e.left().type().as_pointer() || e.right().type().as_pointer())
         return pointer_binary(e, b);
-    if (e.left().type().as_member_pointer() && !back_end.windows())
+    if (e.left().type().as_member_pointer())
         return member_pointers_compared(e, b);
     Type operands = e.left().type().unqualified();
     bool wide = is_wide(operands);
@@ -3029,7 +3032,7 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
 {
     if (e.operand().type().as_complex())
         return ComplexLowering(*this, b).converted(e);
-    if (e.operand().type().as_member_pointer() && !back_end.windows())
+    if (e.operand().type().as_member_pointer())
         return member_pointer_test(e.operand(), b);
     Optional<Scalar> from = scalar_of(e.operand().type());
     Optional<Scalar> to = scalar_of(e.type());

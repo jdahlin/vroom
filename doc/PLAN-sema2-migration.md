@@ -19,7 +19,7 @@ ID from its file and signature, its lines and package) with a status:
 - `partial`, `missing`: the note says what is left
 - `replaced`: sema2 does it another way; the note says which
 - `obsolete`: it served sema1's own structure; the note says what
-- `out-of-scope`: an edition other than C++20, or a target sema2 lacks
+- `out-of-scope`: an edition before C++20, or a target sema2 lacks
 - `unclassified`: nobody has read it
 
 `update` takes in changed sources, `set` records a judgement, `report
@@ -234,6 +234,11 @@ current; it is where work resumes.
   `--check all`, spec-refs, spec-anchors and g++-14 clean.
   `-fsyntax-only` against `baee9510ac`: instructions at most +0.23%, peak
   memory the same.
+- **V8** (15.9.135, `packages/` port, feature `sema2`; 2026-12-23): all 2,079
+  C++ files compile, `d8` links and runs.  Its own `mjsunit`: default 9,415
+  of 9,416, stress 9,358 of 9,359, jitless 7,957 of 7,958; the one,
+  `maglev/regress-569376794-1`, is stack use, not sema2's (TODO.md, "Stack
+  frames of large functions").  A clean build is about 30 minutes at `-j 5`.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
@@ -429,7 +434,11 @@ Left by the packages (refused):
   sema1 accepts it too).
 
 - R19: a generic lambda in a template whose call, decided by the enclosing
-  template alone, chooses among static and non-static members; a suffix with
+  template alone, chooses among static and non-static members; a generic
+  lambda in a template with a capture-default that names a member of a
+  dependent base by a qualified-id (`Base::at(i)` with `[&]`: `this` is
+  captured once the base is known, when the closure's layout is made and its
+  body is not yet substituted); a suffix with
   literal operator templates and others.  Accepted but different (the closure's
   size only, older): a constexpr local whose value alone a dependent
   expression reads is captured by clang from a generic lambda, not by sema2; a
@@ -928,6 +937,11 @@ default.
   of closures, member aliases and constraints; `vtest sema2-run -O 0`
   lists them.
 
+- An alias template's template-id as a qualifier in a signature
+  (`requires(And<Ok<T>...>::value)`, libc++'s `tuple`): clang's symbol names
+  the alias (`sr3AndI...E`), vcc's what it stands for.  A typedef-name's is
+  kept (`Expression::scoped_alias`).
+
 - [temp.alias]/2, [temp.deduct]/8: a dependent use of a template that takes
   a constrained default is accepted where clang rejects it: with
   `B<T, U = A<T>>` and `A` constrained, `g<int>()` of a `g` that names
@@ -939,10 +953,13 @@ default.
 One program is rejected: `address_of_temporary` takes the address of an
 rvalue, an error clang lets a flag turn into a warning.
 
-Refused for the Microsoft ABI target, where sema1 has them: pointers to
-members (values, locals, calls; their sizes are laid out), classes with a
-destructor or `_Atomic` passed or returned by value, exceptions, dynamic thread_local
-variables, `__float128` and some vector and `__int128` passing.  Bit-fields
+Refused for the Microsoft ABI target, where sema1 has them: exceptions,
+dynamic thread_local variables, `__float128` and some vector and `__int128`
+passing.  Classes passed and returned by value and pointers to members
+(of virtual functions too) are done (2026-12-23), compared with cl 19.52's
+output; left of them: pointers to members of a class that is incomplete or
+has virtual bases, and `this` before the result's address in a member
+function that returns a class in memory.  Bit-fields
 of MinGW's Microsoft layout are refused too.  The programs of `cxx/run`
 that need one of these say `cxx-run-requires: os!=windows`; drop that when
 it is done.
@@ -987,4 +1004,5 @@ sema2 becomes the default when: every row is judged and none in scope is
 `cxx-sema` give at least sema1's results with `-fsema2`; the packages of
 `packages/` build and run; compile time and peak memory are at most
 sema1's on Stockfish and OpenTTD; and C++11 to C++26 are either in sema2 or
-kept on sema1 by a decision.  Then sema1 is removed.
+kept on sema1 by a decision (C++23 and C++26 are taken, feature by feature:
+PLAN-sema2.md, "Scope").  Then sema1 is removed.

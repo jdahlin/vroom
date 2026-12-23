@@ -492,6 +492,9 @@ Analysed<Statement> Substitution::statement(Statement pattern)
 
 Analysed<Expression> Substitution::initializer(Expression pattern)
 {
+    /* [ext:gnu_zero_length_array]: no overload's signature, whose bound of
+       zero is a deduction failure ([temp.deduct]/11) */
+    Restore<bool> empty(empty_arrays, true);
     Optional<Expression> kept;
     if (auto asked = context.initializer_check(pattern)) {
         auto held = expression(*asked);

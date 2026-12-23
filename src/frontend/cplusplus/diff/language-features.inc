@@ -125,6 +125,10 @@ LANGUAGE_FEATURE(BoolIncrement, "bool_increment", Cplusplus98, Cplusplus17,
                  "[diff.cpp14.expr]/1: Remove increment operator with bool operand")
 LANGUAGE_FEATURE(ModularLeftShift, "modular_left_shift", Cplusplus20, Never,
                  "P1236R1: signed integers are two's complement; E1 << E2 is E1 x 2^E2 modulo 2^N")
+LANGUAGE_FEATURE(DecayCopy, "decay_copy", Cplusplus23, Never,
+                 "P0849R8: auto(x) and auto{x}")
+LANGUAGE_FEATURE(ExplicitObjectParameters, "explicit_object_parameters", Cplusplus23, Never,
+                 "P0847R7: a member function's explicit object parameter, this T self")
 LANGUAGE_FEATURE(MultidimensionalSubscript, "multidimensional_subscript", Cplusplus23, Never,
                  "P2128R6: postfix-expression [ expression-list_opt ]")
 LANGUAGE_FEATURE(SizedDeallocation, "sized_deallocation", Cplusplus14, Never,

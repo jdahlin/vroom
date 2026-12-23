@@ -1,7 +1,6 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
 /* [expr.cast]/4: the cast notation converts pointers to members both ways
    across an inaccessible base */
-/* cxx-run-requires: os!=windows */
 struct Base {
     int first;
     int second;

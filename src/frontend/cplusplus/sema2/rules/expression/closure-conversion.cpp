@@ -147,7 +147,9 @@ void LambdaRules::declare_conversion(Class of)
     if (closure.has_lambda_capture() || context.in_template() ||
         !closure.call_operator())
         return;
-    if (auto call = closure.call_operator()->as_function())
+    /* (P0847R7: none of an explicit object parameter's) */
+    if (auto call = closure.call_operator()->as_function();
+        call && !call->has_explicit_object())
         (void)conversion(of, *call);
 }
 
@@ -163,7 +165,8 @@ LambdaRules::conversion_candidate(Location at, Class of, Type to)
     auto generic = closure.call_operator()->as_template();
     to = to.without_reference();
     auto pointer = to.as_pointer();
-    if (!generic || !pointer)
+    if (!generic || !pointer || !generic->pattern() ||
+        generic->pattern()->as_function()->has_explicit_object())
         return Optional<Function>();
     auto type = pointer->pointee().as_function_type();
     if (!type || type->is_variadic())

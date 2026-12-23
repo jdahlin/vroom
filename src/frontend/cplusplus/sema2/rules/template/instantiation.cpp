@@ -168,6 +168,10 @@ Checked TemplateRules::instantiation_state(Instantiation state) const
    function, whose definition a constant expression may need at once */
 Checked TemplateRules::use(Function used, Location at)
 {
+    /* ([temp.inst]/4: a templated entity's own definition uses nothing: each
+       instantiation of it does; a return type to deduce is needed in it) */
+    if (context.scope().is_templated() && !used.has_undeduced_return())
+        return done;
     Context::UsedInstantiation use{.function = used.index(),
                                    .depth = context.instantiation_depth,
                                    .at = at};
@@ -199,8 +203,10 @@ Checked TemplateRules::use(Function used, Location at)
     if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
-    if (context.within.unevaluated || used.body() ||
-        used.instantiation() != Instantiation::NotBegun ||
+    /* ([basic.def.odr]/2: an expression in a discarded statement is not
+       potentially evaluated, so it odr-uses nothing) */
+    if (context.within.unevaluated || context.nesting.discarded ||
+        used.body() || used.instantiation() != Instantiation::NotBegun ||
         (!used.specialization() && !used.instantiated_from()))
         return done;
     if (context.comparing) {
@@ -336,6 +342,12 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
         return room.failure();
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
+    /* [class.access]/8: "The names in a default argument are bound at the
+       point of declaration, and access is checked at that point rather than
+       at any points of use of the default argument" */
+    DeferredAccessCheck access(context);
+    context.access_as = Declaration(used);
+    context.access_from = used.scope();
     if (Optional<Specialization> specialization = used.specialization()) {
         Template of = specialization->of();
         Substitution substitution(context, used.where(), of.depth(),
@@ -558,6 +570,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (!in || !enclose(*in, substitution))
         return context.not_yet(at, "temp.inst",
                                "this static data member's definition");
+    /* [class.access]/6: its type's names are the member's to use */
+    EnteredScope members(context, in->members());
     /* (its bound may be the definition's alone, [dcl.array]/3) */
     auto type_substituted = substitution.type(pattern.type());
     if (!type_substituted)
@@ -583,7 +597,6 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     /* (one initialized in its class has its value from there) */
     if (used.initializer())
         return done;
-    EnteredScope members(context, in->members());
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     if (!initializer) {
@@ -628,7 +641,10 @@ Checked TemplateRules::variable_named(Variable named)
 {
     if (!named.instantiated_from() || named.is_defined())
         return done;
-    if (context.within.unevaluated && named.type().is_complete())
+    bool unused =
+        context.within.unevaluated ||
+        (context.nesting.discarded && !named.is_potentially_constant());
+    if (unused && named.type().is_complete())
         return done;
     return define(named);
 }
@@ -1591,7 +1607,8 @@ Checked TemplateRules::complete(Class c)
    here first declared (hidden) is made with the class's arguments, its
    body where it is used */
 Checked TemplateRules::instantiate_friends(Substitution &substitution,
-                                           Class pattern, Class made)
+                                           Class pattern, Class made,
+                                           Friends which)
 {
     /* (each friend's errors are its own) */
     Failures failed;
@@ -1599,13 +1616,20 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
         Declaration friend_ = context.next_friend(f);
         auto t = friend_.as_template();
         /* (one of a non-template class around it is what it is) */
-        if (t && t->pattern() && t->templated() == DeclarationKind::Function &&
-            t->depth() != 0) {
+        bool made_template = t && t->pattern() &&
+                             t->templated() == DeclarationKind::Function &&
+                             t->depth() != 0;
+        auto function = friend_.as_function();
+        bool declared_here =
+            made_template ||
+            (function && friend_.is_hidden() && !function->specialization());
+        if (declared_here != (which == Friends::DeclaredHere))
+            continue;
+        if (made_template) {
             failed.add(instantiate_friend_template(substitution, *t, made));
             continue;
         }
-        auto function = friend_.as_function();
-        if (!function || !friend_.is_hidden() || function->specialization()) {
+        if (!declared_here) {
             /* (a member of a class around it: the specialization's) */
             context.befriend(
                 made, substitution.declaration(friend_).value_or(friend_));
@@ -1953,7 +1977,8 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     /* [class.pre]/2: a specialization of a final class template is final */
     if (pattern.is_final())
         context.make_final(made);
-    if (Checked befriended = instantiate_friends(substitution, pattern, made);
+    if (Checked befriended = instantiate_friends(substitution, pattern, made,
+                                                 Friends::Elsewhere);
         !befriended)
         return befriended;
     /* [class.derived]/2: the bases, substituted, in the order written
@@ -1995,6 +2020,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         }
         written++;
         OwnedArray<Class> of_specifier;
+        /* [class.access]/7: a base-specifier's names are used as from the
+           class */
+        DeferredAccessCheck access_check(context);
+        context.access_as = Declaration(made);
+        context.access_from = made.members();
         failed_bases.add(
             instantiate_base(substitution, pattern_type, where, of_specifier));
         for (Class base : of_specifier)
@@ -2056,6 +2086,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             !used)
             return used.failure();
     }
+    /* (their types may name the class's members) */
+    if (Checked befriended = instantiate_friends(substitution, pattern, made,
+                                                 Friends::DeclaredHere);
+        !befriended)
+        return befriended;
     if (pattern.destructor())
         if (Checked selected =
                 destructor_selected(substitution, pattern, made, named_at);

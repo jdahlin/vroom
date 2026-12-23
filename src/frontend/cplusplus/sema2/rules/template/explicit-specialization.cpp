@@ -281,6 +281,7 @@ Checked DeclarationRules::explicit_class_specialization(
             return done;
         made.defined_with(context, *key);
         made.add_symbol_attributes(context, effects.symbol);
+        EnteredScope in(context, made.scope());
         auto defined = class_body(*written, made);
         if (!defined)
             return defined.failure();
@@ -294,6 +295,9 @@ Checked DeclarationRules::explicit_class_specialization(
     if (!written)
         return done;
     made.add_symbol_attributes(context, effects.symbol);
+    /* [basic.lookup.unqual]/7: the base-clause's names are looked up in the
+       class or namespace the template is a member of */
+    EnteredScope in(context, made.scope());
     auto defined = class_body(*written, made);
     if (!defined)
         return defined.failure();

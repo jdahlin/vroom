@@ -52,10 +52,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
 {
     AttributeEffects::VectorSize vector;
     SyntaxElement atomic;
-    auto type =
-        specified_type(written, declarators, specifiers, vector, atomic, alias);
+    Nullability nullability(context);
+    auto type = specified_type(written, declarators, specifiers, vector, atomic,
+                               nullability, alias);
     if (!type)
         return type;
+    if (Checked qualified = nullability.qualifies(*type); !qualified)
+        return qualified.failure();
     auto made = vector_type(context, vector, *type);
     /* (a vector made of the type is another one) */
     if (made && !(*made == *type) && alias)
@@ -73,7 +76,7 @@ static Checked storage_class_specifier(Context &context,
 Analysed<Type> DeclarationRules::specified_type(
     SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
     AttributeEffects::VectorSize &vector, SyntaxElement &atomic,
-    Optional<AliasAlignment &> alias)
+    Nullability &nullability, Optional<AliasAlignment &> alias)
 {
     /* the typedef-name's alignment, into the specifiers too */
     AliasAlignment named_alias;
@@ -458,8 +461,10 @@ Analysed<Type> DeclarationRules::specified_type(
             auto convention = calling_convention(context, specifier);
             if (!convention)
                 return convention.failure();
-            if (*convention)
-                continue;
+            if (!*convention)
+                if (Checked added = nullability.add(specifier); !added)
+                    return added.failure();
+            continue;
         }
         bool added = keywords.add(specifier.keyword());
         if (specifier.extension_keyword() != ExtensionKeyword::None)
@@ -513,7 +518,10 @@ Analysed<Type> DeclarationRules::specified_type(
     if (named && named->as_reference())
         return *named;
     /* [ext:gnu_restrict]: of a pointer alone (clang's words) */
-    if (restrict_written && !(named && named->as_pointer())) {
+    if (restrict_written && named && named->is_dependent())
+        TypeTransformationRules(context).check_later(
+            TypeTransformation::Restrict, *named);
+    else if (restrict_written && !(named && named->as_pointer())) {
         Type invalid = Type::fundamental(FundamentalType::Int);
         if (named)
             invalid = *named;

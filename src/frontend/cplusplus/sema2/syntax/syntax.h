@@ -1854,14 +1854,21 @@ inline UnqualifiedName unqualified_name(SyntaxElement written)
     UnqualifiedName parts{.template_id = true};
     bool opened = false;
     for (SyntaxElement e : written.elements()) {
-        if (e.is(PreprocessingOpOrPunc::Less))
-            opened = true;
-        else if (e.is(PreprocessingOpOrPunc::Greater))
-            break;
-        else if (opened)
+        if (!opened) {
+            if (e.is(PreprocessingOpOrPunc::Less))
+                opened = true;
+            else if (!e.is(StandardKeyword::Template))
+                parts.name = e;
+            continue;
+        }
+        /* ([temp.names]/3: the > of a list that is empty may be the first
+           of a >> or >>=, or a >='s) */
+        if (!e.is(PreprocessingOpOrPunc::Greater) &&
+            !e.is(PreprocessingOpOrPunc::GreaterGreater) &&
+            !e.is(PreprocessingOpOrPunc::GreaterEqual) &&
+            !e.is(PreprocessingOpOrPunc::GreaterGreaterEqual))
             parts.arguments = e;
-        else if (!e.is(StandardKeyword::Template))
-            parts.name = e;
+        break;
     }
     return parts;
 }

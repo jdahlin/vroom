@@ -257,6 +257,9 @@ struct SymbolAttributes {
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
        whatever its copies and destructor do */
     bool trivial_abi = false;
+    /* [ext:clang_nullability] _Nullable after a class-key: the class takes
+       a nullability as a pointer does */
+    bool nullable = false;
     /* [ext:gnu_attributes] aligned of a typedef-name whose type has another
        alignment: the typedef-name's; of a data member, that of the
        typedef-name its type was written as */
@@ -355,6 +358,7 @@ struct SymbolAttributes {
             alignment_limit = other.alignment_limit;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
+        nullable = nullable || other.nullable;
         if (other.alias_alignment)
             alias_alignment = other.alias_alignment;
         dependent_of_alias = dependent_of_alias || other.dependent_of_alias;

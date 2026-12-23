@@ -37,7 +37,7 @@ CXX/dcl.dcl/dcl.spec/dcl.constinit/p1.cpp	not-parsed
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p3.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p7-cxx14.cpp	not-yet	support.initlist
-CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	not-yet	dcl.type.simple
+CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.decltype/p1.cpp	not-yet	dcl.typedef
 CXX/dcl.decl/dcl.decl.general/p4-20.cpp	not-yet	dcl.decl
@@ -132,11 +132,11 @@ CXX/expr/expr.arith.conv/p2.cpp	agree
 CXX/expr/expr.const/p2-0x.cpp	not-yet	stmt.pre
 CXX/expr/expr.const/p6-2a.cpp	not-yet	expr.const
 CXX/expr/expr.const/p8-2a.cpp	agree
-CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	not-yet	dcl.type.simple
+CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	agree
 CXX/expr/expr.prim/expr.prim.id/mixed-constraints.cpp	agree
 CXX/expr/expr.prim/expr.prim.id/p3.cpp	not-yet	expr.prim.id.unqual
 CXX/expr/expr.prim/expr.prim.id/p4.cpp	agree
-CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p17.cpp	not-yet	dcl.init
+CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p17.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p5.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	not-parsed
@@ -304,7 +304,7 @@ SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-yet	expr.const
 SemaCXX/constexpr-x86-sse2-builtins.cpp	not-yet	expr.const
 SemaCXX/constrained-special-member-functions.cpp	agree
 SemaCXX/conversion-function.cpp	not-yet	class.conv.fct
-SemaCXX/copy-initialization.cpp	not-yet	over.match.copy
+SemaCXX/copy-initialization.cpp	agree
 SemaCXX/coreturn-eh.cpp	agree
 SemaCXX/coreturn.cpp	not-yet	dcl.fct.def.coroutine
 SemaCXX/coro-lifetimebound.cpp	not-yet	dcl.attr.grammar
@@ -396,7 +396,7 @@ SemaCXX/cxx2a-three-way-comparison.cpp	agree
 SemaCXX/cxx2a-user-defined-literals.cpp	agree
 SemaCXX/cxx2a-virtual-base-used.cpp	agree
 SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	expr.const
-SemaCXX/cxx2b-deducing-this-compat.cpp	not-yet	stmt.pre
+SemaCXX/cxx2b-deducing-this-compat.cpp	agree
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	agree
 SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-yet	dcl.fct.def.default
 SemaCXX/cxx98-compat.cpp	not-yet	stmt.pre
@@ -415,7 +415,7 @@ SemaCXX/enum-scoped.cpp	not-yet	dcl.enum
 SemaCXX/explicit.cpp	agree
 SemaCXX/extended-usual-deallocation-functions.cpp	agree
 SemaCXX/extra-semi.cpp	agree
-SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.over.link
+SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.dep.constexpr
 SemaCXX/friend-default-parameters.cpp	agree
 SemaCXX/gh113468.cpp	agree
 SemaCXX/gh134265.cpp	not-yet	namespace.udecl
@@ -438,7 +438,7 @@ SemaCXX/invalid-base-inheritance.cpp	agree
 SemaCXX/invalid-if-constexpr.cpp	not-yet	temp.names
 SemaCXX/invalid-member-expr.cpp	agree
 SemaCXX/invalid-std-initializer-list.cpp	agree
-SemaCXX/labeled-break-continue.cpp	not-parsed
+SemaCXX/labeled-break-continue.cpp	agree
 SemaCXX/lambda-implicit-this-capture.cpp	agree
 SemaCXX/lambda-implicit-this-capture.cpp#2	agree
 SemaCXX/lambda-pack-expansion.cpp	not-yet	temp.param
@@ -601,7 +601,7 @@ SemaCXX/warn-zero-nullptr-cxx20.cpp	agree
 SemaCXX/wasm-refs-and-tables.cpp	agree
 SemaCXX/zero-length-arrays.cpp	agree
 SemaTemplate/GH161657.cpp	agree
-SemaTemplate/GH164330.cpp	not-yet	temp.inst
+SemaTemplate/GH164330.cpp	agree
 SemaTemplate/GH176155.cpp	agree
 SemaTemplate/GH71595.cpp	agree
 SemaTemplate/GH75426.cpp	not-yet	dcl.pre
@@ -619,11 +619,11 @@ SemaTemplate/concepts-out-of-line-def.cpp	not-yet	abi:mangle.template-arg
 SemaTemplate/concepts-recovery-expr.cpp	not-yet	temp.constr.atomic
 SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.constr.atomic
 SemaTemplate/concepts-using-decl.cpp	not-yet	namespace.udecl
-SemaTemplate/concepts.cpp	not-yet	dcl.init
+SemaTemplate/concepts.cpp	not-yet	dcl.decl
 SemaTemplate/constraints.cpp	agree
 SemaTemplate/constraints.cpp#2	agree
 SemaTemplate/ctad.cpp	not-yet	over.match.class.deduct
-SemaTemplate/cxx1z-fold-expressions.cpp	not-yet	dcl.init
+SemaTemplate/cxx1z-fold-expressions.cpp	not-yet	expr.prim.fold
 SemaTemplate/cxx2a-constraint-caching.cpp	agree
 SemaTemplate/cxx2a-constraint-exprs.cpp	not-yet	temp.names
 SemaTemplate/deduction-guide-partial-ordering.cpp	agree
@@ -636,7 +636,7 @@ SemaTemplate/dependent-expr.cpp	not-yet	ext:gnu_statement_expressions
 SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend
 SemaTemplate/diagnose-enable-if-t.cpp	agree
 SemaTemplate/explicit-instantiation-cxx20.cpp	agree
-SemaTemplate/fun-template-def.cpp	not-yet	dcl.init
+SemaTemplate/fun-template-def.cpp	agree
 SemaTemplate/generic-lambda.cpp	not-yet	expr.prim.lambda.capture
 SemaTemplate/gh57362.cpp	agree
 SemaTemplate/gh57943.cpp	agree
@@ -657,8 +657,8 @@ SemaTemplate/operator-template.cpp	agree
 SemaTemplate/pr52909.cpp	not-yet	expr.ref
 SemaTemplate/pr52970.cpp	not-yet	expr.ref
 SemaTemplate/recovery-crash-cxx20.cpp	agree
-SemaTemplate/sort-types-builtin.cpp	not-yet	dcl.spec.auto
-SemaTemplate/sort-types-builtin.cpp#2	not-yet	dcl.spec.auto
+SemaTemplate/sort-types-builtin.cpp	not-yet	expr.prim.id.unqual
+SemaTemplate/sort-types-builtin.cpp#2	not-yet	expr.prim.id.unqual
 SemaTemplate/subst-into-subst.cpp	agree
 SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
 SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	temp.arg.nontype
@@ -714,7 +714,7 @@ src/test/cxx/sema/gram/class.copy.assign-nonconst-subobject.cpp	agree
 src/test/cxx/sema/gram/class.copy.assign-nonconst-template.cpp	agree
 src/test/cxx/sema/gram/class.copy.assign-qualified-lookup.cpp	agree
 src/test/cxx/sema/gram/class.copy.ctor-nonconst.cpp	agree
-src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	not-yet	dcl.type.simple
+src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/class.default.ctor-nsdmi-error.cpp	agree
 src/test/cxx/sema/gram/class.dtor-deleted-dynamic-class.cpp	agree
 src/test/cxx/sema/gram/class.dtor-deleted-uses.cpp	agree

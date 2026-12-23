@@ -358,6 +358,8 @@ class TemplateRules
     variable_specialization(Template of,
                             CheckedSpan<const TemplateArgument> arguments,
                             Location at);
+    Analysed<Variable> instantiate_variable(
+        Template of, CheckedSpan<const TemplateArgument> written, Location at);
     /* [temp.spec]/4: the specialization for `arguments`, declared (none:
        a type invalid with them, [temp.deduct]/8) */
     Analysed<Optional<Function>>
@@ -616,6 +618,12 @@ class TemplateRules
     Analysed<bool>
     obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
                      CheckedSpan<const TemplateArgument> arguments);
+    /* [temp.deduct.call]/10: each argument of a parameter of a
+       non-dependent type converts to it */
+    Analysed<bool>
+    non_dependent_convert(Template of,
+                          const ScratchFrame<Expression> &arguments);
+    Analysed<bool> converts_by_user(Type from, Type to);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration */
     Analysed<Optional<Function>>
@@ -678,9 +686,11 @@ class TemplateRules
     Checked initialize_instance(Variable made, Variable pattern,
                                 Substitution &substitution, Location at);
     Checked define_specialization(Variable used);
-    /* [temp.inst]/3, [temp.friend] */
+    /* [temp.inst]/3, [temp.friend]: the friends declared elsewhere, or those
+       a friend declaration of the class first declares */
+    enum class Friends : uint8_t { Elsewhere, DeclaredHere };
     Checked instantiate_friends(Substitution &substitution, Class pattern,
-                                Class made);
+                                Class made, Friends which);
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);
@@ -1017,6 +1027,7 @@ class Substitution
     };
     Optional<Outside> outside_of;
     bool within_outside(Declaration named) const;
+    void instantiate_outside();
     Substituted<Type> type_outside(Declaration named);
     /* the instance of the class or enumeration `pattern`: of a current
        instantiation, of its member at any depth ([temp.dep.type]/9.2), or
@@ -1182,5 +1193,8 @@ class Substitution
     Analysed<Statement> range_for(Statement pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);
 };
+
+/* in namespace std, or an entity within it */
+bool declared_in_std(Declaration d);
 
 } // namespace cplusplus::sema2

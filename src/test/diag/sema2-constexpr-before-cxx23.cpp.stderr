@@ -1,0 +1,7 @@
+sema2-constexpr-before-cxx23.cpp:10:7: error: variable of non-literal type 'N' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+sema2-constexpr-before-cxx23.cpp:13:27: error: constexpr function's 1st parameter type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-before-cxx23.cpp:17:13: error: constexpr function's return type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-before-cxx23.cpp:23:15: error: destructor cannot be declared constexpr because data member 'n' does not have a constexpr destructor [dcl.constexpr]
+sema2-constexpr-before-cxx23.cpp:22:7: note: data member 'n' declared here
+sema2-constexpr-before-cxx23.cpp:29:23: error: defaulted definition of copy assignment operator cannot be marked constexpr before C++23 [dcl.fct.def.default]
+sema2-constexpr-before-cxx23.cpp:36:20: error: defaulted definition of equality comparison operator cannot be declared constexpr because it invokes a non-constexpr comparison function [dcl.fct.def.default]

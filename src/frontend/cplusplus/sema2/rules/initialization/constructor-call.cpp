@@ -270,7 +270,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        checked) */
     bool exact = false;
     for (Declaration d : context.lookup_in(c.members(), name))
-        if (auto f = d.as_function())
+        if (auto f = d.as_function(); f && !(converting && f->is_explicit()))
             exact = exact || takes_exactly(*f, arguments);
     for (Declaration d : context.lookup_in(c.members(), name)) {
         if (auto t = d.as_template()) {
@@ -283,7 +283,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             /* [class.copy.ctor]/5: "A member function template is never
                instantiated to produce a constructor signature of the form
                X(X)" */
-            if (*candidate && !takes_itself_by_value(**candidate, c))
+            if (*candidate && !takes_itself_by_value(**candidate, c) &&
+                !(converting && (*candidate)->is_explicit()))
                 resolution.consider(**candidate);
             continue;
         }
@@ -291,6 +292,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
            [class.copy.ctor]/4; choosing it would never end) */
         if (!SpecialMemberRules::is_inherited_specialization(
                 *d.as_function()) &&
+            !(converting && d.as_function()->is_explicit()) &&
             !takes_itself_by_value(*d.as_function(), c) &&
             !(arguments.size() == 1 &&
               copies_through_base(*d.as_function(), c)))
@@ -426,7 +428,7 @@ Analysed<Expression> InitializationRules::constructor_call(
         if (Checked used = use_default_constructor(c, at); !used)
             return used.failure();
     Expression construction =
-        new (context) Construction(at, constructor, c, converted);
+        new (context) Construction(at, constructor, c, converted, converting);
     if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried)
         return construction;
     return ConstantExpressionRules(context).immediate_construction(
@@ -625,10 +627,10 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
             /* [over.match.best]/2.4, /2.5 */
             auto other = chosen.best->specialization();
             if (order == 0 && from && other)
-                order = static_cast<int>(templates.at_least_as_specialized(
-                            other->of(), *from, 1)) -
-                        static_cast<int>(templates.at_least_as_specialized(
-                            *from, other->of(), 1));
+                order = static_cast<int>(
+                            templates.more_specialized(other->of(), *from, 1)) -
+                        static_cast<int>(
+                            templates.more_specialized(*from, other->of(), 1));
             else if (order == 0 && from)
                 order = 1;
             else if (order == 0 && other)
@@ -685,6 +687,7 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(initializer);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
+    Restore<bool> implicit(converting, !direct);
     return constructor_call(entity.written, initializer.where(), c, constructor,
                             arguments, unranked, false);
 }

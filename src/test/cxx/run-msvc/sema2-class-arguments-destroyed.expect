@@ -1,0 +1,24 @@
+vtest-expect exit=0
+copy 2
+in f
+~A 2
+~A 5
+125 after
+9
+in un
+~A 7
+2
+in f
+~A 2
+~A 4
+in un
+~A 3
+27 4
+~A 1
+u 9
+p 8
+d 1
+q 6
+e 10
+f 6
+up 8

@@ -3,6 +3,7 @@
  * member-lookup.h.
  */
 #include "member-lookup.h"
+#include "../basic/name-lookup.h"
 #include "special-members.h"
 
 namespace cplusplus::sema2
@@ -23,7 +24,7 @@ static bool any_non_static(const LookupResult &found)
     for (Declaration d : found) {
         auto f = d.as_function();
         non_static =
-            non_static || d.as_data_member() || (f && f->object_class());
+            non_static || d.as_data_member() || (f && f->is_called_on_object());
     }
     return non_static;
 }
@@ -149,6 +150,8 @@ void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set)
     if (name == Name::operator_of(PreprocessingOpOrPunc::Equal))
         SpecialMemberRules(context).declare_copies(c);
     LookupResult here = context.lookup_in(c.members(), name);
+    if (by && !here.empty() && !by->considered(c.members(), name))
+        here = LookupResult();
     /* [class.pre]/2: "The class-name is also inserted into the scope of the
        class itself; this is known as the injected-class-name." */
     if (here.empty() && Declaration(c).name() == name)

@@ -437,6 +437,16 @@ ConversionRules::classify(Expression value, Type destination)
     return Optional<StandardConversion>(classified);
 }
 
+/* [conv.ptr]/1: a null pointer constant, or a glvalue of std::nullptr_t,
+   whose value read ([conv.lval]/3.1) is one */
+static bool reads_null(Expression value)
+{
+    return value.is_null_pointer_constant() ||
+           (!value.type().as_array() &&
+            value.type().loaded_type() ==
+                Type::fundamental(FundamentalType::StdNullptrT));
+}
+
 Analysed<Optional<StandardConversion>>
 ConversionRules::classify_pointer(Expression value, Type source,
                                   Type destination)
@@ -445,7 +455,7 @@ ConversionRules::classify_pointer(Expression value, Type source,
     StandardConversion classified;
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
        type; the result is the null pointer value of that type" */
-    if (value.is_null_pointer_constant()) {
+    if (reads_null(value)) {
         classified.operation = ConversionKind::NullPointer;
         classified.rank = conversion_rank(classified.operation);
         return Optional<StandardConversion>(classified);
@@ -532,7 +542,7 @@ ConversionRules::classify_member_pointer(Expression value, Type source,
     destination = destination.unqualified();
     source = source.unqualified();
     StandardConversion classified;
-    if (value.is_null_pointer_constant()) {
+    if (reads_null(value)) {
         classified.operation = ConversionKind::NullPointer;
         classified.rank = conversion_rank(classified.operation);
         return Optional<StandardConversion>(classified);
@@ -733,7 +743,7 @@ ConversionRules::sequence(Expression value, Type destination)
        its type */
     if (destination.as_block_pointer()) {
         ConversionKind kind = ConversionKind::Identity;
-        if (value.is_null_pointer_constant())
+        if (reads_null(value))
             kind = ConversionKind::NullPointer;
         else if (!(from.unqualified() == destination.unqualified()))
             return Optional<StandardConversion>();

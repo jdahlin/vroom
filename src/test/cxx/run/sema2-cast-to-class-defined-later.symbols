@@ -1,0 +1,4 @@
+_ZN3TagI3ObjEC2El weak comdat
+_ZNK3TagI3ObjEcviEv weak comdat
+_ZNK4ImplIlE4castIiEET_v weak comdat
+main global

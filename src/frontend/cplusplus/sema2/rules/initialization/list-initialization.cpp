@@ -216,7 +216,15 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
        too where it cannot be made yet, incomplete or a default member
        initializer of its still to be written */
     auto later = destination.as_class();
-    if (destination.is_dependent() || list.is_type_dependent() ||
+    bool by_constructor = false;
+    if (later && !destination.is_dependent() && destination.is_complete() &&
+        !later->is_aggregate())
+        for (Expression clause : list.arguments())
+            by_constructor = by_constructor ||
+                             ExpressionRules(context).converts_at_instantiation(
+                                 clause.type(), destination);
+    if (destination.is_dependent() || by_constructor ||
+        list.is_type_dependent() ||
         (later && Declaration(*later).is_pattern() &&
          (!destination.is_complete() || awaits_initializer(*later)))) {
         DependentForm form = DependentForm::Construct;

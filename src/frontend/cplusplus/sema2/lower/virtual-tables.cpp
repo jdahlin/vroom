@@ -635,7 +635,8 @@ Symbol Lowering::deleting_destructor(Class c)
 Symbol Lowering::thunk_symbol(const VtableComponent &entry)
 {
     for (const ThunkBody &made : thunks)
-        if (made.entry.kind == entry.kind && made.entry.of == entry.of &&
+        if (!made.through_table && made.entry.kind == entry.kind &&
+            made.entry.of == entry.of &&
             made.entry.function == entry.function &&
             made.entry.thunk == entry.thunk)
             return made.symbol;
@@ -656,6 +657,29 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
         variant_symbol(target, unit_local(of, mangler), name, emitted);
     variant_visibility(symbol, target, *entry.of);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
+    return symbol;
+}
+
+Symbol Lowering::table_thunk_symbol(Function f)
+{
+    for (const ThunkBody &made : thunks)
+        if (made.through_table && made.entry.function == Optional<Function>(f))
+            return made.symbol;
+    OwnedBuffer name;
+    Mangler mangler(context, name.get());
+    mangler.symbol(f);
+    /* (a name of ours, as all of a Microsoft target's are the Itanium C++
+       ABI's here: ??_9 is not made) */
+    constexpr std::string_view suffix = "$vcall";
+    common::buffer_append(name.get(), suffix.data(), suffix.size());
+    Symbol symbol = back_end.inline_function(name.data(), name.size(),
+                                             unit_local(f, mangler));
+    thunks.append({.entry = {.kind = VtableComponent::Kind::Function,
+                             .function = f,
+                             .of = f.object_class()},
+                   .symbol = symbol,
+                   .emitted = true,
+                   .through_table = true});
     return symbol;
 }
 
@@ -726,7 +750,17 @@ void Lowering::thunk_body(const ThunkBody &body)
                                  thunk.this_entry, false, b);
     VtableComponent target = entry;
     target.thunk = {};
-    Value callee = b.symbol_address(entry_symbol(target).reference());
+    Value callee;
+    if (body.through_table) {
+        Value table = b.load(
+            {.address = arguments[object], .scalar = Scalar::Ptr, .align = 8});
+        auto place = static_cast<int64_t>(8 * entry.function->vtable_slot());
+        callee = b.load({.address = b.offset(table, place),
+                         .scalar = Scalar::Ptr,
+                         .align = 8});
+    } else {
+        callee = b.symbol_address(entry_symbol(target).reference());
+    }
     if (aggregate) {
         std::array<Value, 4> pieces{};
         b.call(callee, abi.signature, arguments.data(), arguments.size(),

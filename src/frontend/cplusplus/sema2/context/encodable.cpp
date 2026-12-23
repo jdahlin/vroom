@@ -303,12 +303,17 @@ bool encodable(const Context &context, Expression e)
         if (e.dependent_form() == DependentForm::Initialize ||
             e.dependent_form() == DependentForm::VaArg)
             return false;
+        /* (C++23's several subscripts: clang's encoding not taken yet) */
+        if (e.dependent_form() == DependentForm::Subscript &&
+            e.operand_count() != 2)
+            return false;
         if (e.dependent_form() == DependentForm::Cast &&
             static_cast<WrittenCast>(e.dependent_operator()) ==
                 WrittenCast::ConvertVector)
             return false;
         if ((e.dependent_form() == DependentForm::Cast ||
-             e.dependent_form() == DependentForm::Construct) &&
+             (e.dependent_form() == DependentForm::Construct &&
+              !e.is_decay_copy())) &&
             !encodable(context, e.type()))
             return false;
         return encodable_operands(context, e);
