@@ -3565,3 +3565,5 @@ x86-string-compare	compiles
 zero-length-array-member	compiles
 zero-length-array-of-destructible-class	compiles
 generated-macro-parameters	compiles
+sema2-delegating-constructor-incomplete-member	compiles
+sema2-member-of-uncompleted-nested-class	compiles

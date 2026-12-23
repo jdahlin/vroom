@@ -149,8 +149,9 @@ void Function::define(Context &context, Statement body,
        [class.base.init]/12 its subobjects alone) */
     if (of && (structor || is_virtual()))
         context.mark_constructed(*of, where(), name().is_destructor());
-    /* (those of a class that was marked while this was only declared) */
-    if (of && structor)
+    /* (those of a class that was marked while this was only declared;
+       [class.base.init]/6: a delegating constructor's target makes them) */
+    if (of && structor && !(is_constructor() && member_initializer(*of)))
         context.mark_subobjects(*of);
 }
 

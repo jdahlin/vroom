@@ -1423,6 +1423,17 @@ Substitution::of_operands(Expression pattern,
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();
     Optional<Declaration> renamed;
+    /* [temp.inst]/2: a member access completes the object's class, whose
+       members are the specialization's only then */
+    if (pattern.kind() == ExpressionKind::Member) {
+        Type of = substituted[0].type();
+        if (auto pointer = of.as_pointer(); pointer && pattern.through_arrow())
+            of = pointer->pointee();
+        if (auto c = of.unqualified().as_class())
+            if (Checked complete = TemplateRules(context).complete(*c);
+                !complete)
+                return complete.failure();
+    }
     if (named) {
         if (Checked found = member_specialization(*named); !found)
             return found.failure();
