@@ -69,11 +69,11 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
     EnableIf made{.condition = e.index(),
                   .message = *message,
                   .same = {},
+                  .severity = severity,
                   .other = none_value,
                   .parameters = none_value,
                   .dependent = e.is_type_dependent() || e.is_value_dependent(),
-                  .next = none_value,
-                  .severity = severity};
+                  .next = none_value};
     if (made.dependent || diagnosing)
         return made;
     EvaluationResult known =
