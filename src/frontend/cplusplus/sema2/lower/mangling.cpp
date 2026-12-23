@@ -187,11 +187,34 @@ void Mangler::construction_vtable_symbol(Class c, uint64_t offset, Class base)
 /* [abi:mangling-special-vtables]: the <special-name> of a virtual table
    (TV <type>), a typeinfo structure (TI <type>) and a typeinfo name (TS
    <type>) */
-void Mangler::special_symbol(itanium::Terminal which, Type of)
+void Mangler::special_symbol(itanium::Terminal which, Class c)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(which);
-    type(of);
+    type(Type::of_class(c));
+}
+
+TypeInfoName::TypeInfoName(Context &context, Type type)
+{
+    Mangler mangler(context, encoding.get());
+    mangler.type_name(type);
+    names_unit_local = mangler.unit_local();
+}
+
+TypeInfoName::TypeInfoName(std::string_view encoding)
+{
+    common::buffer_append(this->encoding.get(), encoding.data(),
+                          encoding.size());
+}
+
+/* (the <type> is the first of both encodings: its substitutions are
+   numbered alike) */
+void TypeInfoName::symbol(itanium::Terminal which, OwnedBuffer &out) const
+{
+    itanium::Writer writer(out.get());
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(which);
+    common::buffer_append(out.get(), encoding.data(), encoding.size());
 }
 
 void Mangler::type_name(Type of)

@@ -64,19 +64,15 @@ class Mangler
        subobject of class `base` at `offset` in `c`: _Z TC <type> <offset>
        _ <base type> */
     void construction_vtable_symbol(Class c, uint64_t offset, Class base);
-    /* [abi:mangling-special-vtables]: _Z TV <type>, _Z TI <type>, _Z TS
-       <type> of class `c` (`which` TV, TI or TS) */
-    void special_symbol(itanium::Terminal which, Class c)
-    {
-        special_symbol(which, Type::of_class(c));
-    }
+    /* [abi:mangling-special-vtables]: _Z TV <type> or _Z TT <type> of class
+       `c` (`which`; a type_info's are TypeInfoName's) */
+    void special_symbol(itanium::Terminal which, Class c);
     /* the <type> of class `c` alone: a type_info's name ([abi:rtti-layout]) */
     void type_name(Class c)
     {
         type_name(Type::of_class(c));
     }
     /* ... of any type */
-    void special_symbol(itanium::Terminal which, Type of);
     void type_name(Type of);
 
     /* the symbol written names an entity unique to the translation unit
@@ -312,6 +308,33 @@ class Mangler
     Optional<Class> clause_class;
     /* the function whose enable_if is written */
     Optional<Function> condition_of;
+};
+
+/* [abi:rtti-layout]: a type's <type> encoding, which its type_info holds
+   and the two symbols end in, written once */
+class TypeInfoName
+{
+  public:
+    TypeInfoName(Context &context, Type type);
+    /* `encoding`: a type's */
+    explicit TypeInfoName(std::string_view encoding);
+    /* the string held, without its '\0' */
+    const OwnedBuffer &text() const
+    {
+        return encoding;
+    }
+    /* [abi:mangling-special-vtables]: _Z TI <type> or _Z TS <type>, into
+       `out` */
+    void symbol(itanium::Terminal which, OwnedBuffer &out) const;
+    /* the type is unique to the translation unit ([basic.link]) */
+    bool unit_local() const
+    {
+        return names_unit_local;
+    }
+
+  private:
+    OwnedBuffer encoding;
+    bool names_unit_local = false;
 };
 
 } // namespace cplusplus::sema2

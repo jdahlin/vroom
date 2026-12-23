@@ -27,6 +27,7 @@ codegen::gen::Value constant_value(codegen::gen::Scalar scalar, int64_t value,
 /* a pointer to member function's type: an object of two words, or one */
 bool points_to_member_function(Type type);
 class Mangler;
+class TypeInfoName;
 /* a type's value VIR has no scalar of, held as an object of 16 bytes, or
    (_Float16 and __bf16) of 2 */
 enum class WideKind : uint8_t {
@@ -167,8 +168,7 @@ class Lowering
     void zero_initialize(Type type, uint64_t size, codegen::gen::Value at,
                          codegen::gen::FunctionBuilder &b);
     void zero_contents(Symbol symbol, Type type);
-    void member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
-                              OwnedArray<cc::RawRelocation> &relocations);
+    void member_pointer_bytes(Type type, ObjectData &data, uint32_t offset);
     /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
     friend class AssemblyLowering;
     /* [ext:gnu_vector_size] (vectors.cpp) */
@@ -486,7 +486,7 @@ class Lowering
                                       codegen::gen::Value y, WideKind kind,
                                       codegen::gen::FunctionBuilder &b);
     bool relocate(const StaticBytes &made,
-                  OwnedArray<cc::RawRelocation> &relocations);
+                  OwnedArray<StoredAddress> &addresses);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor, bool direct,
@@ -1159,17 +1159,20 @@ class Lowering
        table ([abi:vtable-components]) and type_info object
        ([abi:rtti-layout]), defined here or in the unit of its key
        function ([abi:vague-vtable]); its deleting destructor (D0) */
+    /* [abi:vague-vtable]: where a class's tables are defined; Unit: of a
+       class no other unit can name */
+    enum class TableHome : uint8_t { Elsewhere, Here, Vague, Unit };
     struct ClassSymbols {
         Class of;
         Optional<Symbol> vtable, vtt, typeinfo, complete, deleting;
+        /* table_home, once asked */
+        Optional<TableHome> home = none_value;
     };
     OwnedArray<ClassSymbols> class_symbols;
     ClassSymbols &symbols_of(Class c);
     Optional<Function> key_function(Class c);
-    /* [abi:vague-vtable]: where a class's tables are defined; Unit: of a
-       class no other unit can name */
-    enum class TableHome : uint8_t { Elsewhere, Here, Vague, Unit };
     TableHome table_home(Class c);
+    TableHome found_table_home(Class c);
     static ObjectLinkage table_linkage(TableHome home);
     Symbol vtable_symbol(Class c);
     Symbol vtt_symbol(Class c);
@@ -1257,9 +1260,6 @@ class Lowering
     /* ... of one that returns nothing, where its code ends */
     [[nodiscard]] bool finish_void_body(Location at, vir::Function &built,
                                         codegen::gen::FunctionBuilder &b);
-    /* the type_info classes' virtual tables: __class_type_info's, __si_'s
-       and __vmi_'s */
-    std::array<Optional<Symbol>, 3> abi_type_infos;
     /* the VTT the constructor or destructor being lowered was given */
     Optional<codegen::gen::Value> vtt_value;
     /* [expr.new], [expr.delete], [expr.prim.id.dtor] (new-delete.cpp) */
@@ -1417,14 +1417,21 @@ class Lowering
                             Optional<Symbol> pointee,
                             Optional<Symbol> member_of, bool internal);
     /* ... of the type (none: a fundamental one's, the runtime library's)
-       whose spelling and symbols are `names` */
-    struct TypeInfoNames {
-        const OwnedBuffer &text, &name, &object;
-    };
-    Symbol type_info_data(const TypeInfoNames &names, Optional<Type> type,
+       spelled `name` */
+    Symbol type_info_data(const TypeInfoName &name, Optional<Type> type,
                           const char *kind, uint32_t flags,
                           Optional<Symbol> pointee, Optional<Symbol> member_of,
                           ObjectLinkage linkage);
+    /* what each starts with: the address point of `kind` and the string of
+       its name, which is defined */
+    void begin_type_info(const TypeInfoName &name, Optional<Type> type,
+                         const char *kind, ObjectLinkage linkage,
+                         ObjectData &data);
+    /* ... its object */
+    Symbol define_type_info(const TypeInfoName &name, Optional<Type> type,
+                            ObjectLinkage linkage, const ObjectData &data);
+    void type_info_visibility(Symbol made, Optional<Type> type,
+                              ObjectLinkage linkage);
     struct TypeInfoSymbol {
         Type type;
         Symbol symbol;
