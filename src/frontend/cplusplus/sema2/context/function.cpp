@@ -258,20 +258,6 @@ void Function::mark_constructor_of(Context &context, Class of, bool eligible)
        (/3: "not user-provided"; mark_defaulted_in's is) */
     ParameterList declared = parameters();
     bool default_ = declared.required() == 0 && !declared.variadic();
-    /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
-       a copy constructor if its first parameter is of type X&, const X&,
-       volatile X& or const volatile X&, and either there are no other
-       parameters or else all other parameters have default arguments";
-       /2, a move constructor's, is X&& */
-    Optional<ReferenceType> reference;
-    if (!declared.empty() && declared.required() <= 1 && !declared.variadic())
-        reference = (*declared.begin()).type.as_reference();
-    /* (as_class first: an array's cv-unqualified type is another record,
-       which unqualified() does not make) */
-    Optional<Class> referred;
-    if (reference)
-        referred = reference->referred().as_class();
-    bool copy = referred && *referred == of;
     mutable_record(context).constructor = true;
     auto &owner = context.get_record(of);
     owner.constructors++;
@@ -281,8 +267,13 @@ void Function::mark_constructor_of(Context &context, Class of, bool eligible)
         owner.default_constructor = index();
         owner.nontrivial_default_constructor = true;
     }
-    if (!copy)
-        return;
+}
+
+void Function::mark_copying_constructor(Context &context, Class of,
+                                        bool eligible)
+{
+    check_element(stored_in(context.storage));
+    auto &owner = context.get_record(of);
     owner.copy_constructor_declared = true;
     owner.nontrivial_copy = owner.nontrivial_copy || eligible;
 }

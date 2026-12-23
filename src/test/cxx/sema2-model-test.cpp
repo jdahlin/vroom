@@ -18,6 +18,7 @@
 #include "../../frontend/cplusplus/sema2/model/lookup.h"
 #include "../../frontend/cplusplus/sema2/storage/storage.h"
 #include "../../frontend/cplusplus/sema2/context/context.h"
+#include "../../frontend/cplusplus/sema2/context/expression-nodes.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/parse.h"
@@ -840,6 +841,72 @@ void mutation_through_its_own_context(TwoContexts &two)
     f.mark_static_member(two.first);
 }
 
+/* two contexts, each with an expression, a variable and a function at the
+   same indices: the tables one keeps of its own take no handle of the
+   other's */
+struct TwoAnalyses {
+    struct One {
+        DiagnosticOptions options;
+        DiagnosticConsumer diagnostics{options};
+        ImplementationDefinedBehavior behavior;
+        SourceFiles files{behavior, diagnostics};
+        PreprocessorOptions preprocessing;
+        Preprocessor preprocessor{files, preprocessing};
+        TokenStream tokens{preprocessor};
+        Context context{tokens, -1};
+        Optional<Expression> held;
+        Optional<Variable> pattern, instance;
+        Optional<Function> function;
+        One()
+        {
+            auto at = std::bit_cast<Location>(TokenIndex{0});
+            Type int_ = Type::fundamental(FundamentalType::Int);
+            held = Expression(new (context) LiteralExpression(
+                at, int_, uint64_t{1}, LiteralCategory::Initialized));
+            function = context.declare_function(
+                at, Name(0), int_, context.parameters_start(), false,
+                ConstexprKind::None, false);
+            pattern = context.declare_variable(at, Name(0), int_, {});
+            instance = context.declare_variable(at, Name(0), int_, {});
+        }
+    };
+    One a, b;
+};
+
+void own_initializer_check(TwoAnalyses &two)
+{
+    two.a.context.record_initializer_check(*two.a.held, *two.a.held);
+    VCHECK(two.a.context.initializer_check(*two.a.held));
+}
+void record_of_anothers_initializer(TwoAnalyses &two)
+{
+    two.a.context.record_initializer_check(*two.b.held, *two.a.held);
+}
+void record_of_anothers_check(TwoAnalyses &two)
+{
+    two.a.context.record_initializer_check(*two.a.held, *two.b.held);
+}
+void anothers_initializer_asked(TwoAnalyses &two)
+{
+    (void)two.a.context.initializer_check(*two.b.held);
+}
+void record_of_anothers_pattern(TwoAnalyses &two)
+{
+    two.a.context.record_local_instance(*two.b.pattern, *two.a.instance);
+}
+void record_of_anothers_instance(TwoAnalyses &two)
+{
+    two.a.context.record_local_instance(*two.a.pattern, *two.b.instance);
+}
+void anothers_pattern_asked(TwoAnalyses &two)
+{
+    (void)two.a.context.local_instance(*two.b.pattern, *two.a.function);
+}
+void anothers_function_asked(TwoAnalyses &two)
+{
+    (void)two.a.context.local_instance(*two.a.pattern, *two.b.function);
+}
+
 } // namespace
 } // namespace cplusplus::sema2
 
@@ -912,6 +979,24 @@ int main()
     Empty empty;
     expect(fails(empty, pointer_chain), false,
            "3000 levels of pointer, made twice");
+    cplusplus::OwnedObject<TwoAnalyses> analyses_object;
+    TwoAnalyses &analyses = *analyses_object;
+    expect(fails(analyses, own_initializer_check), false,
+           "a context's own initializer check");
+    expect(fails(analyses, record_of_anothers_initializer), true,
+           "a check recorded of another context's initializer");
+    expect(fails(analyses, record_of_anothers_check), true,
+           "another context's expression kept as a check");
+    expect(fails(analyses, anothers_initializer_asked), true,
+           "the check of another context's initializer");
+    expect(fails(analyses, record_of_anothers_pattern), true,
+           "an instance recorded of another context's pattern");
+    expect(fails(analyses, record_of_anothers_instance), true,
+           "another context's variable recorded as an instance");
+    expect(fails(analyses, anothers_pattern_asked), true,
+           "the instance of another context's pattern");
+    expect(fails(analyses, anothers_function_asked), true,
+           "the instance in another context's function");
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }

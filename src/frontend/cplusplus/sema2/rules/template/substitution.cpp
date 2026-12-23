@@ -2038,17 +2038,12 @@ Substitution::looked_up_member(ScopedMember member, Location at)
                                                     SyntaxElement());
     if (!found)
         return found.failure();
-    /* [class.protected]/1: (*this).X::m of a base X of this class is
-       through an object of this class, which the name alone does not tell */
-    ExpressionRules expressions(context);
-    bool through_this = false;
-    if (auto first = found->first(); first && member.of)
-        if (auto data = first->as_data_member())
-            through_this = data->member_access() == MemberAccess::Protected &&
-                           expressions.derives_from_this_class(*member.of) &&
-                           expressions.implies_object(*data);
-    if (!found->empty() && !through_this)
-        if (Checked checked = AccessRules(context).accessible_found(at, *found);
+    Optional<Class> of = member.of;
+    if (member.address)
+        of = none_value;
+    if (!found->empty())
+        if (Checked checked = ExpressionRules(context).qualified_member_access(
+                at, *found, of);
             !checked)
             return checked.failure();
     /* [temp.dep.type]/6: a member of an unknown specialization still: of the
@@ -2067,7 +2062,7 @@ Substitution::looked_up_member(ScopedMember member, Location at)
 }
 
 Analysed<Substitution::ScopedMember>
-Substitution::scoped_member(Expression pattern, Location at)
+Substitution::scoped_member(Expression pattern, Location at, bool address)
 {
     /* (what the name's specializations require is reported where it is
        written, not at the pattern's place) */
@@ -2080,7 +2075,7 @@ Substitution::scoped_member(Expression pattern, Location at)
                                   "a nested-name-specifier invalid with the "
                                   "template's arguments");
     auto parts = (*named)->as_dependent_name();
-    ScopedMember member{.named = **named};
+    ScopedMember member{.named = **named, .address = address};
     if (parts->qualifier.is_dependent()) {
         member.waits = true;
         return member;
@@ -2311,7 +2306,7 @@ Analysed<Expression> Substitution::scoped_name(Expression pattern)
 Analysed<Optional<Expression>>
 Substitution::scoped_member_address(Location at, Expression named)
 {
-    auto member = scoped_member(named, at);
+    auto member = scoped_member(named, at, true);
     if (!member)
         return member.failure();
     auto parts = member->named.as_dependent_name();
