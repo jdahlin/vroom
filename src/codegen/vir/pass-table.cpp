@@ -141,6 +141,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("tail-recursion", 14)},
+    /* a memcpy of one register's bytes into or out of a slot is a load and a store, which
+       promotion can take (vir/pass/slot-copies.cpp) */
+    {.name = "slot-copies",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("slot-copies", 11)},
     /* a slot whose address does not escape becomes SSA values, then a block parameter whose
        operands are all one value is that value (vir/pass/slot-promotion.cpp) */
     {.name = "promote",
@@ -257,6 +263,23 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("slot-address-loads",
                            18)}, /* vir/pass/slot-address-loads.cpp */
+    /* the copies whose addresses the simplifier found to be slots (a constructor's `this`) */
+    {.name = "slot-copies-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("slot-copies", 11)},
+    /* a constructor's stores that the copy assigned over the object overwrites: the slot has
+       one width then (vir/pass/overwritten-stores.cpp) */
+    {.name = "overwritten-stores-early",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("overwritten-stores", 18)},
+    /* two floats stored and read back as one 8-byte value are joined in a register
+       (vir/pass/pair-loads.cpp) */
+    {.name = "pair-loads",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("pair-loads", 10)},
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
        integer comes back as i2p(p2i $slot)), and aggregate-copy, vector-elements and
        slot-address-loads make slots promotable: promote again, on VIR; its row then drops the slots it emptied */

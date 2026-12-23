@@ -176,6 +176,10 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);
+/* a memcpy of one register of a slot is a load and a store (vir/pass/slot-copies.cpp) */
+bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
+/* an 8-byte load of two 4-byte stores is made of their values (vir/pass/pair-loads.cpp) */
+bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);

@@ -10,7 +10,11 @@
  *     difference z, with no register for y - z (Stockfish's accumulator updates fit the 16
  *     vector registers); z's load moves behind the sum when it is right before it;
  *   - pand with all ones: the other operand;
- *   - a shift by a constant count in a vector: by an immediate.
+ *   - a shift by a constant count in a vector: by an immediate;
+ *   - movq (64 bits to a vector's low lane, the high one unspecified) of a vector's low lane:
+ *     that vector (an operator on 8-byte vectors reading another's result);
+ *   - the low 64 bits of (x, y, x, x), two floats joined (vir/pass/pair-loads.cpp): of
+ *     unpcklps x, y.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
@@ -29,7 +33,7 @@ struct Operators {
     vir::Function *f;
     uint32_t *uses; /* f->scratch: uses per value */
     uint32_t replaced_count = 0;
-    std::array<std::array<uint32_t, 2>, 64>
+    std::array<std::array<uint32_t, 2>, 256>
         replaced; /* (value, its replacement) */
     uint32_t moved_count = 0;
     std::array<uint32_t, 64>
@@ -233,6 +237,61 @@ bool shift_immediate(Operators &operators, uint32_t q)
     return true;
 }
 
+/* movq of a vextract of lane 0, through bitcasts: the vector itself */
+bool low_lane_reenter(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    const vir::Insn in = f->insns[q];
+
+    if (!x64_x86_operator_is(in.c, "movq") ||
+        operators.replaced_count == operators.replaced.size())
+        return false;
+    uint32_t v = in.a;
+    while (f->insns[v].op == vir::Op::Bitcast &&
+           !vir::type_is_vector(f->insns[v].type) &&
+           !vir::type_is_vector(f->insns[f->insns[v].a].type))
+        v = f->insns[v].a;
+    if (f->insns[v].op != vir::Op::Vextract || f->insns[v].b ||
+        vir::type_size(f->insns[v].type) != 8)
+        return false;
+    v = f->insns[v].a;
+    while (f->insns[v].op == vir::Op::Bitcast && f->insns[v].type != in.type)
+        v = f->insns[v].a;
+    if (f->insns[v].type != in.type)
+        return false;
+    operators.replaced[operators.replaced_count++] = {q, v};
+    return true;
+}
+
+/* q reads lane 0, 8 bytes, of vinsert (vsplat x), y, 1: the insert is unpcklps of the two */
+bool floats_join(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    const vir::Insn &in = f->insns[q];
+
+    if (in.op != vir::Op::Vextract || in.b || vir::type_size(in.type) != 8)
+        return false;
+    uint32_t v = in.a;
+    while (f->insns[v].op == vir::Op::Bitcast && operators.uses[v] == 1)
+        v = f->insns[v].a;
+    vir::Insn &insert = f->insns[v];
+    if (insert.op != vir::Op::Vinsert || insert.type != vir::Type::F32x4 ||
+        insert.c != 1 || operators.uses[v] != 1)
+        return false;
+    const vir::Insn &splat = f->insns[insert.a];
+    if (splat.op != vir::Op::Vsplat || splat.a < f->constant_count ||
+        insert.b < f->constant_count)
+        return false;
+    operators.uses[splat.a]++;
+    operators.uses[insert.a]--;
+    insert = {.op = vir::Op::X86,
+              .type = insert.type,
+              .a = splat.a,
+              .b = insert.b,
+              .c = x64_x86_operator_code("unpcklps")};
+    return true;
+}
+
 /* load z's address is the ptradd right before it, used by it alone: it moves along (the
    lowering folds a ptradd into the access right after it) */
 bool address_goes_along(const Operators &operators, uint32_t z)
@@ -283,9 +342,13 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
                 operators.uses[*o]++;
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
+        if (floats_join(operators, q))
+            changed++;
+    for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (f->insns[q].op == vir::Op::X86 &&
             (minmax_combine(operators, q) || add_reassociate(operators, q) ||
-             all_ones_and(operators, q) || shift_immediate(operators, q)))
+             all_ones_and(operators, q) || shift_immediate(operators, q) ||
+             low_lane_reenter(operators, q)))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (commutative_swap(operators, q))

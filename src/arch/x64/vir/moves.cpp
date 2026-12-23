@@ -262,6 +262,96 @@ static void x64_vir_addend_add(X64VirContext *context, int d, int64_t addend)
     }
 }
 
+VPRIV bool x64_vir_is_constant_splat(const vir::Function *f, const vir::Insn *i)
+{
+    return i->op == vir::Op::Vsplat && (f->insns[i->a].op == vir::Op::Iconst ||
+                                        f->insns[i->a].op == vir::Op::Fconst);
+}
+
+/* the 64 bits every pair of a constant splat's lanes hold */
+static uint64_t splat_pattern(const vir::Function *f, const vir::Insn *i)
+{
+    auto bits = static_cast<uint64_t>(x64_vir_constant_bits(&f->insns[i->a]));
+    if (i->type == vir::Type::I16x8)
+        return (bits & 0xffff) * 0x0001000100010001;
+    if (x64_vir_type_size(vir::type_element(i->type)) == 4)
+        return (bits & 0xffffffff) * 0x0000000100000001;
+    return bits;
+}
+
+VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
+                                        const vir::Insn *i, int d)
+{
+    std::array<char, 160> text = {};
+    const uint64_t pattern = splat_pattern(context->function, i);
+    const uint32_t bytes = vir::type_size(i->type);
+    const int at = x64_vector_index(d);
+    const bool high = X64_REGISTER_IS_HIGH_VECTOR(d);
+    X64LoweringContext *x64 = context->context->x64_context;
+    char letter = 'x';
+    if (bytes == 32)
+        letter = 'y';
+    else if (bytes == 64)
+        letter = 'z';
+
+    if (!pattern && high) {
+        snprintf(text.data(), sizeof text,
+                 "\tvpxorq\t%%zmm%d, %%zmm%d, %%zmm%d\n", at, at, at);
+    } else if (!pattern && bytes > 16) {
+        /* (the VEX xor of the low half clears the whole register) */
+        snprintf(text.data(), sizeof text,
+                 "\tvpxor\t%%xmm%d, %%xmm%d, %%xmm%d\n", at, at, at);
+    } else if (!pattern) {
+        snprintf(text.data(), sizeof text, "\tpxor\t%%xmm%d, %%xmm%d\n", at,
+                 at);
+    } else if (pattern == ~uint64_t{0} && bytes == 64) {
+        snprintf(text.data(), sizeof text,
+                 "\tvpternlogd\t$255, %%zmm%d, %%zmm%d, %%zmm%d\n", at, at, at);
+    } else if (pattern == ~uint64_t{0} && bytes == 32) {
+        snprintf(text.data(), sizeof text,
+                 "\tvpcmpeqd\t%%ymm%d, %%ymm%d, %%ymm%d\n", at, at, at);
+    } else if (pattern == ~uint64_t{0}) {
+        snprintf(text.data(), sizeof text, "\tpcmpeqd\t%%xmm%d, %%xmm%d\n", at,
+                 at);
+    } else {
+        auto bits = static_cast<int64_t>(pattern);
+        /* (no pool in a Windows frame, or a full one: a general register) */
+        if (x64->winframe || codegen::x64_float_pool_index(x64, bits) >=
+                                 x64->float_pool.size()) {
+            const int scratch = context->general_temporary;
+            x64_record_emit_move_immediate(context->context, scratch, bits);
+            if (bytes == 64)
+                snprintf(text.data(), sizeof text,
+                         "\tvpbroadcastq\t%%%s, %%zmm%d\n",
+                         x64_register_names_64[scratch], at);
+            else if (bytes == 32)
+                snprintf(text.data(), sizeof text,
+                         "\tvmovq\t%%%s, %%xmm%d\n\tvpbroadcastq\t%%xmm%d, "
+                         "%%ymm%d\n",
+                         x64_register_names_64[scratch], at, at, at);
+            else
+                snprintf(text.data(), sizeof text,
+                         "\tmovq\t%%%s, %%xmm%d\n\tpunpcklqdq\t%%xmm%d, "
+                         "%%xmm%d\n",
+                         x64_register_names_64[scratch], at, at, at);
+        } else {
+            const uint32_t function =
+                context->context->walk_state->function_symbol;
+            const uint32_t entry = codegen::x64_float_pool_index(x64, bits);
+            if (bytes > 16)
+                snprintf(text.data(), sizeof text,
+                         "\tvpbroadcastq\t.LCPI%u_%u(%%rip), %%%cmm%d\n",
+                         function, entry, letter, at);
+            else
+                snprintf(text.data(), sizeof text,
+                         "\tmovq\t.LCPI%u_%u(%%rip), %%xmm%d\n"
+                         "\tpunpcklqdq\t%%xmm%d, %%xmm%d\n",
+                         function, entry, at, at, at);
+        }
+    }
+    x64_vir_text_append(context, text.data());
+}
+
 VPRIV void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
                                         uint32_t v)
 {

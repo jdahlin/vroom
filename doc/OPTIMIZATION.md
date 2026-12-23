@@ -124,7 +124,10 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    block parameter from `-O1`.
 3. **Canonical form** (`canon`): blocks in reverse postorder, unreachable
    ones dropped.
-4. **Promotion and slot memory** on VIR, in this order: `promote`
+4. **Promotion and slot memory** on VIR, in this order: `slot-copies`
+   (`vir/pass/slot-copies.cpp`, from `-O1`, and once more before the second promotion) makes a
+   `memcpy` of one register's bytes into or out of a slot, or of up to four vectors of a type
+   the slot is accessed as, loads and stores, which promotion takes; `promote`
    (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
    values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
    bytes the value the last store wrote (at `-O2` also 0 for bytes a zero memset still
@@ -154,7 +157,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
    through a choice of slot addresses (a select or block parameter: an
    inlined function returning a reference to an argument) into a choice of
-   the loaded values, so that the slots can be promoted; then the second
+   the loaded values, so that the slots can be promoted;
+   `overwritten-stores-early` (`vir/pass/overwritten-stores.cpp`) drops a constructor's stores
+   to a slot that the object assigned over it covers, and `pair-loads`
+   (`vir/pass/pair-loads.cpp`) makes an 8-byte load of two 4-byte stores of the two values (two
+   floats are one `unpcklps`, not a stalled load); then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
    From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has

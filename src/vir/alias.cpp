@@ -1,5 +1,6 @@
 /* Which accesses touch which bytes: include/vir/alias.h. */
 #include "vir-internal.h"
+#include "port/reserve.h"
 #include "vir/alias.h"
 
 namespace vir::alias
@@ -90,6 +91,17 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
                 escaped[slot] = 1;
         }
     }
+}
+
+const uint8_t *slots_escaping(const vir::Function *f)
+{
+    thread_local uint8_t *escaped;
+
+    if (!escaped)
+        escaped = static_cast<uint8_t *>(
+            port::vreserve(VIR_MAX_SLOT, "vir: escaping slots"));
+    slots_escaping(f, escaped);
+    return escaped;
 }
 
 bool may_write(vir::Op op)

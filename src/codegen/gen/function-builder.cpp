@@ -934,9 +934,18 @@ bool FunctionBuilder::is_constant(Value v) const
 
 bool FunctionBuilder::constant_bits(Value v, uint64_t &bits) const
 {
-    if (v.id >= f->insn_count || f->insns[v.id].op != vir::Op::Iconst)
+    if (v.id >= f->insn_count)
         return false;
     const vir::Insn &in = f->insns[v.id];
+    if (in.op == vir::Op::Fconst &&
+        (in.type == vir::Type::F32 || in.type == vir::Type::F64)) {
+        bits = in.b;
+        if (in.type == vir::Type::F64)
+            bits |= uint64_t{in.c} << 32;
+        return true;
+    }
+    if (in.op != vir::Op::Iconst)
+        return false;
     bits = static_cast<uint64_t>(int64_t{static_cast<int32_t>(in.b)});
     if (in.type == vir::Type::I64)
         bits = uint64_t{in.b} | uint64_t{in.c} << 32;

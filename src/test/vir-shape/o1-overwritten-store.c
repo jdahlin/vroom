@@ -9,5 +9,7 @@ void f(void)
 {
     a = 0;
     b = 7;
+    goto next; /* the late row's: the blocks are joined after the early one */
+next:
     a = 1;
 }

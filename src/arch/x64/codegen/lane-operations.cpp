@@ -128,7 +128,11 @@ Predicate predicate(Compare c)
    whole number of times; 0: none */
 uint32_t LaneOperations::part_bytes(uint64_t size, uint32_t widest) const
 {
-    if (!b.targets_x86_64() || size < 16 || size % 16)
+    if (!b.targets_x86_64() || !widest)
+        return 0;
+    if (size == 8) /* (the low half of an xmm register) */
+        return 8;
+    if (size < 16 || size % 16)
         return 0;
     uint32_t bytes = widest;
     while (bytes >= 16 && size % bytes)
@@ -144,10 +148,14 @@ Value LaneOperations::load_part(const LaneOperand &x, uint64_t at,
     Value address = x.address;
     if (at)
         address = b.offset(address, static_cast<int64_t>(at));
-    if (bytes == 8)
-        return b.splat(b.load({.address = address,
-                               .scalar = Scalar::U64,
-                               .align = align_at(x.align, at)}));
+    /* (the high half is unspecified: an 8-byte part's is never read) */
+    uint32_t low = 0;
+    if (bytes == 8 && x64_operator_named("movq", -1, &low)) {
+        Value v = b.load({.address = address,
+                          .scalar = Scalar::F64,
+                          .align = align_at(x.align, at)});
+        return b.x86(vir::Type::I64x2, v, v, low);
+    }
     return b.load_vector(address, register_type(bytes), align_at(x.align, at));
 }
 
@@ -158,10 +166,11 @@ void LaneOperations::store_part(const LaneOperand &out, uint64_t at, Value v,
     if (at)
         address = b.offset(address, static_cast<int64_t>(at));
     if (bytes == 8) {
-        b.store({.address = address,
-                 .scalar = Scalar::U64,
-                 .align = align_at(out.align, at)},
-                b.extract_lane(vir::Type::I64, v, 0));
+        b.store(
+            {.address = address,
+             .scalar = Scalar::F64,
+             .align = align_at(out.align, at)},
+            b.extract_lane(vir::Type::F64, b.bitcast(v, vir::Type::F64x2), 0));
         return;
     }
     b.store_vector(address, v, align_at(out.align, at));
@@ -179,13 +188,7 @@ Value LaneOperations::every_lane(Value v, Scalar s, uint32_t bytes)
 {
     static constexpr ByWidth broadcasts = {"pbroadcastb", "pbroadcastw",
                                            "pbroadcastd", ""};
-    if (s == Scalar::F32)
-        v = b.bitcast(v, vir::Type::I32);
-    else if (s == Scalar::F64)
-        v = b.bitcast(v, vir::Type::I64);
     uint32_t size = scalar_size(s);
-    if (size == 8)
-        return b.splat_lanes(register_type(bytes), v);
     uint64_t known = 0;
     if (b.constant_bits(v, known)) {
         uint32_t width = 8 * size;
@@ -195,6 +198,19 @@ Value LaneOperations::every_lane(Value v, Scalar s, uint32_t bytes)
         return pattern_lanes(known, bytes);
     }
     uint32_t code = 0;
+    if (scalar_is_float(s)) {
+        /* (from the vector register it is in) */
+        if (bytes > 16 &&
+            x64_operator_named(of_float("broadcastss", "broadcastsd", s), -1,
+                               &code))
+            return b.x86(register_type(bytes), v, v, code);
+        vir::Type lanes = vir::Type::F32x4;
+        if (s == Scalar::F64)
+            lanes = vir::Type::F64x2;
+        return b.bitcast(b.splat_lanes(lanes, v), vir::Type::I64x2);
+    }
+    if (size == 8)
+        return b.splat_lanes(register_type(bytes), v);
     if (bytes > 16 && x64_operator_named(of_width(broadcasts, s), -1, &code))
         return b.x86(register_type(bytes), v, v, code);
     vir::Type type = vir::Type::I32x4;
@@ -502,7 +518,7 @@ bool LaneOperations::chosen(const LaneOperand &out, bool larger, Scalar s,
     const uint32_t size = scalar_size(s);
     const bool is_signed = scalar_is_signed(s);
     /* (SSE2: unsigned bytes and signed words; no qwords here) */
-    if ((bytes == 16 && !(size == 1 && !is_signed) &&
+    if ((bytes <= 16 && !(size == 1 && !is_signed) &&
          !(size == 2 && is_signed)) ||
         size == 8)
         return false;
@@ -745,7 +761,7 @@ bool LaneOperations::copy(const LaneOperand &out, const LaneOperand &x,
     uint32_t bytes = 0;
     if (integer_bytes)
         bytes = part_bytes(size, float_bytes);
-    if (!bytes)
+    if (bytes < 16)
         return false;
     for (uint64_t at = 0; at < size; at += bytes)
         store_part(out, at, load_part(x, at, bytes), bytes);

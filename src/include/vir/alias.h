@@ -42,6 +42,8 @@ bool slot_access(const vir::Function *f, const vir::Insn *in,
 /* escaped[s] = 1 for each slot whose address is used as anything but the address operand of a
    load, a store or a zero memset (f->slot_count bytes, cleared first) */
 void slots_escaping(const vir::Function *f, uint8_t *escaped);
+/* ... in the thread's own bytes, until its next call */
+const uint8_t *slots_escaping(const vir::Function *f);
 
 /* whether op may write memory it is not given as a load/store address: a store, a call, an
    atomic, asm, a barrier, va_start/va_arg */

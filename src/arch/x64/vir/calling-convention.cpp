@@ -364,6 +364,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         else if (!target || !target->bmi2)
             x->operands[1] = Rcx;
     }
+    if (x64_vir_is_constant_splat(f, i)) { /* (from memory, or made) */
+        x->operand_count = 1;
+        x->mem |= 1;
+    }
     int64_t k = 0;
     if (!vir::register_class(i->type) &&
         (i->op == vir::Op::Add || i->op == vir::Op::Sub ||
@@ -378,7 +382,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     /* Prefer the dying first input for x86's destructive operations: the SSE
 	 * ones on vectors too, which would else copy through a scratch. */
     if (vir::type_is_vector(i->type) &&
-        ((i->op == vir::Op::X86 && vir::type_is_vector(f->insns[i->a].type)) ||
+        ((i->op == vir::Op::X86 && vir::register_class(f->insns[i->a].type) ==
+                                       vir::register_class(i->type)) ||
          i->op == vir::Op::Add || i->op == vir::Op::Sub ||
          i->op == vir::Op::Mul || i->op == vir::Op::And ||
          i->op == vir::Op::Or || i->op == vir::Op::Xor))

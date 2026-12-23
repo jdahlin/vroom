@@ -1290,9 +1290,39 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             if (context->vector_load && i->a == context->vector_load) {
                 /* (the load is its memory operand) */
                 context->vector_load = 0;
-                snprintf(text.data(), sizeof text, "\tv%s\t%s, %%%cmm%d\n",
-                         x64_x86_code_mnemonic(i->c), context->vector_address,
-                         r, x64_vector_index(d));
+                if (!strcmp(x64_x86_code_mnemonic(i->c), "movq"))
+                    snprintf(text.data(), sizeof text, "\tmovq\t%s, %%xmm%d\n",
+                             context->vector_address, x64_vector_index(d));
+                else
+                    snprintf(text.data(), sizeof text, "\tv%s\t%s, %%%cmm%d\n",
+                             x64_x86_code_mnemonic(i->c),
+                             context->vector_address, r, x64_vector_index(d));
+                x64_vir_text_append(context, text.data());
+                return;
+            }
+            if (!strcmp(x64_x86_code_mnemonic(i->c), "unpcklps")) {
+                /* two floats to the low lanes; nothing reads the high half */
+                int high = c;
+                if (d == c && d != a) {
+                    high = Xmm0 + 14;
+                    x64_mov(e, high, c);
+                }
+                x64_mov(e, d, a);
+                snprintf(text.data(), sizeof text,
+                         "\tunpcklps\t%%xmm%d, %%xmm%d\n",
+                         x64_vector_index(high), x64_vector_index(d));
+                x64_vir_text_append(context, text.data());
+                return;
+            }
+            if (!strcmp(x64_x86_code_mnemonic(i->c), "movq")) {
+                /* 64 bits to the low lane; nothing reads the high one */
+                x64_mov(e, d, a);
+                return;
+            }
+            if (a >= Xmm0) { /* (a float is in a vector register already) */
+                snprintf(text.data(), sizeof text, "\tv%s\t%%xmm%d, %%%cmm%d\n",
+                         x64_x86_code_mnemonic(i->c), x64_vector_index(a), r,
+                         x64_vector_index(d));
                 x64_vir_text_append(context, text.data());
                 return;
             }
@@ -2553,12 +2583,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         int lane = x64_vir_type_size(vir::type_element(i->type));
         int64_t k = 0;
 
-        if (vir::type_size(i->type) > 16 && !X64_REGISTER_IS_HIGH_VECTOR(d) &&
-            x64_vir_value_immediate(context->function, i->a, &k) && !k) {
-            /* zero: the VEX xor of the low half clears the whole register */
-            snprintf(s.data(), sizeof s, "\tvpxor\t%%xmm%d, %%xmm%d, %%xmm%d\n",
-                     d - Xmm0, d - Xmm0, d - Xmm0);
-            x64_vir_text_append(context, s.data());
+        if (x64_vir_is_constant_splat(context->function, i)) {
+            x64_vir_constant_splat_lower(context, i, d);
             return;
         }
         if (vir::type_size(i->type) > 16) { /* the 64 bits to all lanes */
@@ -2577,14 +2603,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, s.data());
             return;
         }
-        if (x64_vir_value_immediate(context->function, i->a, &k) && !k) {
-            snprintf(s.data(), sizeof s, "\tpxor\t%%xmm%d, %%xmm%d\n", d - Xmm0,
-                     d - Xmm0);
-            x64_vir_text_append(context, s.data());
-            return;
-        }
-        x64_record_emit_three_registers(e, X64OpMov, lane, d, a,
-                                        X64RegisterNone);
+        if (d != a)
+            x64_record_emit_three_registers(e, X64OpMov, lane, d, a,
+                                            X64RegisterNone);
         /* (read only by the zeroing of the upper 64 bits that follows, which keeps the
            low ones: movq has them there) */
         if (lane == 8 && context->uses[v] == 1 &&
@@ -2710,6 +2731,26 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         } else {
             selected_22 = "movsd";
         }
+        if (width == 4 && i->c == 1) { /* the low half joined, then the high */
+            snprintf(text.data(), sizeof text,
+                     "\tmovaps %%xmm%d, %%xmm15\n\tunpcklps %%xmm14, "
+                     "%%xmm15\n\tshufps $228, %%xmm%d, %%xmm15\n"
+                     "\tmovaps %%xmm15, %%xmm%d\n",
+                     a - Xmm0, a - Xmm0, d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        if (!i->c || width == 8) {
+            /* the low lane, or the high one of two: no lane to swap down */
+            if (i->c)
+                selected_22 = "unpcklpd";
+            snprintf(text.data(), sizeof text,
+                     "\tmovaps %%xmm%d, %%xmm15\n\t%s %%xmm14, "
+                     "%%xmm15\n\tmovaps %%xmm15, %%xmm%d\n",
+                     a - Xmm0, selected_22, d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         snprintf(text.data(), sizeof text,
                  "\tpshufd $%u, %%xmm%d, %%xmm15\n\t%s %%xmm14, "
                  "%%xmm15\n\tpshufd $%u, %%xmm15, %%xmm%d\n",
@@ -2719,6 +2760,23 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Vextract: {
         std::array<char, 160> text;
+        if (!i->b) { /* (the register's low lane is the scalar) */
+            if (d == a)
+                return;
+            x64_record_emit_three_registers(
+                e, X64OpMov, x64_vir_type_size(i->type), d, a, X64RegisterNone);
+            return;
+        }
+        if (d >= Xmm0) { /* the lane to the low one of the result */
+            unsigned order = i->b;
+            if (x64_vir_type_size(i->type) == 8)
+                order = 0xee;
+            snprintf(text.data(), sizeof text,
+                     "\tpshufd $%u, %%xmm%d, %%xmm%d\n", order, a - Xmm0,
+                     d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\tpsrldq $%d, %%xmm14\n", a - Xmm0,
                  static_cast<int>(i->b) * x64_vir_type_size(i->type));

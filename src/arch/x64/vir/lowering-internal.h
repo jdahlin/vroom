@@ -108,6 +108,12 @@ VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
                                          uint32_t word, bool ms);
 VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
                                         uint32_t word, int *stack, bool ms);
+/* a vsplat of a constant, which needs no register for it: zero, all ones, or
+   a broadcast from the function's constant pool */
+VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
+                                     const vir::Insn *i);
+VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
+                                        const vir::Insn *i, int d);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit

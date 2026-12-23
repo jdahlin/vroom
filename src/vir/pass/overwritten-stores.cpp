@@ -12,6 +12,16 @@
  * itself counts (two instructions that compute the same address are one after value numbering);
  * a store to another address does not read, so it does not end the first one's chance.
  *
+ * A slot whose address goes nowhere is known by its bytes instead: a store there goes when a
+ * later one covers it, and only a load of some of its bytes, or a call, ends its chance.
+ *
+ *     store.4 $s, 0                     store.8 $s, v
+ *     store.4 $s+4, 0          =>
+ *     store.8 $s, v
+ *
+ * (a class's constructor, then the copy assigned over it: the slot then has one width, and is
+ * promoted).
+ *
  * An instruction ends the pending stores when it reads memory, calls, is atomic, traps, or is
  * a target instruction; pure ones and other stores do not.  A volatile store is never dropped.
  */
@@ -31,13 +41,29 @@ constexpr uint32_t OVERWRITTEN_MAX = 32;
 
 struct Pending {
     uint32_t insn, address, width;
+    /* the bytes, of a slot whose address goes nowhere; size 0: any other address */
+    vir::alias::SlotRange range;
 };
+
+/* the bytes in writes or reads of a private slot (escaped[] is slots_escaping's) */
+vir::alias::SlotRange private_range(const vir::Function *f, const vir::Insn &in,
+                                    const uint8_t *escaped)
+{
+    vir::alias::SlotRange range = {};
+
+    if (!vir::alias::slot_access(f, &in, &range) ||
+        range.slot >= f->slot_count || escaped[range.slot] ||
+        f->slot[range.slot].flags & vir::VirSlotFlagPinned)
+        return {};
+    return range;
+}
 
 } // namespace
 
 bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
 {
     uint32_t removed = 0;
+    const uint8_t *escaped = vir::alias::slots_escaping(f);
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
@@ -62,8 +88,13 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                     count = 0;
                     continue;
                 }
+                const vir::alias::SlotRange range =
+                    private_range(f, in, escaped);
                 for (uint32_t j = 0; j < count; j++) {
-                    if (pending[j].address != in.a || pending[j].width > width)
+                    bool same =
+                        pending[j].address == in.a && pending[j].width <= width;
+                    if (!same && (!range.size || !pending[j].range.size ||
+                                  !vir::alias::covers(range, pending[j].range)))
                         continue;
                     f->insns[pending[j].insn] =
                         vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
@@ -72,8 +103,29 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                     j--;
                 }
                 if (count < OVERWRITTEN_MAX)
-                    pending[count++] = {
-                        .insn = i, .address = in.a, .width = width};
+                    pending[count++] = {.insn = i,
+                                        .address = in.a,
+                                        .width = width,
+                                        .range = range};
+                continue;
+            }
+            if (in.op == vir::Op::Load) {
+                /* a private slot is read by a load of its bytes alone */
+                const vir::alias::SlotRange range =
+                    private_range(f, in, escaped);
+                const bool ends = in.flags & vir::VirInsnFlagVol;
+
+                for (uint32_t j = 0; j < count; j++) {
+                    const vir::alias::SlotRange &held = pending[j].range;
+
+                    if (!ends && held.size &&
+                        (!range.size || !vir::alias::overlap(held, range)))
+                        continue;
+                    if (!ends && !held.size && range.size)
+                        continue; /* (and no other address reaches it) */
+                    pending[j] = pending[--count];
+                    j--;
+                }
                 continue;
             }
             uint32_t eff = vir::opcode_info(in.op).effects &

@@ -1,4 +1,4 @@
-// Every operator on vectors of every lane type at 16, 32 and 64 bytes, each
+// Every operator on vectors of every lane type at 8, 16, 32 and 64 bytes, each
 // lane against the scalar operator's answer.  The program's status is 0 when
 // all agree; a wrong lane prints the operator and the lane type.
 extern "C" int printf(const char *, ...);
@@ -249,6 +249,7 @@ template <int Bytes> void widths(int seed)
 int main()
 {
     for (int seed = 0; seed < 18; seed++) {
+        widths<8>(seed);
         widths<16>(seed);
         widths<32>(seed);
         widths<64>(seed);

@@ -279,6 +279,10 @@ namespace x64
 /* the bytes of one lane of broadcast mnemonic (pbroadcastd: 4), else 0 */
 static int vir_broadcast_lane(const char *mnemonic)
 {
+    if (!strcmp(mnemonic, "broadcastss"))
+        return 4;
+    if (!strcmp(mnemonic, "broadcastsd") || !strcmp(mnemonic, "movq"))
+        return 8;
     if (strncmp(mnemonic, "pbroadcast", 10) || strlen(mnemonic) != 11)
         return 0;
     switch (mnemonic[10]) {
@@ -332,6 +336,8 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
     const vir::Insn *load = &f->insns[v];
 
     if (load->type == vir::Type::F32 || load->type == vir::Type::F64) {
+        if (x64::vir_broadcast_load_fold(context, b, v, base, index))
+            return true;
         /* a scalar float read once by the next instruction's arithmetic: addss (mem), %xmm
            (SSE's scalar forms need no alignment) */
         /* (-O0 keeps clang's -O0 shape: a load of its own) */
