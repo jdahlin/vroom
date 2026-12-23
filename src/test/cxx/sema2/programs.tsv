@@ -2235,6 +2235,7 @@ placeholder-member-returns-member-class	compiles
 placement-new-constructor-template-only	compiles
 pointer-to-member-incomplete-class	compiles
 postponed-bodies-grow	compiles
+pp-paste-literal-suffix	compiles
 pragma-pack-labels	compiles
 pragma-pack-layout	compiles
 predefined-func-name	compiles
@@ -2573,6 +2574,7 @@ sema2-overload-classes	compiles
 sema2-overload-pointers	compiles
 sema2-overload	compiles
 sema2-overloaded-operators	compiles
+sema2-pack-template-id	compiles
 sema2-packed-bit-fields	compiles
 sema2-parameter-cv	compiles
 sema2-parameter-symbols	compiles

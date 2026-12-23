@@ -345,6 +345,11 @@ void unexpanded_packs(const Context &context, Expression pattern,
     case ExpressionKind::VariableTemplateId:
         in_template_id(context, pattern.written_variable(), packs);
         return;
+    /* (a function template's template-id, `&` before it or not) */
+    case ExpressionKind::OverloadSet:
+        if (auto written = pattern.overload_arguments())
+            in_template_id(context, *written, packs);
+        break;
     case ExpressionKind::UnresolvedName:
         if (auto specified = pattern.type().as_dependent_specialization())
             in_template_id(context, *specified, packs);

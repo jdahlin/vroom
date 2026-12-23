@@ -745,6 +745,10 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
                          (b[0] == '%' && (b[1] == '>' || b[1] == ':')))) ||
          (w - b == 4 && !memcmp(b, "%:%:", 4))))
         k = -1;
+    bool literal = k < 0 && pp::pasted_literal(p->options->cxx, l->kind, b,
+                                               static_cast<size_t>(w - b));
+    if (literal)
+        k = l->kind;
     if (k < 0) {
         PP_ERROR(p, eloc,
                  "pasting formed '%.*s', an invalid preprocessing token",
@@ -763,6 +767,8 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
     } else {
         t.id = 0;
     }
+    if (literal)
+        t.flags |= l->flags & lex::LexTokenFlagRawString;
     if (raw && k != lex::LexTokenIdentifier)
         t.flags |= lex::LexTokenFlagRawString;
     if (r->ctr && p->recording.on) [[unlikely]]

@@ -595,6 +595,10 @@ struct IfValue {
     bool u;
 };
 
+/* cxx-token.cpp: whether `s`, a literal of `kind` with what ## put after it,
+   is one user-defined literal ([cpp.concat]/3, [lex.ext]) */
+bool pasted_literal(int cxx, int kind, const char *s, size_t n);
+
 /* ---------------- across files ---------------- */
 /* translation-unit.c */
 VPRIV void *address_space_reserve(size_t n);
