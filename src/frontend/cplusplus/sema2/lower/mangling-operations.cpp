@@ -39,32 +39,26 @@ void Mangler::operator_expression(Expression call)
     if (!member)
         first = 1;
     Expression object = first_operand(call);
-    uint32_t count = 1 + call.argument_count() - first;
-    switch (call.called().name().operator_token()) {
+    Name name = call.called().name();
+    switch (name.operator_token()) {
     /* (no E after the arguments) */
     case PreprocessingOpOrPunc::LeftParenthesis:
         writer.write(itanium::OperatorName::ClCall);
-        expression(object);
-        later_arguments(call, first);
-        return;
+        break;
     case PreprocessingOpOrPunc::LeftBracket:
         writer.write(itanium::OperatorName::IxSubscript);
-        expression(object);
-        later_arguments(call, first);
-        return;
+        break;
     /* (a postfix one's int operand is written too) */
     case PreprocessingOpOrPunc::PlusPlus:
     case PreprocessingOpOrPunc::MinusMinus:
-        writer.write(operator_name(call.called().name(), 1));
-        expression(object);
-        later_arguments(call, first);
-        return;
+        writer.write(operator_name(name, 1));
+        break;
     default:
-        writer.write(operator_name(call.called().name(), count));
-        expression(object);
-        later_arguments(call, first);
-        return;
+        writer.write(operator_name(name, 1 + call.argument_count() - first));
+        break;
     }
+    expression(object);
+    later_arguments(call, first);
 }
 
 /*
