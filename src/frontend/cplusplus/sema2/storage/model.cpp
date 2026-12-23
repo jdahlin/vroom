@@ -381,15 +381,20 @@ Scope Expression::requirement_scope() const
         home->expressions[slot].of(ExpressionKind::Requires).requires_.scope};
 }
 
+bool Expression::requirement_implied() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Requirement)
+        .requirement.implied;
+}
+
 bool Expression::is_implied_requirement() const
 {
     if (kind() != ExpressionKind::Requires)
         return false;
     uint32_t written = 0;
     for (Expression requirement : operands())
-        if (!requirement.home->expressions[requirement.slot]
-                 .of(ExpressionKind::Requirement)
-                 .requirement.implied)
+        if (!requirement.requirement_implied())
             written++;
     return written == 0;
 }
@@ -2903,15 +2908,11 @@ Type Property::type() const
 
 Optional<Name> Property::getter() const
 {
-    if (!record().has_get)
-        return none_value;
     return record().get;
 }
 
 Optional<Name> Property::setter() const
 {
-    if (!record().has_put)
-        return none_value;
     return record().put;
 }
 

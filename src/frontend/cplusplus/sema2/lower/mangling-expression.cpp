@@ -286,17 +286,7 @@ void Mangler::parameter_number(uint32_t level, uint32_t position, Type type)
         writer.number(level - 1);
         writer.write(itanium::Terminal::PParameterOfLevel);
     }
-    CvQualifiers cv = type.qualifiers();
-    if (cv.unaligned_) {
-        writer.write(itanium::Terminal::UVendorQualifier);
-        writer.source_name("__unaligned");
-    }
-    if (cv.restrict_)
-        writer.write(itanium::Terminal::RRestrictQualifier);
-    if (cv.volatile_)
-        writer.write(itanium::Terminal::VVolatileQualifier);
-    if (cv.const_)
-        writer.write(itanium::Terminal::KConstQualifier);
+    cv_qualifiers(type.qualifiers());
     writer.ordinal_underscore(position);
 }
 
@@ -326,21 +316,17 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
     writer.write(itanium::Terminal::SrUnresolvedScope);
     bool levels = true;
     /* (a template template-parameter's is an <unresolved-type>) */
-    if (auto written = innermost.as_dependent_specialization();
-        written &&
-        !context.specialization(*written).of().parameter_position()) {
-        Specialization s = context.specialization(*written);
-        qualifier_levels(s.of().scope(), before.levels);
-        source_name(s.of().name());
-        written_args(s, 0, before.arguments);
-    } else if (auto c = innermost.as_class(); c && c->specialization() &&
-                                              before.arguments != 0xff &&
-                                              members.empty()) {
-        /* (a template-id that substitution made a class, as written) */
-        Specialization s = *c->specialization();
-        qualifier_levels(s.of().scope(), before.levels);
-        source_name(s.of().name());
-        written_args(s, 0, before.arguments);
+    Optional<Specialization> specialization;
+    if (auto written = innermost.as_dependent_specialization())
+        specialization = context.specialization(*written);
+    /* (a template-id that substitution made a class, as written) */
+    else if (auto c = innermost.as_class();
+             c && before.arguments != 0xff && members.empty())
+        specialization = c->specialization();
+    if (specialization && !specialization->of().parameter_position()) {
+        qualifier_levels(specialization->of().scope(), before.levels);
+        source_name(specialization->of().name());
+        written_args(*specialization, 0, before.arguments);
     } else if (auto class_ = innermost.as_class(); class_ && before.levels) {
         qualifier_levels(class_->members(), before.levels);
     } else {
@@ -679,6 +665,9 @@ void Mangler::requires_expression(Expression e)
     if (!parameters.empty())
         requirements.append(e);
     for (Expression requirement : e.operands()) {
+        /* (no one wrote it: no term, and no substitution candidate) */
+        if (requirement.requirement_implied())
+            continue;
         if (requirement.requirement_kind() == RequirementKind::Type) {
             writer.write(itanium::Terminal::TTypeRequirement);
             type(requirement.requirement_type());

@@ -316,6 +316,11 @@ class TemplateRules
     Analysed<Optional<TemplateArgument>>
     default_argument(Template of, uint32_t i,
                      CheckedSpan<const TemplateArgument> earlier);
+    /* the argument of `of`'s parameter `i`: the deduced one, for a pack none
+       were deduced for no elements, else the default argument */
+    Analysed<Optional<TemplateArgument>>
+    argument_found(Template of, uint32_t i, const Deduced &deduced,
+                   CheckedSpan<const TemplateArgument> earlier);
     /* [temp.inst]/2: a default argument `pattern` of `used`, a
        specialization's or a class specialization's member's, substituted
        where a call uses it */
@@ -727,6 +732,10 @@ class Substitution
     Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
     Substituted<Type> bit_int_type_of(Type pattern, CvQualifiers cv);
     Analysed<Expression> expression(Expression pattern);
+    /* ... of an initializer, a default argument or a noexcept-specifier,
+       whose constrained aliases' checks are made first
+       (Context::initializer_checks) */
+    Analysed<Expression> initializer(Expression pattern);
     /* ... a property named left unread (an operand written or
        subscripted) */
     Analysed<Expression> place(Expression pattern);
@@ -766,6 +775,8 @@ class Substitution
     /* one template-argument that is no expansion */
     Substituted<TemplateArgument>
     substituted_argument(TemplateArgument written);
+    /* the variable `pattern` declared again, of `type` */
+    Variable declared_instance(Variable pattern, Type type);
     /* [temp.inst]: the pattern's declaration `from` (a parameter, a
        variable of its body) is `to` in this instantiation alone; a
        substitution made inside it has bindings of its own, and its end
@@ -934,10 +945,9 @@ class Substitution
         uint32_t count = 0;
     };
     /* [ext:clang_pack_indexing]: the element `index` names of `named`'s
-       packs (Kept: with the index to keep them by) */
+       packs (none: kept, by the index) */
     struct PackElement {
-        Expansion::State state{};
-        uint32_t element = 0;
+        Optional<uint32_t> element;
         Expression index;
     };
     Analysed<PackElement> pack_element(const UnexpandedPacks &named,

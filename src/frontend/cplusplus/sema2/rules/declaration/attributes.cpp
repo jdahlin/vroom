@@ -729,7 +729,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         auto tag = string_argument(context, a);
         if (!tag)
             return tag.failure();
-        effects.symbol.abi_tag = *tag;
+        /* ([impl.clang]: the first one written counts) */
+        if (!effects.symbol.abi_tag)
+            effects.symbol.abi_tag = *tag;
         return done;
     }
     case AttributeMeaning::Nothrow:
@@ -943,14 +945,10 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
         token.names("process"))
         return done;
     /* of the Microsoft layout and its sections alone */
-    if (token.names("empty_bases") || token.names("layout_version") ||
-        token.names("code_seg")) {
-        if (!context.is_windows())
-            return done;
-        DiagnosticText what;
-        context.format(what, "__declspec({})", context.name(a.name));
-        return context.not_yet(a.name, "ext:microsoft_declspec", what.text());
-    }
+    bool layout = token.names("empty_bases") || token.names("layout_version") ||
+                  token.names("code_seg");
+    if (layout && !context.is_windows())
+        return done;
     /* [impl.clang]: a class's __declspec(nothrow) is ignored */
     if (token.names("nothrow") && subject == AttributeSubject::Class) {
         context.warning(context.location(a.name), "ignored-attributes",
@@ -967,7 +965,7 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
         taken = false;
         return done;
     }
-    if (token.names("naked") || token.names("cpu_dispatch") ||
+    if (layout || token.names("naked") || token.names("cpu_dispatch") ||
         token.names("cpu_specific")) {
         DiagnosticText what;
         context.format(what, "__declspec({})", context.name(a.name));
@@ -1418,6 +1416,24 @@ Checked attributes(Context &context, SyntaxElement seq,
     syntax::each_attribute(seq, each);
     if (each.failed)
         return each.failed.failed();
+    return done;
+}
+
+Checked same_abi_tag(Context &context, Declaration declared,
+                     const SymbolAttributes &asked, Location at)
+{
+    if (!asked.abi_tag || declared.where() == at)
+        return done;
+    Optional<Name> first = declared.abi_tag();
+    if (!first)
+        return context.ill_formed(at, "abi:mangle.abi-tag",
+                                  "cannot add 'abi_tag' attribute in a "
+                                  "redeclaration");
+    if (!(*first == *asked.abi_tag))
+        return context.ill_formed(at, "abi:mangle.abi-tag",
+                                  "'abi_tag' {} missing in original "
+                                  "declaration",
+                                  *asked.abi_tag);
     return done;
 }
 

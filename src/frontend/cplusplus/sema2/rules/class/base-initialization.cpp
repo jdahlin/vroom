@@ -11,6 +11,7 @@
 #include "special-members.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
+#include "../template/implied-checks.h"
 
 namespace cplusplus::sema2
 {
@@ -266,9 +267,11 @@ Checked DeclarationRules::mem_initializer(
         type = *alias;
     else
         type = Type::of_class(*target->as_class());
+    InitializerChecks checks(context);
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();
+    checks.keep(*value);
     /* [temp.variadic]/5.3: the bases of each element of the packs the
        mem-initializer names, made in each specialization */
     if (parts.expansion) {

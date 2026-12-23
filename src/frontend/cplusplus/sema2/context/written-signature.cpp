@@ -22,10 +22,7 @@ static void spelled(Context &context, TokenIndex t, OwnedBuffer &out)
 
 static bool token_is(Context &context, TokenIndex t, const char *text)
 {
-    OwnedBuffer word;
-    spelled(context, t, word);
-    return word.size() == strlen(text) &&
-           !memcmp(word.data(), text, word.size());
+    return context.spells(SyntaxElement::from_token(t), text);
 }
 
 static bool word_character(char c)
@@ -93,9 +90,7 @@ static bool append_injected_arguments(Context &context, Class injected,
         TemplateParameter parameter = of.parameter(k);
         if (!parameter.name)
             return false;
-        size_t length = 0;
-        const char *name = context.spelling(*parameter.name, &length);
-        out.append(name, length);
+        context.append_name(out, *parameter.name);
         if (parameter.pack)
             out.append("...");
     }

@@ -64,7 +64,10 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             return LookupResult();
         return context.lookup_in(enumerator->scope(), name);
     }
-    return names.in_namespace(region.members(), name, context.location(at));
+    return NameLookup::resolved(
+        context,
+        names.in_namespace(region.members(), name, context.location(at)), name,
+        context.location(at));
 }
 
 /* the region a declaration found before a :: nominates */

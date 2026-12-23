@@ -47,6 +47,9 @@ void DeclarationRules::named_namespace_definition(
                                    syntax::namespace_is_inline(written));
     if (!defined)
         return;
+    /* [impl.clang]: abi_tag is ignored on a namespace that is not inline */
+    if (!defined->is_inline())
+        effects.symbol.abi_tag = none_value;
     /* ([impl.clang]: of the namespace, whichever definition says it) */
     if (!(effects.symbol == SymbolAttributes()))
         defined->add_symbol_attributes(context, effects.symbol);

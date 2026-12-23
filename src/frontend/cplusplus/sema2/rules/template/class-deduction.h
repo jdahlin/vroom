@@ -76,10 +76,10 @@ class ClassDeduction
     /* the arguments `type`, a specialization of `of`, is written with
        (false: it is none) */
     bool arguments_of(Type type, Template of,
-                      OwnedArray<TemplateArgument> &arguments) const;
+                      ScratchFrame<TemplateArgument> &arguments) const;
     Analysed<bool> substituted(Substitution &substitution,
                                CheckedSpan<const TemplateArgument> arguments,
-                               OwnedArray<TemplateArgument> &made);
+                               ScratchFrame<TemplateArgument> &made);
     /* /3: whether the arguments of `alias` are deducible from `from`, a
        specialization of `of` */
     Analysed<bool> deducible(Template alias, Template of, Type from,

@@ -1701,6 +1701,15 @@ InitializationRules::constant_value(Expression prvalue)
                               ConstantExpressionRules::Report::Refusals);
 }
 
+Analysed<Optional<ConstantValue>>
+InitializationRules::promoted_value(Expression &value)
+{
+    if (!value.is_prvalue())
+        value = new (context) LvalueToRvalue{value};
+    value = ConversionRules(context).promote_enumeration(value);
+    return constant_value(value);
+}
+
 /* [expr.const]/10: "A converted constant expression of type T is an
    expression, implicitly converted to type T, where the converted
    expression is a constant expression and the implicit conversion sequence

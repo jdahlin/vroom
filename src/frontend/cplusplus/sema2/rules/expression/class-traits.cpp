@@ -21,11 +21,8 @@ bool has_trivial_default(Class c)
            (c.default_constructor() || c.default_constructor_is_implicit());
 }
 
-/* [meta.unary.prop] a POD: trivial and standard-layout ([class.prop]); a
-   scalar is */
-Analysed<bool> ExpressionRules::is_pod(Location at, Type type)
+bool is_pod(Context &context, Type type)
 {
-    (void)at;
     Type element = type.element_type();
     if (auto c = element.as_class())
         return c->is_standard_layout() && has_trivial_default(*c) &&
@@ -212,7 +209,7 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
         uint64_t offset;
         uint64_t size;
     };
-    OwnedArray<Piece> pieces;
+    ScratchFrame<Piece> pieces(context.scratch);
     bool union_ = c.key() == ClassKey::Union;
     bool in_union = false;
     for (BaseClass base : c.bases()) {
@@ -281,22 +278,23 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
     }
     if (union_)
         return UniqueExtent{.unique = in_union, .bits = 8 * layout->size};
-    uint64_t end = 0;
-    uint32_t taken = 0;
-    bool found = true;
-    while (found) {
-        /* the piece that starts at the end of those taken */
-        found = false;
-        for (const Piece &p : pieces)
-            if (p.offset == end && p.size) {
-                end += p.size;
-                taken++;
-                found = true;
-                break;
-            }
+    /* by offset (an insertion sort: they are nearly always in order) */
+    for (uint32_t i = 1; i < pieces.size(); i++) {
+        Piece one = pieces[i];
+        uint32_t to = i;
+        for (; to && pieces[to - 1].offset > one.offset; to--)
+            pieces.set(to, pieces[to - 1]);
+        pieces.set(to, one);
     }
-    /* (a piece left over starts after a gap) */
-    return UniqueExtent{.unique = taken == pieces.size(), .bits = end};
+    /* (each starts where the one before ends: a gap, an overlap or a piece
+       of no bits is not unique) */
+    uint64_t end = 0;
+    for (Piece p : pieces) {
+        if (p.offset != end || !p.size)
+            return none;
+        end += p.size;
+    }
+    return UniqueExtent{.unique = true, .bits = end};
 }
 
 /* __builtin_is_cpp_trivially_relocatable (P2786: a const or reference
@@ -474,10 +472,15 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
             return object;
         if (c->is_aggregate())
             return !c->provided_destructor();
+        /* (a trivial destructor, not deleted: whoever may name it) */
         if (c->has_nontrivial_destructor() ||
-            !destruction(context, *c).accessible())
+            (c->destructor() && c->destructor()->is_deleted()) ||
+            destruction(context, *c).subobject_deleted)
             return false;
-        if (has_trivial_default(*c))
+        /* an eligible constructor: not deleted */
+        if (has_trivial_default(*c) && special.default_constructible(*c) &&
+            !(c->default_constructor() &&
+              c->default_constructor()->is_deleted()))
             return true;
         special.declare_copies(*c);
         bool found = false;
@@ -520,13 +523,12 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
     /* [impl.clang] an array's copy and assignment are answered by whether
        it is a POD type, not by its element's members */
     if (array && copy)
-        return is_pod(at, element);
+        return is_pod(context, element);
     if (!c)
         return true;
     /* [impl.clang] a POD class answers true before its members are asked */
-    auto pod = is_pod(at, element);
-    if (!pod || *pod)
-        return pod;
+    if (is_pod(context, element))
+        return true;
     return gnu_member_trait(at, trait, *c);
 }
 

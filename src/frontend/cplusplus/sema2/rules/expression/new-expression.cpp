@@ -39,15 +39,7 @@ Checked DeclarationRules::new_alignment(SyntaxElement at, Type specified,
                                "alignment");
     if (!array || !kept.bytes || built.is_dependent())
         return done;
-    auto layout = context.layout(built);
-    if (!layout || layout->size % kept.bytes == 0)
-        return done;
-    return context.ill_formed(
-        at, "dcl.array",
-        "size of array element of type '{}' ({} bytes) isn't a multiple of "
-        "its alignment ({} bytes)",
-        built, ModelInteger{.value = layout->size},
-        ModelInteger{.value = kept.bytes});
+    return aligned_element(at, built, kept.bytes);
 }
 
 Analysed<DeclarationRules::NewType>

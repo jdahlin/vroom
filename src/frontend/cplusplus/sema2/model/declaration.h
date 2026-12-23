@@ -87,6 +87,10 @@ enum class DeclarationKind : uint8_t {
     /* [ext:microsoft_declspec]: a __declspec(property) member, a name for
        its get= and put= functions; no object's */
     Property,
+    /* [ext:clang_using_declarator_attributes]: a using_if_exists
+       using-declarator that names nothing: a name of the scope, which
+       lookup finds and no use may name */
+    UnresolvedUsing,
 };
 
 /* [class.access]/1: a member's access */

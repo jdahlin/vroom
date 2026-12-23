@@ -295,17 +295,12 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Property: {
         print(e.operand(0));
         out.append(".");
-        size_t length = 0;
-        const char *name = context.spelling(e.declaration()->name(), &length);
-        out.append(name, length);
+        context.append_name(out, e.declaration()->name());
         return;
     }
-    case ExpressionKind::Name: {
-        size_t length = 0;
-        const char *name = context.spelling(e.named().name(), &length);
-        out.append(name, length);
+    case ExpressionKind::Name:
+        context.append_name(out, e.named().name());
         return;
-    }
     /* clang's: the elements braced */
     case ExpressionKind::ValueInitialize:
         out.append("{}");
@@ -330,9 +325,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Construct:
     case ExpressionKind::IndirectCall: {
         if (e.kind() != ExpressionKind::IndirectCall) {
-            size_t length = 0;
-            const char *name = context.spelling(e.called().name(), &length);
-            out.append(name, length);
+            context.append_name(out, e.called().name());
         } else {
             print(e.callee());
         }
@@ -365,9 +358,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             print(object);
             out.append(".");
         }
-        size_t length = 0;
-        const char *name = context.spelling(e.called().name(), &length);
-        out.append(name, length);
+        context.append_name(out, e.called().name());
         out.append("(");
         bool first = true;
         for (Expression argument : e.arguments()) {

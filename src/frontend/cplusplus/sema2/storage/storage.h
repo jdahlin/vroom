@@ -72,6 +72,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::Using, i.position()};
     }
+    static DeclarationDetail unresolved_using()
+    {
+        return {DeclarationKind::UnresolvedUsing, 0};
+    }
     static DeclarationDetail static_assertion(VariableRecordIndex i)
     {
         return {DeclarationKind::StaticAssert, i.position()};
@@ -1205,11 +1209,10 @@ struct Storage {
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
     /* [ext:microsoft_declspec]: a property: its type and its accessors'
-       names (an empty name: not given) */
+       names (none: not given) */
     struct PropertyRecord {
         StoredType type;
-        Name get, put;
-        bool has_get = false, has_put = false;
+        Optional<Name> get, put;
     };
     Table<PropertyRecordIndex, PropertyRecord> properties;
     Table<ScopeIndex, ScopeRecord> scopes;

@@ -30,6 +30,11 @@ enum class LookupFor : uint8_t {
 class NameLookup
 {
   public:
+    /* `found`, or the error of a use of an unresolved using-declaration */
+    static Analysed<LookupResult> resolved(Context &context,
+                                           Analysed<LookupResult> found,
+                                           Name name, Location at);
+
     explicit NameLookup(Context &context, LookupFor which = LookupFor::Any)
         : context(context), which(which)
     {

@@ -1,0 +1,5 @@
+sema2-using-unresolved-ill-formed.cpp:8:18: error: reference to unresolved using declaration 'x' [namespace.udecl]
+sema2-using-unresolved-ill-formed.cpp:10:29: error: reference to unresolved using declaration 'x' [namespace.udecl]
+sema2-using-unresolved-ill-formed.cpp:13:10: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+sema2-using-unresolved-ill-formed.cpp:12:5: note: conflicting declaration
+sema2-using-unresolved-ill-formed.cpp:17:5: error: redefinition as a different kind of entity [basic.scope.declarative]

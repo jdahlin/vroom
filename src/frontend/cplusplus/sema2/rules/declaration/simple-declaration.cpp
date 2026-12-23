@@ -235,45 +235,24 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
     if (own && alias) {
         effects.symbol.alignment = 0;
         effects.symbol.dependent_alignment = none_value;
-        if (effects.asks_nothing_else())
-            effects.at = {};
+        effects.settle();
     }
     if (Checked checked = no_effects(context, effects); !checked)
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     Restore<bool> implied(context.typename_implied, true);
-    AliasAlignment named;
-    SyntaxElement abstract = type_id.abstract_declarator();
-    bool trailing = abstract &&
-                    TrailingAbstractDeclarator::accepts(abstract.kind()) &&
-                    TrailingAbstractDeclarator(abstract).trailing_return_type();
-    Analysed<Type> type = Type::fundamental(FundamentalType::Void);
-    if (trailing)
-        type =
-            trailing_type_id(SyntaxRef(type_id.defining_type_specifier_seq()),
-                             TrailingAbstractDeclarator(abstract), named);
-    else
-        type = decl_specifier_seq(type_id.defining_type_specifier_seq(), true,
-                                  none_value, named);
-    if (!type)
-        return type.failure();
-    Type aliased = *type;
-    if (abstract && !trailing) {
-        if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
-            return context.not_yet(abstract,
-                                   syntax_kind_subclause(abstract.kind()),
-                                   syntax_kind_name(abstract.kind()));
-        auto made = abstract_declarator(abstract, aliased);
-        if (!made)
-            return made.failure();
-        aliased = *made;
-    }
-    auto made = vector_type(context, vector, aliased);
+    NamedType named;
+    if (Checked checked =
+            named_type(type_id.defining_type_specifier_seq(),
+                       type_id.abstract_declarator(), none_value, named);
+        !checked)
+        return checked.failure();
+    auto made = vector_type(context, vector, named.type);
     if (!made || !alias)
         return made;
     *alias = own;
-    if (!own && *made == aliased) {
-        *alias = kept_alias(*type, *made, named);
+    if (!own && *made == named.type) {
+        *alias = kept_alias(named.specified, *made, named.alias);
         if (Checked divides = aligned_elements(written, *made, *alias);
             !divides)
             return divides.failure();
@@ -460,6 +439,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return defined.failure();
     if (auto written_bounds = bounds.take(context.location(meaning->id)))
         context.set_written_bounds(*defined, *written_bounds);
+    if (Checked same = same_abi_tag(context, *defined, meaning->effects.symbol,
+                                    context.location(meaning->id));
+        !same)
+        return same;
     return variable_effects(*defined, meaning->effects);
 }
 
@@ -757,6 +740,10 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* ([impl.clang]: the first declaration's alone) */
     if (!first)
         asked.no_specializations = false;
+    if (Checked same = same_abi_tag(context, function, asked,
+                                    context.location(meaning.id));
+        !same)
+        return same;
     function.add_symbol_attributes(context, asked);
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))

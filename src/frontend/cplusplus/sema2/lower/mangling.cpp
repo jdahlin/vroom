@@ -50,27 +50,32 @@ static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
  * one the C run time calls ([basic.start.main]/1; every Itanium
  * implementation spells it main).
  */
-/* a few tags, each once */
+/* tags, each once */
 struct Mangler::AbiTags {
-    std::array<Name, 8> names{Name(0), Name(0), Name(0), Name(0),
-                              Name(0), Name(0), Name(0), Name(0)};
-    uint32_t count = 0;
-    bool full = false;
+    OwnedArray<Name> names;
+    /* the classes and function types whose tags are in: P<L, L> nested n
+       deep names its innermost class 2^n times */
+    OwnedArray<Type> walked;
+
+    /* whether `type` is walked for the first time */
+    bool enter(Type type)
+    {
+        for (Type before : walked)
+            if (before == type)
+                return false;
+        walked.append(type);
+        return true;
+    }
+
     bool has(Name tag) const
     {
-        for (uint32_t i = 0; i < count; i++)
-            if (names[i] == tag)
-                return true;
-        return false;
+        const Name *end = names.data() + names.size();
+        return std::find(names.data(), end, tag) != end;
     }
     void add(Name tag)
     {
-        if (has(tag))
-            return;
-        if (count == names.size())
-            full = true;
-        else
-            names[count++] = tag;
+        if (!has(tag))
+            names.append(tag);
     }
 };
 
@@ -97,7 +102,7 @@ bool Mangler::is_exempt(Declaration entity) const
     }
     /* ([impl.clang]: a variable with abi tags is mangled) */
     return entity.scope().is_global() && !entity.declared_internal() &&
-           !tags_of(entity).count;
+           tags_of(entity).names.empty();
 }
 
 void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
@@ -1527,14 +1532,35 @@ void Mangler::unqualified_name(Declaration entity)
     abi_tags(entity);
 }
 
-/* the tags of `entity` and of the scopes around it */
+/* the tags `entity`'s name carries: of it, of the scopes around it, and
+   of the template arguments of each specialization among them */
 void Mangler::declared_tags(Declaration entity, AbiTags &tags) const
 {
     for (Optional<Declaration> d = entity; d; d = d->scope().owner()) {
         if (auto tag = d->abi_tag())
             tags.add(*tag);
+        Optional<Specialization> made;
+        if (auto c = d->as_class())
+            made = c->specialization();
+        else if (auto function = d->as_function())
+            made = function->specialization();
+        else if (auto variable = d->as_variable())
+            made = variable->specialization();
+        if (made)
+            argument_tags(*made, tags);
         if (d->scope().is_global())
             break;
+    }
+}
+
+void Mangler::argument_tags(Specialization made, AbiTags &tags) const
+{
+    for (uint32_t i = 0; i < made.argument_count(); i++) {
+        TemplateArgument argument = made.argument(i);
+        if (argument.kind == TemplateArgumentKind::Type)
+            type_tags(made.argument_type(i), tags);
+        if (argument.kind == TemplateArgumentKind::Pack)
+            argument_tags(made.elements(i), tags);
     }
 }
 
@@ -1559,6 +1585,8 @@ void Mangler::type_tags(Type type, AbiTags &tags) const
         return;
     }
     if (auto function = type.as_function_type()) {
+        if (!tags.enter(type))
+            return;
         type_tags(function->return_type(), tags);
         for (Type parameter : function->parameter_types())
             type_tags(parameter, tags);
@@ -1569,21 +1597,9 @@ void Mangler::type_tags(Type type, AbiTags &tags) const
         return;
     }
     auto class_ = type.as_class();
-    if (!class_)
+    if (!class_ || !tags.enter(type.unqualified()))
         return;
     declared_tags(*class_, tags);
-    if (auto made = class_->specialization())
-        for (uint32_t i = 0; i < made->argument_count(); i++) {
-            TemplateArgument argument = made->argument(i);
-            if (argument.kind == TemplateArgumentKind::Type)
-                type_tags(made->argument_type(i), tags);
-            if (argument.kind != TemplateArgumentKind::Pack)
-                continue;
-            Specialization pack = made->elements(i);
-            for (uint32_t e = 0; e < pack.argument_count(); e++)
-                if (pack.argument(e).kind == TemplateArgumentKind::Type)
-                    type_tags(pack.argument_type(e), tags);
-        }
 }
 
 /*
@@ -1622,10 +1638,9 @@ Mangler::AbiTags Mangler::tags_of(Declaration entity) const
         declared_tags(entity, present);
         AbiTags of_type;
         type_tags(*implicit, of_type);
-        for (uint32_t i = 0; i < of_type.count; i++)
-            if (!present.has(of_type.names[i]))
-                written.add(of_type.names[i]);
-        written.full = written.full || of_type.full;
+        for (Name tag : of_type.names)
+            if (!present.has(tag))
+                written.add(tag);
     }
     return written;
 }
@@ -1633,19 +1648,16 @@ Mangler::AbiTags Mangler::tags_of(Declaration entity) const
 void Mangler::abi_tags(Declaration entity)
 {
     AbiTags written = tags_of(entity);
-    if (written.full)
-        context.not_yet(entity.where(), "abi:mangle.abi-tag",
-                        "a name with this many abi tags");
     auto spelled = [this](Name tag) {
         size_t length = 0;
         const char *text = context.spelling(tag, &length);
         return std::string_view(text, length);
     };
-    std::sort(written.names.begin(), written.names.begin() + written.count,
+    std::sort(written.names.data(), written.names.data() + written.names.size(),
               [&](Name a, Name b) { return spelled(a) < spelled(b); });
-    for (uint32_t i = 0; i < written.count; i++) {
+    for (Name tag : written.names) {
         writer.write(itanium::Terminal::BAbiTag);
-        source_name(written.names[i]);
+        source_name(tag);
     }
 }
 

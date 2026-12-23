@@ -816,7 +816,6 @@ class ExpressionRules
     };
     Analysed<UniqueExtent> unique_extent(Location at, Class c,
                                          bool check_copyable);
-    Analysed<bool> is_pod(Location at, Type type);
     /* (type-relations.cpp: by overload resolution) */
     Analysed<bool> equality_comparable(Location at, Type type);
     Analysed<bool> equality_of_subobjects(Location at, Class c);

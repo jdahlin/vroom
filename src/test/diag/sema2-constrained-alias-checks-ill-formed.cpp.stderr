@@ -1,0 +1,5 @@
+sema2-constrained-alias-checks-ill-formed.cpp:8:5: error: constraints not satisfied for an alias template named here [temp.names]
+sema2-constrained-alias-checks-ill-formed.cpp:11:33: error: constraints not satisfied for an alias template named here [temp.names]
+sema2-constrained-alias-checks-ill-formed.cpp:12:14: note: in instantiation of function template specialization 'body' requested here
+sema2-constrained-alias-checks-ill-formed.cpp:14:16: error: constraints not satisfied for an alias template named here [temp.names]
+sema2-constrained-alias-checks-ill-formed.cpp:16:31: note: in instantiation of member function 'Function::f' requested here

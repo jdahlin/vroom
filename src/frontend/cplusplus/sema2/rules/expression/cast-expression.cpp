@@ -430,13 +430,17 @@ Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
 {
     /* [ext:clang_vla]: the type-id's bounds are evaluated with the cast */
     BoundsCollector bounds(context);
+    AliasAlignment named;
     auto to = [&] {
         /* [temp.res]/5: a named cast's type-id alone, not the operand */
         Restore<bool> implied(context.typename_implied,
                               context.typename_implied ||
                                   kinds != WrittenCast::Notation);
-        return DeclarationRules(context).type_id(type_id);
+        return DeclarationRules(context).type_id(type_id, false, named);
     }();
+    if (to && named)
+        context.carry_alignment(to->without_reference(),
+                                Context::Carried::Cast);
     if (!to)
         return also(to.failure(), written);
     Optional<Expression> written_bounds =

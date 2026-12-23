@@ -314,7 +314,7 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
         Substitution substitution(context, used.where(), of.depth(),
                                   *specialization);
         (void)enclose(of, substitution);
-        return substitution.expression(pattern);
+        return substitution.initializer(pattern);
     }
     Optional<Class> made = used.friend_of_instance();
     if (!made)
@@ -325,7 +325,7 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
     Substitution substitution(context, used.where());
     if (!enclose(*made, substitution))
         return pattern;
-    return substitution.expression(pattern);
+    return substitution.initializer(pattern);
 }
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class
@@ -713,7 +713,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
         bind_parameters(substitution, written, *written.declarator_scope(),
                         counts);
         Expression argument = written.dependent_exception();
-        auto value = substitution.expression(argument);
+        auto value = substitution.initializer(argument);
         if (!value)
             return value.failure();
         auto found = ExpressionRules(context).exception_specification(
@@ -801,7 +801,7 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
     } else {
         subobject = *substitution.declaration(target);
     }
-    auto value = substitution.expression(initializer);
+    auto value = substitution.initializer(initializer);
     if (!value)
         return value.failure();
     initialized.append(*subobject);
@@ -1205,7 +1205,7 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             if (!parameter.default_argument)
                 continue;
             Restore<uint32_t> evaluated(context.unevaluated, 0);
-            auto value = substitution.expression(*parameter.default_argument);
+            auto value = substitution.initializer(*parameter.default_argument);
             if (!value) {
                 failed.add(value.failure());
                 continue;
@@ -1268,6 +1268,27 @@ bool TemplateRules::enclose(Class made, Substitution &substitution)
 Template TemplateRules::origin(Template of)
 {
     return of.origin();
+}
+
+Analysed<Optional<TemplateArgument>>
+TemplateRules::argument_found(Template of, uint32_t i, const Deduced &deduced,
+                              CheckedSpan<const TemplateArgument> earlier)
+{
+    if (deduced.found)
+        return Optional<TemplateArgument>(deduced.argument);
+    /* [temp.arg.explicit]/3 */
+    if (of.parameter(i).pack)
+        return Optional<TemplateArgument>(Specializations(context).pack({}));
+    /* [temp.deduct]/8: invalid with the arguments before it, a failure of
+       the deduction */
+    Diagnostics::Trap trap(context);
+    /* [class.access]/1: checked as the template's declaration does */
+    EnteredScope declared_in(context, of.scope());
+    auto given = default_argument(of, i, earlier);
+    if (given || given.failure().why != Failure::Diagnosed || !trap.sprung())
+        return given;
+    trap.answered();
+    return Optional<TemplateArgument>();
 }
 
 Analysed<Optional<TemplateArgument>>
@@ -2102,7 +2123,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
     EnteredScope body(context, of.members());
     MemberInitializerScope scope(context, of);
     ClosureIndex closures = context.next_closure();
-    auto value = substitution.expression(*member.default_initializer());
+    auto value = substitution.initializer(*member.default_initializer());
     if (!value) {
         Instantiation state = Instantiation::Unsupported;
         if (value.failure().why == Failure::Diagnosed)
@@ -2665,9 +2686,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 at, {.condition = *condition, .written = assertion->written});
             return done;
         }
-        return DeclarationRules(context).static_assert_holds(
-            StaticAssertDeclaration(SyntaxRef(NodeIndex(assertion->written))),
-            *condition);
+        return DeclarationRules(context).instantiated_assertion(
+            assertion->written, *condition, at);
     }
     /* [temp.inst]/3: a static data member's declaration; its in-class
        initializer with it (clang's: the value a constant use reads) */

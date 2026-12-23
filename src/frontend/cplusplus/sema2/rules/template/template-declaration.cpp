@@ -1736,7 +1736,9 @@ void DeclarationRules::class_template(
                                parameters, constraints, false);
             if (!declared)
                 return;
-            if (!template_attributes(s, *declared, false, effects))
+            if (!same_abi_tag(context, *declared, effects.symbol,
+                              context.location(s.identifier())) ||
+                !template_attributes(s, *declared, false, effects))
                 return;
             if (!(effects.symbol == SymbolAttributes()))
                 (void)no_effects(context, effects);

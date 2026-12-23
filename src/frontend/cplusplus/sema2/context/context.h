@@ -652,6 +652,19 @@ class Context : public Diagnostics
         Optional<uint32_t> default_of;
     };
     OwnedArray<Obliged> obligations;
+    /* [temp.names]/7: in a class template's member declaration or a
+       templated body's statement, whose instantiation can check a dependent
+       constrained alias: the checks go to `saved_checks` */
+    bool saves_checks = false;
+    OwnedArray<Obliged> saved_checks;
+    /* ... those of an initializer, default argument or noexcept-specifier,
+       which is instantiated apart from the declaration it is in: `held` is
+       to be true where `initializer` is instantiated */
+    struct InitializerCheck {
+        ExpressionIndex initializer;
+        ExpressionIndex held;
+    };
+    OwnedArray<InitializerCheck> initializer_checks;
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -1032,6 +1045,7 @@ class Context : public Diagnostics
     Declaration declare_using(Location at, Declaration target);
     /* [namespace.alias]/1: `name` a synonym for the namespace `target` */
     Declaration declare_using(Location at, Declaration target, Name name);
+    void declare_unresolved_using(Location at, Name name);
     /* [basic.link]/6: `target`, a member of the innermost enclosing
        namespace, named by a block-scope declaration in the current scope */
     Declaration declare_in_block(Location at, Declaration target);
@@ -1166,9 +1180,10 @@ class Context : public Diagnostics
        of it (an expression of the type may carry it) */
     bool has_realigned(Type type) const;
     /* [ext:gnu_attributes] how an expression may carry a typedef-name of
-       another alignment on: as a function's result, or through a pointer
-       or a reference ([impl.clang]: its types keep the typedef-name) */
-    enum class Carried : uint8_t { Result, Pointee };
+       another alignment on: as a function's result, through a pointer or a
+       reference, or as what a cast names ([impl.clang]: its types keep the
+       typedef-name) */
+    enum class Carried : uint8_t { Result, Pointee, Cast };
     void carry_alignment(Type type, Carried by);
     bool carries_alignment(Type type, Carried by) const;
     /* how often a typedef-name of another alignment has been named */

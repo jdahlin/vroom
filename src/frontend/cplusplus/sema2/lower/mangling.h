@@ -228,6 +228,7 @@ class Mangler
     void abi_tags(Declaration entity);
     void unqualified_name_without_tags(Declaration entity);
     void declared_tags(Declaration entity, AbiTags &tags) const;
+    void argument_tags(Specialization made, AbiTags &tags) const;
     void type_tags(Type type, AbiTags &tags) const;
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a

@@ -95,16 +95,18 @@ Optional<ComplexLowering::Pair> ComplexLowering::operand(Expression e)
     return Pair{.real = real, .imag = load(*p, b.offset(at, p->size), false)};
 }
 
-/* a real operand's object has no imaginary part: zero */
+/* a real operand has no imaginary part: zero */
+ComplexLowering::Value ComplexLowering::imaginary(const Pair &x, const Part &p)
+{
+    if (x.imag)
+        return *x.imag;
+    return zero(p);
+}
+
 void ComplexLowering::store_pair(const Part &p, Value at, const Pair &x)
 {
     store(p, at, x.real, false);
-    Value imag;
-    if (x.imag)
-        imag = *x.imag;
-    else
-        imag = zero(p);
-    store(p, b.offset(at, p.size), imag, false);
+    store(p, b.offset(at, p.size), imaginary(x, p), false);
 }
 
 /* an integer part narrower than the register is kept as its own width */
@@ -214,15 +216,8 @@ void ComplexLowering::runtime(Expression e, const Part &p, const Pair &x,
     if (result.passing.kind == Passing::Kind::Result)
         words.append(at);
     Value real_of_y = y.real;
-    Value imag_of_x, imag_of_y;
-    if (x.imag)
-        imag_of_x = *x.imag;
-    else
-        imag_of_x = zero(p);
-    if (y.imag)
-        imag_of_y = *y.imag;
-    else
-        imag_of_y = zero(p);
+    Value imag_of_x = imaginary(x, p);
+    Value imag_of_y = imaginary(y, p);
     for (Value part : {x.real, imag_of_x, real_of_y, imag_of_y}) {
         if (p.held == WideKind::None) {
             shape.parameter(p.scalar);
@@ -279,11 +274,7 @@ void ComplexLowering::product(Expression e, const Part &p, const Pair &x,
     Value a = x.real;
     Value d = *y.imag;
     Value c = y.real;
-    Value imag_of_x;
-    if (x.imag)
-        imag_of_x = *x.imag;
-    else
-        imag_of_x = zero(p);
+    Value imag_of_x = imaginary(x, p);
     auto times = [&](Value l, Value r) {
         return arithmetic(BinaryOperator::Multiply, l, r, p);
     };
@@ -465,15 +456,8 @@ ComplexLowering::Value ComplexLowering::compare(Expression e)
         c = Compare::Ne;
         joined = Binary::Or;
     }
-    Value imag_of_x, imag_of_y;
-    if (x->imag)
-        imag_of_x = *x->imag;
-    else
-        imag_of_x = zero(*p);
-    if (y->imag)
-        imag_of_y = *y->imag;
-    else
-        imag_of_y = zero(*p);
+    Value imag_of_x = imaginary(*x, *p);
+    Value imag_of_y = imaginary(*y, *p);
     Value real = equal(c, x->real, y->real, *p);
     return b.binary(joined, real, equal(c, imag_of_x, imag_of_y, *p), false,
                     false);

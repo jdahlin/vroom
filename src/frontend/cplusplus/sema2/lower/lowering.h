@@ -285,6 +285,9 @@ class Lowering
        reads */
     OwnedArray<codegen::gen::Value> element_positions;
     /* [class.copy.assign]/12 (an Elementwise) */
+    void append_pieces(codegen::gen::Value object, Type type, const Passed &p,
+                       OwnedArray<codegen::gen::Value> &arguments,
+                       codegen::gen::FunctionBuilder &b);
     void forward_argument(Expression argument, Type type, const Passed &p,
                           OwnedArray<codegen::gen::Value> &arguments,
                           codegen::gen::FunctionBuilder &b);
@@ -1354,6 +1357,15 @@ class Lowering
     Symbol type_info_object(Type type, const char *kind, uint32_t flags,
                             Optional<Symbol> pointee,
                             Optional<Symbol> member_of, bool internal);
+    /* ... of the type (none: a fundamental one's, the runtime library's)
+       whose spelling and symbols are `names` */
+    struct TypeInfoNames {
+        const OwnedBuffer &text, &name, &object;
+    };
+    Symbol type_info_data(const TypeInfoNames &names, Optional<Type> type,
+                          const char *kind, uint32_t flags,
+                          Optional<Symbol> pointee, Optional<Symbol> member_of,
+                          ObjectLinkage linkage);
     struct TypeInfoSymbol {
         Type type;
         Symbol symbol;

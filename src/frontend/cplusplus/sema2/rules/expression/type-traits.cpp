@@ -340,11 +340,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
             return k->is_standard_layout();
         return object && !u.as_atomic();
     case TypeTraitKind::IsPod:
-        if (auto k = e.as_class())
-            return object && k->is_standard_layout() &&
-                   has_trivial_default(*k) &&
-                   SpecialMemberRules(context).is_trivially_copyable(*k);
-        return object && !atomic;
+        return object && is_pod(context, e);
     case TypeTraitKind::IsLiteral:
         return is_literal(t);
     /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or

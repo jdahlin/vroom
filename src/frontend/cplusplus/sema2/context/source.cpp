@@ -718,21 +718,15 @@ CheckedSpan<const Name> SourceReader::preferred_names()
 {
     if (!preferred_found) {
         preferred_found = true;
-        OwnedBuffer spelled;
-        auto spells_at = [&](TokenIndex i, const char *text) {
-            spelled.get()->n = 0;
-            tokens.spelling(i, spelled.get());
-            return spelled.size() == strlen(text) &&
-                   !memcmp(spelled.data(), text, spelled.size());
-        };
         for (auto i = TokenIndex(0); !tokens.at_end(i); i++) {
-            if (!tokens.identifier(i) || (!spells_at(i, "preferred_name") &&
-                                          !spells_at(i, "__preferred_name__")))
+            if (!tokens.identifier(i) ||
+                (!tokens.spells(i, "preferred_name") &&
+                 !tokens.spells(i, "__preferred_name__")))
                 continue;
             /* the last identifier of N or ns::N, before ")" */
             Optional<TokenIndex> named;
             TokenIndex k = i;
-            for (k++; !tokens.at_end(k) && !spells_at(k, ")"); k++)
+            for (k++; !tokens.at_end(k) && !tokens.spells(k, ")"); k++)
                 if (tokens.identifier(k))
                     named = k;
             if (named)

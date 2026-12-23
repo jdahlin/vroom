@@ -1986,6 +1986,13 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
                      .argument = true});
     if (p.by_address)
         object = b.to_piece(object, Scalar::Ptr);
+    append_pieces(object, type, p, arguments, b);
+}
+
+/* the argument in the object at `object`: passed whole, or in registers */
+void Lowering::append_pieces(Value object, Type type, const Passed &p,
+                             OwnedArray<Value> &arguments, FunctionBuilder &b)
+{
     if (p.passing.kind != Passing::Kind::Registers) {
         arguments.append(object);
         return;
@@ -2014,15 +2021,7 @@ void Lowering::forward_argument(Expression argument, Type type, const Passed &p,
             if (live[i].at.id == object.id &&
                 live[i].kind == LiveObject::Kind::Object)
                 retire(i);
-    if (p.passing.kind != Passing::Kind::Registers) {
-        arguments.append(object);
-        return;
-    }
-    std::array<Value, 4> pieces{};
-    b.load_pieces(p.passing, object, context.layout(type)->alignment,
-                  pieces.data());
-    for (uint32_t k = 0; k < p.passing.pieces; k++)
-        arguments.append(pieces[k]);
+    append_pieces(object, type, p, arguments, b);
 }
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
@@ -2242,15 +2241,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return object;
     }
     /* (a __int128's value is the address of an object holding it) */
-    if (is_wide(e.type())) {
-        if (assignment && assignment->old_left &&
-            e.kind() == ExpressionKind::Assigned)
-            return *assignment->old_left;
-        Value object = temporary(e.type(), b);
-        initialize_object(e, object, false, b);
-        return object;
-    }
-    if (e.type().as_vector() || e.type().as_complex()) {
+    if (is_wide(e.type()) || e.type().as_vector() || e.type().as_complex()) {
         if (assignment && assignment->old_left &&
             e.kind() == ExpressionKind::Assigned)
             return *assignment->old_left;

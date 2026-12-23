@@ -69,28 +69,25 @@ Checked ClassDeduction::written_through(Template alias, Template through)
     return done;
 }
 
-bool ClassDeduction::arguments_of(Type type, Template of,
-                                  OwnedArray<TemplateArgument> &arguments) const
+bool ClassDeduction::arguments_of(
+    Type type, Template of, ScratchFrame<TemplateArgument> &arguments) const
 {
     type = context.unqualified(type);
-    if (auto written = type.as_dependent_specialization()) {
-        Specialization s = context.specialization(*written);
-        if (!(s.of() == of))
+    auto c = type.as_class();
+    Optional<Specialization> specialization;
+    if (auto written = type.as_dependent_specialization())
+        specialization = context.specialization(*written);
+    else if (c)
+        specialization = c->specialization();
+    if (specialization) {
+        if (!(specialization->of() == of))
             return false;
-        for (TemplateArgument argument : s.arguments())
+        for (TemplateArgument argument : specialization->arguments())
             arguments.append(argument);
         return true;
     }
-    auto c = type.as_class();
     if (!c)
         return false;
-    if (auto s = c->specialization()) {
-        if (!(s->of() == of))
-            return false;
-        for (TemplateArgument argument : s->arguments())
-            arguments.append(argument);
-        return true;
-    }
     auto named = Specializations(context).template_of(*c);
     if (!named || !(*named == of))
         return false;
@@ -103,40 +100,38 @@ bool ClassDeduction::arguments_of(Type type, Template of,
 Analysed<bool>
 ClassDeduction::substituted(Substitution &substitution,
                             CheckedSpan<const TemplateArgument> arguments,
-                            OwnedArray<TemplateArgument> &made)
+                            ScratchFrame<TemplateArgument> &made)
 {
     if (arguments.empty())
         return true;
     TemplateArgument packed = Specializations(context).pack(arguments);
-    ScratchFrame<TemplateArgument> found(context.scratch);
-    auto valid =
-        substitution.substituted_arguments(packed.pack(), found, 0, true);
-    if (!valid || !*valid)
-        return valid;
-    for (TemplateArgument argument : found)
-        made.append(argument);
-    return true;
+    return substitution.substituted_arguments(packed.pack(), made, 0, true);
 }
 
 Analysed<bool> ClassDeduction::deducible(Template alias, Template of, Type from,
                                          Location at)
 {
     TemplateRules templates(context);
-    OwnedArray<TemplateArgument> pattern;
-    OwnedArray<TemplateArgument> actual;
     auto written = aliased(alias);
     if (!written)
         return written.failure();
-    if (!*written || !arguments_of(**written, of, pattern) ||
-        !arguments_of(from, of, actual) || pattern.size() != actual.size())
+    if (!*written)
+        return false;
+    ScratchFrame<TemplateArgument> pattern(context.scratch);
+    if (!arguments_of(**written, of, pattern))
+        return false;
+    ScratchFrame<TemplateArgument> actual(context.scratch);
+    if (!arguments_of(from, of, actual) || pattern.size() != actual.size())
         return false;
     ScratchFrame<Deduced> deduced(context.scratch);
     for (uint32_t i = 0; i < alias.parameter_count(); i++)
         deduced.append({});
     templates.depth = alias.depth();
-    for (uint32_t i = 0; i < pattern.size(); i++)
+    for (uint32_t i = 0; i < pattern.size(); i++) {
+        TemplateArgument one = pattern[i], given = actual[i];
         /* (the whole type is compared below) */
-        (void)templates.deduce_list({&pattern[i], 1}, {&actual[i], 1}, deduced);
+        (void)templates.deduce_list({&one, 1}, {&given, 1}, deduced);
+    }
     ScratchFrame<TemplateArgument> found(context.scratch);
     for (uint32_t k = 0; k < alias.parameter_count(); k++) {
         TemplateParameter parameter = alias.parameter(k);
@@ -152,21 +147,7 @@ Analysed<bool> ClassDeduction::deducible(Template alias, Template of, Type from,
             found.append(**matched);
             continue;
         }
-        if (d.found) {
-            found.append(d.argument);
-            continue;
-        }
-        if (parameter.pack) {
-            found.append(Specializations(context).pack({}));
-            continue;
-        }
-        Diagnostics::Trap trap(context);
-        auto given = templates.default_argument(alias, k, found.span());
-        if (!given && given.failure().why == Failure::Diagnosed &&
-            trap.sprung()) {
-            trap.answered();
-            return false;
-        }
+        auto given = templates.argument_found(alias, k, d, found.span());
         if (!given)
             return given.failure();
         if (!*given)
@@ -196,20 +177,19 @@ ClassDeduction::alias_guide_holds(const Context::AliasGuide &guide,
                                   CheckedSpan<const TemplateArgument> arguments)
 {
     /* (copied: the substitution moves the scratch frames) */
-    OwnedArray<TemplateArgument> given;
+    ScratchFrame<TemplateArgument> given(context.scratch);
     for (TemplateArgument argument : arguments)
         given.append(argument);
-    OwnedArray<TemplateArgument> written;
+    ScratchFrame<TemplateArgument> written(context.scratch);
     for (uint32_t i = 0; i < guide.count; i++)
         written.append(context.alias_guide_arguments[guide.first + i]);
     Template alias = *context.declaration(guide.alias).as_template();
     Template from = *context.declaration(guide.from).as_template();
     Substitution substitution(context, made.where(), made.depth(),
-                              {given.data(), given.size()});
+                              given.span());
     (void)TemplateRules(context).enclose(made, substitution);
-    OwnedArray<TemplateArgument> of_from;
-    auto valid =
-        substituted(substitution, {written.data(), written.size()}, of_from);
+    ScratchFrame<TemplateArgument> of_from(context.scratch);
+    auto valid = substituted(substitution, written.span(), of_from);
     if (!valid || !*valid)
         return valid;
     TemplateRules templates(context);
@@ -270,13 +250,14 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
                                "an alias template's guide of a member "
                                "deduction-guide");
     Function pattern = *f.pattern()->as_function();
-    OwnedArray<TemplateArgument> returned;
-    OwnedArray<TemplateArgument> aliased;
     auto written = this->aliased(alias);
     if (!written)
         return written.failure();
-    if (!*written || !arguments_of(pattern.return_type(), of, returned) ||
-        !arguments_of(**written, of, aliased) ||
+    ScratchFrame<TemplateArgument> returned(context.scratch);
+    bool specializes =
+        *written && arguments_of(pattern.return_type(), of, returned);
+    ScratchFrame<TemplateArgument> aliased(context.scratch);
+    if (!specializes || !arguments_of(**written, of, aliased) ||
         returned.size() != aliased.size())
         return context.not_yet(at, "over.match.class.deduct",
                                "a guide of this return type for an alias "
@@ -286,27 +267,26 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
     /* "the template arguments of the return type of f are deduced from the
        defining-type-id of A ... deduction does not fail if not all template
        arguments are deduced" ([impl.clang]: argument by argument) */
-    OwnedArray<Deduced> found;
+    ScratchFrame<Deduced> deduced(context.scratch);
+    for (uint32_t i = 0; i < f.parameter_count(); i++)
+        deduced.append({});
     {
         TemplateRules templates(context);
-        ScratchFrame<Deduced> deduced(context.scratch);
-        for (uint32_t i = 0; i < f.parameter_count(); i++)
-            deduced.append({});
         templates.depth = depth;
-        for (uint32_t i = 0; i < returned.size(); i++)
-            (void)templates.deduce_list({&returned[i], 1}, {&aliased[i], 1},
-                                        deduced);
-        for (Deduced d : deduced)
-            found.append(d);
+        for (uint32_t i = 0; i < returned.size(); i++) {
+            TemplateArgument one = returned[i], given = aliased[i];
+            (void)templates.deduce_list({&one, 1}, {&given, 1}, deduced);
+        }
     }
 
     /* the parameters of A that appear in the deductions, or in their
        default template arguments */
-    OwnedArray<bool> used;
-    used.resize_zeroed(alias.parameter_count());
+    ScratchFrame<bool> used(context.scratch);
+    for (uint32_t k = 0; k < alias.parameter_count(); k++)
+        used.append(false);
     UnexpandedPacks named;
     named.every = true;
-    for (Deduced d : found)
+    for (Deduced d : deduced)
         if (d.found)
             unexpanded_packs(context, d.argument, named);
     for (uint32_t done_ = 0; done_ < named.size(); done_++) {
@@ -314,7 +294,7 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
         if (!one.parameter || one.parameter->depth != own ||
             one.parameter->index >= used.size() || used[one.parameter->index])
             continue;
-        used[one.parameter->index] = true;
+        used.set(one.parameter->index, true);
         TemplateParameter parameter = alias.parameter(one.parameter->index);
         if (parameter.default_argument &&
             parameter.kind == TemplateParameterKind::Type)
@@ -328,10 +308,15 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
                              named);
     }
 
-    OwnedArray<TemplateParameter> parameters;
-    OwnedArray<TemplateArgument> alias_map;
+    ScratchFrame<TemplateArgument> alias_map(context.scratch);
     for (TemplateParameter parameter : alias.parameters())
         alias_map.append(Specializations(context).naming(parameter));
+    /* f's arguments in the parameters of f', one of each of f's; then f's
+       parameters, appended while the others are only set */
+    ScratchFrame<TemplateArgument> map(context.scratch);
+    for (uint32_t i = 0; i < f.parameter_count(); i++)
+        map.append({});
+    ScratchFrame<TemplateParameter> parameters(context.scratch);
     for (uint32_t k = 0; k < used.size(); k++) {
         if (!used[k])
             continue;
@@ -339,13 +324,14 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
         TemplateParameterPosition position = parameter.position;
         position.depth = depth;
         position.index = static_cast<uint16_t>(parameters.size());
-        Substitution substitution(context, at, own, {alias_map.data(), k});
+        Substitution substitution(context, at, own,
+                                  {alias_map.span().data(), k});
         (void)TemplateRules(context).enclose(alias, substitution);
         if (Checked renumbered =
                 renumber(substitution, at, position, parameter);
             !renumbered)
             return renumbered;
-        alias_map[k] = Specializations(context).naming(parameter);
+        alias_map.set(k, Specializations(context).naming(parameter));
         parameters.append(parameter);
     }
 
@@ -353,50 +339,45 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
     if (auto declared_of = TemplateRules::origin(of).pattern())
         of_pattern = declared_of->as_class();
 
-    /* f's arguments in the parameters of f' */
-    OwnedArray<TemplateArgument> map;
     for (uint32_t i = 0; i < f.parameter_count(); i++) {
-        if (found[i].found) {
-            Substitution substitution(context, at, own,
-                                      {alias_map.data(), alias_map.size()});
+        if (deduced[i].found) {
+            Substitution substitution(context, at, own, alias_map.span());
             (void)TemplateRules(context).enclose(alias, substitution);
-            TemplateArgument one = found[i].argument;
-            OwnedArray<TemplateArgument> mapped;
+            TemplateArgument one = deduced[i].argument;
+            ScratchFrame<TemplateArgument> mapped(context.scratch);
             auto valid = substituted(substitution, {&one, 1}, mapped);
             if (!valid)
                 return valid.failure();
             if (!*valid || mapped.size() != 1)
                 return done;
-            map.append(mapped[0]);
+            map.set(i, mapped[0]);
             continue;
         }
         TemplateParameter parameter = f.parameter(i);
         TemplateParameterPosition position = parameter.position;
         position.index = static_cast<uint16_t>(parameters.size());
-        Substitution substitution(context, at, depth, {map.data(), i});
+        Substitution substitution(context, at, depth, {map.span().data(), i});
         (void)TemplateRules(context).enclose(f, substitution);
         if (Checked renumbered =
                 renumber(substitution, at, position, parameter);
             !renumbered)
             return renumbered;
-        map.append(Specializations(context).naming(parameter));
+        map.set(i, Specializations(context).naming(parameter));
         parameters.append(parameter);
     }
 
     Context::AliasGuide record{.alias = alias.index(), .from = f.index()};
-    Substitution substitution(context, at, depth, {map.data(), map.size()});
+    Substitution substitution(context, at, depth, map.span());
     (void)TemplateRules(context).enclose(f, substitution);
-    OwnedArray<TemplateArgument> of_return;
-    auto valid = substituted(substitution, {returned.data(), returned.size()},
-                             of_return);
+    ScratchFrame<TemplateArgument> of_return(context.scratch);
+    auto valid = substituted(substitution, returned.span(), of_return);
     if (!valid)
         return valid.failure();
     if (!*valid) {
         context.alias_guides.append(record);
         return done;
     }
-    CheckedSpan<const TemplateArgument> return_arguments(of_return.data(),
-                                                         of_return.size());
+    CheckedSpan<const TemplateArgument> return_arguments = of_return.span();
     bool dependent = false;
     for (TemplateArgument argument : of_return)
         dependent = dependent || context.is_dependent(argument);
@@ -439,10 +420,10 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
         /* a template of no parameters is a function, f's constraints and
            deducibility checked now */
         TemplateRules templates(context);
-        ScratchFrame<Deduced> deduced(context.scratch);
+        ScratchFrame<Deduced> all(context.scratch);
         for (TemplateArgument argument : map)
-            deduced.append({.argument = argument, .found = true});
-        auto special = templates.deduced_specialization(f, deduced);
+            all.append({.argument = argument, .found = true});
+        auto special = templates.deduced_specialization(f, all);
         if (!special)
             return special.failure();
         bool holds = special->has_value();
@@ -459,11 +440,8 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
         context.alias_guides.append(record);
         return done;
     }
-    ScratchFrame<TemplateParameter> heads(context.scratch);
-    for (TemplateParameter parameter : parameters)
-        heads.append(parameter);
     Template template_ = context.declare_hidden_template(
-        of.scope(), at, of.name(), DeclarationKind::Function, heads);
+        of.scope(), at, of.name(), DeclarationKind::Function, parameters);
     template_.set_pattern(context, function);
     record.made = template_.index();
     context.alias_guides.append(record);

@@ -316,10 +316,8 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
         return false;
     Type target = reference->referred();
     Type source = from;
-    bool lvalue_source = false;
     if (auto given = from.as_reference()) {
         source = given->referred();
-        lvalue_source = given->is_lvalue();
     }
     /* [dcl.init.ref]/5.3: an rvalue reference and a const lvalue reference
        bind a temporary */
@@ -338,11 +336,27 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
     if (related) {
         bool qualified = (target.is_const() || !source.is_const()) &&
                          (target.is_volatile() || !source.is_volatile());
-        return !from.as_reference() && takes_rvalue && qualified;
+        if (from.as_reference() || !takes_rvalue || !qualified)
+            return false;
+        if (one == other)
+            return true;
+        /* bound to a base subobject: an ambiguous or inaccessible base
+           makes the initialization ill-formed, as bind_to_base has it */
+        OutsideFunction outside(context);
+        Diagnostics::Trap trap(context);
+        Checked may =
+            InitializationRules(context).base_conversion(at, *derived, *base);
+        if (!may && may.failure().why == Failure::Diagnosed && trap.sprung()) {
+            trap.answered();
+            return false;
+        }
+        if (!may)
+            return may.failure();
+        return true;
     }
+    /* (of two types: `one == other` is related, above) */
     if (one.is_arithmetic() && other.is_arithmetic())
-        return takes_rvalue &&
-               !(lvalue_source && !reference->is_lvalue() && one == other);
+        return takes_rvalue;
     return context.not_yet(at, "dcl.init.ref",
                            "a reference-temporary trait of a conversion");
 }

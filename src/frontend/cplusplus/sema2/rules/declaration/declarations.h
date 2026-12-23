@@ -14,6 +14,8 @@
 namespace cplusplus::sema2
 {
 
+class ImpliedChecks;
+
 class QualifiedRegion;
 
 class DeferredAccessCheck;
@@ -209,6 +211,10 @@ class DeclarationRules
     Checked static_assert_declaration(StaticAssertDeclaration written);
     Analysed<Optional<Expression>>
     static_assert_kept(StaticAssertDeclaration written);
+    /* a kept one's condition with an instantiation's arguments (`written`
+       0: constrained aliases' checks, [temp.names]/7) */
+    Checked instantiated_assertion(uint32_t written, Expression condition,
+                                   Location at);
     /* [class.conv.fct]/1: the type a conversion-function-id converts to */
     Analysed<Type> conversion_type(ConversionFunctionId written);
     Checked static_assert_holds(StaticAssertDeclaration written,
@@ -255,9 +261,9 @@ class DeclarationRules
                                    const DeclaratorMeaning &meaning);
     Analysed<Expression> clause_expression(SyntaxElement written);
     /* `atom` and what its constrained alias templates require, the
-       obligations since `mark`: [temp.constr.atomic]/3 makes a failed one
+       obligations of `checks`: [temp.constr.atomic]/3 makes a failed one
        "not satisfied" */
-    Analysed<Expression> with_implied(Expression atom, uint32_t mark);
+    Analysed<Expression> with_implied(Expression atom, ImpliedChecks &checks);
     Checked conjoin(TemplateConstraints &constraints, Expression constraint);
     /* [temp.concept]/1 */
     void concept_definition(ConceptDefinition written,
@@ -370,8 +376,19 @@ class DeclarationRules
     Optional<uint32_t> folded_bound(Expression bound);
     Analysed<Type> type_id(SyntaxElement written, bool placeholder = false,
                            Optional<AliasAlignment &> alias = none_value);
+    /* the type of a type-id's specifiers, and with its declarator's; and
+       the alignment of the typedef-name written */
+    struct NamedType {
+        Type specified = Type::fundamental(FundamentalType::Void);
+        Type type = specified;
+        AliasAlignment alias;
+    };
+    Checked named_type(SyntaxElement specifiers, SyntaxElement abstract,
+                       Optional<DeclSpecifiers &> allowed, NamedType &named);
     Checked aligned_elements(SyntaxElement at, Type declared,
                              AliasAlignment alias);
+    /* ... of an array of `element` */
+    Checked aligned_element(SyntaxElement at, Type element, uint32_t alignment);
     /* a placeholder deduced where no typedef-name's alignment is kept, of
        an initializer that has or may have one: refused */
     Checked alias_not_kept(Location at, Type deduced, Expression initial);
@@ -424,7 +441,9 @@ class DeclarationRules
                                     Optional<AliasAlignment &> alias = {});
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
-    Analysed<Type> simple_type_specifier(SyntaxElement written);
+    Analysed<Type>
+    simple_type_specifier(SyntaxElement written,
+                          Optional<AliasAlignment &> alias = none_value);
     /* [ext:clang_atomic]: _Atomic(`value`), or its error at `written` */
     Analysed<Type> atomic_type(SyntaxElement written, Type value);
     Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
@@ -544,7 +563,7 @@ class DeclarationRules
                        Optional<DeclSpecifiers &> specifiers = none_value,
                        Optional<AliasAlignment &> alias = none_value);
     /* `alias`: where the declaration may have a typedef-name of
-       another alignment than its type's, that (aliased_type) */
+       another alignment than its type's, that */
     Analysed<Type> specified_type(SyntaxRef written, bool declarators,
                                   Optional<DeclSpecifiers &> specifiers,
                                   AttributeEffects::VectorSize &vector,
@@ -570,6 +589,8 @@ class DeclarationRules
        is a placeholder for a class deduced */
     bool deduces_class = false;
     Analysed<Type> template_as_type(SyntaxElement identifier, Template of);
+    Analysed<Type> found_type(SyntaxElement identifier, Declaration found,
+                              Optional<AliasAlignment &> alias);
     /* [dcl.type.class.deduct]/2: "The placeholder is replaced by the return
        type of the function selected"; no type is made of it (clang's words
        for `what`) */
@@ -630,8 +651,7 @@ class DeclarationRules
     /* "function of (parameters) returning T", whose exception specification
        must be known */
     Analysed<Type> trailing_type_id(SyntaxRef written,
-                                    TrailingAbstractDeclarator abstract,
-                                    Optional<AliasAlignment &> alias);
+                                    TrailingAbstractDeclarator abstract);
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);
@@ -969,6 +989,7 @@ class DeclarationRules
     Checked specialized_static_member(const DeclaratorMeaning &meaning,
                                       const DeclSpecifiers &specifiers,
                                       SyntaxElement initializer);
+    Checked unresolved_introduced(SyntaxElement id, Name name);
     Checked using_declarator(UsingDeclarator written, bool typename_,
                              bool if_exists);
     Checked member_using_declarator(UsingDeclarator written,

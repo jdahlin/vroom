@@ -19,32 +19,25 @@
 namespace cplusplus::sema2
 {
 
-static void append_name(Context &context, DiagnosticText &out, Name name)
-{
-    size_t length = 0;
-    const char *spelled = context.spelling(name, &length);
-    out.append(spelled, length);
-}
-
 void append_function_name(Context &context, DiagnosticText &out, Declaration in)
 {
     auto function = in.as_function();
     if (!function) {
-        append_name(context, out, in.name());
+        context.append_name(out, in.name());
         return;
     }
     if (auto owner = function->member_of()) {
         if (function->is_constructor()) {
-            append_name(context, out, owner->name());
+            context.append_name(out, owner->name());
             return;
         }
         if (function->name().is_destructor()) {
             out.append("~");
-            append_name(context, out, owner->name());
+            context.append_name(out, owner->name());
             return;
         }
     }
-    append_name(context, out, function->name());
+    context.append_name(out, function->name());
     context.append_conversion_type(out, *function);
 }
 
@@ -57,12 +50,6 @@ static Optional<Specialization> instantiated_arguments(Class c)
     /* (the primary template's parameters and the specialization's
        arguments, a partial specialization's instance too) */
     return c.specialization();
-}
-
-/* the class is a closure type's */
-static bool is_lambda(Class c)
-{
-    return c.is_closure();
 }
 
 /* what __PRETTY_FUNCTION__ names the classes, enumerations and scopes by */
@@ -226,8 +213,8 @@ void PrettyNames::append_arguments(DiagnosticText &out, Specialization s,
 void PrettyNames::append_class(DiagnosticText &out, Class c) const
 {
     if (c.name() != Name(0))
-        append_name(context, out, c.name());
-    else if (is_lambda(c))
+        context.append_name(out, c.name());
+    else if (c.is_closure())
         out.append("(lambda)");
     else if (c.key() == ClassKey::Union)
         out.append("(unnamed union)");
@@ -259,7 +246,7 @@ void PrettyNames::append_scopes(DiagnosticText &out, Declaration d) const
         }
         append_scopes(out, *owner);
         if (owner->name() != Name(0))
-            append_name(context, out, owner->name());
+            context.append_name(out, owner->name());
         else
             out.append("(anonymous namespace)");
         out.append("::");
@@ -294,7 +281,7 @@ bool PrettyNames::preferred_name(DiagnosticText &out, Class c) const
                 aliased = found->as_type_alias();
             if (aliased && *aliased == Type::of_class(c)) {
                 append_scopes(out, *found);
-                append_name(context, out, found->name());
+                context.append_name(out, found->name());
                 return true;
             }
             if (!owner)
@@ -315,7 +302,7 @@ void PrettyNames::append(DiagnosticText &out, Declaration named) const
     }
     append_scopes(out, named);
     if (named.name() != Name(0))
-        append_name(context, out, named.name());
+        context.append_name(out, named.name());
     else
         out.append("(unnamed enum)");
 }
@@ -372,7 +359,7 @@ static bool function_prefix(Context &context, const PrettyNames &names,
         if (space->is_inline())
             return true;
         if (owner->name() != Name(0))
-            append_name(context, out, owner->name());
+            context.append_name(out, owner->name());
         else
             out.append("(anonymous namespace)");
         out.append("::");
@@ -424,7 +411,7 @@ static void append_bindings(Context &context, const PrettyNames &names,
             out.append(" [");
         any = true;
         if (!parameter.invented) {
-            append_name(context, out, *parameter.name);
+            context.append_name(out, *parameter.name);
         } else if (!invented_parameter_name(context, out, function, place)) {
             out.append("auto:");
             out.append_integer(i + 1, false);
@@ -441,7 +428,7 @@ static void append_enclosing_bindings(Context &context,
                                       DiagnosticText &out, Function f)
 {
     auto closure = f.member_of();
-    bool lambda_call = closure && is_lambda(*closure);
+    bool lambda_call = closure && closure->is_closure();
     OwnedArray<Declaration> chain;
     for (Optional<Declaration> d = Declaration(f); d; d = declared_in(*d))
         chain.append(*d);
@@ -478,7 +465,7 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
             return false;
         names.append_class(out, *c);
         out.append("::");
-        append_name(context, out, in.name());
+        context.append_name(out, in.name());
         out.append("()");
         return true;
     }

@@ -5,6 +5,7 @@
  *         { statement-seq_opt }
  */
 #include "../../context/statement-nodes.h"
+#include "../template/implied-checks.h"
 #include "statements.h"
 
 namespace cplusplus::sema2
@@ -49,7 +50,17 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     for (syntax::Statement s : written.statement_seq().statements()) {
         if (last && s == *last)
             break;
+        /* [temp.names]/7: checked where this statement is instantiated */
+        Restore<bool> saves(context.saves_checks,
+                            !context.collecting_obligations &&
+                                context.scope().is_templated());
+        ImpliedChecks checks(context, context.saved_checks);
         auto analysed = statement(s);
+        if (!checks.empty()) {
+            Location at = context.location(s);
+            Expression held = checks.requires_expression(at);
+            statements.append(new (context) StaticAssertNode(at, held, 0));
+        }
         if (!analysed) {
             /* (a refusal is never hidden behind a diagnosed error) */
             failed.add(analysed);

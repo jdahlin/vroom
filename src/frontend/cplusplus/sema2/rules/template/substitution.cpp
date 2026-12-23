@@ -414,18 +414,14 @@ Substituted<Type> Substitution::pack_indexed_type(Type written, CvQualifiers cv)
         return invalid();
     if (!chosen)
         return chosen.failure();
-    bool kept = chosen->state == Expansion::State::Kept;
-    Optional<uint32_t> here = chosen->element;
-    if (kept)
-        here = none_value;
-    Restore<Optional<uint32_t>> at(element, here);
+    Restore<Optional<uint32_t>> at(element, chosen->element);
     auto one = type(pattern);
     if (!one)
         return one.failure();
     if (!*one)
         return invalid();
     Type result = **one;
-    if (kept)
+    if (!chosen->element)
         result = context.pack_indexed(result, chosen->index);
     /* (as a typedef-name's, a reference's or function's cv is ignored) */
     else if (result.as_reference() || result.as_function_type())
@@ -814,6 +810,19 @@ Analysed<bool> Substitution::substituted_arguments(
                                            point);
 }
 
+/* [temp.deduct]/8: a constraint check `trap` holds the diagnostics of,
+   whether it holds: a diagnosed failure makes the type invalid */
+static Analysed<bool> held_in_trap(Diagnostics::Trap &trap, Checked checked)
+{
+    if (!checked && checked.failure().why == Failure::Diagnosed) {
+        trap.answered();
+        return false;
+    }
+    if (!checked)
+        return checked.failure();
+    return true;
+}
+
 Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
 {
     /* [temp.mem]/1: a member template of the current instantiation is the
@@ -840,14 +849,13 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
             if (!*valid)
                 return invalid();
             Diagnostics::Trap trap(context);
-            Checked checked = TemplateRules(context).parameter_constraints_hold(
-                of, own, point);
-            if (!checked && checked.failure().why == Failure::Diagnosed) {
-                trap.answered();
+            auto held = held_in_trap(
+                trap, TemplateRules(context).parameter_constraints_hold(of, own,
+                                                                        point));
+            if (!held)
+                return held.failure();
+            if (!*held)
                 return invalid();
-            }
-            if (!checked)
-                return checked.failure();
         }
         if (found) {
             of = context.named_template(*found);
@@ -888,18 +896,14 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
            not satisfy makes no type */
         if (of.constraint() &&
             !TemplateRules(context).is_dependent(of, given)) {
-            OwnedArray<TemplateArgument> copied;
-            for (TemplateArgument argument : given)
-                copied.append(argument);
             Diagnostics::Trap trap(context);
-            Checked checked = TemplateRules(context).constraints_hold(
-                of, {copied.data(), copied.size()}, point);
-            if (!checked && checked.failure().why == Failure::Diagnosed) {
-                trap.answered();
+            auto held =
+                held_in_trap(trap, TemplateRules(context).constraints_hold(
+                                       of, given.span(), point));
+            if (!held)
+                return held.failure();
+            if (!*held)
                 return invalid();
-            }
-            if (!checked)
-                return checked.failure();
         }
         AliasAlignment named;
         auto aliased =
@@ -1314,13 +1318,9 @@ Analysed<Optional<Expression>> Substitution::run_time_bound(Expression bound)
         bound = *converted;
     }
     Type read = bound.type().loaded_type();
-    if (!read.is_integral() &&
-        (!read.is_enumeration() || read.is_scoped_enumeration()))
+    if (!read.is_integral() && !read.is_unscoped_enumeration())
         return Optional<Expression>();
-    if (!bound.is_prvalue())
-        bound = Expression(new (context) LvalueToRvalue{bound});
-    bound = ConversionRules(context).promote_enumeration(bound);
-    auto constant = InitializationRules(context).constant_value(bound);
+    auto constant = InitializationRules(context).promoted_value(bound);
     if (!constant)
         return constant.failure();
     if (*constant)
@@ -3396,15 +3396,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 HandlerNode(at, caught->type, caught->variable, *body);
         }
         if (auto declared = pattern.caught_variable()) {
-            Variable instance = context.declare_variable(
-                declared->where(), declared->name(), declared->type(),
-                {.duration = StorageDuration::Automatic,
-                 .constexpr_ = false,
-                 .internal = false,
-                 .defined = true,
-                 .inline_ = false});
+            Variable instance = declared_instance(*declared, declared->type());
             context.initialize_variable(instance, *declared->initializer());
-            rename(*declared, instance);
             variable = instance;
         }
         auto body = statement(pattern.body());
@@ -3484,16 +3477,44 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto condition = expression(pattern.assertion());
         if (!condition)
             return condition.failure();
-        StaticAssertDeclaration written(
-            SyntaxRef(NodeIndex(pattern.assertion_written())));
-        if (Checked held = DeclarationRules(context).static_assert_holds(
-                written, *condition);
+        if (condition->is_value_dependent())
+            return new (context)
+                StaticAssertNode(at, *condition, pattern.assertion_written());
+        if (Checked held = DeclarationRules(context).instantiated_assertion(
+                pattern.assertion_written(), *condition, at);
             !held)
             return held.failure();
         return new (context) ExpressionStatementNode(at, none_value);
     }
     }
     return context.not_yet(at, "temp.inst", "this statement instantiated");
+}
+
+Analysed<Expression> Substitution::initializer(Expression pattern)
+{
+    Optional<Expression> kept;
+    Optional<ExpressionIndex> asked;
+    for (const Context::InitializerCheck &check : context.initializer_checks)
+        if (check.initializer == pattern.index())
+            asked = check.held;
+    /* (after the search: what it instantiates adds to the list) */
+    if (asked) {
+        auto held = expression(context.expression(*asked));
+        if (!held)
+            return held.failure();
+        if (held->is_value_dependent())
+            kept = *held;
+        else if (Checked holds =
+                     DeclarationRules(context).instantiated_assertion(
+                         0, *held, pattern.where());
+                 !holds)
+            return holds.failure();
+    }
+    auto made = expression(pattern);
+    if (made && kept)
+        context.initializer_checks.append(
+            {.initializer = made->index(), .held = kept->index()});
+    return made;
 }
 
 /* [stmt.select]/2, [stmt.iter]/2: a substatement, a block scope */
@@ -3676,6 +3697,21 @@ Checked Substitution::initialized(Variable instance, Expression value)
     return done;
 }
 
+Variable Substitution::declared_instance(Variable pattern, Type type)
+{
+    Variable instance =
+        context.declare_variable(pattern.where(), pattern.name(), type,
+                                 {.duration = pattern.storage_duration(),
+                                  .constexpr_ = pattern.is_constexpr(),
+                                  .internal = false,
+                                  .defined = true,
+                                  .constinit_ = pattern.is_constinit(),
+                                  .thread_ = pattern.thread_storage()});
+    rename(pattern, instance);
+    record_local(pattern, instance);
+    return instance;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     Scope block = context.scope();
@@ -3703,16 +3739,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             auto found = deduced(variable);
             if (!found)
                 return found.failure();
-            Variable instance = context.declare_variable(
-                variable.where(), variable.name(), found->type,
-                {.duration = variable.storage_duration(),
-                 .constexpr_ = variable.is_constexpr(),
-                 .internal = false,
-                 .defined = true,
-                 .constinit_ = variable.is_constinit(),
-                 .thread_ = variable.thread_storage()});
-            rename(variable, instance);
-            record_local(variable, instance);
+            Variable instance = declared_instance(variable, found->type);
             if (Checked aligned = TemplateRules(context).instantiate_alignment(
                     *this, variable, instance, found->type);
                 !aligned)
@@ -3747,16 +3774,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             return context.ill_formed(variable.where(), "basic.def",
                                       "variable has incomplete type '{}'",
                                       *declared);
-        Variable instance = context.declare_variable(
-            variable.where(), variable.name(), *declared,
-            {.duration = variable.storage_duration(),
-             .constexpr_ = variable.is_constexpr(),
-             .internal = false,
-             .defined = true,
-             .constinit_ = variable.is_constinit(),
-             .thread_ = variable.thread_storage()});
-        rename(variable, instance);
-        record_local(variable, instance);
+        Variable instance = declared_instance(variable, *declared);
         if (instance.type().is_variably_sized() &&
             !variable.type().is_variably_sized()) {
             if (instance.storage_duration() != StorageDuration::Automatic ||
