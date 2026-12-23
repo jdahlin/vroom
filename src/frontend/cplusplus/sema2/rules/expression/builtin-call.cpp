@@ -739,7 +739,7 @@ Analysed<Expression> ExpressionRules::replaceable_allocation(
     auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
-    if (!replaceable_function(context, *best))
+    if (!best->is_replaceable_allocation())
         return context.ill_formed(place, "expr.call",
                                   "call to '{}' selects non-replaceable "
                                   "global allocation function",

@@ -1033,6 +1033,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     Function declared = context.declare_function(
         context.location(id), name, returns, meaning.parameters, is_main,
         constexpr_.kind, static_);
+    AllocationRules(context).recognize(declared);
     if (context.c_linkage()) {
         size_t length = 0;
         const char *spelled = context.spelling(name, &length);

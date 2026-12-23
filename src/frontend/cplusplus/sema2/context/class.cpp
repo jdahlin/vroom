@@ -173,6 +173,16 @@ auto &DataMember::mutable_record(Context &context)
     return context.get_record(*this);
 }
 
+void Class::rule_out_constexpr_destructor(Context &context)
+{
+    mutable_record(context).nonconstexpr_destructor = true;
+}
+
+void Class::rule_out_literal(Context &context)
+{
+    mutable_record(context).nonliteral = true;
+}
+
 void Class::record_layout(Context &context, const LaidOutClass &laid_out)
 {
     auto &record = mutable_record(context);

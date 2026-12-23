@@ -204,6 +204,48 @@ template <class Visit> void each_substatement(Statement s, Visit &visit)
     }
 }
 
+/* what `s` holds itself, before or beside the statements directly in it
+   (each_substatement): its expressions to `visit.add`, and its
+   init-statement and its condition's declaration to `visit`, as they are
+   written.  Left to the visitor, whose answers differ: a Declaration's
+   variables, a RangeFor's variable, a Handler's type, an Assembly's
+   operands */
+template <class Visit> void each_in_header(Statement s, Visit &visit)
+{
+    switch (s.kind()) {
+    case StatementKind::Return:
+    case StatementKind::Expression:
+    case StatementKind::ComputedGoto:
+        visit.add(s.operand());
+        return;
+    case StatementKind::Case:
+        visit.add(s.case_expression());
+        visit.add(s.case_last_expression());
+        return;
+    case StatementKind::If:
+        if (auto init = s.init_statement())
+            visit(*init);
+        visit.add(s.condition());
+        return;
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+    case StatementKind::Switch:
+        if (auto init = s.init_statement())
+            visit(*init);
+        if (auto declared = s.condition_declaration())
+            visit(*declared);
+        visit.add(s.loop_condition());
+        visit.add(s.increment());
+        return;
+    case StatementKind::RangeFor:
+        visit.add(s.range());
+        return;
+    default:
+        return;
+    }
+}
+
 /* [stmt.switch]/2: the case and default labels of a switch's body, in
    order, to `visit` (a nested switch has its own) */
 template <class Visit> void each_case(Statement s, Visit &visit)

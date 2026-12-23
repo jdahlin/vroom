@@ -1804,8 +1804,11 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         parameter.has_default = true;
         /* [class.mem]/7: a member's is a complete-class context */
         if (deferred_defaults)
-            deferred_defaults->append({.where = parameter.where,
-                                       .initializer = parts.default_argument});
+            deferred_defaults->append({.initializer = parts.default_argument,
+                                       .list = context.scope().index(),
+                                       .parameter = list.count,
+                                       .function = none_value,
+                                       .around = none_value});
         else {
             auto value =
                 default_argument(parts.default_argument, parameter.type);

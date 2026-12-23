@@ -204,33 +204,9 @@ struct EnclosingUses {
     void operator()(Statement s)
     {
         switch (s.kind()) {
-        case StatementKind::Expression:
-        case StatementKind::Return:
-        case StatementKind::ComputedGoto:
-            add(s.operand());
-            break;
         case StatementKind::Declaration:
             for (Variable v : s.variables())
                 add(v.initializer());
-            break;
-        case StatementKind::If:
-            add(s.condition());
-            if (auto init = s.init_statement())
-                (*this)(*init);
-            break;
-        case StatementKind::While:
-        case StatementKind::Do:
-        case StatementKind::For:
-        case StatementKind::Switch:
-            add(s.loop_condition());
-            add(s.increment());
-            if (auto init = s.init_statement())
-                (*this)(*init);
-            if (auto declared = s.condition_declaration())
-                (*this)(*declared);
-            break;
-        case StatementKind::RangeFor:
-            add(s.range());
             break;
         case StatementKind::Assembly:
             for (AssemblyPart part : s.assembly().parts())
@@ -239,6 +215,7 @@ struct EnclosingUses {
         default:
             break;
         }
+        each_in_header(s, *this);
         each_substatement(s, *this);
     }
 };

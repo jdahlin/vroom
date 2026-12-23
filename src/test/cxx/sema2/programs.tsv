@@ -2317,6 +2317,7 @@ sema2-alias-constraints	compiles
 sema2-alias-dependent-argument	compiles
 sema2-alias-requirements-mangle	compiles
 sema2-alias-value-default	compiles
+sema2-allocation-function-visibility	compiles
 sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
@@ -2449,7 +2450,9 @@ sema2-defaulted-comparison-anonymous-struct	compiles
 sema2-defaulted-comparison-of-bytes	compiles
 sema2-defaulted-comparison-subobjects	compiles
 sema2-defaulted-copy	compiles
+sema2-defaulted-destructor-constexpr	compiles
 sema2-defaulted	compiles
+sema2-deferred-default-arguments	compiles
 sema2-delegating-constructor-incomplete-member	compiles
 sema2-deleted-and-defaulted	compiles
 sema2-deleted-function-templates	compiles
@@ -2503,6 +2506,7 @@ sema2-explicit-specialization-members	compiles
 sema2-explicit-specialization-qualified	compiles
 sema2-explicit-specialization-state	compiles
 sema2-explicit-specialization	compiles
+sema2-explicit-template-argument-forms	compiles
 sema2-explicit-template-arguments	compiles
 sema2-explicit	compiles
 sema2-extended-temporary-identity	compiles

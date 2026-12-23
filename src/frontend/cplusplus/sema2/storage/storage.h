@@ -844,6 +844,9 @@ struct Storage {
         /* [class.dtor]/8: its destructor is not trivial (declared, or a
            base's or member's is not) */
         bool nontrivial_destructor : 1 = false;
+        /* Class::has_constexpr_destructor, Class::is_literal: not so */
+        bool nonconstexpr_destructor : 1 = false;
+        bool nonliteral : 1 = false;
         /* [class.virtual]/1: a polymorphic class: it declares or inherits
            a virtual function */
         bool polymorphic : 1 = false;
@@ -1081,6 +1084,11 @@ struct Storage {
         X86Operation header_instruction = X86Operation::None;
         /* Function::library_builtin, of a declaration */
         BuiltinId library_builtin = BuiltinId::None;
+        /* Function::is_replaceable_allocation (a byte: GCC 14 takes no
+           designated initializer of a record with an enumeration's
+           bit-field that has a default) */
+        ReplaceableAllocation replaceable_allocation =
+            ReplaceableAllocation::None;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */

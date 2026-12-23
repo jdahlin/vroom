@@ -153,34 +153,18 @@ static bool defined_inline(Function f)
     }
 }
 
-/* [basic.stc.dynamic]/2: the library's allocation and deallocation functions,
-   which clang declares of default visibility: a program's replace them
-   ([replacement.functions]) */
-static bool replaceable(Function f)
-{
-    if (f.scope().owner() || !f.name().is_allocation())
-        return false;
-    bool first = true;
-    for (Parameter parameter : f.parameters()) {
-        Type type = parameter.type;
-        if (!first && !type.is_integral() && !type.as_enumeration())
-            return false;
-        first = false;
-    }
-    return true;
-}
-
 SymbolVisibility
 SymbolVisibilities::of_entity(Declaration entity,
                               const SymbolAttributes &asked) const
 {
     if (asked.visibility != SymbolVisibility::Unsaid)
         return asked.visibility;
-    if (auto operator_ = entity.as_function();
-        operator_ && replaceable(*operator_))
-        return SymbolVisibility::Default;
     auto around = entity.scope().owner();
     auto f = entity.as_function();
+    /* [impl.clang]: the implicitly declared allocation functions are of
+       default visibility: a program's replace the library's */
+    if (f && f->is_implicitly_declared_allocation())
+        return SymbolVisibility::Default;
     bool member = around && around->as_class();
     /* -fvisibility-inlines-hidden: the inline functions defined here, but an
        explicitly instantiated one's definition is for other units too */

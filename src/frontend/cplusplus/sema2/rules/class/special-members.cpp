@@ -7,11 +7,110 @@
 #include "../template/templates.h"
 #include "../../context/well-formed.h"
 #include "../expression/expressions.h"
+#include "../expression/literal-type.h"
 #include "../initialization/initialization.h"
 #include "access.h"
 
 namespace cplusplus::sema2
 {
+
+/* [basic.types]/10.5.2: a constexpr constructor or constructor template of
+   `c`'s, declared or inherited, that is no copy or move constructor */
+static bool has_constexpr_constructor(Class c)
+{
+    bool found = false;
+    for (Declaration d : c.members()) {
+        if (auto using_ = d.as_base_using();
+            using_ && using_->constructors && using_->qualifier.as_class()) {
+            found = found ||
+                    has_constexpr_constructor(*using_->qualifier.as_class());
+            continue;
+        }
+        Optional<Function> f = d.as_function();
+        /* [class.copy.ctor]/1: a template is never a copy constructor */
+        bool templated = false;
+        if (auto t = d.as_template(); t && t->pattern()) {
+            f = t->pattern()->as_function();
+            templated = true;
+        }
+        if (!f || !f->is_constructor())
+            continue;
+        /* (a defaulted default constructor's subobjects are literal) */
+        bool constexpr_ = f->constexpr_kind() != ConstexprKind::None ||
+                          (f->is_defaulted() && f->parameters().empty());
+        if (constexpr_)
+            found = found || templated || !copy_member(*f, c);
+    }
+    return found;
+}
+
+/* [basic.types]/10.5.2: "is either a closure type, an aggregate type, or
+   has at least one constexpr constructor or constructor template
+   (possibly inherited from a base class) that is not a copy or move
+   constructor" */
+static bool constexpr_constructible(Class c)
+{
+    if (c.is_aggregate())
+        return true;
+    if (!c.has_constructors())
+        return !c.has_virtual_bases();
+    return has_constexpr_constructor(c);
+}
+
+/* [dcl.constexpr]/5, [class.dtor]/9: "A defaulted destructor is a constexpr
+   destructor if it satisfies the requirements for a constexpr destructor":
+   no virtual base classes, and its subobjects' are; a union's invokes none
+   (it is trivial or deleted) */
+static bool constexpr_destructor(Class c)
+{
+    if (auto provided = c.provided_destructor())
+        return provided->constexpr_kind() != ConstexprKind::None;
+    if (c.key() == ClassKey::Union)
+        return true;
+    if (c.has_virtual_bases())
+        return false;
+    bool all = true;
+    for (BaseClass base : c.bases())
+        all = all && base.base.has_constexpr_destructor();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                all = all && inner->has_constexpr_destructor();
+    return all;
+}
+
+/* [basic.types]/10.5.3: "if it is a union, at least one of its non-static
+   data members is of non-volatile literal type"; /10.5.4: "if it is not a
+   union, all of its non-static data members and base classes are of
+   non-volatile literal types" */
+static bool literal_class(Class c)
+{
+    if (!c.has_constexpr_destructor() || !constexpr_constructible(c))
+        return false;
+    uint32_t members = 0;
+    uint32_t literal = 0;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member()) {
+            members++;
+            if (!member->element_type().is_volatile() &&
+                is_literal(member->type()))
+                literal++;
+        }
+    if (c.key() == ClassKey::Union)
+        return !members || literal;
+    for (BaseClass base : c.bases())
+        if (base.virtual_ || !base.base.is_literal())
+            return false;
+    return members == literal;
+}
+
+void SpecialMemberRules::completed_class_constants(Class c)
+{
+    if (!constexpr_destructor(c))
+        c.rule_out_constexpr_destructor(context);
+    if (!literal_class(c))
+        c.rule_out_literal(context);
+}
 
 static Declaration declaration_of(const Subobject &s)
 {

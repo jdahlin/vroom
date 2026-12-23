@@ -28,6 +28,7 @@
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../declaration/declarations.h"
+#include "../expression/decltype-operand.h"
 #include "../expression/decltype-type.h"
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
@@ -243,7 +244,7 @@ Substituted<Type> Substitution::type(Type pattern)
     if (auto constraint = unqualified.placeholder_constraint()) {
         /* [temp.inst]: the type-constraint's arguments substituted */
         ScratchFrame<TemplateArgument> given(context.scratch);
-        auto valid = substituted_arguments(*constraint, given);
+        auto valid = substituted_complete_arguments(*constraint, given);
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -450,11 +451,8 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
     if (outside_of && operand.kind() == ExpressionKind::Member &&
         !operand.parentheses() && within_outside(operand.accessed_member()))
         return type(operand.accessed_member().type());
-    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
-    Restore<uint32_t> of_operand(context.decltype_unevaluated,
-                                 context.unevaluated);
-    Restore<Context::CallResult> unchecked(context.unchecked_result, {});
-    auto e = trapped(operand, true);
+    DecltypeOperand analysed(context);
+    auto e = trapped(operand, analysed);
     if (!e)
         return e.failure();
     if (!*e)
@@ -495,8 +493,7 @@ Substituted<Type> Substitution::written_name(Type written)
     Optional<SpecializationIndex> list_index;
     if (parts->arguments) {
         ScratchFrame<TemplateArgument> given(context.scratch);
-        Restore<bool> unmatched(unmatched_arguments, true);
-        auto valid = substituted_arguments(*parts->arguments, given, 0, true);
+        auto valid = substituted_written_arguments(*parts->arguments, given);
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -672,7 +669,8 @@ Substituted<Type> Substitution::member_type(Type written)
 /* [temp.arg]: one template-argument substituted (none: invalid,
    [temp.deduct]/8) */
 Substituted<TemplateArgument>
-Substitution::substituted_argument(TemplateArgument written)
+Substitution::substituted_argument(TemplateArgument written,
+                                   ArgumentMatching matching)
 {
     using Result = Optional<TemplateArgument>;
     switch (written.kind) {
@@ -686,9 +684,6 @@ Substitution::substituted_argument(TemplateArgument written)
         return Result(context.value_argument(**of, context.value_of(written)));
     }
     case TemplateArgumentKind::Type: {
-        /* (a template-id in it names a known template: its arguments are
-           matched) */
-        Restore<bool> matched(unmatched_arguments, false);
         auto substituted = type(context.bound_type(written.type));
         if (!substituted)
             return substituted.failure();
@@ -723,14 +718,14 @@ Substitution::substituted_argument(TemplateArgument written)
         ScratchFrame<TemplateArgument> elements(context.scratch);
         for (TemplateArgument one : context.elements(written).arguments()) {
             if (one.expansion) {
-                auto valid = expand(one, elements);
+                auto valid = expand(one, elements, matching);
                 if (!valid)
                     return valid.failure();
                 if (!*valid)
                     return Result();
                 continue;
             }
-            auto substituted = substituted_argument(one);
+            auto substituted = substituted_argument(one, matching);
             if (!substituted)
                 return substituted.failure();
             if (!*substituted)
@@ -744,7 +739,7 @@ Substitution::substituted_argument(TemplateArgument written)
     }
     /* an argument of a dependent name, whose parameter is not known yet:
        converted when the arguments are matched */
-    if (unmatched_arguments) {
+    if (matching == ArgumentMatching::AwaitingCandidate) {
         auto value = expression(context.expression(*written.dependent));
         if (!value)
             return value.failure();
@@ -783,41 +778,60 @@ Substitution::substituted_argument(TemplateArgument written)
     return Result(*constant);
 }
 
-Analysed<bool> Substitution::substituted_written_arguments(
-    SpecializationIndex written, ScratchFrame<TemplateArgument> &made)
-{
-    Restore<bool> as_written(unmatched_arguments, true);
-    return substituted_arguments(written, made, 0, true);
-}
-
-/* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
-   substituted (none: one invalid, [temp.deduct]/8) */
-Analysed<bool> Substitution::substituted_arguments(
-    SpecializationIndex written, ScratchFrame<TemplateArgument> &made,
-    uint32_t from, bool leading, Optional<Template> named)
+Analysed<bool> Substitution::each_argument(Specialization of, uint32_t from,
+                                           ArgumentMatching matching,
+                                           ScratchFrame<TemplateArgument> &made)
 {
     /* (each read by position: a specialization made below appends to
        their table) */
-    Specialization of = context.specialization(written);
-    bool expanded = false;
     for (uint32_t i = from; i < of.argument_count(); i++) {
         TemplateArgument argument = of.argument(i);
         if (argument.expansion) {
-            expanded = true;
-            auto valid = expand(argument, made);
+            auto valid = expand(argument, made, matching);
             if (!valid || !*valid)
                 return valid;
             continue;
         }
-        auto substituted = substituted_argument(argument);
+        auto substituted = substituted_argument(argument, matching);
         if (!substituted)
             return substituted.failure();
         if (!*substituted)
             return false;
         made.append(**substituted);
     }
+    return true;
+}
+
+Analysed<bool> Substitution::substituted_written_arguments(
+    SpecializationIndex written, ScratchFrame<TemplateArgument> &made)
+{
+    return each_argument(context.specialization(written), 0,
+                         ArgumentMatching::AwaitingCandidate, made);
+}
+
+Analysed<bool>
+Substitution::substituted_matched_prefix(SpecializationIndex written,
+                                         ScratchFrame<TemplateArgument> &made)
+{
+    return each_argument(context.specialization(written), 0,
+                         ArgumentMatching::Matched, made);
+}
+
+/* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
+   substituted (none: one invalid, [temp.deduct]/8) */
+Analysed<bool> Substitution::substituted_complete_arguments(
+    SpecializationIndex written, ScratchFrame<TemplateArgument> &made,
+    uint32_t from, Optional<Template> named)
+{
+    Specialization of = context.specialization(written);
+    bool expanded = false;
+    for (uint32_t i = from; i < of.argument_count(); i++)
+        expanded = expanded || of.argument(i).expansion;
+    auto valid = each_argument(of, from, ArgumentMatching::Matched, made);
+    if (!valid || !*valid)
+        return valid;
     /* (a builtin template has no parameters to arrange them among) */
-    if (leading || (!expanded && !named) ||
+    if ((!expanded && !named) ||
         context.builtin_template_of(named.value_or(of.of())))
         return true;
     Template among = named.value_or(of.of());
@@ -863,7 +877,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
             return invalid();
         if (found && of.constraint()) {
             ScratchFrame<TemplateArgument> own(context.scratch);
-            auto valid = substituted_arguments(written, own, 0, true);
+            auto valid = substituted_matched_prefix(written, own);
             if (valid && *valid)
                 valid = TemplateRules(context).arranged(of, own, point);
             if (!valid)
@@ -885,7 +899,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
         }
     }
     ScratchFrame<TemplateArgument> given(context.scratch);
-    auto valid = substituted_arguments(written, given, 0, false, named);
+    auto valid = substituted_complete_arguments(written, given, 0, named);
     if (!valid)
         return valid.failure();
     if (!*valid)
@@ -1175,7 +1189,8 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
 {
     Location at = pattern.where();
     ScratchFrame<TemplateArgument> made(context.scratch);
-    auto valid = substituted_arguments(pattern.written_variable(), made);
+    auto valid =
+        substituted_complete_arguments(pattern.written_variable(), made);
     if (!valid)
         return valid.failure();
     if (!*valid)
@@ -1685,19 +1700,129 @@ Analysed<Expression> Substitution::place(Expression pattern)
         return shared->to;
     /* (each in a frame of its own, ended before the operands': what nests
        deeply, a specialization naming the next, needs little stack) */
-    if (pattern.kind() == ExpressionKind::VariableTemplateId)
+    switch (pattern.kind()) {
+    case ExpressionKind::VariableTemplateId:
         return variable_template_id(pattern);
-    bool by_operands = false;
-    auto made = of_kind(pattern, by_operands);
-    if (!made || !by_operands)
-        return made;
+    case ExpressionKind::DependentScopeName:
+        return scoped_name(pattern);
+    case ExpressionKind::OverloadSet:
+        return overload_set(pattern);
+    case ExpressionKind::TypeTrait:
+        return type_trait(pattern);
+    case ExpressionKind::SizeOf:
+        return size_of(pattern);
+    case ExpressionKind::VariableBound:
+        return variable_bound_value(pattern);
+    case ExpressionKind::VariableSize:
+        return variable_size(pattern);
+    case ExpressionKind::BitCast:
+        return bit_cast(pattern);
+    case ExpressionKind::OffsetOf:
+        return offset_of(pattern);
+    case ExpressionKind::Assigned:
+        return assigned_value(pattern);
+    case ExpressionKind::StatementExpression:
+        return statement_expression(pattern);
+    default:
+        break;
+    }
+    SubstitutedByKind special = of_kind(pattern);
+    if (!special.of_operands())
+        return special.made();
     return of_substituted_operands(pattern);
 }
 
-/* the kinds substituted by a rule of their own; `by_operands`: `pattern` is
-   what its substituted operands make */
-Analysed<Expression> Substitution::of_kind(Expression pattern,
-                                           bool &by_operands)
+Analysed<Expression> Substitution::variable_bound_value(Expression pattern)
+{
+    Location at = pattern.where();
+    auto bound = variable_bound(pattern.operand().index());
+    if (!bound)
+        return bound.failure();
+    /* (a constant's: nothing of it is used) */
+    Expression count = bound->to;
+    if (!bound->run_time && !count.is_value_dependent())
+        count = Expression(new (context) LiteralExpression(
+            at, Type::fundamental(context.size_type()), 0,
+            LiteralCategory::Integer));
+    return Expression(new (context) VariableBoundNode(at, count));
+}
+
+Analysed<Expression> Substitution::variable_size(Expression pattern)
+{
+    Location at = pattern.where();
+    auto measured = type(pattern.measured_type());
+    if (!measured)
+        return measured.failure();
+    if (!*measured)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    return Expression(new (context)
+                          VariableSizeNode(at, pattern.type(), **measured));
+}
+
+/* [ext:clang_bit_cast]: made again */
+Analysed<Expression> Substitution::bit_cast(Expression pattern)
+{
+    Location at = pattern.where();
+    auto made = expression(pattern.operand());
+    if (!made)
+        return made.failure();
+    auto to = type(pattern.type());
+    if (!to)
+        return to.failure();
+    if (!*to)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    if (*made == pattern.operand() && **to == pattern.type())
+        return pattern;
+    return ExpressionRules(context).bit_cast(at, **to, *made);
+}
+
+/* [ext:gnu_offsetof]: made again */
+Analysed<Expression> Substitution::offset_of(Expression pattern)
+{
+    Location at = pattern.where();
+    if (!pattern.is_value_dependent())
+        return pattern;
+    /* [temp.inst]/2: the class is completed before its member is found,
+       which nothing else may have asked for */
+    Expression object = pattern.operand().designated_object();
+    if (object.kind() == ExpressionKind::Assigned) {
+        auto queried = type(object.type());
+        if (!queried)
+            return queried.failure();
+        if (*queried)
+            if (Checked completed = TemplateRules(context).complete(**queried);
+                !completed)
+                return completed.failure();
+    }
+    auto made = expression(pattern.operand());
+    if (!made)
+        return made.failure();
+    return ExpressionRules(context).offset_of(at, *made);
+}
+
+Analysed<Expression> Substitution::assigned_value(Expression pattern)
+{
+    Location at = pattern.where();
+    /* (a member or local class of the pattern too: offsetof's) */
+    if (!pattern.type().is_instantiation_dependent())
+        return pattern;
+    auto declared = type(pattern.type());
+    if (!declared)
+        return declared.failure();
+    if (!*declared)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    return new (context) DeclaredValue(at, **declared, pattern.category());
+}
+
+/* the other kinds substituted by a rule of their own (place has those that
+   are a function each) */
+SubstitutedByKind Substitution::of_kind(Expression pattern)
 {
     Location at = pattern.where();
     auto location = SourceLocationRules(context).substituted(pattern);
@@ -1731,8 +1856,6 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
             break;
         return InitializationRules(context).value_initialize(**of, at);
     }
-    case ExpressionKind::DependentScopeName:
-        return scoped_name(pattern);
     case ExpressionKind::Lambda:
         return LambdaRules(context).instantiated(
             at, *pattern.lambda_type().closure(), *this);
@@ -1766,87 +1889,6 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
     }
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
-    case ExpressionKind::OverloadSet:
-        return overload_set(pattern);
-    case ExpressionKind::TypeTrait:
-        return type_trait(pattern);
-    case ExpressionKind::SizeOf:
-        return size_of(pattern);
-    case ExpressionKind::VariableBound: {
-        auto bound = variable_bound(pattern.operand().index());
-        if (!bound)
-            return bound.failure();
-        /* (a constant's: nothing of it is used) */
-        Expression count = bound->to;
-        if (!bound->run_time && !count.is_value_dependent())
-            count = Expression(new (context) LiteralExpression(
-                at, Type::fundamental(context.size_type()), 0,
-                LiteralCategory::Integer));
-        return Expression(new (context) VariableBoundNode(at, count));
-    }
-    case ExpressionKind::VariableSize: {
-        auto measured = type(pattern.measured_type());
-        if (!measured)
-            return measured.failure();
-        if (!*measured)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
-        return Expression(new (context)
-                              VariableSizeNode(at, pattern.type(), **measured));
-    }
-    /* [ext:clang_bit_cast], [ext:gnu_offsetof]: made again */
-    case ExpressionKind::BitCast: {
-        auto made = expression(pattern.operand());
-        if (!made)
-            return made.failure();
-        auto to = type(pattern.type());
-        if (!to)
-            return to.failure();
-        if (!*to)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
-        if (*made == pattern.operand() && **to == pattern.type())
-            return pattern;
-        return ExpressionRules(context).bit_cast(at, **to, *made);
-    }
-    case ExpressionKind::OffsetOf: {
-        if (!pattern.is_value_dependent())
-            return pattern;
-        /* [temp.inst]/2: the class is completed before its member is found,
-           which nothing else may have asked for */
-        Expression object = pattern.operand().designated_object();
-        if (object.kind() == ExpressionKind::Assigned) {
-            auto queried = type(object.type());
-            if (!queried)
-                return queried.failure();
-            if (*queried)
-                if (Checked completed =
-                        TemplateRules(context).complete(**queried);
-                    !completed)
-                    return completed.failure();
-        }
-        auto made = expression(pattern.operand());
-        if (!made)
-            return made.failure();
-        return ExpressionRules(context).offset_of(at, *made);
-    }
-    case ExpressionKind::Assigned: {
-        /* (a member or local class of the pattern too: offsetof's) */
-        if (!pattern.type().is_instantiation_dependent())
-            return pattern;
-        auto declared = type(pattern.type());
-        if (!declared)
-            return declared.failure();
-        if (!*declared)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
-        return new (context) DeclaredValue(at, **declared, pattern.category());
-    }
-    case ExpressionKind::StatementExpression:
-        return statement_expression(pattern);
     case ExpressionKind::LabelAddress:
         return StatementRules(context).address_of_label(at,
                                                         pattern.label().name());
@@ -1941,8 +1983,7 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
     default:
         break;
     }
-    by_operands = true;
-    return pattern;
+    return SubstitutedByKind::from_operands();
 }
 
 Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
@@ -2485,7 +2526,8 @@ Checked Substitution::member_specialization(Declaration named)
             given.append(argument);
             continue;
         }
-        auto substituted = substituted_argument(argument);
+        auto substituted =
+            substituted_argument(argument, ArgumentMatching::Matched);
         if (!substituted)
             return substituted.failure();
         if (!*substituted)

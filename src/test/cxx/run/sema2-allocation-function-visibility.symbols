@@ -1,0 +1,19 @@
+_ZdlPv global
+_ZdlPvRKSt9nothrow_t global hidden
+_ZdlPvSt11align_val_t global
+_ZdlPvSt11align_val_tm global hidden
+_ZdlPvm global
+_ZdlPvmSt11align_val_t global
+_Znam global
+_Znwm global
+_Znwm3Tag global hidden
+_ZnwmN5other11align_val_tE global hidden
+_ZnwmRKN5other9nothrow_tE global hidden
+_ZnwmRKSt9nothrow_t global hidden
+_ZnwmRSt9nothrow_t global hidden
+_ZnwmSt11align_val_t global
+_ZnwmSt11align_val_ti global hidden
+_Znwmi global hidden
+_Znwmm global hidden
+main global hidden
+placed global hidden

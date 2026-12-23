@@ -467,8 +467,8 @@ Checked DeclarationRules::instantiated_friend(Substitution &substitution,
                                   "template's arguments");
     ScratchFrame<TemplateArgument> given(context.scratch);
     for (uint32_t i = 0; i < kept.arguments; i++) {
-        auto argument =
-            substitution.substituted_argument(member.friend_argument(i));
+        auto argument = substitution.substituted_argument(
+            member.friend_argument(i), ArgumentMatching::Matched);
         if (!argument)
             return argument.failure();
         if (!*argument)
@@ -559,6 +559,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         Function declared = context.declare_hidden_function(
             target, context.location(id), name, meaning.type,
             meaning.parameters, flags.constexpr_.kind);
+        bind_default_arguments(declared, meaning.parameters);
         declared.constrain(context, *meaning.trailing_requires_clause);
         context.befriend(befriending, declared);
         return declared;
@@ -581,6 +582,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
     Function declared = context.declare_hidden_function(
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);
+    bind_default_arguments(declared, meaning.parameters);
     context.befriend(befriending, declared);
     return declared;
 }

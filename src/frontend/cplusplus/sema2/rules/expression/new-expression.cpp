@@ -427,7 +427,7 @@ ExpressionRules::new_values(NewParts parts,
         return allocation.failure();
     Function function = **allocation;
     form.initialized = static_cast<bool>(*initializer);
-    form.replaceable = replaceable_function(context, function);
+    form.replaceable = function.is_replaceable_allocation();
     /* [new.delete.placement]: the global functions that return their
        argument */
     bool global = function.scope().is_global();

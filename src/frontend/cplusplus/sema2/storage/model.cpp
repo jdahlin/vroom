@@ -1797,6 +1797,16 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
     return builtin_table[row - 1];
 }
 
+bool Function::is_replaceable_allocation() const
+{
+    return record().replaceable_allocation != ReplaceableAllocation::None;
+}
+
+bool Function::is_implicitly_declared_allocation() const
+{
+    return record().replaceable_allocation == ReplaceableAllocation::Implicit;
+}
+
 BuiltinId Function::library_builtin() const
 {
     if (auto descriptor = builtin_descriptor()) {
@@ -3367,6 +3377,16 @@ Optional<Function> Class::destructor() const
 bool Class::has_nontrivial_destructor() const
 {
     return record().nontrivial_destructor;
+}
+
+bool Class::has_constexpr_destructor() const
+{
+    return !record().nonconstexpr_destructor;
+}
+
+bool Class::is_literal() const
+{
+    return !record().nonliteral;
 }
 
 bool Class::is_abstract() const

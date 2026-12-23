@@ -124,7 +124,8 @@ bool Substitution::element_expands(const UnexpandedPacks &named,
 /* the template-argument expansion `written`, its elements added to `made`
    (false: invalid) */
 Analysed<bool> Substitution::expand(TemplateArgument written,
-                                    ScratchFrame<TemplateArgument> &made)
+                                    ScratchFrame<TemplateArgument> &made,
+                                    ArgumentMatching matching)
 {
     TemplateArgument pattern = written;
     pattern.expansion = false;
@@ -133,7 +134,7 @@ Analysed<bool> Substitution::expand(TemplateArgument written,
     if (pattern.kind == TemplateArgumentKind::Type)
         if (auto dedup =
                 context.dedup_pack_of(context.bound_type(pattern.type))) {
-            auto substituted = substituted_argument(pattern);
+            auto substituted = substituted_argument(pattern, matching);
             if (!substituted)
                 return substituted.failure();
             if (!*substituted)
@@ -168,7 +169,7 @@ Analysed<bool> Substitution::expand(TemplateArgument written,
         if (kept)
             here = none_value;
         Restore<Optional<uint32_t>> at(element, here);
-        auto one = substituted_argument(pattern);
+        auto one = substituted_argument(pattern, matching);
         if (!one)
             return one.failure();
         if (!*one)

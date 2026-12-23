@@ -11,39 +11,43 @@
 namespace cplusplus::sema2
 {
 
-/* [replacement.functions]/2: one of the signatures <new> declares that a
-   program may replace: std::size_t or void*, then a size (of a
-   deallocation function), std::align_val_t and const std::nothrow_t&,
-   each optional */
-static bool replaceable(Context &context, Name name, ParameterList parameters)
+/* [replacement.functions]/2: the signatures <new> declares that a program
+   may replace: std::size_t or void*, then, in this order and each optional,
+   the size (of a deallocation function), std::align_val_t and
+   const std::nothrow_t& */
+static ReplaceableAllocation replaceable(Context &context, Name name,
+                                         ParameterList parameters)
 {
+    if (parameters.empty() || parameters.variadic())
+        return ReplaceableAllocation::None;
     AllocationTypes types = allocation_types(context);
+    ReplaceableAllocation form = ReplaceableAllocation::Implicit;
+    bool sized = !name.is_deallocation();
+    bool aligned = false;
     uint32_t i = 0;
-    bool nothrow = false;
     for (Parameter parameter : parameters) {
+        Type type = parameter.type.unqualified();
         if (i++ == 0)
             continue;
-        Type type = parameter.type.unqualified();
-        if (nothrow)
-            return false;
-        if ((name.is_deallocation() && type == types.size) ||
-            (types.align && type == *types.align))
-            continue;
-        auto reference = type.as_reference();
-        if (!reference)
-            return false;
-        auto c = reference->referred().as_class();
-        if (!c || !(Declaration(*c).name() == context.name_of("nothrow_t")))
-            return false;
-        nothrow = true;
+        if (form == ReplaceableAllocation::Nothrow)
+            return ReplaceableAllocation::None;
+        if (!sized && !aligned && type == types.size)
+            sized = true;
+        else if (!aligned && types.align && type == *types.align)
+            aligned = true;
+        else if (types.nothrow && type == *types.nothrow)
+            form = ReplaceableAllocation::Nothrow;
+        else
+            return ReplaceableAllocation::None;
     }
-    return !parameters.variadic();
+    return form;
 }
 
-bool replaceable_function(Context &context, Function f)
+void AllocationRules::recognize(Function declared)
 {
-    return f.scope().is_global() && !f.specialization() &&
-           replaceable(context, f.name(), f.parameters());
+    if (declared.name().is_allocation() && declared.scope().is_global())
+        declared.mark_replaceable(context, replaceable(context, declared.name(),
+                                                       declared.parameters()));
 }
 
 Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
@@ -71,7 +75,8 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
                                   name);
     /* [replacement.functions]/3: "The program’s declarations shall not be
        specified as inline.  No diagnostic is required." (clang's one) */
-    if (!of && inline_ && replaceable(context, name, parameters))
+    if (!of && inline_ &&
+        replaceable(context, name, parameters) != ReplaceableAllocation::None)
         return context.ill_formed(inline_, "replacement.functions",
                                   "replacement function '{}' cannot be "
                                   "declared 'inline'",
@@ -153,8 +158,8 @@ void AllocationRules::implicit_declaration(Location at, Name name,
     Type returns = Type::fundamental(FundamentalType::Void);
     if (!name.is_deallocation())
         returns = context.pointer_to(returns);
-    (void)context.declare_function(at, name, returns, list, false,
-                                   ConstexprKind::None, false);
+    recognize(context.declare_function(at, name, returns, list, false,
+                                       ConstexprKind::None, false));
 }
 
 void AllocationRules::implicit_declarations(Location at)

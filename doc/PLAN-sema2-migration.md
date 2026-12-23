@@ -966,11 +966,19 @@ a line by line audit) found seven places; all are fixed:
 | a function of the x86 headers | its declaration | `Function::header_instruction` |
 | which x86 operation, atomic or foldable builtin | the generated table | `BuiltinDescriptor` |
 | `std`, `__fundamental_type_info` | their declarations | `Namespace::is_std`, `Class::is_fundamental_type_info` |
+| whether a class is literal, its destructor constexpr ([dcl.constexpr]/5, [basic.types]/10) | `SpecialMemberRules::completed_class_constants` | `Class::is_literal`, `has_constexpr_destructor` |
+| a replaceable allocation function ([new.delete]) | `AllocationRules::recognize`, at its declaration | `Function::is_replaceable_allocation` |
+| the function a default argument waits for ([dcl.fct.default]) | `bind_default_arguments` | `DeferredDefault::function` |
 
 The first and third had accepted ill-formed programs: a deleted, ambiguous,
 inaccessible or unsuitable `operator delete` of a class with a virtual
 destructor, and a subobject with several default constructors.  Beside them,
 [class.virtual]/17 (deleted and non-deleted overriders) was not checked.
+The last three rows came from a review on 2026-12-23.  With them, three
+operations that several rules repeated have one definition: a decltype's
+operand (`DecltypeOperand`), what a statement's header holds
+(`each_in_header`), and the substitution of template arguments, whose mode is
+a parameter (`ArgumentMatching`).
 
 ## Switching
 

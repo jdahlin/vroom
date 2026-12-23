@@ -161,30 +161,11 @@ Evaluated Evaluator::allocate(Expression e)
     return value(*made);
 }
 
-/* [basic.stc.dynamic.allocation]: `f` is a replaceable global operator new
-   or delete: the size or the pointer, then alignment, size or nothrow tag,
-   none a placement's */
-static bool replaceable_global(Function f)
-{
-    if (!f.name().is_allocation() || !f.scope().is_global() ||
-        f.specialization() || f.parameters().variadic() ||
-        f.parameters().empty())
-        return false;
-    uint32_t i = 0;
-    for (Parameter parameter : f.parameters()) {
-        Type type = parameter.type;
-        if (i++ && !type.as_enumeration() && !type.as_reference() &&
-            !(f.name().is_deallocation() && !type.as_pointer()))
-            return false;
-    }
-    return true;
-}
-
 /* [expr.const]: a call of a replaceable operator new or delete is constant
    evaluation's own; of another global one, an ordinary call (none) */
 Optional<Evaluated> Evaluator::replaced_allocation(Expression e, Function f)
 {
-    if (!replaceable_global(f))
+    if (!f.is_replaceable_allocation())
         return none_value;
     return allocation_call(e, f);
 }

@@ -11,6 +11,7 @@
 #include "../../context/specializations.h"
 #include "../basic/allocation-functions.h"
 #include "expressions.h"
+#include "decltype-operand.h"
 #include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
@@ -1233,66 +1234,6 @@ Checked ExpressionRules::consider_found(
     return done;
 }
 
-static Checked complete_result(Context &context,
-                               const Context::CallResult &result)
-{
-    if (!result.type)
-        return done;
-    auto c = result.type->as_class();
-    if (!c)
-        return done;
-    /* [basic.def.odr]/12.9: "A class type T must be complete if ... a
-       function with a return type or argument type of type T is defined
-       ... or called" */
-    if (Checked made = TemplateRules(context).complete(*c); !made)
-        return made.failure();
-    /* ([temp.res]/8: a member class of the current instantiation defined
-       later) */
-    if (!c->is_defined() && !result.type->is_instantiation_dependent()) {
-        if (!result.chosen)
-            return context.ill_formed(
-                *result.incomplete_at, "expr.call",
-                "calling function with incomplete return type '{}'",
-                *result.type);
-        Failed failed =
-            context.ill_formed(*result.incomplete_at, "expr.call",
-                               "calling '{}' with incomplete return type '{}'",
-                               result.chosen->name(), *result.type);
-        context.note(result.chosen->where(), "'{}' declared here",
-                     result.chosen->name());
-        /* (used all the same: its definition's errors follow) */
-        (void)TemplateRules(context).use(*result.chosen, *result.incomplete_at);
-        return failed;
-    }
-    return AccessRules(context).destructor_accessible(
-        *result.at, *c, AccessRules::Destroyed::Temporary);
-}
-
-Checked ExpressionRules::result_object(const Context::CallResult &result)
-{
-    if (context.decltype_unevaluated == 0 ||
-        context.unevaluated != context.decltype_unevaluated)
-        return complete_result(context, result);
-    /* (the operand's own call is the last one met in it: each is checked
-       when another follows) */
-    Context::CallResult before = context.unchecked_result;
-    context.unchecked_result = result;
-    return complete_result(context, before);
-}
-
-Checked ExpressionRules::decltype_result(Expression e)
-{
-    while (e.kind() == ExpressionKind::Comma)
-        e = e.right();
-    bool call = e.kind() == ExpressionKind::Call ||
-                e.kind() == ExpressionKind::MemberCall ||
-                e.kind() == ExpressionKind::IndirectCall;
-    Context::CallResult last = context.unchecked_result;
-    if (call && last.at && *last.at == e.where())
-        return done;
-    return complete_result(context, last);
-}
-
 /* [over.call.func]/3: a call of the functions `found` names */
 Analysed<Expression> ExpressionRules::named_call(
     SyntaxElement callee, Location place, Name name, LookupResult found,
@@ -1680,10 +1621,11 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
                                  written, unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    if (Checked checked = result_object({.type = function->return_type(),
-                                         .at = place.at,
-                                         .incomplete_at = place.parenthesis,
-                                         .chosen = none_value});
+    if (Checked checked =
+            call_result(context, {.type = function->return_type(),
+                                  .at = place.at,
+                                  .incomplete_at = place.parenthesis,
+                                  .chosen = none_value});
         !checked)
         return checked.failure();
     SpecialMemberRules special(context);

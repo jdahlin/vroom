@@ -23,6 +23,7 @@
 #include "templates.h"
 #include "constraint-order.h"
 #include "../overload/overloaded-address.h"
+#include "../expression/decltype-operand.h"
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -302,7 +303,7 @@ Substitution::partly_invalid_concept(Expression constraint)
             concept_.parameter(i).pack)
             return Optional<bool>();
         used_invalid = false;
-        auto argument = substituted_argument(given);
+        auto argument = substituted_argument(given, ArgumentMatching::Matched);
         if (!argument)
             return argument.failure();
         if (*argument && !used_invalid) {
@@ -392,16 +393,16 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
     return holds;
 }
 
-Analysed<Optional<Expression>> Substitution::trapped(Expression pattern,
-                                                     bool decltype_operand)
+Analysed<Optional<Expression>>
+Substitution::trapped(Expression pattern,
+                      Optional<DecltypeOperand &> operand_of)
 {
     Diagnostics::Trap trap(context);
     auto made = expression(pattern);
     if (made)
         made = OverloadedAddress(context).settled(*made);
-    if (made && decltype_operand)
-        if (Checked checked = ExpressionRules(context).decltype_result(*made);
-            !checked)
+    if (made && operand_of)
+        if (Checked checked = operand_of->finish(*made); !checked)
             made = checked.failure();
     if (!made && made.failure().why == Failure::Diagnosed && trap.sprung()) {
         /* (a requirement not met is no error of what asks) */
@@ -519,7 +520,8 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     Type decltype_ = decltype_of_expression(context, e);
     ScratchFrame<TemplateArgument> made(context.scratch);
     made.append(TemplateArgument::of_type(decltype_));
-    auto valid = substituted_arguments(constraint->written_variable(), made, 1);
+    auto valid =
+        substituted_complete_arguments(constraint->written_variable(), made, 1);
     if (!valid)
         return valid.failure();
     if (!*valid)

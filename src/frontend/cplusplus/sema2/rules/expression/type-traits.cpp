@@ -64,105 +64,13 @@ static WithoutExtents without_extents(Type t)
     return w;
 }
 
-/* [dcl.constexpr]/3, [class.dtor]/9: a constexpr destructor, or an implicit
-   one whose subobjects' are */
-static bool constexpr_destructor(Class c)
-{
-    if (!c.has_nontrivial_destructor())
-        return true;
-    if (auto declared = c.provided_destructor())
-        return declared->constexpr_kind() != ConstexprKind::None;
-    /* (a union's is deleted or trivial) */
-    if (c.key() == ClassKey::Union)
-        return true;
-    if (c.has_virtual_bases())
-        return false;
-    bool all = true;
-    for (BaseClass base : c.bases())
-        all = all && constexpr_destructor(base.base);
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            if (auto inner = without_extents(member->type()).element.as_class())
-                all = all && constexpr_destructor(*inner);
-    return all;
-}
-
-/* [basic.types]/10.5.2: a constexpr constructor or constructor template of
-   `c`'s, declared or inherited, that is no copy or move constructor */
-static bool has_constexpr_constructor(Class c)
-{
-    bool found = false;
-    for (Declaration d : c.members()) {
-        if (auto using_ = d.as_base_using();
-            using_ && using_->constructors && using_->qualifier.as_class()) {
-            found = found ||
-                    has_constexpr_constructor(*using_->qualifier.as_class());
-            continue;
-        }
-        Optional<Function> f = d.as_function();
-        /* [class.copy.ctor]/1: a template is never a copy constructor */
-        bool templated = false;
-        if (auto t = d.as_template(); t && t->pattern()) {
-            f = t->pattern()->as_function();
-            templated = true;
-        }
-        if (!f || !f->is_constructor())
-            continue;
-        /* (a defaulted default constructor's subobjects are literal) */
-        bool constexpr_ = f->constexpr_kind() != ConstexprKind::None ||
-                          (f->is_defaulted() && f->parameters().empty());
-        if (constexpr_)
-            found = found || templated || !copy_member(*f, c);
-    }
-    return found;
-}
-
-/* [basic.types]/10.5.2: "is either a closure type, an aggregate type, or
-   has at least one constexpr constructor or constructor template
-   (possibly inherited from a base class) that is not a copy or move
-   constructor" */
-static bool constexpr_constructible(Class c)
-{
-    if (c.is_aggregate())
-        return true;
-    if (!c.has_constructors())
-        return !c.has_virtual_bases();
-    return has_constexpr_constructor(c);
-}
-
-/* [basic.types]/10.5.3: "if it is a union, at least one of its non-static
-   data members is of non-volatile literal type"; /10.5.4: "if it is not a
-   union, all of its non-static data members and base classes are of
-   non-volatile literal types" */
-static bool is_literal(Class c)
-{
-    if (!constexpr_destructor(c) || !constexpr_constructible(c))
-        return false;
-    bool union_ = c.key() == ClassKey::Union;
-    uint32_t members = 0;
-    uint32_t literal = 0;
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member()) {
-            members++;
-            if (!without_extents(member->type()).element.is_volatile() &&
-                is_literal(member->type()))
-                literal++;
-        }
-    if (union_)
-        return !members || literal;
-    for (BaseClass base : c.bases())
-        if (base.virtual_ || !is_literal(base.base))
-            return false;
-    return members == literal;
-}
-
 /* [basic.types]/10: void, a scalar, a reference, an array of literal type,
    a literal class */
 bool is_literal(Type type)
 {
     Type element = without_extents(type).element;
     if (auto c = element.as_class())
-        return is_literal(*c);
+        return c->is_literal();
     return !element.as_function_type();
 }
 

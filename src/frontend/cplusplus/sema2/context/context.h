@@ -89,6 +89,15 @@ struct TemplateHeads {
     const TemplateConstraints &constraints;
 };
 
+/* [basic.def.odr]/12.9: a call's result: the type of the prvalue, where the
+   call is and where an incomplete type is said, and the function (none:
+   called through a pointer) */
+struct CallResult {
+    Type type;
+    Location at, incomplete_at;
+    Optional<Function> chosen;
+};
+
 class Context : public Diagnostics
 {
   public:
@@ -1397,14 +1406,9 @@ class Context : public Diagnostics
     /* [dcl.type.decltype], [class.temporary]: `unevaluated` in the
        decltype operand being analysed (0: none) */
     uint32_t decltype_unevaluated = 0;
-    /* ... and the call's result found last in it: the operand's own
-       materializes no temporary and may be of an incomplete type */
-    struct CallResult {
-        Optional<Type> type;
-        Optional<Location> at, incomplete_at;
-        Optional<Function> chosen;
-    };
-    CallResult unchecked_result;
+    /* ... and the results of the calls directly in the operands being
+       analysed, whose checks each DecltypeOperand makes at its end */
+    OwnedArray<CallResult> decltype_calls;
     /* [temp.res]/5: in an implicit typename context (a named cast's or
        new's type-id, an alias's, a trailing return type) */
     bool typename_implied = false;
