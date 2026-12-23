@@ -234,6 +234,11 @@ current; it is where work resumes.
   `--check all`, spec-refs, spec-anchors and g++-14 clean.
   `-fsyntax-only` against `baee9510ac`: instructions at most +0.23%, peak
   memory the same.
+- **V8** (15.9.135, `packages/` port, feature `sema2`; 2026-12-23): all 2,079
+  C++ files compile, `d8` links and runs.  Its own `mjsunit`: default 9,415
+  of 9,416, stress 9,358 of 9,359, jitless 7,957 of 7,958; the one,
+  `maglev/regress-569376794-1`, is stack use, not sema2's (TODO.md, "Stack
+  frames of large functions").  A clean build is about 30 minutes at `-j 5`.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of

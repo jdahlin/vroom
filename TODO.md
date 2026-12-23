@@ -592,6 +592,13 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   *Validate:* T6 (canary load/check, `paciasp`/`bti c`, `__fentry__`
   call, nops + `__patchable_function_entries`); T1 for a canary-smash
   detection under qemu.
+- [ ] **Stack frames of large functions** (found running V8's `mjsunit`,
+  2026-12-23).  V8's parser built by vcc nests 245 functions in its default
+  984 KB of stack; `mjsunit/maglev/regress-569376794-1` needs 250 (it passes
+  with `--stack-size=1200`).  `ParseStatement`'s frame is 736 bytes with
+  sema2, 896 with the old analysis; clang's was not measured.  *Validated
+  by:* that test in `d8` with its default stack.
+
 ### Front end (`src/frontend/c/`)
 - [ ] **Runtime-behavior warnings by reachability** (clang's DiagRuntimeBehavior): in a
   function body clang defers `-Wconstant-conversion`, `-Warray-bounds`, shift and division
