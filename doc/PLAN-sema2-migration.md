@@ -416,7 +416,10 @@ Left by the packages (refused):
 
 - R10: arithmetic, comparisons and conversions of `_Complex _Float16`;
   `_Complex` of `__int128` and `_BitInt`; a complex non-type template
-  argument; an imaginary literal in a signature's expression (mangling).
+  argument; an imaginary literal in a signature's expression (mangling); a
+  use of `__imag__` of a real glvalue that needs an lvalue (assignment,
+  `&`, a reference bound to it: clang accepts and crashes or generates
+  broken code); an explicit cast of a complex value to an `_Atomic` type.
 - R1: `__builtin_FUNCSIG` and `__FUNCSIG__` (MSVC targets'); a member whose
   default constructor, called for one subobject, takes a source location and
   is used for another; a temporary a default member initializer binds that
@@ -830,9 +833,8 @@ Differences and refusals that are left:
   substitution error, not clang's message.
 - Refused, of other features: `_Atomic` written after `&` (the parser keeps
   it as tokens; ill-formed); an atomic class through an ellipsis, and as a
-  parameter or result on Windows (not run there); `_Atomic(_BitInt)` (B1),
-  the implicit conversion of a complex value to an `_Atomic` type, which
-  clang rejects and sema2 accepts.
+  parameter or result on Windows (not run there); `_Atomic(_BitInt)` (B1);
+  an explicit cast of a complex value to `_Atomic(_Complex)` (C1).
 - libstdc++'s `<atomic>` is not analysed yet for other features' reasons:
   type traits of expressions, several traits, a dependent signature
   expression (`<type_traits>`).

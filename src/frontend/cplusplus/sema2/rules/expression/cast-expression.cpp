@@ -261,6 +261,9 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     Type result = to.unqualified();
     if (from.as_vector() || result.as_vector())
         return vector_cast(at, to, *value, kinds);
+    if (from.as_complex() && result.as_atomic())
+        return context.not_yet(at, "ext:clang_atomic",
+                               "a cast of this kind to an _Atomic type");
     if ((from.as_complex() || result.as_complex()) && !result.is_enumeration())
         return complex_cast(at, to, *value, kinds);
     /* [expr.reinterpret.cast]/2: "An expression of integral,

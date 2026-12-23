@@ -170,7 +170,9 @@ InitializationRules::atomic_initialize(Type destination, Expression initializer)
         of.unqualified() == destination.unqualified())
         return initializer;
     Type value = destination.atomic_value();
-    if (value.as_class() && of.as_atomic())
+    /* [impl.clang]: nor a complex value converted to one */
+    if ((value.as_class() && of.as_atomic()) ||
+        (value.as_complex() && of.as_complex()))
         return no_conversion(destination, initializer);
     return made_atomic(destination, copy_initialize(value, initializer));
 }
@@ -1403,6 +1405,9 @@ InitializationRules::bind_reference(ReferenceType reference,
             initializer.type(), reference.referred());
         !made)
         return made.failure();
+    if (scalar_imaginary_part(initializer))
+        return context.not_yet(initializer.where(), "ext:gnu_complex",
+                               "a reference to __imag__ of a real value");
     Type t1 = reference.referred();
     Type t2 = initializer.type();
     CvQualifiers cv1 = t1.qualifiers();

@@ -1178,7 +1178,8 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
             key += 1u << int128_field;
         return true;
     case ExtensionKeyword::Complex:
-        complexes++;
+        /* (clang warns of a repeated one and takes it once) */
+        complexes = 1;
         return true;
     case ExtensionKeyword::Float16:
         alone = FundamentalType::Float16;
@@ -1200,8 +1201,6 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
 
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
-    if (complexes > 1)
-        return none_value;
     /* [ext:gnu_complex]: _Complex alone is _Complex double (clang's
        extension) */
     if (complexes == 1 && alone_count == 0 && key == 0)

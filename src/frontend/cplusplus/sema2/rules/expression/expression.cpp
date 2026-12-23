@@ -886,6 +886,9 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
         /* /3: "The operand of the unary & operator shall be an lvalue of
            some type T.  The result is a prvalue ... of type 'pointer to
            T'" */
+        if (scalar_imaginary_part(operand))
+            return context.not_yet(at, "ext:gnu_complex",
+                                   "the address of __imag__ of a real value");
         if (operand.category() != ValueCategory::Lvalue)
             return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
@@ -1057,6 +1060,14 @@ ExpressionRules::complex_part(Location at, UnaryOperator op, Expression operand)
         return value.failure();
     return Expression(new (context)
                           UnaryExpression(at, op, *value, value->type()));
+}
+
+bool scalar_imaginary_part(Expression e)
+{
+    return e.kind() == ExpressionKind::Unary &&
+           e.unary_operator() == UnaryOperator::Imag &&
+           !e.operand().type().as_complex() &&
+           e.operand().kind() == ExpressionKind::LvalueToRvalue;
 }
 
 /* clang: "invalid argument type 'T' to unary expression" */

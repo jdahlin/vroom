@@ -85,6 +85,25 @@ Optional<FoldOperator> ExpressionRules::assignment_fold(SyntaxElement op)
     return FoldOperator{.form = DependentForm::Assignment, .op = compound};
 }
 
+/* [impl.clang]: what a computed value is converted to before it is stored
+   in an object of type `target`: of an _Atomic complex object the complex
+   type, which an assignment stores and no conversion makes atomic */
+static Type computed_type(Type target)
+{
+    if (target.as_atomic() && target.atomic_value().as_complex())
+        return target.atomic_value();
+    return target;
+}
+
+Expression ExpressionRules::stored_value(Type target, Expression value)
+{
+    if (computed_type(target) == target ||
+        value.type().unqualified() == target.unqualified())
+        return value;
+    return {new (context) ConversionExpression(value, target.unqualified(),
+                                               ConversionKind::ToAtomic)};
+}
+
 /* [expr.ass]/1: "All require a modifiable lvalue as their left operand;
    their result is an lvalue referring to the left operand";
    [basic.lval]/10: "An lvalue is modifiable unless its type is
@@ -94,6 +113,9 @@ Optional<FoldOperator> ExpressionRules::assignment_fold(SyntaxElement op)
 Failed ExpressionRules::not_modifiable(Location op, Expression left)
 {
     Type type = left.type();
+    if (scalar_imaginary_part(left))
+        return context.not_yet(op, "ext:gnu_complex",
+                               "an assignment to __imag__ of a real value");
     if (!left.is_lvalue())
         return context.ill_formed(op, "expr.ass", "expression is not {}",
                                   "assignable");
@@ -246,11 +268,14 @@ ExpressionRules::assignment_values(Location at,
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Assignment, .place = at});
     if (!compound) {
-        auto value = initialization.copy_initialize(target, *operand);
+        Type to = target;
+        if (right.type().as_atomic())
+            to = computed_type(target);
+        auto value = initialization.copy_initialize(to, *operand);
         if (!value)
             return value.failure();
-        return new (context)
-            AssignmentExpression(at, left, *operand, *value, none_value);
+        return new (context) AssignmentExpression(
+            at, left, *operand, stored_value(target, *value), none_value);
     }
     /* [expr.ass]/6: "For += and -=, E1 shall either have arithmetic type
        or be a pointer to a possibly cv-qualified completely-defined object
@@ -270,10 +295,11 @@ ExpressionRules::assignment_values(Location at,
         value = Expression(new (context) ConversionExpression(
             *computed, target, ConversionKind::FloatingConversion));
     else {
-        auto converted = initialization.copy_initialize(target, *computed);
+        auto converted =
+            initialization.copy_initialize(computed_type(target), *computed);
         if (!converted)
             return converted.failure();
-        value = *converted;
+        value = stored_value(target, *converted);
     }
     return new (context)
         AssignmentExpression(at, left, *operand, *value, compound);
@@ -489,15 +515,15 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
     auto computed = built_in_binary(at, binary, old, one);
     if (!computed)
         return computed.failure();
-    auto value =
-        InitializationRules(context).copy_initialize(target, *computed);
+    auto value = InitializationRules(context).copy_initialize(
+        computed_type(target), *computed);
     if (!value)
         return value.failure();
     Optional<Type> named;
     if (target.as_atomic() && !postfix)
         named = target.loaded_type();
-    Expression assigned = new (context)
-        AssignmentExpression(at, operand, one, *value, binary, named);
+    Expression assigned = new (context) AssignmentExpression(
+        at, operand, one, stored_value(target, *value), binary, named);
     if (!postfix)
         return assigned;
     return new (context) PostIncrementExpression(at, assigned);

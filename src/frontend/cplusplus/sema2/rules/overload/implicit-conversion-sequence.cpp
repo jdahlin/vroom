@@ -12,6 +12,7 @@
  * implicit conversion sequence is the standard conversion sequence
  * consisting of the identity conversion".
  */
+#include "../expression/expressions.h"
 #include "implicit-conversion-sequence.h"
 #include "../class/special-members.h"
 #include "../expression/lambda.h"
@@ -249,6 +250,9 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
 Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
                                                       ReferenceType reference)
 {
+    if (scalar_imaginary_part(argument))
+        return context.not_yet(argument.where(), "ext:gnu_complex",
+                               "a reference to __imag__ of a real value");
     Type t1 = reference.referred();
     Type t2 = argument.type();
     bool rvalue_reference = !reference.is_lvalue();

@@ -101,6 +101,10 @@ const char *cast_spelling(WrittenCast kinds);
 /* [impl.clang]: whether `name` is one of the builtin functions' */
 bool is_builtin_function(const Context &context, Name name);
 
+/* [ext:gnu_complex]: whether `e` is __imag__ of a real glvalue.  clang
+   treats it as an lvalue of no object, so a use that needs one is refused */
+bool scalar_imaginary_part(Expression e);
+
 class ExpressionRules
 {
   public:
@@ -339,6 +343,8 @@ class ExpressionRules
     Analysed<Expression>
     complex_builtin(const BuiltinDescriptor &builtin, Location place,
                     const ScratchFrame<Expression> &arguments);
+    /* `value`, of the type computed for `target`, as it is stored */
+    Expression stored_value(Type target, Expression value);
     Analysed<Expression> complex_part(Location at, UnaryOperator op,
                                       Expression operand);
     Analysed<Expression> unary_values(Location at, UnaryOperator op,

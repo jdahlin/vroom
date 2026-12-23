@@ -586,6 +586,12 @@ Checked ComparisonRules::subobject(ScratchFrame<Statement> &statements,
                                    Expression x, Expression y, Compared &so_far)
 {
     ExpressionRules rules(context);
+    /* [impl.clang]: the implied comparison of complex values is ambiguous,
+       so the operator is deleted */
+    if (x.type().as_complex()) {
+        so_far.is_deleted = true;
+        return done;
+    }
     if (auto array = x.type().as_array()) {
         if (!array->has_bound())
             return context.not_yet(at, "class.compare.default",
