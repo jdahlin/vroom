@@ -1,0 +1,6 @@
+In file included from sema2-system-header-warnings.cpp:5:
+./sema2-system-header-warnings.h:17:23: warning: told [-Wuser-defined-warnings]
+sema2-system-header-warnings.cpp:8:24: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-system-header-warnings.cpp:9:35: warning: initializer overrides prior initialization of this subobject [-Winitializer-overrides]
+sema2-system-header-warnings.cpp:9:32: note: previous initialization is here
+sema2-system-header-warnings.cpp:10:15: warning: told [-Wuser-defined-warnings]

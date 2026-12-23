@@ -403,7 +403,10 @@ class Diagnostics : public SourceReader
             refusal_origin = origin;
         return {why, origin};
     }
+    bool shows_warning(Location at, const char *group) const;
     int errfd;
+    /* the last warning was not shown: nor are the notes to it */
+    bool notes_dropped = false;
     OwnedArray<FailureRecord> records;
     uint32_t refusal_origin = 0;
     uint32_t trapping = 0;

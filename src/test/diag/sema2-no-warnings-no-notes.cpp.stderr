@@ -1,0 +1,2 @@
+sema2-no-warnings-no-notes.cpp:11:27: error: 'hidden' is a private member of 'C' [class.access]
+sema2-no-warnings-no-notes.cpp:9:9: note: implicitly declared private here
