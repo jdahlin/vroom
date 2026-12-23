@@ -31,7 +31,7 @@ class LookupEntry
     {
         return {*home, at};
     }
-    Declaration target() const;
+    inline Declaration target() const;
     /* [namespace.udecl]/1, [enum.udecl]/2: a using-declaration's */
     bool is_using() const
     {
@@ -70,7 +70,7 @@ class LookupResult
       public:
         Iterator() = default;
         /* the entity found (an introduction's target) */
-        Declaration operator*() const;
+        inline Declaration operator*() const;
         LookupEntry entry() const;
         Iterator &operator++();
         friend bool operator==(const Iterator &a, const Iterator &b)
@@ -97,7 +97,7 @@ class LookupResult
     LookupResult() : found(none_value)
     {
     }
-    Iterator begin() const;
+    inline Iterator begin() const;
     Iterator end() const
     {
         return {{}, none_value, none_value};
@@ -107,7 +107,7 @@ class LookupResult
         return !found;
     }
     /* the first entity found (in declaration order), if any */
-    [[nodiscard]] Optional<Declaration> first() const;
+    [[nodiscard]] inline Optional<Declaration> first() const;
     /* whether some are non-static member functions, or templates of them
        ([over.call.func]/3: called through (*this)) */
     [[nodiscard]] bool has_non_static_member_function() const;
@@ -141,7 +141,7 @@ class LookupResult
     }
     /* [class.access.base]/5: "This naming class is the class in which the
        member name was looked up and found." */
-    [[nodiscard]] Optional<Class> naming() const;
+    [[nodiscard]] inline Optional<Class> naming() const;
     void named_in(Class c);
     /* [temp.local]/4: "A lookup that finds an injected-class-name can
        result in an ambiguity in certain cases (for example, if it is found

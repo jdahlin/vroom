@@ -1,5 +1,6 @@
 /* exception-specification.cpp: [except.spec] (exception-specification.h) */
 #include "exception-specification.h"
+#include "../storage/storage.h"
 #include "../model/statement.h"
 
 namespace cplusplus::sema2

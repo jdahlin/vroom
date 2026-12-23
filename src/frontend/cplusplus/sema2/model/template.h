@@ -200,22 +200,22 @@ class Template : public Declaration
        friend declaration's in a class template, else itself */
     Template definition() const;
     /* [temp.pre]/1: what the family's members are */
-    DeclarationKind templated() const;
+    inline DeclarationKind templated() const;
     /* [temp.param]: its template-parameters, in order */
-    uint32_t parameter_count() const;
-    TemplateParameter parameter(uint32_t i) const;
+    inline uint32_t parameter_count() const;
+    inline TemplateParameter parameter(uint32_t i) const;
     /* [temp.variadic]/1: where its first template parameter pack is */
     Optional<uint32_t> first_pack() const;
     /* [temp.param]/1: a template template-parameter's, its position in the
        template-head that declares it */
-    Optional<TemplateParameterPosition> parameter_position() const;
+    inline Optional<TemplateParameterPosition> parameter_position() const;
     using Parameters =
         Positions<Template, TemplateParameter, &Template::parameter,
                   &Template::parameter_count>;
     /* [temp.pre]: the declaration its template-declarations declare, of
        dependent types, which each specialization is made from: a
        function, class or variable (none: not declared yet) */
-    Optional<Declaration> pattern() const;
+    inline Optional<Declaration> pattern() const;
     /* [temp.concept]/1 */
     bool is_concept() const;
     /* [temp.constr.decl]/3: its associated constraints (none: it has
@@ -227,14 +227,14 @@ class Template : public Declaration
     Optional<Expression> trailing_requires_clause() const;
     /* [temp.param]: its parameters' depth, one more than the
        template-heads around it */
-    uint16_t depth() const;
+    inline uint16_t depth() const;
     Parameters parameters() const
     {
         return Parameters(*this);
     }
     /* [temp.class.spec]/1: a class template's first partial
        specialization, and the one after this one */
-    Optional<Template> first_partial() const;
+    inline Optional<Template> first_partial() const;
     Optional<Template> next_partial() const;
     /* constraint(), requires_clause(), trailing_requires_clause() */
     TemplateConstraints constraints() const
@@ -284,12 +284,12 @@ class Specialization : public Handle<SpecializationIndex>
         : Handle<SpecializationIndex>(storage, record)
     {
     }
-    Template of() const;
+    inline Template of() const;
     /* the class or function made (a dependent specialization's: the
        template, never defined) */
     Declaration declaration() const;
-    uint32_t argument_count() const;
-    TemplateArgument argument(uint32_t i) const;
+    inline uint32_t argument_count() const;
+    inline TemplateArgument argument(uint32_t i) const;
     /* a Value argument's value */
     ConstantValue argument_value(uint32_t i) const;
     /* its i-th argument's type (a type argument's, a value's type) */

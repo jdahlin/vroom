@@ -447,7 +447,7 @@ class Type
        `specialization` */
     static Type dependent_specialization(Storage &storage,
                                          SpecializationIndex specialization);
-    Optional<SpecializationIndex> as_dependent_specialization() const;
+    inline Optional<SpecializationIndex> as_dependent_specialization() const;
     /* the same, as the specialization (its template and arguments) */
     Optional<Specialization> dependent_specialization() const;
     /* [temp.res]/5: a name whose meaning waits for the instantiation, of
@@ -486,10 +486,10 @@ class Type
     /* [dcl.type.class.deduct]/1: the placeholder that the name of the class
        template `of` is, and the template one names */
     static Type deduced_class(Storage &storage, DeclarationIndex of);
-    Optional<Template> as_deduced_class() const;
+    inline Optional<Template> as_deduced_class() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
        type made from one */
-    bool is_dependent() const;
+    inline bool is_dependent() const;
     /* [temp.dep.type]/9: ... or one that names a class or enumeration of a
        template's definition, another type in each instantiation (members
        of the current instantiation are looked up all the same, /4) */
@@ -718,7 +718,7 @@ class PointerType
 {
   public:
     /* T, the type pointed to */
-    Type pointee() const;
+    inline Type pointee() const;
     /* the pointer type itself */
     constexpr Type type() const
     {
@@ -951,7 +951,7 @@ class ReferenceType
 {
   public:
     /* T, the type referred to */
-    Type referred() const;
+    inline Type referred() const;
     /* [dcl.ref]/2: declared with & (else &&) */
     bool is_lvalue() const;
     /* the reference type itself */

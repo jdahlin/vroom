@@ -2,6 +2,7 @@
  * overriders.cpp: the final overriders of a class (overriders.h).
  */
 #include "overriders.h"
+#include "../storage/storage.h"
 
 namespace cplusplus::sema2
 {

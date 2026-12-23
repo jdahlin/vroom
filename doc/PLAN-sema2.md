@@ -1084,6 +1084,18 @@ more than 1.2% of the instructions after it.  `SyntaxNode` stays at 20
 bytes: 16 would leave 17 bits for the number of children, and an
 initializer-list may have more.
 
+### Accessors in line (2026-12-23)
+
+A quarter of the analysis was in `storage/model.cpp`, most of it in
+accessors of a few instructions that no other file could have in line.  57
+of the hottest, those that only read a record or test a kind, are in
+`storage/model-inline.h` now, declared `inline` in `model/`: a file that
+calls one without the storage in view does not compile.  Skia's 551 files:
+1,277 -> 1,209 G instructions (-5.3%), `-fsyntax-only` 1,189 -> 1,122 G
+(-5.6%), objects identical, `v++` 1.1% larger; the old analysis takes
+1,103 and 983 G.  What is left out of line is spread thin: no function of
+under 260 bytes has more than 1.4% of the analysis.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

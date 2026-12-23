@@ -2,6 +2,7 @@
  * diagnostics.cpp: the errors analysis reports, as clang prints one.
  */
 #include "diagnostics.h"
+#include "../storage/storage.h"
 #include "common/softfloat.h"
 
 #include "../model/class.h"

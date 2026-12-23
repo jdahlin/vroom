@@ -162,7 +162,7 @@ class Class : public Declaration
     {
     }
     /* [class.mem]/1: the region of its member-specification */
-    Scope members() const;
+    inline Scope members() const;
     /* [expr.prim.lambda.closure]/1: the lambda-expression's record, of a
        closure type (closure.h) */
     Optional<Closure> closure() const;
@@ -428,7 +428,7 @@ class Class : public Declaration
     /* its record, to change in place (context/class.cpp) */
     auto &mutable_record(Context &context);
     /* its record, read (storage/model.cpp, where its queries are) */
-    const auto &record() const;
+    inline const auto &record() const;
 };
 
 /* [class.derived]/2: a direct base class of a class, as its base-clause

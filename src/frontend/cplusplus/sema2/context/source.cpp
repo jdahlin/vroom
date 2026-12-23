@@ -2,6 +2,7 @@
  * source.cpp: the translation unit as written: the lexer's answers.
  */
 #include "source.h"
+#include "../storage/storage.h"
 #include "../syntax/syntax.h"
 
 #include "common/constant-arithmetic.h"

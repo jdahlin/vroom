@@ -2,7 +2,7 @@
  * iterator.h: Positions, the model's range of what an owner has at each
  * position, a standard bidirectional range (frontend/cplusplus/
  * standard-iterator.h), so that std::views (zip, enumerate, reverse, ...)
- * take it.  The checks: model/ranges.cpp.
+ * take it.  The checks: storage/ranges.cpp.
  */
 #pragma once
 
