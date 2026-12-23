@@ -332,12 +332,7 @@ size_t SourceReader::spelling(SyntaxElement token, common::Buffer *out) const
 
 bool SourceReader::spells(SyntaxElement identifier, const char *text)
 {
-    std::array<char, 256> storage_text{};
-    common::Buffer spelling{};
-    buffer_fixed(&spelling, storage_text.data(), storage_text.size());
-    size_t n = tokens.spelling(identifier.token(), &spelling);
-    return !spelling.failed && n == strlen(text) &&
-           !memcmp(spelling.p, text, n);
+    return tokens.spells(identifier.token(), text);
 }
 
 LiteralKind SourceReader::literal_kind(SyntaxElement literal)
