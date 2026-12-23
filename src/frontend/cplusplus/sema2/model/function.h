@@ -35,15 +35,6 @@ enum class ConstexprKind : uint8_t {
     Consteval,
 };
 
-/* [temp.expl.spec]/14: what an explicit specialization's own declaration
-   says of the specialization it declares, in place of its template's
-   (none: an implicit instantiation's or explicit instantiation's, as the
-   template) */
-struct SpecializationDeclared {
-    ConstexprKind constexpr_kind = ConstexprKind::None;
-    bool inline_ = false;
-};
-
 /* [dcl.fct]/3: a parameter of the parameter-type-list: its type, after
    /5's adjustments, and where it is declared */
 struct Parameter {
@@ -307,6 +298,19 @@ class ParameterList
   private:
     const Storage *home;
     FunctionParameters list;
+};
+
+/* [temp.expl.spec]/14: what an explicit specialization's own declaration
+   says of the specialization it declares, in place of its template's
+   (none: an implicit instantiation's or explicit instantiation's, as the
+   template) */
+struct SpecializationDeclared {
+    ConstexprKind constexpr_kind = ConstexprKind::None;
+    bool inline_ = false;
+    /* the types it declares: a template whose specialization has others is
+       not the one it specializes */
+    Optional<Type> returns;
+    Optional<FunctionParameters> parameters;
 };
 
 class Specialization;

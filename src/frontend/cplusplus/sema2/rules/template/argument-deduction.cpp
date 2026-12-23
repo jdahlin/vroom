@@ -541,6 +541,25 @@ TemplateRules::obligations_hold(Template of,
         {.defaults = {defaulted.data(), defaulted.size()}});
 }
 
+/* [temp.explicit]/6, [basic.link]: a function returning `type` with the
+   parameters `parameters` is of the type a declaration gives */
+static bool of_types(Type type, ParameterList parameters,
+                     Optional<Type> returns, ParameterList declared)
+{
+    if (returns && !(type == *returns))
+        return false;
+    if (parameters.size() != declared.size())
+        return false;
+    ParameterList::Iterator a = declared.begin();
+    for (Parameter parameter : parameters) {
+        /* [dcl.fct]/5: their own cv-qualifiers are no part of the type */
+        if (!(parameter.type.unqualified() == (*a).type.unqualified()))
+            return false;
+        ++a;
+    }
+    return true;
+}
+
 Analysed<Optional<Function>> TemplateRules::declared_specialization(
     Template of, Optional<Type> returns, ParameterList declared,
     CheckedSpan<const TemplateArgument> specified,
@@ -577,23 +596,20 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
                       true) ||
          (returns && !deduce_type(function.return_type(), *returns, deduced))))
         return Optional<Function>();
+    if (own) {
+        SpecializationDeclared typed = *own;
+        typed.returns = returns;
+        typed.parameters = declared.declared();
+        own = typed;
+    }
     auto made = deduced_specialization(of, deduced, own);
     if (!made || !*made)
         return made;
     /* [temp.explicit]/6: the two declarations of one entity, of one type
        ([basic.link]) */
     Function f = **made;
-    if (returns && !(f.return_type() == *returns))
+    if (!of_types(f.return_type(), f.parameters(), returns, declared))
         return Optional<Function>();
-    if (f.parameters().size() != declared.size())
-        return Optional<Function>();
-    ParameterList::Iterator a = declared.begin();
-    for (Parameter parameter : f.parameters()) {
-        /* [dcl.fct]/5: their own cv-qualifiers are no part of the type */
-        if (!(parameter.type.unqualified() == (*a).type.unqualified()))
-            return Optional<Function>();
-        ++a;
-    }
     return made;
 }
 
@@ -1605,6 +1621,12 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
        it: one of the arguments is one) */
     if (auto made = published.find(of, kept))
         return made->declaration().as_function();
+    /* [temp.expl.spec]/1: an explicit specialization is of the template
+       whose type it has; another overload's stays implicitly instantiated */
+    if (own && own->parameters &&
+        !of_types(*returns, context.parameter_list(*parameters), own->returns,
+                  context.parameter_list(*own->parameters)))
+        return Optional<Function>();
     /* [temp.spec]/4: the specialization is a function of the template's
        scope that no lookup finds by its name (the template is found);
        inline and constexpr as its template, an explicit specialization's
