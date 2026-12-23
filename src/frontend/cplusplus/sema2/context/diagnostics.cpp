@@ -82,31 +82,66 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
     return record(at, rule, Failure::Diagnosed);
 }
 
-/* [impl.clang]: no warning in a system header, but for those clang's
-   DiagnosticSemaKinds.td marks ShowInSystemHeader: diagnose_if's here */
+void Diagnostics::warning(Location at, const char *group, const char *message)
+{
+    warn(at,
+         {.kind = DiagnosticClass::Warning,
+          .mapping = DefaultMapping::Warning,
+          .group = group},
+         message);
+}
+
+void Diagnostics::extension_warning(Location at, const char *group,
+                                    const char *message)
+{
+    warn(at,
+         {.kind = DiagnosticClass::ExtensionWarning,
+          .mapping = DefaultMapping::Warning,
+          .group = group},
+         message);
+}
+
+/* [impl.clang]: no warning in a system header, whatever its severity, but
+   for those clang's DiagnosticSemaKinds.td marks ShowInSystemHeader:
+   diagnose_if's here */
 bool Diagnostics::shows_warning(Location at, const char *group) const
 {
-    if (warnings_off())
-        return false;
     return !in_system_header(at) || !strcmp(group, "user-defined-warnings");
 }
 
-void Diagnostics::warning(Location at, const char *group, const char *message)
+/* (one that is an error by the options is no violation: analysis goes on) */
+void Diagnostics::warn(Location at, const DiagnosticNature &d,
+                       const char *message)
 {
     if (trapping)
         return;
-    notes_dropped = !shows_warning(at, group);
+    DiagnosticSeverity severity = DiagnosticSeverity::Ignored;
+    if (shows_warning(at, d.group))
+        severity = this->severity(d, at);
+    notes_dropped = severity == DiagnosticSeverity::Ignored;
     if (notes_dropped)
         return;
     SourcePosition p = position(at);
     include_stack(at);
-    if (!*group) {
-        dprintf(errfd, "%s:%u:%u: warning: %s\n", p.file_name, p.line, p.column,
-                message);
-        return;
+    /* clang's options after the message: [-Werror,-Wmain] */
+    DiagnosticText options;
+    const char *word = "warning";
+    if (severity >= DiagnosticSeverity::Error) {
+        word = "error";
+        error_count++;
+        options.append("-Werror");
     }
-    dprintf(errfd, "%s:%u:%u: warning: %s [-W%s]\n", p.file_name, p.line,
-            p.column, message, group);
+    if (*d.group) {
+        if (*options.text())
+            options.append(",");
+        options.append("-W");
+        options.append(d.group);
+    }
+    dprintf(errfd, "%s:%u:%u: %s: %s", p.file_name, p.line, p.column, word,
+            message);
+    if (*options.text())
+        dprintf(errfd, " [%s]", options.text());
+    dprintf(errfd, "\n");
 }
 
 void Diagnostics::note(Location at, const char *message)

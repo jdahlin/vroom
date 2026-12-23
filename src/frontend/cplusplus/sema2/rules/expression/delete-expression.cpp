@@ -107,10 +107,11 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
     /* (clang's: /2 makes a pointer to void ill-formed, compilers call the
        global function) */
     if (pointee.is_void())
-        context.warning(at, "delete-incomplete",
-                        "cannot delete expression with pointer-to-'void' type "
-                        "'{}'",
-                        type);
+        context.extension_warning(
+            at, "delete-incomplete",
+            "cannot delete expression with pointer-to-'void' type "
+            "'{}'",
+            type);
     if (!pointee.is_void())
         if (Checked made = TemplateRules(context).complete(pointee); !made)
             return made.failure();

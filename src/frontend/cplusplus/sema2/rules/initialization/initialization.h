@@ -438,7 +438,7 @@ class InitializationRules
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Checked pointer_base_conversion(Expression value, Type destination);
-    Checked string_made_writable(Location at, Type to);
+    void string_made_writable(Location at, Type to);
     /* [dcl.init]/17.9 of a pointer to member ([conv.mem]) */
     Analysed<Expression> member_pointer_conversion(Type declared,
                                                    Expression initializer);

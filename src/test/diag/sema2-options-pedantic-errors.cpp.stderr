@@ -1,0 +1,6 @@
+sema2-options-pedantic-errors.cpp:6:24: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-options-pedantic-errors.cpp:8:14: error: ISO C++11 does not allow conversion from string literal to 'char *' [-Werror,-Wwritable-strings]
+sema2-options-pedantic-errors.cpp:15:26: warning: implicit conversion from 'int' to 'unsigned char' changes value from 302 to 46 [-Wconstant-conversion]
+sema2-options-pedantic-errors.cpp:18:7: error: equality comparison result unused [-Werror,-Wunused-comparison]
+sema2-options-pedantic-errors.cpp:20:7: warning: equality comparison result unused [-Wunused-comparison]
+sema2-options-pedantic-errors.cpp:22:11: warning: shift count >= width of type [-Wshift-count-overflow]

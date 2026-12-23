@@ -1431,9 +1431,10 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
                 return context.ill_formed(
                     bound_of(context, type).where(), "ext:clang_vla",
                     "variable-sized object may not be initialized");
-            context.warning(context.location(id), "gnu-folding-constant",
-                            "variable length array folded to constant array "
-                            "as an extension");
+            context.extension_warning(
+                context.location(id), "gnu-folding-constant",
+                "variable length array folded to constant array "
+                "as an extension");
             type = context.array_of(array->element(), folded);
         }
     }
@@ -1910,10 +1911,11 @@ static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
         }
         context.declared_constinit(earlier);
     } else if (!constinit_ && defines && earlier.is_constinit()) {
-        context.warning(context.location(id), "missing-constinit",
-                        "'constinit' specifier missing on initializing "
-                        "declaration of '{}'",
-                        earlier.name());
+        context.extension_warning(
+            context.location(id), "missing-constinit",
+            "'constinit' specifier missing on initializing "
+            "declaration of '{}'",
+            earlier.name());
         context.note(earlier.where(), "variable declared constinit here");
     }
     return done;

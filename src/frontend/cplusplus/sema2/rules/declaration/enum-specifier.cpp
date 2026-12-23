@@ -517,10 +517,10 @@ EnumerationDefinition::increment(Location id, EnumeratorValue before) const
     const char *message = "incremented enumerator value {} is not "
                           "representable in the largest integer type";
     if (beyond)
-        context.warning(id, "enum-too-large", message, past);
+        context.extension_warning(id, "enum-too-large", message, past);
     else
-        context.warning(id, "enum-too-large", message,
-                        context.shown_integer(next.value, widest));
+        context.extension_warning(id, "enum-too-large", message,
+                                  context.shown_integer(next.value, widest));
     return in(before.type);
 }
 
@@ -676,9 +676,10 @@ void EnumerationDefinition::finish()
             /* [dcl.enum]/7: "If no integral type can represent all the
                enumerator values, the enumeration is ill-formed." (clang:
                -Wenum-too-large, and long long) */
-            context.warning(enumeration.where(), "enum-too-large",
-                            "enumeration values exceed range of largest "
-                            "integer");
+            context.extension_warning(
+                enumeration.where(), "enum-too-large",
+                "enumeration values exceed range of largest "
+                "integer");
             underlying = FundamentalType::LongLongInt;
         }
         promotion = underlying;
@@ -695,9 +696,10 @@ void EnumerationDefinition::finish()
     } else {
         /* (a value of a 128-bit initializer: truncated, as clang's) */
         if (positive_bits > long_long_width) {
-            context.warning(enumeration.where(), "enum-too-large",
-                            "enumeration values exceed range of largest "
-                            "integer");
+            context.extension_warning(
+                enumeration.where(), "enum-too-large",
+                "enumeration values exceed range of largest "
+                "integer");
             positive_bits = long_long_width;
         }
         underlying = FundamentalType::UnsignedLongLongInt;
@@ -894,8 +896,9 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
        member-specification" (clang: -Wredeclared-class-member, a warning
        of an opaque-enum-declaration) */
     if (!defining && context.scope().kind() == ScopeKind::Class)
-        context.warning(context.location(head.name), "redeclared-class-member",
-                        "class member cannot be redeclared");
+        context.extension_warning(context.location(head.name),
+                                  "redeclared-class-member",
+                                  "class member cannot be redeclared");
     return *earlier;
 }
 
@@ -925,9 +928,9 @@ Checked DeclarationRules::opaque_enum_declaration(OpaqueEnumDeclaration written)
                                    "enum-base");
         /* [class.mem]/5 (clang: -Wredeclared-class-member) */
         if (context.scope().kind() == ScopeKind::Class)
-            context.warning(context.location(head.name),
-                            "redeclared-class-member",
-                            "class member cannot be redeclared");
+            context.extension_warning(context.location(head.name),
+                                      "redeclared-class-member",
+                                      "class member cannot be redeclared");
         return done;
     }
     auto declared = enumeration_head(head, false);

@@ -380,7 +380,7 @@ Analysed<Type> DeclarationRules::specified_type(
                                           "function parameter cannot be "
                                           "constinit");
             if (specifiers->constinit_)
-                context.warning(
+                context.extension_warning(
                     context.location(specifier), "duplicate-decl-specifier",
                     "duplicate '{}' declaration specifier", "constinit");
             specifiers->constinit_ = specifier;
@@ -431,7 +431,7 @@ Analysed<Type> DeclarationRules::specified_type(
         /* [ext:clang_atomic]: C's qualifier */
         if (specifier.extension_keyword() == ExtensionKeyword::Atomic) {
             if (atomic)
-                context.warning(
+                context.extension_warning(
                     context.location(specifier), "duplicate-decl-specifier",
                     "duplicate '{}' declaration specifier", "_Atomic");
             atomic = specifier;
@@ -1400,9 +1400,9 @@ DeclarationRules::thread_specifier(SyntaxElement specifier,
                                       "cannot combine with previous '{}' "
                                       "declaration specifier",
                                       thread_word(specifiers->thread_));
-        context.warning(context.location(specifier), "duplicate-decl-specifier",
-                        "duplicate '{}' declaration specifier",
-                        thread_word(specifier));
+        context.extension_warning(
+            context.location(specifier), "duplicate-decl-specifier",
+            "duplicate '{}' declaration specifier", thread_word(specifier));
     }
     specifiers->thread_ = specifier;
     return done;

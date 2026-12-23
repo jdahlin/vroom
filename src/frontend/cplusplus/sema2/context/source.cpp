@@ -38,9 +38,12 @@ bool SourceReader::is_warning(DiagnosticId id, Location at) const
                DiagnosticSeverity::Warning;
 }
 
-bool SourceReader::warnings_off() const
+DiagnosticSeverity SourceReader::severity(const DiagnosticNature &d,
+                                          Location at) const
 {
-    return severities && severities->options.no_warnings;
+    if (!severities)
+        return DiagnosticSeverity::Warning;
+    return severities->severity_at_token(d, at.token.index());
 }
 
 bool SourceReader::in_system_header(Location at) const

@@ -1334,9 +1334,7 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     if (!value)
         return value.failure();
     if (writable_string(written, destination)) {
-        if (Checked checked = string_made_writable(written.where(), declared);
-            !checked)
-            return checked.failure();
+        string_made_writable(written.where(), declared);
         return new (context) ConversionExpression(
             *value, destination, ConversionKind::Qualification);
     }
@@ -1357,14 +1355,12 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
 
 /* [impl.clang] -Wwritable-strings: a string literal converted to `to`, a
    pointer to its character type without const */
-Checked InitializationRules::string_made_writable(Location at, Type to)
+void InitializationRules::string_made_writable(Location at, Type to)
 {
-    static constexpr const char *message =
-        "ISO C++11 does not allow conversion from string literal to '{}'";
-    if (context.is_error(DiagnosticId::SemaWritableString, at))
-        return context.ill_formed(at, "conv.qual", message, to.unqualified());
-    context.warning(at, "writable-strings", message, to.unqualified());
-    return done;
+    context.extension_warning(
+        at, "writable-strings",
+        "ISO C++11 does not allow conversion from string literal to '{}'",
+        to.unqualified());
 }
 
 /* [conv.mem], [conv.qual], [conv.fctptr]: a pointer to member initialized
@@ -1676,9 +1672,7 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     if (!value)
         return value.failure();
     if (sequence.conversion.writable_string)
-        if (Checked checked = string_made_writable(argument.where(), parameter);
-            !checked)
-            return checked.failure();
+        string_made_writable(argument.where(), parameter);
     if (sequence.conversion.operation == ConversionKind::DerivedToBase)
         if (Checked checked = pointer_base_conversion(*value, parameter);
             !checked)

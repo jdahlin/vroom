@@ -36,8 +36,8 @@ Analysed<Expression> ExpressionRules::pack_expansion(SyntaxElement ellipsis,
    checked where the pack's elements are known (pack-expansion.cpp) */
 Analysed<Expression> ExpressionRules::pack_index(SyntaxElement written)
 {
-    context.warning(context.location(written), "c++26-extensions",
-                    "pack indexing is a C++2c extension");
+    context.extension_warning(context.location(written), "c++26-extensions",
+                              "pack indexing is a C++2c extension");
     auto index = expression(written);
     if (!index || index->is_value_dependent())
         return index;

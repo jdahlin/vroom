@@ -519,7 +519,7 @@ void OverloadResolution::warn_ambiguous_reversed(
         const char *which = "";
         if (other.function == chosen_one.function)
             which = " with non-reversed arguments";
-        context.warning(
+        context.extension_warning(
             at, "ambiguous-reversed-operator",
             "ISO C++20 considers use of overloaded operator '{}' (with "
             "operand types '{}' and '{}') to be ambiguous despite there "
