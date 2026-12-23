@@ -31,10 +31,28 @@ Each has its own build tree, and its tools go to their own directory.
 
 | Preset | What |
 |---|---|
+| `release` | the tools with ThinLTO, in `build/release/src/`: for a release and for benchmarks (below) |
 | `vcc-asan` | AddressSanitizer and UBSan |
 | `vcc-tsan` | ThreadSanitizer |
 | `vcc-gcc` | built with GCC |
 | `vcc-apple-clang` | built with Apple's clang |
+
+### Release build
+
+```bash
+cmake --preset release && cmake --build --preset release
+```
+
+ThinLTO inlines across source files, which the C++ front end gains from most: it has many small functions called from other files. Medians of 11 alternating runs on one x86-64 CPU (2026-12-23, `-fsema2`):
+
+| Input | Cycles, `vcc` | Cycles, `release` | |
+|---|---|---|---|
+| eight libstdc++ headers, `-fsyntax-only` | 900M | 700M | -22% |
+| Stockfish `search.cpp`, `-fsyntax-only` | 2854M | 2134M | -25% |
+| Stockfish `search.cpp`, `-O2 -c` | 3506M | 2766M | -21% |
+| SQLite (C), `-O2 -c` | 4323M | 4185M | -3% |
+
+The objects are the same. `vcc` stays the preset to develop with: v++ from scratch took 47 s against 72 s, and after a change to a file whose functions many others call 1.5 s against 8.4 s. Compare speed with another compiler on the `release` build. On Windows, cl has no ThinLTO and the preset does not configure.
 
 ## Options
 
