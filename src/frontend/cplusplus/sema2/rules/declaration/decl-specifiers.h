@@ -69,6 +69,10 @@ struct DeclSpecifiers {
     SyntaxElement placeholder;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;
+    /* ... the type the specifiers name carries the type-constraint (not a
+       parameter's or a template-parameter's, whose invented parameter
+       introduces it) */
+    bool constrains = true;
     /* [dcl.spec.auto]/7: the type the first declarator deduced
        (each declarator is analysed through a const view of these) */
     mutable Optional<Type> first_deduced;

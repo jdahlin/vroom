@@ -69,6 +69,9 @@ bool encodable(const Context &context, Type type)
         return all;
     }
     Type unqualified = type.unqualified();
+    /* (its first argument stands for the deduced type: not written) */
+    if (auto constraint = unqualified.placeholder_constraint())
+        return encodable_arguments(context, *constraint, 1);
     if (unqualified.as_template_parameter())
         return true;
     if (auto written = unqualified.as_dependent_specialization())

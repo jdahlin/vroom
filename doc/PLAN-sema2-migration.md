@@ -265,7 +265,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | 17 |
 | R14 | Class template argument deduction | alias templates, constructor templates with template template-parameters | 5 | 5 |
 | R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | 13 |
-| R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | |
+| R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | 9 |
 | R17 | Templates | local statics as template arguments, packs in non-type parameters, variadic conversion functions, constraints' substitution, friends' access, `_BitInt` widths | 12 | |
 | R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | |
 | R19 | Lambdas and expressions | captures of a generic lambda's instantiation, static and constrained lambdas, class operands of assignment and `->*`, `void *` arithmetic, casts to references, subscripts, literal operators, the address of an rvalue | 14 | |
@@ -414,6 +414,10 @@ Their programs:
 
 Left by the packages (refused):
 
+- R16: an explicit specialization in a class template that is no function
+  definition, depends on the class's parameters in its signature or is
+  `constexpr` where its template is not; a constrained placeholder inside a
+  non-type template parameter's type (`C auto*`).
 - R15: a using-declaration of a destroying operator delete; an unscoped
   enumeration of a namespace, or one of an inline namespace, defined outside
   it; a partial specialization of a member template declared by a qualified

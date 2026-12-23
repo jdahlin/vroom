@@ -1232,7 +1232,8 @@ Checked DeclarationRules::non_type_parameter(
         EnteredScope earlier(context, region);
         /* (/6.4: "a type that contains a placeholder type") */
         DeclSpecifiers specifiers{.placeholder_allowed = true,
-                                  .class_template_allowed = true};
+                                  .class_template_allowed = true,
+                                  .constrains = false};
         type =
             decl_specifier_seq(written.decl_specifier_seq(), false, specifiers);
         /* [temp.param]/8: "A storage class shall not be specified in a

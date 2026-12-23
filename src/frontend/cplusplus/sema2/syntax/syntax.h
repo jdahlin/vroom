@@ -1566,8 +1566,13 @@ inline SyntaxElement bit_int_width(ClangBitIntTypeSpecifier written)
 inline bool is_decltype_auto(PlaceholderTypeSpecifier written)
 {
     bool found = false;
-    for (SyntaxElement e : written.elements())
+    /* (a type-constraint's decltype(auto) is a specifier of its own
+       inside) */
+    for (SyntaxElement e : written.elements()) {
         found = found || e.is(StandardKeyword::Decltype);
+        if (!e.is_token() && PlaceholderTypeSpecifier::accepts(e.kind()))
+            found = found || is_decltype_auto(PlaceholderTypeSpecifier(e));
+    }
     return found;
 }
 

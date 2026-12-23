@@ -1220,10 +1220,14 @@ void DeclarationRules::member_specification(
             },
             /* [temp.expl.spec]/3: in the class that declares the template */
             [&](ExplicitSpecialization d) {
-                if (defined.is_pattern()) {
+                /* /2: of a class template's member template, kept with
+                   the template: a function's definition only so far */
+                SyntaxElement declared = syntax::specialized_declaration(d);
+                if (defined.is_pattern() &&
+                    !FunctionDefinition::accepts(declared.kind())) {
                     context.not_yet(d, "temp.expl.spec",
                                     "an explicit specialization in a class "
-                                    "template");
+                                    "template of this form");
                     return;
                 }
                 Optional<MemberFunctionBody> body;

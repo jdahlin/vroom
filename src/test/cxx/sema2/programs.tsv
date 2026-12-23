@@ -705,7 +705,7 @@ constinit-static-member-definition	compiles
 constinit-temporary-member-reference	compiles
 constinit-thread-local	compiles
 constinit-void-pointer-member	compiles
-constrained-auto	not-yet	dcl.spec.auto
+constrained-auto	compiles
 constrained-constructor-template-declared	compiles
 constrained-constructor-template	compiles
 constrained-conversion-template-builtin-operator	compiles
@@ -726,7 +726,7 @@ constrained-partial-after-instantiation	compiles
 constrained-partial-enum-definition	compiles
 constrained-partial-specialization-member	compiles
 constrained-partial-specialization	compiles
-constrained-placeholder	not-yet	dcl.type.auto.deduct
+constrained-placeholder	compiles
 constrained-special-member-declared	compiles
 constraint-call-in-unevaluated-operand	compiles
 constraint-lookup-in-class-definition	compiles
@@ -894,12 +894,12 @@ dcl.spec.auto-later-member	compiles
 dcl.spec.auto-member-declared-then-defined	compiles
 dcl.spec.auto-overloaded-member-deduces-chosen-only	compiles
 dcl.spec.auto-recursive-lambda-in-deduced-call	compiles
-dcl.spec.auto-trailing-return-placeholder	not-yet	temp.deduct.funcaddr
+dcl.spec.auto-trailing-return-placeholder	compiles
 dcl.spec.auto-unevaluated-in-class	compiles
 dcl.spec.auto.address-of-member-template	compiles
-dcl.spec.auto.alias-trailing	not-yet	dcl.spec.auto
+dcl.spec.auto.alias-trailing	compiles
 dcl.spec.auto.crtp-member-call	compiles
-dcl.spec.auto.postponed-hidden-friend-multi	not-yet	temp.inst
+dcl.spec.auto.postponed-hidden-friend-multi	compiles
 dcl.spec.auto.postponed-hidden-friend	compiles
 dcl.spec.auto.redeclared-template	compiles
 dcl.spec.auto.undeduced-use-member	compiles
@@ -1108,13 +1108,13 @@ explicit-operator-template	compiles
 explicit-spec-member-function	compiles
 explicit-specialization-always-inline	compiles
 explicit-specialization-constructor-template	compiles
-explicit-specialization-constructor	not-yet	dcl.spec.auto
+explicit-specialization-constructor	compiles
 explicit-specialization-declared	compiles
 explicit-specialization-member-definition	compiles
 explicit-specialization-member-template	compiles
 explicit-specialization-of-deleted-template	compiles
 explicit-specialization-overloaded-templates	compiles
-explicit-specialization-replaces-class-scope	not-yet	temp.expl.spec
+explicit-specialization-replaces-class-scope	compiles
 explicit-specialization-standard-attribute	compiles
 explicit-specialization-static-array	compiles
 explicit-specialization-trailing-attribute	compiles
@@ -1293,7 +1293,7 @@ extern-c-same-default	compiles
 extern-template-after-use	compiles
 extern-template-attribute-qualified	compiles
 extern-template-before-renamed-definition	compiles
-extern-template-member-specialization	not-yet	dcl.spec.auto
+extern-template-member-specialization	compiles
 extern-template-members	compiles
 extern-template-virtual	compiles
 extract-return-addr	compiles
@@ -2910,7 +2910,7 @@ temp.expl.spec-member-class-after-instantiation	compiles
 temp.expl.spec-member-definition-other-qualifiers	compiles
 temp.expl.spec-member-enumeration	compiles
 temp.expl.spec-member-function-before-generic-definition	compiles
-temp.expl.spec-member-of-member-class	not-yet	dcl.spec.auto
+temp.expl.spec-member-of-member-class	compiles
 temp.expl.spec-member-operator-template	compiles
 temp.expl.spec-member-operator	compiles
 temp.expl.spec-member-trailing-return	compiles

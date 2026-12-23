@@ -242,12 +242,22 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
     syntax::DefiningTypeId type_id = written.defining_type_id();
     Restore<bool> implied(context.typename_implied, true);
     AliasAlignment named;
-    auto type = decl_specifier_seq(type_id.defining_type_specifier_seq(), true,
-                                   none_value, named);
+    SyntaxElement abstract = type_id.abstract_declarator();
+    bool trailing = abstract &&
+                    TrailingAbstractDeclarator::accepts(abstract.kind()) &&
+                    TrailingAbstractDeclarator(abstract).trailing_return_type();
+    Analysed<Type> type = Type::fundamental(FundamentalType::Void);
+    if (trailing)
+        type =
+            trailing_type_id(SyntaxRef(type_id.defining_type_specifier_seq()),
+                             TrailingAbstractDeclarator(abstract), named);
+    else
+        type = decl_specifier_seq(type_id.defining_type_specifier_seq(), true,
+                                  none_value, named);
     if (!type)
         return type.failure();
     Type aliased = *type;
-    if (SyntaxElement abstract = type_id.abstract_declarator()) {
+    if (abstract && !trailing) {
         if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
             return context.not_yet(abstract,
                                    syntax_kind_subclause(abstract.kind()),
@@ -425,9 +435,6 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
        of function type that is no function declarator declares a function
        of that type, its parameters unnamed */
     meaning = through_function_type(*meaning);
-    if (meaning->function && specifiers.type_constraint)
-        return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
-                               "a constrained placeholder return type");
     if (meaning->function) {
         meaning = constrained(requires_clause, *meaning);
         if (!meaning)
@@ -1339,10 +1346,6 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
                 "as '{}' in declaration of '{}'",
                 *specifiers.first_deduced, context.name(specifiers.first_id),
                 deduced->replacement, context.name(id));
-        if (Checked checked = constraint_of_placeholder(
-                specifiers.type_constraint, deduced->replacement);
-            !checked)
-            return checked.failure();
         specifiers.first_deduced = deduced->replacement;
         specifiers.first_id = id;
         /* [temp.dep.expr]/3: the variable of a type-dependent initializer is

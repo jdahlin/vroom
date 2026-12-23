@@ -1155,7 +1155,13 @@ static bool instantiated_body(Scope scope)
 
 bool Function::is_templated() const
 {
-    if (specialization() || instantiated_from())
+    /* (but for a specialization a class template keeps, [temp.expl.spec]
+       /2) */
+    bool kept = explicitly() == Explicitly::Specialized && specialization() &&
+                specialization()->of().scope().kind() == ScopeKind::Class &&
+                Declaration(*specialization()->of().scope().owner()->as_class())
+                    .is_pattern();
+    if (!kept && (specialization() || instantiated_from()))
         return false;
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         if (s->kind() == ScopeKind::TemplateParameters)
@@ -3543,11 +3549,62 @@ Type Type::decltype_auto(Storage &storage)
     return bound(storage, StoredType::compound(made));
 }
 
+static bool constrained_kind(CompoundKind kind)
+{
+    return kind == CompoundKind::ConstrainedPlaceholder ||
+           kind == CompoundKind::DependentConstrainedPlaceholder;
+}
+
+Type Type::constrained_placeholder(Storage &storage, Type base,
+                                   SpecializationIndex written, bool dependent)
+{
+    CompoundKind kind = CompoundKind::ConstrainedPlaceholder;
+    if (dependent)
+        kind = CompoundKind::DependentConstrainedPlaceholder;
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = kind,
+        .element = base.stored(),
+        .bound = TypeInterner::bound_specialization(written)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<SpecializationIndex> Type::placeholder_constraint() const
+{
+    auto record = stored_.compound_record();
+    if (!record || !constrained_kind(home->compound_types[*record].kind))
+        return none_value;
+    return TypeInterner::specialization_of_bound(
+        home->compound_types[*record].bound);
+}
+
+Optional<Template> Type::placeholder_concept() const
+{
+    auto written = placeholder_constraint();
+    if (!written)
+        return none_value;
+    return Specialization(*home, *written).of();
+}
+
+bool Type::is_placeholder() const
+{
+    if (stored_.form == TypeForm::Fundamental)
+        return stored_.which == FundamentalType::None;
+    auto record = stored_.compound_record();
+    if (!record || !constrained_kind(home->compound_types[*record].kind))
+        return false;
+    StoredType base = home->compound_types[*record].element;
+    return base.form == TypeForm::Fundamental;
+}
+
 bool Type::is_decltype_auto() const
 {
     auto record = stored_.compound_record();
-    return record &&
-           home->compound_types[*record].kind == CompoundKind::DecltypeAuto;
+    if (!record)
+        return false;
+    const CompoundTypeRecord &held = home->compound_types[*record];
+    if (!constrained_kind(held.kind))
+        return held.kind == CompoundKind::DecltypeAuto;
+    return held.element.form != TypeForm::Fundamental;
 }
 
 bool Type::has_placeholder() const

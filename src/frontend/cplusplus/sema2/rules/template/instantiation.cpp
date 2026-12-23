@@ -75,6 +75,12 @@ Checked TemplateRules::define(Function used)
        own, never the template's */
     if (used.explicitly() == Explicitly::Specialized)
         return done;
+    /* a member template's specialization named in the class template
+       itself depends on the class's parameters still: nothing to
+       instantiate (but what the template's analysis needs of it) */
+    if (used.constexpr_kind() == ConstexprKind::None &&
+        !used.has_undeduced_return() && of_class_pattern(used))
+        return done;
     /* [temp.explicit]/11: after an explicit instantiation declaration a
        use instantiates nothing, the definition is another unit's; [impl.
        clang]: a constexpr function's still is, for constant evaluation;
@@ -324,6 +330,17 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
     Optional<Declaration> member = used.instantiated_from();
     if (specialization) {
         Template of = specialization->of();
+        /* [temp.expl.spec]/2: a specialization written in the class
+           template, of this specialization's member template, is its
+           definition, with the class's arguments */
+        if (auto kept = class_scope_specialization(*specialization)) {
+            Substitution of_class(context, kept->where());
+            Optional<Class> in = used.member_of();
+            if (!in || !enclose(*in, of_class))
+                return context.not_yet(used.where(), "temp.inst",
+                                       "this function's definition");
+            return instantiate_needed(of_class, used, *kept, needed);
+        }
         /* (a template known by a friend declaration only) */
         if (!of.pattern())
             return done;
@@ -366,6 +383,35 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
                                "this function's definition");
     return instantiate_needed(substitution, used, *member->as_function(),
                               needed);
+}
+
+bool TemplateRules::of_class_pattern(Function used)
+{
+    auto made = used.specialization();
+    if (!made)
+        return false;
+    Scope region = made->of().scope();
+    return region.kind() == ScopeKind::Class &&
+           Declaration(*region.owner()->as_class()).is_pattern();
+}
+
+Optional<Function>
+TemplateRules::class_scope_specialization(Specialization made)
+{
+    Optional<Declaration> member = Declaration(made.of()).instantiated_from();
+    if (!member || !member->as_template())
+        return none_value;
+    ScratchFrame<TemplateArgument> arguments(context.scratch);
+    for (TemplateArgument argument : made.arguments())
+        arguments.append(argument);
+    auto kept =
+        Specializations(context).find(*member->as_template(), arguments.span());
+    if (!kept)
+        return none_value;
+    auto f = kept->declaration().as_function();
+    if (!f || f->explicitly() != Explicitly::Specialized || !f->body())
+        return none_value;
+    return *f;
 }
 
 Checked TemplateRules::define(Enumeration used)

@@ -158,6 +158,7 @@ class Mangler
     uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
+    void concept_name(Specialization written);
     void expr_primary(Type of, ConstantValue held);
     void expr_primary(Type of, uint64_t value)
     {

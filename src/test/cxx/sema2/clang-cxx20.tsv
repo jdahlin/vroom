@@ -46,7 +46,7 @@ CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp	agree
 CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	not-yet	dcl.spec.auto
 CXX/dcl/dcl.decl/p3.cpp	not-yet	dcl.decl
 CXX/dcl/dcl.fct/p17.cpp	not-yet	dcl.spec.auto
-CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	not-yet	dcl.spec.auto
+CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	not-yet	dcl.pre
 CXX/drs/cwg0xx.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg10xx.cpp	not-yet	expr.context
 CXX/drs/cwg118.cpp	agree
@@ -637,7 +637,7 @@ SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend
 SemaTemplate/diagnose-enable-if-t.cpp	agree
 SemaTemplate/explicit-instantiation-cxx20.cpp	agree
 SemaTemplate/fun-template-def.cpp	not-yet	temp.param
-SemaTemplate/generic-lambda.cpp	not-yet	dcl.spec.auto
+SemaTemplate/generic-lambda.cpp	not-yet	temp.inst
 SemaTemplate/gh57362.cpp	agree
 SemaTemplate/gh57943.cpp	agree
 SemaTemplate/gh61159.cpp	agree
@@ -765,7 +765,7 @@ src/test/cxx/sema/gram/dcl.mptr-incomplete-class.cpp	agree
 src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	agree
 src/test/cxx/sema/gram/dcl.stc.register.cpp	agree
-src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	not-yet	dcl.spec.auto
+src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	agree
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	agree
 src/test/cxx/sema/gram/defaulted-constructor-access.cpp	agree
 src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	agree

@@ -155,7 +155,8 @@ void Lowering::translation_unit(const char *main_path)
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
         if (auto f = context.explicit_instantiation(i).as_function();
-            f && f->constexpr_kind() != ConstexprKind::Consteval)
+            f && f->constexpr_kind() != ConstexprKind::Consteval &&
+            !f->is_templated())
             explicit_instantiation(*f);
     /* [dcl.asm] */
     for (StringUnits text : context.file_assemblies) {

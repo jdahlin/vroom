@@ -993,27 +993,35 @@ void Mangler::template_args(Specialization specialization,
    namespace's), the arguments after the constrained parameter */
 void Mangler::concept_name(Expression constraint)
 {
-    Specialization written =
-        context.specialization(constraint.written_variable());
+    concept_name(context.specialization(constraint.written_variable()));
+}
+
+void Mangler::concept_name(Specialization written)
+{
     Template concept_ = written.of();
     Scope region = concept_.scope();
-    if (is_std(region)) {
-        writer.write(itanium::Terminal::StStdPrefix);
-        source_name(concept_.name());
-    } else if (region.is_global()) {
-        source_name(concept_.name());
-    } else {
-        writer.write(itanium::Terminal::NNestedName);
-        prefix(*region.owner());
-        source_name(concept_.name());
-    }
     bool any = false;
     for (uint32_t i = 1; i < written.argument_count(); i++)
         any = any || written.argument(i).kind != TemplateArgumentKind::Pack ||
               written.elements(i).argument_count() != 0;
+    bool nested = !is_std(region) && !region.is_global();
+    if (nested)
+        writer.write(itanium::Terminal::NNestedName);
+    /* [abi:mangling-compression]: the name of one with arguments is a
+       <template-prefix>, a candidate */
+    Declaration named(concept_);
+    if (!any || !substitution(named)) {
+        if (is_std(region))
+            writer.write(itanium::Terminal::StStdPrefix);
+        else if (nested)
+            prefix(*region.owner());
+        source_name(concept_.name());
+        if (any)
+            candidates.append({.declaration = named.index()});
+    }
     if (any)
         written_args(written, 1);
-    if (!is_std(region) && !region.is_global())
+    if (nested)
         writer.write(itanium::Terminal::EEnd);
 }
 
@@ -1983,6 +1991,16 @@ void Mangler::type(Type written)
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
     /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
+    if (auto constraint = written.placeholder_constraint();
+        constraint && !qualified) {
+        Restore<bool> levels(in_constraint, true);
+        if (written.is_decltype_auto())
+            writer.write(itanium::Terminal::DKConstrainedDecltypeAutoType);
+        else
+            writer.write(itanium::Terminal::DkConstrainedAutoType);
+        concept_name(context.specialization(*constraint));
+        return;
+    }
     if (written.is_placeholder() && !qualified) {
         /* [impl.clang]: Dk <type-constraint> of a constrained one */
         if (placeholder_constraint) {

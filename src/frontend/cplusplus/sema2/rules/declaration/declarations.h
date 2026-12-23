@@ -106,6 +106,9 @@ next_template_position(Scope current,
                        const ScratchFrame<TemplateParameter> &parameters);
 /* [dcl.type.auto.deduct]/4: `p` with `u` in the place of its placeholder */
 Type with_placeholder(Context &context, Location at, Type p, Type u);
+/* [temp.deduct.type]/8: the part of `a` that stands where `p`, a declared
+   type, has its placeholder (none: the two are not of one form) */
+Optional<Type> placeholder_part(Context &context, Type p, Type a);
 
 class Substitution;
 
@@ -547,6 +550,9 @@ class DeclarationRules
                                   AttributeEffects::VectorSize &vector,
                                   SyntaxElement &atomic,
                                   Optional<AliasAlignment &> alias);
+    /* [dcl.spec.auto]/1: `base`, auto or decltype(auto), with the
+       type-constraint `written` */
+    Analysed<Type> constrained_auto(SyntaxElement written, Type base);
     /* [ext:clang_atomic] (atomic-type.cpp) */
     Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
     /* [ext:clang_bit_int]: _BitInt(N) */
@@ -616,6 +622,9 @@ class DeclarationRules
     Optional<Type> declarator_object(const FunctionParameters &list);
     /* "function of (parameters) returning T", whose exception specification
        must be known */
+    Analysed<Type> trailing_type_id(SyntaxRef written,
+                                    TrailingAbstractDeclarator abstract,
+                                    Optional<AliasAlignment &> alias);
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);
@@ -785,7 +794,11 @@ class DeclarationRules
     Analysed<Type> deduced_list_type(Location at, Expression list);
     [[gnu::cold]] Failed not_deduced(Location at, Optional<Name> variable,
                                      Type declared, Expression initial);
-    Checked constraint_of_placeholder(SyntaxElement written, Type deduced);
+    /* [dcl.type.auto.deduct]/6 */
+    Checked placeholder_constraint_holds(Location at, Type declared,
+                                         Type deduced);
+    Analysed<Deduction> unconstrained_type(Location at, Optional<Name> variable,
+                                           Type declared, Expression initial);
     Analysed<Deduction> deduced_type(SyntaxElement id, Type declared,
                                      Expression initial)
     {

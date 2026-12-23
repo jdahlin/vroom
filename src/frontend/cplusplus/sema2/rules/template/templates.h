@@ -183,6 +183,13 @@ class TemplateRules
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* [temp.expl.spec]/2: the explicit specialization a class template
+       keeps that `made`, of one of its specializations' member template,
+       is defined by */
+    Optional<Function> class_scope_specialization(Specialization made);
+    /* whether `used` is a member template's specialization named in the
+       class template the member is of */
+    static bool of_class_pattern(Function used);
     void use_compared(Function comparison);
     /* [class.mem]/10: the default member initializer of a specialization's
        member, used by an initialization: made now from the template's */

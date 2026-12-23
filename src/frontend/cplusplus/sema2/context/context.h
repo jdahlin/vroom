@@ -157,6 +157,9 @@ class Context : public Diagnostics
     {
         return Type::decltype_auto(storage);
     }
+    /* [dcl.spec.auto]/1: `base`, a placeholder, with the type-constraint
+       of the concept's template-id `written` */
+    Type constrained_placeholder(Type base, SpecializationIndex written);
     /* [temp.dep.expr]/1: the type of a type-dependent expression */
     Type dependent_type()
     {

@@ -238,6 +238,24 @@ Substituted<Type> Substitution::type(Type pattern)
         /* (of an array, its elements', [basic.type.qualifier]/3) */
         return made(context.qualified(argument_type, cv));
     }
+    if (auto constraint = unqualified.placeholder_constraint()) {
+        /* [temp.inst]: the type-constraint's arguments substituted */
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        auto valid = substituted_arguments(*constraint, given);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return invalid();
+        Template of = context.specialization(*constraint).of();
+        Type written = Specializations(context).written(of, given.span());
+        Type base = Type::placeholder();
+        if (unqualified.is_decltype_auto())
+            base = context.decltype_auto();
+        return made(context
+                        .constrained_placeholder(
+                            base, written.as_dependent_specialization().value())
+                        .qualified(cv));
+    }
     if (unqualified.is_decltype_auto())
         return made(pattern);
     if (auto pointer = unqualified.as_pointer()) {

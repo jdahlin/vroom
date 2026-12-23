@@ -1165,6 +1165,15 @@ void Context::deduced_when_instantiated(Variable variable, Type declared)
         .placeholder = declared.stored();
 }
 
+Type Context::constrained_placeholder(Type base, SpecializationIndex written)
+{
+    bool dependent = false;
+    Specialization made = specialization(written);
+    for (uint32_t i = 1; i < made.argument_count(); i++)
+        dependent = dependent || is_dependent(made.argument(i));
+    return Type::constrained_placeholder(storage, base, written, dependent);
+}
+
 void Context::deduce_return_type(Function function, Type deduced)
 {
     auto &record = storage.functions[storage.declarations[function.index()]

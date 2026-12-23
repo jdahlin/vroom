@@ -20,6 +20,7 @@ namespace cplusplus::sema2
 
 class Class;
 class Enumeration;
+class Template;
 
 /* [basic.types]/1: the three forms a stored type has */
 enum class TypeForm : uint8_t {
@@ -273,6 +274,12 @@ enum class CompoundKind : uint8_t {
     Dependent,
     /* [dcl.spec.auto]/1: the placeholder decltype(auto) (one record) */
     DecltypeAuto,
+    /* ... either placeholder with a type-constraint: `element` auto or
+       decltype(auto), `bound` the specialization record of the concept's
+       template-id, its first argument the placeholder; the second kind,
+       one whose other arguments are dependent */
+    ConstrainedPlaceholder,
+    DependentConstrainedPlaceholder,
     /* [temp.dep.type]/9.6: a simple-template-id of a class template with
        a dependent argument: `bound` its specialization record's position
        (one record per template and argument list, so equal ids are one
@@ -338,11 +345,14 @@ class Type
     {
         return Type(FundamentalType::None);
     }
-    constexpr bool is_placeholder() const
-    {
-        return stored_.form == TypeForm::Fundamental &&
-               stored_.which == FundamentalType::None;
-    }
+    bool is_placeholder() const;
+    /* [dcl.spec.auto]/1: a placeholder's type-constraint, the concept's
+       template-id written (see CompoundKind::ConstrainedPlaceholder) */
+    Optional<SpecializationIndex> placeholder_constraint() const;
+    Optional<Template> placeholder_concept() const;
+    static Type constrained_placeholder(Storage &storage, Type base,
+                                        SpecializationIndex written,
+                                        bool dependent);
     /* dependent() */
     bool is_undeduced() const;
     /* [dcl.spec.auto]/1: the placeholder decltype(auto) */

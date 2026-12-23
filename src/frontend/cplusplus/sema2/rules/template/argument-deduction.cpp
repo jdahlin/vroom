@@ -588,12 +588,18 @@ Analysed<Optional<Function>> TemplateRules::addressed_specialization(
     depth = of.depth();
     if (target) {
         Function function = *pattern->as_function();
-        /* /2: "the return type is determined from instantiation of the
-           function body" */
-        if (function.has_undeduced_return())
-            return context.not_yet(function.where(), "temp.deduct.funcaddr",
-                                   "the address of a function template of "
-                                   "deduced return type");
+        /* /2: "A placeholder type ([dcl.spec.auto]) in the return type of a
+           function template is a non-deduced context", what is around it is
+           not */
+        Type returns = function.declared_return_type();
+        if (returns.has_placeholder()) {
+            auto part =
+                placeholder_part(context, returns, target->return_type());
+            if (!part)
+                return Optional<Function>();
+            returns =
+                with_placeholder(context, function.where(), returns, *part);
+        }
         ParameterList parameters = function.parameters();
         if (parameters.variadic() != target->is_variadic())
             return Optional<Function>();
@@ -605,11 +611,16 @@ Analysed<Optional<Function>> TemplateRules::addressed_specialization(
             as.append(parameter_argument(given));
         if (!deduce_list({ps.data(), ps.size()}, {as.data(), as.size()},
                          deduced, true) ||
-            !deduce_type(function.return_type(), target->return_type(),
-                         deduced))
+            !deduce_type(returns, target->return_type(), deduced))
             return Optional<Function>();
     }
-    return deduced_specialization(of, deduced);
+    auto made = deduced_specialization(of, deduced);
+    /* /2: "the return type is determined from instantiation of the
+       function body", which the target's type is compared with */
+    if (target && made && *made && (**made).has_undeduced_return())
+        if (Checked defined = define(**made); !defined)
+            return defined.failure();
+    return made;
 }
 
 /* [temp.deduct.call]/1: "If removing references and cv-qualifiers from P

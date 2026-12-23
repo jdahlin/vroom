@@ -1328,16 +1328,13 @@ Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
 {
     if (!specifiers.placeholder && !meaning.trailing_return)
         return done;
-    if (specifiers.placeholder && !specifiers.type_constraint)
+    if (specifiers.placeholder)
         return done;
     if (meaning.function)
         context.drop_parameters(meaning.parameters);
-    if (meaning.trailing_return)
-        return context.ill_formed(meaning.id, "dcl.fct",
-                                  "a function with a trailing-return-type "
-                                  "whose decl-specifier-seq is not auto");
-    return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
-                           "a constrained placeholder type here");
+    return context.ill_formed(meaning.id, "dcl.fct",
+                              "a function with a trailing-return-type "
+                              "whose decl-specifier-seq is not auto");
 }
 
 /* [dcl.spec.auto]/14: "A function declared with a return type that uses a
@@ -1651,6 +1648,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                   "type");
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
+    specifiers.constrains = false;
     if (generic)
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   specifiers, alias);

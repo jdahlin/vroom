@@ -509,6 +509,31 @@ Checked DeclarationRules::explicit_function_specialization(
     if (!chosen)
         return chosen.failure();
     context.access_as = *chosen;
+    /* /2: one a class template keeps stands for all of its specializations
+       only when its arguments are the same for each */
+    if (chosen->is_templated()) {
+        bool dependent = chosen->return_type().is_dependent();
+        for (Parameter parameter : chosen->parameters())
+            dependent = dependent || parameter.type.is_dependent();
+        if (auto made = chosen->specialization())
+            for (TemplateArgument argument : made->arguments())
+                dependent = dependent || context.is_dependent(argument);
+        /* (their instantiations take the template's) */
+        if (auto made = chosen->specialization()) {
+            auto pattern = made->of().pattern();
+            if (pattern && pattern->as_function() &&
+                pattern->as_function()->constexpr_kind() !=
+                    chosen->constexpr_kind())
+                return context.not_yet(meaning->id, "temp.expl.spec",
+                                       "an explicit specialization in a class "
+                                       "template that is constexpr where its "
+                                       "template is not");
+        }
+        if (dependent)
+            return context.not_yet(meaning->id, "temp.expl.spec",
+                                   "an explicit specialization in a class "
+                                   "template that depends on its parameters");
+    }
     /* (in a member template's specialization the template's own head
        follows) */
     if (!specializing_member_template)
@@ -696,7 +721,7 @@ Checked DeclarationRules::explicit_member_specialization_declaration(
         parts.declarator = p.declarator;
         parts.initializer = p.initializer;
     }
-    if (declarators.size() != 1 || !written.decl_specifier_seq())
+    if (declarators.size() != 1)
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit-specialization");
     return specialization_declarator(written.decl_specifier_seq(),
@@ -713,7 +738,11 @@ Checked DeclarationRules::specialization_declarator(
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.attributes = attributes,
                               .placeholder_allowed = true};
-    auto type = decl_specifier_seq(written_specifiers, true, specifiers);
+    /* [class.ctor]/1, [class.dtor]/1: a constructor's, a destructor's or a
+       conversion function's has no decl-specifier-seq */
+    Analysed<Type> type = Type::fundamental(FundamentalType::Void);
+    if (written_specifiers)
+        type = decl_specifier_seq(written_specifiers, true, specifiers);
     if (!type)
         return type.failure();
     auto target = specialized_in(parts.declarator);
@@ -723,7 +752,8 @@ Checked DeclarationRules::specialization_declarator(
     Restore<bool> qualified(
         qualified_declarator,
         static_cast<bool>(syntax::qualified_declarator_id(parts.declarator)));
-    Restore<bool> constructor(constructor_declarator, specifiers.typeless);
+    Restore<bool> constructor(constructor_declarator,
+                              !written_specifiers || specifiers.typeless);
     auto meaning = declarator(parts.declarator, *type);
     access.waived();
     if (!meaning)

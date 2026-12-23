@@ -533,9 +533,17 @@ Analysed<Type> DeclarationRules::specified_type(
             return context.ill_formed(specifiers->placeholder, "dcl.type",
                                       "'auto' cannot be combined with a "
                                       "type-specifier");
+        Type base = Type::placeholder();
         if (decltype_auto)
-            return context.decltype_auto().qualified(cv);
-        return Type::placeholder().qualified(cv);
+            base = context.decltype_auto();
+        if (specifiers->type_constraint && specifiers->constrains) {
+            auto constrained =
+                constrained_auto(specifiers->type_constraint, base);
+            if (!constrained)
+                return constrained.failure();
+            base = *constrained;
+        }
+        return base.qualified(cv);
     }
     if (class_template)
         specifiers->placeholder = class_template;
@@ -638,6 +646,11 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
     Optional<DeclSpecifiers &> allowed;
     if (placeholder)
         allowed = specifiers;
+    if (SyntaxElement abstract = view.abstract_declarator();
+        abstract && TrailingAbstractDeclarator::accepts(abstract.kind()) &&
+        TrailingAbstractDeclarator(abstract).trailing_return_type())
+        return trailing_type_id(SyntaxRef(view.type_specifier_seq()),
+                                TrailingAbstractDeclarator(abstract), alias);
     AliasAlignment named;
     auto type =
         decl_specifier_seq(view.type_specifier_seq(), true, allowed, named);
@@ -660,6 +673,86 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
         return divides.failure();
     if (alias)
         *alias = kept;
+    return made;
+}
+
+/* whether a parameter of `abstract`'s function declarator has a name */
+static bool names_parameter(Context &context,
+                            TrailingAbstractDeclarator abstract)
+{
+    SyntaxElement clause = abstract.parameters_and_qualifiers();
+    if (SyntaxElement inner = abstract.noptr_abstract_declarator();
+        inner && !clause)
+        clause = NoptrAbstractDeclarator(inner).parameters_and_qualifiers();
+    if (!clause)
+        return false;
+    ScratchFrame<SyntaxElement> parameters(context.scratch);
+    syntax::parameter_declarations(SyntaxRef(clause), &parameters);
+    bool named = false;
+    for (SyntaxElement one : parameters) {
+        auto parts =
+            syntax::parameter_declaration_parts(ParameterDeclaration(one));
+        named =
+            named || parts.identifier ||
+            (parts.declarator && !parts.declarator.is_token() &&
+             !syntax::PtrAbstractDeclarator::accepts(parts.declarator.kind()));
+    }
+    return named;
+}
+
+/* [dcl.fct]/2: `auto D1 ( parameters ) -> R` of a type-id: what the
+   noptr-abstract-declarator makes of R ([dcl.spec.auto]: the placeholder
+   stands for nothing else) */
+Analysed<Type>
+DeclarationRules::trailing_type_id(SyntaxRef written,
+                                   TrailingAbstractDeclarator abstract,
+                                   Optional<AliasAlignment &> alias)
+{
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    auto type = decl_specifier_seq(written, true, specifiers);
+    if (!type)
+        return type;
+    if (!type->is_placeholder() || type->qualifiers().any() ||
+        specifiers.type_constraint)
+        return context.ill_formed(abstract.trailing_return_type(), "dcl.fct",
+                                  "a function with a trailing-return-type "
+                                  "whose decl-specifier-seq is not auto");
+    SyntaxElement inner = abstract.noptr_abstract_declarator();
+    SyntaxElement own = abstract.parameters_and_qualifiers();
+    /* (R may name a parameter: [basic.scope.param]/1) */
+    if (names_parameter(context, abstract))
+        return context.not_yet(abstract, "dcl.fct",
+                               "a trailing-return-type of a type-id that "
+                               "names parameters");
+    AliasAlignment named;
+    auto returns =
+        type_id(abstract.trailing_return_type().type_id(), false, named);
+    if (!returns)
+        return returns;
+    if (named)
+        return context.not_yet(abstract, "ext:gnu_attributes",
+                               "a trailing-return-type of a type of another "
+                               "alignment");
+    if (returns->as_array() || returns->as_function_type())
+        return context.ill_formed(abstract.trailing_return_type(), "dcl.fct",
+                                  "a function returning an array or a "
+                                  "function");
+    if (alias)
+        *alias = {};
+    Type made = *returns;
+    if (own) {
+        auto parameters =
+            parameters_and_qualifiers(ParametersAndQualifiers(own), false);
+        if (!parameters)
+            return parameters.failure();
+        auto function = function_type(abstract, made, *parameters);
+        context.drop_parameters(*parameters);
+        if (!function)
+            return function;
+        made = *function;
+    }
+    if (inner)
+        return abstract_declarator(inner, made);
     return made;
 }
 
