@@ -114,7 +114,7 @@ Evaluated Evaluator::conversion(Expression e)
     }
     switch (e.conversion()) {
     /* [ext:gnu_complex]: the real part, or whether a part is not zero
-       (a complex result is made by complex_value()) */
+       (a complex result is made by object_value()) */
     case ConversionKind::ComplexPromotion:
     case ConversionKind::ComplexConversion:
     case ConversionKind::RealToComplex:
@@ -226,9 +226,7 @@ Evaluated Evaluator::conversion(Expression e)
            as a number, which the model does not */
         if (operand.value != 0 && reads_floating) {
             if (!probing)
-                return unsupported(e.where(), "expr.const",
-                                   "an address as a number in a "
-                                   "__builtin_constant_p operand");
+                return address_as_number(e.where());
             return probed_cast(e, operand);
         }
         if (operand.value != 0)
@@ -349,11 +347,26 @@ Evaluated Evaluator::probed_cast(Expression e, Evaluated operand)
         return value(
             context.integral_value(*number, e.type().representation()));
     if (address_cast && *address_cast != operand.value)
-        return unsupported(e.where(), "expr.const",
-                           "an address as a number in a "
-                           "__builtin_constant_p operand");
+        return address_as_number(e.where());
     address_cast = operand.value;
     return value(operand.value);
+}
+
+Evaluated Evaluator::address_as_number(Location at)
+{
+    return unsupported(
+        at, "expr.const",
+        "an address as a number in a __builtin_constant_p operand");
+}
+
+Evaluated Evaluator::probed_constant(Location at, Type type, uint64_t probed)
+{
+    if (address_cast && probed != *address_cast)
+        return address_as_number(at);
+    if (!address_cast && !type.as_pointer())
+        return value(1);
+    return value(static_cast<uint64_t>(
+        constant_pointer(ConstantAddress::from_value(probed))));
 }
 
 /* [impl.clang]: whether __builtin_constant_p takes a pointer for a constant:
@@ -389,14 +402,12 @@ Evaluated Evaluator::probe(Expression e)
     /* (a pointer is one when it is to a string literal's first element or
        null) */
     bool known = probed.known;
-    if (known && address_cast) {
-        if (probed.value != *address_cast)
-            return unsupported(e.where(), "expr.const",
-                               "an address as a number in a "
-                               "__builtin_constant_p operand");
-        known = constant_pointer(ConstantAddress::from_value(*address_cast));
-    } else if (known && operand.type().as_pointer()) {
-        known = constant_pointer(probed.address());
+    if (known) {
+        Evaluated constant =
+            probed_constant(e.where(), operand.type(), probed.value);
+        if (!constant)
+            return constant;
+        known = constant.value != 0;
     }
     /* [impl.clang]: a condition's: the code asks again, but of an operand
        with a side effect, which is no constant there either */
@@ -509,9 +520,9 @@ Evaluated Evaluator::node(Expression e)
     if (!rounding_kept(e))
         return {};
     if (e.type().as_vector())
-        return vector_value(e);
+        return object_value(e);
     if (e.type().as_complex())
-        return complex_value(e);
+        return object_value(e);
     switch (e.kind()) {
     /* [ext:clang_vla]: a bound's effects; a variably sized type's size is no
        constant expression */

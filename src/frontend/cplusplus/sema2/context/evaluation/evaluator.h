@@ -332,6 +332,10 @@ class Evaluator
     Evaluated three_way(Expression e, ConstantValue left, ConstantValue right);
     Evaluated probe(Expression e);
     Evaluated probed_cast(Expression e, Evaluated operand);
+    /* ... whether it takes `probed`, of `type`, for a constant; an address
+       that became another number is not told */
+    Evaluated probed_constant(Location at, Type type, uint64_t probed);
+    Evaluated address_as_number(Location at);
     bool constant_pointer(ConstantAddress at) const;
     Evaluated discard(Expression e);
     /* ---- values of two words (model/constant-value.h) ---- */
@@ -483,7 +487,6 @@ class Evaluator
     };
     ConstantAddress part_at(ConstantAddress complex, Type part,
                             uint32_t i) const;
-    Evaluated complex_value(Expression e);
     bool operand_parts(Expression at, Expression operand, ComplexOperand &out);
     bool store_parts(Expression at, ConstantAddress place, Type part,
                      ConstantValue real, ConstantValue imag);
@@ -502,7 +505,7 @@ class Evaluator
                    uint32_t i);
     bool store_lane(Expression at, ConstantAddress vector, VectorType type,
                     uint32_t i, ConstantValue stored);
-    Evaluated vector_value(Expression e);
+    Evaluated object_value(Expression e);
     bool vector_lanes(ConstantAddress place, VectorType type, Expression e,
                       bool &made);
     bool vector_conversion(ConstantAddress place, VectorType type,
@@ -524,17 +527,16 @@ class Evaluator
     /* (a class result initializes the object `into`) */
     Evaluated call(Expression e, ConstantAddress into = {});
     Evaluated builtin_call(Expression call, BuiltinId builtin);
-    /* the byte `i` of the integers of `type` at `from` */
-    Evaluated byte(Expression at, ConstantAddress from, uint64_t i, Type type);
-    Evaluated compared_bytes(Expression call, bool strings, bool bounded);
-    Evaluated searched_bytes(Expression call, bool length);
+    Evaluated element_at(Expression at, ConstantAddress from, uint64_t i,
+                         Type type, bool bytes);
+    Evaluated compared_elements(Expression call, bool strings, bool bounded,
+                                bool bytes);
+    /* strlen and wcslen; strchr and wcschr (through the terminating NUL);
+       memchr and wmemchr, of a count */
+    enum class Search : uint8_t { Length, String, Bytes, Elements };
+    Evaluated searched(Expression call, Search search);
     Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
     Optional<Evaluated> library_builtin(Expression call);
-    Evaluated element_at(Expression at, ConstantAddress from, uint64_t i,
-                         Type type);
-    Evaluated compared_wide(Expression call, bool strings, bool bounded);
-    Evaluated found_element(Expression call, bool bounded);
-    Evaluated wide_length(Expression call);
     Evaluated extremum(Expression call, bool maximum, bool numbers);
     Evaluated nan_of(Expression call);
     /* (builtin-pointers.cpp) */

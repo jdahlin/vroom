@@ -206,20 +206,12 @@ EvaluationResult Evaluator::probe_operand(Expression prvalue)
     EvaluationResult result = evaluate(prvalue);
     if (result.status != EvaluationStatus::Value)
         return result;
-    if (address_cast) {
-        if (result.value.low != *address_cast) {
-            (void)unsupported(prvalue.where(), "expr.const",
-                              "an address as a number in a "
-                              "__builtin_constant_p operand");
-            return failure;
-        }
-        if (!constant_pointer(ConstantAddress::from_value(*address_cast)))
-            result.status = EvaluationStatus::NotConstant;
-    } else if (prvalue.type().as_pointer() &&
-               !constant_pointer(
-                   ConstantAddress::from_value(result.value.low))) {
+    Evaluated constant =
+        probed_constant(prvalue.where(), prvalue.type(), result.value.low);
+    if (!constant)
+        return failure;
+    if (!constant.value)
         result.status = EvaluationStatus::NotConstant;
-    }
     return result;
 }
 

@@ -48,8 +48,9 @@ bool Evaluator::store_lane(Expression at, ConstantAddress vector,
     return store(at, vector.moved(i * size), type.element(), stored);
 }
 
-/* [ext:gnu_vector_size]: the vector prvalue `e` as an object: its address */
-Evaluated Evaluator::vector_value(Expression e)
+/* [ext:gnu_vector_size], [ext:gnu_complex]: the vector or complex prvalue
+   `e` as an object: its address */
+Evaluated Evaluator::object_value(Expression e)
 {
     if (folding())
         return violated(Violation::None, e);

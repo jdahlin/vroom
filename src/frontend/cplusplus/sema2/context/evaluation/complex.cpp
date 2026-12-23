@@ -18,19 +18,6 @@ ConstantAddress Evaluator::part_at(ConstantAddress complex, Type part,
     return complex.moved(i * size);
 }
 
-/* a complex prvalue as an object: its address */
-Evaluated Evaluator::complex_value(Expression e)
-{
-    if (folding())
-        return violated(Violation::None, e);
-    if (e.kind() == ExpressionKind::Assigned && assigning)
-        return valued(assigning->before);
-    Evaluated object = make(e.where(), e.type());
-    if (!object || !initialize(object.address(), e.type(), e))
-        return {};
-    return object;
-}
-
 /* the parts of an operand: of a real one, the value alone */
 bool Evaluator::operand_parts(Expression at, Expression operand,
                               ComplexOperand &out)
@@ -79,6 +66,14 @@ bool Evaluator::part_operation(Expression at, BinaryOperator op, Type part,
     return true;
 }
 
+/* +0 of a part's type */
+static ConstantValue zero_of(Type part)
+{
+    if (has_two_words(part.representation()))
+        return ConstantValue::of_bits(common::softfloat_of_double(0.0));
+    return ConstantValue::of(0);
+}
+
 /* whether a floating-point part is zero or of a magnitude between 2^-30 and
    2^30, where Annex G's scaling and its recovery of infinities change no
    product or quotient */
@@ -110,11 +105,7 @@ bool Evaluator::complex_product(Expression e, Type part,
         return part_operation(e, op, part, x.real, y.real, real) &&
                part_operation(e, op, part, x.real, *y.imag, imag);
     ConstantValue a = x.real;
-    ConstantValue b = ConstantValue::of(0);
-    if (x.imag)
-        b = *x.imag;
-    else if (has_two_words(part.representation()))
-        b = ConstantValue::of_bits(common::softfloat_of_double(0.0));
+    ConstantValue b = x.imag.value_or(zero_of(part));
     ConstantValue c = y.real;
     ConstantValue d = *y.imag;
     if (part.is_floating_point())
@@ -184,15 +175,8 @@ Evaluated Evaluator::complex_compare(Expression e)
     if (!operand_parts(e, e.left(), x) || !operand_parts(e, e.right(), y))
         return {};
     FundamentalType which = x.type.representation();
-    ConstantValue nothing = ConstantValue::of(0);
-    if (has_two_words(which))
-        nothing = ConstantValue::of_bits(common::softfloat_of_double(0.0));
-    ConstantValue imag_of_x = nothing;
-    if (x.imag)
-        imag_of_x = *x.imag;
-    ConstantValue imag_of_y = nothing;
-    if (y.imag)
-        imag_of_y = *y.imag;
+    ConstantValue imag_of_x = x.imag.value_or(zero_of(x.type));
+    ConstantValue imag_of_y = y.imag.value_or(zero_of(x.type));
     Evaluated real =
         operated(e,
                  context.binary_value(BinaryOperator::Equal, x.real, which,
@@ -274,10 +258,7 @@ bool Evaluator::complex_parts(ConstantAddress place, Type type, Expression e,
         ComplexOperand x;
         if (!operand_parts(e, e.operand(), x))
             return false;
-        ConstantValue nothing = ConstantValue::of(0);
-        if (has_two_words(part.representation()))
-            nothing = ConstantValue::of_bits(common::softfloat_of_double(0.0));
-        std::array<ConstantValue, 2> converted = {nothing, nothing};
+        std::array<ConstantValue, 2> converted = {zero_of(part), zero_of(part)};
         uint32_t i = 0;
         for (Optional<ConstantValue> each : {Optional(x.real), x.imag}) {
             if (!each) {

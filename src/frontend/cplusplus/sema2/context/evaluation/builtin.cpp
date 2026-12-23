@@ -22,87 +22,35 @@ static Type pointed_type(Expression argument)
     return argument.type().as_pointer()->pointee();
 }
 
-/* [impl.clang]: memcmp, strcmp and memchr of integers: byte by byte */
-Evaluated Evaluator::byte(Expression at, ConstantAddress from, uint64_t i,
-                          Type type)
-{
-    auto layout = context.layout(type);
-    if (!type.is_integral() || !layout)
-        return unsupported(at, "this builtin on objects of this type");
-    uint64_t size = layout->size;
-    if (from.is_past_end())
-        return stated(at, "read of dereferenced one-past-the-end pointer is "
-                          "not allowed in a constant expression");
-    if (i > UINT32_MAX - from.offset())
-        return unsupported(at, "this builtin on so large an object");
-    Evaluated element = load_scalar(
-        at, from.moved(static_cast<uint32_t>(i - i % size)), type, none_value);
-    if (!element)
-        return element;
-    return value(element.value >> (i % size * 8) & 0xff);
-}
-
-/* [impl.clang]: `strings` end at a NUL, `bounded` comparisons at their
-   count too */
-Evaluated Evaluator::compared_bytes(Expression call, bool strings, bool bounded)
-{
-    Expression::Arguments arguments = call.arguments();
-    auto next = arguments.begin();
-    Expression a = *next;
-    Expression b = *++next;
-    Evaluated left = prvalue(a);
-    if (!left)
-        return left;
-    Evaluated right = prvalue(b);
-    if (!right)
-        return right;
-    uint64_t count = UINT64_MAX;
-    if (bounded) {
-        Evaluated given = prvalue(*++next);
-        if (!given)
-            return given;
-        count = given.value;
-    }
-    Type left_type = pointed_type(a);
-    Type right_type = pointed_type(b);
-    for (uint64_t i = 0; i < count; i++) {
-        if (++steps > step_limit)
-            return out_of_steps();
-        Evaluated x = byte(call, left.address(), i, left_type);
-        if (!x)
-            return x;
-        Evaluated y = byte(call, right.address(), i, right_type);
-        if (!y)
-            return y;
-        if (x.value < y.value)
-            return value(UINT64_MAX);
-        if (x.value > y.value)
-            return value(1);
-        if (strings && !x.value)
-            break;
-    }
-    return value(0);
-}
-
-/* element `i` of the array of `type` the pointer `from` is into */
+/* element `i` of the array of `type` the pointer `from` is into; `bytes`: as
+   memcmp and memchr read integers, byte `i` of it */
 Evaluated Evaluator::element_at(Expression at, ConstantAddress from, uint64_t i,
-                                Type type)
+                                Type type, bool bytes)
 {
     auto layout = context.layout(type);
     if (!type.is_integral() || !layout || !layout->size)
         return unsupported(at, "this builtin on objects of this type");
+    uint64_t step = layout->size;
+    if (bytes)
+        step = 1;
     if (from.is_past_end())
         return stated(at, "read of dereferenced one-past-the-end pointer is "
                           "not allowed in a constant expression");
-    if (i > (UINT32_MAX - from.offset()) / layout->size)
+    if (i > (UINT32_MAX - from.offset()) / step)
         return unsupported(at, "this builtin on so large an object");
-    return load_scalar(at, from.moved(static_cast<uint32_t>(i * layout->size)),
-                       type, none_value);
+    uint64_t within = i * step % layout->size;
+    Evaluated element =
+        load_scalar(at, from.moved(static_cast<uint32_t>(i * step - within)),
+                    type, none_value);
+    if (!element || !bytes)
+        return element;
+    return value(element.value >> (within * 8) & 0xff);
 }
 
-/* [impl.clang]: wcscmp, wcsncmp, wmemcmp: the elements compare as their own
-   type, wchar_t */
-Evaluated Evaluator::compared_wide(Expression call, bool strings, bool bounded)
+/* [impl.clang]: `strings` end at a NUL, `bounded` comparisons at their
+   count too; elements compare as their own type (wchar_t), bytes unsigned */
+Evaluated Evaluator::compared_elements(Expression call, bool strings,
+                                       bool bounded, bool bytes)
 {
     Expression::Arguments arguments = call.arguments();
     auto next = arguments.begin();
@@ -122,14 +70,15 @@ Evaluated Evaluator::compared_wide(Expression call, bool strings, bool bounded)
         count = given.value;
     }
     Type type = pointed_type(a);
-    bool is_signed = context.is_signed(type.representation());
+    Type other = pointed_type(b);
+    bool is_signed = !bytes && context.is_signed(type.representation());
     for (uint64_t i = 0; i < count; i++) {
         if (++steps > step_limit)
             return out_of_steps();
-        Evaluated x = element_at(call, left.address(), i, type);
+        Evaluated x = element_at(call, left.address(), i, type, bytes);
         if (!x)
             return x;
-        Evaluated y = element_at(call, right.address(), i, pointed_type(b));
+        Evaluated y = element_at(call, right.address(), i, other, bytes);
         if (!y)
             return y;
         if (x.value != y.value) {
@@ -147,9 +96,9 @@ Evaluated Evaluator::compared_wide(Expression call, bool strings, bool bounded)
     return value(0);
 }
 
-/* [impl.clang]: strchr, wcschr (through the terminating NUL) and wmemchr
-   (`bounded`, its count): where the element is, or null */
-Evaluated Evaluator::found_element(Expression call, bool bounded)
+/* [impl.clang]: where the first element is that is the second argument, or
+   null */
+Evaluated Evaluator::searched(Expression call, Search search)
 {
     Expression::Arguments arguments = call.arguments();
     auto next = arguments.begin();
@@ -157,55 +106,43 @@ Evaluated Evaluator::found_element(Expression call, bool bounded)
     Evaluated from = prvalue(string);
     if (!from)
         return from;
-    Evaluated character = prvalue(*++next);
-    if (!character)
-        return character;
+    Type type = pointed_type(string);
+    bool bytes = search == Search::Bytes;
+    uint64_t wanted = 0;
     uint64_t count = UINT64_MAX;
-    if (bounded) {
+    if (search != Search::Length) {
+        Evaluated character = prvalue(*++next);
+        if (!character)
+            return character;
+        /* (the character is converted to the element's type) */
+        wanted = character.value & 0xff;
+        if (!bytes)
+            wanted =
+                context.integral_value(character.value, type.representation());
+    }
+    if (bytes || search == Search::Elements) {
         Evaluated given = prvalue(*++next);
         if (!given)
             return given;
         count = given.value;
     }
-    Type type = pointed_type(string);
-    auto layout = context.layout(type);
-    if (!type.is_integral() || !layout)
-        return unsupported(call, "this builtin on objects of this type");
-    /* (the character is converted to the element's type) */
-    uint64_t wanted =
-        context.integral_value(character.value, type.representation());
     for (uint64_t i = 0; i < count; i++) {
         if (++steps > step_limit)
             return out_of_steps();
-        Evaluated found = element_at(call, from.address(), i, type);
+        Evaluated found = element_at(call, from.address(), i, type, bytes);
         if (!found)
             return found;
-        if (found.value == wanted)
-            return value(
-                from.address().moved(static_cast<uint32_t>(i * layout->size)));
-        if (!bounded && !found.value)
+        if (found.value == wanted) {
+            if (search == Search::Length)
+                return value(i);
+            if (!bytes)
+                i *= context.layout(type)->size;
+            return value(from.address().moved(static_cast<uint32_t>(i)));
+        }
+        if (search == Search::String && !found.value)
             break;
     }
     return value(0);
-}
-
-/* [impl.clang]: the string length of a wide string */
-Evaluated Evaluator::wide_length(Expression call)
-{
-    Expression string = *call.arguments().begin();
-    Evaluated from = prvalue(string);
-    if (!from)
-        return from;
-    Type type = pointed_type(string);
-    for (uint64_t i = 0;; i++) {
-        if (++steps > step_limit)
-            return out_of_steps();
-        Evaluated found = element_at(call, from.address(), i, type);
-        if (!found)
-            return found;
-        if (!found.value)
-            return value(i);
-    }
 }
 
 /* [impl.clang]: fmin, fmax and the *_num forms, as llvm's minnum, maxnum,
@@ -315,22 +252,22 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
     case VfoldNan:
         return nan_of(call);
     case VfoldMemcmp:
-        return compared_bytes(call, false, true);
+        return compared_elements(call, false, true, true);
     case VfoldMemchr:
-        return searched_bytes(call, false);
+        return searched(call, Search::Bytes);
     case VfoldStrchr:
     case VfoldWcschr:
-        return found_element(call, false);
+        return searched(call, Search::String);
     case VfoldWmemchr:
-        return found_element(call, true);
+        return searched(call, Search::Elements);
     case VfoldWmemcmp:
-        return compared_wide(call, false, true);
+        return compared_elements(call, false, true, false);
     case VfoldWcscmp:
-        return compared_wide(call, true, false);
+        return compared_elements(call, true, false, false);
     case VfoldWcsncmp:
-        return compared_wide(call, true, true);
+        return compared_elements(call, true, true, false);
     case VfoldWcslen:
-        return wide_length(call);
+        return searched(call, Search::Length);
     default:
         break;
     }
@@ -338,44 +275,6 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
     if (builtin.folded || builtin.constexpr_)
         return unsupported(call, "the constant evaluation of this builtin");
     return none_value;
-}
-
-/* [impl.clang]: the length of a string; memchr: where a character is, or null
-   */
-Evaluated Evaluator::searched_bytes(Expression call, bool length)
-{
-    Expression::Arguments arguments = call.arguments();
-    auto next = arguments.begin();
-    Expression string = *next;
-    Evaluated from = prvalue(string);
-    if (!from)
-        return from;
-    uint64_t wanted = 0;
-    uint64_t count = UINT64_MAX;
-    if (!length) {
-        Evaluated character = prvalue(*++next);
-        if (!character)
-            return character;
-        Evaluated given = prvalue(*++next);
-        if (!given)
-            return given;
-        wanted = character.value & 0xff;
-        count = given.value;
-    }
-    Type type = pointed_type(string);
-    for (uint64_t i = 0; i < count; i++) {
-        if (++steps > step_limit)
-            return out_of_steps();
-        Evaluated found = byte(call, from.address(), i, type);
-        if (!found)
-            return found;
-        if (found.value != wanted)
-            continue;
-        if (length)
-            return value(i);
-        return value(from.address().moved(static_cast<uint32_t>(i)));
-    }
-    return value(0);
 }
 
 /* memcpy and memmove: "of trivially copyable" objects of one type, a whole
@@ -706,14 +605,14 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     case BuiltinId::StrNCmp:
         if (folding())
             break;
-        return compared_bytes(call, builtin != BuiltinId::MemCmp,
-                              builtin != BuiltinId::StrCmp);
+        return compared_elements(call, builtin != BuiltinId::MemCmp,
+                                 builtin != BuiltinId::StrCmp, true);
     case BuiltinId::StrLen:
-        return searched_bytes(call, true);
+        return searched(call, Search::Length);
     case BuiltinId::MemChr:
         if (folding())
             break;
-        return searched_bytes(call, false);
+        return searched(call, Search::Bytes);
     case BuiltinId::MemCpy:
     case BuiltinId::MemMove:
         if (folding())
