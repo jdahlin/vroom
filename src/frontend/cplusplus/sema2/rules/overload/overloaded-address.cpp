@@ -67,6 +67,9 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
     if (f.object_class() && f.constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(set.where(), "expr.const",
                                "a pointer to a consteval member function");
+    /* (what names it reads its type) */
+    if (auto type = ExpressionRules(context).needed_type(set.where(), f); !type)
+        return type.failure();
     if (f.object_class()) {
         if (Checked checked = AccessRules(context).accessible(set.where(), f);
             !checked)
@@ -108,8 +111,13 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
     OwnedArray<Function> left;
     for (uint32_t i = 0; i < set.overload_count(); i++) {
         auto f = set.overload(i).as_function();
-        if (!f || f->object_class().has_value() != of_object ||
-            !compatible(context.type_of(*f), wanted->type()))
+        if (!f || f->object_class().has_value() != of_object)
+            continue;
+        /* (each candidate's exception specification, [impl.clang]) */
+        auto type = ExpressionRules(context).needed_type(set.where(), *f);
+        if (!type)
+            return type.failure();
+        if (!compatible(*type, wanted->type()))
             continue;
         auto satisfied = TemplateRules(context).satisfies(*f, set.where());
         if (!satisfied)
@@ -170,7 +178,12 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
             return context.not_yet(set.where(), "over.over",
                                    "the address of a specialization with "
                                    "enable_if conditions");
-        if (*made && compatible(context.type_of(**made), wanted->type()))
+        if (!*made)
+            continue;
+        auto type = ExpressionRules(context).needed_type(set.where(), **made);
+        if (!type)
+            return type.failure();
+        if (compatible(*type, wanted->type()))
             selected.append(**made);
     }
     if (selected.empty())

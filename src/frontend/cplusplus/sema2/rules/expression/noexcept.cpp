@@ -148,4 +148,18 @@ Failed ExpressionRules::exception_unknown(Location at, Function needed)
                            "this function's exception specification here");
 }
 
+/* [except.spec]/13: "An exception specification is considered to be needed
+   when: ... in an expression, the function is the unique lookup result or
+   the selected member of a set of overloaded functions" (a template's own
+   may stay dependent) */
+Analysed<Type> ExpressionRules::needed_type(Location at, Function named)
+{
+    if (Checked known = TemplateRules(context).exception_needed(named); !known)
+        return known.failure();
+    ExceptionState state = named.parameters().exception_state();
+    if (state != ExceptionState::Known && state != ExceptionState::Dependent)
+        return exception_unknown(at, named);
+    return context.type_of(named);
+}
+
 } // namespace cplusplus::sema2
