@@ -234,6 +234,184 @@ current; it is where work resumes.
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
   sema1's lines judged done, 94,130 unclassified.
 
+## The remaining programs
+
+All of `cxx/run`'s C++20 programs compile when these packages are done
+(2026-12-23, `f725a7f69e`: 3,181 of 3,428; 246 refused, 1 rejected).  A
+package is a whole feature: sema1's implementation of it read and ported
+through analysis, constant evaluation, lowering and mangling, not only what
+its programs need.  They go one after another on one branch, a commit each,
+in this order.  A program is listed under the last feature that blocks it as
+far as its refusals show; one that a later package's feature turns out to
+block moves there.
+
+A package is done when its programs are `compiles` in `programs.tsv`, pass
+`vtest sema2-run` at `-O0` and `-O2`, and `vtest sema2` lost nothing.
+
+| | package | what | programs | compile after it |
+|---|---|---|---|---|
+| R1 | Source locations | `__builtin_LINE`, `FILE`, `FILE_NAME`, `FUNCTION`, `FUNCSIG`, `COLUMN`, `source_location`: as default arguments and member initializers they take the caller's place; a default argument used before it is analysed | 10 | |
+| R2 | Predefined names and type traits | `__func__`, `__FUNCTION__`, `__PRETTY_FUNCTION__` everywhere; every type trait sema1 has; `static_assert` of a class or pointer value; `__builtin_common_type` | 19 | |
+| R3 | Attributes of declarations | `pass_object_size`, `pass_dynamic_object_size`, `diagnose_if`, `internal_linkage`, `init_priority`, `no_destroy`, `annotate`, visibility, attributes of class templates, forward declarations, deduction-guides and explicit specializations | 21 | |
+| R4 | Attributes that change code | `cleanup`, `musttail`, `preserve_most`, `forceinline` and `noinline` statements | 14 | |
+| R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | |
+| R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | |
+| R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | |
+| R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | |
+| R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | |
+| R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | |
+| R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | |
+| R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | |
+| R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | |
+| R14 | Class template argument deduction | alias templates, constructor templates with template template-parameters | 5 | |
+| R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | |
+| R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | |
+| R17 | Templates | local statics as template arguments, packs in non-type parameters, variadic conversion functions, constraints' substitution, friends' access, `_BitInt` widths | 12 | |
+| R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | |
+| R19 | Lambdas and expressions | captures of a generic lambda's instantiation, static and constrained lambdas, class operands of assignment and `->*`, `void *` arithmetic, casts to references, subscripts, literal operators, the address of an rvalue | 14 | |
+| R20 | What is left | pack indexing, block pointers, `#pragma pack` of polymorphic classes, `try` without exceptions, computed gotos past destructors | 6 | |
+
+Their programs:
+
+- R1: `builtin-source-location-values`, `constexpr-source-location-object`,
+  `ext.clang.source-location-object`, `source-location-stored`,
+  `vir-direct-default-argument-reference`, `builtin-source-location-type`,
+  `constexpr-source-location`, `old-builtins2`,
+  `source-location-allocation-function`, `vir-direct-source-location`
+- R2: `expr.const-predefined-function-name`, `predefined-func-name`,
+  `predefined-name-unnamed-template-parameter`,
+  `predefined-pretty-function-clang`, `pretty-function-generic-lambda`,
+  `pretty-function-lambda-trailing-return`, `vir-direct-variadic-strings`,
+  `type-traits-class-properties`, `assign-base-nonconst-operator`,
+  `ext.clang-cpp-relocatable-defaulted`,
+  `ext.clang-trivially-equality-comparable-captureless-lambda-member`,
+  `ext.clang-trivially-equality-comparable-class`,
+  `ext.clang.relocatable-constructor-template`, `gnu-builtin-virtual-base`,
+  `trivially-equality-comparable-user-operator`, `type-traits-relocatable`,
+  `builtin-common-type`, `expr.const-member-pointer`, `make-signedness`
+- R3: `ext.gnu.fortify-attributes`, `abi.mangle-overloadable-fortify`,
+  `ext.gnu-inline-overloadable-address`, `ext.gnu.overloadable-static-redecl`,
+  `over.match.best-fortify-wrapper`, `pass-object-size-leading-attribute`,
+  `pass-object-size-member-marker`, `diagnose-if`,
+  `gnu-diagnose-if-typedef-aligned`, `ext.clang-internal-linkage`,
+  `gnu-internal-linkage-empty-parentheses`,
+  `init-priority-static-member-definition`, `init-priority`,
+  `vir-direct-global-init`, `attribute-no-destroy`, `friend-gnu-attributes`,
+  `template-function-attribute-list`,
+  `class-template-declaration-hide-from-abi`, `dcl.align-forward-declaration`,
+  `deduction-guide-attributes`, `explicit-specialization-trailing-attribute`
+- R4: `cleanup-header-function`, `ext.gnu.cleanup-order`, `gnu-cleanup`,
+  `vir-direct-fallbacks`, `musttail-call-always-inline`,
+  `musttail-not-claimed`, `musttail-stack-args`, `musttail`,
+  `vir-direct-musttail`, `attribute-no-destroy-redeclaration`,
+  `musttail-preserve-most`, `preserve-most-fallback`,
+  `vir-direct-attributed-calls`, `statement-msvc-inline`
+- R5: `class.copy.assign-member-by-value-operator`,
+  `class.copy.assign-trivial-beside-templates`,
+  `functional-cast-braced-constructor-template`,
+  `class.base.init-direct-and-virtual-base`, `array-member-special-members`,
+  `array-temporary-destructors`, `class.copy.ctor-default-arguments`,
+  `class.copy.ctor-multidimensional-array-member`,
+  `old-aggregate-class-arrays`, `inherited-class-parameter`,
+  `vir-direct-object-copies`, `trivial-abi`, `class.inhctor.init-virtual-base`,
+  `lambda-invoker-parameter`, `expr.call-ellipsis-class-argument-unevaluated`,
+  `expr.call-ellipsis-class`, `temp.inst-implicit-move-forwarding-ctor`,
+  `temp.deduct.decl-default-deduced-from-return`
+- R6: `declspec-align-after-class`, `declspec-dllimport-variable`,
+  `declspec-property-compound`, `declspec-property-get-put`,
+  `declspec-property-implicit-this`, `unaligned-qualifier`,
+  `ms-calling-convention-abstract-declarator`, `ms-extra-qualification`
+- R7: `class.mem-flexible-array-only-size-zero`, `ext.zero-size-class`,
+  `anonymous-union-flexible`, `sizeof-flexible-array`,
+  `ext.flexible-array-of-class`, `zero-length-array-member`,
+  `zero-length-array-of-destructible-class`, `constexpr-flexible-array-member`,
+  `constant-data-nullptr-boolvector-empty`
+- R8: `auto-reference-to-variable-length-array`, `old-variable-length-array`,
+  `variable-template-specialization-auto`,
+  `alias-of-variably-modified-member-pointer`, `vla-type-ids`,
+  `variable-length-array`, `vir-direct-vla`, `cast-to-variably-modified-type`,
+  `new-parenthesized-array-type`, `vla-parameter`,
+  `mangle-decltype-sizeof-alignof`, `sizeof-extensions`
+- R9: `ext.gnu.typedef-lower-alignment`, `typedef-aligned`,
+  `typedef-aligned-class-name`,
+  `ext.gnu-vector-lax-integer-conversion-overload`,
+  `typedef-aligned-below-scalar`, `ext.gnu.scoped-attributes`
+- R10: `basic.fundamental-gnu-complex-copy`, `complex-initialized-from-call`,
+  `complex-list-initialization`, `constexpr-complex-part-reference`,
+  `gnu-builtin-complex`, `ms-direct-windows-abi`,
+  `temp.inst-member-template-complex-body`, `vir-direct-atomic-complex`,
+  `gnu-complex-arithmetic`, `complex-long-double-abi`, `gnu-complex-types`,
+  `sizeof-contexts`
+- R11: `ext.clang.intrinsic-headers`, `vir-direct-x86-builtins`,
+  `x86-header-calls`, `vir-direct-x86-operators`,
+  `builtin-c23-va-start-result-address`, `builtin-flt-rounds`,
+  `builtin-operator-new`, `ext-clang-builtin-thread-pointer`, `old-builtins`,
+  `vir-direct-builtin-leftovers`, `vir-direct-cpu-builtins`,
+  `vir-direct-vector-minmax`, `clear-padding`, `vir-direct-clear-padding`,
+  `gnu-builtin-eh-return-data-regno`, `gnu-builtin-bswapg`,
+  `volatile-vector-local`, `gnu-vector-casts`
+- R12: `constexpr-builtin-constant-p-speculative`,
+  `constant-member-pointer-through-base`, `constexpr-member-pointer-classes`,
+  `vir-direct-static-nested`, `constexpr-allocator-vector`,
+  `expr.typeid-static-type-and-constant-address`, `typeid-constant`,
+  `constexpr-float-pragma`, `builtin-align-pointer-constant`,
+  `constexpr-long-double-wide-arith`, `constexpr-signaling-nan`,
+  `float-conversion-quiets-snan`, `gnu-builtin-constexpr-strings`,
+  `gnu-builtin-fp-classify`, `vir-direct-builtin-values`
+- R13: `dcl.init.aggr.array-constructible`, `class.temporary-reference-member`,
+  `special-member-entities`, `designated-initializers`, `expr.new-array-list`,
+  `delete-atomic-pointer-conversion`, `expr.delete-class-operand`,
+  `delete-incomplete`, `delete-void-pointer`, `global-allocation-template`,
+  `class.base.init.base-pack-expansion`, `old-alias-pack-partial`,
+  `overload-using-bases-lambda-ctad`, `review-overload-cases`,
+  `string-literal-overloads`, `using-member-two-bases`, `structured-bindings`
+- R14: `alias-template-deduction-general`, `ctad-alias-template`,
+  `deduction-guide-non-template`,
+  `temp.alias-template-all-defaults-without-arguments`,
+  `deduce-template-template-from-template-id`
+- R15: `namespace.udecl-enumerator-access-binding`,
+  `using-enum-access-of-the-declaration`,
+  `using-enum-mixed-using-declarations`, `namespace.udecl-again-and-hidden`,
+  `old-using-operator`, `basic.scope.hiding-enum-beside-function-template`,
+  `basic.scope.hiding-class-then-function-template`,
+  `basic.lookup.classref-qualifier-found-in-object-class`, `opaque-enum`,
+  `qualified-names`, `hidden-class-forward-declaration`,
+  `partial-specialization-qualified-declaration`, `kept-tokens-declarations`
+- R16: `constrained-auto`, `constrained-placeholder`,
+  `explicit-specialization-constructor`,
+  `extern-template-member-specialization`,
+  `temp.expl.spec-member-of-member-class`, `dcl.spec.auto.alias-trailing`,
+  `dcl.spec.auto-trailing-return-placeholder`,
+  `dcl.spec.auto.postponed-hidden-friend-multi`,
+  `explicit-specialization-replaces-class-scope`
+- R17: `temp.arg.nontype-local-static-address`,
+  `template-argument-local-static-inline-function`,
+  `template-argument-local-static-specialization`,
+  `over.match.best-exact-constructor`, `old-template-overload-arity`,
+  `friend-specialization`, `temp-constr-atom-substitution-failure`,
+  `friend-default-argument-specialization`, `member-template-id-expanded-pack`,
+  `temp.variadic-nontype-param-pack-expansion`,
+  `class.conv.fct-template-hides-base-template`, `consteval-member-template`
+- R18: `abi.mangle-subscript-enumerator-qualified-cast`,
+  `class.default.ctor-deleted-new-and-copy-only`, `ctad-constrained-guide`,
+  `namespace.qual-operator-function-call`,
+  `mangle-parameter-in-parameter-type`,
+  `abi.mangle.requires-class-template-member`, `abi.mangle-local-enumeration`,
+  `abi.mangle-index-pack-call`, `rtti-fundamental-info`
+- R19: `expr.prim.lambda.capture-generic-lambda-names-this-by-member-template`,
+  `expr.prim.lambda.capture-this-through-generic-in-lambda`,
+  `temp.deduct.decl-overloaded-partial-explicit`,
+  `expr.prim.lambda.static-attributes`, `old-auto-members`,
+  `abi.mangle-lambda-constraint`, `compound-assignment-sfinae`,
+  `over.match.oper-compound-assignment-sfinae`,
+  `member-pointer-substitution-failure`,
+  `increment-requirement-non-object-pointer`,
+  `expr.static.cast-reference-to-temporary`, `subscript-braced-list`,
+  `lex.ext-raw-literal-operator`, `address_of_temporary`
+- R20: `ext.clang-pack-indexing`, `block-pointer-declarator`,
+  `ext.clang-pack-dynamic-class`, `catch-abstract-reference`, `constant-goto`,
+  `vir-direct-constant-goto`
+
 ## Conditional operator and composite types
 
 One composite pointer type ([expr.type]/3) for every user: conditional,
