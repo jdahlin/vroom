@@ -30,6 +30,7 @@ namespace cplusplus::sema2
 void template_argument_items(SyntaxElement list,
                              ScratchFrame<SyntaxElement> *written);
 
+class DecltypeOperand;
 class Substitution;
 
 /* a substitution's result: none, invalid with the arguments
@@ -1108,9 +1109,10 @@ class Substitution
     Analysed<MemberLookup> dependent_member(Expression pattern);
     Analysed<bool> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its
-       error trapped, [temp.deduct]/8) */
-    Analysed<Optional<Expression>> trapped(Expression pattern,
-                                           bool decltype_operand = false);
+       error trapped, [temp.deduct]/8; of `operand_of`, which finishes
+       within the trap) */
+    Analysed<Optional<Expression>>
+    trapped(Expression pattern, Optional<DecltypeOperand &> operand_of = {});
     Analysed<Statement> declaration_statement(Statement pattern);
     Checked initialized(Variable instance, Expression value);
     Analysed<Expression> dependent_new(Expression pattern);

@@ -11,6 +11,7 @@
 #include "enable-if.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
+#include "../expression/decltype-operand.h"
 #include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include <ranges>
@@ -848,11 +849,10 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
             !defined)
             return defined.failure();
     SpecialMemberRules(context).prepare_calls(chosen);
-    if (Checked checked = ExpressionRules(context).result_object(
-            {.type = chosen.return_type(),
-             .at = at,
-             .incomplete_at = at,
-             .chosen = chosen});
+    if (Checked checked = call_result(context, {.type = chosen.return_type(),
+                                                .at = at,
+                                                .incomplete_at = at,
+                                                .chosen = chosen});
         !checked)
         return checked.failure();
     /* [class.dtor]/15: the parameters are destroyed */

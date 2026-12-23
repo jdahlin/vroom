@@ -1,0 +1,20 @@
+sema2-decltype-call-results-ill-formed.cpp:55:21: error: calling 'h' with incomplete return type 'Inc' [expr.call]
+sema2-decltype-call-results-ill-formed.cpp:19:5: note: 'h' declared here
+sema2-decltype-call-results-ill-formed.cpp:56:21: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+sema2-decltype-call-results-ill-formed.cpp:57:24: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+sema2-decltype-call-results-ill-formed.cpp:58:23: error: calling 'h' with incomplete return type 'Inc' [expr.call]
+sema2-decltype-call-results-ill-formed.cpp:19:5: note: 'h' declared here
+sema2-decltype-call-results-ill-formed.cpp:59:21: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+sema2-decltype-call-results-ill-formed.cpp:60:44: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+sema2-decltype-call-results-ill-formed.cpp:61:30: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+sema2-decltype-call-results-ill-formed.cpp:62:28: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+sema2-decltype-call-results-ill-formed.cpp:63:27: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+sema2-decltype-call-results-ill-formed.cpp:64:29: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here

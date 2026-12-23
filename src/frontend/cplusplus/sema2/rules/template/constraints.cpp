@@ -23,6 +23,7 @@
 #include "templates.h"
 #include "constraint-order.h"
 #include "../overload/overloaded-address.h"
+#include "../expression/decltype-operand.h"
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -392,16 +393,16 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
     return holds;
 }
 
-Analysed<Optional<Expression>> Substitution::trapped(Expression pattern,
-                                                     bool decltype_operand)
+Analysed<Optional<Expression>>
+Substitution::trapped(Expression pattern,
+                      Optional<DecltypeOperand &> operand_of)
 {
     Diagnostics::Trap trap(context);
     auto made = expression(pattern);
     if (made)
         made = OverloadedAddress(context).settled(*made);
-    if (made && decltype_operand)
-        if (Checked checked = ExpressionRules(context).decltype_result(*made);
-            !checked)
+    if (made && operand_of)
+        if (Checked checked = operand_of->finish(*made); !checked)
             made = checked.failure();
     if (!made && made.failure().why == Failure::Diagnosed && trap.sprung()) {
         /* (a requirement not met is no error of what asks) */

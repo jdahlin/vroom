@@ -139,12 +139,6 @@ class ExpressionRules
         Optional<Type> destination;
     };
     Initializes initializes;
-    /* [basic.def.odr]/12.9, [class.dtor]/15: a call's result
-       of a class is of a complete one, its destructor accessible; a
-       decltype's own operand alone is exempt (decltype_result) */
-    Checked result_object(const Context::CallResult &result);
-    /* [dcl.type.decltype]: the checks of its operand `e` left to make */
-    Checked decltype_result(Expression e);
     Optional<Type> destination_of(SyntaxElement at) const;
     /* [expr.pre]: an expression as written (a node, or a token that stands
        for a primary-expression) */

@@ -28,6 +28,7 @@
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../declaration/declarations.h"
+#include "../expression/decltype-operand.h"
 #include "../expression/decltype-type.h"
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
@@ -450,11 +451,8 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
     if (outside_of && operand.kind() == ExpressionKind::Member &&
         !operand.parentheses() && within_outside(operand.accessed_member()))
         return type(operand.accessed_member().type());
-    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
-    Restore<uint32_t> of_operand(context.decltype_unevaluated,
-                                 context.unevaluated);
-    Restore<Context::CallResult> unchecked(context.unchecked_result, {});
-    auto e = trapped(operand, true);
+    DecltypeOperand analysed(context);
+    auto e = trapped(operand, analysed);
     if (!e)
         return e.failure();
     if (!*e)
