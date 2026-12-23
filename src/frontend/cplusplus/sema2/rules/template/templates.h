@@ -353,6 +353,8 @@ class TemplateRules
     applied_template(Template of, CheckedSpan<const Type> types, Location at);
     Analysed<uint64_t> builtin_count(Type type, TemplateArgument argument,
                                      Location at);
+    bool loses_pack(Type aliased,
+                    CheckedSpan<const TemplateArgument> arguments);
     /* [temp.alias]/2: the type the alias template `of`'s template-id
        with `arguments` is (none: invalid with them), and in `alias` the
        alignment a typedef-name gave it ([impl.clang]: kept) */

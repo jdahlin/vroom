@@ -40,7 +40,6 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::StringLiteral:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
-    case ExpressionKind::Enumerator:
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Assigned:
     case ExpressionKind::Noexcept:
@@ -80,6 +79,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::LabelAddress:
         break;
     case ExpressionKind::Name:
+    case ExpressionKind::Enumerator:
     case ExpressionKind::MemberAddress:
         shape.declaration = p.name.declaration;
         break;

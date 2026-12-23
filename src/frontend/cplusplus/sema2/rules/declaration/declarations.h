@@ -149,6 +149,9 @@ AliasAlignment kept_alias(Type specified, Type declared, AliasAlignment asked);
    type of `e`, as clang's types keep it (none: not kept here, and `e` may
    carry one) */
 Optional<AliasAlignment> expression_alias(const Context &context, Expression e);
+/* `named` is the alignment `type` has by itself: a cast to it realigns
+   nothing */
+bool own_alignment(const Context &context, Type type, AliasAlignment named);
 
 class DeclarationRules
 {

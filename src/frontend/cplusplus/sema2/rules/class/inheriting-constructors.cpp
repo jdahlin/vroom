@@ -36,9 +36,11 @@ void SpecialMemberRules::inherit_constructors(Class c)
     bool inherits_default = false;
     for (Declaration d : usings) {
         Class base = *d.as_base_using()->qualifier.as_class();
+        /* ([class.default.ctor]/1: a template's specialization is one) */
         inherits_default = inherits_default ||
                            base.default_constructor_is_implicit() ||
-                           base.default_constructor();
+                           base.default_constructor() ||
+                           base.has_default_constructor_template();
     }
     context.inherits_constructors(c, !own_default && inherits_default);
     own_default = own_default || inherits_default;

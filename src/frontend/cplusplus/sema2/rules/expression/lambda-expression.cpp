@@ -380,6 +380,12 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     }
     Function call = *lambda.call;
     call.mark_inline(context);
+    /* [ext:clang_pragma_attribute]: apply_to=function is a lambda's
+       operator() too */
+    SymbolAttributes by_pragma;
+    by_pragma.target =
+        context.target_features(written, call.symbol_attributes().target);
+    call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)
         call.mark_static_member(context);
     if (Checked analysed = body(written, lambda, returns, list); !analysed)

@@ -588,18 +588,41 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
         expands = expands || element_expands(named, i);
     if (!expands)
         return new (context) PackCount(at, pattern, expanding->count);
-    /* (sizeof...(T), T the pack U... of another template) */
-    if (expanding->count != 1 || pattern.measured_operand())
+    /* (sizeof...(T), T the pack U... of another template, other elements
+       beside it or not: those counted, plus each expansion's) */
+    if (pattern.measured_operand())
         return context.not_yet(at, "expr.sizeof",
                                "sizeof... of a pack partly expanded");
-    Restore<Optional<uint32_t>> at_element(element, 0);
-    auto of = type(pattern.measured_type());
-    if (!of)
-        return of.failure();
-    if (!*of || !(*of)->as_template_parameter())
-        return context.not_yet(at, "expr.sizeof",
-                               "sizeof... of a pack of this pattern");
-    return new (context) PackCount(at, pattern.type(), none_value, **of);
+    uint32_t known = 0;
+    for (uint32_t i = 0; i < expanding->count; i++)
+        known += static_cast<uint32_t>(!element_expands(named, i));
+    Optional<Expression> sum;
+    if (known)
+        sum = Expression(new (context) PackCount(at, pattern, known));
+    for (uint32_t i = 0; i < expanding->count; i++) {
+        if (!element_expands(named, i))
+            continue;
+        Restore<Optional<uint32_t>> at_element(element, i);
+        auto of = type(pattern.measured_type());
+        if (!of)
+            return of.failure();
+        /* (of a pattern: as many as the packs it names have) */
+        if (!*of || !has_unexpanded_pack(context, **of))
+            return context.not_yet(at, "expr.sizeof",
+                                   "sizeof... of a pack of this pattern");
+        Expression term =
+            new (context) PackCount(at, pattern.type(), none_value, **of);
+        if (!sum) {
+            sum = term;
+            continue;
+        }
+        auto added = ExpressionRules(context).binary_values(
+            at, BinaryOperator::Add, *sum, term);
+        if (!added)
+            return added.failure();
+        sum = *added;
+    }
+    return *sum;
 }
 
 } // namespace cplusplus::sema2

@@ -923,6 +923,9 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
         if (aliased && *aliased)
             if (Checked reached = reached_alias(named); !reached)
                 return reached.failure();
+        if (aliased && *aliased &&
+            TemplateRules(context).loses_pack(**aliased, given.span()))
+            return made(Specializations(context).written(of, given.span()));
         return aliased;
     }
     /* (an argument of a parameter this substitution leaves: still
@@ -2014,7 +2017,16 @@ Substitution::looked_up_member(ScopedMember member, Location at)
                                                     SyntaxElement());
     if (!found)
         return found.failure();
-    if (!found->empty())
+    /* [class.protected]/1: (*this).X::m of a base X of this class is
+       through an object of this class, which the name alone does not tell */
+    ExpressionRules expressions(context);
+    bool through_this = false;
+    if (auto first = found->first(); first && member.of)
+        if (auto data = first->as_data_member())
+            through_this = data->member_access() == MemberAccess::Protected &&
+                           expressions.derives_from_this_class(*member.of) &&
+                           expressions.implies_object(*data);
+    if (!found->empty() && !through_this)
         if (Checked checked = AccessRules(context).accessible_found(at, *found);
             !checked)
             return checked.failure();
@@ -3220,7 +3232,12 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             auto one = statement(s);
             if (!one) {
                 failed.add(one.failure());
-                if (!declares_nothing_after(s.kind()))
+                /* (what a declaration's implied check found invalid is
+                   used below it: nothing more is reported) */
+                bool implied = s.kind() == StatementKind::StaticAssert &&
+                               !s.assertion_written() &&
+                               one.failure().why == Failure::Diagnosed;
+                if (implied || !declares_nothing_after(s.kind()))
                     break;
                 continue;
             }

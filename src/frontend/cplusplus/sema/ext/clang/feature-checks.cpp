@@ -183,7 +183,6 @@ static const auto builtins_not_had = std::to_array<const char *const>({
     "__array_extent",
     "__builtin_invoke_r",
     "__builtin_clear_padding",
-    "__builtin_coro_noop",
     "__builtin_is_implicit_lifetime",
     "__builtin_is_within_lifetime",
     "__builtin_lt_synthesizes_from_spaceship",

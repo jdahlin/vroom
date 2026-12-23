@@ -32,6 +32,11 @@ WideKind Lowering::wide_kind(Type type) const
         return WideKind::Signed128;
     if (which == FundamentalType::UnsignedInt128)
         return WideKind::Unsigned128;
+    if (is_bit_int(which) && bit_int_width(which) > 64) {
+        if (context.is_signed(which))
+            return WideKind::SignedBits;
+        return WideKind::UnsignedBits;
+    }
     if (which == FundamentalType::Float16)
         return WideKind::Half;
     if (which == FundamentalType::Bfloat16)
@@ -232,7 +237,7 @@ void Lowering::float_convert(Value out, WideKind to, Value x, WideKind from,
                              FunctionBuilder &b)
 {
     Runtime helper = Runtime::Extendxftf2;
-    bool is_signed = to == WideKind::Signed128 || from == WideKind::Signed128;
+    bool is_signed = is_signed_wide(to) || is_signed_wide(from);
     if (is_int128(from)) {
         if (to == WideKind::Binary128) {
             helper = Runtime::Floatuntitf;

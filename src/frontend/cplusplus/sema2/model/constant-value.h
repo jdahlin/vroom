@@ -44,7 +44,8 @@ constexpr bool has_two_words(FundamentalType type)
     return type == FundamentalType::Int128 ||
            type == FundamentalType::UnsignedInt128 ||
            type == FundamentalType::LongDouble ||
-           type == FundamentalType::Float128;
+           type == FundamentalType::Float128 ||
+           (is_bit_int(type) && bit_int_width(type) > 64);
 }
 
 } // namespace cplusplus::sema2

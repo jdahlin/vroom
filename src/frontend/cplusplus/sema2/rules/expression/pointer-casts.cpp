@@ -447,8 +447,10 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
                                 kinds);
         }
         /* [expr.static.cast]/4: "T t(E);": a temporary of the converted
-           value, a class's explicit conversion function too */
+           value, a class's explicit conversion function too (there is no
+           temporary of an incomplete class) */
         if (binds_rvalue && !referred.as_array() &&
+            !(referred.as_class() && !referred.is_complete()) &&
             direct_binds(at, to, operand))
             return direct_bound(at, to, operand);
         if (kinds == WrittenCast::Static)

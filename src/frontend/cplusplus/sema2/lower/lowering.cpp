@@ -63,7 +63,11 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
     if (which == FundamentalType::Bool)
         return Scalar::Bool;
     bool is_signed = context.is_signed(which);
-    switch (context.width(which)) {
+    uint32_t bits = context.width(which);
+    /* [ext:clang_bit_int]: held in the next integer of a machine's width */
+    if (is_bit_int(which) && bits <= 64)
+        bits = std::bit_ceil(std::max(bits, 8U));
+    switch (bits) {
     case 8:
         if (is_signed)
             return Scalar::I8;
@@ -81,7 +85,7 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
             return Scalar::I64;
         return Scalar::U64;
     default:
-        /* (__int128 and _BitInt: two registers or more, not lowered yet) */
+        /* (__int128 and a wider _BitInt: two registers, wide.cpp) */
         return none_value;
     }
 }
@@ -2250,6 +2254,15 @@ Symbol Lowering::complete_constructor(Function f)
 /* a prvalue's value: an int's, or a pointer's */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
+    Value made = unextended(e, b);
+    /* (a wide one is the address of an object, extended where made) */
+    if (e.is_prvalue() && !is_wide(e.type()) && padded_width(e.type()))
+        return extended(e.type(), made, b);
+    return made;
+}
+
+Value Lowering::unextended(Expression e, FunctionBuilder &b)
+{
     /* (an assignment's right operand, emitted before its object; one kept
        in float is made a value below) */
     if (assignment && assignment->operand == e && !assignment->right_float)
@@ -2578,10 +2591,13 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
             if (glvalue.named() == Declaration(late.of))
                 return constant_value(scalar, late.value, b);
     Value at = address(glvalue, b);
-    return b.load({.address = at,
-                   .scalar = scalar,
-                   .align = alignment_of(glvalue, scalar_bytes(scalar)),
-                   .is_volatile = glvalue.type().is_volatile()});
+    Value read = b.load({.address = at,
+                         .scalar = scalar,
+                         .align = alignment_of(glvalue, scalar_bytes(scalar)),
+                         .is_volatile = glvalue.type().is_volatile()});
+    if (padded_width(glvalue.type()))
+        return extended(glvalue.type(), read, b);
+    return read;
 }
 
 void Lowering::share_common(Expression conditional, FunctionBuilder &b)

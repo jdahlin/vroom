@@ -130,6 +130,11 @@ const char *SourceReader::spelling(Name name, size_t *length) const
         *length = strlen("operator");
         return "operator";
     }
+    /* (nor have the constructors and destructor of a class without one) */
+    if (name.identifier_name() == Name(0)) {
+        *length = 0;
+        return "";
+    }
     /* (the table's number is one less than the token's, 0 being none) */
     return tokens.files.identifiers.spelling(
         name.identifier_name().identifier - 1, length);
@@ -366,6 +371,11 @@ Type SourceReader::integer_literal_type(SyntaxElement literal)
     return Type::fundamental(tokens[literal.token()].type());
 }
 
+bool SourceReader::integer_literal_known(SyntaxElement literal)
+{
+    return tokens[literal.token()].value_known;
+}
+
 uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
 {
     return tokens.files.value_of(tokens[literal.token()]).value;
@@ -576,6 +586,11 @@ bool SourceReader::has_float128() const
 bool SourceReader::vector_alignment_uncapped() const
 {
     return tokens.files.behavior.vector_alignment_uncapped;
+}
+
+uint32_t SourceReader::bit_int_maximum() const
+{
+    return tokens.files.behavior.bit_precise_maximum_width;
 }
 
 bool SourceReader::is_x86_64() const

@@ -1052,6 +1052,10 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         CvQualifiers has = argument.qualifiers();
         if (ordering && !((required | has) == has))
             return false;
+        /* [temp.deduct.type]/1: no T makes a reference type a
+           cv-qualified one: `T const` is no `U&` */
+        if (argument.as_reference() && required.any())
+            return false;
         /* [temp.deduct.call]/4.1: "the deduced A can be more
            cv-qualified than the transformed A": P's cv-qualifiers are
            taken from A's, T is the rest */
@@ -1512,6 +1516,10 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
                            pattern.name());
         return Optional<Function>();
     }
+    /* (the substitution may have named the specialization itself and made
+       it: one of the arguments is one) */
+    if (auto made = published.find(of, kept))
+        return made->declaration().as_function();
     /* [temp.spec]/4: the specialization is a function of the template's
        scope that no lookup finds by its name (the template is found);
        inline and constexpr as its template, an explicit specialization's
@@ -1549,9 +1557,19 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
        definition alone */
     if (!own && pattern.is_deleted())
         made.mark_deleted(context, pattern.deleted_message());
-    if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
-        !explicit_)
-        return explicit_.failure();
+    /* [temp.deduct]/8: an explicit-specifier invalid with the arguments
+       fails the deduction */
+    {
+        Diagnostics::Trap trap(context);
+        if (Checked explicit_ =
+                instantiate_explicit(substitution, pattern, made);
+            !explicit_) {
+            if (explicit_.failure().why != Failure::Diagnosed || !trap.sprung())
+                return explicit_.failure();
+            trap.answered();
+            return Optional<Function>();
+        }
+    }
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

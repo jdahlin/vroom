@@ -515,7 +515,9 @@ Checked InitializationRules::check_narrowing(Type destination,
             all = wt > wf;
         may_narrow = !all;
     }
-    if (!may_narrow)
+    /* [temp.dep.constexpr]: a value-dependent one's value is each
+       specialization's to check */
+    if (!may_narrow || source.is_value_dependent())
         return done;
     constants.forget_refusals();
     auto value =

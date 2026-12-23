@@ -461,7 +461,7 @@ Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
                                   kinds != WrittenCast::Notation);
         return DeclarationRules(context).type_id(type_id, false, named);
     }();
-    if (to && named)
+    if (to && named && !own_alignment(context, to->without_reference(), named))
         context.carry_alignment(to->without_reference(),
                                 Context::Carried::Cast);
     if (!to)

@@ -31,6 +31,21 @@ Passing Lowering::wide_passing(WideKind kind, bool result) const
     out.kind = Passing::Kind::Registers;
     out.size = 16;
     out.align = 16;
+    /* [abi:calls]: SysV x86-64 passes a _BitInt(65..128) as two eightbytes
+       aligned as them, AAPCS64 as __int128; Microsoft's by the address of a
+       copy, both ways */
+    if (kind == WideKind::SignedBits || kind == WideKind::UnsignedBits) {
+        if (back_end.windows()) {
+            out.kind = Passing::Kind::Memory;
+            /* (a result through a hidden pointer) */
+            if (result)
+                out.kind = Passing::Kind::Result;
+            out.pieces = 0;
+            return out;
+        }
+        if (context.is_x86_64())
+            out.align = 8;
+    }
     /* [abi:calls]: the low two bytes of a vector register */
     if (is_half(kind)) {
         out.size = out.align = 2;
@@ -90,12 +105,60 @@ void Lowering::store_wide(Value at, Value low, Value high, bool is_volatile,
             high);
 }
 
+Optional<uint32_t> Lowering::padded_width(Type type) const
+{
+    if (!type.is_integral())
+        return none_value;
+    FundamentalType which = type.atomic_value().representation();
+    if (!is_bit_int(which))
+        return none_value;
+    uint32_t bits = bit_int_width(which);
+    if (bits == 8 || bits == 16 || bits == 32 || bits == 64 || bits == 128)
+        return none_value;
+    return bits;
+}
+
+/* [ext:clang_bit_int]: the bits above the width, the sign's or zeros, as
+   the arithmetic of the holder reads them */
+Value Lowering::extended(Type type, Value value, FunctionBuilder &b)
+{
+    Scalar scalar = *scalar_of(type);
+    bool is_signed = context.is_signed(type.representation());
+    Value above = b.integer(vir::Type::I64, 64 - *padded_width(type));
+    Value whole = b.convert(value, scalar, Scalar::U64);
+    whole = b.binary(Binary::Shl, whole, above, false, false);
+    whole = b.binary(Binary::Shr, whole, above, is_signed, false);
+    return b.convert(whole, Scalar::U64, scalar);
+}
+
+/* ... of a wide one's object, whose high word holds the width's top */
+void Lowering::extend_object(Type type, Value at, FunctionBuilder &b)
+{
+    bool is_signed = context.is_signed(type.representation());
+    Value above = b.integer(vir::Type::I64, 128 - *padded_width(type));
+    Value high = wide_word(at, 1, false, b);
+    high = b.binary(Binary::Shl, high, above, false, false);
+    high = b.binary(Binary::Shr, high, above, is_signed, false);
+    b.store({.address = b.offset(at, 8), .scalar = Scalar::U64, .align = 8},
+            high);
+}
+
 /* the address of an object holding the value of `e`, a glvalue's own */
 Value Lowering::wide_address(Expression e, FunctionBuilder &b)
 {
     if (!e.is_prvalue())
         return address(e, b);
     return expression(e, b);
+}
+
+/* (the run-time's functions take a wide _BitInt as their __int128) */
+static WideKind helper_kind(WideKind kind)
+{
+    if (kind == WideKind::SignedBits)
+        return WideKind::Signed128;
+    if (kind == WideKind::UnsignedBits)
+        return WideKind::Unsigned128;
+    return kind;
 }
 
 /* a call of a run-time helper of one or two arguments, objects or scalars,
@@ -112,7 +175,7 @@ Value Lowering::helper_call(Value callee, CheckedSpan<const WideOperand> given,
             words.append(b.to_piece(operand.value, operand.scalar));
             continue;
         }
-        Passing p = wide_passing(operand.kind, false);
+        Passing p = wide_passing(helper_kind(operand.kind), false);
         call_shape.parameter(p);
         if (p.kind == Passing::Kind::Memory) {
             words.append(operand.value);
@@ -127,7 +190,7 @@ Value Lowering::helper_call(Value callee, CheckedSpan<const WideOperand> given,
     if (!result)
         return b.call(callee, call_shape, words.data(), words.size(),
                       scalar.value_or(Scalar::I32), static_cast<bool>(scalar));
-    Passing whole = wide_passing(*result, true);
+    Passing whole = wide_passing(helper_kind(*result), true);
     std::array<Value, 4> pieces;
     b.call(callee, call_shape, words.data(), words.size(), &whole,
            pieces.data());
@@ -155,7 +218,7 @@ void Lowering::wide_result(Runtime helper, CheckedSpan<const WideOperand> given,
     codegen::gen::Signature call_shape;
     if (back_end.windows())
         call_shape.microsoft();
-    Passing whole = wide_passing(kind, true);
+    Passing whole = wide_passing(helper_kind(kind), true);
     call_shape.result(whole);
     Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
     (void)helper_call(callee, given, call_shape, Scalar::I64, kind, out, b);
@@ -177,7 +240,7 @@ void Lowering::wide_from_scalar(Value value, Scalar from, Value at, WideKind to,
         float_from_scalar(value, from, at, to, b);
         return;
     }
-    bool to_signed = to == WideKind::Signed128;
+    bool to_signed = is_signed_wide(to);
     if (codegen::gen::scalar_is_float(from)) {
         Runtime helper = Runtime::Fixunsdfti;
         if (to_signed && from == Scalar::F64)
@@ -222,7 +285,7 @@ Value Lowering::wide_to_scalar(Value from, WideKind kind, Scalar to,
         return float_to_scalar(from, kind, to, b);
     }
     if (codegen::gen::scalar_is_float(to)) {
-        bool is_signed = kind == WideKind::Signed128;
+        bool is_signed = is_signed_wide(kind);
         Runtime helper = Runtime::Floatuntidf;
         if (is_signed && to == Scalar::F64)
             helper = Runtime::Floattidf;
@@ -407,7 +470,7 @@ Value Lowering::wide_compare(Compare c, Value x, Value y, Type operands,
         return half_compare(c, x, y, kind, b);
     if (is_extended(kind))
         return float_compare(c, x, y, kind, b);
-    bool is_signed = kind == WideKind::Signed128;
+    bool is_signed = is_signed_wide(kind);
     auto apply = [&](Binary o, Value l, Value r) {
         return b.binary(o, l, r, false, false);
     };

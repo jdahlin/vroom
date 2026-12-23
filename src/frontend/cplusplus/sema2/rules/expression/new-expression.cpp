@@ -501,7 +501,8 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
         return context.not_yet(at, "class.conv.fct",
                                "an array bound of class type");
     auto enumeration = type.as_enumeration();
-    if (!type.is_integral() || (enumeration && enumeration->is_scoped()))
+    bool unscoped = enumeration && !enumeration->is_scoped();
+    if (!unscoped && !type.is_integral())
         return context.ill_formed(at, "expr.new",
                                   "array size expression must have integral or "
                                   "unscoped enumeration type, not '{}'",

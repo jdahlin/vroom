@@ -1071,6 +1071,18 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     auto named = template_template_argument(given);
                     if (!named)
                         return named.failure();
+                    /* [basic.scope.pdecl]/12: the parameter is not yet
+                       declared in its own default: one that names it names
+                       what is outside (template <... class A = A>) */
+                    if (parameter.template_ &&
+                        named->kind == TemplateArgumentKind::Template &&
+                        named->template_index() == *parameter.template_) {
+                        EnteredScope outside(context,
+                                             *context.scope().enclosing());
+                        named = template_template_argument(given);
+                        if (!named)
+                            return named.failure();
+                    }
                     /* (a dependent one is checked when it is used) */
                     if (named->kind ==
                         TemplateArgumentKind::DependentTemplate) {

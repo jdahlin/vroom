@@ -42,10 +42,18 @@ enum class WideKind : uint8_t {
     Binary128,
     Half,
     Bfloat,
+    /* [ext:clang_bit_int]: a _BitInt of 65 to 128 bits */
+    SignedBits,
+    UnsignedBits,
 };
 inline bool is_int128(WideKind kind)
 {
-    return kind == WideKind::Signed128 || kind == WideKind::Unsigned128;
+    return kind == WideKind::Signed128 || kind == WideKind::Unsigned128 ||
+           kind == WideKind::SignedBits || kind == WideKind::UnsignedBits;
+}
+inline bool is_signed_wide(WideKind kind)
+{
+    return kind == WideKind::Signed128 || kind == WideKind::SignedBits;
 }
 /* ... a floating-point one (extended-floating.cpp) */
 inline bool is_extended(WideKind kind)
@@ -481,6 +489,18 @@ class Lowering
     void refuse_tail(Location at, const char *what);
     bool nothing_to_destroy() const;
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);
+    /* [ext:clang_bit_int]: the width of a _BitInt whose holder has more
+       bits than it: what is made of its type is extended from them */
+    Optional<uint32_t> padded_width(Type type) const;
+    codegen::gen::Value extended(Type type, codegen::gen::Value value,
+                                 codegen::gen::FunctionBuilder &b);
+    void extend_object(Type type, codegen::gen::Value at,
+                       codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value unextended(Expression e,
+                                   codegen::gen::FunctionBuilder &b);
+    void initialize_unextended(Expression initializer, codegen::gen::Value at,
+                               bool extended, codegen::gen::FunctionBuilder &b,
+                               Optional<BaseSubobject> base, bool overlapping);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
     void declared_types(ParameterList parameters, OwnedArray<Type> &out) const;

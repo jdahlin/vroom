@@ -859,7 +859,10 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
         if (auto c = chosen.return_type().as_class()) {
             if (Checked made = TemplateRules(context).complete(*c); !made)
                 return made.failure();
-            if (!c->is_defined()) {
+            /* ([temp.res]/8: a member class of the current instantiation
+               defined later) */
+            if (!c->is_defined() &&
+                !chosen.return_type().is_instantiation_dependent()) {
                 Failed failed = context.ill_formed(
                     at, "expr.call",
                     "calling '{}' with incomplete return type '{}'",

@@ -601,13 +601,13 @@ SemaCXX/warn-zero-nullptr-cxx20.cpp	agree
 SemaCXX/wasm-refs-and-tables.cpp	agree
 SemaCXX/zero-length-arrays.cpp	agree
 SemaTemplate/GH161657.cpp	agree
-SemaTemplate/GH164330.cpp	not-yet	temp.alias
+SemaTemplate/GH164330.cpp	not-yet	temp.inst
 SemaTemplate/GH176155.cpp	agree
 SemaTemplate/GH71595.cpp	agree
 SemaTemplate/GH75426.cpp	not-yet	dcl.pre
 SemaTemplate/PR77189.cpp	agree
 SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	over.match.class.deduct
-SemaTemplate/alias-template-nondependent.cpp	not-yet	temp.alias
+SemaTemplate/alias-template-nondependent.cpp	agree
 SemaTemplate/concepts-GH53354.cpp	agree
 SemaTemplate/concepts-GH86757.cpp	agree
 SemaTemplate/concepts-PR54629.cpp	agree
@@ -646,7 +646,7 @@ SemaTemplate/instantiate-expanded-type-constraint.cpp	agree
 SemaTemplate/instantiate-local-class.cpp	not-yet	stmt.block
 SemaTemplate/instantiate-member-specialization.cpp	not-yet	temp.expl.spec
 SemaTemplate/instantiate-requires-clause.cpp	agree
-SemaTemplate/instantiate-requires-expr.cpp	not-yet	temp.alias
+SemaTemplate/instantiate-requires-expr.cpp	not-yet	temp.names
 SemaTemplate/instantiate-static-local.cpp	agree
 SemaTemplate/instantiate-template-argument.cpp	agree
 SemaTemplate/lambda-capture-pack.cpp	agree

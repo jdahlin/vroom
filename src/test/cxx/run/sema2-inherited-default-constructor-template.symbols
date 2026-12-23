@@ -1,0 +1,6 @@
+_ZN4BaseC2Ei weak comdat
+_ZN4BaseC2ILi7EEEv weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedCI24BaseEi weak comdat
+main global

@@ -85,8 +85,16 @@ StatementRules::alias_statement(syntax::AliasDeclaration written)
 {
     DeclarationRules declarations(context);
     BoundsCollector bounds(context);
+    Optional<Declaration> before = context.scope().last();
     if (Checked declared = declarations.alias_declaration(written); !declared)
         return declared.failure();
+    /* [temp.res]/8: what the type needs to be valid is asked of each
+       instantiation at the declaration, used or not */
+    Optional<Declaration> made = context.scope().last();
+    if (context.scope().is_templated() && !(made == before))
+        if (auto aliased = made->as_type_alias();
+            aliased && aliased->is_dependent())
+            context.saved_checks.append({.type = *aliased, .default_of = {}});
     if (auto written_bounds = bounds.take(context.location(written)))
         return Statement(new (context) ExpressionStatementNode(
             context.location(written), *written_bounds));

@@ -444,7 +444,12 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     if (!modifiable(call, to.address()))
         return {};
     auto wrapped = ConstantValue::of_bits(stored);
-    if (!type.is_int128())
+    if (has_two_words(which))
+        wrapped = ConstantValue::of_bits(
+            static_cast<common::UInt128>(common::integer_extend(
+                {.bits = width, .is_signed = context.is_signed(which)},
+                stored)));
+    else
         wrapped = ConstantValue::of(context.integral_value(wrapped.low, which));
     if (!store(call, to.address(), type, wrapped))
         return {};
@@ -515,20 +520,21 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
     uint32_t count = 0;
     for (Expression argument : call.arguments()) {
         /* (the value of an address is not known) */
-        if ((is_wide(argument.type()) && !argument.type().is_int128() &&
-             !argument.type().is_floating_point()) ||
+        Type type = argument.type();
+        bool two_words =
+            !type.is_floating_point() && has_two_words(type.representation());
+        if ((is_wide(type) && !two_words && !type.is_floating_point()) ||
             argument.type().as_pointer() || count == operands.size())
             return unsupported(call, "the constant evaluation of this "
                                      "builtin");
         Evaluated operand = prvalue(argument);
         if (!operand)
             return operand;
-        Type type = argument.type();
         if (type.is_floating_point())
             floats[count] = context.binary128_of(held(operand, type),
                                                  type.representation());
         common::UInt128 number = operand.value;
-        if (type.is_int128())
+        if (two_words)
             number = operand.constant().bits();
         else if (!type.is_floating_point() &&
                  context.is_signed(type.representation()))

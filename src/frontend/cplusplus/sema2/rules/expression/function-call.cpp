@@ -70,6 +70,13 @@ ExpressionRules::postfix_operation(PostfixOperation written)
                  named->as_template_parameter() == TemplateParameterKind::Type))
                 return type_conversion(written, call.callee(),
                                        call.arguments());
+            /* [impl.clang]: __int128's predeclared typedef-names, which
+               lookup finds no declaration of */
+            if (!looked_up->first() &&
+                (context.spells(call.callee(), "__int128_t") ||
+                 context.spells(call.callee(), "__uint128_t")))
+                return type_conversion(written, call.callee(),
+                                       call.arguments());
             /* /1: "template-name ... placeholder for a deduced class type" */
             if (auto named = looked_up->first())
                 if (auto of = named->as_template();
@@ -175,6 +182,17 @@ ExpressionRules::dependent_call(Location at, Expression callee,
                           none_value);
 }
 
+/* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current instantiation, or a
+   pointer to it, makes a call's name dependent, [temp.dep]/2: its
+   associated entities are the specialization's */
+static bool associates_current_instantiation(Type type)
+{
+    Type t = type.without_reference();
+    if (auto pointer = t.as_pointer())
+        t = pointer->pointee();
+    return ExpressionRules::of_current_instantiation(t);
+}
+
 /* [temp.dep]/1: overload resolution of a call of `found` is the
    instantiation's: an argument is type-dependent, or a function's return
    type is deduced from a templated body ([dcl.spec.auto]/12), or its
@@ -185,7 +203,8 @@ bool ExpressionRules::waits_for_instantiation(
     bool decides = false;
     for (Expression argument : arguments)
         decides = decides || argument.is_type_dependent() ||
-                  of_template_block(argument.type());
+                  of_template_block(argument.type()) ||
+                  associates_current_instantiation(argument.type());
     DependentRanking ranking;
     for (Declaration d : found)
         if (auto t = d.as_template()) {
@@ -387,17 +406,6 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
                                 none_value, naming.has_value());
 }
 
-/* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current instantiation, or a
-   pointer to it, makes a call's name dependent, [temp.dep]/2: its
-   associated entities are the specialization's */
-static bool associates_current_instantiation(Type type)
-{
-    Type t = type.without_reference();
-    if (auto pointer = t.as_pointer())
-        t = pointer->pointee();
-    return ExpressionRules::of_current_instantiation(t);
-}
-
 /* [temp.arg.explicit]: a call of the function templates `found` by the
    template-id's name, its explicit arguments; a dependent one's name is
    looked up again from `scope` */
@@ -458,7 +466,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
        specialization of the first template that takes them */
     bool dependent = false;
     for (Expression argument : arguments)
-        dependent = dependent || argument.is_type_dependent();
+        dependent = dependent || argument.is_type_dependent() ||
+                    associates_current_instantiation(argument.type());
     /* [temp.arg.explicit]/3: each template's explicit arguments,
        analysed once, here */
     ScratchFrame<SyntaxElement> items(context.scratch);
@@ -685,10 +694,6 @@ ExpressionRules::function_call(PostfixOperationCall written)
            where it was written ([temp.res]/10: the functions declared
            before the definition, which lookup from here finds) */
         bool dependent_arguments = waits_for_instantiation(found, arguments);
-        for (Expression argument : arguments)
-            dependent_arguments =
-                dependent_arguments ||
-                associates_current_instantiation(argument.type());
         if (found.empty() && builtin_waits(name, arguments))
             dependent_arguments = true;
         /* [impl.clang]: a builtin, which no declaration names */
@@ -911,9 +916,6 @@ ExpressionRules::function_call(PostfixOperationCall written)
                instantiation called with a type-dependent argument is
                chosen at instantiation */
             bool dependent = waits_for_instantiation(*found, arguments);
-            for (Expression argument : arguments)
-                dependent = dependent ||
-                            associates_current_instantiation(argument.type());
             /* [temp.dep.type]/6: whether `this` is of the class named may
                be a dependent base's to say */
             dependent =
@@ -1193,6 +1195,15 @@ Analysed<Expression> ExpressionRules::named_call(
     Optional<ExplicitArguments> specified,
     Optional<CheckedSpan<const TemplateArgument>> substituted)
 {
+    /* [basic.lookup.argdep]/1: a class member found by unqualified lookup,
+       a static one too, leaves argument-dependent lookup nothing to add */
+    for (auto entry = found.begin(); entry != found.end(); ++entry) {
+        Scope region = entry.entry().scope();
+        if (region.is_template_parameters() && region.enclosing())
+            region = *region.enclosing();
+        if (auto owner = region.owner(); owner && owner->as_class())
+            argument_dependent = false;
+    }
     /* (the lookup's namespaces first: the scratch frames are a stack) */
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
@@ -1480,7 +1491,8 @@ ExpressionRules::call_through(PostfixOperationCall call,
         /* [temp.dep.expr]/3 */
         bool dependent = false;
         for (Expression argument : arguments)
-            dependent = dependent || argument.is_type_dependent();
+            dependent = dependent || argument.is_type_dependent() ||
+                        associates_current_instantiation(argument.type());
         if (target->kind() == ExpressionKind::OverloadSet &&
             !target->is_type_dependent() && !dependent)
             return overload_set_call(callee, context.location(callee), *target,
@@ -1574,7 +1586,8 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
         c && context.unevaluated == context.requirement_unevaluated) {
         if (Checked made = TemplateRules(context).complete(*c); !made)
             return made.failure();
-        if (!c->is_defined())
+        if (!c->is_defined() &&
+            !function->return_type().is_instantiation_dependent())
             return context.ill_formed(
                 place.parenthesis, "expr.call",
                 "calling function with incomplete return type '{}'",

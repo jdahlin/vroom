@@ -1,0 +1,5 @@
+_ZN2ns3getILi0EJicEEERiRNS_5TupleIJDpT0_EEE weak comdat
+_ZN2ns3getILi1EJicEEERiRNS_5TupleIJDpT0_EEE weak comdat
+_ZN2ns5TupleIJicEE3setEi weak comdat
+_ZN2ns5TupleIJicEE4readEv weak comdat
+main global

@@ -2,6 +2,8 @@
  * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals,
  * [lex.fcon] Floating-point literals, [lex.string] String literals.
  */
+#include <algorithm>
+#include <bit>
 #include "source-location.h"
 #include "expressions.h"
 #include "../template/templates.h"
@@ -284,6 +286,22 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
                                                        LiteralCategory category)
 {
     Type type = context.integer_literal_type(token);
+    /* [ext:clang_bit_int] (C23 6.4.4.1): of a __wb literal, the _BitInt of
+       the fewest bits that hold its value, two at least when signed */
+    FundamentalType which = type.fundamental_type();
+    if (which == FundamentalType::BitPreciseInt ||
+        which == FundamentalType::UnsignedBitPreciseInt) {
+        if (!context.integer_literal_known(token))
+            return context.not_yet(token, "ext:clang_bit_int",
+                                   "a __wb literal wider than 64 bits");
+        bool is_unsigned = which == FundamentalType::UnsignedBitPreciseInt;
+        auto width = static_cast<unsigned>(
+            std::bit_width(context.integer_literal_value(token)));
+        if (!is_unsigned)
+            width++;
+        width = std::max(width, 2U - static_cast<unsigned>(is_unsigned));
+        type = Type::fundamental(bit_int_type(width, is_unsigned));
+    }
     if (!type.is_integral())
         return context.not_yet(token, "lex.literal", "this literal");
     return new (context) LiteralExpression(

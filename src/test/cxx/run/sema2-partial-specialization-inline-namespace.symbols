@@ -1,0 +1,4 @@
+_ZN5outer2v14HashI7PointerIiEE4selfEv weak comdat
+_ZNK5outer2v14HashI7PointerIiEEclERKS3_ weak comdat
+_ZNK5outer2v14HashIPiEclES2_ weak comdat
+main global

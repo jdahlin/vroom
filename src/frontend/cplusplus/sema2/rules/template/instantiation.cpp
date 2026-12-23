@@ -2177,7 +2177,21 @@ Checked TemplateRules::instantiate_explicit(Substitution &substitution,
     if (!condition)
         return done;
     uint32_t errors = context.errors();
-    auto value = substitution.expression(*condition);
+    /* (an expansion of a pack of the class and one of the member template:
+       kept as written, both substituted with the template's arguments) */
+    Restore<bool> partial(substitution.partial, true);
+    substitution.mixed = false;
+    Analysed<Expression> value(*condition);
+    {
+        Diagnostics::Trap trap(context);
+        value = substitution.expression(*condition);
+    }
+    if (substitution.mixed) {
+        made.explicit_if(context, *condition);
+        return done;
+    }
+    if (!value && value.failure().why == Failure::Diagnosed)
+        value = substitution.expression(*condition);
     if (!value)
         return value.failure();
     /* (a function it calls was ill-formed when instantiated: clang's note

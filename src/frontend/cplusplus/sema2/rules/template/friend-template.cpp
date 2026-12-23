@@ -4,6 +4,7 @@
  * and a class template's friend function templates, made for each of its
  * specializations.
  */
+#include "../declaration/attributes.h"
 #include "templates.h"
 #include "../../context/restore.h"
 #include "../../context/unexpanded.h"
@@ -361,6 +362,13 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
                                         specifiers.constexpr_.kind, definition);
     if (first)
         pattern.mark_befriended_pattern(context);
+    /* [ext:gnu_attributes]: what the friend declaration asks of the
+       function's symbol, its abi_tag every declaration's */
+    if (Checked same = same_abi_tag(context, pattern, meaning.effects.symbol,
+                                    context.location(meaning.id));
+        !same)
+        return none_value;
+    pattern.add_symbol_attributes(context, meaning.effects.symbol);
     context.befriend(befriending, *declared);
     if (!definition)
         return none_value;

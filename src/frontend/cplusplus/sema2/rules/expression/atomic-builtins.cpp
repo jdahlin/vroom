@@ -202,6 +202,11 @@ Analysed<Type> BuiltinSignatures::atomic_object()
         return object.failure();
     Type pointer = passed(0);
     Type value = object->unqualified();
+    /* [ext:clang_bit_int]: none of a _BitInt */
+    if (value.is_integral() && is_bit_int(value.fundamental_type()))
+        return context.ill_formed(place, "expr.call",
+                                  "argument to atomic builtin of type "
+                                  "'_BitInt' is not supported");
     if (is_generic(builtin.id)) {
         if (Checked complete = complete_element(value); !complete)
             return complete.failure();
