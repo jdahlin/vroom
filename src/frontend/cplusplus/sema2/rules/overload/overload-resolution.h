@@ -96,8 +96,6 @@ class OverloadResolution
         written_arguments = &list;
     }
     /* [over.match.viable]: a candidate function */
-    /* [over.match.viable]/2: a candidate has parameters for the arguments */
-    bool takes_the_arguments() const;
     void consider(Function candidate);
     void consider(Candidate candidate);
     /* [expr.ass]/1: = and the compound assignment operators */

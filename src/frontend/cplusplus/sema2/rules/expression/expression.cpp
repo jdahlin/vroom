@@ -889,9 +889,24 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
         if (scalar_imaginary_part(operand))
             return context.not_yet(at, "ext:gnu_complex",
                                    "the address of __imag__ of a real value");
-        if (operand.category() != ValueCategory::Lvalue)
+        /* [impl.clang]: the address of a class or array prvalue is an
+           error that -Wno-error=address-of-temporary makes a warning, the
+           pointer then to a temporary of the full-expression */
+        bool temporary =
+            operand.category() == ValueCategory::Prvalue &&
+            (operand.type().as_class() || operand.type().as_array()) &&
+            !context.is_error(DiagnosticId::SemaAddressOfTemporary, at);
+        if (temporary) {
+            if (context.is_warning(DiagnosticId::SemaAddressOfTemporary, at))
+                context.warning(at, "address-of-temporary",
+                                "taking the address of a temporary object of "
+                                "type '{}'",
+                                operand.type());
+            operand = new (context) Materialize(operand);
+        } else if (operand.category() != ValueCategory::Lvalue) {
             return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
+        }
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
         if (designates_bit_field(operand))

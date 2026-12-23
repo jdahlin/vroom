@@ -245,6 +245,8 @@ void unexpanded_packs(const Context &context, Type pattern,
 void unexpanded_packs(const Context &context, Expression pattern,
                       UnexpandedPacks &packs)
 {
+    if (packs.types)
+        unexpanded_packs(context, pattern.type(), packs);
     switch (pattern.kind()) {
     case ExpressionKind::TemplateParameterValue:
         add(packs, pattern.template_parameter());

@@ -391,6 +391,54 @@ Analysed<Optional<Expression>> LambdaRules::captured_this(Location at,
     return Optional<Expression>(new (context) LvalueToRvalue(held));
 }
 
+/* [expr.prim.lambda.capture]/7.3: what a potentially-evaluated expression
+   names, "where the enclosing full-expression depends on a generic lambda
+   parameter", is captured where the lambda-expression is written; here the
+   object of a call that the instantiation resolves ([expr.prim.this], as
+   clang for any non-static member among the candidates) */
+Checked
+LambdaRules::dependent_member_call(Location at, const LookupResult &found,
+                                   const ScratchFrame<Expression> &arguments,
+                                   CheckedSpan<const TemplateArgument> given)
+{
+    auto lambda = context.active_lambda();
+    if (!lambda || !lambda->generic_depth || context.unevaluated > 0 ||
+        !names_non_static_member(found) ||
+        !ExpressionRules(context).implies_object(*found.first()))
+        return done;
+    /* (of an enclosing template's parameter alone: each instantiation
+       decides) */
+    UnexpandedPacks named;
+    named.every = true;
+    named.types = true;
+    for (Expression argument : arguments)
+        unexpanded_packs(context, argument, named);
+    for (TemplateArgument argument : given)
+        unexpanded_packs(context, argument, named);
+    bool depends = false;
+    for (const UnexpandedPack &one : named)
+        depends = depends || (one.parameter &&
+                              one.parameter->depth >= *lambda->generic_depth);
+    /* (without a capture-default, the instantiation's error) */
+    for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
+        if (find(*in->closure.closure(), none_value))
+            break;
+        if (in->capture_default == CaptureDefault::None)
+            return done;
+    }
+    /* (dependent on an enclosing template alone: clang captures as the
+       instantiation chooses, which only a set of non-static members
+       decides here) */
+    if (!depends && names_static_member(found))
+        return context.not_yet(at, "expr.prim.lambda.capture",
+                               "a generic lambda's call of static and "
+                               "non-static members that an enclosing "
+                               "template decides");
+    if (auto captured = captured_this(at, *lambda); !captured)
+        return captured.failure();
+    return done;
+}
+
 Analysed<Optional<Expression>> LambdaRules::this_pointer(Location at)
 {
     return this_outside(at, context.active_lambda(),

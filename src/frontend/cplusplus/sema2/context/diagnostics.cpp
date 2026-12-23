@@ -82,7 +82,7 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
 
 void Diagnostics::warning(Location at, const char *group, const char *message)
 {
-    if (trapping)
+    if (trapping || warnings_off())
         return;
     SourcePosition p = position(at);
     include_stack(at);

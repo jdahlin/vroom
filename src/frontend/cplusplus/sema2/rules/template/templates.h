@@ -983,6 +983,9 @@ class Substitution
     /* a DependentName's qualifier and arguments substituted (none:
        invalid) */
     Substituted<Type> written_name(Type written);
+    static bool in_object_class(Type qualifier);
+    Analysed<Class> object_class_member(Location at, Expression object,
+                                        Name name, bool arrow);
     /* [temp.dep.expr]/3: what a DependentScopeName's name names in the
        substituted qualifier: nothing looked up while it is dependent
        still (`named`) */

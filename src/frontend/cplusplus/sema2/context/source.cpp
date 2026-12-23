@@ -29,6 +29,20 @@ bool SourceReader::is_error(DiagnosticId id, Location at) const
            severity == DiagnosticSeverity::Fatal;
 }
 
+bool SourceReader::is_warning(DiagnosticId id, Location at) const
+{
+    return severities &&
+           !severities->system_header_suppressed(id,
+                                                 tokens.location(at.token)) &&
+           severities->severity_at_token(id, at.token.index()) ==
+               DiagnosticSeverity::Warning;
+}
+
+bool SourceReader::warnings_off() const
+{
+    return severities && severities->options.no_warnings;
+}
+
 bool SourceReader::in_system_header(Location at) const
 {
     return severities && severities->files &&

@@ -152,14 +152,17 @@ Checked DeclarationRules::operator_function(Location id, Name name,
     if (name.is_literal_operator())
         return literal_operator(id, parameters, member);
     OperatorForm form = operator_form(name.operator_token());
-    /* [impl.clang]: a static operator() or operator[] is a C++23
-       extension */
-    if (member && static_ &&
-        (name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis ||
-         name.operator_token() == PreprocessingOpOrPunc::LeftBracket))
-        return context.not_yet(id, "over.oper",
-                               "a static operator() or operator[] (C++23)");
-    if (member && static_)
+    /* [ext:clang_later_edition_features]: a static operator() or
+       operator[] is C++23's */
+    bool later =
+        name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis ||
+        name.operator_token() == PreprocessingOpOrPunc::LeftBracket;
+    if (member && static_ && later)
+        context.warning(id, "c++23-extensions",
+                        "declaring overloaded '{}' as 'static' is a C++23 "
+                        "extension",
+                        name);
+    if (member && static_ && !later)
         return context.ill_formed(id, "over.oper",
                                   "overloaded '{}' cannot be a static member "
                                   "function",

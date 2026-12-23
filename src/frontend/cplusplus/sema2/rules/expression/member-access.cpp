@@ -15,6 +15,7 @@
 #include "../declaration/declarations.h"
 #include "../overload/user-conversion.h"
 #include "../template/templates.h"
+#include "../basic/name-lookup.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -74,6 +75,20 @@ ExpressionRules::object_qualifier(NestedNameSpecifier written,
                              .dependent = {},
                              .written = {.levels = 1}};
         }
+    }
+    /* [basic.lookup.qual]: of a dependent object's class, a name that no
+       unqualified lookup finds is looked up there, in each instantiation */
+    if (type.is_dependent() && names.size() == 1 && !parts.global &&
+        names[0].is_identifier()) {
+        Name name = context.name(names[0]);
+        auto found = NameLookup(context).unqualified(name, names[0]);
+        if (!found)
+            return found.failure();
+        if (found->empty())
+            return Qualifier{.region = {},
+                             .dependent = context.dependent_name_type(
+                                 Type::placeholder(), name),
+                             .written = {.levels = 1}};
     }
     auto named = qualifier(context, written);
     if (!named)
@@ -729,6 +744,7 @@ Analysed<Optional<Expression>>
 ExpressionRules::implied_object(Location at, const LookupResult &functions)
 {
     Optional<Declaration> non_static;
+    bool static_too = false;
     for (Declaration d : functions) {
         Optional<Function> f = d.as_function();
         /* [temp.mem]/1: a member function template, by its pattern */
@@ -737,9 +753,16 @@ ExpressionRules::implied_object(Location at, const LookupResult &functions)
                 f = pattern->as_function();
         if (f && f->object_class())
             non_static = d;
+        else
+            static_too = true;
     }
     if (!non_static || !implies_object(*non_static))
         return Optional<Expression>();
+    /* [expr.prim.lambda.capture]/8: a lambda-expression captures the object
+       only once a non-static member is chosen (member_function_call) */
+    Restore<uint32_t> unused(context.unevaluated);
+    if (static_too && context.active_lambda())
+        context.unevaluated++;
     auto object = implicit_object(at, *non_static);
     if (!object)
         return object.failure();

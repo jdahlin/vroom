@@ -3,6 +3,7 @@
  * [lex.fcon] Floating-point literals, [lex.string] String literals.
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 
@@ -101,6 +102,34 @@ static Optional<uint64_t> integer_of(std::string_view digits)
     return value;
 }
 
+/* [over.literal]/6, [lex.ext]/5: the template-argument a string literal
+   operator template takes for `literal`: of one template of one non-type
+   parameter of class type */
+Analysed<TemplateArgument>
+ExpressionRules::string_argument(SyntaxElement token, const LookupResult &found,
+                                 Expression literal)
+{
+    Optional<Template> one;
+    bool others = false;
+    for (Declaration d : found)
+        if (auto t = d.as_template(); t && !one)
+            one = *t;
+        else
+            others = true;
+    if (!one || others || one->parameter_count() != 1)
+        return context.not_yet(token, "over.literal",
+                               "a choice among literal operator templates "
+                               "and functions of a suffix");
+    TemplateParameter parameter = one->parameter(0);
+    Type type = context.bound_type(parameter.type);
+    if (parameter.kind != TemplateParameterKind::NonType || parameter.pack ||
+        !(type.has_placeholder() || type.as_class()))
+        return context.not_yet(token, "over.literal",
+                               "a literal operator template of this form");
+    return TemplateRules(context).non_type_argument(type, literal,
+                                                    context.location(token));
+}
+
 /*
  * [lex.ext]/2: "A user-defined-literal is treated as a call to a literal
  * operator or literal operator template ([over.literal]).  To determine the
@@ -161,6 +190,10 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
             exponent = "pP.";
         bool floating = n.find_first_of(exponent) != std::string_view::npos;
         /* /3, /4: the cooked operator, else a raw one or a template's */
+        Type text_type =
+            context.pointer_to(Type::fundamental(FundamentalType::Char)
+                                   .qualified({.const_ = true}));
+        bool raw = takes(context, *found, text_type);
         Type cooked = Type::fundamental(FundamentalType::UnsignedLongLongInt);
         if (floating)
             cooked = Type::fundamental(FundamentalType::LongDouble);
@@ -178,20 +211,36 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
             }
             arguments.append(new (context) LiteralExpression(token, cooked,
                                                              value, category));
+        } else if (raw && has_template(*found)) {
+            return context.ill_formed(token, "lex.ext",
+                                      "both a raw literal operator and a "
+                                      "literal operator template take this "
+                                      "literal");
+        } else if (raw) {
+            /* operator "" X("n"): /3, the source characters, digit
+               separators too */
+            StringUnits units =
+                context.synthesized_units(before.data(), before.size());
+            arguments.append(new (context) StringLiteralExpression(
+                token,
+                context.array_of(Type::fundamental(FundamentalType::Char)
+                                     .qualified({.const_ = true}),
+                                 Optional<uint32_t>(units.count + 1)),
+                units));
         } else if (has_template(*found)) {
-            /* operator "" X<'c1', 'c2', ..., 'ck'>() */
+            /* operator "" X<'c1', 'c2', ..., 'ck'>(), digit separators
+               too ([impl.clang]) */
             Type character = Type::fundamental(FundamentalType::Char);
             for (char c : before)
-                if (c != '\'')
-                    characters.append(context.value_argument(
-                        character,
-                        ConstantValue::of(static_cast<unsigned char>(c))));
+                characters.append(context.value_argument(
+                    character,
+                    ConstantValue::of(static_cast<unsigned char>(c))));
             substituted = CheckedSpan<const TemplateArgument>{
                 characters.data(), characters.size()};
         } else {
-            return context.not_yet(token, "lex.ext",
-                                   "a raw literal operator's call, or none "
-                                   "that takes this literal");
+            return context.ill_formed(token, "lex.ext",
+                                      "no literal operator takes this "
+                                      "literal");
         }
     } else if (spelling[at - 1] == '\'') {
         auto value = integral_literal(token, LiteralCategory::Character);
@@ -203,18 +252,24 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
                                       "character's type");
         arguments.append(*value);
     } else {
-        /* /5: operator "" X(str, len) */
-        if (has_template(*found))
-            return context.not_yet(token, "lex.ext",
-                                   "a string literal operator template");
+        /* /5: operator "" X<str>(), else operator "" X(str, len) */
         auto value = string_literal(token);
         if (!value)
             return value;
-        arguments.append(*value);
-        arguments.append(new (context) LiteralExpression(
-            token, Type::fundamental(context.size_type()),
-            context.string_literal_units(token).count,
-            LiteralCategory::Integer));
+        if (has_template(*found)) {
+            auto argument = string_argument(token, *found, *value);
+            if (!argument)
+                return argument.failure();
+            characters.append(*argument);
+            substituted = CheckedSpan<const TemplateArgument>{
+                characters.data(), characters.size()};
+        } else {
+            arguments.append(*value);
+            arguments.append(new (context) LiteralExpression(
+                token, Type::fundamental(context.size_type()),
+                context.string_literal_units(token).count,
+                LiteralCategory::Integer));
+        }
     }
     return named_call(token, context.location(token), name, *found, false,
                       arguments, written, none_value, substituted);

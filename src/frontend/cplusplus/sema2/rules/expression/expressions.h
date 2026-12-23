@@ -72,6 +72,8 @@ struct NewParts {
 
 /* a non-static member function, or a template of one, among `found` */
 bool names_non_static_member(LookupResult found);
+/* ... a static one (or a non-member) */
+bool names_static_member(LookupResult found);
 /* the state of an exception specification whose analysis failed */
 ExceptionState failed_exception(Failed failed);
 
@@ -180,6 +182,9 @@ class ExpressionRules
        `end` */
     /* [lex.ext] (literal.cpp) */
     Analysed<Expression> user_defined_literal(SyntaxElement token);
+    Analysed<TemplateArgument> string_argument(SyntaxElement token,
+                                               const LookupResult &found,
+                                               Expression literal);
     Analysed<Expression> call_of(SyntaxElement callee, Location place,
                                  Location parenthesis, Location end,
                                  Expression target,
@@ -250,6 +255,10 @@ class ExpressionRules
                                  Type operand, Optional<Expression> measured,
                                  bool data_size = false, bool vendor = false,
                                  uint32_t alias = 0);
+
+    /* there is such an object: `this`, of the class of `member` or one
+       derived from it */
+    bool implies_object(Declaration member);
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
@@ -525,6 +534,7 @@ class ExpressionRules
        type converted by their conversion functions; left as they are when no
        built-in candidate is viable */
     bool has_conversions(Expression operand);
+    bool beyond_built_in(Expression operand);
     Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
                                Expression &left, Optional<Expression> &right);
     Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
@@ -702,6 +712,9 @@ class ExpressionRules
                                                         WrittenCast kinds);
     Analysed<Expression> class_cast(Location at, Type to, Class c,
                                     Expression operand);
+    Analysed<Expression> direct_bound(Location at, ReferenceType to,
+                                      Expression operand);
+    bool direct_binds(Location at, ReferenceType to, Expression operand);
     Analysed<Expression> bound_temporary(Location at, ReferenceType to,
                                          Expression operand);
     Type pointer_type(Type pointee);
@@ -744,9 +757,6 @@ class ExpressionRules
        one chosen reports) */
     Analysed<Optional<Expression>>
     implied_object(Location at, const LookupResult &functions);
-    /* there is such an object: `this`, of the class of `member` or one
-       derived from it */
-    bool implies_object(Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
     /* (`callee` empty and `place` its place: an instantiation's call) */

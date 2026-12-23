@@ -272,7 +272,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | 9 |
 | R17 | Templates | local statics as template arguments, packs in non-type parameters, variadic conversion functions, constraints' substitution, friends' access, `_BitInt` widths | 12 | 12 |
 | R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | 9 |
-| R19 | Lambdas and expressions | captures of a generic lambda's instantiation, static and constrained lambdas, class operands of assignment and `->*`, `void *` arithmetic, casts to references, subscripts, literal operators, the address of an rvalue | 14 | |
+| R19 | Lambdas and expressions | captures of a generic lambda's instantiation, static and constrained lambdas, class operands of assignment and `->*`, `void *` arithmetic, casts to references, subscripts, literal operators, the address of an rvalue | 14 | 14 |
 | R20 | What is left | pack indexing, block pointers, `#pragma pack` of polymorphic classes, `try` without exceptions, computed gotos past destructors | 6 | |
 
 Their programs:
@@ -418,6 +418,12 @@ Their programs:
 
 Left by the packages (refused):
 
+- R19: a generic lambda in a template whose call, decided by the enclosing
+  template alone, chooses among static and non-static members; a suffix with
+  literal operator templates and others.  Accepted but different (the closure's
+  size only, older): a constexpr local whose value alone a dependent
+  expression reads is captured by clang from a generic lambda, not by sema2; a
+  non-generic lambda of a template captures one that clang leaves out.
 - R18: a non-dependent `C(x)` or `new T(x)` of a dependent context's
   signature (the model keeps no written form of them); what clang cannot
   mangle (`offsetof`, `__builtin_bit_cast`, `__builtin_choose_expr`,

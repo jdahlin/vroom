@@ -1261,6 +1261,9 @@ class Context : public Diagnostics
         bool in_template = false;
         /* declared constexpr: its operator() is so whatever its body */
         bool constexpr_ = false;
+        /* [expr.prim.lambda.capture]/7.3: the depth of the parameters of
+           the outermost generic lambda it is, or is in (none: of none) */
+        Optional<uint32_t> generic_depth;
         /* where its names of constants begin in `constant_names` */
         uint32_t constants = 0;
     };

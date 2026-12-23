@@ -10,6 +10,7 @@
 #include "../../context/specializations.h"
 #include "../basic/allocation-functions.h"
 #include "expressions.h"
+#include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -123,12 +124,18 @@ ExpressionRules::subscript_operation(PostfixOperation at,
 {
     SyntaxElement index = written.index();
     if (!index ||
-        (!index.is_token() && (BracedInitList::accepts(index.kind()) ||
-                               InitializerClauses::accepts(index.kind()))))
+        (!index.is_token() && InitializerClauses::accepts(index.kind())))
         return context.not_yet(written.bracket(), "expr.sub",
                                "a subscript of other than one expression");
     auto array = place_operand(written.operand());
-    auto subscript = expression(index);
+    /* [over.sub]/1: a braced-init-list is the operator[]'s argument */
+    bool braced = !index.is_token() && BracedInitList::accepts(index.kind());
+    Analysed<Expression> subscript = Failed{Failure::Diagnosed};
+    if (braced)
+        subscript =
+            InitializationRules(context).braced_list(BracedInitList(index));
+    else
+        subscript = expression(index);
     if (auto poison = poisoned(array, subscript))
         return *poison;
     if (array->kind() == ExpressionKind::Property)
@@ -136,6 +143,11 @@ ExpressionRules::subscript_operation(PostfixOperation at,
     if (auto dependent = dependent_operation(at, DependentForm::Subscript, 0,
                                              *array, *subscript))
         return *dependent;
+    if (braced && !array->type().as_class() &&
+        array->kind() != ExpressionKind::Property)
+        return context.ill_formed(context.location(written.bracket()),
+                                  "expr.sub",
+                                  "array subscript is not an integer");
     return subscript_values(context.location(written.bracket()), *array,
                             *subscript);
 }
@@ -293,6 +305,18 @@ static bool associates_current_instantiation(Type type)
 /* [temp.arg.explicit]: a call of the function templates `found` by the
    template-id's name, its explicit arguments; a dependent one's name is
    looked up again from `scope` */
+bool names_static_member(LookupResult found)
+{
+    bool static_ = false;
+    for (Declaration d : found) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        static_ = static_ || (f && !f->object_class());
+    }
+    return static_;
+}
+
 bool names_non_static_member(LookupResult found)
 {
     bool non_static = false;
@@ -374,6 +398,10 @@ Analysed<Expression> ExpressionRules::template_id_call(
                 *first, explicit_of(given.span(), ends, 0));
         else
             unresolved_id = *unfound;
+        if (Checked captured = LambdaRules(context).dependent_member_call(
+                context.location(id), found, arguments, given.span());
+            !captured)
+            return captured.failure();
         Expression unresolved = new (context)
             UnresolvedNameNode(id, name, scope, context.next_declaration(),
                                unresolved_id, qualifier);
@@ -584,6 +612,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
                         false),
                     arguments);
             }
+            if (Checked captured = LambdaRules(context).dependent_member_call(
+                    context.location(name_written), found, arguments);
+                !captured)
+                return captured.failure();
             Expression unresolved = new (context)
                 UnresolvedNameNode(name_written, name, context.scope(),
                                    context.next_declaration());
@@ -776,6 +808,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 dependent = dependent ||
                             associates_current_instantiation(argument.type());
             if (functions && dependent) {
+                if (Checked captured =
+                        LambdaRules(context).dependent_member_call(
+                            context.location(identifier), *found, arguments);
+                    !captured)
+                    return captured.failure();
                 if (region->kind() == QualifiedRegion::Kind::Class)
                     return dependent_call(
                         written.node,
@@ -1272,6 +1309,16 @@ Analysed<Expression> ExpressionRules::member_function_call(
         if (plain)
             return call;
         return new (context) CommaResult(place, object, call);
+    }
+    /* (an implied object the lambda-expression has not captured, of a set
+       with static members: [expr.prim.lambda.capture]/8 captures it now) */
+    if (context.active_lambda() && context.unevaluated == 0 &&
+        object.kind() == ExpressionKind::Indirection &&
+        object.operand().kind() == ExpressionKind::This) {
+        auto pointer = this_expression(place);
+        if (!pointer)
+            return pointer.failure();
+        object = new (context) Indirection(place, *pointer, object.type());
     }
     /* [over.match.funcs]/5: the implicit object parameter of a base's
        member function is bound to the base class subobject */

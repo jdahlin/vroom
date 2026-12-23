@@ -40,7 +40,7 @@ sema2-conversion-functions-ill-formed.cpp:49:22: error: no viable conversion fro
 sema2-conversion-functions-ill-formed.cpp:50:20: error: no viable conversion from 'N' to 'int' [dcl.init]
 sema2-conversion-functions-ill-formed.cpp:51:27: error: no viable conversion from 'N' to 'int' [dcl.init]
 sema2-conversion-functions-ill-formed.cpp:52:22: error: no viable conversion from 'N' to 'int' [dcl.init]
-sema2-conversion-functions-ill-formed.cpp:53:20: error: -fsema2 does not analyse an assignment of an operand of class type yet [over.match.oper]
+sema2-conversion-functions-ill-formed.cpp:53:20: error: no viable overloaded '+=' [over.match.oper]
 sema2-conversion-functions-ill-formed.cpp:54:18: error: invalid argument type 'Dbl' to unary expression [expr.unary.op]
 sema2-conversion-functions-ill-formed.cpp:55:17: error: conversion function cannot have a return type [class.conv.fct]
 sema2-conversion-functions-ill-formed.cpp:56:20: error: conversion function must be a non-static member function [class.conv.fct]

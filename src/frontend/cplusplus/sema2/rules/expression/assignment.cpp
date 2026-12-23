@@ -218,10 +218,23 @@ ExpressionRules::assignment_values(Location at,
                     at, assignment_token(compound), left, right);
                 !converted)
                 return converted.failure();
-        if (left.type().as_class() || (compound && right.type().as_class()))
-            return context.not_yet(at, "over.match.oper",
-                                   "an assignment of an operand of class "
-                                   "type");
+        /* [over.match.oper]/4: no built-in candidate takes a class left
+           operand, and a right one of class type that converts to none
+           (built_in_converted) is no operand */
+        if (compound && (left.type().as_class() || right.type().as_class()) &&
+            (beyond_built_in(left) || beyond_built_in(right)))
+            return context.not_yet(at, "over.built",
+                                   "a built-in candidate of a vector or an "
+                                   "atomic type");
+        if (compound && left.type().as_class())
+            return context.ill_formed(
+                at, "over.match.oper", "no viable overloaded '{}'",
+                preprocessing_op_or_punc_spelling(assignment_token(compound)));
+        if (compound && right.type().as_class())
+            return context.ill_formed(
+                at, "over.match.oper",
+                "invalid operands to binary expression ('{}' and '{}')",
+                left.type(), right.type());
     }
     Type type = left.type();
     /* [impl.clang]: v.xy = e assigns to the lanes named */

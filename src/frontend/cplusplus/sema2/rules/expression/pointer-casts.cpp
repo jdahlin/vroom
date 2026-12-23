@@ -309,12 +309,6 @@ Expression ExpressionRules::glvalue_cast(Location at, ReferenceType to,
 
 /* the class `c` could be initialized from another type's value: by a
    constructor (which one is overload resolution's) */
-static bool converting(Type type)
-{
-    auto c = type.as_class();
-    return c && c->has_constructors();
-}
-
 /*
  * [expr.static.cast]/2, /3, /4, [expr.const.cast]/4,
  * [expr.reinterpret.cast]/11: `operand` cast to the reference type `to`
@@ -453,19 +447,10 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
                                 kinds);
         }
         /* [expr.static.cast]/4: "T t(E);": a temporary of the converted
-           value */
-        if (binds_rvalue && converting(referred))
-            return context.not_yet(at, "expr.static.cast",
-                                   "a cast to a reference to another class");
-        if (binds_rvalue && !from.as_class() && !referred.as_class() &&
-            !from.as_array() && !referred.as_array()) {
-            auto sequence =
-                ConversionRules(context).sequence(operand, referred);
-            if (!sequence)
-                return sequence.failure();
-            if (*sequence)
-                return bound_temporary(at, to, operand);
-        }
+           value, a class's explicit conversion function too */
+        if (binds_rvalue && !referred.as_array() &&
+            direct_binds(at, to, operand))
+            return direct_bound(at, to, operand);
         if (kinds == WrittenCast::Static)
             return no_reference_cast(at, kinds, operand, to);
     }
@@ -513,6 +498,22 @@ ExpressionRules::reference_conversion(Location at, ReferenceType to,
 Type ExpressionRules::pointer_type(Type pointee)
 {
     return context.pointer_to(pointee);
+}
+
+Analysed<Expression>
+ExpressionRules::direct_bound(Location at, ReferenceType to, Expression operand)
+{
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Temporary, .place = at});
+    initialization.direct = true;
+    return initialization.bind_reference(to, operand);
+}
+
+bool ExpressionRules::direct_binds(Location at, ReferenceType to,
+                                   Expression operand)
+{
+    Diagnostics::Trap trap(context);
+    return static_cast<bool>(direct_bound(at, to, operand)) && !trap.sprung();
 }
 
 Analysed<Expression> ExpressionRules::bound_temporary(Location at,

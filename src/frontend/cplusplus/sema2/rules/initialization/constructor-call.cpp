@@ -294,10 +294,13 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (arguments.size() != 1 || !copies_through_base(f, c))
             resolution.consider(f);
     /* (the implicit copy constructor's parameter from a braced-init-list,
-       when no declared constructor takes one argument) */
+       when no declared constructor takes the list) */
     if (arguments.size() == 1 && !list_arguments &&
         arguments[0].kind() == ExpressionKind::BracedList) {
-        if (!resolution.takes_the_arguments())
+        auto viable = resolution.any_viable();
+        if (!viable)
+            return viable.failure();
+        if (!*viable)
             return list_initialize(type, arguments[0], true);
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);

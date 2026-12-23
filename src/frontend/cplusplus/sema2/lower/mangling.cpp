@@ -338,6 +338,38 @@ static bool same_signature(Closure a, Closure b)
     return alike;
 }
 
+/* [abi:closure-types]: whether two closures' <lambda-sig>s begin with the
+   same <template-param-decl>s and requires-clause */
+bool Mangler::same_template_head(Closure a, Closure b) const
+{
+    auto x = a.call_operator()->as_template();
+    auto y = b.call_operator()->as_template();
+    if (!x || !y)
+        return !x && !y;
+    Template first = x->origin();
+    Template second = y->origin();
+    if (!same_constraint(first.requires_clause(), second.requires_clause()))
+        return false;
+    uint32_t i = 0;
+    uint32_t j = 0;
+    while (true) {
+        while (i < first.parameter_count() && first.parameter(i).invented)
+            i++;
+        while (j < second.parameter_count() && second.parameter(j).invented)
+            j++;
+        if (i == first.parameter_count() || j == second.parameter_count())
+            return i == first.parameter_count() &&
+                   j == second.parameter_count();
+        TemplateParameter p = first.parameter(i++);
+        TemplateParameter q = second.parameter(j++);
+        if (p.kind != q.kind || p.pack != q.pack ||
+            !same_constraint(constraint_of(p), constraint_of(q)))
+            return false;
+        if (p.kind == TemplateParameterKind::NonType && p.type != q.type)
+            return false;
+    }
+}
+
 /*
  * [abi:closure-types]:
  *
@@ -375,18 +407,15 @@ void Mangler::closure_type_name(Closure closure)
             TemplateParameter parameter = generic->parameter(i);
             if (parameter.invented)
                 continue;
-            if (parameter.pack)
-                writer.write(itanium::Terminal::TpPackParameterDecl);
-            if (parameter.kind == TemplateParameterKind::Type) {
-                writer.write(itanium::Terminal::TyTypeParameterDecl);
-            } else {
-                writer.write(itanium::Terminal::TnNonTypeParameterDecl);
-                non_type_parameter_type(parameter);
-            }
+            /* (an instantiation's parameters keep their pattern's
+               type-constraints and requires-clause) */
+            parameter.type_constraint =
+                generic->origin().parameter(i).type_constraint;
+            template_param_decl(parameter);
         }
     /* [impl.clang]: its requires-clause after them */
     if (auto generic = closure.call_operator()->as_template())
-        if (auto clause = generic->requires_clause()) {
+        if (auto clause = generic->origin().requires_clause()) {
             Restore<bool> levels(in_constraint, true);
             writer.write(itanium::Terminal::QRequiresClause);
             expression(*clause);
@@ -396,7 +425,8 @@ void Mangler::closure_type_name(Closure closure)
     uint64_t earlier = 0;
     for (auto other = closure.previous(); other; other = other->previous())
         if (other->default_argument_of() == closure.default_argument_of() &&
-            other->call_operator() && same_signature(*other, closure))
+            other->call_operator() && same_signature(*other, closure) &&
+            same_template_head(*other, closure))
             earlier++;
     if (earlier)
         writer.number(earlier - 1);

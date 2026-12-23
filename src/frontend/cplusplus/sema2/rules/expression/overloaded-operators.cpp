@@ -299,6 +299,32 @@ bool ExpressionRules::has_conversions(Expression operand)
            !found.empty();
 }
 
+/* whether [over.built]'s candidates of vectors and of atomic objects, which
+   are not formed (BuiltInCandidates), could take `operand` */
+bool ExpressionRules::beyond_built_in(Expression operand)
+{
+    Type type = operand.type();
+    if (type.as_vector() || type.as_atomic())
+        return true;
+    auto c = type.as_class();
+    if (!c)
+        return false;
+    OwnedArray<Declaration> found;
+    if (!UserConversionRules(context, false).visible(*c, found))
+        return false;
+    for (Declaration d : found) {
+        auto f = d.as_function();
+        if (!f)
+            continue;
+        Type result = f->return_type();
+        if (auto reference = result.as_reference())
+            result = reference->referred();
+        if (result.as_vector())
+            return true;
+    }
+    return false;
+}
+
 Checked ExpressionRules::built_in_converted(Location at,
                                             PreprocessingOpOrPunc op,
                                             Expression &left,

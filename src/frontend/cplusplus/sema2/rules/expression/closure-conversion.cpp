@@ -194,10 +194,14 @@ Checked LambdaRules::define_conversion(Function made)
     if (auto specialization = made.specialization())
         call = specialization->declaration().as_function();
     Location at = call->where();
-    if (call->parameters().variadic())
-        return context.not_yet(at, "expr.prim.lambda.closure",
-                               "a variadic lambda converted to a pointer");
-    auto function = invoker(closure, *call);
+    /* (a static lambda's operator() needs no invoker) */
+    Analysed<Function> function = *call;
+    if (!call->is_static_member()) {
+        if (call->parameters().variadic())
+            return context.not_yet(at, "expr.prim.lambda.closure",
+                                   "a variadic lambda converted to a pointer");
+        function = invoker(closure, *call);
+    }
     if (!function)
         return function.failure();
     EnteredScope members(context, made.object_class()->members());

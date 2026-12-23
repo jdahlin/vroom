@@ -20,6 +20,8 @@ struct UnexpandedPack {
    named, a pack or not, within an expansion too */
 struct UnexpandedPacks : OwnedArray<UnexpandedPack> {
     bool every = false;
+    /* ... and those of each expression's type */
+    bool types = false;
 };
 
 /* the unexpanded packs of `pattern`, each once, added to `packs` */

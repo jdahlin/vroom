@@ -62,14 +62,6 @@ void OverloadResolution::consider(Candidate candidate)
         candidates.append(candidate);
 }
 
-bool OverloadResolution::takes_the_arguments() const
-{
-    bool found = false;
-    for (Candidate c : candidates)
-        found = found || viable_by_count(c.function);
-    return found;
-}
-
 Checked OverloadResolution::count_matches(
     Context &context, Location closing, uint32_t given,
     const ScratchFrame<SyntaxElement> &written, uint32_t required,

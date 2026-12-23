@@ -143,8 +143,13 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
                 built_in_converted(at, binary_token(op), left, right);
             !converted)
             return converted.failure();
-        if (left.type().as_class() || right.type().as_class())
+        if (left.type().as_class() || right.type().as_class()) {
+            if (beyond_built_in(left) || beyond_built_in(right))
+                return context.not_yet(at, "over.built",
+                                       "a built-in candidate of a vector or "
+                                       "an atomic type");
             return invalid_operands(at, left, right);
+        }
     }
     /* (no built-in operator's operand is a target of [over.over]/1) */
     for (Expression *operand : {&left, &right}) {
@@ -282,10 +287,14 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
                                       "arithmetic on a pointer to the "
                                       "function type '{}'",
                                       pointee);
-        if (pointee.is_void())
-            return context.not_yet(at, "expr.add",
-                                   "arithmetic on a "
-                                   "pointer to void");
+        /* [impl.clang]: the GNU arithmetic on void* is an error in C++ */
+        if (pointee.is_void()) {
+            if (op == BinaryOperator::Subtract && integer.type().as_pointer())
+                return context.ill_formed(at, "expr.add",
+                                          "arithmetic on pointers to void");
+            return context.ill_formed(at, "expr.add",
+                                      "arithmetic on a pointer to void");
+        }
         /* [temp.inst]/2: the stride needs the pointee complete, a
            class template specialization's implicitly instantiated */
         if (Checked made = TemplateRules(context).complete(pointee); !made)

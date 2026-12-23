@@ -78,6 +78,9 @@ class SourceReader
     /* clang's extension `id` is an error at `at`: no -W option, pragma or
        system header makes it less */
     bool is_error(DiagnosticId id, Location at) const;
+    bool is_warning(DiagnosticId id, Location at) const;
+    /* -w */
+    bool warnings_off() const;
     bool in_system_header(Location at) const;
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */

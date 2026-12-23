@@ -164,7 +164,7 @@ CXX/module/module.unit/p7/t7.cpp	not-parsed
 CXX/over/over.built/ast-20.cpp	agree
 CXX/over/over.built/spaceship.cpp	agree
 CXX/over/over.load/p2-0x.cpp	agree
-CXX/over/over.match/over.match.best/over.best.ics/p6.cpp	not-yet	over.oper
+CXX/over/over.match/over.match.best/over.best.ics/p6.cpp	agree
 CXX/over/over.match/over.match.best/p1-2a.cpp	agree
 CXX/over/over.match/over.match.best/p2.cpp	agree
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp	not-yet	over.match.oper
@@ -466,13 +466,13 @@ SemaCXX/os_log.cpp	not-yet	lex.name
 SemaCXX/overload-ary-bind.cpp	agree
 SemaCXX/overload-bitint.cpp	agree
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	temp.constr.atomic
-SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	over.match.oper
+SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	over.built
 SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
 SemaCXX/paren-list-agg-init.cpp	not-yet	expr.static.cast
 SemaCXX/paren-list-agg-init.cpp#2	not-yet	expr.static.cast
 SemaCXX/paren-list-init-expr.cpp	agree
 SemaCXX/pr62174.cpp	agree
-SemaCXX/pr64462.cpp	not-yet	temp.inst
+SemaCXX/pr64462.cpp	not-yet	dcl.decl
 SemaCXX/pr98102.cpp	agree
 SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.pre
 SemaCXX/recovery-expr-type.cpp	not-yet	dcl.enum
@@ -637,7 +637,7 @@ SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend
 SemaTemplate/diagnose-enable-if-t.cpp	agree
 SemaTemplate/explicit-instantiation-cxx20.cpp	agree
 SemaTemplate/fun-template-def.cpp	not-yet	dcl.init
-SemaTemplate/generic-lambda.cpp	not-yet	temp.inst
+SemaTemplate/generic-lambda.cpp	not-yet	expr.prim.lambda.capture
 SemaTemplate/gh57362.cpp	agree
 SemaTemplate/gh57943.cpp	agree
 SemaTemplate/gh61159.cpp	agree
@@ -963,7 +963,7 @@ src/test/cxx/sema/gram/temp.mem.class-outside-then-member.cpp	agree
 src/test/cxx/sema/gram/temp.mem.class-template-outside.cpp	agree
 src/test/cxx/sema/gram/temp.mem.func.inline-namespace.cpp	agree
 src/test/cxx/sema/gram/temp.mem.ill-formed.cpp	agree
-src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	not-yet	abi:closure-types
+src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	agree
 src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	agree
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	temp.over.link
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	not-yet	except.spec

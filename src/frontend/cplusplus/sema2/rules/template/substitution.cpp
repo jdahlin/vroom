@@ -446,7 +446,7 @@ Substituted<Type> Substitution::written_name(Type written)
 {
     auto parts = written.as_dependent_name();
     Type qualifier = parts->qualifier;
-    if (!qualifier.is_placeholder()) {
+    if (!qualifier.is_placeholder() && !in_object_class(qualifier)) {
         auto enclosing = type(qualifier);
         if (!enclosing)
             return enclosing.failure();
@@ -468,6 +468,42 @@ Substituted<Type> Substitution::written_name(Type written)
     }
     return made(context.dependent_name_type(qualifier, parts->name, list_index,
                                             parts->keyword));
+}
+
+/* a qualifier of a member access that names what the object's class holds
+   (ExpressionRules::object_qualifier) */
+bool Substitution::in_object_class(Type qualifier)
+{
+    auto name = qualifier.as_dependent_name();
+    return name && name->qualifier.is_placeholder();
+}
+
+/* ... the class `name` is in that of `object` */
+Analysed<Class> Substitution::object_class_member(Location at,
+                                                  Expression object, Name name,
+                                                  bool arrow)
+{
+    Type type = object.type();
+    if (arrow)
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+    if (auto c = type.as_class()) {
+        if (Checked complete = TemplateRules(context).complete(*c); !complete)
+            return complete.failure();
+        auto found =
+            MemberLookupRules(context).lookup(*c, name, SyntaxElement());
+        if (!found)
+            return found.failure();
+        if (auto first = found->found.first()) {
+            Optional<Class> named = first->as_class();
+            if (auto aliased = first->as_type_alias())
+                named = aliased->as_class();
+            if (named)
+                return *named;
+        }
+    }
+    return context.ill_formed(at, "basic.lookup.qual",
+                              "use of undeclared identifier '{}'", name);
 }
 
 /* [temp.arg.template]/1: the class or alias template a substituted
@@ -2410,7 +2446,8 @@ Failed Substitution::invalid_arguments(Location at)
 bool Substitution::waits(Type named) const
 {
     auto parts = named.as_dependent_name();
-    if (!parts->qualifier.is_placeholder() && parts->qualifier.is_dependent())
+    if (!parts->qualifier.is_placeholder() && parts->qualifier.is_dependent() &&
+        !in_object_class(parts->qualifier))
         return true;
     if (parts->arguments)
         for (TemplateArgument argument :
@@ -2832,11 +2869,19 @@ Analysed<MemberLookup> Substitution::dependent_member(Expression pattern)
                        .dependent = true,
                        .written = **named,
                        .written_qualifier = pattern.written_qualifier()};
+    bool of_object = in_object_class(parts->qualifier);
     if (object->is_type_dependent() ||
-        (!parts->qualifier.is_placeholder() && parts->qualifier.is_dependent()))
+        (!parts->qualifier.is_placeholder() && !of_object &&
+         parts->qualifier.is_dependent()))
         return still;
     Optional<Class> naming;
-    if (!parts->qualifier.is_placeholder()) {
+    if (of_object) {
+        auto qualified = object_class_member(
+            at, *object, parts->qualifier.as_dependent_name()->name, arrow);
+        if (!qualified)
+            return qualified.failure();
+        naming = *qualified;
+    } else if (!parts->qualifier.is_placeholder()) {
         naming = parts->qualifier.as_class();
         if (!naming)
             return context.ill_formed(at, "basic.lookup.qual",

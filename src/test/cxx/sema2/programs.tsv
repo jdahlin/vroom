@@ -32,7 +32,7 @@ abi.mangle-guard-inline-variable	compiles
 abi.mangle-index-pack-call	compiles
 abi.mangle-inline-namespace-constraint	compiles
 abi.mangle-inline-variable-closure-argument	compiles
-abi.mangle-lambda-constraint	not-yet	temp.inst
+abi.mangle-lambda-constraint	compiles
 abi.mangle-local-enumeration	compiles
 abi.mangle-local-in-constructor	compiles
 abi.mangle-make-integer-seq-braced	compiles
@@ -65,7 +65,7 @@ access-overload-set	compiles
 address-argument-deferred-member	compiles
 address-of-set-partial-ordering	compiles
 address-pack-and-template-bases	compiles
-address_of_temporary	rejects	test/cxx/run/address_of_temporary.cpp:13:19: error: the address of an rvalue [expr.unary.op]
+address_of_temporary	compiles
 adl-call-statement-undeclared	compiles
 adl-class-template-name	compiles
 adl-enum-class-hidden-friend	compiles
@@ -567,7 +567,7 @@ complex-initialized-from-call	compiles
 complex-list-initialization	compiles
 complex-long-double-abi	compiles
 compound-assignment-class-left	compiles
-compound-assignment-sfinae	not-yet	over.match.oper
+compound-assignment-sfinae	compiles
 concepts	compiles
 conditional-bit-field-read	compiles
 conditional-class-operands	compiles
@@ -1193,19 +1193,19 @@ expr.prim.id-lambda-static-unevaluated	compiles
 expr.prim.id.qual-operator-assign-beside-template	compiles
 expr.prim.lambda-default-argument-member	compiles
 expr.prim.lambda.attributes	compiles
-expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	not-yet	expr.prim.lambda.capture
+expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	compiles
 expr.prim.lambda.capture-generic-pack-expansion	compiles
 expr.prim.lambda.capture-local-class-in-copy-lambda	compiles
 expr.prim.lambda.capture-local-hides-variable-being-initialized	compiles
 expr.prim.lambda.capture-local-of-enclosing-lambda	compiles
 expr.prim.lambda.capture-reference-to-init-capture	compiles
-expr.prim.lambda.capture-this-through-generic-in-lambda	not-yet	expr.prim.lambda.capture
+expr.prim.lambda.capture-this-through-generic-in-lambda	compiles
 expr.prim.lambda.closure-generic-conversion-to-pointer	compiles
 expr.prim.lambda.closure-generic-parameter-pack	compiles
 expr.prim.lambda.closure-in-namespace-variable-list-initializer	compiles
 expr.prim.lambda.closure-member-template-instantiated-from-initializer	compiles
 expr.prim.lambda.closure-per-specialization-from-one-declaration	compiles
-expr.prim.lambda.static-attributes	not-yet	expr.prim.lambda
+expr.prim.lambda.static-attributes	compiles
 expr.prim.paren-qualified-callee	compiles
 expr.prim.this-noexcept-member	compiles
 expr.prim.this-trailing-return-member-call	compiles
@@ -1215,7 +1215,7 @@ expr.ref-static-constexpr-pointer-through-object	compiles
 expr.reinterpret.cast-static-integer-pointer	compiles
 expr.static.cast-array-xvalue-to-const-ref	compiles
 expr.static.cast-overload-to-template	compiles
-expr.static.cast-reference-to-temporary	not-yet	expr.static.cast
+expr.static.cast-reference-to-temporary	compiles
 expr.static.cast-uninstantiated-derived	compiles
 expr.type-composite-function-pointer	compiles
 expr.type-composite-pointer-multilevel	compiles
@@ -1468,7 +1468,7 @@ implicit-move-return-implicit-move-ctor	compiles
 implied-this-static-first-overload	compiles
 incomplete-argument-pointer-and-reference	compiles
 incr-pointer-uninstantiated-class	compiles
-increment-requirement-non-object-pointer	not-yet	expr.add
+increment-requirement-non-object-pointer	compiles
 increment-sink-behind-call-projections	compiles
 indirection-of-class-with-conversion-template	compiles
 inherit-constructor-template	compiles
@@ -1557,7 +1557,7 @@ lazy-class-instantiation	compiles
 leading-attributes	compiles
 lex.ext-floating-literal-long-double	compiles
 lex.ext-literal-operators-of-several-namespaces	compiles
-lex.ext-raw-literal-operator	not-yet	lex.ext
+lex.ext-raw-literal-operator	compiles
 lex.name-builtin-in-reopened-namespace	compiles
 libcxx-namespace-attributes	compiles
 libcxx-standard-attributes	compiles
@@ -1694,7 +1694,7 @@ member-pointer-anonymous-union	compiles
 member-pointer-array-value-init	compiles
 member-pointer-class-result	compiles
 member-pointer-dynamic-table	compiles
-member-pointer-substitution-failure	not-yet	expr.mptr.oper
+member-pointer-substitution-failure	compiles
 member-pointer-template-arg-sfinae	compiles
 member-pointer-typedef-named-class	compiles
 member-pointers-initialization	compiles
@@ -1876,7 +1876,7 @@ old-arith-loops	compiles
 old-array-unknown-bound	compiles
 old-arrow-convert	compiles
 old-assign-braced-list	compiles
-old-auto-members	not-yet	over.oper
+old-auto-members	compiles
 old-bases	compiles
 old-bitfield-const-ref	compiles
 old-braced-args	compiles
@@ -2134,7 +2134,7 @@ over.match.list-templates-only-member-class	compiles
 over.match.list.trivial-copy-list-init	compiles
 over.match.oper-assignment-right-operand-first	compiles
 over.match.oper-braced-assignment-implicit	compiles
-over.match.oper-compound-assignment-sfinae	not-yet	over.match.oper
+over.match.oper-compound-assignment-sfinae	compiles
 over.match.oper-member-operator-beats-builtin-pointer-conversion	compiles
 over.match.oper-member-templates-rewritten	compiles
 over.match.oper-rewritten-and-member-operators	compiles
@@ -2706,7 +2706,7 @@ structured-bindings-inline	compiles
 structured-bindings-static	compiles
 structured-bindings-tuple	compiles
 structured-bindings	compiles
-subscript-braced-list	not-yet	expr.sub
+subscript-braced-list	compiles
 subscript-class-index-member	compiles
 subscript-enum-index-conversion-function	compiles
 subscript-function-substitution-failure	compiles
@@ -2874,7 +2874,7 @@ temp.deduct.conv-class-result-to-pointer	compiles
 temp.deduct.decl-argument-kind-mismatch	compiles
 temp.deduct.decl-default-deduced-from-return	compiles
 temp.deduct.decl-explicit-specialization-sfinae	compiles
-temp.deduct.decl-overloaded-partial-explicit	not-yet	expr.prim.lambda.capture
+temp.deduct.decl-overloaded-partial-explicit	compiles
 temp.deduct.decl-overloaded-templates	compiles
 temp.deduct.expression-arguments	compiles
 temp.deduct.funcaddr-explicit-pack	compiles
