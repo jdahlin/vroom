@@ -1089,7 +1089,6 @@ struct Storage {
            [temp.constr.decl]/3: whether an instantiated member satisfies
            it, once asked */
         Optional<ExpressionIndex> trailing_requires_clause;
-        Optional<Satisfaction> satisfied;
         uint32_t vtable_slot = 0;
         Run<DeclarationIndex> initialized;
         Run<ExpressionIndex> initializers;
@@ -1157,6 +1156,7 @@ struct Storage {
            a parameter of a template around it */
         bool friend_names_enclosing : 1 = false;
         ConstexprKind constexpr_kind{};
+        Optional<Satisfaction> satisfied;
         /* [temp.inst]/4: its definition, instantiated: a specialization's
            or a class template specialization's member's */
         Instantiation instantiation{};
