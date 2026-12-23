@@ -1772,18 +1772,9 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
     if (!defined->is_constexpr() && context.binary_count() != binaries)
         initialization.check_full_expression(*value);
     context.initialize_variable(*defined, *value);
-    /* [expr.const]/4: a static data member usable in constant expressions
-       is no object to whoever reads its value, and [class.static.data]/4
-       asks no definition of it: evaluated here, so that the lowering folds
-       the reads */
-    if (defined->scope().kind() == ScopeKind::Class &&
-        !defined->scope().is_templated() && !defined->is_constexpr() &&
-        defined->is_potentially_constant() && !value->is_value_dependent()) {
-        auto constant =
-            ConstantExpressionRules(context).variable(*defined, *value);
-        if (!constant)
-            return constant.failure();
-    }
+    if (Checked folded = initialization.fold_static_member(*defined, *value);
+        !folded)
+        return folded.failure();
     /* [abi:closure-types]: "the initializers of inline or templated
        variables" */
     if (defined->is_inline())

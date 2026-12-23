@@ -2429,11 +2429,13 @@ sema2-declared-destructor-members	compiles
 sema2-declared-specialization	compiles
 sema2-declared-template	compiles
 sema2-decltype-literals	compiles
+sema2-decltype-result-not-materialized	compiles
 sema2-deduced-member-in-template	compiles
 sema2-deduced-return-member	compiles
 sema2-deduced-types	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-alias-first	compiles
+sema2-default-argument-of-current-instantiation	compiles
 sema2-default-arguments	compiles
 sema2-default-constructed-after-unevaluated	compiles
 sema2-default-member-initializer-destructor	compiles
@@ -2446,6 +2448,7 @@ sema2-defaulted-comparison-of-bytes	compiles
 sema2-defaulted-comparison-subobjects	compiles
 sema2-defaulted-copy	compiles
 sema2-defaulted	compiles
+sema2-delegating-constructor-incomplete-member	compiles
 sema2-deleted-and-defaulted	compiles
 sema2-deleted-function-templates	compiles
 sema2-deleted	compiles
@@ -2564,6 +2567,7 @@ sema2-integral-conversions	compiles
 sema2-lambda-target-pragma	compiles
 sema2-list-initialization	compiles
 sema2-literal-by-inherited-constructor	compiles
+sema2-literal-suffix-macro	compiles
 sema2-local-class-names	compiles
 sema2-local-class-template	compiles
 sema2-local-class	compiles
@@ -2590,6 +2594,7 @@ sema2-member-class-templates	compiles
 sema2-member-functions	compiles
 sema2-member-hides-adl	compiles
 sema2-member-hides-argument-dependent	compiles
+sema2-member-of-uncompleted-nested-class	compiles
 sema2-member-operator-lookup	compiles
 sema2-member-out-of-class	compiles
 sema2-member-partial-specialization-constraint	compiles
@@ -2652,6 +2657,7 @@ sema2-qualified-through-dependent-base	compiles
 sema2-range-for-current-instantiation	compiles
 sema2-range-for-dependent-base	compiles
 sema2-range-for-dependent-bound	compiles
+sema2-range-for-of-current-instantiation	compiles
 sema2-recorded-choices	compiles
 sema2-redeclared-expressions	compiles
 sema2-redeclared-functions	compiles
@@ -2680,6 +2686,7 @@ sema2-static-members	compiles
 sema2-storage	compiles
 sema2-string-literals	compiles
 sema2-structured-bindings	compiles
+sema2-subscript-of-current-instantiation	compiles
 sema2-substituted-reference-calls	compiles
 sema2-subsumption-search	compiles
 sema2-surrogate-calls	compiles
@@ -3565,5 +3572,3 @@ x86-string-compare	compiles
 zero-length-array-member	compiles
 zero-length-array-of-destructible-class	compiles
 generated-macro-parameters	compiles
-sema2-delegating-constructor-incomplete-member	compiles
-sema2-member-of-uncompleted-nested-class	compiles

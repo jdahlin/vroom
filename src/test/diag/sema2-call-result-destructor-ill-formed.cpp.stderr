@@ -1,0 +1,20 @@
+sema2-call-result-destructor-ill-formed.cpp:12:34: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:13:36: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:14:29: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:15:24: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:16:34: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:22:36: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:23:38: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:35:48: error: calling function with incomplete return type 'Z' [expr.call]
+sema2-call-result-destructor-ill-formed.cpp:36:48: error: calling 'incomplete' with incomplete return type 'Z' [expr.call]
+sema2-call-result-destructor-ill-formed.cpp:33:3: note: 'incomplete' declared here
+sema2-call-result-destructor-ill-formed.cpp:26:33: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-call-result-destructor-ill-formed.cpp:30:5: note: in instantiation of function template specialization 'instantiated' requested here

@@ -328,9 +328,6 @@ class Context : public Diagnostics
     /* the index the next declaration will have: those made from here on
        compare greater or equal */
     DeclarationIndex next_declaration() const;
-    /* every class defined so far that is no template's pattern, those of
-       no scope (the specializations) among them */
-    void defined_classes(OwnedArray<Class> &out) const;
     LabelIndex next_label() const;
     /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
        being analysed a break, a continue or a case label is in */
@@ -470,10 +467,6 @@ class Context : public Diagnostics
        new-expression */
     Optional<Location> callee_start;
     Optional<Location> constructed_at;
-    /* [dcl.init.general]: the initializer-clause of the default member
-       initializer being analysed: a T() that is the whole of it makes the
-       member itself, no temporary (0: none) */
-    NodeIndex elided_temporary = 0;
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
@@ -632,6 +625,12 @@ class Context : public Diagnostics
     /* a class has asked for trivial_abi: what follows from it for another
        is looked for only then */
     bool has_trivial_abi = false;
+    /* [abi:non-trivial-parameters]: the classes passed or returned that
+       were not complete yet: how each is passed is settled once it is, at
+       the latest before the lowering asks */
+    OwnedArray<Class> unsettled_passing;
+    /* ... `c` among them, once */
+    void settle_passing_later(Class c);
     /* [temp.res]/8: a template's definition is being analysed, whose types
        and names may depend on its parameters */
     bool in_template() const;
@@ -1395,6 +1394,17 @@ class Context : public Diagnostics
     /* [expr.prim.req]/2: `unevaluated` in the requirement being
        substituted, whose temporaries are destroyed all the same */
     uint32_t requirement_unevaluated = 0;
+    /* [dcl.type.decltype], [class.temporary]: `unevaluated` in the
+       decltype operand being analysed (0: none) */
+    uint32_t decltype_unevaluated = 0;
+    /* ... and the call's result found last in it: the operand's own
+       materializes no temporary and may be of an incomplete type */
+    struct CallResult {
+        Optional<Type> type;
+        Optional<Location> at, incomplete_at;
+        Optional<Function> chosen;
+    };
+    CallResult unchecked_result;
     /* [temp.res]/5: in an implicit typename context (a named cast's or
        new's type-id, an alias's, a trailing return type) */
     bool typename_implied = false;

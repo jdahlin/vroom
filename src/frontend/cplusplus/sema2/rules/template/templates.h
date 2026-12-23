@@ -114,6 +114,14 @@ class PackDeduction
    argument decides is bool (constraints.cpp) */
 Checked atomic_constraints_bool(Context &context, Expression e);
 
+/* which of a template's obligations a use of it asks: the declaration's
+   own, and those of the default arguments it uses (`defaults`, by
+   parameter) */
+struct ObligationsAsked {
+    bool declared = true;
+    CheckedSpan<const bool> defaults;
+};
+
 /* [temp.over.link]/7: what two function templates of one name compare,
    besides their heads' parameters */
 struct FunctionSignature {
@@ -265,6 +273,14 @@ class TemplateRules
     Analysed<bool>
     default_obligations_hold(Template of, uint32_t parameter,
                              CheckedSpan<const TemplateArgument> earlier);
+    /* ... those `asked` of `of`'s, with `arguments` */
+    Analysed<bool>
+    obligations_of_use(Template of,
+                       CheckedSpan<const TemplateArgument> arguments,
+                       Location at, ObligationsAsked asked);
+    /* ... and of the template `from` by a substitution already made */
+    Analysed<bool> obligations_valid(Template from, Substitution &substitution,
+                                     ObligationsAsked asked);
     /* ... of a template template-parameter's template-id */
     Checked
     parameter_constraints_hold(Template parameter,
@@ -1090,7 +1106,8 @@ class Substitution
     Analysed<bool> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its
        error trapped, [temp.deduct]/8) */
-    Analysed<Optional<Expression>> trapped(Expression pattern);
+    Analysed<Optional<Expression>> trapped(Expression pattern,
+                                           bool decltype_operand = false);
     Analysed<Statement> declaration_statement(Statement pattern);
     Checked initialized(Variable instance, Expression value);
     Analysed<Expression> dependent_new(Expression pattern);

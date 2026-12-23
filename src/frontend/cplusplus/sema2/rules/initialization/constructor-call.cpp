@@ -78,9 +78,7 @@ static bool takes_itself_by_value(Function constructor, Class c)
    reference-related to P and P is reference-related to D" */
 static bool copies_through_base(Function constructor, Class constructed)
 {
-    Function original = constructor;
-    while (auto from = original.inherited_from())
-        original = *from;
+    Function original = constructor.original_constructor();
     if (original == constructor || original.parameters().empty())
         return false;
     auto reference = (*original.parameters().begin()).type.as_reference();
@@ -107,17 +105,19 @@ Checked InitializationRules::object_made(Location at, Class c)
     /* (a default member initializer's T() is the member: destroyed where
        the class is, as one named in no T()) */
     bool member = entity.default_member ||
-                  (entity.kind == InitializedEntity::Kind::Temporary &&
-                   entity.written && !entity.written.is_token() &&
-                   entity.written.index() == context.elided_temporary);
+                  (entity.destination && entity.destination->as_class() == c);
     if (!context.unevaluated && !elsewhere && !member)
         context.mark_constructed(c, at, !allocated);
-    if (entity.kind == InitializedEntity::Kind::Temporary && !member &&
-        context.unevaluated == context.requirement_unevaluated)
+    /* [class.dtor]/15: a temporary's destructor is accessible and not
+       deleted, of one that the member is too; that one's is not used here */
+    if (entity.kind == InitializedEntity::Kind::Temporary) {
+        Restore<uint32_t> unused(context.unevaluated,
+                                 context.unevaluated + uint32_t{member});
         if (Checked checked = AccessRules(context).destructor_accessible(
                 at, c, AccessRules::Destroyed::Temporary);
             !checked)
             return checked;
+    }
     if (entity.kind == InitializedEntity::Kind::Base || !c.is_abstract())
         return done;
     if (entity.kind == InitializedEntity::Kind::Variable)

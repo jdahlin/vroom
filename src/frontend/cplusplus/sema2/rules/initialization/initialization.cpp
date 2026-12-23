@@ -47,11 +47,12 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
             if (!clause.is_token() && BracedInitList::accepts(clause.kind()))
                 return list_initialize(destination, BracedInitList(clause),
                                        true);
-            Restore<NodeIndex> elided(context.elided_temporary);
-            if (entity.default_member && !clause.is_token())
-                context.elided_temporary = clause.index();
             /* [dcl.init]/15: the = form is copy-initialization */
             ExpressionRules expressions(context);
+            if (entity.default_member && !clause.is_token())
+                expressions.initializes = {
+                    .node = syntax::without_parentheses(clause).index(),
+                    .destination = destination};
             auto value = expressions.operand_of_target(clause);
             if (!value)
                 return value.failure();
@@ -318,9 +319,9 @@ static bool inherits_defaulted_constructor(Class c)
     auto constructor = c.default_constructor();
     if (!constructor || !constructor->inherited_from())
         return false;
-    while (auto from = constructor->inherited_from())
-        constructor = from;
-    return constructor->object_class()->default_constructor_is_implicit();
+    return constructor->original_constructor()
+        .object_class()
+        ->default_constructor_is_implicit();
 }
 
 Analysed<Expression> InitializationRules::value_initialize(Type destination,
@@ -1793,6 +1794,20 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
         variable.name());
     explain_not_constant(initializer, variable.type());
     return failed;
+}
+
+Checked InitializationRules::fold_static_member(Variable member,
+                                                Expression value)
+{
+    /* (a constexpr one's was evaluated as it must be, check_constexpr) */
+    if (member.scope().kind() != ScopeKind::Class ||
+        member.scope().is_templated() || member.is_constexpr() ||
+        !member.is_potentially_constant() || value.is_value_dependent())
+        return done;
+    auto constant = constants.variable(member, value);
+    if (!constant)
+        return constant.failure();
+    return done;
 }
 
 /* [dcl.constinit]/2: "If a variable declared with the constinit specifier

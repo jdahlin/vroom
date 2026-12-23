@@ -520,7 +520,9 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         return failed;
     }
     InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Temporary, .written = at});
+        context, {.kind = InitializedEntity::Kind::Temporary,
+                  .written = at,
+                  .destination = destination_of(at)});
     auto clauses = initialization.clause(list);
     if (!clauses)
         return clauses.failure();
@@ -530,6 +532,13 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
     if (made)
         context.braced(*made, count);
     return made;
+}
+
+Optional<Type> ExpressionRules::destination_of(SyntaxElement at) const
+{
+    if (at.is_token() || at.index() != initializes.node)
+        return none_value;
+    return initializes.destination;
 }
 
 /* [ext:gnu_compound_literals]: ( T ) { ... }: "In C++, a compound literal
@@ -624,8 +633,9 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     if (to->as_class() || to->as_deduced_class() || values.size() != 1 ||
         values[0].kind() == ExpressionKind::BracedList) {
         InitializationRules initialization(
-            context,
-            {.kind = InitializedEntity::Kind::Temporary, .written = at});
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = at,
+                      .destination = destination_of(at)});
         return initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), values),
             *to);

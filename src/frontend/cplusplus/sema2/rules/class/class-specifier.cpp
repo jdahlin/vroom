@@ -1161,6 +1161,13 @@ static Analysed<Type> base_class(Context &context,
                              .unqualified(name, parts.identifier);
         if (!looked_up)
             return looked_up.failure();
+        /* [class.access]/5: one found in a class around, too (the
+           injected-class-name of a base) */
+        if (looked_up->naming())
+            if (Checked checked = AccessRules(context).accessible_found(
+                    context.location(parts.identifier), *looked_up);
+                !checked)
+                return checked.failure();
         found = looked_up->first();
     }
     if (!found)

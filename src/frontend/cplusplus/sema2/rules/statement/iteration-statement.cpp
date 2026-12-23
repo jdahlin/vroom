@@ -267,7 +267,7 @@ StatementRules::range_for_statement(IterationStatement written,
         init = *analysed;
     }
     DeclarationRules declarations(context);
-    if (declaration.identifier_list())
+    if (syntax::structured_binding(declaration))
         return bound_range_for(at, init, declaration, parts);
     auto declared = declarations.range_declaration(declaration);
     auto range = InitializationRules(context).clause(parts.range_initializer);
@@ -276,7 +276,8 @@ StatementRules::range_for_statement(IterationStatement written,
                              worse(declared.failure(), range));
     if (!range)
         return without_range(declaration, parts.body, range.failure());
-    auto waits = RangeForRules(context, range->where()).ends_wait(*range);
+    RangeForRules loop(context, range->where());
+    auto waits = loop.ends_wait(*range);
     if (!waits)
         return without_range(declaration, parts.body, waits.failure());
     const RangeDeclaration &d = *declared;
@@ -287,7 +288,7 @@ StatementRules::range_for_statement(IterationStatement written,
                               .placeholder = d.placeholder,
                               .constexpr_ = d.constexpr_};
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
-    if (range->is_type_dependent() || *waits) {
+    if (*waits) {
         BlockScope iteration(context);
         auto unknown = declarations.initialized_variable(
             variable,
@@ -305,7 +306,6 @@ StatementRules::range_for_statement(IterationStatement written,
                                                      ValueCategory::Lvalue),
                          *body));
     }
-    RangeForRules loop(context, range->where());
     if (Checked begun = loop.begin(*range); !begun)
         return without_range(declaration, parts.body, begun.failure());
     BlockScope iteration(context);
@@ -334,13 +334,14 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
                              worse(type.failure(), range));
     if (!range)
         return without_range(declaration, parts.body, range.failure());
-    auto waits = RangeForRules(context, range->where()).ends_wait(*range);
+    RangeForRules loop(context, range->where());
+    auto waits = loop.ends_wait(*range);
     if (!waits)
         return without_range(declaration, parts.body, waits.failure());
     Location place =
         context.location(syntax::structured_binding_bracket(declaration));
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
-    if (range->is_type_dependent() || *waits) {
+    if (*waits) {
         BlockScope iteration(context);
         if (Checked bound = declarations.bind(
                 place, *type,
@@ -367,7 +368,6 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
                                           place, *type, ValueCategory::Lvalue),
                                       *body));
     }
-    RangeForRules loop(context, range->where());
     if (Checked begun = loop.begin(*range); !begun)
         return without_range(declaration, parts.body, begun.failure());
     BlockScope iteration(context);

@@ -126,48 +126,63 @@ Checked RangeForRules::array_ends(Expression object, ArrayType array)
    by class member access lookup, and if both find at least one
    declaration, begin-expr and end-expr are range.begin() and range.end(),
    respectively" */
-Checked RangeForRules::class_ends(Expression object, Class c)
+Analysed<RangeForRules::MemberEnds> RangeForRules::member_ends(Class c)
 {
+    if (looked_up)
+        return *looked_up;
     MemberLookupRules members(context);
-    Name begin_name = context.name_of("begin");
-    Name end_name = context.name_of("end");
-    auto begins = members.lookup(c, begin_name, where);
+    auto begins = members.lookup(c, context.name_of("begin"), where);
     if (!begins)
         return begins.failure();
-    auto finishes = members.lookup(c, end_name, where);
+    auto finishes = members.lookup(c, context.name_of("end"), where);
     if (!finishes)
         return finishes.failure();
-    if (begins->found.empty() || finishes->found.empty())
+    looked_up = MemberEnds{.begin = begins->found, .end = finishes->found};
+    return *looked_up;
+}
+
+Checked RangeForRules::class_ends(Expression object, Class c)
+{
+    auto found = member_ends(c);
+    if (!found)
+        return found.failure();
+    if (!found->both())
         return associated_ends(object);
-    auto made = member_end(begin_name, begins->found);
+    auto made = member_end(context.name_of("begin"), found->begin);
     if (!made)
         return made.failure();
-    return ends(made, member_end(end_name, finishes->found));
+    return ends(made, member_end(context.name_of("end"), found->end));
 }
 
 /* [temp.dep.expr]/3, [dcl.spec.auto]/12: in a member of the current
-   instantiation, `initializer`.begin() or end() of a dependent return type,
+   instantiation, a call of a begin() or end() of a dependent return type,
    or one deduced from a templated body, is type-dependent, and so is what
    the statement declares */
 Analysed<bool> RangeForRules::ends_wait(Expression initializer)
 {
+    if (initializer.is_type_dependent())
+        return true;
     auto c = initializer.type().as_class();
     if (!c || !c->is_pattern())
         return false;
-    MemberLookupRules members(context);
+    auto found = member_ends(*c);
+    if (!found)
+        return found.failure();
+    /* otherwise begin(range), a dependent call: its argument is of the
+       current instantiation ([temp.dep]/2); or a dependent base has the
+       member not found ([temp.dep.type]/6) */
+    if (!found->both())
+        return true;
     bool waits = false;
-    for (const char *spelled : {"begin", "end"}) {
-        auto found = members.lookup(*c, context.name_of(spelled), where);
-        if (!found)
-            return found.failure();
-        /* [temp.dep.type]/6: a dependent base may have it */
-        waits = waits || (found->found.empty() && c->dependent_base_count());
-        for (sema2::Declaration d : found->found)
-            if (auto f = d.as_function())
-                waits = waits || (f->is_templated() &&
-                                  (f->has_undeduced_return() ||
-                                   f->return_type().is_dependent()));
-    }
+    for (LookupResult end : {found->begin, found->end})
+        for (sema2::Declaration d : end) {
+            Optional<Function> f = d.as_function();
+            if (auto t = d.as_template(); t && t->pattern())
+                f = t->pattern()->as_function();
+            waits = waits || (f && f->is_templated() &&
+                              (f->has_undeduced_return() ||
+                               f->return_type().is_dependent()));
+        }
     return waits;
 }
 

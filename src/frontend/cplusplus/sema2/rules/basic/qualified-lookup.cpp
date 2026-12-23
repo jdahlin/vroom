@@ -246,7 +246,9 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         /* (a member of a nested class is in the classes around it) */
         bool nested =
             declarator && found && (found->as_class() || found->as_template());
-        if (region && !nested)
+        /* [class.access]/5: a first name found in a class, too (the
+           injected-class-name of a base) */
+        if ((region || looked_up->naming()) && !nested)
             if (Checked checked =
                     AccessRules(context).accessible_found(id, *looked_up);
                 !checked)

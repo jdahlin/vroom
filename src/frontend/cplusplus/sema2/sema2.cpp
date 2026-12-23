@@ -61,16 +61,18 @@ Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
 Analysis::~Analysis() = default;
 
 /* [abi:non-trivial-parameters]: the lowering asks how each class is passed.
-   One whose copy members no call, definition or trait had it declare
-   (completed after the call that names it was analysed) declares them now,
-   once for every path to the lowering */
+   One that was not complete where a call, definition or trait asked
+   declares its copy members now, once for every path to the lowering */
 static void settle_class_passing(Context &context)
 {
-    OwnedArray<Class> classes;
-    context.defined_classes(classes);
     SpecialMemberRules special(context);
-    for (Class c : classes)
-        special.prepare_calls(Type::of_class(c));
+    /* (declaring one's may name another: the list grows) */
+    size_t next = 0;
+    while (next < context.unsettled_passing.size()) {
+        Class c = context.unsettled_passing[next++];
+        if (c.is_defined() && !Declaration(c).is_pattern())
+            special.prepare_calls(Type::of_class(c));
+    }
 }
 
 uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)

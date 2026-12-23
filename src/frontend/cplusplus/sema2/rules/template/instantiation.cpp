@@ -2828,18 +2828,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             !checked)
             return checked.failure();
         context.initialize_variable(declared, initial);
-        /* [expr.const]/4: a const one of integral type with a constant
-           initializer is usable in constant expressions, a call's value
-           too: the lowering folds a read of it, and clang defines no
-           object for it, [class.static.data]/4 */
-        if (declared.is_potentially_constant() &&
-            !initial.is_value_dependent()) {
-            auto constant =
-                ConstantExpressionRules(context).variable(declared, initial);
-            if (!constant)
-                return constant.failure();
-        }
-        return done;
+        return initialization.fold_static_member(declared, initial);
     }
     if (auto aliased = member.as_type_alias()) {
         AliasAlignment named;

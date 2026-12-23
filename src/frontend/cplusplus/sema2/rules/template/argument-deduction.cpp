@@ -450,35 +450,12 @@ TemplateRules::obligations_hold(Template of,
                                 const ScratchFrame<Deduced> &deduced,
                                 CheckedSpan<const TemplateArgument> arguments)
 {
-    /* (a member template of a class template specialization's is its
-       pattern's) */
-    Template from = origin(of);
-    if (from.obligation_count() == 0)
-        return true;
-    /* (the lists are copied: the substitution moves the scratch frames) */
-    OwnedArray<TemplateArgument> copied;
-    for (TemplateArgument argument : arguments)
-        copied.append(argument);
-    OwnedArray<bool> given;
+    OwnedArray<bool> defaulted;
     for (Deduced d : deduced)
-        given.append(d.found);
-    /* [class.access]/1: asked as the template's declaration does */
-    EnteredScope declared_in(context, of.scope());
-    for (uint32_t i = 0; i < from.obligation_count(); i++) {
-        Optional<uint32_t> default_of = from.obligation_default(i);
-        if (default_of && given[*default_of])
-            continue;
-        Substitution substitution(
-            context, of.where(), of.depth(),
-            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
-        (void)enclose(of, substitution);
-        auto valid = substitution.obligation_valid(from.obligation(i));
-        if (!valid)
-            return valid.failure();
-        if (!*valid)
-            return false;
-    }
-    return true;
+        defaulted.append(!d.found);
+    return obligations_of_use(
+        of, arguments, of.where(),
+        {.defaults = {defaulted.data(), defaulted.size()}});
 }
 
 Analysed<Optional<Function>> TemplateRules::declared_specialization(

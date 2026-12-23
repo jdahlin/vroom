@@ -451,7 +451,10 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
         !operand.parentheses() && within_outside(operand.accessed_member()))
         return type(operand.accessed_member().type());
     Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
-    auto e = trapped(operand);
+    Restore<uint32_t> of_operand(context.decltype_unevaluated,
+                                 context.unevaluated);
+    Restore<Context::CallResult> unchecked(context.unchecked_result, {});
+    auto e = trapped(operand, true);
     if (!e)
         return e.failure();
     if (!*e)
@@ -2476,9 +2479,26 @@ Checked Substitution::member_specialization(Declaration named)
     Optional<Template> mapped = declaration(of)->as_template();
     if (!mapped || *mapped == of)
         return done;
+    /* [temp.inst]/2: the arguments too are the specialization's: a
+       default of a member template of the current instantiation names its
+       class's parameters.  (Read by position: a specialization made below
+       appends to their table) */
     ScratchFrame<TemplateArgument> given(context.scratch);
-    for (TemplateArgument argument : specialization->arguments())
-        given.append(argument);
+    for (uint32_t i = 0; i < specialization->argument_count(); i++) {
+        TemplateArgument argument = specialization->argument(i);
+        if (c) {
+            given.append(argument);
+            continue;
+        }
+        auto substituted = substituted_argument(argument);
+        if (!substituted)
+            return substituted.failure();
+        if (!*substituted)
+            return context.not_yet(point, "temp.inst",
+                                   "a member template's argument invalid "
+                                   "with the class's arguments");
+        given.append(**substituted);
+    }
     if (named.as_variable()) {
         auto made = TemplateRules(context).variable_specialization(
             *mapped, given.span(), point);

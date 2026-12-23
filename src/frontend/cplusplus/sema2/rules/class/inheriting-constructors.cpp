@@ -107,9 +107,7 @@ SpecialMemberRules::inherited_constructor(Class c, Function constructor,
 
 bool SpecialMemberRules::is_inherited_specialization(Function f)
 {
-    while (auto from = f.inherited_from())
-        f = *from;
-    return f.specialization().has_value();
+    return f.original_constructor().specialization().has_value();
 }
 
 /* the first parameter is a (reference to) `c` */

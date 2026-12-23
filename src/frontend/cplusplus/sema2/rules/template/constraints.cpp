@@ -106,9 +106,7 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     Optional<Expression> constraint = f.trailing_requires_clause();
     if (!constraint)
         return true;
-    Function declared = f;
-    while (auto from = declared.inherited_from())
-        declared = *from;
+    Function declared = f.original_constructor();
     Optional<Class> made = declared.friend_of_instance();
     if (Optional<Declaration> owner = declared.scope().owner(); owner && !made)
         made = owner->as_class();
@@ -394,12 +392,17 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
     return holds;
 }
 
-Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
+Analysed<Optional<Expression>> Substitution::trapped(Expression pattern,
+                                                     bool decltype_operand)
 {
     Diagnostics::Trap trap(context);
     auto made = expression(pattern);
     if (made)
         made = OverloadedAddress(context).settled(*made);
+    if (made && decltype_operand)
+        if (Checked checked = ExpressionRules(context).decltype_result(*made);
+            !checked)
+            made = checked.failure();
     if (!made && made.failure().why == Failure::Diagnosed && trap.sprung()) {
         /* (a requirement not met is no error of what asks) */
         trap.answered();
@@ -530,52 +533,59 @@ Analysed<bool> Substitution::requirement(Expression pattern)
 Analysed<bool> TemplateRules::alias_obligations_hold(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
-    /* (a member alias template of a class template specialization's is its
-       pattern's) */
-    Template from = origin(of);
-    if (from.obligation_count() == 0)
-        return true;
     for (TemplateArgument argument : arguments)
         if (context.is_dependent(argument))
             return true;
-    /* (the list is copied: the substitution moves the scratch frames) */
-    OwnedArray<TemplateArgument> copied;
-    for (TemplateArgument argument : arguments)
-        copied.append(argument);
-    for (uint32_t i = 0; i < from.obligation_count(); i++) {
-        Substitution substitution(
-            context, at, of.depth(),
-            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
-        (void)enclose(of, substitution);
-        auto valid = substitution.obligation_valid(from.obligation(i));
-        if (!valid)
-            return valid.failure();
-        if (!*valid)
-            return false;
-    }
-    return true;
+    return obligations_of_use(of, arguments, at, {});
 }
 
 Analysed<bool> TemplateRules::default_obligations_hold(
     Template of, uint32_t parameter,
     CheckedSpan<const TemplateArgument> earlier)
 {
+    OwnedArray<bool> used;
+    for (uint32_t i = 0; i <= parameter; i++)
+        used.append(i == parameter);
+    return obligations_of_use(
+        of, earlier, of.where(),
+        {.declared = false, .defaults = {used.data(), used.size()}});
+}
+
+Analysed<bool>
+TemplateRules::obligations_of_use(Template of,
+                                  CheckedSpan<const TemplateArgument> arguments,
+                                  Location at, ObligationsAsked asked)
+{
+    /* (a member template of a class template specialization's is its
+       pattern's) */
     Template from = origin(of);
     if (from.obligation_count() == 0)
         return true;
     /* (the list is copied: the substitution moves the scratch frames) */
     OwnedArray<TemplateArgument> copied;
-    for (TemplateArgument argument : earlier)
+    for (TemplateArgument argument : arguments)
         copied.append(argument);
+    /* [class.access]/1: asked as the template's declaration does */
     EnteredScope declared_in(context, of.scope());
+    Substitution substitution(
+        context, at, of.depth(),
+        CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
+    (void)enclose(of, substitution);
+    return obligations_valid(from, substitution, asked);
+}
+
+Analysed<bool> TemplateRules::obligations_valid(Template from,
+                                                Substitution &substitution,
+                                                ObligationsAsked asked)
+{
     for (uint32_t i = 0; i < from.obligation_count(); i++) {
         Optional<uint32_t> default_of = from.obligation_default(i);
-        if (!default_of || *default_of != parameter)
+        bool applies = asked.declared;
+        if (default_of)
+            applies = *default_of < asked.defaults.size() &&
+                      asked.defaults[*default_of];
+        if (!applies)
             continue;
-        Substitution substitution(
-            context, of.where(), of.depth(),
-            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
-        (void)enclose(of, substitution);
         auto valid = substitution.obligation_valid(from.obligation(i));
         if (!valid)
             return valid.failure();

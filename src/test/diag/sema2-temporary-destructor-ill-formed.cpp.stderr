@@ -1,0 +1,12 @@
+sema2-temporary-destructor-ill-formed.cpp:13:13: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-temporary-destructor-ill-formed.cpp:16:14: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-temporary-destructor-ill-formed.cpp:19:11: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-temporary-destructor-ill-formed.cpp:22:12: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-temporary-destructor-ill-formed.cpp:24:23: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+sema2-temporary-destructor-ill-formed.cpp:25:34: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here

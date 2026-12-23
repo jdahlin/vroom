@@ -595,6 +595,11 @@ struct IfValue {
     bool u;
 };
 
+/* cxx-token.cpp: whether `suffix`, touching a literal of `kind`, is that
+   literal's ud-suffix in language mode `cxx` ([lex.ext]) */
+bool literal_suffix(int cxx, int kind, const char *suffix, size_t n);
+/* ... and whether the identifier t, just read, is one, so no macro's name */
+bool literal_suffix_touches(const pp::Context *p, const pp::Ptok *t);
 /* cxx-token.cpp: whether `s`, a literal of `kind` with what ## put after it,
    is one user-defined literal ([cpp.concat]/3, [lex.ext]) */
 bool pasted_literal(int cxx, int kind, const char *s, size_t n);

@@ -4,6 +4,7 @@
  *     postfix-expression:
  *         postfix-expression ( expression-list_opt )
  */
+#include <algorithm>
 #include "source-location.h"
 #include "../template/templates.h"
 #include "../class/special-members.h"
@@ -207,16 +208,14 @@ bool ExpressionRules::waits_for_instantiation(
                   associates_current_instantiation(argument.type());
     DependentRanking ranking;
     for (Declaration d : found)
-        if (auto t = d.as_template()) {
-            decides = decides || told_apart_by_heads(*t, found);
-        } else if (auto f = d.as_function()) {
+        if (auto f = d.as_function()) {
             decides =
                 decides ||
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
             ranking.add(*f, arguments.size());
         }
-    return decides || ranking.waits();
+    return decides || ranking.waits() || told_apart_by_heads(found);
 }
 
 /* the templated function of `t`, a member of the current instantiation */
@@ -233,23 +232,51 @@ static Optional<Function> current_member_template(Optional<Template> t)
     return pattern->as_function();
 }
 
+/* a parameter list's place among others: equal lists have equal keys */
+static uint64_t parameters_key(ParameterList parameters)
+{
+    uint64_t key = parameters.size();
+    for (Parameter parameter : parameters) {
+        StoredType type = parameter.type.unqualified().stored();
+        uint32_t referred = 0;
+        if (auto compound = type.compound_record())
+            referred = compound.value().hashed();
+        else if (auto class_ = type.class_declaration())
+            referred = class_.value().hashed();
+        key = (key ^ referred) * 0x100000001b3;
+    }
+    return key;
+}
+
 /* [temp.dep]/1: of the current instantiation, function templates of one
    parameter list differ in their template heads alone, whose defaults and
    constraints name the class's parameters: the instantiation's to choose
    among ([impl.clang]) */
-bool ExpressionRules::told_apart_by_heads(Template of,
-                                          const LookupResult &found)
+bool ExpressionRules::told_apart_by_heads(const LookupResult &found)
 {
-    auto function = current_member_template(of);
-    if (!function)
-        return false;
+    struct Head {
+        uint64_t key;
+        Template of;
+        Function function;
+    };
+    OwnedArray<Head> heads;
+    for (Declaration d : found)
+        if (auto t = d.as_template())
+            if (auto function = current_member_template(t))
+                heads.append({.key = parameters_key(function->parameters()),
+                              .of = *t,
+                              .function = *function});
+    std::sort(heads.begin(), heads.end(),
+              [](const Head &a, const Head &b) { return a.key < b.key; });
     bool alike = false;
-    for (Declaration d : found) {
-        auto t = d.as_template();
-        auto other = current_member_template(t);
-        alike = alike || (other && !(*t == of) &&
-                          other->parameters() == function->parameters());
-    }
+    for (uint32_t i = 0; i < heads.size(); i++)
+        for (uint32_t j = i + 1; j < heads.size() && !alike; j++) {
+            if (heads[j].key != heads[i].key)
+                break;
+            alike = !(heads[i].of == heads[j].of) &&
+                    heads[i].function.parameters() ==
+                        heads[j].function.parameters();
+        }
     return alike;
 }
 
@@ -297,16 +324,20 @@ bool ExpressionRules::of_current_instantiation(Type type)
     return c && c->is_pattern();
 }
 
-bool ExpressionRules::has_deduced_operator(Expression operand)
+bool ExpressionRules::has_deduced_subscript(Expression object)
 {
-    auto c = operand.type().as_class();
+    auto c = object.type().as_class();
     if (!c || !c->is_pattern())
         return false;
+    Name subscript = Name::operator_of(PreprocessingOpOrPunc::LeftBracket);
     bool found = false;
-    for (Declaration member : c->members().members_after(none_value))
-        if (auto f = member.as_function())
-            found = found || (f->name().is_operator() &&
-                              f->has_undeduced_return() && f->is_templated());
+    for (Declaration member : context.lookup_in(c->members(), subscript)) {
+        Optional<Function> f = member.as_function();
+        if (auto t = member.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        found = found || (f && f->name() == subscript &&
+                          f->has_undeduced_return() && f->is_templated());
+    }
     return found;
 }
 
@@ -1201,6 +1232,66 @@ Checked ExpressionRules::consider_found(
     return done;
 }
 
+static Checked complete_result(Context &context,
+                               const Context::CallResult &result)
+{
+    if (!result.type)
+        return done;
+    auto c = result.type->as_class();
+    if (!c)
+        return done;
+    /* [basic.def.odr]/12.9: "A class type T must be complete if ... a
+       function with a return type or argument type of type T is defined
+       ... or called" */
+    if (Checked made = TemplateRules(context).complete(*c); !made)
+        return made.failure();
+    /* ([temp.res]/8: a member class of the current instantiation defined
+       later) */
+    if (!c->is_defined() && !result.type->is_instantiation_dependent()) {
+        if (!result.chosen)
+            return context.ill_formed(
+                *result.incomplete_at, "expr.call",
+                "calling function with incomplete return type '{}'",
+                *result.type);
+        Failed failed =
+            context.ill_formed(*result.incomplete_at, "expr.call",
+                               "calling '{}' with incomplete return type '{}'",
+                               result.chosen->name(), *result.type);
+        context.note(result.chosen->where(), "'{}' declared here",
+                     result.chosen->name());
+        /* (used all the same: its definition's errors follow) */
+        (void)TemplateRules(context).use(*result.chosen, *result.incomplete_at);
+        return failed;
+    }
+    return AccessRules(context).destructor_accessible(
+        *result.at, *c, AccessRules::Destroyed::Temporary);
+}
+
+Checked ExpressionRules::result_object(const Context::CallResult &result)
+{
+    if (context.decltype_unevaluated == 0 ||
+        context.unevaluated != context.decltype_unevaluated)
+        return complete_result(context, result);
+    /* (the operand's own call is the last one met in it: each is checked
+       when another follows) */
+    Context::CallResult before = context.unchecked_result;
+    context.unchecked_result = result;
+    return complete_result(context, before);
+}
+
+Checked ExpressionRules::decltype_result(Expression e)
+{
+    while (e.kind() == ExpressionKind::Comma)
+        e = e.right();
+    bool call = e.kind() == ExpressionKind::Call ||
+                e.kind() == ExpressionKind::MemberCall ||
+                e.kind() == ExpressionKind::IndirectCall;
+    Context::CallResult last = context.unchecked_result;
+    if (call && last.at && *last.at == e.where())
+        return done;
+    return complete_result(context, last);
+}
+
 /* [over.call.func]/3: a call of the functions `found` names */
 Analysed<Expression> ExpressionRules::named_call(
     SyntaxElement callee, Location place, Name name, LookupResult found,
@@ -1588,23 +1679,12 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
                                  written, unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    /* [basic.lval]/9: the call's type is complete, outside a decltype's
-       operand; [class.dtor]/15: its result is a temporary, destroyed */
-    if (auto c = function->return_type().as_class();
-        c && context.unevaluated == context.requirement_unevaluated) {
-        if (Checked made = TemplateRules(context).complete(*c); !made)
-            return made.failure();
-        if (!c->is_defined() &&
-            !function->return_type().is_instantiation_dependent())
-            return context.ill_formed(
-                place.parenthesis, "expr.call",
-                "calling function with incomplete return type '{}'",
-                function->return_type());
-        if (Checked checked = AccessRules(context).destructor_accessible(
-                place.at, *c, AccessRules::Destroyed::Temporary);
-            !checked)
-            return checked.failure();
-    }
+    if (Checked checked = result_object({.type = function->return_type(),
+                                         .at = place.at,
+                                         .incomplete_at = place.parenthesis,
+                                         .chosen = none_value});
+        !checked)
+        return checked.failure();
     SpecialMemberRules special(context);
     special.prepare_calls(function->return_type());
     for (Type parameter : parameters)

@@ -1068,9 +1068,9 @@ inline QualifiedId qualified_declarator_id(SyntaxElement d)
  * the init-declarator-list ({} without one): the element after the
  * decl-specifier-seq
  */
-/* [dcl.pre]/1: a structured binding declaration, `[ identifier-list ]`
-   (of one identifier, the identifier a token of the declaration) */
-inline bool structured_binding(SimpleDeclaration d)
+/* [dcl.pre]/1: a structured binding declaration (or for-range-declaration),
+   `[ identifier-list ]` (of one identifier, the identifier a token of the declaration) */
+template <class Written> bool structured_binding(Written d)
 {
     if (d.identifier_list())
         return true;

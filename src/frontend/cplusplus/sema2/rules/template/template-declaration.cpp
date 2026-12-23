@@ -196,10 +196,16 @@ void DeclarationRules::alias_template(
 {
     Restore<bool> observable(context.constraint_observable, true);
     /* [temp.alias]/2: what the defining-type-id requires of the arguments
-       is kept with the template, to be asked where they are known (the
-       head's own are not: a default argument is substituted where used) */
+       is kept with the template, to be asked where they are known; of the
+       head's, those of a default argument, asked where it is used */
     Restore<bool> collecting(context.collecting_obligations, true);
+    OwnedArray<Context::Obliged> of_defaults;
+    for (const Context::Obliged &o : context.obligations)
+        if (o.default_of)
+            of_defaults.append(o);
     context.obligations.clear();
+    for (const Context::Obliged &o : of_defaults)
+        context.obligations.append(o);
     AliasAlignment alias;
     context.alias_named = none_value;
     auto aliased = alias_type(written, alias);
@@ -2128,6 +2134,8 @@ Analysed<Template> DeclarationRules::template_named(
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
         context.access_as = declared;
+        /* (of the head's default arguments, asked where one is used) */
+        context.set_obligations(declared);
         return declared;
     }
     auto earlier = previous->as_template();

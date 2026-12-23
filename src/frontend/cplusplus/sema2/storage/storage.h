@@ -904,6 +904,9 @@ struct Storage {
            and its defaulted ones known; [abi:non-trivial-parameters]:
            then, it is non-trivial for the purposes of calls */
         bool copies_declared : 1 = false;
+        /* ... asked while it was not complete: it is among the classes
+           settled later (Context::unsettled_passing) */
+        bool passing_unsettled : 1 = false;
         ClassCalls calls : 2 = ClassCalls::Unsettled;
         /* its copies and assignments are its bytes' and call nothing the
            program declared (known: found once) */

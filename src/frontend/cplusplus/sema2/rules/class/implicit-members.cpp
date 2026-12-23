@@ -586,10 +586,16 @@ Checked SpecialMemberRules::parameters_destroyed(Function f)
 
 void SpecialMemberRules::prepare_calls(Type type)
 {
-    if (auto c = type.as_class())
-        if (!c->is_nontrivial_for_calls() ||
-            (context.has_trivial_abi && c->has_nontrivial_destructor()))
-            declare_copies(*c);
+    auto c = type.as_class();
+    if (!c)
+        return;
+    if (!c->is_defined()) {
+        context.settle_passing_later(*c);
+        return;
+    }
+    if (!c->is_nontrivial_for_calls() ||
+        (context.has_trivial_abi && c->has_nontrivial_destructor()))
+        declare_copies(*c);
 }
 
 void SpecialMemberRules::prepare_calls(Function f)
