@@ -2170,8 +2170,8 @@ bool Context::vector_bits_convert(Type from, Type to) const
     return a && b && a->size * x->lanes() == b->size * y->lanes();
 }
 
-/* [impl.clang] Microsoft's inheritance model of a complete class without
-   virtual bases: multiple where an adjustment of `this` may be needed */
+/* [impl.clang] Microsoft's inheritance model of a class without virtual
+   bases: multiple where an adjustment of `this` may be needed */
 static bool multiple_inheritance_model(Class c)
 {
     Class at = c;
@@ -2191,13 +2191,15 @@ static bool multiple_inheritance_model(Class c)
 
 /* [impl.clang]: a pointer to data member is an int's offset; to
    member function, a pointer, and under multiple inheritance an adjustment
-   beside it.  A class with virtual bases or not yet complete has other
-   models, not laid out yet */
+   beside it.  A class has its model from its base-clause on, in its own
+   definition too.  One with virtual bases or only declared has other models,
+   not laid out yet */
 Optional<ObjectLayout>
 Context::microsoft_member_pointer_layout(MemberPointerType member) const
 {
     auto of = member.class_type().as_class();
-    if (!of || !of->alignment() || of->has_virtual_bases())
+    if (!of || of->has_virtual_bases() ||
+        (!of->is_defined() && !in_definition_of(*of)))
         return none_value;
     if (!member.to_function())
         return ObjectLayout{.size = 4, .alignment = 4};
