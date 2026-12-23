@@ -1128,14 +1128,24 @@ Analysed<Expression> ExpressionRules::named_call(
             if (specified)
                 template_id = specified->written;
             auto candidate = Analysed<Optional<Function>>(Optional<Function>());
-            if (substituted)
-                candidate = TemplateRules(context).call_candidate(
-                    *t, arguments,
-                    CheckedSpan<const TemplateArgument>{explicit_.data(),
-                                                        explicit_.size()});
-            else
+            if (substituted) {
+                /* [temp.arg]/1: each converted to its parameter, as of a
+                   template ordinary lookup found: the arguments of a
+                   template-id that found none are kept as written */
+                TemplateRules templates(context);
+                ScratchFrame<TemplateArgument> its(context.scratch);
+                auto matched = templates.matched_leading(
+                    *t, {explicit_.data(), explicit_.size()}, its,
+                    resolution.where());
+                if (!matched)
+                    return matched.failure();
+                if (!*matched)
+                    continue;
+                candidate = templates.call_candidate(*t, arguments, its.span());
+            } else {
                 candidate =
                     argument_dependent_template(*t, arguments, template_id);
+            }
             if (!candidate)
                 return candidate.failure();
             if (*candidate)

@@ -2400,6 +2400,7 @@ sema2-conversion-class-results	compiles
 sema2-conversion-functions	compiles
 sema2-conversion-operands	compiles
 sema2-cpu-supports-unknown	compiles
+sema2-current-instantiation-list	compiles
 sema2-cv	compiles
 sema2-declarations	compiles
 sema2-declared-destructor-members	compiles
@@ -2598,6 +2599,7 @@ sema2-scalar-initializers	compiles
 sema2-scope-exits	compiles
 sema2-signature-expressions	compiles
 sema2-specialization-alignment	compiles
+sema2-specialization-once	compiles
 sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-cast-reference-conversion	compiles

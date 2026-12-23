@@ -150,6 +150,19 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     return list_initialize(destination, *analysed, copy);
 }
 
+/* [class.mem]/6: whether a default member initializer of `of` is written
+   and not analysed yet, as the outermost class's end is waited for */
+static bool awaits_initializer(Class of)
+{
+    bool awaits = false;
+    for (Declaration d : of.members())
+        if (auto member = d.as_data_member())
+            awaits = awaits || (member->initializer_instantiation() ==
+                                    Instantiation::Used &&
+                                !member->default_initializer());
+    return awaits;
+}
+
 /* [dcl.init.list]/5, [support.initlist]: E, when `type` is a
    specialization std::initializer_list<E> */
 Optional<Type> InitializationRules::initializer_list_element(Type type) const
@@ -212,11 +225,13 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();
-    /* [temp.dep.expr]: made at instantiation */
+    /* [temp.dep.expr]: made at instantiation; the current instantiation's
+       too where it cannot be made yet, incomplete or a default member
+       initializer of its still to be written */
     auto later = destination.as_class();
     if (destination.is_dependent() || list.is_type_dependent() ||
-        (later && !destination.is_complete() &&
-         Declaration(*later).is_pattern())) {
+        (later && Declaration(*later).is_pattern() &&
+         (!destination.is_complete() || awaits_initializer(*later)))) {
         DependentForm form = DependentForm::Construct;
         uint8_t op = 1;
         if (copy) {

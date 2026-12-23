@@ -2097,10 +2097,13 @@ Checked TemplateRules::member_initializer(DataMember member)
             "enclosing class '{}' outside of member functions",
             member.name(), within.name());
     }
+    /* [class.mem]/10: one needed while it is itself instantiated (clang's
+       words) */
     if (state == Instantiation::Defining)
-        return context.not_yet(member.where(), "class.mem",
-                               "a default member initializer that uses "
-                               "itself");
+        return context.ill_formed(member.where(), "class.mem",
+                                  "default member initializer for '{}' uses "
+                                  "itself",
+                                  member.name());
     if (state != Instantiation::Used)
         return instantiation_state(state);
     Substitution substitution(context, member.where());
