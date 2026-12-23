@@ -1336,8 +1336,8 @@ Analysed<Expression> ExpressionRules::resolved_call(
     const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Optional<Class> naming)
 {
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     /* [expr.const]/13: "An expression or conversion is an immediate
@@ -1360,7 +1360,7 @@ Analysed<Expression> ExpressionRules::resolved_call(
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 sequences, 0, &converted, *best);
+                                 attempt.sequences, 0, &converted, *best);
     if (!passed)
         return passed.failure();
     if (converted.size() == 1)
@@ -1436,8 +1436,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
                                             explicit_, substituted);
         !considered)
         return considered.failure();
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     if (qualified && best->is_pure())
@@ -1464,7 +1464,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
     ScratchFrame<Expression> converted(context.scratch);
     /* (the row's first sequence is the implied object's) */
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 sequences, 1, &converted, *best);
+                                 attempt.sequences, 1, &converted, *best);
     if (!passed)
         return passed.failure();
     /* [class.static]/2: a static member function called through a class

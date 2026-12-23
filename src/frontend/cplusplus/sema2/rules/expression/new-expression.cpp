@@ -689,17 +689,17 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
                                none_value, none_value);
             !considered)
             return considered.failure();
-        ScratchFrame<ConversionSequence> sequences(context.scratch);
+        OverloadResolution::Attempt attempt(resolution);
         /* (none viable with the alignment is no error: a lone candidate of
            that many parameters is otherwise chosen, to say why) */
         if (with_alignment) {
-            auto viable = resolution.any_viable();
+            auto viable = resolution.any_viable(attempt);
             if (!viable)
                 return viable.failure();
             if (!*viable)
                 continue;
         }
-        auto best = resolution.best_viable_function(sequences);
+        auto best = resolution.best_viable_function(attempt);
         if (!best)
             return best.failure();
         chosen = *best;
@@ -708,8 +708,9 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
             parameters.append(parameter.type);
         ScratchFrame<SyntaxElement> written(context.scratch);
         ScratchFrame<Expression> values(context.scratch);
-        auto given = pass_arguments(parts.written, at, parameters, arguments,
-                                    written, sequences, 0, &values, *chosen);
+        auto given =
+            pass_arguments(parts.written, at, parameters, arguments, written,
+                           attempt.sequences, 0, &values, *chosen);
         if (!given)
             return given.failure();
         for (Expression value : values)

@@ -304,21 +304,21 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     for (Function f : inherited)
         if (arguments.size() != 1 || !copies_through_base(f, c))
             resolution.consider(f);
+    OverloadResolution::Attempt attempt(resolution);
     /* (the implicit copy constructor's parameter from a braced-init-list,
        when no declared constructor takes the list) */
     if (arguments.size() == 1 && !list_arguments &&
         arguments[0].kind() == ExpressionKind::BracedList) {
-        auto viable = resolution.any_viable();
+        auto viable = resolution.any_viable(attempt);
         if (!viable)
             return viable.failure();
         if (!*viable)
             return list_initialize(type, arguments[0], true);
     }
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
-    return constructor_call(written, at, c, *best, arguments, sequences,
+    return constructor_call(written, at, c, *best, arguments, attempt.sequences,
                             list_arguments);
 }
 

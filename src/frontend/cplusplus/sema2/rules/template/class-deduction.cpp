@@ -135,12 +135,12 @@ ClassDeduction::deduced(Type placeholder, Location at,
                 consider({.list_only = true}, guides, arguments, resolution);
             !considered)
             return considered.failure();
-        auto viable = resolution.any_viable();
+        OverloadResolution::Attempt attempt(resolution);
+        auto viable = resolution.any_viable(attempt);
         if (!viable)
             return viable.failure();
         if (*viable) {
-            ScratchFrame<ConversionSequence> sequences(context.scratch);
-            auto best = resolution.best_guide(sequences);
+            auto best = resolution.best_guide(attempt);
             if (!best)
                 return best.failure();
             chosen = **best;
@@ -153,8 +153,8 @@ ClassDeduction::deduced(Type placeholder, Location at,
                                           *elements, resolution);
             !considered)
             return considered.failure();
-        ScratchFrame<ConversionSequence> sequences(context.scratch);
-        auto best = resolution.best_guide(sequences);
+        OverloadResolution::Attempt attempt(resolution);
+        auto best = resolution.best_guide(attempt);
         if (!best)
             return best.failure();
         chosen = **best;

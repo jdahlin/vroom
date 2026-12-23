@@ -642,8 +642,8 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             given.append(argument);
     OverloadResolution resolution(context, place, name, given);
     resolution.consider(function);
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     ScratchFrame<Type> parameters(context.scratch);
@@ -651,7 +651,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
     auto passed = pass_arguments(callee, place, parameters, given, written,
-                                 sequences, 0, &converted);
+                                 attempt.sequences, 0, &converted);
     if (!passed)
         return passed.failure();
     /* (the one trap with arguments, __builtin_verbose_trap: clang's debug
@@ -735,8 +735,8 @@ Analysed<Expression> ExpressionRules::replaceable_allocation(
                                    "a builtin allocation beside a template "
                                    "of the operator");
     }
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     if (!best->is_replaceable_allocation())
@@ -752,7 +752,7 @@ Analysed<Expression> ExpressionRules::replaceable_allocation(
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 sequences, 0, &converted);
+                                 attempt.sequences, 0, &converted);
     if (!passed)
         return passed.failure();
     return Expression(new (context) CallExpression(place, *best, converted));
