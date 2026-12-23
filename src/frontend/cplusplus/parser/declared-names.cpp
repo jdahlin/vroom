@@ -37,21 +37,14 @@ size_t DeclaredNames::latest_named(const Scope &s, uint32_t name) const
     size_t count = s.declarations.size();
     if (count <= searched_linearly)
         return named_before(s, name, count + 1);
-    /* (indexed as far as it is declared) */
-    ByName &names = s.names;
-    for (size_t k = names.previous.size(); k < count; k++) {
-        ByName::Slot &at = names.of(s.declarations[k].name);
-        names.previous.append(at.latest);
-        at.latest = static_cast<uint32_t>(k + 1);
-    }
-    return names.of(name).latest;
+    return names_of(s).of(name).latest;
 }
 
 size_t DeclaredNames::named_before(const Scope &s, uint32_t name,
                                    size_t i) const
 {
     if (s.declarations.size() > searched_linearly)
-        return s.names.previous[i - 1];
+        return name_indexes[s.by_name - 1].previous[i - 1];
     i--;
     while (i && s.declarations[i - 1].name != name)
         i--;
@@ -180,6 +173,26 @@ DeclaredNames::ByName::Slot &DeclaredNames::ByName::of(uint32_t name)
     return slots[i];
 }
 
+void DeclaredNames::ByName::index(const OwnedArray<Declaration> &declarations)
+{
+    for (size_t k = previous.size(); k < declarations.size(); k++) {
+        Slot &at = of(declarations[k].name);
+        previous.append(at.latest);
+        at.latest = static_cast<uint32_t>(k + 1);
+    }
+}
+
+DeclaredNames::ByName &DeclaredNames::names_of(const Scope &s) const
+{
+    if (!s.by_name) {
+        name_indexes.make();
+        s.by_name = name_indexes.size();
+    }
+    ByName &names = name_indexes[s.by_name - 1];
+    names.index(s.declarations);
+    return names;
+}
+
 ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
 {
     /* [namespace.def]/2: "If the identifier, when looked up, refers to a
@@ -218,7 +231,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
     s.enclosing = enclosing;
     ScopeIndex made = ScopeIndex{(scopes.size() - 1)};
     if (name) {
-        scopes[enclosing].declarations.append(
+        add(scopes[enclosing],
             {.name = name, .kind = NameKind::NamespaceName, .scope = made});
         journal.append(enclosing.index());
     }
@@ -283,7 +296,7 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, NameKind kind,
        of is a dependent type ([temp.dep.type]) */
     if (scopes[in].kind == ScopeKind::TemplateParameter)
         dependent = true;
-    scopes[in].declarations.append(
+    add(scopes[in],
         {.name = name, .kind = kind, .scope = region, .dependent = dependent});
     journal.append(in.index());
     if (scopes[in].kind == ScopeKind::Class && is_template_kind(kind)) {
@@ -335,7 +348,7 @@ void DeclaredNames::declare_template_parameter(uint32_t name, NameKind kind)
        is a dependent type ([temp.dep.type]/7) */
     bool dependent =
         kind == NameKind::TypeName || kind == NameKind::TemplateName;
-    scopes[current_scope].declarations.append(
+    add(scopes[current_scope],
         {.name = name, .kind = kind, .scope = 0, .dependent = dependent});
     journal.append(current_scope.index());
 }
@@ -423,6 +436,7 @@ ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
     const Scope &s = scopes[region];
     copy.kind = s.kind;
     copy.enclosing = s.enclosing;
+    copy.declarations.start_with_room(s.declarations.size());
     for (const Declaration &d : s.declarations)
         copy.declarations.append(d);
     ScopeIndex result = ScopeIndex{(scopes.size() - 1)};
@@ -475,7 +489,7 @@ void DeclaredNames::set_complete(ScopeIndex region, ScopeIndex complete)
 
 void DeclaredNames::declare_namespace_alias(uint32_t name, ScopeIndex nominated)
 {
-    scopes[current_scope].declarations.append(
+    add(scopes[current_scope],
         {.name = name, .kind = NameKind::NamespaceName, .scope = nominated});
     journal.append(current_scope.index());
 }
@@ -509,10 +523,13 @@ void DeclaredNames::rollback(Mark m)
             s.searched_with.resize(s.searched_with.size() - 1);
         else {
             size_t last = s.declarations.size() - 1;
-            if (s.names.previous.size() > last) {
-                s.names.of(s.declarations[last].name).latest =
-                    s.names.previous[last];
-                s.names.previous.resize(last);
+            if (s.by_name) {
+                ByName &names = name_indexes[s.by_name - 1];
+                if (names.previous.size() > last) {
+                    names.of(s.declarations[last].name).latest =
+                        names.previous[last];
+                    names.previous.resize(last);
+                }
             }
             s.declarations.resize(last);
         }

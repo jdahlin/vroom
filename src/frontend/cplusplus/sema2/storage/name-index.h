@@ -55,6 +55,11 @@ template <typename Declared> class RegionNames
             at = (at + 1) & mask;
         slots[at].first = declared;
     }
+    /* the name's bit in a scope's set of the names it may have */
+    static uint32_t bit(Name name)
+    {
+        return uint32_t{1} << (name.identifier * 0x9e3779b1u >> 27);
+    }
     /* the slots there is room for (-fcxx-sema2-statistics) */
     uint32_t room() const
     {

@@ -447,6 +447,8 @@ const char *cxx_pragma_text(const pp::CxxToken *t, size_t *len)
 
 uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
 {
+    if (!t->expansion) /* (no macro's: it is where it was read) */
+        return t->token.loc;
     auto s = std::bit_cast<uintptr_t>(t->token.s);
     auto within = [&](uint32_t i) {
         const pp::FileEntry *e = &p->files[i];

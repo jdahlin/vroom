@@ -144,7 +144,7 @@ struct UsingEnumerator {
         record.detail = detail;
         record.scope = scope;
         DeclarationIndex made = storage.declarations.append(record);
-        storage.names.add(scope, name, made);
+        storage.add_first_name(scope, name, made);
         return made;
     }
     UsingEnumerator()

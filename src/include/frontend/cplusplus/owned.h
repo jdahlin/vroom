@@ -255,7 +255,7 @@ template <typename Range> Enumerate<Range> enumerate(Range range)
 /* Index: the type operator[] takes.  In an ASan build every subscript is
    checked, and the room past the last element is poisoned, so a pointer
    from data() that runs past the end is reported too. */
-/* the ASan build's exact growth (OwnedArray::reserve) */
+/* the ASan build's exact growth (OwnedArray::grow) */
 inline constexpr size_t asan_exact_growth_below = 1024;
 
 template <typename T, typename Index = size_t> class OwnedArray
@@ -295,46 +295,21 @@ template <typename T, typename Index = size_t> class OwnedArray
         return *this;
     }
 
-    /* room for at least n elements */
+    /* room for at least n elements: almost always there, so only the test
+       is inline (capacity is a uint32_t, so a longer n is grow's) */
     void reserve(size_t n)
     {
-        /* size() is a uint32_t: no array grows past that (checked before
-           the room already there, which doubling may have made larger) */
+        if (n > capacity) [[unlikely]]
+            grow(n);
+    }
+    /* room for n elements and no more, when it has none yet: one of many
+       arrays that mostly stay short of reserve's 16 */
+    void start_with_room(size_t n)
+    {
         if (n > UINT32_MAX)
             common::out_of_memory();
-        if (n <= capacity)
-            return;
-        size_t grown = 16;
-        if (capacity)
-            grown = capacity * 2;
-        grown = std::max(grown, n);
-        /* in the ASan build a small array grows by what it needs, so every
-           append moves it (ASan's realloc never grows in place) and a
-           reference kept across one reads freed memory, which ASan reports;
-           a large one doubles, so that a test does not copy quadratically.
-           (Not under -fpch-image: the image allocator keeps a block in place
-           while it fits its size class.) */
-        if constexpr (VCC_ASAN)
-            if (n < asan_exact_growth_below)
-                grown = n;
-        /* (realloc copies the whole block) */
-        unpoison_room();
-        T *p = nullptr;
-        if (mapped) {
-            p = static_cast<T *>(heap_malloc(grown * sizeof(T)));
-            if (p && count)
-                memcpy(static_cast<void *>(p),
-                       static_cast<const void *>(elements), count * sizeof(T));
-            if (p)
-                release();
-        } else
-            p = static_cast<T *>(
-                heap_realloc(static_cast<void *>(elements), grown * sizeof(T)));
-        if (!p)
-            common::out_of_memory();
-        elements = p;
-        capacity = static_cast<uint32_t>(grown);
-        poison_room();
+        if (!capacity && n)
+            set_room(n);
     }
     /* value may be one of this array's own elements, which reserve moves:
        copied before (std::vector's push_back allows the same) */
@@ -516,6 +491,47 @@ template <typename T, typename Index = size_t> class OwnedArray
     }
 
   private:
+    [[gnu::noinline]] void grow(size_t n)
+    {
+        /* size() is a uint32_t: no array grows past that */
+        if (n > UINT32_MAX)
+            common::out_of_memory();
+        size_t grown = 16;
+        if (capacity)
+            grown = capacity * 2;
+        grown = std::max(grown, n);
+        /* in the ASan build a small array grows by what it needs, so every
+           append moves it (ASan's realloc never grows in place) and a
+           reference kept across one reads freed memory, which ASan reports;
+           a large one doubles, so that a test does not copy quadratically.
+           (Not under -fpch-image: the image allocator keeps a block in place
+           while it fits its size class.) */
+        if constexpr (VCC_ASAN)
+            if (n < asan_exact_growth_below)
+                grown = n;
+        set_room(grown);
+    }
+    void set_room(size_t grown)
+    {
+        /* (realloc copies the whole block) */
+        unpoison_room();
+        T *p = nullptr;
+        if (mapped) {
+            p = static_cast<T *>(heap_malloc(grown * sizeof(T)));
+            if (p && count)
+                memcpy(static_cast<void *>(p),
+                       static_cast<const void *>(elements), count * sizeof(T));
+            if (p)
+                release();
+        } else
+            p = static_cast<T *>(
+                heap_realloc(static_cast<void *>(elements), grown * sizeof(T)));
+        if (!p)
+            common::out_of_memory();
+        elements = p;
+        capacity = static_cast<uint32_t>(grown);
+        poison_room();
+    }
     /* elements [from, to) may be used */
     void unpoison(size_t from, size_t to)
     {

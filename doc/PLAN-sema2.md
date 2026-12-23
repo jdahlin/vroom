@@ -1067,6 +1067,22 @@ sort, and lowering places case labels by a cursor (a 20,000-case switch:
 0.47 s to 0.10 s).  The block redefinition and constructor access
 messages are clang's now.
 
+### Skia (2026-12-23)
+
+Skia's 551 C++ files with `-fsema2`, against main before the change: 1,509
+-> 1,280 G instructions (-15.2%), every object identical.  On a sample of
+69 of them: `-c` 200.8 -> 170.4 G (-15.1%), `-fsyntax-only` 181.4 -> 151.6 G
+(-16.4%), mean peak memory 94.2 -> 88.5 MB, the largest 167 -> 156 MB.
+What gave it: a cache of recent identifiers and in-line token and keyword
+tests in the parser, a filter of the names a scope has
+(`Storage::names_first`), attribute names compared without interning; for
+memory, piece ends only for tokens of several pieces, a declarative
+region's by-name index made when first asked for, and the flags of
+`FunctionRecord` and `VariableRecord` together.  No analysis function has
+more than 1.2% of the instructions after it.  `SyntaxNode` stays at 20
+bytes: 16 would leave 17 bits for the number of children, and an
+initializer-list may have more.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

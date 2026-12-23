@@ -61,19 +61,17 @@ void TokenStream::resume()
     make_through(TokenIndex{UINT32_MAX - 1});
     if (!kept.empty() && kept.back().at.index() == tokens.size() - 1) {
         preprocessing_tokens.resize(kept.back().first);
+        c_piece_end.resize(kept.back().first);
         kept.resize(kept.size() - 1);
     }
     tokens.truncate(tokens.size() - 1);
     /* the end's spelling goes with it: the next token is in its place */
     c_token_end.resize(c_token_end.size() - 1);
     /* (a prefix of no tokens leaves nothing) */
-    size_t kept_pieces = 0, bytes = 0;
+    size_t bytes = 0;
 
     if (!c_token_end.empty())
-        kept_pieces = c_token_end.back();
-    c_piece_end.resize(kept_pieces);
-    if (!c_piece_end.empty())
-        bytes = c_piece_end.back();
+        bytes = c_token_end.back();
     c_spellings.resize(bytes);
     if (!expansion_runs.empty() &&
         expansion_runs.back().first.index() == tokens.size())
@@ -133,35 +131,38 @@ pp::CxxToken TokenStream::read_c()
 void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
 {
     for (size_t k = 0; k < count; k++) {
-        size_t length = 0;
-
         if (k)
             c_spellings.append(' ');
         if (pieces[k].token.kind != lex::LexTokenEof) {
             /* (spelled in place: never longer than it is written) */
             uint32_t before = c_spellings.size();
+            size_t length = 0;
             char *at = c_spellings.extend(pieces[k].token.len);
             const char *s = pp::cxx_token_spell(&pieces[k], at, &length);
             if (s != at)
                 memcpy(at, s, length);
             c_spellings.truncate(before + length);
         }
-        c_piece_end.append(c_spellings.size());
+        if (count > 1)
+            c_piece_end.append(c_spellings.size());
     }
-    c_token_end.append(c_piece_end.size());
+    c_token_end.append(c_spellings.size());
 }
 
 void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
 {
-    make_through(i);
+    CheckedSpan<const char> whole = kept_spelling(i);
     if (i.index() >= tokens.size())
         i = TokenIndex{(tokens.size() - 1)};
-    size_t piece = k;
-    if (i.index())
-        piece += c_token_end[i.index() - 1];
-    size_t begin = 0;
-    if (piece) /* (a later piece of a token follows a space) */
-        begin = c_piece_end[piece - 1] + (k != 0);
+    auto several = kept_of(i);
+    if (several.empty()) {
+        common::buffer_append(out, whole.data(), whole.size());
+        return;
+    }
+    size_t piece = several[0].first + k;
+    auto begin = static_cast<size_t>(whole.data() - c_spellings.data());
+    if (k) /* (a later piece of a token follows a space) */
+        begin = c_piece_end[piece - 1] + 1;
     common::buffer_append(out, c_spellings.data() + begin,
                           c_piece_end[piece] - begin);
 }
@@ -260,20 +261,6 @@ void TokenStream::make_more_c(TokenIndex i)
 void TokenStream::make_more(TokenIndex i)
 {
     make_more_c(i);
-}
-
-const Token &TokenStream::operator[](TokenIndex i)
-{
-    make_through(i);
-    if (i.index() < tokens.size())
-        return tokens[i];
-    return tokens.back();
-}
-
-bool TokenStream::at_end(TokenIndex i)
-{
-    make_through(i);
-    return i.index() + 1 >= tokens.size() && complete;
 }
 
 CheckedSpan<const TokenStream::KeptPieces>
@@ -405,14 +392,10 @@ CheckedSpan<const char> TokenStream::kept_spelling(TokenIndex i)
     size_t at = i.index();
     if (at >= tokens.size())
         at = tokens.size() - 1;
-    size_t first = 0;
-    if (at)
-        first = c_token_end[at - 1];
     size_t begin = 0;
-    if (first)
-        begin = c_piece_end[first - 1];
-    return {c_spellings.data() + begin,
-            c_piece_end[c_token_end[at] - 1] - begin};
+    if (at)
+        begin = c_token_end[at - 1];
+    return {c_spellings.data() + begin, c_token_end[at] - begin};
 }
 
 size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)

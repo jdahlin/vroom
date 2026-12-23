@@ -145,7 +145,7 @@ unsigned level_of_operator(const Token &t)
 {
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return binary_production_count;
-    PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(t.op_or_punc);
+    PreprocessingOpOrPunc op = t.op_or_punc;
     for (unsigned level = 0; level < binary_production_count; level++)
         for (unsigned i = 0; i < binary_productions[level].operator_count; i++)
             if (binary_productions[level].operators[i] == op)

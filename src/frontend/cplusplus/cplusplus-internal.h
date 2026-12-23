@@ -337,11 +337,11 @@ inline auto with_value(T &variable, std::type_identity_t<T> value, F &&call)
 }
 
 /* [lex.operators]: whether a token is the operator or punctuator op, in
-   either of its spellings ([lex.digraph]) */
+   either of its spellings ([lex.digraph]): a token's op_or_punc is the
+   primary's already (Lexer::convert_from_into) */
 inline bool is_operator(const Token &t, PreprocessingOpOrPunc op)
 {
-    return t.kind == TokenKind::OperatorOrPunctuator &&
-           preprocessing_op_or_punc_primary(t.op_or_punc) == op;
+    return t.kind == TokenKind::OperatorOrPunctuator && t.op_or_punc == op;
 }
 
 /* [lex.operators]: the bracket that closes the one opening at t, ( [ or {;
@@ -403,7 +403,7 @@ inline bool is_assignment_operator(const Token &t)
 {
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
-    switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
+    switch (t.op_or_punc) {
     case PreprocessingOpOrPunc::Equal:
     case PreprocessingOpOrPunc::StarEqual:
     case PreprocessingOpOrPunc::SlashEqual:
