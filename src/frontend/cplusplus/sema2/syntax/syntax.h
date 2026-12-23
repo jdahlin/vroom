@@ -1072,12 +1072,7 @@ inline QualifiedId qualified_declarator_id(SyntaxElement d)
    `[ identifier-list ]` (of one identifier, the identifier a token of the declaration) */
 template <class Written> bool structured_binding(Written d)
 {
-    if (d.identifier_list())
-        return true;
-    bool bracket = false;
-    for (SyntaxElement e : d.elements())
-        bracket = bracket || e.is(PreprocessingOpOrPunc::LeftBracket);
-    return bracket;
+    return d.has(SyntaxFact::StructuredBinding);
 }
 
 /* its [, where clang has the unnamed variable */

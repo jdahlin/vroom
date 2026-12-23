@@ -450,7 +450,8 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
             return 0;
         if (!accept(PreprocessingOpOrPunc::Semicolon))
             return expected("';' after the declaration", "dcl.pre");
-        return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
+        return finish_node(SyntaxKind::SimpleDeclaration, mark, first,
+                           SyntaxFact::StructuredBinding);
     }
 
     DeclaratorFacts facts;
@@ -467,6 +468,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     if (facts.name && !facts.qualified_id)
         declare_declarator(specifiers, facts);
     bool function = facts.first == Derivation::Function;
+    bool placeholder_parameter = facts.placeholder_parameter;
     /* [dcl.decl]/1: init-declarator: declarator requires-clause, and
        [dcl.fct.def.general]/1: declarator requires-clause function-body */
     /* [dcl.decl]/3 [impl.clang] as clang reads it: "trailing requires clause
@@ -509,7 +511,9 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         function_body(facts);
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::FunctionDefinition, mark, first);
+        return finish_node(SyntaxKind::FunctionDefinition, mark, first,
+                           SyntaxFacts().with(SyntaxFact::PlaceholderParameter,
+                                              placeholder_parameter));
     }
     if (!specifiers.node && !facts.qualified_id) {
         /* nodeclspec-function-declaration is a member's, or an
@@ -540,13 +544,17 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         init_declarator(specifiers, next, false);
         if (failed())
             return 0;
+        placeholder_parameter =
+            placeholder_parameter || next.placeholder_parameter;
         count++;
     }
     if (count > 1)
         finish_node(SyntaxKind::InitDeclaratorList, list_mark, list_first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the declaration", "dcl.pre");
-    return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
+    return finish_node(SyntaxKind::SimpleDeclaration, mark, first,
+                       SyntaxFacts().with(SyntaxFact::PlaceholderParameter,
+                                          placeholder_parameter));
 }
 
 /*

@@ -140,22 +140,23 @@ static void declarators_of(SyntaxElement declaration,
 Analysed<SyntaxElement>
 DeclarationRules::abbreviated_clause(SyntaxElement declaration)
 {
+    if (!declaration.has(SyntaxFact::PlaceholderParameter))
+        return SyntaxElement();
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     declarators_of(declaration, &declarators);
     SyntaxElement found;
     for (SyntaxElement declarator : declarators) {
         syntax::ParametersAndQualifiers clause =
             syntax::declared_parameters(declarator);
-        if (!clause)
+        if (!clause.has(SyntaxFact::PlaceholderParameter))
             continue;
-        ScratchFrame<PlaceholderParameter> own(context.scratch);
-        placeholder_parameters(SyntaxRef(clause), &own);
-        if (own.empty())
-            continue;
-        if (declarators.size() > 1)
+        if (declarators.size() > 1) {
+            ScratchFrame<PlaceholderParameter> own(context.scratch);
+            placeholder_parameters(SyntaxRef(clause), &own);
             return context.not_yet(own[0].placeholder, "dcl.fct",
                                    "an abbreviated function template beside "
                                    "another declarator");
+        }
         found = clause;
     }
     return found;

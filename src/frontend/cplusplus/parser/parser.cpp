@@ -382,11 +382,11 @@ NodeIndex Parser::beyond_this_step(const char *where)
 }
 
 NodeIndex Parser::finish_node(SyntaxKind kind, size_t mark,
-                              TokenIndex first_token)
+                              TokenIndex first_token, SyntaxFacts facts)
 {
     NodeIndex n =
         tree.make(kind, {pending.data() + mark, pending.size() - mark},
-                  first_token, position);
+                  first_token, position, facts);
     pending.resize(mark);
     pending.append(SyntaxChild::node(n));
     return n;

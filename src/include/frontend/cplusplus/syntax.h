@@ -218,6 +218,11 @@ class SyntaxRef
     {
         return is(k) || is(k2, more...);
     }
+    /* what the parser recorded of the node (false for an empty view) */
+    bool has(SyntaxFact fact) const
+    {
+        return n && node().facts.has(fact);
+    }
     /* whether child c is a node of kind k */
     bool is(SyntaxChild c, SyntaxKind k) const
     {

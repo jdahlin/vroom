@@ -309,8 +309,27 @@ struct SyntaxChild {
     }
 };
 
+/*
+ * What the parser found out about a node while it parsed it, which the
+ * node's children tell only to who searches them again.  Set where the
+ * parser decides, read by analysis (SyntaxRef::has).
+ */
+enum class SyntaxFact : uint16_t {
+    /* parameters-and-qualifiers, and the function-definition,
+       simple-declaration or member-declaration whose declarator declares a
+       function with them: a parameter's type has a placeholder
+       ([dcl.fct]/18: an abbreviated function template) */
+    PlaceholderParameter = 1,
+    /* simple-declaration, for-range-declaration: with an identifier-list
+       ([dcl.pre]/8) */
+    StructuredBinding = 2,
+};
+template <> inline constexpr bool is_flag_enum<SyntaxFact> = true;
+using SyntaxFacts = Flags<SyntaxFact>;
+
 struct SyntaxNode {
     SyntaxKind kind;
+    SyntaxFacts facts;
     /* the node's children are children[first_child .. first_child+child_count) */
     uint32_t first_child, child_count;
     /* the tokens the node covers: [first_token, end_token) */
@@ -331,7 +350,8 @@ class SyntaxTree
     SyntaxTree &operator=(const SyntaxTree &) = delete;
 
     NodeIndex make(SyntaxKind kind, CheckedSpan<const SyntaxChild> children,
-                   TokenIndex first_token, TokenIndex end_token);
+                   TokenIndex first_token, TokenIndex end_token,
+                   SyntaxFacts facts = {});
     const SyntaxNode &operator[](NodeIndex n) const
     {
         return nodes[n.index()];
@@ -948,6 +968,8 @@ struct DeclaratorFacts {
        qualified or an operator-function-id) */
     uint32_t name = 0;
     Derivation first = Derivation::None;
+    /* first is Function: a parameter of it has a placeholder */
+    bool placeholder_parameter = false;
     /* noptr-declarator parameters-and-qualifiers trailing-return-type */
     bool trailing_return = false;
     /* the function parameter scope of the declarator's last
@@ -973,6 +995,8 @@ struct DeclSpecifierFacts {
     bool typedef_ = false;
     TokenIndex typedef_at = 0;
     bool has_defining_type_specifier = false;
+    /* a placeholder-type-specifier ([dcl.spec.auto]) */
+    bool placeholder = false;
     /* a class-specifier, enum-specifier or elaborated-type-specifier, which
        may be all a declaration declares ([dcl.pre]/5) */
     bool declares_type = false;
@@ -1311,7 +1335,8 @@ class Parser
     bool accept(ExtensionKeyword k);
     /* the node of the children since mark, added to the pending children
        in their place */
-    NodeIndex finish_node(SyntaxKind kind, size_t mark, TokenIndex first_token);
+    NodeIndex finish_node(SyntaxKind kind, size_t mark, TokenIndex first_token,
+                          SyntaxFacts facts = {});
     /* item ..._opt , item ..._opt , ...: each item parsed by item(),
        then after(), which may fail the parse (both return false when
        failed()); the list is a node of kind list only if it has more than
@@ -1595,8 +1620,8 @@ class Parser
     /* *parameters: the function parameter scope it made */
     NodeIndex parameters_and_qualifiers(Optional<ScopeIndex &> parameters = {});
     bool parameters_follow(DeclaratorForm form);
-    NodeIndex parameter_declaration_clause();
-    NodeIndex parameter_declaration();
+    NodeIndex parameter_declaration_clause(Optional<bool &> placeholder = {});
+    NodeIndex parameter_declaration(Optional<bool &> placeholder = {});
     NodeIndex trailing_return_type();
     NodeIndex type_id();
     NodeIndex noexcept_specifier();
@@ -1621,7 +1646,7 @@ class Parser
     NodeIndex member_declaration_alternative();
     NodeIndex member_declarator(const DeclSpecifierFacts &specifiers,
                                 size_t mark, TokenIndex first, bool first_one,
-                                bool *definition);
+                                bool *definition, bool &placeholder_parameter);
     /* virt-specifier-seq_opt: 0 when there is none */
     NodeIndex virt_specifier_seq();
     bool at_virt_specifier(unsigned ahead = 0);

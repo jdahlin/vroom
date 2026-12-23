@@ -341,10 +341,11 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                 facts.first = Derivation::Array;
         } else if (at(PreprocessingOpOrPunc::LeftParenthesis) &&
                    (head || suffixes || form != DeclaratorForm::Concrete)) {
+            NodeIndex clause;
             if (form != DeclaratorForm::Concrete) {
                 if (!parameters_follow(form))
                     break;
-                parameters_and_qualifiers(facts.parameters);
+                clause = parameters_and_qualifiers(facts.parameters);
                 if (failed())
                     return 0;
                 facts.has_parameters = true;
@@ -374,7 +375,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     FlagSet detour(lookup_in_member_scope,
                                    lookup_in_member_scope ||
                                        facts.has_member_of);
-                    parameters_and_qualifiers(facts.parameters);
+                    clause = parameters_and_qualifiers(facts.parameters);
                     names.reenter(outer);
                     if (!failed()) {
                         attempt.commit();
@@ -431,8 +432,11 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     break;
                 }
             }
-            if (facts.first == Derivation::None)
+            if (facts.first == Derivation::None) {
                 facts.first = Derivation::Function;
+                facts.placeholder_parameter =
+                    tree[clause].facts.has(SyntaxFact::PlaceholderParameter);
+            }
         } else {
             break;
         }

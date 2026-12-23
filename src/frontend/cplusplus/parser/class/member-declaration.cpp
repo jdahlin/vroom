@@ -627,13 +627,17 @@ NodeIndex Parser::member_declaration_alternative()
     size_t list_mark = begin_node();
     TokenIndex list_first = position;
     bool definition = false;
+    bool placeholder_parameter = false;
     if (template_declarator_violates(specifiers, true))
         return 0;
-    member_declarator(specifiers, list_mark, list_first, true, &definition);
+    member_declarator(specifiers, list_mark, list_first, true, &definition,
+                      placeholder_parameter);
     if (failed())
         return 0;
     if (definition)
-        return finish_node(SyntaxKind::FunctionDefinition, mark, first);
+        return finish_node(SyntaxKind::FunctionDefinition, mark, first,
+                           SyntaxFacts().with(SyntaxFact::PlaceholderParameter,
+                                              placeholder_parameter));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq appertains to a
        friend declaration ([class.friend]), that declaration shall be a
        definition."  [ext:gnu_attributes] GCC's attributes are allowed there
@@ -648,7 +652,7 @@ NodeIndex Parser::member_declaration_alternative()
         if (template_declarator_violates(specifiers, false))
             return 0;
         member_declarator(specifiers, begin_node(), position, false,
-                          &definition);
+                          &definition, placeholder_parameter);
         if (failed())
             return 0;
         count++;
@@ -657,7 +661,9 @@ NodeIndex Parser::member_declaration_alternative()
         finish_node(SyntaxKind::MemberDeclaratorList, list_mark, list_first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the member-declaration", "class.mem");
-    return finish_node(SyntaxKind::MemberDeclaration, mark, first);
+    return finish_node(SyntaxKind::MemberDeclaration, mark, first,
+                       SyntaxFacts().with(SyntaxFact::PlaceholderParameter,
+                                          placeholder_parameter));
 }
 
 /*
@@ -681,11 +687,13 @@ NodeIndex Parser::member_declaration_alternative()
  * that could syntactically form a constant-expression" ([class.mem]/10:
  * true ? 8 : a = 42 has no brace-or-equal-initializer).  The
  * requires-clause is P7's.  [basic.scope.pdecl]/1: a member is declared
- * after its declarator, before its initializer.
+ * after its declarator, before its initializer.  placeholder_parameter is
+ * set when it declares an abbreviated function template ([dcl.fct]/18).
  */
 NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                                     size_t mark, TokenIndex first,
-                                    bool first_one, bool *definition)
+                                    bool first_one, bool *definition,
+                                    bool &placeholder_parameter)
 {
     unsigned after_name = 0;
     if (at_identifier()) {
@@ -748,6 +756,8 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         facts.name != member_class_name)
         declare_declarator(specifiers, facts);
     bool function = facts.first == Derivation::Function;
+    placeholder_parameter =
+        placeholder_parameter || facts.placeholder_parameter;
     if (facts.name && specifiers.friend_ && function)
         friend_names.append(facts.name);
     bool virt = false;

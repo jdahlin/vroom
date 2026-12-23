@@ -1089,6 +1089,17 @@ tune.  Peak RSS is the same (126 MB).  (Clang's parser calls Sema per
 construct and builds no separate syntax tree, so its trade-off is not
 this one.)
 
+What the parser decided about a node goes with the node: `SyntaxFact`
+(`parse.h`), 16 bits that fit `SyntaxNode`'s padding, set by
+`finish_node` and read with `has(fact)`.  A rule reads the fact instead of
+searching the children for it again.  So far: `PlaceholderParameter` (the
+declaration declares an abbreviated function template, [dcl.fct]/18) and
+`StructuredBinding`; 0.6% fewer instructions on 80,000 generated
+declarations, 0.3% on eight of libstdc++'s headers (`-fsyntax-only`).
+A fact is added with the rule that reads it.  Where a declaration is (in
+a class, a block, a template) is no fact: the current scope answers it,
+also in an instantiation, where the place in the source does not.
+
 When something needs analysis before the end, `Analysis` gets a cursor
 over the completed top-level declarations that only moves forward
 (`flush_through(declaration)`), advanced by:
