@@ -429,7 +429,11 @@ Left by the packages (refused):
   sema1 accepts it too).
 
 - R19: a generic lambda in a template whose call, decided by the enclosing
-  template alone, chooses among static and non-static members; a suffix with
+  template alone, chooses among static and non-static members; a generic
+  lambda in a template with a capture-default that names a member of a
+  dependent base by a qualified-id (`Base::at(i)` with `[&]`: `this` is
+  captured once the base is known, when the closure's layout is made and its
+  body is not yet substituted); a suffix with
   literal operator templates and others.  Accepted but different (the closure's
   size only, older): a constexpr local whose value alone a dependent
   expression reads is captured by clang from a generic lambda, not by sema2; a
