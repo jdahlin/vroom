@@ -2340,6 +2340,7 @@ sema2-base-conversions	compiles
 sema2-befriended-twice	compiles
 sema2-binary-operators	compiles
 sema2-bit-field-layouts	compiles
+sema2-bit-field-of-dependent-width	compiles
 sema2-bit-fields	compiles
 sema2-bit-int-arithmetic	compiles
 sema2-bit-int-calls	compiles
@@ -2362,6 +2363,7 @@ sema2-builtins-memory	compiles
 sema2-call-of-converted-parameter	compiles
 sema2-call-of-current-instantiation-arguments	compiles
 sema2-call-of-instantiated-return	compiles
+sema2-call-of-too-few-arguments-uninstantiated	compiles
 sema2-call-through-pointer-completes	compiles
 sema2-calls	compiles
 sema2-captured-packs	compiles
@@ -2428,6 +2430,7 @@ sema2-conversion-choice	compiles
 sema2-conversion-class-results	compiles
 sema2-conversion-functions	compiles
 sema2-conversion-operands	compiles
+sema2-conversion-to-type-of-a-dependent-base	compiles
 sema2-cpu-supports-unknown	compiles
 sema2-current-instantiation-list	compiles
 sema2-cv	compiles
@@ -2490,6 +2493,7 @@ sema2-destructors-of-temporaries	compiles
 sema2-destructors-where-defined	compiles
 sema2-destructors	compiles
 sema2-diagnose-if-warning-group	compiles
+sema2-elementwise-builtins-of-long-double	compiles
 sema2-elementwise-math	compiles
 sema2-empty-pack-substitution	compiles
 sema2-empty-subobject-data-size	compiles
@@ -2612,6 +2616,7 @@ sema2-member-class-templates	compiles
 sema2-member-functions	compiles
 sema2-member-hides-adl	compiles
 sema2-member-hides-argument-dependent	compiles
+sema2-member-of-dependent-base-in-alias-template	compiles
 sema2-member-of-uncompleted-nested-class	compiles
 sema2-member-operator-lookup	compiles
 sema2-member-out-of-class	compiles
@@ -2670,6 +2675,7 @@ sema2-pointers	compiles
 sema2-predeclared-types	compiles
 sema2-preferred-name	compiles
 sema2-pretty-function-specifiers	compiles
+sema2-private-names-in-nested-template-heads	compiles
 sema2-protected-inherited-constructor	compiles
 sema2-protected-member-of-this	compiles
 sema2-protected-of-dependent-base	compiles
@@ -2717,6 +2723,7 @@ sema2-substituted-reference-calls	compiles
 sema2-subsumption-search	compiles
 sema2-surrogate-calls	compiles
 sema2-switch	compiles
+sema2-target-pragma-of-member-templates	compiles
 sema2-target-templates	compiles
 sema2-temp.constr-trailing-requires-member	compiles
 sema2-template-argument-conversion	compiles
@@ -2743,6 +2750,7 @@ sema2-user-defined-literals	compiles
 sema2-using-declaration	compiles
 sema2-using-member-in-nested-class	compiles
 sema2-using-through-dependent-base	compiles
+sema2-using-through-injected-name-of-a-dependent-base	compiles
 sema2-using-typename-qualifier	compiles
 sema2-value-initialization	compiles
 sema2-variable-template-object	compiles

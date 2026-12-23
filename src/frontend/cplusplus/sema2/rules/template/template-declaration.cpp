@@ -42,8 +42,10 @@ class DeferredHeadAccess
   public:
     explicit DeferredHeadAccess(Context &context)
         : context(context), before(context.access_as),
-          first(context.deferred_access.size())
+          first(context.head_access.value_or(context.deferred_access.size()))
     {
+        /* ([temp.mem]/1: the heads of a member template defined outside its
+           class are of one declaration) */
         context.defer_access = true;
     }
     DeferredHeadAccess(const DeferredHeadAccess &) = delete;

@@ -1713,7 +1713,9 @@ DeclarationRules::bit_field_width(const syntax::MemberDeclaratorParts &parts)
     auto written_width = expressions.expression(parts.width);
     if (!written_width)
         return written_width.failure();
-    if (!written_width->type().is_integral() &&
+    /* (of a dependent type: the instantiation's to say) */
+    if (!written_width->is_type_dependent() &&
+        !written_width->type().is_integral() &&
         !written_width->type().is_enumeration())
         return context.ill_formed(parts.width, "class.bit",
                                   "integral constant expression must have "

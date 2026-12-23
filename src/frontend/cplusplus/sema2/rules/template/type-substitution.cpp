@@ -557,6 +557,10 @@ Substituted<Type> Substitution::member_type(Type written)
     if (!found)
         return found.failure();
     Optional<Declaration> first = found->first();
+    /* [temp.dep.type]/6: of the template itself, a dependent base may have
+       it */
+    if (!first && c->is_pattern() && c->dependent_base_count())
+        return made(**named);
     if (!first)
         return invalid();
     if (first->as_type_alias())

@@ -260,6 +260,18 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                     AccessRules(context).accessible_found(id, *looked_up);
                 !checked)
                 return checked.failure();
+        /* [temp.dep.type]/6: "a member of an unknown specialization": a
+           dependent base of the current instantiation may have the name, as
+           its own injected-class-name */
+        if (!found && region && !template_id && !declarator)
+            if (auto owner = region->owner())
+                if (auto c = owner->as_class();
+                    c && c->dependent_base_count()) {
+                    dependent = context.dependent_name_type(Type::of_class(*c),
+                                                            name, none_value);
+                    region = none_value;
+                    continue;
+                }
         if (!found && region)
             return not_found_in(context, id, *region, "member");
         /* [ext:clang_builtin_templates]: __make_integer_seq<...>:: */

@@ -26,6 +26,8 @@ class VectorLowering
     /* the vector prvalue `e` stored at `at`, aligned as its type is; false:
        `e` is not of a kind only vectors have */
     bool half_scalar(Expression e, Value at);
+    /* ... of long double scalars in x87's format */
+    bool x87_scalar(Expression e, Value at);
     bool initialize(Expression e, Value at);
     /* a VectorOperation of scalar type: a reduction, or an elementwise
        builtin of scalars */

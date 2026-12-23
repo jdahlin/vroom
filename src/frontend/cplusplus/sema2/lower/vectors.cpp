@@ -1297,10 +1297,8 @@ VectorLowering::Value VectorLowering::funnel(bool right, Scalar s, Value x,
         Scalar::I64, s);
 }
 
-/* one lane of the C math library's: the call of its function of float or
-   double */
-VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
-                                                Value x, Value y)
+/* the C math library's function of double that `op` is */
+static std::string_view math_function(VectorOperator op)
 {
     static constexpr std::array<std::string_view, 30> functions{
         "floor",     "ceil",     "trunc", "rint",  "nearbyint", "round",
@@ -1308,11 +1306,67 @@ VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
         "atan",      "sinh",     "cosh",  "tanh",  "exp",       "exp2",
         "exp10",     "log",      "log2",  "log10", "pow",       "atan2",
         "fmod",      "copysign", "fmax",  "fmin",  "fmaximum",  "fminimum"};
-    auto at =
-        static_cast<size_t>(op) - static_cast<size_t>(VectorOperator::Floor);
+    return functions[static_cast<size_t>(op) -
+                     static_cast<size_t>(VectorOperator::Floor)];
+}
+
+/* an elementwise builtin of long doubles in x87's format, made at `at`;
+   false: it is not lowered */
+bool VectorLowering::x87_scalar(Expression e, Value at)
+{
+    VectorOperator which = e.vector_operator();
+    std::string_view function;
+    if (which >= VectorOperator::Floor && which < VectorOperator::Canonicalize)
+        function = math_function(which);
+    else if (which == VectorOperator::MultiplyAdd)
+        function = "fma";
+    else if (which == VectorOperator::Minimum)
+        function = "fmin";
+    else if (which == VectorOperator::Maximum)
+        function = "fmax";
+    else if (which != VectorOperator::SquareRoot &&
+             which != VectorOperator::Absolute)
+        return false;
+    OwnedArray<Lowering::WideOperand> given;
+    for (Expression argument : e.arguments())
+        given.append(
+            {.kind = WideKind::X87, .value = lowering.expression(argument, b)});
+    if (which == VectorOperator::SquareRoot) {
+        b.x87(vir::Type::Void, at, given[0].value,
+              vir::x87_operand(vir::X87Op::SquareRoot));
+        return true;
+    }
+    if (which == VectorOperator::Absolute) {
+        /* (the sign is bit 15 of the second word) */
+        Value x = given[0].value;
+        Value high =
+            op(Binary::And, lowering.wide_word(x, 1, false, b), word(0x7fff));
+        lowering.store_wide(at, lowering.wide_word(x, 0, false, b), high, false,
+                            b);
+        return true;
+    }
     std::array<char, 16> name{};
-    size_t length = functions[at].size();
-    memcpy(name.data(), functions[at].data(), length);
+    memcpy(name.data(), function.data(), function.size());
+    name[function.size()] = 'l';
+    codegen::gen::Signature signature;
+    signature.result(lowering.wide_passing(WideKind::X87, true));
+    Symbol library =
+        lowering.back_end.declared_function(name.data(), function.size() + 1);
+    (void)lowering.helper_call(b.symbol_address(library.reference()),
+                               {given.data(), given.size()}, signature,
+                               none_value, WideKind::X87, at, b);
+    return true;
+}
+
+/* one lane of the C math library's: the call of its function of float or
+   double */
+VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
+                                                Value x, Value y)
+{
+    std::string_view function = math_function(op);
+    std::array<char, 16> name{};
+    size_t length = function.size();
+    memcpy(name.data(), function.data(), length);
     if (s == Scalar::F32)
         name[length++] = 'f';
     uint32_t count = 1;

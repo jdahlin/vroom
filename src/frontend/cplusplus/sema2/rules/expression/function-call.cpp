@@ -66,6 +66,11 @@ ExpressionRules::postfix_operation(PostfixOperation written)
                 context.name(call.callee()), call.callee());
             if (!looked_up)
                 return also_items(looked_up.failure(), call.arguments());
+            /* [namespace.udecl]/20: a dependent base's, with typename */
+            if (auto using_ = looked_up->base_using();
+                using_ && using_->typename_)
+                return type_conversion(written, call.callee(),
+                                       call.arguments());
             if (auto named = looked_up->first();
                 named &&
                 (named->as_enumeration() || named->as_type_alias() ||
@@ -219,6 +224,29 @@ static bool instantiation_decides(Optional<Template> t)
     return pattern && (t->constraint() || pattern->has_undeduced_return());
 }
 
+/* [impl.clang]: a call of non-static members of the current instantiation,
+   whose object is type-dependent, that none of them takes `count` arguments
+   for: an error of the instantiation, if there is one ([temp.res]/8) */
+static bool none_takes(const LookupResult &found, uint32_t count)
+{
+    for (Declaration d : found) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        if (!f || f->is_static_member())
+            return false;
+        auto of = f->object_class();
+        ParameterList parameters = f->parameters();
+        if (!of || !of->is_pattern() || parameters.variadic() ||
+            (count >= parameters.required() && count <= parameters.size()))
+            return false;
+        for (Parameter parameter : parameters)
+            if (parameter.type.as_pack_expansion())
+                return false;
+    }
+    return !found.empty();
+}
+
 /* [temp.dep]/1: overload resolution of a call of `found` is the
    instantiation's: an argument is type-dependent, or a function's return
    type is deduced from a templated body ([dcl.spec.auto]/12), or its
@@ -243,7 +271,8 @@ bool ExpressionRules::waits_for_instantiation(
         } else {
             decides = decides || instantiation_decides(d.as_template());
         }
-    return decides || ranking.waits() || told_apart_by_heads(found);
+    return decides || ranking.waits() || told_apart_by_heads(found) ||
+           none_takes(found, arguments.size());
 }
 
 /* a parameter list's place among others: equal lists have equal keys */
