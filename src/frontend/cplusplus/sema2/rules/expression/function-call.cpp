@@ -59,7 +59,8 @@ ExpressionRules::postfix_operation(PostfixOperation written)
         /* [expr.type.conv]/1: a simple-type-specifier followed by a
            parenthesized expression-list is a type conversion (of an
            enumeration, a class or a typedef-name here) */
-        if (call.callee().is_identifier()) {
+        if (call.callee().is_identifier() &&
+            !SyntaxRef(written).has(SyntaxFact::Call)) {
             auto looked_up = NameLookup(context).unqualified(
                 context.name(call.callee()), call.callee());
             if (!looked_up)

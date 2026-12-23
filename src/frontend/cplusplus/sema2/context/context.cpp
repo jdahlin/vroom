@@ -434,6 +434,10 @@ void Context::hide(DeclarationIndex made)
     record.hidden = true;
     record.next = here.hidden;
     here.hidden = made;
+    if (storage.hidden_names.first(record.scope, record.name))
+        storage.hidden_names.replace(record.scope, record.name, made);
+    else
+        storage.hidden_names.add(record.scope, record.name, made);
 }
 
 DeclarationIndex Context::declare(Name name, Location at, Declared declared)
@@ -807,14 +811,17 @@ Declaration Context::next_friend(Optional<FriendIndex> &cursor) const
 Optional<Function> Context::hidden_friend(Scope target, Name name,
                                           ParameterList parameters) const
 {
+    if (!storage.hidden_names.first(target.index(), name))
+        return none_value;
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
+        if (storage.declarations[*d].name != name)
+            continue;
         auto function = Declaration(storage, *d).as_function();
         /* ([temp.friend]/9: a constrained one is its class's alone, and a
            class template's definition declares nothing before a
            specialization of it) */
-        if (function && function->name() == name &&
-            function->parameters() == parameters &&
+        if (function && function->parameters() == parameters &&
             !function->trailing_requires_clause() &&
             !function->is_befriended_pattern())
             return function;
@@ -824,11 +831,14 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
 
 Optional<Template> Context::hidden_template(Scope target, Name name) const
 {
+    if (!storage.hidden_names.first(target.index(), name))
+        return none_value;
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
+        if (storage.declarations[*d].name != name)
+            continue;
         auto t = Declaration(storage, *d).as_template();
-        if (t && t->templated() == DeclarationKind::Function &&
-            t->name() == name && t->pattern())
+        if (t && t->templated() == DeclarationKind::Function && t->pattern())
             return t;
     }
     return none_value;
@@ -836,10 +846,14 @@ Optional<Template> Context::hidden_template(Scope target, Name name) const
 
 Optional<Variable> Context::hidden_variable(Scope target, Name name) const
 {
+    if (!storage.hidden_names.first(target.index(), name))
+        return none_value;
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
+        if (storage.declarations[*d].name != name)
+            continue;
         auto variable = Declaration(storage, *d).as_variable();
-        if (variable && variable->name() == name && !variable->specialization())
+        if (variable && !variable->specialization())
             return variable;
     }
     return none_value;

@@ -276,9 +276,8 @@ SourceReader::dropped_attribute_after(SyntaxRef written)
             return none_value;
     }
     TokenIndex after = last.token() + 1;
-    AttributeToken keyword;
-    keyword.length = unreserved_spelling(tokens, after, keyword.identifier);
-    if (!keyword.names("attribute"))
+    if (SyntaxElement::from_token(after).extension_keyword() !=
+        ExtensionKeyword::Attribute)
         return none_value;
     /* __attribute__ ( ( NAME */
     AttributeToken made;

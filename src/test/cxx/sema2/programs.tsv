@@ -2641,6 +2641,7 @@ sema2-packed-bit-fields	compiles
 sema2-parameter-cv	compiles
 sema2-parameter-symbols	compiles
 sema2-parameters-named-in-signature	compiles
+sema2-parser-found-names	compiles
 sema2-partial-ordering-array-bound	compiles
 sema2-partial-own-arguments	compiles
 sema2-partial-specialization-const-reference	compiles

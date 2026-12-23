@@ -1099,6 +1099,10 @@ type-specifier and names its class's constructors, [class.ctor]/1), which
 `DeclaratorMeaning::names_constructor` carries to the class, friend and
 template rules; the first two: 0.6% fewer instructions on 80,000 generated
 declarations, 0.3% on eight of libstdc++'s headers (`-fsyntax-only`).
+`GlobalNamespace` (a nested-name-specifier starts at a namespace found in
+the global one: `std::`) and `Call` (the callee names no type) save
+sema2 the parser's lookups; with three searches of sema2's own cut
+short, 2.1% fewer instructions and 2.8% fewer cycles on those headers.
 A fact is added with the rule that reads it.  Where a declaration is (in
 a class, a block, a template) is no fact: the current scope answers it,
 also in an instantiation, where the place in the source does not.
