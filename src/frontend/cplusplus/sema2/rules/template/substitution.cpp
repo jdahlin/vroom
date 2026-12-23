@@ -1328,6 +1328,18 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
 
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
+    auto made = place(pattern);
+    /* [ext:microsoft_declspec]: a property used as a value is read */
+    if (made && made->kind() == ExpressionKind::Property) {
+        ExpressionRules expressions(context);
+        expressions.definition = definition;
+        return expressions.property_read(*made);
+    }
+    return made;
+}
+
+Analysed<Expression> Substitution::place(Expression pattern)
+{
     if (shared && shared->from == pattern)
         return shared->to;
     /* (each in a frame of its own, ended before the operands': what nests
@@ -1561,6 +1573,11 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
     bool call = pattern.kind() == ExpressionKind::Dependent &&
                 pattern.dependent_form() == DependentForm::Call;
     bool conditional = pattern.kind() == ExpressionKind::Conditional;
+    /* (the first operand of an operation that writes or subscripts it) */
+    bool places = pattern.kind() == ExpressionKind::Dependent &&
+                  (pattern.dependent_form() == DependentForm::Assignment ||
+                   pattern.dependent_form() == DependentForm::Increment ||
+                   pattern.dependent_form() == DependentForm::Subscript);
     for (Expression child : pattern.operands()) {
         if (child.kind() == ExpressionKind::UnresolvedName ||
             ((child.kind() == ExpressionKind::DependentMember ||
@@ -1576,7 +1593,11 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
             changed = true;
             continue;
         }
-        auto made = expression(child);
+        Analysed<Expression> made = Failed{Failure::Diagnosed};
+        if (places && substituted.empty())
+            made = place(child);
+        else
+            made = expression(child);
         if (!made)
             return made.failure();
         changed = changed || !(*made == child);
@@ -2400,6 +2421,8 @@ Substitution::dependent(Expression pattern,
                 functions = functions && (d.as_function() || d.as_template());
             if (!functions) {
                 auto target = expressions.member_expression(*member);
+                if (target && target->kind() == ExpressionKind::Property)
+                    target = expressions.property_read(*target);
                 if (!target)
                     return target.failure();
                 return expressions.called_value(

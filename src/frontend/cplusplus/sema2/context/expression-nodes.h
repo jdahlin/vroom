@@ -547,6 +547,25 @@ struct CallExpression : ExpressionNode {
     }
 };
 
+/* [ext:microsoft_declspec]: `object`'s property, subscripted by
+   `indices` (PropertyRules in expression/property.cpp) */
+struct PropertyNode : ExpressionNode {
+    template <class At>
+    PropertyNode(At at, Property property, Expression object,
+                 const ScratchFrame<Expression> &indices)
+        : ExpressionNode(
+              at, property.type(), ValueCategory::Lvalue,
+              ExpressionKind::Property,
+              {.property = {.operands = {}, .property = property.index()}})
+    {
+        ScratchFrame<Expression> all(made_in().scratch);
+        all.append(object);
+        for (Expression index : indices)
+            all.append(index);
+        record.payload.property.operands = made_in().listed(all.span());
+    }
+};
+
 /* [expr.call]/2: a call of the non-static member function `function` for
    the object `object_pointer` points to, its arguments converted */
 struct MemberCall : ExpressionNode {

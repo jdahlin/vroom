@@ -107,7 +107,8 @@ static Optional<Combined> combine(Context &context, Type a, Type b)
     CvQualifiers y = b.qualifiers();
     CvQualifiers cv{.const_ = x.const_ || y.const_,
                     .volatile_ = x.volatile_ || y.volatile_,
-                    .restrict_ = x.restrict_ || y.restrict_};
+                    .restrict_ = x.restrict_ || y.restrict_,
+                    .unaligned_ = x.unaligned_ || y.unaligned_};
     Type type = a.unqualified();
     bool below = false;
     auto pa = a.as_pointer();
@@ -203,7 +204,8 @@ static Analysed<Optional<Type>> composite_of_pointers(Context &context, Type x,
     CvQualifiers q = b.qualifiers();
     CvQualifiers cv{.const_ = p.const_ || q.const_,
                     .volatile_ = p.volatile_ || q.volatile_,
-                    .restrict_ = p.restrict_ || q.restrict_};
+                    .restrict_ = p.restrict_ || q.restrict_,
+                    .unaligned_ = p.unaligned_ || q.unaligned_};
     /* "pointer to cv1 void" and a pointer to an object type or void */
     if ((a.is_void() && !b.as_function_type()) ||
         (b.is_void() && !a.as_function_type()))

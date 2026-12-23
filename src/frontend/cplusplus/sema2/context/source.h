@@ -258,6 +258,8 @@ class SourceReader
     /* [abi:class-types]: the classes are laid out as Microsoft's compiler
        does */
     bool microsoft_layout() const;
+    /* [ext:microsoft_declspec]: -fms-extensions */
+    bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the
        class as their types do */
     bool unnamed_bit_fields_align() const;

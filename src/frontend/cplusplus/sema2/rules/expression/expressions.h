@@ -126,6 +126,28 @@ class ExpressionRules
        overload set: an operand of an initialization, an assignment, a
        call, a return, an explicit conversion or a template argument */
     Analysed<Expression> operand_of_target(SyntaxElement written);
+    /* [ext:microsoft_declspec]: the same, but that a property named is left
+       unread: an operand of an assignment, an increment or a subscript */
+    Analysed<Expression> unconverted_operand(SyntaxElement written);
+    Analysed<Expression> place_operand(SyntaxElement written);
+    /* (property.cpp) */
+    Expression property_node(Location at, Property property, Expression object);
+    Expression property_subscripted(Expression property, Expression index);
+    Analysed<Expression> property_read(Expression property);
+    Analysed<Expression> property_call(Expression property,
+                                       Optional<Expression> value);
+    Checked property_reused(Expression property, Optional<Expression> &shared);
+    Analysed<Expression> property_assignment(Location at,
+                                             Optional<BinaryOperator> compound,
+                                             Expression property,
+                                             Expression right);
+    Analysed<Expression> property_increment(Location at, uint8_t how,
+                                            Expression property);
+    /* [temp.dep]/1: overload resolution of a call of `found` is the
+       instantiation's (function-call.cpp) */
+    static bool
+    waits_for_instantiation(const LookupResult &found,
+                            const ScratchFrame<Expression> &arguments);
 
     /* [expr.mptr.oper]/6: `e` is no function that .* or ->* results in,
        whose one use is a call */

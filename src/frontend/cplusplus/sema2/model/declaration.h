@@ -17,6 +17,7 @@ namespace cplusplus::sema2
 class Class;
 class Context;
 class DataMember;
+class Property;
 struct MemberAssertion;
 struct BaseUsing;
 struct DependentFriend;
@@ -83,6 +84,9 @@ enum class DeclarationKind : uint8_t {
     /* [temp.friend]: a class template's friend declaration its arguments
        decide: declares nothing, and is made again in each specialization */
     Friend,
+    /* [ext:microsoft_declspec]: a __declspec(property) member, a name for
+       its get= and put= functions; no object's */
+    Property,
 };
 
 /* [class.access]/1: a member's access */
@@ -415,6 +419,7 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Template> as_template() const;
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
+    Optional<Property> as_property() const;
     Optional<MemberAssertion> as_static_assert() const;
     Optional<BaseUsing> as_base_using() const;
     Optional<DependentFriend> as_dependent_friend() const;

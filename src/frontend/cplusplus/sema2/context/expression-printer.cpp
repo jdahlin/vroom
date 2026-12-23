@@ -290,6 +290,14 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::StringLiteral:
         string_literal(e);
         return;
+    case ExpressionKind::Property: {
+        print(e.operand(0));
+        out.append(".");
+        size_t length = 0;
+        const char *name = context.spelling(e.declaration()->name(), &length);
+        out.append(name, length);
+        return;
+    }
     case ExpressionKind::Name: {
         size_t length = 0;
         const char *name = context.spelling(e.named().name(), &length);

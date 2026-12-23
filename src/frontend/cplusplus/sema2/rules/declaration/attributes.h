@@ -124,6 +124,13 @@ struct AttributeEffects {
     VectorSize vector;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
+    /* [ext:microsoft_declspec]: property(get = g, put = p): the accessors'
+       identifiers ({}: not given), and __declspec(thread)'s name */
+    struct PropertyAccessors {
+        SyntaxElement at, get, put;
+    };
+    PropertyAccessors property;
+    SyntaxElement thread;
     /* preserve_most, preserve_all: of the function type declared */
     CallingConvention convention = CallingConvention::Standard;
     /* pass_object_size, pass_dynamic_object_size: its parameter's (0:
@@ -172,6 +179,10 @@ struct AttributeEffects {
             vector = other.vector;
         if (other.cleanup)
             cleanup = other.cleanup;
+        if (other.property.at)
+            property = other.property;
+        if (other.thread)
+            thread = other.thread;
         if (other.convention != CallingConvention::Standard)
             convention = other.convention;
         for (uint32_t i = 0; i < other.condition_count; i++)
@@ -188,6 +199,23 @@ struct AttributeEffects {
             at = {};
         return taken;
     }
+    /* the property and the thread storage, taken: likewise */
+    PropertyAccessors take_property()
+    {
+        PropertyAccessors taken = property;
+        property = {};
+        if (taken.at && asks_nothing_else())
+            at = {};
+        return taken;
+    }
+    SyntaxElement take_thread()
+    {
+        SyntaxElement taken = thread;
+        thread = {};
+        if (taken && asks_nothing_else())
+            at = {};
+        return taken;
+    }
     /* the calling convention, given to the type: likewise */
     CallingConvention take_convention()
     {
@@ -200,7 +228,8 @@ struct AttributeEffects {
     bool asks_nothing_else() const
     {
         return symbol == SymbolAttributes() && !mode && !vector.at &&
-               !cleanup && convention == CallingConvention::Standard;
+               !cleanup && !property.at && !thread &&
+               convention == CallingConvention::Standard;
     }
 };
 

@@ -1046,7 +1046,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             t = bare_argument.qualified(
                 {.const_ = a.const_ && !p.const_,
                  .volatile_ = a.volatile_ && !p.volatile_,
-                 .restrict_ = a.restrict_ && !p.restrict_});
+                 .restrict_ = a.restrict_ && !p.restrict_,
+                 .unaligned_ = a.unaligned_ && !p.unaligned_});
         }
         return deduce_parameter(*position, TemplateArgument::of_type(t),
                                 deduced);

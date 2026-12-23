@@ -2776,6 +2776,37 @@ Optional<DataMember> Declaration::as_data_member() const
     return DataMember(*home, slot);
 }
 
+Optional<Property> Declaration::as_property() const
+{
+    if (kind() != DeclarationKind::Property)
+        return none_value;
+    return Property(*home, slot);
+}
+
+const auto &Property::record() const
+{
+    return home->properties[home->declarations[slot].detail.property_record()];
+}
+
+Type Property::type() const
+{
+    return Type::bound(*home, record().type);
+}
+
+Optional<Name> Property::getter() const
+{
+    if (!record().has_get)
+        return none_value;
+    return record().get;
+}
+
+Optional<Name> Property::setter() const
+{
+    if (!record().has_put)
+        return none_value;
+    return record().put;
+}
+
 Scope Class::members() const
 {
     return {*home, record().members};

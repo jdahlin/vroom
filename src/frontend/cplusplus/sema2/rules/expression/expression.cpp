@@ -38,6 +38,23 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 
 Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
 {
+    auto analysed = unconverted_operand(written);
+    if (analysed && analysed->kind() == ExpressionKind::Property)
+        return property_read(*analysed);
+    return analysed;
+}
+
+Analysed<Expression> ExpressionRules::place_operand(SyntaxElement written)
+{
+    auto analysed = unconverted_operand(written);
+    if (analysed && analysed->kind() == ExpressionKind::OverloadSet &&
+        !analysed->is_type_dependent())
+        return OverloadedAddress(context).without_target(*analysed);
+    return analysed;
+}
+
+Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
+{
     using Result = Analysed<sema2::Expression>;
     if (context.doomed())
         return context.doomed_failure();
@@ -53,7 +70,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
            identical to those of E." */
         [&](ParenthesizedOrThis e) -> Result {
             if (auto inner = e.parenthesized()) {
-                auto analysed = operand_of_target(inner.expression());
+                auto analysed = unconverted_operand(inner.expression());
                 if (analysed)
                     context.parenthesized(*analysed);
                 return analysed;
@@ -137,7 +154,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         },
         /* extensions */
         [&](GnuExtensionExpression e) -> Result {
-            return operand_of_target(syntax::extended(e));
+            return unconverted_operand(syntax::extended(e));
         },
         [&](GnuCompoundLiteral e) -> Result { return compound_literal(e); },
         [&](GnuLabelAddress e) -> Result {
@@ -335,6 +352,18 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     /* [temp.dep.type]/6: a using-declaration's of a dependent base */
     if (found.base_using())
         return dependent_base_member(identifier);
+    /* [ext:microsoft_declspec]: a property named alone is (*this)'s */
+    if (auto property = found.first()->as_property()) {
+        auto object = implicit_object(context.location(identifier), *property);
+        if (!object)
+            return object.failure();
+        if (auto naming = object->type().as_class(); unqualified && naming)
+            if (Checked checked = AccessRules(context).accessible(
+                    identifier, *property, *naming);
+                !checked)
+                return checked.failure();
+        return property_node(context.location(identifier), *property, *object);
+    }
     /* [class.mfct.non-static]/3: a non-static data member's name is
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
@@ -680,7 +709,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (region->kind() == QualifiedRegion::Kind::Class &&
         !found->first()->as_enumerator() && !found->first()->as_variable() &&
         !found->first()->as_function() && !found->first()->as_template() &&
-        !found->first()->as_data_member())
+        !found->first()->as_data_member() && !found->first()->as_property())
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
     /* [expr.ref]/7: the implicit (*this) is converted to the naming class,

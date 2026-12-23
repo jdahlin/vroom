@@ -670,6 +670,9 @@ class Substitution
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type] */
     Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
     Analysed<Expression> expression(Expression pattern);
+    /* ... a property named left unread (an operand written or
+       subscripted) */
+    Analysed<Expression> place(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */

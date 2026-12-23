@@ -114,6 +114,10 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Forwarded:
         shape.field(p.unary.glvalue);
         break;
+    case ExpressionKind::Property:
+        shape.list = p.property.operands;
+        shape.declaration = p.property.property;
+        break;
     case ExpressionKind::Member:
         shape.field(p.member.object);
         shape.declaration = p.member.member;

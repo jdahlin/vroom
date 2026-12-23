@@ -130,6 +130,13 @@ struct NamedDeclaration {
     bool constexpr_ = false;
 };
 
+/* a keyword that is a nullability or a calling convention: which, its
+   spelling says (without -fms-extensions both are one kind) */
+bool is_convention_or_nullability(SyntaxElement keyword);
+/* [ext:microsoft_calling_convention]: true when `keyword` names a calling
+   convention or a pointer's size, what it asks checked (declarator.cpp) */
+Analysed<bool> calling_convention(Context &context, SyntaxElement keyword);
+
 class DeclarationRules
 {
   public:
@@ -552,6 +559,7 @@ class DeclarationRules
     void overriders_no_laxer(Class of);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
        declarator-id, so that a function is declared */
+    SyntaxElement extra_qualification(QualifiedId written);
     bool declares_function(SyntaxElement d1);
     /* [expr.prim.this]/2: the type of `*this` in a declarator of
        parameters `list` */
@@ -580,6 +588,8 @@ class DeclarationRules
     Optional<TemplateParameterPosition> invented;
     /* a parameter's: what GNU's attributes among its specifiers ask */
     Optional<AttributeEffects &> parameter_effects;
+    /* the variable being declared is dllimport */
+    bool imported_declaration = false;
     /* the variable being declared is no_destroy */
     bool destruction_omitted = false;
     /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
@@ -1072,6 +1082,9 @@ class DeclarationRules
        a default member initializer */
     Checked one_variant_initializer(
         Class defined, const OwnedArray<DeferredInitializer> &initializers);
+    void property_member(DeclaratorMeaning meaning, Type type,
+                         const DeclSpecifiers &flags,
+                         const syntax::MemberDeclaratorParts &parts);
     void member_declarator(SyntaxElement member, SyntaxElement requires_clause,
                            Type type, const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type,

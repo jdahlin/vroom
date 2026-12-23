@@ -855,6 +855,122 @@ FundamentalType floating_of_mode(const Context &context, char size)
     return FundamentalType::None;
 }
 
+/* [ext:microsoft_declspec] property(get = g, put = p) */
+Checked property_accessors(Context &context, const syntax::SyntaxAttribute &a,
+                           AttributeEffects &effects)
+{
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(a.arguments, &items);
+    AttributeEffects::PropertyAccessors made{
+        .at = a.name, .get = {}, .put = {}};
+    for (SyntaxElement item : items) {
+        syntax::AssignmentParts parts;
+        if (!item.is_token() && Assignment::accepts(item.kind()))
+            parts = syntax::assignment_parts(Assignment(item));
+        if (!parts.left || !parts.right || !parts.right.is_identifier())
+            return context.ill_formed(a.name, "ext:microsoft_declspec",
+                                      "expected 'get' or 'put' and an "
+                                      "identifier in property declaration");
+        if (context.spells(parts.left, "get") && !made.get)
+            made.get = parts.right;
+        else if (context.spells(parts.left, "put") && !made.put)
+            made.put = parts.right;
+        else
+            return context.ill_formed(parts.left, "ext:microsoft_declspec",
+                                      "expected 'get' or 'put' in property "
+                                      "declaration, once each");
+    }
+    if (!made.get && !made.put)
+        return context.ill_formed(a.name, "ext:microsoft_declspec",
+                                  "property does not specify a getter or a "
+                                  "putter");
+    effects.at = a.name;
+    effects.property = made;
+    return done;
+}
+
+/* [ext:microsoft_declspec]: the names __declspec takes that have no
+   __attribute__ of their own; true in `taken`: the attribute is dealt with */
+Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
+                            const SourceReader::AttributeToken &token,
+                            AttributeSubject subject,
+                            Optional<AttributeEffects &> effects, bool &taken)
+{
+    taken = true;
+    bool here = effects && !effects->sizes_only;
+    if (token.names("align")) {
+        SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
+        if (here && operand)
+            return alignment(context, a.name, operand, false, *effects);
+        return context.not_yet(a.name, "ext:microsoft_declspec",
+                               "__declspec(align) here");
+    }
+    if (token.names("property")) {
+        if (here)
+            return property_accessors(context, a, *effects);
+        return context.not_yet(a.name, "ext:microsoft_declspec",
+                               "__declspec(property) here");
+    }
+    if (token.names("thread")) {
+        if (!here)
+            return context.not_yet(a.name, "ext:microsoft_declspec",
+                                   "__declspec(thread) here");
+        effects->at = a.name;
+        effects->thread = a.name;
+        return done;
+    }
+    if (token.names("selectany")) {
+        if (!here)
+            return context.not_yet(a.name, "ext:microsoft_declspec",
+                                   "__declspec(selectany) here");
+        effects->at = a.name;
+        effects->symbol.weak = true;
+        return done;
+    }
+    /* they change nothing generated */
+    if (token.names("uuid") || token.names("safebuffers") ||
+        token.names("jitintrinsic") || token.names("no_init_all") ||
+        token.names("spectre") || token.names("appdomain") ||
+        token.names("process"))
+        return done;
+    /* of the Microsoft layout and its sections alone */
+    if (token.names("empty_bases") || token.names("layout_version") ||
+        token.names("code_seg")) {
+        if (!context.is_windows())
+            return done;
+        DiagnosticText what;
+        context.format(what, "__declspec({})", context.name(a.name));
+        return context.not_yet(a.name, "ext:microsoft_declspec", what.text());
+    }
+    /* [impl.clang]: a class's __declspec(nothrow) is ignored */
+    if (token.names("nothrow") && subject == AttributeSubject::Class) {
+        context.warning(context.location(a.name), "ignored-attributes",
+                        "'nothrow' attribute only applies to functions");
+        return done;
+    }
+    /* those __attribute__ spells too */
+    if (token.names("allocator") || token.names("deprecated") ||
+        token.names("dllexport") || token.names("dllimport") ||
+        token.names("no_sanitize_address") || token.names("noalias") ||
+        token.names("noinline") || token.names("noreturn") ||
+        token.names("nothrow") || token.names("novtable") ||
+        token.names("restrict")) {
+        taken = false;
+        return done;
+    }
+    if (token.names("naked") || token.names("cpu_dispatch") ||
+        token.names("cpu_specific")) {
+        DiagnosticText what;
+        context.format(what, "__declspec({})", context.name(a.name));
+        return context.not_yet(a.name, "ext:microsoft_declspec", what.text());
+    }
+    /* [impl.clang] */
+    context.warning(context.location(a.name), "ignored-attributes",
+                    "__declspec attribute '{}' is not supported",
+                    context.name(a.name));
+    return done;
+}
+
 Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                   AttributeSubject subject,
                   Optional<AttributeEffects &> effects)
@@ -871,7 +987,23 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return alignment(context, a.other, syntax::alignment_operand(a.other),
                          true, *effects);
     }
+    /* (the parser keeps a calling convention in a declarator as a GNU
+       specifier of its own) */
+    if (is_convention_or_nullability(a.name)) {
+        auto convention = calling_convention(context, a.name);
+        if (!convention)
+            return convention.failure();
+        if (*convention)
+            return done;
+    }
     SourceReader::AttributeToken token = context.attribute_token(a);
+    if (a.declspec) {
+        bool taken = false;
+        if (Checked checked =
+                microsoft_attribute(context, a, token, subject, effects, taken);
+            !checked || taken)
+            return checked;
+    }
     auto found = attribute_rule(context, a);
     DiagnosticText named;
     named.append(token.identifier.data());
@@ -949,8 +1081,14 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return done;
         break;
     case AttributeMeaning::Imported:
-        if (!context.is_windows())
+        /* [impl.clang]: on another target the attribute is ignored, but a
+           variable declared with it and no initializer is not defined */
+        if (!context.is_windows()) {
+            if (effects)
+                effects->symbol.requests |=
+                    static_cast<uint16_t>(SymbolRequest::Imported);
             return done;
+        }
         if (taken)
             return effect(context, a, r, *effects);
         break;

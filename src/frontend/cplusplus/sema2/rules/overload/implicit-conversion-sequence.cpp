@@ -517,6 +517,10 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
                        qualification_converts(tb, ta));
         if (c)
             return c;
+        /* [ext:microsoft_unaligned]: types apart only by __unaligned
+           convert both ways; [impl.clang] the identity is better */
+        if (a.identity() != b.identity())
+            return prefer(a.identity(), b.identity());
     }
     /* /3.2.6: "S1 and S2 include reference bindings, and the types to
        which the references refer are the same type except for top-level

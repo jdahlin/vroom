@@ -179,6 +179,11 @@ enum class ExpressionKind : uint8_t {
     DependentScopeName, /* [temp.dep.expr]/3: Q::name, the
                                nested-name-specifier's type Q dependent
                                (unresolved_name(), scoped_qualifier()) */
+    Property,           /* [ext:microsoft_declspec]: a property named
+                               (declaration()) of the object operand(0), its
+                               subscripts the operands after it: an lvalue a
+                               use turns into its get= or put= call; kept
+                               only in a template's Dependent operations */
     OverloadSet,        /* [over.over]: an id-expression naming several
                                functions or function templates (or a
                                template-id of these), & before it or not:

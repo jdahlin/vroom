@@ -289,6 +289,8 @@ inline LabelKind label_kind(LabeledStatement s)
 struct SyntaxAttribute {
     SyntaxElement scope, name, arguments, other;
     bool gnu = false;
+    /* [ext:microsoft_declspec]: written in __declspec ( ... ) */
+    bool declspec = false;
 };
 
 /* (one attribute-specifier's attributes as the parser keeps them: an
@@ -326,7 +328,8 @@ void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
                      PreprocessingOpOrPunc::RightBracket) ||
                 e.is(PreprocessingOpOrPunc::LeftParenthesis,
                      PreprocessingOpOrPunc::RightParenthesis) ||
-                e.extension_keyword() == ExtensionKeyword::Attribute)
+                e.extension_keyword() == ExtensionKeyword::Attribute ||
+                e.extension_keyword() == ExtensionKeyword::Declspec)
                 continue;
             if (s.open && !s.current.name) {
                 s.current.name = e;
@@ -377,6 +380,21 @@ void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
         visit(SyntaxAttribute{.other = e});
     }
 }
+/* whether `specifier` is a __declspec ( ... ) */
+inline bool is_declspec(SyntaxElement specifier)
+{
+    return specifier.is(SyntaxKind::GnuAttributeSpecifier) &&
+           specifier[0].extension_keyword() == ExtensionKeyword::Declspec;
+}
+/* a visit of each attribute, marked as a __declspec's */
+template <class Visit> struct MarkDeclspec {
+    Visit &visit;
+    void operator()(SyntaxAttribute a)
+    {
+        a.declspec = true;
+        visit(a);
+    }
+};
 /* each attribute of an attribute-specifier-seq, an attribute-specifier,
    GNU's, or an alignment-specifier ({}: none) */
 template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
@@ -398,6 +416,12 @@ template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
     bool gnu = seq.is(SyntaxKind::GnuAttributeSpecifier) &&
                seq[0].extension_keyword() == ExtensionKeyword::Attribute;
     AttributeTokens s{};
+    if (is_declspec(seq)) {
+        MarkDeclspec<Visit> declspec{visit};
+        attribute_elements(SyntaxRef(seq), gnu, s, declspec);
+        attribute_finish(s, declspec);
+        return;
+    }
     attribute_elements(SyntaxRef(seq), gnu, s, visit);
     attribute_finish(s, visit);
 }
@@ -2671,7 +2695,8 @@ inline SyntaxElement cv_qualifier_seq(ParametersAndQualifiers written)
         if (closed && e.kind() == SyntaxKind::CvQualifierSeq)
             return e;
         if (closed && e.is_token() &&
-            (e.is(StandardKeyword::Const) || e.is(StandardKeyword::Volatile)))
+            (e.is(StandardKeyword::Const) || e.is(StandardKeyword::Volatile) ||
+             e.extension_keyword() == ExtensionKeyword::Unaligned))
             return e;
     }
     return {};

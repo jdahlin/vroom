@@ -255,7 +255,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R3 | Attributes of declarations | `pass_object_size`, `pass_dynamic_object_size`, `diagnose_if`, `internal_linkage`, `init_priority`, `no_destroy`, `annotate`, visibility, attributes of class templates, forward declarations, deduction-guides and explicit specializations | 21 | 21 |
 | R4 | Attributes that change code | `cleanup`, `musttail`, `preserve_most`, `forceinline` and `noinline` statements | 14 | 14 |
 | R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | 18 |
-| R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | |
+| R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | 8 |
 | R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | |
 | R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | |
 | R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | |
@@ -440,6 +440,11 @@ Left by the packages (refused):
 - R5: a variadic inherited constructor; an inherited constructor from a
   virtual base still passes its parameters to the base-object constructor,
   which clang's omits.
+- R6: `__vectorcall` and `__regcall` on x86-64, `__ptr32`; a compound
+  assignment or increment of a property whose object or right operand cannot
+  be evaluated twice and needs more than one value shared (a postfix
+  increment of `f()->p`); `__declspec(naked)`, `cpu_dispatch`, and the
+  Microsoft layout's `empty_bases`, `layout_version` and `code_seg`.
 
 ## Conditional operator and composite types
 

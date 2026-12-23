@@ -2255,6 +2255,12 @@ void Mangler::function_type(FunctionType function)
 /* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
 void Mangler::cv_qualifiers(CvQualifiers cv)
 {
+    /* [abi:mangle.qualified-type]: a vendor extended qualifier precedes
+       the CV-qualifiers ([ext:microsoft_unaligned], clang's name) */
+    if (cv.unaligned_) {
+        writer.write(itanium::Terminal::UVendorQualifier);
+        writer.source_name("__unaligned");
+    }
     if (cv.restrict_)
         writer.write(itanium::Terminal::RRestrictQualifier);
     if (cv.volatile_)

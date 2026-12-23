@@ -969,6 +969,8 @@ class Context : public Diagnostics
     void define_enumeration(Enumeration defined,
                             const EnumerationCompletion &completed);
     /* [class.mem]: a non-static data member of the current class */
+    Property declare_property(Location at, Name name, Type type,
+                              Optional<Name> get, Optional<Name> put);
     DataMember declare_data_member(Location at, Name name, Type type,
                                    bool mutable_);
     /* [class.bit]/1: the data member is a bit-field of `width` bits */

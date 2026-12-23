@@ -435,6 +435,13 @@ ExpressionRules::member_expression(const MemberLookup &member)
     }
     if (member.object.type().as_vector())
         return vector_component(member.place, member.object, member.name);
+    if (auto property = member.found.first()->as_property()) {
+        if (Checked checked = AccessRules(context).accessible(
+                member.place, *property, *member.object.type().as_class());
+            !checked)
+            return checked.failure();
+        return property_node(member.place, *property, member.object);
+    }
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(

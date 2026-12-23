@@ -1462,6 +1462,22 @@ void Context::define_enumeration(Enumeration defined,
     e.signed_values = completed.signed_values;
 }
 
+Property Context::declare_property(Location at, Name name, Type type,
+                                   Optional<Name> get, Optional<Name> put)
+{
+    PropertyRecordIndex record =
+        storage.properties.append({.type = type.stored(),
+                                   .get = get.value_or(Name(0)),
+                                   .put = put.value_or(Name(0)),
+                                   .has_get = get.has_value(),
+                                   .has_put = put.has_value()});
+    return Property(storage,
+                    declare(name, at,
+                            {.detail = DeclarationDetail::property(record),
+                             .defined = true,
+                             .internal = false}));
+}
+
 DataMember Context::declare_data_member(Location at, Name name, Type type,
                                         bool mutable_)
 {

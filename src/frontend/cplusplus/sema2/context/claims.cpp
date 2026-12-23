@@ -99,6 +99,9 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::const_<");
     if (cv.volatile_)
         print(out, "::vcc_claim::volatile_<");
+    /* (the claims have no spelling of __unaligned) */
+    if (cv.unaligned_)
+        return false;
     if (cv.restrict_)
         print(out, "::vcc_claim::restrict_<");
     if (!write_unqualified(type.unqualified(), out))
@@ -189,6 +192,7 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::Namespace:
     case DeclarationKind::Template:
     case DeclarationKind::DataMember:
+    case DeclarationKind::Property:
     case DeclarationKind::TemplateParameter:
     case DeclarationKind::Using:
     case DeclarationKind::StaticAssert:

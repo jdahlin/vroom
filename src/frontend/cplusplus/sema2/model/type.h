@@ -46,9 +46,12 @@ struct CvQualifiers {
     /* [ext:gnu_restrict] __restrict, a qualifier of a pointer: part of its
        type, dropped with the others from a parameter's ([dcl.fct]/5) */
     bool restrict_ : 1 = false;
+    /* [ext:microsoft_unaligned] __unaligned: part of the type, converted to
+       and from as if it were not; its objects are of alignment 1 */
+    bool unaligned_ : 1 = false;
     constexpr bool any() const
     {
-        return const_ || volatile_ || restrict_;
+        return const_ || volatile_ || restrict_ || unaligned_;
     }
     /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
        twice through a typedef-name is one: [dcl.type.cv]/1) */
@@ -56,7 +59,8 @@ struct CvQualifiers {
     {
         return {.const_ = const_ || other.const_,
                 .volatile_ = volatile_ || other.volatile_,
-                .restrict_ = restrict_ || other.restrict_};
+                .restrict_ = restrict_ || other.restrict_,
+                .unaligned_ = unaligned_ || other.unaligned_};
     }
     friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
 };
@@ -65,7 +69,7 @@ struct CvQualifiers {
    __restrict") */
 constexpr const char *cv_spelling(CvQualifiers cv)
 {
-    constexpr std::array<const char *, 8> spellings = {
+    constexpr std::array<const char *, 16> spellings = {
         "",
         "const",
         "volatile",
@@ -74,10 +78,19 @@ constexpr const char *cv_spelling(CvQualifiers cv)
         "const __restrict",
         "volatile __restrict",
         "const volatile __restrict",
+        "__unaligned",
+        "const __unaligned",
+        "volatile __unaligned",
+        "const volatile __unaligned",
+        "__restrict __unaligned",
+        "const __restrict __unaligned",
+        "volatile __restrict __unaligned",
+        "const volatile __restrict __unaligned",
     };
     return spellings[static_cast<size_t>(cv.const_) |
                      (static_cast<size_t>(cv.volatile_) << 1) |
-                     (static_cast<size_t>(cv.restrict_) << 2)];
+                     (static_cast<size_t>(cv.restrict_) << 2) |
+                     (static_cast<size_t>(cv.unaligned_) << 3)];
 }
 
 /* [dcl.fct]/1: a function type's or function's ref-qualifier */

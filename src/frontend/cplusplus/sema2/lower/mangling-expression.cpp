@@ -252,6 +252,10 @@ void Mangler::parameter_number(uint32_t level, uint32_t position, Type type)
         writer.write(itanium::Terminal::PParameterOfLevel);
     }
     CvQualifiers cv = type.qualifiers();
+    if (cv.unaligned_) {
+        writer.write(itanium::Terminal::UVendorQualifier);
+        writer.source_name("__unaligned");
+    }
     if (cv.restrict_)
         writer.write(itanium::Terminal::RRestrictQualifier);
     if (cv.volatile_)

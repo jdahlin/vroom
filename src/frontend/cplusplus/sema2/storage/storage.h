@@ -60,6 +60,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::Enumeration, i.position()};
     }
+    static DeclarationDetail property(PropertyRecordIndex i)
+    {
+        return {DeclarationKind::Property, i.position()};
+    }
     static DeclarationDetail enumerator(EnumeratorRecordIndex i)
     {
         return {DeclarationKind::Enumerator, i.position()};
@@ -125,6 +129,11 @@ class DeclarationDetail
     {
         expect(kind_ == DeclarationKind::Class);
         return ClassRecordIndex::at(position);
+    }
+    PropertyRecordIndex property_record() const
+    {
+        expect(kind_ == DeclarationKind::Property);
+        return PropertyRecordIndex::at(position);
     }
     EnumerationRecordIndex enumeration_record() const
     {
@@ -430,6 +439,11 @@ struct Storage {
             bool has_arguments;
             bool address;
         };
+        /* Property: the object and the subscripts, and the property */
+        struct PropertyUse {
+            Run<ExpressionIndex> operands;
+            DeclarationIndex property;
+        };
         /* DependentMember: the name (a DependentName type) and the object
            (`arrow`: ->) */
         struct MemberName {
@@ -524,6 +538,7 @@ struct Storage {
             DependentOperation dependent;
             Unresolved unresolved;
             MemberName member_name;
+            PropertyUse property;
             DesignatedClause designated;
             ScopedName scoped;
             Overloads overloads;
@@ -1168,6 +1183,14 @@ struct Storage {
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
+    /* [ext:microsoft_declspec]: a property: its type and its accessors'
+       names (an empty name: not given) */
+    struct PropertyRecord {
+        StoredType type;
+        Name get, put;
+        bool has_get = false, has_put = false;
+    };
+    Table<PropertyRecordIndex, PropertyRecord> properties;
     Table<ScopeIndex, ScopeRecord> scopes;
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;

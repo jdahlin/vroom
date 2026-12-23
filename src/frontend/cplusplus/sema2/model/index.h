@@ -114,6 +114,7 @@ using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
 using ClassRecordIndex = Index<struct ClassRecordTag>;
 using EnumerationRecordIndex = Index<struct EnumerationRecordTag>;
 using EnumeratorRecordIndex = Index<struct EnumeratorRecordTag>;
+using PropertyRecordIndex = Index<struct PropertyRecordTag>;
 using SymbolAttributesIndex = Index<struct SymbolAttributesTag>;
 using ExceptionSpecificationIndex = Index<struct ExceptionSpecificationTag>;
 using EnableIfIndex = Index<struct EnableIfTag>;

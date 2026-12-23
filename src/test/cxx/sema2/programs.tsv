@@ -926,11 +926,11 @@ dcl.typedef-linkage-name-only-where-defined	compiles
 dcl.typedef.elaborated-template-scope	compiles
 declarations-in-conditions	compiles
 declarator-template-id-initializer	compiles
-declspec-align-after-class	not-yet	dcl.attr.grammar
-declspec-dllimport-variable	not-yet	dcl.attr.grammar
-declspec-property-compound	not-yet	dcl.attr.grammar
-declspec-property-get-put	not-yet	dcl.attr.grammar
-declspec-property-implicit-this	not-yet	dcl.attr.grammar
+declspec-align-after-class	compiles
+declspec-dllimport-variable	compiles
+declspec-property-compound	compiles
+declspec-property-get-put	compiles
+declspec-property-implicit-this	compiles
 decltype-alias-member-type	compiles
 decltype-alias-non-dependent	compiles
 decltype-member-pointer-parameter	compiles
@@ -1744,11 +1744,11 @@ move-assignment-deletes-copy-constructor	compiles
 move-constructors	compiles
 move-only-union-storage	compiles
 ms-alignas-member-layout	compiles
-ms-calling-convention-abstract-declarator	not-yet	dcl.type.simple
+ms-calling-convention-abstract-declarator	compiles
 ms-direct-thread-local	compiles
 ms-direct-windows-abi	not-yet	ext:gnu_complex
 ms-enumerator-through-object-bound	compiles
-ms-extra-qualification	not-yet	dcl.meaning
+ms-extra-qualification	compiles
 ms-friend-class-declares	compiles
 ms-sealed-mutable-reference	compiles
 multiple-inheritance	compiles
@@ -3144,7 +3144,7 @@ typename-member-of-enum	compiles
 typename-specifier-functional-cast	compiles
 typename-template-id	compiles
 typename-template-member	compiles
-unaligned-qualifier	not-yet	dcl.type.simple
+unaligned-qualifier	compiles
 unary-deref-conversion-member	compiles
 underlying-type	compiles
 unevaluated-braced-reference-argument	compiles

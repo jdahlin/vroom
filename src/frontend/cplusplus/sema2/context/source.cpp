@@ -221,7 +221,7 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
 {
     AttributeToken made;
     made.length = unreserved_spelling(tokens, a.name.token(), made.identifier);
-    if (a.gnu)
+    if (a.gnu || a.declspec)
         made.scope = AttributeNamespace::Gnu;
     if (!a.scope)
         return made;
@@ -598,6 +598,11 @@ VaListForm SourceReader::va_list_form() const
 bool SourceReader::microsoft_layout() const
 {
     return tokens.files.behavior.microsoft_abi;
+}
+
+bool SourceReader::microsoft_extensions() const
+{
+    return tokens.files.behavior.microsoft_extensions;
 }
 
 bool SourceReader::unnamed_bit_fields_align() const

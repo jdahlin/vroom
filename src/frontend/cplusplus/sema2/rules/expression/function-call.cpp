@@ -127,10 +127,12 @@ ExpressionRules::subscript_operation(PostfixOperation at,
                                InitializerClauses::accepts(index.kind()))))
         return context.not_yet(written.bracket(), "expr.sub",
                                "a subscript of other than one expression");
-    auto array = expression(written.operand());
+    auto array = place_operand(written.operand());
     auto subscript = expression(index);
     if (auto poison = poisoned(array, subscript))
         return *poison;
+    if (array->kind() == ExpressionKind::Property)
+        return property_subscripted(*array, *subscript);
     if (auto dependent = dependent_operation(at, DependentForm::Subscript, 0,
                                              *array, *subscript))
         return *dependent;
@@ -165,8 +167,8 @@ ExpressionRules::dependent_call(Location at, Expression callee,
    instantiation's: an argument is type-dependent, or a function's return
    type is deduced from a templated body ([dcl.spec.auto]/12), or its
    constraint is one of the class's arguments */
-static bool instantiation_decides(const LookupResult &found,
-                                  const ScratchFrame<Expression> &arguments)
+bool ExpressionRules::waits_for_instantiation(
+    const LookupResult &found, const ScratchFrame<Expression> &arguments)
 {
     bool decides = false;
     for (Expression argument : arguments)
@@ -432,7 +434,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
             functions = functions && (d.as_function() || d.as_template());
         /* [temp.dep]/1: a type-dependent argument: overload resolution is
            the instantiation's (its object analysed already, `->` gone) */
-        bool waits = instantiation_decides(member->found, arguments);
+        bool waits = waits_for_instantiation(member->found, arguments);
         /* [temp.dep.expr]/3: ... as are a template-id's dependent
            arguments */
         Optional<Type> named;
@@ -464,11 +466,14 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 none_value, member->qualified);
         /* (a data member's value is called through: [expr.call]/1;
            its object, analysed already, is not analysed again) */
-        if (!member->found.first()->as_data_member())
+        if (!member->found.first()->as_data_member() &&
+            !member->found.first()->as_property())
             return context.not_yet(member->place, "class.mem",
                                    "a call of a member other than a "
                                    "function or data member");
         auto target = member_expression(*member);
+        if (target && target->kind() == ExpressionKind::Property)
+            target = property_read(*target);
         if (!target)
             return target.failure();
         return call_through(written, *target, arguments, written_arguments);
@@ -532,7 +537,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
            argument is looked up again at instantiation, by ADL too, from
            where it was written ([temp.res]/10: the functions declared
            before the definition, which lookup from here finds) */
-        bool dependent_arguments = instantiation_decides(found, arguments);
+        bool dependent_arguments = waits_for_instantiation(found, arguments);
         for (Expression argument : arguments)
             dependent_arguments =
                 dependent_arguments ||
@@ -756,7 +761,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
             /* [temp.dep.expr]/3, [temp.dep.type]/4: a member of the current
                instantiation called with a type-dependent argument is
                chosen at instantiation */
-            bool dependent = instantiation_decides(*found, arguments);
+            bool dependent = waits_for_instantiation(*found, arguments);
             for (Expression argument : arguments)
                 dependent = dependent ||
                             associates_current_instantiation(argument.type());

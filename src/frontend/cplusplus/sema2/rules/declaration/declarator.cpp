@@ -421,8 +421,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
         [&](QualifiedId d) -> Analysed<DeclaratorMeaning> {
             /* (its nested-name-specifier is declarator_qualifier's, read
                before the declarator) */
-            if (!qualified_declarator)
+            if (!qualified_declarator) {
+                if (SyntaxElement own = extra_qualification(d))
+                    return declarator(own, specified, composed);
                 return context.not_yet(d, "dcl.meaning", "a qualified name");
+            }
             SyntaxElement id = d.identifier();
             if (reads_template_id() && !id)
                 id = syntax::template_declarator_id(d);
@@ -825,11 +828,17 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                 return context.ill_formed(qualifier, "ext:clang_atomic",
                                           "'_Atomic' qualifier may not be "
                                           "applied to a reference");
-        for (SyntaxElement qualifier : qualifiers)
-            if (qualifier.extension_keyword() == ExtensionKeyword::Nullability)
+        for (SyntaxElement qualifier : qualifiers) {
+            if (!is_convention_or_nullability(qualifier))
+                continue;
+            auto convention = calling_convention(context, qualifier);
+            if (!convention)
+                return convention.failure();
+            if (!*convention)
                 return context.ill_formed(qualifier, "ext:clang_nullability",
                                           "nullability specifier cannot be "
                                           "applied to a reference");
+        }
         /* [dcl.ref]/1: "A declarator that specifies the type 'reference
            to cv void' is ill-formed." */
         if (operand.is_void())
@@ -860,11 +869,17 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
             cv.restrict_ = true;
         else if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
             atomic = qualifier;
+        else if (qualifier.extension_keyword() == ExtensionKeyword::Unaligned)
+            cv.unaligned_ = true;
         /* [ext:clang_nullability]: a promise about the value, which
            changes neither the type's identity nor its name: nothing is
            recorded, but two that differ conflict */
-        else if (qualifier.extension_keyword() ==
-                 ExtensionKeyword::Nullability) {
+        else if (is_convention_or_nullability(qualifier)) {
+            auto convention = calling_convention(context, qualifier);
+            if (!convention)
+                return convention.failure();
+            if (*convention)
+                continue;
             static constexpr std::array spellings{"_Nonnull", "_Nullable",
                                                   "_Nullable_result",
                                                   "_Null_unspecified"};
@@ -958,8 +973,37 @@ static SyntaxElement object_qualifiers(syntax::ParametersAndQualifiers written)
     return syntax::ref_qualifier(written);
 }
 
+/* [ext:microsoft_declspec] (-fms-extensions): a member declared in its class with
+   the class's own name before it ("extra qualification"): the name without
+   it ({}: not that) */
+SyntaxElement DeclarationRules::extra_qualification(QualifiedId written)
+{
+    if (!context.microsoft_extensions() || !context.scope().owner())
+        return {};
+    Scope here = context.scope();
+    while (here.kind() == ScopeKind::TemplateParameters)
+        here = *here.enclosing();
+    if (here.kind() != ScopeKind::Class)
+        return {};
+    SyntaxElement identifier = written.identifier();
+    if (DestructorTypeId destructor = syntax::destructor_declarator_id(written))
+        identifier = destructor;
+    if (OperatorFunctionId op = syntax::operator_declarator_id(written))
+        identifier = op;
+    auto region =
+        nested_name_specifier(context, written.nested_name_specifier(), true);
+    if (!region || region->kind() != QualifiedRegion::Kind::Class ||
+        !(*region->members().owner() == *here.owner()))
+        return {};
+    return identifier;
+}
+
 bool DeclarationRules::declares_function(SyntaxElement d1)
 {
+    if (!qualified_declarator && !d1.is_token() &&
+        QualifiedId::accepts(d1.kind()))
+        if (SyntaxElement own = extra_qualification(QualifiedId(d1)))
+            d1 = own;
     if (qualified_declarator && !d1.is_token() &&
         QualifiedId::accepts(d1.kind())) {
         if (SyntaxElement id = syntax::template_declarator_id(d1);
@@ -1012,6 +1056,67 @@ DeclarationRules::declarator_object(const FunctionParameters &list)
     return Type::of_class(*in).qualified(list.object_cv);
 }
 
+bool is_convention_or_nullability(SyntaxElement keyword)
+{
+    return keyword.extension_keyword() == ExtensionKeyword::Nullability ||
+           keyword.extension_keyword() == ExtensionKeyword::CallingConvention;
+}
+
+/* [ext:microsoft_calling_convention]: `keyword` among the specifiers or
+   the qualifiers of a pointer, true when it names a calling convention or a
+   pointer's size.  One the target has no other of is checked away as clang
+   does (a warning where it is not Windows'); one that changes the call or
+   the pointer is not lowered yet */
+Analysed<bool> calling_convention(Context &context, SyntaxElement keyword)
+{
+    enum class Effect : uint8_t {
+        None,
+        /* ignored, with a warning off Windows */
+        Ignored,
+        /* another way of calling on x86-64, ignored elsewhere */
+        X64,
+        /* a 32-bit pointer */
+        Narrow,
+    };
+    struct Spelling {
+        const char *name;
+        Effect effect;
+    };
+    static constexpr auto spellings = std::to_array<Spelling>({
+        {.name = "__cdecl", .effect = Effect::None},
+        {.name = "_cdecl", .effect = Effect::None},
+        {.name = "__ptr64", .effect = Effect::None},
+        {.name = "__sptr", .effect = Effect::None},
+        {.name = "__uptr", .effect = Effect::None},
+        {.name = "__stdcall", .effect = Effect::Ignored},
+        {.name = "_stdcall", .effect = Effect::Ignored},
+        {.name = "__fastcall", .effect = Effect::Ignored},
+        {.name = "_fastcall", .effect = Effect::Ignored},
+        {.name = "__thiscall", .effect = Effect::Ignored},
+        {.name = "_thiscall", .effect = Effect::Ignored},
+        {.name = "__pascal", .effect = Effect::Ignored},
+        {.name = "__vectorcall", .effect = Effect::X64},
+        {.name = "_vectorcall", .effect = Effect::X64},
+        {.name = "__regcall", .effect = Effect::X64},
+        {.name = "__ptr32", .effect = Effect::Narrow},
+    });
+    for (Spelling spelling : spellings) {
+        if (!context.spells(keyword, spelling.name))
+            continue;
+        if (spelling.effect == Effect::Narrow ||
+            (spelling.effect == Effect::X64 && context.is_x86_64()))
+            return context.not_yet(keyword, "ext:microsoft_calling_convention",
+                                   "this calling convention or pointer size");
+        if (spelling.effect != Effect::None && !context.is_windows())
+            context.warning(context.location(keyword), "ignored-attributes",
+                            "'{}' calling convention is not supported for "
+                            "this target",
+                            spelling.name);
+        return true;
+    }
+    return false;
+}
+
 /* D1 ( parameter-declaration-clause ) ..., `whole`, declaring a function
    of parameters `parameters` returning `specified` */
 Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
@@ -1031,6 +1136,9 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         id = QualifiedId(d1).identifier();
         if (reads_template_id() && !id)
             id = syntax::template_declarator_id(d1);
+    } else if (!d1.is_token() && QualifiedId::accepts(d1.kind())) {
+        if (SyntaxElement own = extra_qualification(QualifiedId(d1)))
+            id = own;
     }
     /* [class.dtor]/1: ~ class-name names a destructor */
     if (DestructorTypeId destructor = syntax::destructor_declarator_id(d1))
@@ -1241,6 +1349,9 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                 object_cv.const_ = true;
             else if (qualifier.is(StandardKeyword::Volatile))
                 object_cv.volatile_ = true;
+            else if (qualifier.extension_keyword() ==
+                     ExtensionKeyword::Unaligned)
+                object_cv.unaligned_ = true;
             else if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
                 return context.ill_formed(qualifier, "ext:clang_atomic",
                                           "_Atomic is no cv-qualifier of a "

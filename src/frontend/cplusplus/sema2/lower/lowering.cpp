@@ -1436,6 +1436,9 @@ Value Lowering::initial_value(Type type, Expression initializer,
    read) */
 void Lowering::discarded(Expression e, FunctionBuilder &b)
 {
+    /* (evaluated already: a conditional's common operand) */
+    if (common && common->operand == e)
+        return;
     switch (e.kind()) {
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
@@ -1545,6 +1548,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     /* (a coroutine's: its body is not lowered) */
     case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
@@ -2284,6 +2288,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* (a coroutine's: its body is not lowered) */
     case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
@@ -2925,6 +2930,9 @@ void Lowering::aligned_object(DataMember member)
    a subobject of a packed class's object */
 uint32_t Lowering::alignment_of(Expression e, uint32_t wanted) const
 {
+    /* [ext:microsoft_unaligned] */
+    if (e.type().qualifiers().unaligned_)
+        return 1;
     switch (e.kind()) {
     case ExpressionKind::Member:
         return std::min(alignment_in(e.accessed_member(), wanted),
@@ -2964,6 +2972,8 @@ uint32_t Lowering::pointee_alignment(Expression e, uint32_t wanted) const
     Type type = e.type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
+    if (type.qualifiers().unaligned_)
+        return 1;
     uint32_t weakest = context.weakest_alignment(type, wanted);
     if (weakest == wanted || e.kind() != ExpressionKind::Name)
         return weakest;
@@ -3134,6 +3144,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* (a coroutine's: its body is not lowered) */
     case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:

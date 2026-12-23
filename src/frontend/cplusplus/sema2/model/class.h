@@ -523,6 +523,25 @@ class DataMember : public Declaration
     const auto &record() const;
 };
 
+/* [ext:microsoft_declspec]: `T x` or `T x[]` declared
+   __declspec(property(get = g, put = p)): a use of x is a call of g or p */
+class Property : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(Property)
+    Property(const Storage &storage, DeclarationIndex record)
+        : Declaration(storage, record)
+    {
+    }
+    /* the type declared (the elements', of `x[]`) */
+    Type type() const;
+    /* the accessors' names (none: not given) */
+    Optional<Name> getter() const;
+    Optional<Name> setter() const;
+
+  private:
+    const auto &record() const;
+};
+
 /* [class.bit]/1: the bit-field an lvalue designates: a class member
    access of one, or an assignment to one ([expr.ass]/1: "The result in all
    cases is a bit-field if the left operand is a bit-field") */

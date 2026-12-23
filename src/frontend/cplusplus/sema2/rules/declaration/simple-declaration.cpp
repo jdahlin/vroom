@@ -385,6 +385,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     /* [ext:gnu_attributes]: the destructor is not used */
     Restore<bool> omitted(destruction_omitted, meaning->effects.symbol.asks(
                                                    SymbolRequest::NoDestroy));
+    Restore<bool> imports(imported_declaration, meaning->effects.symbol.asks(
+                                                    SymbolRequest::Imported));
     Analysed<Variable> defined =
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
@@ -1195,6 +1197,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     bool extern_ = specifiers.storage.kind == StorageClass::Extern ||
                    (context.linkage_directly() &&
                     context.scope().kind() == ScopeKind::Namespace);
+    /* [ext:microsoft_declspec]: a dllimport variable without an
+       initializer is declared, not defined */
+    extern_ = extern_ || (imported_declaration && !initializer && !static_);
     bool block = context.scope().is_block();
     bool inline_ = static_cast<bool>(specifiers.inline_);
     /* [dcl.inline]/4: "The inline specifier shall not appear on a block

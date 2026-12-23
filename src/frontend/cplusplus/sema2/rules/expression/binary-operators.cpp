@@ -441,6 +441,8 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
                                                        Expression left,
                                                        Expression right)
 {
+    if (left.kind() == ExpressionKind::Property)
+        return property_subscripted(left, right);
     if (left.type().as_class() || right.type().as_class()) {
         if (left.type().as_class() && !has_conversions(left) &&
             !has_conversions(right))

@@ -443,6 +443,7 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:

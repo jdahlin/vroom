@@ -2315,6 +2315,22 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                           Class made, Declaration member)
 {
     Location at = member.where();
+    if (auto property = member.as_property()) {
+        auto substituted = substitution.type(property->type());
+        if (!substituted)
+            return substituted.failure();
+        if (!*substituted)
+            return context.ill_formed(at, "temp.inst",
+                                      "a property's type invalid with the "
+                                      "template's arguments");
+        Property declared =
+            context.declare_property(at, member.name(), **substituted,
+                                     property->getter(), property->setter());
+        context.member_accessed(declared, member.member_access(),
+                                member.access_written());
+        context.instantiated_from(declared, member);
+        return done;
+    }
     if (auto data = member.as_data_member()) {
         auto type_substituted = substitution.type(data->type());
         if (!type_substituted)

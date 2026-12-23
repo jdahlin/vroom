@@ -99,7 +99,8 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     AttributeEffects after;
     for (SyntaxElement specifier : syntax::decl_specifiers(SyntaxRef(among)))
         if (!specifier.is_token() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier))
+            specifier.is(SyntaxKind::GnuAttributeSpecifier) &&
+            !syntax::is_declspec(specifier))
             if (Checked checked = attributes(context, specifier,
                                              AttributeSubject::Declared, after);
                 !checked)
@@ -1417,6 +1418,10 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     }
     type = meaning->type;
     bool static_ = flags.storage.kind == StorageClass::Static;
+    if (meaning->effects.property.at) {
+        property_member(*meaning, type, flags, parts);
+        return;
+    }
     if (parts.initializer && (meaning->function || flags.typedef_)) {
         context.not_yet(parts.initializer, "dcl.fct.def",
                         "an initializer of a member function or typedef "
@@ -1514,6 +1519,35 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         deferred_initializers->append(
             {.member = *member_declared, .initializer = parts.initializer});
     }
+}
+
+/* [ext:microsoft_declspec]: a member declared __declspec(property):
+   a name of its accessors, no member of the object */
+void DeclarationRules::property_member(
+    DeclaratorMeaning meaning, Type type, const DeclSpecifiers &flags,
+    const syntax::MemberDeclaratorParts &parts)
+{
+    AttributeEffects::PropertyAccessors accessors =
+        meaning.effects.take_property();
+    Location at = context.location(meaning.id);
+    if (meaning.function || flags.storage.kind != StorageClass::None ||
+        flags.typedef_ || parts.initializer || type.has_placeholder()) {
+        context.ill_formed(accessors.at, "ext:microsoft_declspec",
+                           "'property' attribute only applies to non-static "
+                           "data members");
+        return;
+    }
+    if (!no_effects(context, meaning.effects))
+        return;
+    /* `T x[]`: x[i] is get(i) */
+    while (auto array = type.as_array())
+        type = array->element();
+    Optional<Name> get, put;
+    if (accessors.get)
+        get = context.name(accessors.get);
+    if (accessors.put)
+        put = context.name(accessors.put);
+    context.declare_property(at, declared_name(meaning.id), type, get, put);
 }
 
 /* what the attributes of a bit-field ask of it: packed and aligned */

@@ -128,8 +128,8 @@ Analysed<Type> DeclarationRules::specified_type(
         if (specifier.is_node() &&
             specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
             /* (after a class-specifier, the class's alignment:
-               class_specifier) */
-            if (class_defined) {
+               class_specifier; a __declspec's is the declarators') */
+            if (class_defined && !syntax::is_declspec(specifier)) {
                 AttributeEffects rest;
                 if (Checked checked = attributes(
                         context, specifier, AttributeSubject::Declared, rest);
@@ -153,6 +153,11 @@ Analysed<Type> DeclarationRules::specified_type(
                 return checked.failure();
             if (effects && effects->vector.at)
                 vector = effects->take_vector();
+            if (effects && effects->thread)
+                if (Checked checked =
+                        thread_specifier(effects->take_thread(), specifiers);
+                    !checked)
+                    return checked.failure();
             if (Checked checked = no_effects(context, on_type); !checked)
                 return checked.failure();
             continue;
@@ -402,6 +407,12 @@ Analysed<Type> DeclarationRules::specified_type(
             restrict_written = specifier;
             continue;
         }
+        /* [ext:microsoft_unaligned]: among the specifiers, of the type
+           they name */
+        if (specifier.extension_keyword() == ExtensionKeyword::Unaligned) {
+            cv.unaligned_ = true;
+            continue;
+        }
         /* [ext:clang_atomic]: C's qualifier */
         if (specifier.extension_keyword() == ExtensionKeyword::Atomic) {
             if (atomic)
@@ -428,6 +439,13 @@ Analysed<Type> DeclarationRules::specified_type(
             return context.ill_formed(specifier, "ext:gnu_float128",
                                       "__float128 is not supported on this "
                                       "target");
+        if (is_convention_or_nullability(specifier)) {
+            auto convention = calling_convention(context, specifier);
+            if (!convention)
+                return convention.failure();
+            if (*convention)
+                continue;
+        }
         bool added = keywords.add(specifier.keyword());
         if (specifier.extension_keyword() != ExtensionKeyword::None)
             added = keywords.add(specifier.extension_keyword());

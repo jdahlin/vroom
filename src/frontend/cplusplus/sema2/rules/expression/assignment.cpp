@@ -144,7 +144,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     AssignmentOperator op = assignment_operator(parts.op);
     if (!op.known)
         return context.not_yet(written, "expr.ass", "this assignment");
-    auto left = expression(parts.left);
+    auto left = place_operand(parts.left);
     auto right = InitializationRules(context).clause(parts.right);
     if (auto poison = poisoned(left, right))
         return *poison;
@@ -164,6 +164,8 @@ ExpressionRules::assignment_values(Location at,
                                    Optional<BinaryOperator> compound,
                                    Expression left, Expression right)
 {
+    if (left.kind() == ExpressionKind::Property)
+        return property_assignment(at, compound, left, right);
     /* [over.over]/1: the target can be "the left side of an assignment" */
     if (!compound && OverloadedAddress::to_resolve(right, left.type())) {
         auto chosen = OverloadedAddress(context).resolved(right, left.type());
@@ -394,7 +396,7 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
                                                 SyntaxElement written_operand,
                                                 bool postfix)
 {
-    auto operand = expression(written_operand);
+    auto operand = place_operand(written_operand);
     if (!operand)
         return operand.failure();
     uint8_t how = 0;
@@ -413,6 +415,8 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
 Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
                                                        Expression operand)
 {
+    if (operand.kind() == ExpressionKind::Property)
+        return property_increment(at, how, operand);
     bool adds = (how & 1) == 0;
     bool postfix = (how & 2) != 0;
     Type type = operand.type();
