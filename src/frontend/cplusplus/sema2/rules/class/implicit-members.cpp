@@ -883,7 +883,8 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
             what = "destructor";
             constant = c.has_constexpr_destructor();
         }
-        if (!constant)
+        if (!constant &&
+            !context.has(LanguageFeature::ConstexprWithoutConstantResult))
             (void)not_constexpr(f->where(), what);
     }
 }
@@ -918,7 +919,8 @@ Checked SpecialMemberRules::define_after_declaration(Function f, Location at)
         deleted_copy_because(of, kind, from);
         return failed;
     }
-    if (f.constexpr_kind() != ConstexprKind::None && !found.constexpr_)
+    if (f.constexpr_kind() != ConstexprKind::None && !found.constexpr_ &&
+        !context.has(LanguageFeature::ConstexprWithoutConstantResult))
         return not_constexpr(at, spelled(kind));
     return define_memberwise(f, kind);
 }

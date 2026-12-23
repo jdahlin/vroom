@@ -2442,11 +2442,13 @@ sema2-declared-destructor-members	compiles
 sema2-declared-specialization	compiles
 sema2-declared-template	compiles
 sema2-decltype-literals	compiles
+sema2-decltype-of-deduced-class	compiles
 sema2-decltype-result-not-materialized	compiles
 sema2-deduced-member-in-template	compiles
 sema2-deduced-return-member-template	compiles
 sema2-deduced-return-member	compiles
 sema2-deduced-types	compiles
+sema2-deduction-constraint-names-member	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-alias-first	compiles
 sema2-default-argument-of-current-instantiation	compiles
@@ -2458,6 +2460,7 @@ sema2-default-template-arguments	compiles
 sema2-default-template-named-as-its-parameter	compiles
 sema2-defaulted-access	compiles
 sema2-defaulted-comparison-anonymous-struct	compiles
+sema2-defaulted-comparison-not-constexpr	compiles
 sema2-defaulted-comparison-of-bytes	compiles
 sema2-defaulted-comparison-subobjects	compiles
 sema2-defaulted-copy	compiles

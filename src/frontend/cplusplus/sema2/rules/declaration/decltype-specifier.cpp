@@ -65,7 +65,8 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
        which may fail ([temp.deduct]/8: decltype((void)f(T()))).  A
        parameter's or variable's name elsewhere is of its own type */
     bool named = e->kind() == ExpressionKind::Name && e->parentheses() == 0 &&
-                 !(e->type() == context.dependent_type());
+                 !(e->type() == context.dependent_type()) &&
+                 !e->type().as_deduced_class();
     if ((e->is_type_dependent() && !named) ||
         (context.collecting_obligations && e->involves_template_parameter()))
         return context.dependent_decltype(*e);

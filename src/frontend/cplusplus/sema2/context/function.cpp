@@ -180,10 +180,9 @@ void Function::define_comparison(Context &context, bool constexpr_,
                                  bool non_throwing)
 {
     auto &record = mutable_record(context);
-    if (!constexpr_)
-        record.constexpr_kind = ConstexprKind::None;
     /* ([dcl.fct.def.default]/3: implicitly, on its first declaration) */
-    else if (record.constexpr_kind == ConstexprKind::None && record.inline_)
+    if (constexpr_ && record.constexpr_kind == ConstexprKind::None &&
+        record.inline_)
         record.constexpr_kind = ConstexprKind::Constexpr;
     if (!record.parameters.noexcept_written)
         record.parameters.non_throwing = non_throwing;

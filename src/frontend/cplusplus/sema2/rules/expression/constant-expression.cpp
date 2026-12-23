@@ -382,6 +382,7 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
 {
     /* (a template's: each specialization's own) */
     if (f.scope().is_templated() ||
+        context.has(LanguageFeature::ConstexprWithoutConstantResult) ||
         !context.is_error(DiagnosticId::SemaConstexprNeverConstant, f.where()))
         return done;
     failed = none_value;

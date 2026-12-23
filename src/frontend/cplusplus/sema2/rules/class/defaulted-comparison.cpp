@@ -43,17 +43,21 @@ BinaryOperator operator_named(Name name)
 }
 
 /* [class.compare.default]/4: no function a comparison calls is
-   non-constexpr */
-bool calls_constexpr(Expression e)
+   non-constexpr; with `Called::Comparisons`, but for the conversions of its
+   operands */
+enum class Called : uint8_t { All, Comparisons };
+bool calls_constexpr(Expression e, Called which)
 {
     switch (e.kind()) {
     case ExpressionKind::MemberCall:
     case ExpressionKind::Call: {
-        if (e.called().constexpr_kind() == ConstexprKind::None)
+        if (e.called().constexpr_kind() == ConstexprKind::None &&
+            (which == Called::All ||
+             !(e.called().name() == Name::conversion_function())))
             return false;
         bool all = true;
         for (Expression argument : e.arguments())
-            all = all && calls_constexpr(argument);
+            all = all && calls_constexpr(argument, which);
         return all;
     }
     case ExpressionKind::LvalueToRvalue:
@@ -63,13 +67,15 @@ bool calls_constexpr(Expression e)
     case ExpressionKind::BitCast:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
-        return calls_constexpr(e.operand());
+        return calls_constexpr(e.operand(), which);
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
-        return calls_constexpr(e.left()) && calls_constexpr(e.right());
+        return calls_constexpr(e.left(), which) &&
+               calls_constexpr(e.right(), which);
     case ExpressionKind::Conditional:
-        return calls_constexpr(e.condition()) && calls_constexpr(e.if_true()) &&
-               calls_constexpr(e.if_false());
+        return calls_constexpr(e.condition(), which) &&
+               calls_constexpr(e.if_true(), which) &&
+               calls_constexpr(e.if_false(), which);
     default:
         return true;
     }
@@ -82,10 +88,13 @@ struct Calls {
     Context &context;
     Checked known = done;
     bool constexpr_ = true;
+    bool compares_constexpr = true;
     bool throwing = false;
     void add(Expression e)
     {
-        constexpr_ = constexpr_ && calls_constexpr(e);
+        constexpr_ = constexpr_ && calls_constexpr(e, Called::All);
+        compares_constexpr =
+            compares_constexpr && calls_constexpr(e, Called::Comparisons);
         auto throws = ExpressionRules(context).potentially_throwing(e);
         if (!throws)
             known = throws.failure();
@@ -398,7 +407,11 @@ Checked ComparisonRules::define(Function function, Class of)
     calls.add(body);
     if (!calls.known)
         return calls.known;
-    if (!calls.constexpr_ && function.constexpr_kind() != ConstexprKind::None)
+    /* [impl.clang]: a conversion of an operand that is not constexpr is no
+       error (a call of the function is no constant expression) */
+    if (!calls.compares_constexpr &&
+        function.constexpr_kind() != ConstexprKind::None &&
+        !context.has(LanguageFeature::ConstexprWithoutConstantResult))
         return context.ill_formed(
             at, "dcl.fct.def.default",
             "defaulted definition of {} cannot be declared constexpr because "
