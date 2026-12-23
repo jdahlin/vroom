@@ -76,6 +76,15 @@ class DiagnosticText
        trailing zeros dropped, in scientific notation ("1.0E+10", "3.0E-5")
        when plain digits would need more than three zeros of padding */
     void append_floating(double value, unsigned precision);
+    /* text past the buffer was cut off */
+    bool truncated() const
+    {
+        return used + 1 == buffer.size();
+    }
+    size_t size() const
+    {
+        return used;
+    }
     bool empty() const
     {
         return used == 0;

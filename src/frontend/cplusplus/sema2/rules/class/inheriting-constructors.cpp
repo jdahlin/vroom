@@ -6,6 +6,7 @@
  * by the base's constructor with its own parameters, and the rest as a
  * defaulted default constructor would.
  */
+#include "../expression/source-location.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/well-formed.h"
@@ -245,6 +246,9 @@ Checked SpecialMemberRules::define_inherited(Function f)
         return rest;
     f.set_member_initializers(context, {initialized.data(), 1},
                               {values.data(), 1});
+    if (Checked bound = SourceLocationRules(context).bind_constructor(f);
+        !bound)
+        return bound;
     f.define(context, new (context) CompoundNode(at, none), named,
              parameter_scope);
     return done;

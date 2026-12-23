@@ -130,6 +130,11 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     if (entity.kind == InitializedEntity::Kind::Variable &&
         destination.is_scalar() && analysed->argument_count() > 1)
         return excess_elements(analysed->where());
+    /* [ext:clang_source_location]: copy-list-initialization names the
+       brace's place */
+    Restore<Optional<Location>> constructed(context.constructed_at);
+    if (copy)
+        context.constructed_at = analysed->where();
     return list_initialize(destination, *analysed, copy);
 }
 

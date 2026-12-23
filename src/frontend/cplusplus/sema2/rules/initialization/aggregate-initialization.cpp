@@ -5,6 +5,7 @@
  * sema/declaration/initializer.cpp's aggregate_elements,
  * aggregate_class_elements and designated_elements.
  */
+#include "../expression/source-location.h"
 #include "initialization.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
@@ -176,7 +177,9 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
                         *member, context.enclosing_function());
                 !used)
                 return used.failure();
-            return *initializer;
+            /* (clang: the closing brace's) */
+            return SourceLocationRules(context).used_at(
+                *initializer, context.closing_brace(at));
         }
         if (type.as_reference()) {
             Failed failed = context.ill_formed(

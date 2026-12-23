@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../expression/source-location.h"
 #include "../basic/allocation-functions.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
@@ -833,6 +834,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             if (!initialized.empty())
                 used.set_member_initializers(context, with_values,
                                              values.span());
+            if (Checked bound =
+                    SourceLocationRules(context).bind_constructor(used);
+                !bound)
+                return bound;
             /* /9: the other subobjects, default-initialized (a delegating
                constructor's by its target) */
             Class of = *used.object_class();
@@ -1911,7 +1916,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
         LocalClassRules(context).initializer(*value, member.type());
     context.default_member_initializer(member, *value);
     Specializations(context).instantiation(member, Instantiation::Defined);
-    return done;
+    return SourceLocationRules(context).bind_member_initializers(of);
 }
 
 Checked TemplateRules::instantiate_explicit(Substitution &substitution,

@@ -492,6 +492,12 @@ class DataMember : public Declaration
     bool has_variant_initializer() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* ... as `constructor` (none: the implicit default constructor) uses
+       it, its source location builtins naming the constructor */
+    Optional<Expression> initializer_in(Optional<Function> constructor) const;
+    void bind_initializer(Context &context,
+                          Optional<DeclarationIndex> constructor,
+                          Expression value) const;
     /* [class.mem]/10: one is written, analysed or not */
     bool has_default_initializer() const;
     /* [temp.inst]/3: of a specialization's member, whether it is still its

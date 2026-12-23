@@ -3358,6 +3358,18 @@ Optional<Expression> DataMember::default_initializer() const
     return handle<Expression>(*home, record().initializer);
 }
 
+Optional<Expression>
+DataMember::initializer_in(Optional<Function> constructor) const
+{
+    Optional<DeclarationIndex> key;
+    if (constructor)
+        key = constructor->index();
+    for (const BoundInitializer &bound : home->bound_initializers)
+        if (bound.member == index() && bound.of == key)
+            return Expression(*home, bound.value);
+    return default_initializer();
+}
+
 bool DataMember::has_default_initializer() const
 {
     return default_initializer() ||

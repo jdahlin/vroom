@@ -1,6 +1,7 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
@@ -149,8 +150,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
             return convert_vector(e);
         },
         [&](ClangSourceLocationExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_source_location",
-                                   "a source location builtin");
+            return SourceLocationRules(context).written(e);
         },
         [&](ClangPackIndexExpression e) -> Result {
             return context.not_yet(e, "ext:clang_pack_index", "pack indexing");

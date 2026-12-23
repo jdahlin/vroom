@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include "../model/source-location.h"
+
 #include <array>
 
 #include "evaluation/memory.h"
@@ -409,6 +411,17 @@ class Context : public Diagnostics
                            const ScratchFrame<AssemblyPart> &parts);
     /* [dcl.asm]: the namespaces' asm-declarations, in order */
     OwnedArray<StringUnits> file_assemblies;
+    /* [ext:clang_source_location]: the builtins' values, in the order of
+       their nodes; and the kept blocks of __builtin_source_location()'s
+       objects, which lowering names itself */
+    OwnedArray<SourceLocationUse> source_location_uses;
+    OwnedArray<uint32_t> source_location_blocks;
+    /* ... and the place a default argument's builtins name where it is not
+       the diagnostics' of the call: where a callee that is no member access
+       begins, the parenthesis of an object's call, the type-id of a
+       new-expression */
+    Optional<Location> callee_start;
+    Optional<Location> constructed_at;
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
@@ -1375,6 +1388,7 @@ class Context : public Diagnostics
     Optional<Type> return_type;
     Optional<Function> function_;
     Optional<Class> initializer_class;
+    friend class SourceLocationRules;
     Optional<Type> object;
     Optional<Class> va_list_class;
     /* (in step with BuiltinTemplate) */

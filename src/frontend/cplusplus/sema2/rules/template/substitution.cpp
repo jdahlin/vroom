@@ -11,6 +11,7 @@
  * sema1 analysed the syntax again under a binding (sema/instantiation.cpp);
  * only its order and limits are kept (instantiation.cpp here).
  */
+#include "../expression/source-location.h"
 #include "../declaration/atomic-type.h"
 #include "../declaration/type-transformation.h"
 #include "../class/abstract-classes.h"
@@ -1338,6 +1339,11 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
                                            bool &by_operands)
 {
     Location at = pattern.where();
+    auto location = SourceLocationRules(context).substituted(pattern);
+    if (!location)
+        return location.failure();
+    if (*location)
+        return **location;
     switch (pattern.kind()) {
     case ExpressionKind::TemplateParameterValue: {
         /* [temp.param]/8: what the parameter names with its argument */

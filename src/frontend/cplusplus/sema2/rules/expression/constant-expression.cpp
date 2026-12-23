@@ -1,6 +1,7 @@
 /*
  * constant-expression.cpp: [expr.const] (constant-expression.h).
  */
+#include "source-location.h"
 #include "constant-expression.h"
 #include "../../context/expression-nodes.h"
 
@@ -459,6 +460,12 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
         (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return call;
     if (call.is_value_dependent())
+        return call;
+    /* [ext:clang_source_location]: in a default argument or member
+       initializer, invoked where it is used */
+    if ((context.in_default_argument ||
+         context.enclosing_initializer_class()) &&
+        SourceLocationRules(context).names_place(call))
         return call;
     return invoked(place, call, f);
 }

@@ -159,8 +159,12 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
             return also(failed, syntax_parts.braced);
         return failed;
     }
+    SyntaxElement type_written = syntax_parts.type_id;
+    if (syntax_parts.new_type_id)
+        type_written = syntax_parts.new_type_id;
     NewParts parts{.written = written,
                    .at = context.location(SyntaxElement(written)),
+                   .type_at = context.location(type_written),
                    .global = syntax_parts.global,
                    .allocated = named->type,
                    .count = none_value,
@@ -518,8 +522,11 @@ ExpressionRules::new_initializer(const NewParts &parts,
             return checked.failure();
     if (parts.form == NewInitializerForm::None) {
         /* [dcl.init]/7 */
-        if (c)
+        if (c) {
+            Restore<Optional<Location>> constructed(context.constructed_at,
+                                                    parts.type_at);
             return initialization.default_initialize(parts.written, at, *c);
+        }
         if (object.is_const())
             return context.ill_formed(at, "dcl.init",
                                       "default initialization of an object of "
@@ -551,6 +558,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
         }
         if (!filled && c) {
             ScratchFrame<Expression> none(context.scratch);
+            Restore<Optional<Location>> constructed(context.constructed_at,
+                                                    parts.type_at);
             made = initialization.construct(parts.written, at, *c, none);
         } else if (!filled) {
             made = initialization.value_initialize(object, at);
@@ -585,6 +594,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
             return context.not_yet(at, "dcl.init.aggr",
                                    "aggregate initialization in an "
                                    "instantiated new-expression");
+        Restore<Optional<Location>> constructed(context.constructed_at,
+                                                parts.type_at);
         made = initialization.construct(parts.written, at, *c, clauses, braced);
     } else if (clauses.empty()) {
         made = initialization.value_initialize(parts.allocated, at);

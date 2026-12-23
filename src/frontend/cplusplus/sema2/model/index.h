@@ -65,6 +65,7 @@ template <typename Tag> class Index
     friend struct TemplateArgument;
     friend struct MemberPointerValue;
     friend class ConstantAddress;
+    friend class SourceLocationRules;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */

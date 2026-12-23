@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include "../model/source-location.h"
+
 #include "../model/class.h"
 #include "../model/closure.h"
 #include "../model/enumeration.h"
@@ -1197,6 +1199,10 @@ struct Storage {
        (storage/specialization-keys.h), open hashing: the first record of
        each bucket, chained through SpecializationRecord::next */
     OwnedArray<Optional<SpecializationIndex>> specialization_keys;
+    /* [class.base.init]/9: the default member initializers that name their
+       constructor's place (model/source-location.h); the last of a
+       constructor and member counts */
+    OwnedArray<BoundInitializer> bound_initializers;
     TypeInterner compound_types;
     WideConstants wide_constants;
     /* what a record of a constant of `type` keeps in its 64 bits, and the

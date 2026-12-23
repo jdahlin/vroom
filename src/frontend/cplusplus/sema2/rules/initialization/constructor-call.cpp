@@ -2,6 +2,7 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
+#include "../expression/source-location.h"
 #include "../overload/enable-if.h"
 #include "../overload/user-conversion.h"
 #include "../template/constraint-order.h"
@@ -336,6 +337,9 @@ Analysed<Expression> InitializationRules::constructor_call(
         else
             value = initialization.convert_argument(parameter.type,
                                                     arguments[i], sequences[i]);
+        if (value && !given)
+            value = SourceLocationRules(context).used_at(
+                *value, context.constructed_at.value_or(at));
         if (!value) {
             failures.add(value);
             if (context.is_trapping() || value.diagnosed())
@@ -381,8 +385,17 @@ Checked InitializationRules::use_constructor(Function constructor)
    instantiated, its default arguments analysed ([dcl.fct.default]/9) */
 Checked InitializationRules::use_default_constructor(Class c, Location at)
 {
-    if (!context.mark_default_constructed(c))
+    if (!context.mark_default_constructed(c)) {
+        /* [ext:clang_source_location]: one call serves every subobject, but
+           its builtins name each one's place */
+        auto construction = c.default_construction();
+        if (construction &&
+            SourceLocationRules(context).names_place(*construction))
+            return context.not_yet(at, "ext:clang_source_location",
+                                   "a source location default argument of a "
+                                   "subobject's default constructor");
         return done;
+    }
     if (c.default_constructor_is_implicit()) {
         if (c.has_trivial_default_constructor())
             return done;

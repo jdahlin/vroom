@@ -76,16 +76,29 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
         if (block < kept_objects.size() && kept_objects[block])
             return kept_objects[block];
     }
-    if (!naming) {
+    /* [ext:clang_source_location]: an object of the unit's own */
+    bool location = false;
+    for (uint32_t made : context.source_location_blocks)
+        location = location || made == block;
+    if (!naming && !location) {
         refuse(at, "class.temporary", "lowering this temporary's address");
         return none_value;
     }
-    const OwnedBuffer &name = temporary_name();
+    OwnedBuffer unnamed;
+    ObjectLinkage linkage = naming_linkage;
+    if (location) {
+        print(unnamed.get(), ".L__srcloc.", block);
+        linkage = ObjectLinkage::Internal;
+    }
+    const OwnedBuffer *chosen = &unnamed;
+    if (!location)
+        chosen = &temporary_name();
+    const OwnedBuffer &name = *chosen;
     ConstantView kept = context.constants.kept(block);
     Type type = context.bound_type(kept.type);
     Symbol symbol = back_end.object(
         name.data(), name.size(), kept.size, context.layout(type)->alignment,
-        type.is_const() && !has_mutable_member(type), naming_linkage);
+        type.is_const() && !has_mutable_member(type), linkage);
     while (kept_objects.size() <= block)
         kept_objects.append(none_value);
     kept_objects[block] = symbol;

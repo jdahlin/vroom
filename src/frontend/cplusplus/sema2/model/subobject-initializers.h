@@ -27,8 +27,9 @@ struct AggregateElement {
     {
         if (!member)
             return false;
+        /* (made again for its place, it is where it was written) */
         auto written = member->default_initializer();
-        return written && *written == initializer;
+        return written && written->where() == initializer.where();
     }
 };
 
@@ -136,7 +137,7 @@ class ConstructedMembers
                                    .initializer = written,
                                    .anonymous = none_value};
             if (!written && !(union_ && designated)) {
-                made.initializer = data->default_initializer();
+                made.initializer = data->initializer_in(constructor);
                 made.by_default = static_cast<bool>(made.initializer);
                 made.uninstantiated =
                     data->initializer_instantiation() == Instantiation::Used;

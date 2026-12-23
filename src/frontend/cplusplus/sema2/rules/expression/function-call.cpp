@@ -4,6 +4,7 @@
  *     postfix-expression:
  *         postfix-expression ( expression-list_opt )
  */
+#include "source-location.h"
 #include "../template/templates.h"
 #include "../class/special-members.h"
 #include "../../context/specializations.h"
@@ -409,7 +410,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 return also_items(looked_up.failure(), written.arguments());
             member = *looked_up;
         }
+    Restore<Optional<Location>> start(context.callee_start,
+                                      Optional<Location>());
     ScratchFrame<Expression> arguments(context.scratch);
+    if (!member)
+        context.callee_start = context.location(written.node);
     if (Checked analysed = call_arguments(written_arguments, &arguments);
         !analysed)
         return analysed.failure();
@@ -1328,8 +1333,11 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
         return dependent_call(place.at, target, arguments);
     /* [over.call.object]: an object of class type is called by its
        operator() or a surrogate call function */
-    if (type.as_class())
+    if (type.as_class()) {
+        Restore<Optional<Location>> start(
+            context.callee_start, Optional<Location>(place.parenthesis));
         return object_call(place, target, arguments, written);
+    }
     /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
        that result can be used only as the operand for the function call
        operator ()." */
@@ -1417,6 +1425,9 @@ Analysed<bool> ExpressionRules::pass_arguments(
                 continue;
             }
             auto value = initialization.copy_initialize(parameters[at], *given);
+            if (value)
+                value = SourceLocationRules(context).used_at(
+                    *value, context.callee_start.value_or(place));
             if (!value) {
                 failures.add(value);
                 if (context.is_trapping() || value.diagnosed())

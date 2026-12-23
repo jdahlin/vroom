@@ -872,6 +872,15 @@ class Lexer
     {
         return code_units.data();
     }
+    /* the code units of `length` characters of text the front end makes
+       itself (a source location's names): the first one's index */
+    uint32_t add_code_units(const char *text, size_t length)
+    {
+        auto first = static_cast<uint32_t>(code_units.size());
+        for (size_t i = 0; i < length; i++)
+            code_units.append(static_cast<uint8_t>(text[i]));
+        return first;
+    }
     /* the value of a literal this lexer converted: until the next convert */
     const LiteralValue &value_of(const Token &t) const
     {
@@ -1084,6 +1093,11 @@ class SourceFiles
     const Lexer &phase7() const
     {
         return conversion.lex;
+    }
+    /* Lexer::add_code_units */
+    uint32_t add_code_units(const char *text, size_t length)
+    {
+        return conversion.lex.add_code_units(text, length);
     }
     /* the value of a literal that convert() made a token of */
     const LiteralValue &value_of(const Token &t) const

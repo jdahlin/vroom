@@ -24,6 +24,20 @@ void Context::member_failed(Class c)
     get_record(c).member_failed = true;
 }
 
+void DataMember::bind_initializer(Context &context,
+                                  Optional<DeclarationIndex> constructor,
+                                  Expression value) const
+{
+    check_element(home == &context.storage);
+    for (BoundInitializer &bound : context.storage.bound_initializers)
+        if (bound.member == index() && bound.of == constructor) {
+            bound.value = value.index();
+            return;
+        }
+    context.storage.bound_initializers.append(
+        {.of = constructor, .member = index(), .value = value.index()});
+}
+
 void DataMember::mark_overlapping(Context &context) const
 {
     SymbolAttributes asked;

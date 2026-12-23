@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "../expression/source-location.h"
 #include "abstract-classes.h"
 #include "access.h"
 #include "defaulted-comparison.h"
@@ -1715,7 +1716,7 @@ static Checked default_member_initializer(Context &context,
         LocalClassRules(context).initializer(*value, deferred.member.type());
     context.default_member_initializer(deferred.member, *value);
     context.closures_written_in(closures, deferred.member, 0);
-    return done;
+    return SourceLocationRules(context).bind_member_initializers(declaring);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class

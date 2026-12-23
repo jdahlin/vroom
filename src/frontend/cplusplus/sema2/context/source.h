@@ -109,6 +109,9 @@ class SourceReader
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */
     Location last_location(SyntaxRef written) const;
+    /* the '}' that closes the brace at `open` (`open` itself when it is no
+       brace) */
+    Location closing_brace(Location open) const;
     /* `a` is written before `b` in the translation unit */
     static bool precedes(Location a, Location b)
     {
@@ -173,6 +176,9 @@ class SourceReader
        i-th of those units */
     FundamentalType string_literal_type(SyntaxElement literal) const;
     StringUnits string_literal_units(SyntaxElement literal) const;
+    /* the code units of characters the implementation makes, kept with the
+       literals' */
+    StringUnits synthesized_units(const char *text, size_t length);
     /* the characters of an ordinary string-literal, escape sequences
        decoded, appended to `out` */
     void characters(StringUnits units, common::Buffer *out) const;

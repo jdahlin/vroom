@@ -299,8 +299,8 @@ builtin-offsetof	compiles
 builtin-operator-explicit-conversion	compiles
 builtin-operator-new	not-yet	lex.name
 builtin-setjmp-longjmp	compiles
-builtin-source-location-type	not-yet	ext:clang_source_location
-builtin-source-location-values	not-yet	ext:clang_source_location
+builtin-source-location-type	compiles
+builtin-source-location-values	compiles
 builtin-stdc-bit-counts	compiles
 builtin-stdc-bits-runtime	compiles
 builtin-template-conversion	compiles
@@ -673,8 +673,8 @@ constexpr-reference-not-odr-used	compiles
 constexpr-reference-read	compiles
 constexpr-reference-to-element-of-extern-array-member	compiles
 constexpr-signaling-nan	not-yet	expr.const
-constexpr-source-location-object	not-yet	ext:clang_source_location
-constexpr-source-location	not-yet	ext:clang_source_location
+constexpr-source-location-object	compiles
+constexpr-source-location	compiles
 constexpr-static-member-dangling-object	compiles
 constexpr-static-member-in-const-member	compiles
 constexpr-static-member-past-the-end	compiles
@@ -1257,7 +1257,7 @@ ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	compiles
 ext.clang.intrinsic-headers	not-yet	ext:gnu_complex
 ext.clang.relocatable-constructor-template	not-yet	ext:clang_type_traits
-ext.clang.source-location-object	not-yet	ext:clang_source_location
+ext.clang.source-location-object	compiles
 ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
 ext.gnu-attribute-uninitialized	compiles
 ext.gnu-computed-goto-with-live-destructors	compiles
@@ -1885,7 +1885,7 @@ old-builtin-bit-generic	compiles
 old-builtin-common-type	compiles
 old-builtins-table	compiles
 old-builtins	not-yet	lex.name
-old-builtins2	not-yet	ext:clang_source_location
+old-builtins2	compiles
 old-cast-to-reference	compiles
 old-casts-returns	compiles
 old-class-pack-params	compiles
@@ -2606,8 +2606,8 @@ sizeof-flexible-array	not-yet	ext:gnu_zero_length_array
 sizeof-templates	compiles
 sizeof-types	compiles
 slot-mixed-width-fields	compiles
-source-location-allocation-function	not-yet	ext:clang_source_location
-source-location-stored	not-yet	ext:clang_source_location
+source-location-allocation-function	compiles
+source-location-stored	compiles
 special-member-entities	not-yet	dcl.init
 special-members-matrix	compiles
 special-members-out-of-class	compiles
@@ -3289,7 +3289,7 @@ vir-direct-constexpr-members	compiles
 vir-direct-coro-noop	compiles
 vir-direct-cpu-builtins	not-yet	lex.name
 vir-direct-crc32	compiles
-vir-direct-default-argument-reference	not-yet	ext:clang_source_location
+vir-direct-default-argument-reference	compiles
 vir-direct-default-arguments	compiles
 vir-direct-deleting-destructor	compiles
 vir-direct-destructor-try	compiles
@@ -3347,7 +3347,7 @@ vir-direct-review-fixes	compiles
 vir-direct-rotate-isnan	compiles
 vir-direct-scalar-semantics	compiles
 vir-direct-selection-and-vtables	compiles
-vir-direct-source-location	not-yet	ext:clang_source_location
+vir-direct-source-location	compiles
 vir-direct-speculative-fold	compiles
 vir-direct-statement-expressions	compiles
 vir-direct-static-address-init	compiles

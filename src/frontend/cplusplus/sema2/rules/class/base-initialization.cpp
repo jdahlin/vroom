@@ -2,6 +2,7 @@
  * base-initialization.cpp: [class.base.init] Initializing bases and
  * members: a constructor's ctor-initializer.
  */
+#include "../expression/source-location.h"
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "../expression/constant-expression.h"
@@ -99,6 +100,10 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
         CheckedSpan<const Expression>(initializers.data(),
                                       initializers.size()));
+    if (Checked bound =
+            SourceLocationRules(context).bind_constructor(constructor);
+        !bound)
+        return bound;
     if (delegates)
         return delegation_ends(context, constructor, of);
     return done;

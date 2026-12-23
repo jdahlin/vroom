@@ -1908,6 +1908,12 @@ inline CompoundLiteralParts compound_literal(GnuCompoundLiteral written)
     return {.type = written[1], .list = written[3]};
 }
 
+/* [ext:clang_source_location]: the builtin's name */
+inline SyntaxElement location_builtin(ClangSourceLocationExpression written)
+{
+    return written[0];
+}
+
 /* [ext:clang_convertvector]: the assignment-expression, a token alone
    too */
 inline SyntaxElement converted_vector(ClangConvertvectorExpression written)

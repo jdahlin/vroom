@@ -236,7 +236,7 @@ SemaCXX/PR68885.cpp	agree
 SemaCXX/PR86790.cpp	agree
 SemaCXX/PR98671.cpp	not-yet	over.over
 SemaCXX/addr-label-in-coroutines.cpp	agree
-SemaCXX/aggregate-default-member-initializers.cpp	not-yet	ext:clang_source_location
+SemaCXX/aggregate-default-member-initializers.cpp	not-yet	class.temporary
 SemaCXX/aggregate-initialization.cpp	agree
 SemaCXX/anonymous-struct.cpp	not-yet	class.union.anon
 SemaCXX/array-type-trait-with-template.cpp	not-yet	ext:clang_type_traits
@@ -851,9 +851,9 @@ src/test/cxx/sema/gram/expr.const-reference-subscript-once.cpp	agree
 src/test/cxx/sema/gram/expr.const-reference-through-pointer.cpp	agree
 src/test/cxx/sema/gram/expr.const-reference-to-local.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-reference-to-temporary.ill-formed.cpp	agree
-src/test/cxx/sema/gram/expr.const-source-location-defaulted-ctor.cpp	not-yet	ext:clang_source_location
-src/test/cxx/sema/gram/expr.const-source-location-nested-ctor.cpp	not-yet	ext:clang_source_location
-src/test/cxx/sema/gram/expr.const-source-location-object-defaulted-ctor.cpp	not-yet	ext:clang_source_location
+src/test/cxx/sema/gram/expr.const-source-location-defaulted-ctor.cpp	agree
+src/test/cxx/sema/gram/expr.const-source-location-nested-ctor.cpp	agree
+src/test/cxx/sema/gram/expr.const-source-location-object-defaulted-ctor.cpp	agree
 src/test/cxx/sema/gram/expr.const-undefined-arithmetic.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-undefined-consteval-call.cpp	agree
 src/test/cxx/sema/gram/expr.const-union-default-member-initializer.cpp	agree

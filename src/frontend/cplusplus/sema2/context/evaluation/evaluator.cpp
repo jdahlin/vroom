@@ -262,6 +262,30 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
     });
 }
 
+EvaluationResult Evaluator::static_object(Location at, Type type,
+                                          CheckedSpan<const MemberValue> values)
+{
+    return outermost(false, [&] {
+        Evaluated object = make(at, type);
+        if (!object)
+            return Evaluated{};
+        Optional<Expression> why;
+        for (const MemberValue &member : values)
+            if (member.string)
+                why = member.string;
+        for (const MemberValue &member : values) {
+            uint64_t held = member.number;
+            if (member.string)
+                held =
+                    ConstantAddress::of_string(member.string->index()).value();
+            if (!store(*why, member_place(object.address(), member.member),
+                       member.member.type(), ConstantValue::of(held)))
+                return Evaluated{};
+        }
+        return kept_value(object.address(), type, *why, none_value);
+    });
+}
+
 /* [impl.clang]: (as clang: an argument without a value is an error only where
    the condition reads it) */
 EvaluationResult

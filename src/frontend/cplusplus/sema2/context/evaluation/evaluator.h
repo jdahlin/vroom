@@ -174,6 +174,17 @@ class Evaluator
     /* [expr.const]/13: the value of an immediate invocation, kept: of a
        prvalue of class type the block of its object */
     EvaluationResult evaluate_result(Expression call);
+    /* [ext:clang_source_location]: a member of the object of
+       __builtin_source_location(): a string-literal's address, or a
+       number */
+    struct MemberValue {
+        DataMember member;
+        Optional<Expression> string;
+        uint32_t number = 0;
+    };
+    /* ... that object, of `type`, kept: its block */
+    EvaluationResult static_object(Location at, Type type,
+                                   CheckedSpan<const MemberValue> values);
     /* [ext:gnu_attributes]: the value of an enable_if's `condition`, a
        prvalue of type bool, with the variables of `scope` the parameters
        initialized with `arguments`, one each (none: not known), which are

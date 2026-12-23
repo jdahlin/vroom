@@ -181,6 +181,22 @@ Location SourceReader::last_location(SyntaxRef written) const
     return Location(written.end_token() - 1);
 }
 
+Location SourceReader::closing_brace(Location open) const
+{
+    TokenIndex at = open.token;
+    if (tokens[at].op_or_punc != PreprocessingOpOrPunc::LeftBrace)
+        return open;
+    for (uint32_t depth = 0;; at++) {
+        if (tokens[at].kind == TokenKind::EndOfFile)
+            return open;
+        if (tokens[at].op_or_punc == PreprocessingOpOrPunc::LeftBrace)
+            depth++;
+        if (tokens[at].op_or_punc == PreprocessingOpOrPunc::RightBrace &&
+            !--depth)
+            return Location(at);
+    }
+}
+
 /* a token's spelling without the __ before and after it ([lex.name]/3
    reserves such names to the implementation), into `out` */
 static size_t unreserved_spelling(TokenStream &tokens, TokenIndex token,
@@ -348,6 +364,12 @@ StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
 {
     const LiteralValue &value = tokens.files.value_of(tokens[literal.token()]);
     return {.first = value.string_offset, .count = value.string_length};
+}
+
+StringUnits SourceReader::synthesized_units(const char *text, size_t length)
+{
+    return {.first = tokens.files.add_code_units(text, length),
+            .count = static_cast<uint32_t>(length)};
 }
 
 void SourceReader::characters(StringUnits units, common::Buffer *out) const

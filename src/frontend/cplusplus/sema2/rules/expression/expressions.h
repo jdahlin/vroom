@@ -58,6 +58,8 @@ struct NewParts {
        place */
     SyntaxElement written;
     Location at;
+    /* ... where its type-id begins, which an instantiation's is not */
+    Optional<Location> type_at;
     bool global = false;
     /* the type of the object, or of the array's elements when `count` is
        given (/5: "the array's first dimension") */

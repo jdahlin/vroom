@@ -553,6 +553,12 @@ void Diagnostics::append_type(DiagnosticText &out, Type type) const
     spell(*this, out, type, DiagnosticText());
 }
 
+void Diagnostics::append_declaration(DiagnosticText &out, Type type,
+                                     const DiagnosticText &declarator) const
+{
+    spell(*this, out, type, declarator);
+}
+
 void DiagnosticText::append_floating(double value, unsigned precision)
 {
     if (isnan(value)) {
