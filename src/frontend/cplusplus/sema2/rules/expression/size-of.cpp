@@ -33,7 +33,8 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
 {
     if (auto of_pack = written.sizeof_pack())
         return sizeof_pack(written, of_pack.pack());
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
     /* [ext:clang_vla] a type-id's bounds are evaluated with its size */
     BoundsCollector bounds(context);
     SyntaxElement keyword;

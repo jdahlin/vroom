@@ -55,5 +55,7 @@ bool non_throwing(Function f);
    object of class `c` */
 bool default_construction_throws(Class c);
 bool destruction_throws(Class c);
+/* what the destructor of `c`, trivial or not, is declared to do */
+OperandEffects destructor_effects(Class c);
 
 } // namespace cplusplus::sema2

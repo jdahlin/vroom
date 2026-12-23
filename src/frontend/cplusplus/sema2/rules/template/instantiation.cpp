@@ -103,9 +103,8 @@ Checked TemplateRules::define(Function used)
     published.instantiation(used, Instantiation::Defining);
     /* [temp.pre]/6: no template has C linkage, wherever it is used */
     LinkageSpecified linkage(context, false, false);
-    /* (its body is evaluated whatever the use that needs it is part of) */
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
-    Restore<bool> condition(context.constant_condition, false);
+    /* (whatever the use that needs it is part of) */
+    Restore<OperandState> apart(context.within, {});
     Checked made = instantiate_definition(used, Needed::Definition);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
@@ -172,7 +171,7 @@ Checked TemplateRules::use(Function used, Location at)
     Context::UsedInstantiation use{.function = used.index(),
                                    .depth = context.instantiation_depth,
                                    .at = at};
-    if (used.is_defaulted() && !context.unevaluated) {
+    if (used.is_defaulted() && !context.within.unevaluated) {
         /* ([dcl.fct.def.default]/5: a defaulted function is implicitly
            defined when it is odr-used: so are the functions it calls) */
         if (context.comparing)
@@ -184,8 +183,8 @@ Checked TemplateRules::use(Function used, Location at)
     /* ([temp.inst]/8: not for an unevaluated operand; one that a constant
        expression in it evaluates is defined then,
        Context::define_function) */
-    bool evaluated =
-        !context.unevaluated && used.constexpr_kind() != ConstexprKind::None;
+    bool evaluated = !context.within.unevaluated &&
+                     used.constexpr_kind() != ConstexprKind::None;
     /* ([impl.clang]: a local class's not in the middle of another
        instantiation, which it may call: [dcl.spec.auto]/11) */
     auto of = used.object_class();
@@ -200,7 +199,7 @@ Checked TemplateRules::use(Function used, Location at)
     if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
-    if (context.unevaluated || used.body() ||
+    if (context.within.unevaluated || used.body() ||
         used.instantiation() != Instantiation::NotBegun ||
         (!used.specialization() && !used.instantiated_from()))
         return done;
@@ -489,7 +488,7 @@ Checked TemplateRules::define(Enumeration used)
     published.instantiation(used, Instantiation::Defining);
     Diagnostics::Reported outside_immediate_context(context);
     ImmediateAccess immediate(context);
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<OperandState> apart(context.within, {});
     EnteredScope members(context, of.members());
     Checked made = DeclarationRules(context).instantiated_enumerators(
         substitution, used, *from->as_enumeration());
@@ -554,7 +553,7 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         return room;
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<OperandState> apart(context.within, {});
     Substitution substitution(context, at);
     if (!in || !enclose(*in, substitution))
         return context.not_yet(at, "temp.inst",
@@ -629,7 +628,7 @@ Checked TemplateRules::variable_named(Variable named)
 {
     if (!named.instantiated_from() || named.is_defined())
         return done;
-    if (context.unevaluated && named.type().is_complete())
+    if (context.within.unevaluated && named.type().is_complete())
         return done;
     return define(named);
 }
@@ -727,7 +726,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
                                       context.template_depth());
         Restore<uint32_t> deeper(context.instantiation_depth,
                                  context.instantiation_depth + 1);
-        Restore<uint32_t> evaluated(context.unevaluated, 0);
+        Restore<OperandState> apart(context.within, {});
         EnteredScope template_scope(context, pattern.scope());
         OwnedArray<uint32_t> counts;
         if (Checked counted = substitution.parameter_counts(
@@ -758,7 +757,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
 Checked TemplateRules::substituted_conditions(Substitution &substitution,
                                               Function used, Function pattern)
 {
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<OperandState> apart(context.within, {});
     EnteredScope template_scope(context, pattern.scope());
     ParameterList named = pattern.parameters();
     OwnedArray<uint32_t> counts;
@@ -973,7 +972,6 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
     EnteredScope template_scope(context, pattern.scope());
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
     substitution.definition = pattern.defined_before();
     ParameterList definition = pattern.definition_parameters();
     OwnedArray<uint32_t> counts;
@@ -1110,8 +1108,7 @@ bool TemplateRules::enclose_local(Class made, Substitution &substitution)
 Analysed<Class> TemplateRules::local_class(Substitution &substitution,
                                            Class pattern)
 {
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
-    Restore<bool> condition(context.constant_condition, false);
+    Restore<OperandState> apart(context.within, {});
     Scope block = context.scope().namespace_or_block();
     if (!block.is_block())
         return context.not_yet(pattern.where(), "class.local",
@@ -1134,7 +1131,7 @@ Analysed<Class> TemplateRules::local_class(Substitution &substitution,
 Checked TemplateRules::local_enumeration(Substitution &substitution,
                                          Enumeration pattern)
 {
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<OperandState> apart(context.within, {});
     Scope block = context.scope().namespace_or_block();
     if (!block.is_block())
         return context.not_yet(
@@ -1229,7 +1226,7 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             uint32_t at = i++;
             if (!parameter.default_argument)
                 continue;
-            Restore<uint32_t> evaluated(context.unevaluated, 0);
+            Restore<OperandState> apart(context.within, {});
             auto value = substitution.initializer(*parameter.default_argument);
             if (!value) {
                 failed.add(value.failure());
@@ -1568,7 +1565,7 @@ Checked TemplateRules::complete(Class c)
        needs it) */
     ImmediateAccess immediate(context);
     LinkageSpecified linkage(context, false, false);
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<OperandState> apart(context.within, {});
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
     Class(c).instantiate_from(context, *pattern, with);
@@ -2150,7 +2147,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
     Class of = *member.scope().owner()->as_class();
     Specializations(context).instantiation(member, Instantiation::Defining);
     Diagnostics::Reported outside_immediate_context(context);
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<OperandState> apart(context.within, {});
     EnteredScope body(context, of.members());
     MemberInitializerScope scope(context, of);
     ClosureIndex closures = context.next_closure();

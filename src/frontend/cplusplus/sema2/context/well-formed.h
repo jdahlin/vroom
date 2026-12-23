@@ -19,7 +19,8 @@ template <typename Analyse>
 Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse,
                                            bool &chose_none)
 {
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
     Diagnostics::Trap trap(context);
     uint32_t refused = context.refusals();
     Analysed<Expression> made = analyse();

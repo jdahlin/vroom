@@ -253,7 +253,8 @@ EnableIfRules::unsatisfied(Location at, Function f,
                            const ScratchFrame<Expression> &arguments)
 {
     /* (the call evaluates the arguments; the condition only reads them) */
-    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> unevaluated(context.within.unevaluated,
+                                  context.within.unevaluated + 1);
     OwnedArray<Optional<Expression>> given;
     uint32_t i = 0;
     for (Parameter parameter : f.parameters()) {
@@ -301,7 +302,8 @@ Checked EnableIfRules::diagnose(Location at, Function f,
         given.append(argument);
     }
     ParameterList list = f.parameters();
-    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> unevaluated(context.within.unevaluated,
+                                  context.within.unevaluated + 1);
     for (auto next = f.declared_parameters().diagnoses; next;
          next = context.enable_if(*next).next) {
         EnableIf asked = context.enable_if(*next);

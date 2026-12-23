@@ -14,6 +14,7 @@
  *     clang-type-trait-expression:
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
+#include "../../context/exception-specification.h"
 #include "expressions.h"
 #include "class-traits.h"
 #include "literal-type.h"
@@ -303,7 +304,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
             Destruction ended = destruction(context, *element);
             if (!ended.accessible() ||
                 (trait == TypeTraitKind::IsNothrowDestructible &&
-                 !ended.nothrow) ||
+                 destructor_effects(*element).throwing) ||
                 (trait == TypeTraitKind::IsTriviallyDestructible &&
                  element->has_nontrivial_destructor()))
                 return false;
@@ -447,8 +448,8 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     }
     if (which == TypeTraitKind::IsNothrowDestructible)
         if (auto c = without_extents(types[0]).element.unqualified().as_class())
-            if (auto unknown = destruction(context, *c).unknown)
-                return exception_unknown(at, *unknown);
+            if (auto known = nothrow_destructible(at, *c); !known)
+                return known.failure();
     if (shape.answer == TraitAnswer::ClassQuery) {
         auto held = class_query(at, which, types[0]);
         if (!held)
@@ -471,7 +472,8 @@ Analysed<Expression> ExpressionRules::value_category_trait(
     if (arguments != 1 || syntax::trait_argument_type_id(argument[0]))
         return context.not_yet(written, "ext:clang_type_traits",
                                "this form of the value category traits");
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
     auto operand = expression(argument[0]);
     if (!operand)
         return operand.failure();

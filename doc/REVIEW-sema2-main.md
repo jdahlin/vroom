@@ -14,6 +14,12 @@ decided once in `rules/class/class-completion.cpp` and again, differently,
 by an older walk; and analysis state that an instantiation inherits from
 the use that needed it.
 
+**Status:** findings 1-4 are fixed, each with its program as a test
+(`src/test/cxx/run/sema2-class-properties-of-subobjects.cpp`,
+`src/test/diag/sema2-instantiated-body-apart-ill-formed.cpp`), as are the
+destructor rows of the table and `repeated_base`. The text below describes
+`fb41d9314f`.
+
 ## Wrong answers
 
 ### 1. A structural type has its own rule for constexpr destruction

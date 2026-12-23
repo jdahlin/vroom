@@ -96,11 +96,47 @@ struct CallResult {
     Type type;
     Location at, incomplete_at;
     Optional<Function> chosen;
+    /* the call, once it is made (`call_made`) */
+    Optional<ExpressionIndex> call;
+};
+
+/* where in an expression or an initializer analysis is, and what that says
+   of the names and calls met there.  A definition instantiated because
+   something there needs it is in none of it: a Restore of
+   Context::within sets all of it aside, a field added here too */
+struct OperandState {
+    /* [expr.context]/1: how many unevaluated operands enclose what is being
+       analysed, held by a Restore */
+    uint32_t unevaluated = 0;
+    /* [expr.prim.req]/2: `unevaluated` in the requirement being
+       substituted, whose temporaries are destroyed all the same */
+    uint32_t requirement_unevaluated = 0;
+    /* [dcl.type.decltype], [class.temporary]: `unevaluated` in the
+       decltype operand being analysed (0: none) */
+    uint32_t decltype_unevaluated = 0;
+    /* [expr.const]: a condition that is manifestly constant-evaluated is
+       being analysed */
+    bool constant_condition = false;
+    /* [dcl.fct.default]: a default argument is being analysed */
+    bool in_default_argument = false;
+    /* [dcl.fct.default]/9: the function parameter scope whose default
+       argument is being analysed, in which no parameter is evaluated */
+    Optional<Scope> default_argument_of;
+    /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
+       initializer is being analysed, where `this` is of it */
+    Optional<Class> initializer_class;
+    /* the place a default argument's builtins name where it is not
+       the diagnostics' of the call: where a callee that is no member access
+       begins, the parenthesis of an object's call, the type-id of a
+       new-expression */
+    Optional<Location> callee_start;
+    Optional<Location> constructed_at;
 };
 
 class Context : public Diagnostics
 {
   public:
+    OperandState within;
     /* the analyses' temporary lists (a call's arguments, its candidates,
        a declaration's declarators, ...), in frames of one stack: none
        allocates once it has grown to the deepest nesting met
@@ -470,12 +506,6 @@ class Context : public Diagnostics
        objects, which lowering names itself */
     OwnedArray<SourceLocationUse> source_location_uses;
     OwnedArray<uint32_t> source_location_blocks;
-    /* ... and the place a default argument's builtins name where it is not
-       the diagnostics' of the call: where a callee that is no member access
-       begins, the parenthesis of an object's call, the type-id of a
-       new-expression */
-    Optional<Location> callee_start;
-    Optional<Location> constructed_at;
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
@@ -509,9 +539,6 @@ class Context : public Diagnostics
        with a std::align_val_t parameter too) */
     enum class AllocationDeclared : uint8_t { None, Plain, Aligned };
     AllocationDeclared allocation_declared = AllocationDeclared::None;
-    /* [dcl.fct.default]/9: the function parameter scope whose default
-       argument is being analysed, in which no parameter is evaluated */
-    Optional<Scope> default_argument_of;
     /* [temp.friend]/1: while the templates of a friend declaration and of
        a declaration elsewhere are compared: their parameters' depths,
        which the template-heads around the friend's make another */
@@ -658,9 +685,6 @@ class Context : public Diagnostics
        constant expression in an unevaluated operand reads */
     using DefineVariable = Checked (*)(Context &context, Variable variable);
     Optional<DefineVariable> define_initializer;
-    /* [expr.const]: a condition that is manifestly constant-evaluated is
-       being analysed */
-    bool constant_condition = false;
     /* the translation unit has syntax errors: what did not parse is left
        out (declaration.cpp) */
     bool after_syntax_errors = false;
@@ -1390,28 +1414,16 @@ class Context : public Diagnostics
     Table<Index<struct NamedEarlyTag>, NamedEarly> named_early;
     /* [expr.prim.id.unqual]/2: `e`, a name, is the expression `as` */
     void name_captured(Expression e, Expression as);
-    /* [expr.context]/1: how many unevaluated operands enclose what is being
-       analysed, held by a Restore */
-    uint32_t unevaluated = 0;
-    /* [expr.prim.req]/2: `unevaluated` in the requirement being
-       substituted, whose temporaries are destroyed all the same */
-    uint32_t requirement_unevaluated = 0;
-    /* [dcl.type.decltype], [class.temporary]: `unevaluated` in the
-       decltype operand being analysed (0: none) */
-    uint32_t decltype_unevaluated = 0;
-    /* ... and the results of the calls directly in the operands being
+    /* the results of the calls directly in the decltype operands being
        analysed, whose checks each DecltypeOperand makes at its end */
     OwnedArray<CallResult> decltype_calls;
     /* [temp.res]/5: in an implicit typename context (a named cast's or
        new's type-id, an alias's, a trailing return type) */
     bool typename_implied = false;
-    /* [dcl.fct.default]: a default argument is being analysed */
-    bool in_default_argument = false;
-    /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
-       initializer is being analysed, where `this` is of it */
+    /* OperandState::initializer_class */
     Optional<Class> enclosing_initializer_class() const
     {
-        return initializer_class;
+        return within.initializer_class;
     }
     /* [expr.prim.this]/2: between a declarator's cv-qualifier-seq and its
        end, the type `*this` has there */
@@ -1562,7 +1574,6 @@ class Context : public Diagnostics
     Scope global;
     Optional<Type> return_type;
     Optional<Function> function_;
-    Optional<Class> initializer_class;
     friend class SourceLocationRules;
     Optional<Type> object;
     Optional<Class> va_list_class;
@@ -1713,11 +1724,11 @@ class MemberInitializerScope
   public:
     MemberInitializerScope(Context &context, Class of)
         : returns(context.return_type), function_(context.function_),
-          class_(context.initializer_class)
+          class_(context.within.initializer_class)
     {
         context.return_type = none_value;
         context.function_ = none_value;
-        context.initializer_class = of;
+        context.within.initializer_class = of;
     }
 
   private:
@@ -1735,7 +1746,7 @@ class DeclaratorScope
     DeclaratorScope(Context &context, Scope parameters, Optional<Type> object)
         : current(context.current, parameters),
           function_(context.function_, none_value),
-          class_(context.initializer_class, none_value),
+          class_(context.within.initializer_class, none_value),
           object(context.object, object)
     {
     }

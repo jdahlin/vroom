@@ -168,7 +168,7 @@ Checked SpecialMemberRules::inherited_specializations(
    constructor." */
 Checked SpecialMemberRules::define_inherited(Function f)
 {
-    if (f.body() || context.unevaluated)
+    if (f.body() || context.within.unevaluated)
         return done;
     Class of = *f.object_class();
     Function constructor = *f.inherited_from();

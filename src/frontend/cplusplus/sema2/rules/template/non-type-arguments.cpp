@@ -42,10 +42,7 @@ bool is_structural(Type type)
 
 bool is_structural(Class c)
 {
-    auto destructor = c.destructor();
-    bool structural =
-        !c.has_nontrivial_destructor() ||
-        (destructor && destructor->constexpr_kind() != ConstexprKind::None);
+    bool structural = c.has_constexpr_destructor();
     for (BaseClass base : c.bases())
         structural = structural && base.access == MemberAccess::Public &&
                      is_structural(base.base);

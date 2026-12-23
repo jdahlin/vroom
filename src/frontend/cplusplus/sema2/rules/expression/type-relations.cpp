@@ -88,12 +88,13 @@ bool calls_only_trivial(Expression e)
 
 } // namespace
 
-/* [class.dtor]/7, [except.spec]/8: the declared destructor's access and
-   exception specification; an implicit one's are its subobjects' (a
-   private one of theirs deletes it) */
+/* [class.dtor]/7: the declared destructor's access; an implicit one's is its
+   subobjects' (a private one of theirs deletes it) */
 Destruction destruction(Context &context, Class c)
 {
     Destruction found;
+    if (c.is_defined() && !c.has_restricted_destructor())
+        return found;
     auto subobject = [&](Class inner, bool base) {
         Destruction of = destruction(context, inner);
         auto declared = inner.destructor();
@@ -103,9 +104,6 @@ Destruction destruction(Context &context, Class c)
         found.subobject_deleted =
             found.subobject_deleted || of.subobject_deleted || !usable ||
             (c.key() == ClassKey::Union && inner.has_nontrivial_destructor());
-        found.nothrow = found.nothrow && of.nothrow;
-        if (!found.unknown)
-            found.unknown = of.unknown;
     };
     /* (a provided one is not deleted by them) */
     if (!c.provided_destructor()) {
@@ -121,16 +119,6 @@ Destruction destruction(Context &context, Class c)
         found.public_ = declared->member_access() == MemberAccess::Public;
         found.subobject_deleted =
             found.subobject_deleted || declared->is_deleted();
-        if (declared->parameters().noexcept_written()) {
-            /* [except.spec]/13.5 (a failure is in the state) */
-            (void)TemplateRules(context).exception_needed(*declared);
-            ParameterList list = declared->parameters();
-            found.unknown = none_value;
-            if (list.exception_state() == ExceptionState::Known)
-                found.nothrow = list.non_throwing();
-            else
-                found.unknown = *declared;
-        }
     }
     return found;
 }
@@ -482,10 +470,11 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     if (!c)
         return true;
     Destruction ended = destruction(context, *c);
-    if (nothrow && ended.unknown)
-        return exception_unknown(at, *ended.unknown);
-    return ended.accessible() && (!nothrow || ended.nothrow) &&
-           (!trivially || !c->has_nontrivial_destructor());
+    if (!ended.accessible() || (trivially && c->has_nontrivial_destructor()))
+        return false;
+    if (!nothrow)
+        return true;
+    return nothrow_destructible(at, *c);
 }
 
 /* what the overloaded operator `op` makes of `first` and `second`, `first`

@@ -24,7 +24,7 @@ Checked CoroutineRules::suspension_context()
         return context.ill_formed(at, "expr.await",
                                   "'{}' cannot be used outside a function",
                                   keyword);
-    if (context.unevaluated && !context.nesting.discarded)
+    if (context.within.unevaluated && !context.nesting.discarded)
         return context.ill_formed(at, "expr.await",
                                   "'{}' cannot be used in an unevaluated "
                                   "context",

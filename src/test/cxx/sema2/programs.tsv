@@ -2373,6 +2373,7 @@ sema2-class-large-arguments	compiles
 sema2-class-layout	compiles
 sema2-class-materialize	compiles
 sema2-class-objects	compiles
+sema2-class-properties-of-subobjects	compiles
 sema2-class-specialization-completion	compiles
 sema2-class-template-deduction	compiles
 sema2-class-template-member-templates	compiles
@@ -2433,6 +2434,7 @@ sema2-declared-destructor-members	compiles
 sema2-declared-specialization	compiles
 sema2-declared-template	compiles
 sema2-decltype-literals	compiles
+sema2-decltype-pack-calls	compiles
 sema2-decltype-result-not-materialized	compiles
 sema2-deduced-member-in-template	compiles
 sema2-deduced-return-member	compiles
@@ -2683,6 +2685,7 @@ sema2-review	compiles
 sema2-scalar-initializers	compiles
 sema2-scope-exits	compiles
 sema2-signature-expressions	compiles
+sema2-sized-nothrow-delete	compiles
 sema2-sizeof-pack-of-pattern	compiles
 sema2-source-location-inline-namespace	compiles
 sema2-specialization-alignment	compiles

@@ -67,6 +67,8 @@ struct ClassProperties {
     bool restricted_destructor = false;
     bool declares_assignment = false;
     bool constexpr_destructor = false;
+    bool constexpr_default_constructor = false;
+    bool nothrow_destruction = false;
     bool literal = false;
 };
 
@@ -333,6 +335,12 @@ class Class : public Declaration
        [basic.types]/10.5: it is a literal type (before it is
        complete, neither is ruled out) */
     bool has_constexpr_destructor() const;
+    /* [class.default.ctor]/4: a default constructor of it is constexpr:
+       declared so, or defaulted or implicit where those it calls are */
+    bool has_constexpr_default_constructor() const;
+    /* [except.spec]/8: neither its destructor nor one of a subobject has a
+       noexcept-specifier, so that none throws (once it is complete) */
+    bool has_nothrow_destruction() const;
     bool is_literal() const;
     /* [class.virtual]/1: "A class that declares or inherits a virtual
        function is called a polymorphic class" */

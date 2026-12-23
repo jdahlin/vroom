@@ -69,7 +69,7 @@ StatementRules::selection_statement(SelectionStatement written)
         else
             failed.add(analysed);
     }
-    Restore<bool> constant(context.constant_condition,
+    Restore<bool> constant(context.within.constant_condition,
                            static_cast<bool>(parts.qualifier));
     auto analysed = condition(parts.condition);
     if (!analysed) {
@@ -94,7 +94,7 @@ StatementRules::selection_statement(SelectionStatement written)
         outer = init;
         init = declared;
     }
-    context.constant_condition = false;
+    context.within.constant_condition = false;
     /* [stmt.if]/2: "If the value of the converted condition is false, the
        first substatement is a discarded statement, otherwise the second
        substatement, if present, is a discarded statement." */

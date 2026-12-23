@@ -437,7 +437,7 @@ Checked SourceLocationRules::bind_member_initializers(Class c)
     if (c.is_pattern())
         return done;
     /* (an immediate invocation is one here, not in the initializer) */
-    Restore<Optional<Class>> no_initializer(context.initializer_class,
+    Restore<Optional<Class>> no_initializer(context.within.initializer_class,
                                             Optional<Class>());
     if (c.default_constructor_is_implicit())
         if (Checked bound = bind_members(c, c, none_value); !bound)
