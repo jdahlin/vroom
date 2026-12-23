@@ -671,6 +671,8 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         auto related = type_relation(at, which, types);
         if (!related)
             return related.failure();
+        if (which == TypeTraitKind::IsAssignable && !*related)
+            context.false_assignments++;
         return new (context) TypeTraitExpression(
             at, result, static_cast<uint32_t>(*related), which, types);
     }

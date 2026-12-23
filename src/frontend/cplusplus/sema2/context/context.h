@@ -536,6 +536,11 @@ class Context : public Diagnostics
     bool in_template() const;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
+    /* __is_assignable answered false; and the atomic constraints found
+       unsatisfied by such an answer (clang performs the assignment again
+       to explain one, and reports its errors: not done here) */
+    uint32_t false_assignments = 0;
+    uint32_t unsatisfied_assignments = 0;
     /* [temp.inst]/4: the definition of a function "needed for constant
        evaluation" ([basic.def.odr]) and not instantiated yet, made by the
        layer above, which sets this */

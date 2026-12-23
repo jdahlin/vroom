@@ -975,6 +975,17 @@ Checked OverloadResolution::append_sequences(
     return done;
 }
 
+/* `failed`, the error of no viable candidate; refused where clang would add
+   the errors of an assignment that a candidate's constraint asked about */
+Failed OverloadResolution::unexplained(Failed failed)
+{
+    if (context.unsatisfied_assignments == assignments || context.is_trapping())
+        return failed;
+    return context.not_yet(at, "temp.constr.atomic",
+                           "explaining an unsatisfied constraint on an "
+                           "assignment");
+}
+
 Analysed<Optional<Function>>
 OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
 {
@@ -1004,7 +1015,8 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!viable_count && !of_guides && !name.is_constructor() &&
         !name.is_operator() && candidates.size() == 1 &&
         !candidates[0].function.satisfied().value_or(true))
-        return ExpressionRules(context).unsatisfied(at, candidates[0].function);
+        return unexplained(
+            ExpressionRules(context).unsatisfied(at, candidates[0].function));
     /* (clang: a lone member function, by its argument count) */
     if (!viable_count && !operator_form && object && candidates.size() == 1 &&
         closing && !name.is_operator()) {
@@ -1019,7 +1031,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!viable_count && built_in_types)
         return Optional<Function>();
     if (!viable_count)
-        return this->none_viable(none_viable, sequences);
+        return unexplained(this->none_viable(none_viable, sequences));
     /* [over.match.best]/3: one viable function alone has no rival, by
        whatever conversions or ellipsis (initializing its parameters
        converts the arguments, [expr.call]/7, or finds there is no

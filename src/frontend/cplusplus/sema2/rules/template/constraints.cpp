@@ -163,6 +163,30 @@ static bool names_diagnosed(Expression e)
     return v && v->is_constexpr() && !v->initializer();
 }
 
+/* whether `e`, a false atomic constraint, is __is_assignable's answer:
+   written directly, or read from a variable initialized with it
+   (is_assignable_v, a static member ::value).  A static member that does
+   not show the trait (bool_constant's, from its template argument) counts
+   when an assignability has been answered false */
+static bool from_assignment(Context &context, Expression e, uint32_t depth)
+{
+    while (e.kind() == ExpressionKind::Conversion ||
+           e.kind() == ExpressionKind::LvalueToRvalue)
+        e = e.operand();
+    if (e.kind() == ExpressionKind::TypeTrait)
+        return e.trait() == TypeTraitKind::IsAssignable;
+    if (e.kind() != ExpressionKind::Name || !e.declaration() || depth == 8)
+        return false;
+    auto variable = e.declaration()->as_variable();
+    if (!variable)
+        return false;
+    if (auto value = variable->initializer();
+        value && from_assignment(context, *value, depth + 1))
+        return true;
+    auto owner = variable->scope().owner();
+    return owner && owner->as_class() && context.false_assignments;
+}
+
 /* [temp.constr.constr]: whether `constraint`, of the template `of`, is
    satisfied by `arguments` */
 Analysed<bool> TemplateRules::constraint_satisfied(
@@ -240,7 +264,10 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
         return context.ill_formed(point, "temp.constr.atomic",
                                   "substitution into constraint expression "
                                   "resulted in a non-constant expression");
-    return !(**constant == ConstantValue{});
+    bool holds = !(**constant == ConstantValue{});
+    if (!holds && from_assignment(context, **substituted, 0))
+        context.unsatisfied_assignments++;
+    return holds;
 }
 
 Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
@@ -403,6 +430,7 @@ Checked TemplateRules::constraints_hold(
     for (TemplateArgument argument : arguments)
         kept.append(argument);
     arguments = {kept.data(), kept.size()};
+    uint32_t assignments = context.unsatisfied_assignments;
     auto satisfied = constraint_satisfied(*constraint, of, arguments, at);
     if (!satisfied)
         return satisfied.failure();
@@ -417,15 +445,23 @@ Checked TemplateRules::constraints_hold(
         context.specialization(*Specializations(context)
                                     .written(of, arguments)
                                     .as_dependent_specialization());
+    Optional<Failed> failed;
     if (of.parameter_position())
-        return context.ill_formed(at, "temp.names",
-                                  "constraints not satisfied for template "
-                                  "template parameter '{}' [with {}]",
-                                  of.name(), TemplateBindings{written});
-    return context.ill_formed(at, "temp.names",
-                              "constraints not satisfied for {} template "
-                              "'{}' [with {}]",
-                              what, of.name(), TemplateBindings{written});
+        failed = context.ill_formed(at, "temp.names",
+                                    "constraints not satisfied for template "
+                                    "template parameter '{}' [with {}]",
+                                    of.name(), TemplateBindings{written});
+    else
+        failed = context.ill_formed(at, "temp.names",
+                                    "constraints not satisfied for {} "
+                                    "template '{}' [with {}]",
+                                    what, of.name(), TemplateBindings{written});
+    if (context.unsatisfied_assignments != assignments &&
+        !context.is_trapping())
+        return context.not_yet(at, "temp.constr.atomic",
+                               "explaining an unsatisfied constraint on an "
+                               "assignment");
+    return *failed;
 }
 
 } // namespace cplusplus::sema2

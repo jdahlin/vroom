@@ -491,9 +491,9 @@ SemaCXX/try-print-as-string-literal-type-check.cpp	agree
 SemaCXX/type-trait-common-type.cpp	not-yet	dcl.attr.grammar
 SemaCXX/type-trait-synthesizes-from-spaceship.cpp	not-yet	ext:clang_type_traits
 SemaCXX/type-traits-nonobject.cpp	agree
-SemaCXX/type-traits-unsatisfied-diags-std.cpp	wrong
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	wrong
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	wrong
+SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	temp.constr.atomic
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	not-yet	temp.constr.atomic
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	not-yet	temp.constr.atomic
 SemaCXX/type-traits-unsatisfied-diags.cpp	not-yet	ext:clang_type_traits
 SemaCXX/type-traits.cpp	not-yet	ext:gnu_zero_length_array
 SemaCXX/typeid-requires-typeinfo.cpp	agree

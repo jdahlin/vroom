@@ -422,8 +422,10 @@ Left by the packages (refused):
   a return type written around the name, a trailing return type in a
   template, or an inherited constructor's; a value category trait of a
   dependent expression; the trivial relocatability of some unions; the errors
-  clang adds where it explains an unsatisfied `__is_assignable` (3 runs of
-  `type-traits-unsatisfied-diags-std.cpp` are `wrong` by those two lines).
+  clang adds where it explains an unsatisfied `__is_assignable` (performing
+  the assignment again; refused, `[temp.constr.atomic]`, at a failed call,
+  class template-id or static_assert: the 3 runs of
+  `type-traits-unsatisfied-diags-std.cpp`).
 
 ## Conditional operator and composite types
 

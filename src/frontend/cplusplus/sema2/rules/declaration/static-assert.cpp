@@ -146,13 +146,20 @@ Analysed<Optional<Expression>>
 DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
+    uint32_t assignments = context.unsatisfied_assignments;
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
     if (analysed->is_type_dependent() || analysed->is_value_dependent())
         return Optional<Expression>(*analysed);
-    if (Checked held = static_assert_holds(written, *analysed); !held)
+    if (Checked held = static_assert_holds(written, *analysed); !held) {
+        if (context.unsatisfied_assignments != assignments &&
+            !context.is_trapping())
+            return context.not_yet(written, "temp.constr.atomic",
+                                   "explaining an unsatisfied constraint on "
+                                   "an assignment");
         return held.failure();
+    }
     return Optional<Expression>();
 }
 
