@@ -115,10 +115,12 @@ struct LogicalExpression : ExpressionNode {
    as its right operand" */
 struct CommaResult : ExpressionNode {
     template <class At>
-    CommaResult(At at, Expression left, Expression right)
-        : ExpressionNode(
-              at, right.type(), right.category(), ExpressionKind::Comma,
-              {.sequenced = {.left = left.index(), .right = right.index()}})
+    CommaResult(At at, Expression left, Expression right, bool of_size = false)
+        : ExpressionNode(at, right.type(), right.category(),
+                         ExpressionKind::Comma,
+                         {.sequenced = {.left = left.index(),
+                                        .right = right.index(),
+                                        .of_size = of_size}})
     {
     }
 };
@@ -1033,13 +1035,14 @@ struct UnresolvedNameNode : ExpressionNode {
        class it names, is not looked up by the arguments) */
     template <class At>
     UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
-                       WrittenQualifier written = {})
+                       WrittenQualifier written = {}, bool builtin = false)
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::UnresolvedName,
                          {.unresolved = {.name = name,
                                          .scope = scope.index(),
                                          .written = written,
-                                         .before = before}})
+                                         .before = before,
+                                         .builtin = builtin}})
     {
         typed(made_in().dependent_type());
     }

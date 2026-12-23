@@ -153,13 +153,6 @@ StatementRules::local_labels(GnuLocalLabelDeclaration written)
 namespace
 {
 
-/* what a jump into or out of a scope does that it may not: where, and
-   clang's words for it */
-struct Obstacle {
-    Location at;
-    const char *what;
-};
-
 /* [stmt.dcl]/3: "A program that jumps from a point where a variable with
    automatic storage duration is not in scope to a point where it is in
    scope is ill-formed unless the variable has vacuous initialization";
@@ -293,6 +286,8 @@ void collect_destroyed(Scope s, Optional<DeclarationIndex> after,
     }
 }
 
+} // namespace
+
 /* [ext:gnu_labels_as_values], [impl.clang]: destructors are not run, and a
    try block or handler is not left: a computed goto out of `from`, into
    `outer`, leaves neither */
@@ -307,8 +302,6 @@ void collect_left(Scope from, Scope outer, DeclarationIndex before,
             out.append({.at = label, .what = "jump exits catch block"});
     }
 }
-
-} // namespace
 
 /* [stmt.dcl]/3: the switch's jump to the case label at `written`, past the
    variables declared so far in the scopes the label is in, inside the

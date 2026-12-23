@@ -160,12 +160,7 @@ static Optional<Function> one_function(const Context &context, Scope region,
    function of C language linkage, L _Z <source-name> E */
 bool Mangler::builtin_reference(Expression unresolved)
 {
-    size_t length = 0;
-    const char *spelled =
-        context.spelling(unresolved.unresolved_name(), &length);
-    if (!std::string_view(spelled, length).starts_with("__builtin_") ||
-        !context.lookup_in(context.global_scope(), unresolved.unresolved_name())
-             .empty())
+    if (!unresolved.names_builtin())
         return false;
     writer.write(itanium::Terminal::LExprPrimary);
     writer.write(itanium::Terminal::UnderscoreZMangledName);

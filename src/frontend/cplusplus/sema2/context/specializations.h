@@ -55,10 +55,10 @@ class Specializations
        satisfaction result is different for identical atomic constraints
        and template arguments, the program is ill-formed, no diagnostic
        required." */
-    Optional<bool> satisfied(Template of,
-                             CheckedSpan<const TemplateArgument> arguments);
+    Optional<Satisfaction>
+    satisfied(Template of, CheckedSpan<const TemplateArgument> arguments);
     void satisfied(Template of, CheckedSpan<const TemplateArgument> arguments,
-                   bool result);
+                   Satisfaction result);
     /* [temp.inst]: the definition of `f` (a specialization or a member of
        one) or of the class specialization `c` moved to `state` */
     void instantiation(Function f, Instantiation state);

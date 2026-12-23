@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
 /* [except.spec]: what a statement expression's try-block may throw */
 void may();
 void none() noexcept;

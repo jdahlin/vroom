@@ -157,15 +157,8 @@ Analysed<Declaration> DeclarationRules::initialized_subobject(
             return type.failure();
         named = *type;
     }
-    if (auto c = named->as_class()) {
-        if (*c == of)
-            return Declaration(*c);
-        for (BaseClass base : of.bases())
-            if (base.base == *c)
-                return Declaration(*c);
-        if (of.virtual_base(*c))
-            return Declaration(*c);
-    }
+    if (auto c = named->as_class(); c && initializable_class(of, *c))
+        return Declaration(*c);
     for (uint32_t i = 0; i < of.dependent_base_count(); i++)
         if (of.dependent_base(i).type == context.unqualified(*named))
             return context.declare_type_alias(context.location(parts.id),
@@ -228,6 +221,36 @@ static bool exclusive_variants(const OwnedArray<Declaration> &initialized,
     return false;
 }
 
+bool DeclarationRules::initializable_class(Class of, Class named)
+{
+    bool initializable = named == of || of.virtual_base(named).has_value();
+    for (BaseClass base : of.bases())
+        initializable = initializable || base.base == named;
+    return initializable;
+}
+
+Checked
+DeclarationRules::initialized_once(Location at, Declaration target,
+                                   const OwnedArray<Declaration> &initialized)
+{
+    for (Declaration earlier : initialized)
+        if (same_subobject(earlier, target)) {
+            if (target.as_data_member())
+                return context.ill_formed(at, "class.base.init",
+                                          "multiple initializations given "
+                                          "for non-static member '{}'",
+                                          target.name());
+            return context.ill_formed(at, "class.base.init",
+                                      "multiple initializations given for "
+                                      "base '{}'",
+                                      target);
+        }
+    if (exclusive_variants(initialized, target))
+        return context.ill_formed(at, "class.base.init",
+                                  "initializing multiple members of union");
+    return done;
+}
+
 Checked DeclarationRules::mem_initializer(
     Class of, const syntax::MemInitializerParts &parts,
     OwnedArray<Declaration> &initialized, OwnedArray<Expression> &initializers)
@@ -244,21 +267,10 @@ Checked DeclarationRules::mem_initializer(
        initialize a base class using any class-or-decltype that denotes that
        base class type"; "the program is ill-formed if" one is initialized
        twice */
-    for (Declaration earlier : initialized)
-        if (same_subobject(earlier, *target)) {
-            if (target->as_data_member())
-                return context.ill_formed(parts.id, "class.base.init",
-                                          "multiple initializations given "
-                                          "for non-static member '{}'",
-                                          target->name());
-            return context.ill_formed(parts.id, "class.base.init",
-                                      "multiple initializations given for "
-                                      "base '{}'",
-                                      *target);
-        }
-    if (exclusive_variants(initialized, *target))
-        return context.ill_formed(parts.id, "class.base.init",
-                                  "initializing multiple members of union");
+    if (Checked once =
+            initialized_once(context.location(parts.id), *target, initialized);
+        !once)
+        return once;
     Type type = Type::fundamental(FundamentalType::Void);
     if (auto member = target->as_data_member())
         type = member->type();

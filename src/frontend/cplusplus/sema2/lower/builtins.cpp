@@ -752,7 +752,9 @@ Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
     const char *text = "movq %%fs:0, %0";
     if (back_end.target() == vir::Target::A64Linux)
         text = "mrs %0, TPIDR_EL0";
-    else if (back_end.target() != vir::Target::X8664linux) {
+    /* [impl.clang] "Target OS doesn't support __builtin_thread_pointer()":
+       Windows' thread block and Apple's are elsewhere */
+    if (!back_end.linux_target()) {
         refuse(e.where(), "expr.call", "the thread pointer of this target");
         return b.integer(vir::Type::Ptr, 0);
     }
@@ -787,6 +789,41 @@ static constexpr std::array<ArmHint, 10> arm_hints = {
      {.name = "__builtin_arm_dmb", .word = 0xd50330bf},
      {.name = "__builtin_arm_dsb", .word = 0xd503309f}}};
 
+/* the register `units` names, appended to `written` at `size`; o0:op1:CRn:
+   CRm:op2, which the rule has checked, is s<o0>_<op1>_c<CRn>_c<CRm>_<op2>;
+   false: no name the assembler takes */
+bool Lowering::register_name(StringUnits units, std::array<char, 80> &written,
+                             size_t &size) const
+{
+    constexpr std::array<std::string_view, 5> before = {"s", "_", "_c", "_c",
+                                                        "_"};
+    bool fields = false;
+    for (uint32_t i = 0; i < units.count; i++)
+        fields = fields || context.code_unit(units, i) == ':';
+    uint32_t field = 0;
+    for (uint32_t i = 0; i < units.count; i++) {
+        auto c = static_cast<char>(context.code_unit(units, i));
+        if (!c)
+            break;
+        std::string_view prefix;
+        if (fields && (i == 0 || c == ':'))
+            prefix = before[field++];
+        for (char p : prefix) {
+            if (size + 1 >= written.size())
+                return false;
+            written[size++] = p;
+        }
+        if (c == ':')
+            continue;
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '_') ||
+            size + 1 >= written.size())
+            return false;
+        written[size++] = c;
+    }
+    return true;
+}
+
 /* [ext:clang_builtin_functions] <arm_acle.h>'s hints, barriers, trap and
    system register read */
 Value Lowering::arm_builtin(Expression e, FunctionBuilder &b)
@@ -819,19 +856,8 @@ Value Lowering::arm_builtin(Expression e, FunctionBuilder &b)
     std::array<char, 80> written = {"mrs %0, "};
     size_t size = strlen(written.data());
     bool named = text.kind() == ExpressionKind::StringLiteral;
-    if (named) {
-        StringUnits units = text.string_units();
-        for (uint32_t i = 0; named && i < units.count; i++) {
-            auto c = static_cast<char>(context.code_unit(units, i));
-            if (!c)
-                break;
-            named = ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                     (c >= '0' && c <= '9') || c == '_') &&
-                    size + 1 < written.size();
-            if (named)
-                written[size++] = c;
-        }
-    }
+    if (named)
+        named = register_name(text.string_units(), written, size);
     if (!named) {
         refuse(e.where(), "expr.call", "a system register that is not a name");
         return b.integer(vir::Type::I64, 0);
@@ -874,22 +900,20 @@ Value Lowering::cpu_builtin(Expression e, FunctionBuilder &b)
         return none;
     }
     StringUnits units = text.string_units();
-    /* [impl.clang] one with a null character in it names none */
+    /* (one with a null character in it names none) */
     std::array<char, 64> name{};
     bool fits = units.count < name.size();
     for (uint32_t i = 0; fits && i < units.count; i++) {
         name[i] = static_cast<char>(context.code_unit(units, i));
         fits = name[i] != '\0';
     }
-    if (!fits) {
-        refuse(e.where(), "expr.call", "a CPU builtin's name");
+    Optional<BackEnd::CpuQuery> query;
+    if (fits)
+        query = back_end.x86_cpu_query(name.data(), is);
+    /* (the rule has warned of an unknown feature, which none has, and
+       rejected an unknown CPU) */
+    if (!query)
         return none;
-    }
-    auto query = back_end.x86_cpu_query(name.data(), is);
-    if (!query) {
-        refuse(e.where(), "expr.call", "a CPU builtin's name");
-        return none;
-    }
     if (!query->table[0])
         return none;
     uint32_t words = 3;

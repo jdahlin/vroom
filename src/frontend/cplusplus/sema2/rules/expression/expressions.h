@@ -107,6 +107,12 @@ bool is_builtin_function(const Context &context, Name name);
    treats it as an lvalue of no object, so a use that needs one is refused */
 bool scalar_imaginary_part(Expression e);
 
+/* [impl.clang]: the `keyword` (try or throw) at `at` under
+   -fno-exceptions, an error that fails no deduction, but in a system header;
+   a template's is asked of each specialization */
+Checked exceptions_available(Context &context, Location at,
+                             const char *keyword);
+
 class ExpressionRules
 {
   public:
@@ -261,6 +267,7 @@ class ExpressionRules
     bool implies_object(Declaration member);
 
   private:
+    Checked builtin_name(BuiltinId id, Location at, Expression text);
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class ClassDeduction;
     friend class SpecialMemberRules;

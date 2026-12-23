@@ -1,0 +1,5 @@
+sema2-unsatisfied-assignment-not-yet.cpp:22:5: error: no matching function for call to 'f' [over.match.viable]
+sema2-unsatisfied-assignment-not-yet.cpp:23:5: error: no matching function for call to 'g' [over.match.viable]
+sema2-unsatisfied-assignment-not-yet.cpp:23:5: error: -fsema2 does not analyse explaining an unsatisfied constraint on an assignment yet [temp.constr.atomic]
+sema2-unsatisfied-assignment-not-yet.cpp:24:5: error: no matching function for call to 'g' [over.match.viable]
+sema2-unsatisfied-assignment-not-yet.cpp:24:5: error: -fsema2 does not analyse explaining an unsatisfied constraint on an assignment yet [temp.constr.atomic]

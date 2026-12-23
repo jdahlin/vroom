@@ -776,6 +776,9 @@ class Expression : public Handle<ExpressionIndex>
        an UnresolvedName's scope it was written in, a DependentMember's
        object and -> */
     Name unresolved_name() const;
+    /* [impl.clang]: of an UnresolvedName, no declaration of it is found and
+       it names a builtin */
+    bool names_builtin() const;
     Scope unresolved_scope() const;
     /* [temp.dep.candidate]: the first declaration made after its
        template's definition */
@@ -818,6 +821,9 @@ class Expression : public Handle<ExpressionIndex>
     bool is_dependent_arrow() const;
     /* a Designated's designator */
     DesignatedElement designator() const;
+    /* [ext:clang_vla] of a Comma: the bounds a variably sized type's size
+       is measured after, not a comma that was written */
+    bool measures_after_bounds() const;
     /* a VectorOperation's operator */
     VectorOperator vector_operator() const;
     /* (a Binary's, a Logical's, a Comma's, a VectorElement's or a

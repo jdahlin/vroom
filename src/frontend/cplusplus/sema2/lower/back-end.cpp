@@ -21,6 +21,14 @@
 namespace cplusplus::sema2
 {
 
+/* (of the targets, Windows x64 is the same code generator as x86-64
+   Linux's) */
+bool BackEnd::linux_target() const
+{
+    int target = cc::ast_builder_options(&unit)->target;
+    return target == pp::PpLinuxX8664 || target == pp::PpLinuxAarch64;
+}
+
 vir::Target BackEnd::target() const
 {
     switch (cc::ast_builder_options(&unit)->target) {

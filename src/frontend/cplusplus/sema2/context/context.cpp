@@ -909,6 +909,14 @@ Expression Context::after_bounds(Optional<Expression> bounds, Expression value)
     return *sequenced(bounds, value);
 }
 
+Expression Context::size_after_bounds(Optional<Expression> bounds,
+                                      Expression size)
+{
+    if (!bounds)
+        return size;
+    return {new (*this) CommaResult(size.where(), *bounds, size, true)};
+}
+
 Optional<Expression> BoundsCollector::take(Location at)
 {
     Optional<Expression> result;

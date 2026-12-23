@@ -439,6 +439,48 @@ inline SyntaxElement attribute_only_argument(SyntaxElement arguments)
         return {};
     return arguments[open + 1];
 }
+/* a token of an attribute's argument that is a name, qualified or not */
+template <class Push> struct AttributeName {
+    Push &parts;
+    bool global = false, named = false, other = false;
+    void take(SyntaxElement e)
+    {
+        if (!e.is_token()) {
+            for (SyntaxElement inner : SyntaxRef(e).elements())
+                take(inner);
+            return;
+        }
+        if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+            global = global || parts.empty();
+            other = other || (!named && !parts.empty());
+            named = false;
+            return;
+        }
+        if (!e.is_identifier() || named) {
+            other = true;
+            return;
+        }
+        parts.append(e);
+        named = true;
+    }
+};
+/* the identifiers, in order, of the argument of an attribute that is one
+   name, qualified or not; `global`: it begins with ::; false: it is
+   none */
+template <class Push>
+bool attribute_argument_name(SyntaxElement arguments, Push &parts, bool &global)
+{
+    if (!arguments)
+        return false;
+    uint32_t open = 0;
+    if (arguments.is(SyntaxKind::GnuAttribute))
+        open = 1;
+    AttributeName<Push> name{.parts = parts};
+    for (uint32_t i = open + 1; i + 1 < arguments.size(); i++)
+        name.take(arguments[i]);
+    global = name.global;
+    return name.named && !name.other;
+}
 /* [dcl.align]: the type-id or constant-expression of alignas ( ... ), {}
    for a pack expansion's */
 inline SyntaxElement alignment_operand(AlignmentSpecifier a)

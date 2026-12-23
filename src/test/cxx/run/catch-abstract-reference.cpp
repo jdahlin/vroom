@@ -1,3 +1,4 @@
+/* cxx-run-flags: -fexceptions */
 // [except.handle]/1: A& and A* denote no abstract class type, so a handler may name them (libstdc++'s
 // catch (abi::__forced_unwind&), whose destructor is pure); only the class itself is refused
 struct A {

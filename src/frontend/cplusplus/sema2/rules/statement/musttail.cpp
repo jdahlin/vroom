@@ -220,37 +220,18 @@ Checked trivially_destroyed(TailCall &tail, const Side &caller,
 /* what a jump out of the scopes around the return statement leaves undone */
 Checked StatementRules::nothing_left(Location at)
 {
-    struct Left {
-        Location at;
-        const char *what;
-    };
-    ScratchFrame<Left> left(context.scratch);
-    for (Optional<Scope> s = context.scope();
-         s && s->kind() == ScopeKind::Block; s = s->enclosing()) {
-        for (Declaration d : *s) {
-            auto v = d.as_variable();
-            if (!v || v->storage_duration() != StorageDuration::Automatic)
-                continue;
-            if (v->symbol_attributes().cleanup)
-                left.append({.at = v->where(),
-                             .what = "jump exits scope of variable with "
-                                     "__attribute__((cleanup))"});
-            if (!v->type().is_dependent() &&
-                v->type().is_destroyed_nontrivially())
-                left.append({.at = v->where(),
-                             .what = "jump exits scope of variable with "
-                                     "non-trivial destructor"});
-        }
-        if (s->entry() == ScopeEntry::Try)
-            left.append({.at = at, .what = "jump exits try block"});
-    }
+    Scope around = context.scope();
+    while (around.kind() == ScopeKind::Block)
+        around = *around.enclosing();
+    ScratchFrame<Obstacle> left(context.scratch);
+    collect_left(context.scope(), around, context.next_declaration(), at, left);
     if (left.empty())
         return done;
     Failed failed = context.ill_formed(
         at, "ext:clang_musttail",
         "cannot perform a tail call from this return statement");
-    for (Left l : left)
-        context.note(l.at, "{}", l.what);
+    for (Obstacle o : left)
+        context.note(o.at, "{}", o.what);
     return failed;
 }
 

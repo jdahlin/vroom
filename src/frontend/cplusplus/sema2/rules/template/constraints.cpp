@@ -165,28 +165,70 @@ static bool names_diagnosed(Expression e)
     return v && v->is_constexpr() && !v->initializer();
 }
 
-/* whether `e`, a false atomic constraint, is __is_assignable's answer:
-   written directly, or read from a variable initialized with it
-   (is_assignable_v, a static member ::value).  A static member that does
-   not show the trait (bool_constant's, from its template argument) counts
-   when an assignability has been answered false */
-static bool from_assignment(Context &context, Expression e, uint32_t depth)
+static bool is_named(const Context &context, Name name, std::string_view text)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    return std::string_view(spelled, length) == text;
+}
+
+static bool declared_in_std(Declaration d)
+{
+    for (Optional<Scope> s = d.scope(); s; s = s->enclosing())
+        if (auto owner = s->owner())
+            if (auto space = owner->as_namespace(); space && space->is_std())
+                return true;
+    return false;
+}
+
+/* the template `t` is std::is_assignable, or libstdc++'s class behind that
+   alias template */
+static bool is_std_assignable(const Context &context, Template t)
+{
+    return (is_named(context, t.name(), "is_assignable") ||
+            is_named(context, t.name(), "__details_is_assignable")) &&
+           declared_in_std(t);
+}
+
+/* [impl.clang]: whether clang explains the false atomic constraint,
+   written `pattern` and substituted `e`, by performing an assignment:
+   __is_assignable itself, std::is_assignable_v<T, U> or
+   std::is_assignable<T, U>::value.  Its own expression tells, nothing else
+   of the unit */
+static bool explained_by_assignment(Context &context, Expression pattern,
+                                    Expression e)
 {
     while (e.kind() == ExpressionKind::Conversion ||
            e.kind() == ExpressionKind::LvalueToRvalue)
         e = e.operand();
     if (e.kind() == ExpressionKind::TypeTrait)
         return e.trait() == TypeTraitKind::IsAssignable;
-    if (e.kind() != ExpressionKind::Name || !e.declaration() || depth == 8)
+    while (pattern.kind() == ExpressionKind::Conversion ||
+           pattern.kind() == ExpressionKind::LvalueToRvalue)
+        pattern = pattern.operand();
+    if (pattern.kind() == ExpressionKind::VariableTemplateId) {
+        Template t = context.specialization(pattern.written_variable()).of();
+        return is_named(context, t.name(), "is_assignable_v") &&
+               declared_in_std(t);
+    }
+    if (pattern.kind() == ExpressionKind::DependentScopeName) {
+        auto qualifier =
+            pattern.scoped_qualifier().as_dependent_specialization();
+        return qualifier &&
+               is_named(context, pattern.unresolved_name(), "value") &&
+               is_std_assignable(context,
+                                 context.specialization(*qualifier).of());
+    }
+    if (e.kind() != ExpressionKind::Name || !e.declaration())
         return false;
     auto variable = e.declaration()->as_variable();
-    if (!variable)
+    if (!variable || !is_named(context, variable->name(), "value"))
         return false;
-    if (auto value = variable->initializer();
-        value && from_assignment(context, *value, depth + 1))
-        return true;
     auto owner = variable->scope().owner();
-    return owner && owner->as_class() && context.false_assignments;
+    if (!owner || !owner->as_class())
+        return false;
+    auto made = owner->as_class()->specialization();
+    return made && is_std_assignable(context, made->of());
 }
 
 /* [temp.constr.constr]: whether `constraint`, of the template `of`, is
@@ -196,8 +238,12 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     CheckedSpan<const TemplateArgument> arguments, Location at)
 {
     Specializations published(context);
-    if (auto known = published.satisfied(of, arguments))
-        return *known;
+    if (auto known = published.satisfied(of, arguments)) {
+        /* (the reason is remembered with the answer) */
+        if (*known == Satisfaction::UnsatisfiedByAssignment)
+            context.unsatisfied_assignments++;
+        return *known == Satisfaction::Satisfied;
+    }
     OwnedArray<TemplateArgument> asked;
     for (TemplateArgument argument : arguments)
         asked.append(argument);
@@ -211,9 +257,16 @@ Analysed<bool> TemplateRules::constraint_satisfied(
                              context.constraint_depth + 1);
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
+    uint32_t assignments = context.unsatisfied_assignments;
     auto result = substitution.satisfied(constraint);
-    if (result)
-        published.satisfied(of, {asked.data(), asked.size()}, *result);
+    if (result) {
+        Satisfaction found = Satisfaction::Satisfied;
+        if (!*result && context.unsatisfied_assignments != assignments)
+            found = Satisfaction::UnsatisfiedByAssignment;
+        else if (!*result)
+            found = Satisfaction::Unsatisfied;
+        published.satisfied(of, {asked.data(), asked.size()}, found);
+    }
     return result;
 }
 
@@ -328,7 +381,7 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
                                   "substitution into constraint expression "
                                   "resulted in a non-constant expression");
     bool holds = !(**constant == ConstantValue{});
-    if (!holds && from_assignment(context, **substituted, 0))
+    if (!holds && explained_by_assignment(context, constraint, **substituted))
         context.unsatisfied_assignments++;
     return holds;
 }

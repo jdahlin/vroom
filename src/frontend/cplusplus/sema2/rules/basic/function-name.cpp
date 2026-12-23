@@ -264,31 +264,17 @@ void PrettyNames::append_scopes(DiagnosticText &out, Declaration d) const
    which is one for it */
 bool PrettyNames::preferred_name(DiagnosticText &out, Class c) const
 {
-    if (!c.specialization() || !c.is_defined())
+    auto specialization = c.specialization();
+    if (!specialization || !c.is_defined() ||
+        c.explicitly() == Explicitly::Specialized)
         return false;
-    for (Name name : context.preferred_names()) {
-        for (auto owner = c.scope().owner();; owner = owner->scope().owner()) {
-            Scope region = context.global_scope();
-            if (owner) {
-                if (auto space = owner->as_namespace())
-                    region = space->members();
-                else
-                    break;
-            }
-            auto found = context.lookup_in(region, name).first();
-            Optional<Type> aliased;
-            if (found)
-                aliased = found->as_type_alias();
-            if (aliased && *aliased == Type::of_class(c)) {
-                append_scopes(out, *found);
-                context.append_name(out, found->name());
-                return true;
-            }
-            if (!owner)
-                break;
-        }
-    }
-    return false;
+    auto found = context.preferred_name(specialization->of().origin(),
+                                        Type::of_class(c));
+    if (!found)
+        return false;
+    append_scopes(out, *found);
+    context.append_name(out, found->name());
+    return true;
 }
 
 void PrettyNames::append(DiagnosticText &out, Declaration named) const

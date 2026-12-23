@@ -18,6 +18,8 @@ namespace cplusplus::sema2
 Analysed<Expression> ExpressionRules::throw_expression(ThrowExpression written)
 {
     Location at = context.location(SyntaxElement(written));
+    if (Checked allowed = exceptions_available(context, at, "throw"); !allowed)
+        return allowed.failure();
     SyntaxElement operand = syntax::thrown_operand(written);
     if (!operand)
         return new (context) ThrowNode(at, none_value);

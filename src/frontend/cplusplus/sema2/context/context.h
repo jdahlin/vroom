@@ -397,6 +397,9 @@ class Context : public Diagnostics
                                    Optional<Expression> later);
     /* ... the value `bounds` (when there are any) before `value` */
     Expression after_bounds(Optional<Expression> bounds, Expression value);
+    /* ... and the size `size` of a variably sized type, marked as such
+       (Expression::measures_after_bounds()) */
+    Expression size_after_bounds(Optional<Expression> bounds, Expression size);
     /* [ext:clang_vla] the bounds a variable's declarator wrote, evaluated
        where it is declared, and those of a definition's parameters,
        evaluated on entry (by their function parameter scope) */
@@ -557,6 +560,15 @@ class Context : public Diagnostics
        have no guides */
     Optional<DeclarationIndex> alias_named;
     OwnedArray<DeclarationIndex> aliases_without_guides;
+    /* [ext:clang_predefined_names]: the typedef-names the preferred_name
+       attributes of class templates name */
+    struct PreferredName {
+        DeclarationIndex of, alias;
+    };
+    OwnedArray<PreferredName> preferred_typedefs;
+    void add_preferred_name(Template of, Declaration alias);
+    /* ... the first of `of`'s that denotes `denoted` */
+    Optional<Declaration> preferred_name(Template of, Type denoted) const;
     OwnedArray<TemplateArgument> alias_guide_arguments;
     /* the alias guide `made` is (none: no alias template's) */
     Optional<AliasGuide> alias_guide(DeclarationIndex made) const
@@ -611,10 +623,9 @@ class Context : public Diagnostics
     bool in_template() const;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
-    /* __is_assignable answered false; and the atomic constraints found
-       unsatisfied by such an answer (clang performs the assignment again
-       to explain one, and reports its errors: not done here) */
-    uint32_t false_assignments = 0;
+    /* the atomic constraints found unsatisfied by an assignability (clang
+       performs the assignment again to explain one, and reports its errors:
+       not done here), counted where one is found or remembered */
     uint32_t unsatisfied_assignments = 0;
     /* [temp.inst]/4: the definition of a function "needed for constant
        evaluation" ([basic.def.odr]) and not instantiated yet, made by the

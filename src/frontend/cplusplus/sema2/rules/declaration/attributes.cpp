@@ -216,7 +216,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
        Objective-C's importer and the static analyzer */
     hint("nodebug"),
     hint("artificial"),
-    hint("preferred_name"),
+    rule("preferred_name", AttributeMeaning::PreferredName, vendor, anything,
+         "", "ext:clang_predefined_names", true),
     hint("preferred_type"),
     hint("swift_attr"),
     hint("cf_returns_retained"),
@@ -1054,6 +1055,10 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
        subjects) */
     case AttributeMeaning::Hint:
     case AttributeMeaning::Fallthrough:
+        return done;
+    case AttributeMeaning::PreferredName:
+        if (effects)
+            effects->add_preferred(a.arguments);
         return done;
     /* (a parameter's may name another of the prototype's parameters,
        [basic.scope.param]) */

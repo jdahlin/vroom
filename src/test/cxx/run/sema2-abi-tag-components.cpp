@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
 /* sema2: [abi:mangle.abi-tag]: the tags a name already carries are of its
    scopes' template arguments too; more than eight; the first abi_tag
    written counts, a namespace's that is not inline is none; a

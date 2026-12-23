@@ -2315,6 +2315,7 @@ sema2-alias-requirements-mangle	compiles
 sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
+sema2-array-alignment	compiles
 sema2-assignment	compiles
 sema2-atomic-expected-kept	compiles
 sema2-attributes	compiles
@@ -2333,6 +2334,7 @@ sema2-boolean-conversions	compiles
 sema2-boolean-pointer	compiles
 sema2-boolean-static	compiles
 sema2-builtin-invoke	compiles
+sema2-builtin-mangle	compiles
 sema2-builtin-templates	compiles
 sema2-builtins-arithmetic	compiles
 sema2-builtins-core	compiles
@@ -2516,6 +2518,8 @@ sema2-namespace-symbols	compiles
 sema2-narrowing-dependent	compiles
 sema2-nested-default-member-initializer-in-template	compiles
 sema2-nested-default-member-initializer	compiles
+sema2-no-exceptions-system	compiles
+sema2-noexcept-sizeof	compiles
 sema2-noexcept-try	compiles
 sema2-noexcept	compiles
 sema2-nullptr	compiles
@@ -2533,6 +2537,7 @@ sema2-partial-specialization	compiles
 sema2-pointer-arithmetic	compiles
 sema2-pointers	compiles
 sema2-predeclared-types	compiles
+sema2-preferred-name	compiles
 sema2-qualified-names	compiles
 sema2-qualified-template-id	compiles
 sema2-range-for-dependent-bound	compiles
