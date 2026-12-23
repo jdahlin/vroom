@@ -15,6 +15,10 @@
  */
 #include "type-transformation.h"
 #include "declarations.h"
+#include "../initialization/initialization.h"
+#include "../conversion/standard-conversions.h"
+#include "../expression/expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../template/templates.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
@@ -85,6 +89,7 @@ Analysed<Type> DeclarationRules::specified_type(
        (friend before or after it) */
     bool befriends = false;
     SyntaxElement class_template;
+    SyntaxElement bit_int;
     bool class_defined = false;
     for (SyntaxElement specifier : syntax::decl_specifiers(written))
         befriends =
@@ -182,6 +187,11 @@ Analysed<Type> DeclarationRules::specified_type(
                     ExplicitSpecifier(specifier), *specifiers);
                 !checked)
                 return checked.failure();
+            continue;
+        }
+        /* (its signedness is written beside it: made after the others) */
+        if (specifier.is(SyntaxKind::ClangBitIntTypeSpecifier)) {
+            bit_int = specifier;
             continue;
         }
         if (specifier.is(SyntaxKind::GnuTypeofSpecifier)) {
@@ -485,6 +495,18 @@ Analysed<Type> DeclarationRules::specified_type(
     }
     if (class_template)
         specifiers->placeholder = class_template;
+    if (bit_int) {
+        if (named || !keywords.signedness_only())
+            return context.ill_formed(bit_int, "ext:clang_bit_int",
+                                      "_BitInt is combined with signed or "
+                                      "unsigned alone");
+        auto made = bit_int_specifier(
+            ClangBitIntTypeSpecifier(bit_int),
+            keywords.type() == Optional(FundamentalType::UnsignedInt));
+        if (!made)
+            return made;
+        return made->qualified(cv);
+    }
     if (named)
         return context.qualified(*named, cv);
     auto type = keywords.type();
@@ -516,6 +538,52 @@ Analysed<Type> DeclarationRules::specified_type(
         return context.complex_of(part).qualified(cv);
     }
     return Type::fundamental(*type).qualified(cv);
+}
+
+/* [ext:clang_bit_int] (C23 6.7.3.1): N is an integer constant expression,
+   at least 2 for a signed one and 1 for an unsigned one */
+Analysed<Type>
+DeclarationRules::bit_int_specifier(ClangBitIntTypeSpecifier written,
+                                    bool is_unsigned)
+{
+    SyntaxElement width = syntax::bit_int_width(written);
+    ExpressionRules expressions(context);
+    auto value = expressions.expression(width);
+    if (!value)
+        return value.failure();
+    if (value->is_value_dependent() || has_unexpanded_pack(context, *value))
+        return context.not_yet(written, "temp.dep.constexpr",
+                               "a value-dependent _BitInt width");
+    Type read = value->type().loaded_type();
+    if (!read.is_integral() &&
+        (!read.is_enumeration() || read.is_scoped_enumeration()))
+        return context.ill_formed(width, "ext:clang_bit_int",
+                                  "a _BitInt width of no integral type");
+    Expression prvalue = *value;
+    if (!prvalue.is_prvalue())
+        prvalue = new (context) LvalueToRvalue{prvalue};
+    prvalue = ConversionRules(context).promote_enumeration(prvalue);
+    InitializationRules initialization(context);
+    auto constant = initialization.constant_value(prvalue);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(width, "ext:clang_bit_int",
+                                  "a _BitInt width that is not a constant "
+                                  "expression");
+    common::Int128 bits =
+        context.integer_of(**constant, prvalue.type().representation());
+    common::Int128 least = 2;
+    if (is_unsigned)
+        least = 1;
+    if (bits < least)
+        return context.ill_formed(width, "ext:clang_bit_int",
+                                  "a _BitInt of too few bits");
+    if (bits > widest_bit_int)
+        return context.not_yet(written, "ext:clang_bit_int",
+                               "a _BitInt wider than 128 bits");
+    return Type::fundamental(
+        bit_int_type(static_cast<unsigned>(bits), is_unsigned));
 }
 
 /* [dcl.name]/1: "the name of a type ... syntactically a declaration for a
@@ -554,6 +622,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return atomic_specifier(ClangAtomicTypeSpecifier(written));
     if (written.is(SyntaxKind::GnuTypeofSpecifier))
         return typeof_specifier(written);
+    if (written.is(SyntaxKind::ClangBitIntTypeSpecifier))
+        return bit_int_specifier(ClangBitIntTypeSpecifier(written), false);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
         return template_id_type(SimpleTemplateId(written));
     if (written.is_node() && TypenameSpecifier::accepts(written.kind()))
@@ -985,6 +1055,14 @@ bool SimpleTypeKeywords::add(StandardKeyword keyword)
     if (((key >> field) & 3) < 3)
         key += 1u << field;
     return true;
+}
+
+bool SimpleTypeKeywords::signedness_only() const
+{
+    bool none = key == 0;
+    bool one = key == key_of({StandardKeyword::Signed}) ||
+               key == key_of({StandardKeyword::Unsigned});
+    return (none || one) && alone_count == 0 && complexes == 0;
 }
 
 bool SimpleTypeKeywords::add(ExtensionKeyword keyword)

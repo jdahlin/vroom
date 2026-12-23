@@ -495,6 +495,9 @@ class DeclarationRules
                                   Optional<uint32_t &> alias_alignment);
     /* [ext:clang_atomic] (atomic-type.cpp) */
     Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
+    /* [ext:clang_bit_int]: _BitInt(N) */
+    Analysed<Type> bit_int_specifier(ClangBitIntTypeSpecifier written,
+                                     bool is_unsigned);
     Analysed<Type> atomic_qualified(SyntaxElement written, Type type);
     /* [dcl.type.class.deduct]/1: where the template-name of a class template
        is a placeholder for a class deduced */

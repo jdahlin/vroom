@@ -113,7 +113,7 @@ static void append_qualifiers(DiagnosticText &out, CvQualifiers cv)
 }
 
 /* a fundamental type's spelling (std::nullptr_t's is the caller's) */
-static const char *fundamental_name(FundamentalType type)
+static const char *keyword_name(FundamentalType type)
 {
     static constexpr std::array names = {
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the X-macro of the table
@@ -122,6 +122,20 @@ static const char *fundamental_name(FundamentalType type)
 #undef FUNDAMENTAL_TYPE
     };
     return names[static_cast<size_t>(type)];
+}
+
+/* ... appended: a bit-precise integer's has its width */
+static void append_fundamental(DiagnosticText &out, FundamentalType type)
+{
+    if (!is_bit_int(type)) {
+        out.append(keyword_name(type));
+        return;
+    }
+    if (bit_int_is_unsigned(type))
+        out.append("unsigned ");
+    std::array<char, 16> text{};
+    snprintf(text.data(), text.size(), "_BitInt(%u)", bit_int_width(type));
+    out.append(text.data());
 }
 
 /* clang's type printer: a declarator is built inside out, so `decl` is
@@ -376,7 +390,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     }
     if (auto complex = type.as_complex()) {
         out.append("_Complex ");
-        out.append(fundamental_name(complex->part().fundamental_type()));
+        append_fundamental(out, complex->part().fundamental_type());
     } else if (auto atomic = type.as_atomic()) {
         out.append("_Atomic(");
         spell(d, out, atomic->value(), DiagnosticText());
@@ -456,7 +470,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
         out.append("std::nullptr_t");
     } else {
-        out.append(fundamental_name(type.fundamental_type()));
+        append_fundamental(out, type.fundamental_type());
     }
     /* (clang writes an array's bound right after the type: int[3]) */
     if (!decl.empty() && decl.first() != '[')

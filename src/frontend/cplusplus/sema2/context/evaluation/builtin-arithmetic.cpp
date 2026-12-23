@@ -51,12 +51,17 @@ static common::UInt128 byte_swapped(common::UInt128 x, unsigned width)
            std::byteswap(static_cast<uint64_t>(x >> 64));
 }
 
-static common::UInt128 rotated(common::UInt128 x, uint64_t count,
+static common::UInt128 rotated(common::UInt128 x, common::Int128 count,
                                unsigned width, bool right)
 {
-    auto by = static_cast<unsigned>(count & (width - 1));
+    /* (a _BitInt's width is any number, and a negative count turns the
+       other way) */
+    auto turns = static_cast<int>(count % static_cast<int>(width));
+    if (turns < 0)
+        turns += static_cast<int>(width);
+    auto by = static_cast<unsigned>(turns);
     if (right)
-        by = (width - by) & (width - 1);
+        by = (width - by) % width;
     if (by == 0)
         return x;
     return x << by | x >> (width - by);
@@ -314,12 +319,14 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
     case BuiltinId::RotateLeft:
     case BuiltinId::StdcRotateLeft:
         made =
-            rotated(x, static_cast<uint64_t>(operands[1]), width, false) & mask;
+            rotated(x, static_cast<common::Int128>(operands[1]), width, false) &
+            mask;
         break;
     case BuiltinId::RotateRight:
     case BuiltinId::StdcRotateRight:
         made =
-            rotated(x, static_cast<uint64_t>(operands[1]), width, true) & mask;
+            rotated(x, static_cast<common::Int128>(operands[1]), width, true) &
+            mask;
         break;
     case BuiltinId::AlignUp:
         made = (operands[0] + operands[1] - 1) & ~(operands[1] - 1);

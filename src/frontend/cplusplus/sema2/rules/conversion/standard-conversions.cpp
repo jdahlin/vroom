@@ -10,19 +10,24 @@
 namespace cplusplus::sema2
 {
 
-/* [conv.rank]/1: "Every integer type has an integer conversion rank":
-   /1.3 "The rank of long long int shall be greater than the rank of long
-   int, which shall be greater than the rank of int, which shall be
-   greater than the rank of short int, which shall be greater than the
-   rank of signed char"; /1.4 an unsigned type's rank is its signed
-   type's; /1.6 char, signed char and unsigned char (and char8_t, whose
-   underlying type is unsigned char, /1.8) share one; /1.9 bool's is the
-   lowest.  /1.7 an extended type's rank relative to a standard one of
-   the same width is implementation-defined, and wider is greater (/1.1):
-   __int128 above long long ([impl.clang]).  char16_t, char32_t and
-   wchar_t have their underlying types' (/1.8): their promotions are
-   decided by width, /2, so their rank is asked only against int's */
-unsigned integer_rank(FundamentalType type)
+/* the rank of the standard type of `width` bits (LP64's) */
+static unsigned standard_rank(unsigned width)
+{
+    switch (width) {
+    case 8:
+        return 1;
+    case 16:
+        return 2;
+    case 32:
+        return 3;
+    case 64:
+        return 4;
+    default:
+        return 6;
+    }
+}
+
+static unsigned keyword_rank(FundamentalType type)
 {
     switch (type) {
     case FundamentalType::Bool:
@@ -52,9 +57,42 @@ unsigned integer_rank(FundamentalType type)
     }
 }
 
+/* [conv.rank]/1: "Every integer type has an integer conversion rank":
+   /1.3 "The rank of long long int shall be greater than the rank of long
+   int, which shall be greater than the rank of int, which shall be
+   greater than the rank of short int, which shall be greater than the
+   rank of signed char"; /1.4 an unsigned type's rank is its signed
+   type's; /1.6 char, signed char and unsigned char (and char8_t, whose
+   underlying type is unsigned char, /1.8) share one; /1.9 bool's is the
+   lowest.  /1.7 an extended type's rank relative to a standard one of
+   the same width is implementation-defined, and wider is greater (/1.1):
+   __int128 above long long ([impl.clang]).  char16_t, char32_t and
+   wchar_t have their underlying types' (/1.8): their promotions are
+   decided by width, /2, so their rank is asked only against int's */
+unsigned integer_rank(FundamentalType type)
+{
+    /* [ext:clang_bit_int] (C23 6.3.1.1): by width: below the standard type
+       of its width, above the narrower ones */
+    if (is_bit_int(type)) {
+        unsigned width = bit_int_width(type);
+        unsigned above = 128;
+        for (unsigned limit : {8u, 16u, 32u, 64u}) {
+            if (width <= limit) {
+                above = limit;
+                break;
+            }
+        }
+        return standard_rank(above) * 1000 - 500 + width;
+    }
+    return 1000 * keyword_rank(type);
+}
+
 FundamentalType ConversionRules::promoted(Expression prvalue) const
 {
     FundamentalType type = prvalue.type().fundamental_type();
+    /* [ext:clang_bit_int]: a _BitInt is promoted to no other type */
+    if (is_bit_int(type))
+        return type;
     /* [conv.prom]/5: "A prvalue for an integral bit-field can be converted
        to a prvalue of type int if int can represent all the values of the
        bit-field; otherwise, it can be converted to unsigned int if
@@ -122,7 +160,8 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
        source prvalue can be converted to a prvalue of type unsigned int"
        (a bit-field's, /5, and an enumeration's, /3-/4: neither is in the
        model yet) */
-    if (integer_rank(type) >= integer_rank(FundamentalType::Int))
+    if (is_bit_int(type) ||
+        integer_rank(type) >= integer_rank(FundamentalType::Int))
         return type;
     unsigned width = context.width(type);
     unsigned int_width = context.width(FundamentalType::Int);
@@ -303,14 +342,6 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
         return Optional<ConversionKind>(ConversionKind::FloatingIntegral);
     if (!source.is_integral() || !destination.is_integral())
         return Optional<ConversionKind>();
-    /* [basic.fundamental]/1: a bit-precise integer's width is its own,
-       which the model does not keep ([ext:clang_bit_int]) */
-    if (from == FundamentalType::BitPreciseInt ||
-        from == FundamentalType::UnsignedBitPreciseInt ||
-        to == FundamentalType::BitPreciseInt ||
-        to == FundamentalType::UnsignedBitPreciseInt)
-        return context.not_yet(value.where(), "ext:clang_bit_int",
-                               "a conversion of a bit-precise integer");
     if (from == to)
         return Optional<ConversionKind>(ConversionKind::Identity);
     /* [conv.prom]: the conversion to the type the source promotes to is

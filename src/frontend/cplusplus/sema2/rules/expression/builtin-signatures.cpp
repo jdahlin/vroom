@@ -52,6 +52,9 @@ Analysed<Type> BuiltinSignatures::integer(uint32_t i, bool is_unsigned)
     Type type = passed(i);
     if (auto e = type.as_enumeration(); e && !e->is_scoped() && !is_unsigned)
         return type;
+    /* (clang converts a class by its conversion function) */
+    if (type.as_class())
+        return not_yet("this builtin of an object of class type");
     if (!type.is_integral())
         return wrong(i, "an integer");
     if (is_unsigned && context.is_signed(type.representation()))

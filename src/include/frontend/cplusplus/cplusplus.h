@@ -585,12 +585,39 @@ struct LexerOptions {
 
 /* [basic.fundamental]: the fundamental types, the ones a literal can have
    first */
-enum class FundamentalType : uint8_t {
+enum class FundamentalType : uint16_t {
 #define FUNDAMENTAL_TYPE(name, spelling) name,
 #include "../../../frontend/cplusplus/parser/basic/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
     Count
 };
+
+/* [ext:clang_bit_int]: a _BitInt(N) of sema2's is a value past Count that
+   holds its width and signedness, so that what asks a type's width is
+   answered like any other's (the old front end has BitPreciseInt) */
+constexpr unsigned widest_bit_int = 128;
+constexpr FundamentalType bit_int_type(unsigned width, bool is_unsigned)
+{
+    return static_cast<FundamentalType>(
+        static_cast<unsigned>(FundamentalType::Count) + 2 * width +
+        static_cast<unsigned>(is_unsigned));
+}
+constexpr bool is_bit_int(FundamentalType type)
+{
+    return type > FundamentalType::Count;
+}
+constexpr unsigned bit_int_width(FundamentalType type)
+{
+    return (static_cast<unsigned>(type) -
+            static_cast<unsigned>(FundamentalType::Count)) /
+           2;
+}
+constexpr bool bit_int_is_unsigned(FundamentalType type)
+{
+    return ((static_cast<unsigned>(type) -
+             static_cast<unsigned>(FundamentalType::Count)) &
+            1) != 0;
+}
 
 const char *fundamental_type_name(FundamentalType type);
 unsigned fundamental_type_width(const ImplementationDefinedBehavior &behavior,

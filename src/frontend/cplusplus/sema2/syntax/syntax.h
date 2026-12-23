@@ -1528,6 +1528,16 @@ template <typename Out> void list_clauses(SyntaxRef node, Out *out)
     }
 }
 
+/* [ext:clang_bit_int]: the N of _BitInt(N) (a literal is a token, which
+   the view's constant_expression() cannot hold) */
+inline SyntaxElement bit_int_width(ClangBitIntTypeSpecifier written)
+{
+    auto operands = written.elements(2);
+    if (operands.begin() != operands.end())
+        return *operands.begin();
+    return {};
+}
+
 /* [dcl.spec.auto]: a placeholder-type-specifier's decltype ( auto ) */
 inline bool is_decltype_auto(PlaceholderTypeSpecifier written)
 {

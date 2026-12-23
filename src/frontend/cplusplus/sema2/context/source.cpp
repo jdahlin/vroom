@@ -427,6 +427,8 @@ SourceReader::floating_literal_value(SyntaxElement literal)
 unsigned SourceReader::width(FundamentalType type) const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    if (is_bit_int(type))
+        return bit_int_width(type);
     switch (type) {
     case FundamentalType::Bool:
         return 1;
@@ -464,6 +466,15 @@ Optional<ObjectLayout>
 SourceReader::fundamental_layout(FundamentalType type) const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    /* [ext:clang_bit_int]: the next power of two of bytes; wider than 64
+       bits, 16 bytes, aligned as clang aligns them on the target */
+    if (is_bit_int(type)) {
+        uint32_t size = std::bit_ceil((bit_int_width(type) + 7) / 8);
+        uint32_t alignment = size;
+        if (size == 16 && is_x86_64())
+            alignment = 8;
+        return ObjectLayout{.size = size, .alignment = alignment};
+    }
     uint32_t bytes = 0;
     switch (type) {
     case FundamentalType::Bool:
@@ -629,6 +640,8 @@ FundamentalType SourceReader::difference_type() const
 bool SourceReader::is_signed(FundamentalType type) const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    if (is_bit_int(type))
+        return !bit_int_is_unsigned(type);
     switch (type) {
     case FundamentalType::Char:
         return target.plain_char_is_signed;

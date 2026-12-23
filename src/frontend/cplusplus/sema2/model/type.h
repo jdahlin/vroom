@@ -110,9 +110,9 @@ struct FunctionQualifiers {
    carries for its rules (8 bytes, not a Type's 16) */
 struct StoredType {
     TypeForm form = TypeForm::Fundamental;
-    FundamentalType which = FundamentalType::None;
     /* (in what was padding: a cv-qualified type costs no record) */
     CvQualifiers cv;
+    FundamentalType which = FundamentalType::None;
     /* (the form says which is there) */
     union Reference {
         Optional<DeclarationIndex> class_;
@@ -982,6 +982,8 @@ constexpr bool Type::is_integral() const
 {
     if (stored_.form != TypeForm::Fundamental)
         return false;
+    if (is_bit_int(stored_.which))
+        return true;
     switch (stored_.which) {
     /* [basic.fundamental]/11: "bool, char, wchar_t, char8_t, char16_t,
        char32_t, and the signed and unsigned integer types" */

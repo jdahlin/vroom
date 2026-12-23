@@ -464,7 +464,7 @@ SemaCXX/noexcept-destroying-delete.cpp	agree
 SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	dcl.enum
 SemaCXX/os_log.cpp	not-yet	lex.name
 SemaCXX/overload-ary-bind.cpp	not-yet	conv.qual
-SemaCXX/overload-bitint.cpp	not-yet	ext.clang
+SemaCXX/overload-bitint.cpp	agree
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	temp.constr.atomic
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	over.match.oper
 SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
@@ -702,7 +702,7 @@ src/test/cxx/sema/gram/clang-standard-layout-bitfields.cpp	agree
 src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp	agree
 src/test/cxx/sema/gram/clang-trivially-constructible-copy.cpp	agree
 src/test/cxx/sema/gram/clang-unique-representation-bitfields.cpp	not-yet	ext:clang_type_traits
-src/test/cxx/sema/gram/clang-unique-representation-types.cpp	not-yet	ext.clang
+src/test/cxx/sema/gram/clang-unique-representation-types.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/clang-vector-scalar-splat.cpp	agree
 src/test/cxx/sema/gram/class.access.base-virtual-nested-friend.cpp	agree
 src/test/cxx/sema/gram/class.access.base-virtual.cpp	agree
@@ -788,7 +788,7 @@ src/test/cxx/sema/gram/expr.const-bit-cast-bool-vector.cpp	agree
 src/test/cxx/sema/gram/expr.const-bit-cast-indeterminate.cpp	agree
 src/test/cxx/sema/gram/expr.const-bitcast-bool-range.cpp	agree
 src/test/cxx/sema/gram/expr.const-bitcast-dst-and-array-ref.cpp	agree
-src/test/cxx/sema/gram/expr.const-bitint-conv-and-bitcount.cpp	not-yet	ext.clang
+src/test/cxx/sema/gram/expr.const-bitint-conv-and-bitcount.cpp	agree
 src/test/cxx/sema/gram/expr.const-builtin-object-size-unevaluated.cpp	agree
 src/test/cxx/sema/gram/expr.const-cast-from-void-pointer.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-const-cast-volatile.ill-formed.cpp	agree
@@ -981,7 +981,7 @@ SemaCXX/ambiguous-builtin-unary-operator.cpp	agree
 SemaCXX/amdgpu-feature-builtins-invalid-use.cpp	not-parsed
 SemaCXX/atomic-builtin-compound-assignment-overload.cpp	agree
 SemaCXX/builtin-assume-dereferenceable.cpp	agree
-SemaCXX/builtin-bitreverseg.cpp	not-yet	ext.clang
+SemaCXX/builtin-bitreverseg.cpp	not-yet	expr.call
 SemaCXX/builtin-bswapg.cpp	not-yet	expr.call
 SemaCXX/builtin-classify-type.cpp	not-yet	ext:clang_blocks
 SemaCXX/builtin-clear-padding.cpp	not-yet	expr.call
@@ -999,10 +999,10 @@ SemaCXX/builtin_objc_msgSend.cpp	agree
 SemaCXX/builtin_templates_invalid_parameters.cpp	agree
 SemaCXX/builtins-arm.cpp	agree
 SemaCXX/builtins-elementwise-math.cpp	agree
-SemaCXX/builtins-overflow.cpp	not-yet	ext.clang
+SemaCXX/builtins-overflow.cpp	not-yet	expr.call
 SemaCXX/builtins-va_arg.cpp	agree
-SemaCXX/constexpr-builtin-stdc-bit-functions.cpp	not-yet	ext.clang
-SemaCXX/constexpr-builtin-stdc-rotate.cpp	not-yet	ext.clang
+SemaCXX/constexpr-builtin-stdc-bit-functions.cpp	agree
+SemaCXX/constexpr-builtin-stdc-rotate.cpp	not-yet	expr.call
 SemaCXX/cxx23-builtin-subscript.cpp	not-parsed
 SemaCXX/deprecated-builtins.cpp	not-yet	ext:clang_type_traits
 SemaCXX/matrix-type-builtins-disabled.cpp	agree

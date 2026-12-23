@@ -2009,7 +2009,7 @@ old-template-args2	compiles
 old-template-id-as-value	compiles
 old-template-id-redeclared	compiles
 old-template-members	compiles
-old-template-overload-arity	not-yet	ext.clang
+old-template-overload-arity	not-yet	temp.dep.constexpr
 old-this-const-out-of-class	compiles
 old-this-out-of-class-colortype	compiles
 old-this-out-of-class	compiles
@@ -2324,6 +2324,7 @@ sema2-base-conversions	compiles
 sema2-binary-operators	compiles
 sema2-bit-field-layouts	compiles
 sema2-bit-fields	compiles
+sema2-bit-int	compiles
 sema2-boolean-conversions	compiles
 sema2-boolean-pointer	compiles
 sema2-boolean-static	compiles
@@ -2998,7 +2999,7 @@ temp.mem-definition-renames-parameter-before-use	compiles
 temp.mem-of-nested-class	compiles
 temp.mem-specialization-of-current-member-template	compiles
 temp.mem.enum.out-of-class	compiles
-temp.mem.func-bitint-in-body	not-yet	ext.clang
+temp.mem.func-bitint-in-body	compiles
 temp.mem.func-unnamed-class-parameter	compiles
 temp.mem.func.nested-class-template	compiles
 temp.mem.func.trailing-requires	compiles
@@ -3337,7 +3338,7 @@ vir-direct-object-size-unknown	compiles
 vir-direct-pad-parameter	compiles
 vir-direct-placement-delete	compiles
 vir-direct-placement-once	compiles
-vir-direct-popcount-bit-int	not-yet	ext.clang
+vir-direct-popcount-bit-int	compiles
 vir-direct-reference-init-temporary	compiles
 vir-direct-review-fixes	compiles
 vir-direct-rotate-isnan	compiles

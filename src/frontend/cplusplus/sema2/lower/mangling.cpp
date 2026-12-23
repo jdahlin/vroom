@@ -1979,7 +1979,8 @@ void Mangler::type(Type written)
         writer.write(itanium::Terminal::DcDecltypeAutoType);
         return;
     }
-    if (written.form() == TypeForm::Fundamental && !qualified) {
+    if (written.form() == TypeForm::Fundamental && !qualified &&
+        !is_bit_int(written.fundamental_type())) {
         /* [impl.clang]: arm64's __bf16 is AAPCS64's vendor type, which is
            no substitution */
         if (written.fundamental_type() == FundamentalType::Bfloat16 &&
@@ -2035,6 +2036,19 @@ void Mangler::type(Type written)
 /* the <type> of an unqualified compound type, its own production */
 void Mangler::compound_type(Type written)
 {
+    /* [abi:mangling-builtin]: DB <number> _, unsigned DU <number> _ (a
+       substitution candidate, as clang has it) */
+    if (written.form() == TypeForm::Fundamental &&
+        is_bit_int(written.fundamental_type())) {
+        FundamentalType which = written.fundamental_type();
+        if (bit_int_is_unsigned(which))
+            writer.write(itanium::Terminal::DUUnsignedBitInt);
+        else
+            writer.write(itanium::Terminal::DBBitInt);
+        writer.number(bit_int_width(which));
+        writer.write(itanium::Terminal::Underscore);
+        return;
+    }
     if (auto pointer = written.as_pointer()) {
         writer.write(itanium::Terminal::PPointer);
         type(pointer->pointee());

@@ -14,6 +14,8 @@ namespace cplusplus::sema2
    type" (and of __int128, [ext:gnu_int128]) */
 static FundamentalType corresponding_unsigned(FundamentalType type)
 {
+    if (is_bit_int(type))
+        return bit_int_type(bit_int_width(type), true);
     switch (type) {
     case FundamentalType::LongInt:
         return FundamentalType::UnsignedLongInt;
