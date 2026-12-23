@@ -229,6 +229,11 @@ class Context : public Diagnostics
     {
         return Type::vector_of(storage, element.unqualified(), lanes, extended);
     }
+    /* [ext:clang_bit_int]: _BitInt(`width`), value-dependent */
+    Type dependent_bit_int(Expression width, bool is_unsigned)
+    {
+        return Type::dependent_bit_int(storage, width.index(), is_unsigned);
+    }
     /* ... `size` value-dependent: a GNU vector's bytes, an extended one's
        lanes */
     Type dependent_vector_of(Type element, Expression size, bool extended)
@@ -973,6 +978,9 @@ class Context : public Diagnostics
     {
         return {local_types.data(), local_types.size()};
     }
+    /* [abi:mangling-scope]: the number of the static variable `local` of a
+       block among those of its name in its function */
+    uint32_t local_static_number(Variable local) const;
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
     Class declare_class(Location at, Name name, ClassKey key);
@@ -1519,6 +1527,9 @@ class Context : public Diagnostics
     mutable OwnedArray<DeclarationIndex> unit_numbers, local_unit_numbers;
     /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
     OwnedArray<BlockType> local_types;
+    /* [stmt.dcl]/3: the static and thread variables of blocks, in the order
+       of their declarations */
+    OwnedArray<DeclarationIndex> local_statics;
     uint32_t binaries = 0;
 
   public:

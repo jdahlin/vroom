@@ -216,6 +216,7 @@ void Lowering::translation_unit(const char *main_path)
     }
     dynamic_initialization(main_path);
     thread_initialization();
+    every_named_local_defined();
 }
 
 /* the explicit specializations and instantiations of variables and the
@@ -321,7 +322,6 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     result_object = none_value;
     result_in_memory = false;
     elided.resize(0);
-    static_locals.resize(0);
     bool throws = default_construction_throws(member.of);
     if (member.destructor)
         throws = destruction_throws(member.of);
@@ -485,7 +485,6 @@ void Lowering::function(Function f, Optional<Symbol> as)
     returned = result;
     result_object = none_value;
     result_in_memory = false;
-    static_locals.resize(0);
     sized_parameters.resize(0);
     begin_function(non_throwing(f));
     this_value = none_value;

@@ -143,6 +143,7 @@ class TypeInterner
             record.kind == CompoundKind::DependentBoundArray ||
             record.kind == CompoundKind::DependentExceptionLink ||
             record.kind == CompoundKind::DependentConstrainedPlaceholder ||
+            record.kind == CompoundKind::DependentBitInt ||
             record.kind == CompoundKind::DependentVector ||
             record.kind == CompoundKind::DependentExtendedVector)
             return true;

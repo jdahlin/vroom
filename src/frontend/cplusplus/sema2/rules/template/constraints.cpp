@@ -19,6 +19,7 @@
  * ([temp.constr.atomic]/3), then evaluated.
  */
 
+#include "port/stack-guard.h"
 #include "templates.h"
 #include "constraint-order.h"
 #include "../overload/overloaded-address.h"
@@ -114,7 +115,8 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     Substitution substitution(context, at);
     if (!made || !enclose(*made, substitution))
         return true;
-    if (context.constraint_depth >= 64)
+    if (context.constraint_depth >= instantiation_limit ||
+        port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
     Restore<uint32_t> deeper(context.constraint_depth,
@@ -199,9 +201,10 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     OwnedArray<TemplateArgument> asked;
     for (TemplateArgument argument : arguments)
         asked.append(argument);
-    /* (a constraint whose check asks for itself; each level is a deep
-       stack) */
-    if (context.constraint_depth >= 64)
+    /* (a constraint whose check asks for itself ends here; clang's
+       -ftemplate-depth) */
+    if (context.constraint_depth >= instantiation_limit ||
+        port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
     Restore<uint32_t> deeper(context.constraint_depth,
@@ -212,6 +215,55 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     if (result)
         published.satisfied(of, {asked.data(), asked.size()}, *result);
     return result;
+}
+
+/* [temp.constr.normal]/1.4: "The normal form of a concept-id C<A1, ..., An>
+   is the normal form of the constraint-expression of C, after substituting
+   A1, ..., An for C's respective template parameters in the parameter
+   mappings in each atomic constraint": so an argument that does not
+   substitute leaves the atomic constraints that use its parameter not
+   satisfied, not the concept-id ([impl.clang]) */
+Analysed<Optional<bool>>
+Substitution::partly_invalid_concept(Expression constraint)
+{
+    Specialization written =
+        context.specialization(constraint.written_variable());
+    Template concept_ = written.of();
+    Optional<Declaration> pattern = concept_.pattern();
+    if (!pattern || !pattern->as_variable() ||
+        !pattern->as_variable()->initializer() ||
+        written.argument_count() != concept_.parameter_count() ||
+        written.argument_count() > 64)
+        return Optional<bool>();
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    uint64_t invalid_here = 0;
+    for (uint32_t i = 0; i < written.argument_count(); i++) {
+        TemplateArgument given = written.argument(i);
+        if (given.kind == TemplateArgumentKind::Pack ||
+            concept_.parameter(i).pack)
+            return Optional<bool>();
+        used_invalid = false;
+        auto argument = substituted_argument(given);
+        if (!argument)
+            return argument.failure();
+        if (*argument && !used_invalid) {
+            made.append(**argument);
+            continue;
+        }
+        invalid_here |= uint64_t{1} << i;
+        made.append(TemplateArgument::of_type(
+            Type::fundamental(FundamentalType::Void)));
+    }
+    if (!invalid_here)
+        return Optional<bool>();
+    Substitution inner(context, constraint.where(), concept_.depth(),
+                       made.span());
+    inner.invalid_at = invalid_here;
+    (void)TemplateRules(context).enclose(concept_, inner);
+    auto satisfied = inner.satisfied(*pattern->as_variable()->initializer());
+    if (!satisfied)
+        return satisfied.failure();
+    return Optional<bool>(*satisfied);
 }
 
 Analysed<bool> Substitution::satisfied(Expression constraint)
@@ -232,10 +284,21 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
        satisfied, the parameter mapping and template arguments are first
        substituted into its expression.  If substitution results in an
        invalid type or expression, the constraint is not satisfied." */
+    if (constraint.kind() == ExpressionKind::VariableTemplateId &&
+        context.specialization(constraint.written_variable())
+            .of()
+            .is_concept()) {
+        auto partly = partly_invalid_concept(constraint);
+        if (!partly)
+            return partly.failure();
+        if (*partly)
+            return **partly;
+    }
+    used_invalid = false;
     auto substituted = trapped(constraint);
     if (!substituted)
         return substituted.failure();
-    if (!*substituted)
+    if (!*substituted || used_invalid)
         return false;
     /* "Otherwise, the lvalue-to-rvalue conversion ([conv.lval]) is
        performed if necessary, and E shall be a constant expression of

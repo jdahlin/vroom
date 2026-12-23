@@ -412,7 +412,7 @@ class.conv.fct-after-template	compiles
 class.conv.fct-member-with-attributes	compiles
 class.conv.fct-named-in-member-function	compiles
 class.conv.fct-qualified-base-conversion	compiles
-class.conv.fct-template-hides-base-template	not-yet	temp.variadic
+class.conv.fct-template-hides-base-template	compiles
 class.conv.fct-virtual	compiles
 class.copy.assign-converting-constructor-beside-move	compiles
 class.copy.assign-defaulted-copy-beside-user-move	compiles
@@ -602,7 +602,7 @@ constant-pointer-compare-members	compiles
 consteval-functions	compiles
 consteval-literal-reference	compiles
 consteval-member-functions	compiles
-consteval-member-template	not-yet	temp.variadic
+consteval-member-template	compiles
 consteval-void-call	compiles
 constexpr-add-carry	compiles
 constexpr-address-of-extended-temporary	compiles
@@ -1316,7 +1316,7 @@ friend-class-template-deferred	compiles
 friend-class-template-inline-namespace	compiles
 friend-class-template	compiles
 friend-constexpr-specialization	compiles
-friend-default-argument-specialization	not-yet	temp.over.link
+friend-default-argument-specialization	compiles
 friend-definition-local-type	compiles
 friend-definitions	compiles
 friend-function-private-types	compiles
@@ -1341,7 +1341,7 @@ friend-qualified-specialization	compiles
 friend-qualified-template	compiles
 friend-return-template-id	compiles
 friend-specialization-only-named	compiles
-friend-specialization	not-yet	temp.friend
+friend-specialization	compiles
 friend-template-body-access	compiles
 friend-template-default-argument	compiles
 friend-template-defined-outside	compiles
@@ -1709,7 +1709,7 @@ member-template-ctor-nested-eager	compiles
 member-template-default-argument	compiles
 member-template-definition-other-spelling	compiles
 member-template-definition-plain-class	compiles
-member-template-id-expanded-pack	not-yet	temp.param
+member-template-id-expanded-pack	compiles
 member-template-inline-attributes	compiles
 member-template-of-alias	compiles
 member-template-outside	compiles
@@ -2011,7 +2011,7 @@ old-template-args2	compiles
 old-template-id-as-value	compiles
 old-template-id-redeclared	compiles
 old-template-members	compiles
-old-template-overload-arity	not-yet	temp.dep.constexpr
+old-template-overload-arity	compiles
 old-this-const-out-of-class	compiles
 old-this-out-of-class-colortype	compiles
 old-this-out-of-class	compiles
@@ -2096,7 +2096,7 @@ over.inc.template	compiles
 over.literal.class-nttp	compiles
 over.load.constructor-trailing-requires	compiles
 over.match.best-conversion-function-to-class	compiles
-over.match.best-exact-constructor	not-yet	temp.constr.atomic
+over.match.best-exact-constructor	compiles
 over.match.best-fortify-wrapper	compiles
 over.match.best-inherited-constructor	compiles
 over.match.best-sibling-specialization-constructor-over-conversion	compiles
@@ -2717,7 +2717,7 @@ sync-min-max	compiles
 sync-swap	compiles
 tail-padding-assign-prvalue	compiles
 tail-padding	compiles
-temp-constr-atom-substitution-failure	not-yet	temp.inst
+temp-constr-atom-substitution-failure	compiles
 temp-deduct-decl-forwarding	compiles
 temp-dep-friend-return-declared-after-concept	compiles
 temp-explicit-instantiation-pack-mangling	compiles
@@ -2826,7 +2826,7 @@ temp.arg.nontype-class-and-address	compiles
 temp.arg.nontype-constexpr-member-pointer-variable-argument	compiles
 temp.arg.nontype-deduced-class-type	compiles
 temp.arg.nontype-integral-conversion-dependent	compiles
-temp.arg.nontype-local-static-address	not-yet	temp.arg.nontype
+temp.arg.nontype-local-static-address	compiles
 temp.arg.nontype-user-defined-conversion	compiles
 temp.arg.template-defaulted-extra-parameters	compiles
 temp.arg.template-member-alias-template-of-specialization	compiles
@@ -3051,7 +3051,7 @@ temp.variadic-expansion-in-class-list	compiles
 temp.variadic-expansion-in-initializer-list	compiles
 temp.variadic-inner-expansion-of-a-call-pattern	compiles
 temp.variadic-lambda-pack-shadows-outer-pack	compiles
-temp.variadic-nontype-param-pack-expansion	not-yet	temp.param
+temp.variadic-nontype-param-pack-expansion	compiles
 temp.variadic-pack-in-member-template-explicit-arguments	compiles
 temp.variadic-parenthesized-initializer	compiles
 temp.variadic-several-function-packs	compiles
@@ -3064,8 +3064,8 @@ temp.variadic.own-pack-before-pack	compiles
 template-aliases	compiles
 template-arg-mixin-members	compiles
 template-argument-greater-equal	compiles
-template-argument-local-static-inline-function	not-yet	temp.arg.nontype
-template-argument-local-static-specialization	not-yet	temp.arg.nontype
+template-argument-local-static-inline-function	compiles
+template-argument-local-static-specialization	compiles
 template-argument-member-pointer-qualification	compiles
 template-argument-name-in-member-class	compiles
 template-argument-parenthesized-address	compiles

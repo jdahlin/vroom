@@ -19,6 +19,34 @@
 namespace cplusplus::sema2
 {
 
+/* [over.match.best]/2.4: whether the non-template constructor `f` takes each
+   argument by an exact match no specialization can better: a value of the
+   parameter's own type, or a reference of the argument's value category
+   binding its type, unconstrained */
+static bool takes_exactly(Function f, const ScratchFrame<Expression> &arguments)
+{
+    ParameterList parameters = f.parameters();
+    if (parameters.size() != arguments.size() || f.trailing_requires_clause() ||
+        EnableIfRules::has_conditions(f))
+        return false;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        Expression argument = arguments[i++];
+        if (argument.kind() == ExpressionKind::BracedList)
+            return false;
+        Type type = parameter.type;
+        if (auto reference = type.as_reference()) {
+            if (reference->referred() != argument.type() ||
+                reference->is_lvalue() != argument.is_lvalue())
+                return false;
+        } else if (!argument.is_prvalue() ||
+                   type.unqualified() != argument.type().unqualified()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* a cv-qualified or unqualified `c` (an array has no unqualified type a
    Type alone can make) */
 static bool of_class(Type type, Class c)
@@ -226,8 +254,17 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
     TemplateRules templates(context);
+    /* ([impl.clang]: beside a constructor that takes the arguments as they
+       are, no template's specialization is deduced, nor its constraints
+       checked) */
+    bool exact = false;
+    for (Declaration d : context.lookup_in(c.members(), name))
+        if (auto f = d.as_function())
+            exact = exact || takes_exactly(*f, arguments);
     for (Declaration d : context.lookup_in(c.members(), name)) {
         if (auto t = d.as_template()) {
+            if (exact)
+                continue;
             /* [temp.over]/1: its specialization of the arguments */
             auto candidate = templates.call_candidate(*t, arguments);
             if (!candidate)

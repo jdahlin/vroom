@@ -69,6 +69,17 @@ bool TemplateRules::specified_arguments(
         uint32_t last = used + 1;
         if (parameter.pack)
             last = given.size();
+        /* [temp.arg.explicit]/4: a pack of a known length takes that many */
+        if (parameter.pack) {
+            auto length = expanded_length(of, deduced.size(), of.where());
+            if (!length)
+                return false;
+            if (*length) {
+                if (given.size() - used < **length)
+                    return false;
+                last = used + **length;
+            }
+        }
         for (uint32_t i = used; i < last; i++)
             if (!of_kind(given[i], parameter.kind))
                 return false;
@@ -77,9 +88,9 @@ bool TemplateRules::specified_arguments(
                 {.argument = given[used++], .found = true, .explicit_ = true});
             continue;
         }
-        TemplateArgument pack = Specializations(context).pack(
-            {given.data() + used, given.size() - used});
-        used = given.size();
+        TemplateArgument pack =
+            Specializations(context).pack({given.data() + used, last - used});
+        used = last;
         deduced.append({.argument = pack, .found = true, .explicit_ = true});
     }
     return used == given.size();
@@ -209,10 +220,6 @@ Analysed<Optional<Function>> TemplateRules::conversion_candidate(Template of,
     Optional<Declaration> pattern = of.pattern();
     if (!pattern || !pattern->as_function())
         return Optional<Function>();
-    for (TemplateParameter parameter : of.parameters())
-        if (parameter.pack)
-            return context.not_yet(of.where(), "temp.variadic",
-                                   "a variadic conversion function template");
     /* /2: "If P is a reference type, the type referred to by P is used in
        place of P" */
     Type p = pattern->as_function()->return_type();
@@ -407,7 +414,8 @@ Analysed<bool> TemplateRules::pack_declaration_valid(
         return true;
     if (parameter.kind == TemplateParameterKind::NonType) {
         Type type = context.bound_type(parameter.type);
-        if (!type.is_dependent() || has_unexpanded_pack(context, type))
+        if (!type.is_dependent() || has_unexpanded_pack(context, type) ||
+            type.as_pack_expansion())
             return true;
         auto made = parameter_type(of, i, earlier, at);
         if (!made)
@@ -1134,6 +1142,33 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         return true;
     /* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
        vector's bytes substitution checks */
+    /* [temp.deduct.type]/8 ([ext:clang_bit_int]): _BitInt(i), i a non-type
+       parameter, from a _BitInt of the same signedness */
+    if (bare_parameter.is_dependent_bit_int()) {
+        bool is_unsigned = bare_parameter.bit_int_expression_unsigned();
+        Expression width =
+            context.expression(bare_parameter.bit_int_width_expression());
+        TemplateArgument found = context.value_argument(
+            Type::fundamental(context.size_type()), ConstantValue::of(0));
+        if (bare_argument.is_dependent_bit_int()) {
+            if (bare_argument.bit_int_expression_unsigned() != is_unsigned)
+                return false;
+            found = TemplateArgument::of_expression(
+                Type::fundamental(context.size_type()),
+                bare_argument.bit_int_width_expression());
+        } else {
+            if (bare_argument.form() != TypeForm::Fundamental ||
+                !is_bit_int(bare_argument.fundamental_type()) ||
+                bit_int_is_unsigned(bare_argument.fundamental_type()) !=
+                    is_unsigned)
+                return false;
+            found =
+                context.value_argument(Type::fundamental(context.size_type()),
+                                       ConstantValue::of(bit_int_width(
+                                           bare_argument.fundamental_type())));
+        }
+        return deduce_value(width, found, true, deduced);
+    }
     if (auto vector = bare_parameter.as_vector()) {
         auto a = bare_argument.as_vector();
         if (!a || a->is_extended() != vector->is_extended() ||

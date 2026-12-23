@@ -938,17 +938,23 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return same_constraints.failure();
         if (!*same_constraints)
             continue;
-        /* (a member of a class template, declared out of it) */
+        /* [temp.over.link]/5: a return type written alike is the same one,
+           whose dependent expressions are not the same nodes (a member of a
+           class template, declared out of it) */
+        bool same_return = function->declared_return_type() == returns;
         if (!(function->return_type() == returns) &&
-            function->return_type().is_dependent() && returns.is_dependent() &&
-            TemplateRules(context).equivalent(
-                function->return_type(), returns) != Equivalence::Different)
-            return context.not_yet(id, "temp.over.link",
-                                   "a redeclaration whose return type has "
-                                   "this dependent expression");
+            function->return_type().is_dependent() && returns.is_dependent()) {
+            Equivalence alike = TemplateRules(context).equivalent(
+                function->return_type(), returns);
+            if (alike == Equivalence::Unknown)
+                return context.not_yet(id, "temp.over.link",
+                                       "a redeclaration whose return type has "
+                                       "this dependent expression");
+            same_return = same_return || alike == Equivalence::Same;
+        }
         /* [over.load]/2.1: "Function declarations that differ only in the
            return type ... cannot be overloaded" */
-        if (!(function->declared_return_type() == returns))
+        if (!same_return)
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");

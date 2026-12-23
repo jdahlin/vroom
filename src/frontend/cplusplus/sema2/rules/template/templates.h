@@ -190,6 +190,8 @@ class TemplateRules
     /* whether `used` is a member template's specialization named in the
        class template the member is of */
     static bool of_class_pattern(Function used);
+    /* ... one of whose class or an enclosing one's parameters is a pack */
+    bool of_class_with_packs(Function used);
     void use_compared(Function comparison);
     /* [class.mem]/10: the default member initializer of a specialization's
        member, used by an initialization: made now from the template's */
@@ -422,7 +424,18 @@ class TemplateRules
                                              Location at);
     Substituted<Type>
     parameter_type(Template of, uint32_t i,
-                   CheckedSpan<const TemplateArgument> earlier, Location at);
+                   CheckedSpan<const TemplateArgument> earlier, Location at,
+                   Optional<uint32_t> element = none_value);
+    /* [temp.param]/17: how many elements parameter `i`'s expansion has (a
+       pack whose type names packs of an enclosing template; none: it is no
+       such pack, or they have no arguments yet) */
+    Analysed<Optional<uint32_t>> expanded_length(Template of, uint32_t i,
+                                                 Location at);
+    /* [temp.arg.explicit]/4: the parameter the `i`th argument of a
+       template-id is for: a pack takes the rest, one of a known length as
+       many as that */
+    Analysed<uint32_t> parameter_of_argument(Template of, uint32_t i,
+                                             Location at);
     /* non-type-arguments.cpp */
     Analysed<TemplateArgument> non_type_argument(Type type, Expression value,
                                                  Location at);
@@ -430,11 +443,13 @@ class TemplateRules
                                    Location at);
     Checked structural(Type type, Location at);
     Checked designated(ConstantAddress address, Type type, Location at);
+    bool designates_templated_local(ConstantAddress address) const;
     Analysed<Variable> parameter_object(Type type, uint32_t block,
                                         Expression value, Location at);
     Substituted<TemplateArgument>
     matched_argument(Template of, uint32_t i, TemplateArgument argument,
-                     CheckedSpan<const TemplateArgument> earlier, Location at);
+                     CheckedSpan<const TemplateArgument> earlier, Location at,
+                     Optional<uint32_t> element = none_value);
     /* [temp.arg.explicit]/3: a template-id's arguments `made`, read before
        their template was known, converted to `of`'s first parameters
        (false: they are none of its) */
@@ -700,6 +715,7 @@ class Substitution
     Substituted<Type> function_type(FunctionType pattern);
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type] */
     Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
+    Substituted<Type> bit_int_type_of(Type pattern, CvQualifiers cv);
     Analysed<Expression> expression(Expression pattern);
     /* ... a property named left unread (an operand written or
        subscripted) */
@@ -804,8 +820,11 @@ class Substitution
     Optional<TemplateArgument> whole(TemplateParameterPosition position) const
     {
         if (position.depth == depth)
-            if (position.index < arguments.size())
+            if (position.index < arguments.size()) {
+                if (position.index < 64 && (invalid_at >> position.index & 1))
+                    used_invalid = true;
                 return arguments[position.index];
+            }
         for (const Level &level : outers)
             if (position.depth == level.depth &&
                 position.index < level.arguments.argument_count())
@@ -834,6 +853,13 @@ class Substitution
     Location point;
     uint16_t depth;
     SubstitutedArguments arguments;
+    /* [temp.constr.normal]/1.4: the arguments of a concept-id in a constraint
+       that did not substitute, and whether one was asked for since */
+    uint64_t invalid_at = 0;
+    mutable bool used_invalid = false;
+    /* whether the concept-id `constraint` is satisfied, one of its arguments
+       invalid with these (none: they all substitute) */
+    Analysed<Optional<bool>> partly_invalid_concept(Expression constraint);
     struct Binding {
         Declaration from, to;
     };

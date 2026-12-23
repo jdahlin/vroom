@@ -1002,11 +1002,30 @@ void Context::declared_constinit(Variable variable)
 Variable Context::declare_variable(Location at, Name name, Type type,
                                    VariableSpecifics specifics)
 {
-    return Variable(storage, declare(name, at,
-                                     {.detail = DeclarationDetail::variable(
-                                          variable_record(type, specifics)),
-                                      .defined = specifics.defined,
-                                      .internal = specifics.internal}));
+    Variable made(storage, declare(name, at,
+                                   {.detail = DeclarationDetail::variable(
+                                        variable_record(type, specifics)),
+                                    .defined = specifics.defined,
+                                    .internal = specifics.internal}));
+    if (specifics.defined && specifics.duration != StorageDuration::Automatic &&
+        made.scope().is_block())
+        local_statics.append(made.index());
+    return made;
+}
+
+uint32_t Context::local_static_number(Variable local) const
+{
+    auto function = local.scope().function();
+    uint32_t number = 0;
+    for (DeclarationIndex at : local_statics) {
+        if (at == local.index())
+            break;
+        Declaration other(storage, at);
+        if (other.name() == local.name() &&
+            other.scope().function() == function)
+            number++;
+    }
+    return number;
 }
 
 Variable Context::declare_hidden_variable(Scope target, Location at, Name name,

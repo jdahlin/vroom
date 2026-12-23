@@ -598,15 +598,24 @@ DeclarationRules::bit_int_specifier(ClangBitIntTypeSpecifier written,
     auto value = expressions.expression(width);
     if (!value)
         return value.failure();
-    if (value->is_value_dependent() || has_unexpanded_pack(context, *value))
+    if (has_unexpanded_pack(context, *value))
         return context.not_yet(written, "temp.dep.constexpr",
-                               "a value-dependent _BitInt width");
-    Type read = value->type().loaded_type();
+                               "a _BitInt width that names a pack");
+    if (value->is_value_dependent())
+        return context.dependent_bit_int(*value, is_unsigned);
+    return bit_int_of_width(*value, is_unsigned, context.location(width));
+}
+
+/* ... of the value `value` of its width, written at `at` */
+Analysed<Type> DeclarationRules::bit_int_of_width(Expression value,
+                                                  bool is_unsigned, Location at)
+{
+    Type read = value.type().loaded_type();
     if (!read.is_integral() &&
         (!read.is_enumeration() || read.is_scoped_enumeration()))
-        return context.ill_formed(width, "ext:clang_bit_int",
+        return context.ill_formed(at, "ext:clang_bit_int",
                                   "a _BitInt width of no integral type");
-    Expression prvalue = *value;
+    Expression prvalue = value;
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
     prvalue = ConversionRules(context).promote_enumeration(prvalue);
@@ -615,7 +624,7 @@ DeclarationRules::bit_int_specifier(ClangBitIntTypeSpecifier written,
     if (!constant)
         return constant.failure();
     if (!*constant)
-        return context.ill_formed(width, "ext:clang_bit_int",
+        return context.ill_formed(at, "ext:clang_bit_int",
                                   "a _BitInt width that is not a constant "
                                   "expression");
     common::Int128 bits =
@@ -624,10 +633,10 @@ DeclarationRules::bit_int_specifier(ClangBitIntTypeSpecifier written,
     if (is_unsigned)
         least = 1;
     if (bits < least)
-        return context.ill_formed(width, "ext:clang_bit_int",
+        return context.ill_formed(at, "ext:clang_bit_int",
                                   "a _BitInt of too few bits");
     if (bits > widest_bit_int)
-        return context.not_yet(written, "ext:clang_bit_int",
+        return context.not_yet(at, "ext:clang_bit_int",
                                "a _BitInt wider than 128 bits");
     return Type::fundamental(
         bit_int_type(static_cast<unsigned>(bits), is_unsigned));

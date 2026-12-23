@@ -54,6 +54,9 @@ bool encodable(const Context &context, Type type)
     }
     if (auto atomic = type.as_atomic())
         return encodable(context, atomic->value());
+    if (type.is_dependent_bit_int())
+        return encodable(context,
+                         context.expression(type.bit_int_width_expression()));
     if (auto vector = type.as_vector()) {
         /* ([impl.clang] mangles no vector_size of a dependent type) */
         if (vector->has_dependent_size() &&

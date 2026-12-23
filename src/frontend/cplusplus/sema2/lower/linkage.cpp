@@ -137,6 +137,13 @@ bool LocalNames::entity(Declaration of)
     }
     if (auto class_ = of.as_class(); class_ && class_->is_closure())
         return local_closure(*class_->closure());
+    /* a static variable of a block: of the units that define its function
+       ([impl.clang]) */
+    if (auto variable = of.as_variable();
+        variable && of.scope().is_block() && variable->is_defined()) {
+        auto f = of.scope().function();
+        return !f || !defined_in_each_unit(*f) || entity(*f);
+    }
     /* [dcl.link]/6: a name with C language linkage is the same entity
        whatever its namespace */
     if (of.has_internal_linkage())

@@ -4099,6 +4099,39 @@ Type Type::dependent_vector_of(Storage &storage, Type element,
     return bound(storage, StoredType::compound(made));
 }
 
+Type Type::dependent_bit_int(Storage &storage, ExpressionIndex width,
+                             bool is_unsigned)
+{
+    FundamentalType sign = FundamentalType::Int;
+    if (is_unsigned)
+        sign = FundamentalType::UnsignedInt;
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DependentBitInt,
+                           .element = Type::fundamental(sign).stored_,
+                           .bound = TypeInterner::bound_expression(width)});
+    return bound(storage, StoredType::compound(made));
+}
+
+bool Type::is_dependent_bit_int() const
+{
+    auto record = stored_.compound_record();
+    return record &&
+           home->compound_types[*record].kind == CompoundKind::DependentBitInt;
+}
+
+ExpressionIndex Type::bit_int_width_expression() const
+{
+    return TypeInterner::expression_of_bound(
+        home->compound_types[*stored_.compound_record()].bound);
+}
+
+bool Type::bit_int_expression_unsigned() const
+{
+    StoredType sign = home->compound_types[*stored_.compound_record()].element;
+    return Type::bound(*home, sign).fundamental_type() ==
+           FundamentalType::UnsignedInt;
+}
+
 Optional<VectorType> Type::compound_as_vector() const
 {
     auto record = stored_.compound_record();

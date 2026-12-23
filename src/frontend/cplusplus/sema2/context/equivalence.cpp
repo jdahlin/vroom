@@ -312,6 +312,14 @@ Equivalence equivalent(const Context &context, Type a, Type b)
             return Equivalence::Different;
         return equivalent(context, aa->value(), ab->value());
     }
+    if (a.is_dependent_bit_int()) {
+        if (!b.is_dependent_bit_int() ||
+            a.bit_int_expression_unsigned() != b.bit_int_expression_unsigned())
+            return Equivalence::Different;
+        return equivalent(context,
+                          context.expression(a.bit_int_width_expression()),
+                          context.expression(b.bit_int_width_expression()));
+    }
     if (auto va = a.as_vector()) {
         auto vb = b.as_vector();
         if (!vb || va->is_extended() != vb->is_extended() ||
@@ -325,9 +333,9 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return both(sizes, equivalent(context, va->element(), vb->element()));
     }
     /* (b of a form a is not) */
-    if (b.as_atomic() || b.as_vector() || b.as_pointer() ||
-        b.as_member_pointer() || b.as_reference() || b.as_array() ||
-        b.as_function_type() || a.as_template_parameter() ||
+    if (b.is_dependent_bit_int() || b.as_atomic() || b.as_vector() ||
+        b.as_pointer() || b.as_member_pointer() || b.as_reference() ||
+        b.as_array() || b.as_function_type() || a.as_template_parameter() ||
         b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */

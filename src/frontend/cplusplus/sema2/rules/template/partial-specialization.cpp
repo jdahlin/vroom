@@ -70,6 +70,12 @@ static void deducible(const Context &context, Type type, uint16_t depth,
     }
     /* [ext:clang_ext_vector_type]: T and N of an extended vector's; of
        vector_size T alone ([impl.clang]) */
+    if (type.is_dependent_bit_int()) {
+        Expression width = context.expression(type.bit_int_width_expression());
+        if (width.kind() == ExpressionKind::TemplateParameterValue)
+            deducible(width.template_parameter(), depth, used);
+        return;
+    }
     if (auto vector = type.as_vector()) {
         deducible(context, vector->element(), depth, used);
         if (!vector->has_dependent_size() || !vector->is_extended())

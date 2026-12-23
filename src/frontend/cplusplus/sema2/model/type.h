@@ -258,6 +258,10 @@ enum class CompoundKind : uint8_t {
        VariableLengthArray's */
     DependentVector,
     DependentExtendedVector,
+    /* [ext:clang_bit_int] [temp.dep.type]/7: _BitInt(N) of a value-dependent
+       N: `element` int or unsigned int (its signedness), `bound` N's
+       expression as VariableLengthArray's */
+    DependentBitInt,
     /* [temp.param]/3: the type a type-parameter names, not known until
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
@@ -394,6 +398,13 @@ class Type
        one's lanes */
     static Type dependent_vector_of(Storage &storage, Type element,
                                     ExpressionIndex size, bool extended);
+    /* [ext:clang_bit_int]: _BitInt of the value-dependent `width` */
+    static Type dependent_bit_int(Storage &storage, ExpressionIndex width,
+                                  bool is_unsigned);
+    bool is_dependent_bit_int() const;
+    /* ... its width and signedness (of one) */
+    ExpressionIndex bit_int_width_expression() const;
+    bool bit_int_expression_unsigned() const;
     /* [dcl.ref]/1: "lvalue reference to" or "rvalue reference to"
        `referred`, interned in `storage`; [dcl.ref]/6: a reference to a
        reference collapses (an lvalue reference if either is), and

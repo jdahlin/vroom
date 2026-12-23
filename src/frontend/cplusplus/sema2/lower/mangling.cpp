@@ -962,7 +962,18 @@ void Mangler::template_args(Specialization specialization,
         if (constrained) {
             TemplateParameter parameter = constrained->parameter(i);
             TemplateArgument argument = specialization.argument(i);
-            if (parameter.kind == TemplateParameterKind::NonType &&
+            /* [temp.param]/17 ([impl.clang]): of an expansion of an
+               enclosing pack, each element's type */
+            bool expanded =
+                parameter.kind == TemplateParameterKind::NonType &&
+                context.bound_type(parameter.type).as_pack_expansion();
+            if (expanded)
+                for (TemplateArgument element :
+                     context.elements(argument).arguments()) {
+                    writer.write(itanium::Terminal::TnNonTypeParameterDecl);
+                    type(context.bound_type(element.type));
+                }
+            if (!expanded && parameter.kind == TemplateParameterKind::NonType &&
                 (parameter.type_written_dependent ||
                  context.value_type(parameter).is_dependent() ||
                  (argument.kind == TemplateArgumentKind::Pack &&
@@ -1090,6 +1101,14 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
             nested_name(entity, dependent);
             return;
         }
+    }
+    if (auto variable = entity.as_variable();
+        variable && region.is_block() && variable->is_defined()) {
+        function_scope(*region.function());
+        unqualified_name(entity);
+        if (uint32_t earlier = context.local_static_number(*variable))
+            writer.discriminator(earlier - 1);
+        return;
     }
     if (auto local = local_class(entity))
         local_name(entity, *local, dependent);
@@ -2083,6 +2102,15 @@ void Mangler::compound_type(Type written)
         else
             writer.write(itanium::Terminal::DBBitInt);
         writer.number(bit_int_width(which));
+        writer.write(itanium::Terminal::Underscore);
+        return;
+    }
+    if (written.is_dependent_bit_int()) {
+        if (written.bit_int_expression_unsigned())
+            writer.write(itanium::Terminal::DUUnsignedBitInt);
+        else
+            writer.write(itanium::Terminal::DBBitInt);
+        expression(context.expression(written.bit_int_width_expression()));
         writer.write(itanium::Terminal::Underscore);
         return;
     }

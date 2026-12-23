@@ -438,14 +438,21 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         return done;
     }
     /* [class.friend]: a specialization of the template whose pattern this is
-       may be a friend, which its instantiation would find: the pattern's
-       names are checked once, here */
+       may be a friend: a member function's names are checked for each
+       specialization's definition, the pattern's others are not */
     for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
         if (auto c = scope_class(*s);
-            c && owner.befriends_specialization_of(*c))
-            return context.not_yet(at, "temp.friend",
-                                   "an access in a class template one of "
-                                   "whose specializations is a friend");
+            c && owner.befriends_specialization_of(*c)) {
+            auto f = context.enclosing_function();
+            if (!f || f->member_of() != *c || Declaration(naming).is_pattern())
+                return context.not_yet(at, "temp.friend",
+                                       "an access in a class template one of "
+                                       "whose specializations is a friend");
+            context.specialization_access.append(
+                {.pattern = f->index(),
+                 .use = {.at = at, .member = member, .naming = naming}});
+            return done;
+        }
     if (auto f = context.enclosing_function();
         f && specialization_befriended(context, naming, *f)) {
         context.specialization_access.append(

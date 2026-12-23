@@ -197,7 +197,6 @@ void Lowering::begin_generated()
     locals.resize_zeroed(context.next_declaration());
     lowered = none_value;
     result_object = none_value;
-    static_locals.resize(0);
     begin_function(false);
     this_value = none_value;
 }
@@ -517,13 +516,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         refuse(v.where(), "stmt.dcl", "lowering a static local of this type");
         return;
     }
-    /* [abi:mangling-scope]: the static locals of its name before it in
-       the function */
-    uint32_t earlier = 0;
-    for (Name seen : static_locals)
-        if (seen == v.name())
-            earlier++;
-    static_locals.append(v.name());
+    uint32_t earlier = context.local_static_number(v);
     OwnedBuffer name;
     Mangler mangler(context, name.get());
     if (lowered)
@@ -611,6 +604,18 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     b.place(done_);
 }
 
+void Lowering::every_named_local_defined()
+{
+    for (Variable v : named_locals)
+        if (!symbols[v.index()]) {
+            context.not_yet(v.where(), "temp.arg.nontype",
+                            "the address of a static variable of a function "
+                            "this unit does not define");
+            failed = true;
+            return;
+        }
+}
+
 /* a variable of static storage duration's symbol: made by variable() or
    static_local(), or at its first use: an extern declaration's, a
    constexpr variable's, or one defined later; none for another variable */
@@ -620,6 +625,21 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         return made;
     if (v.storage_duration() != StorageDuration::Static)
         return none_value;
+    /* [temp.arg.nontype]: a block's, named outside its function's body: its
+       definition is that body's (every_named_local_defined()) */
+    if (v.scope().is_block() && v.is_defined()) {
+        auto layout = context.layout(v.type());
+        if (!layout) {
+            context.not_yet(v.where(), "basic.types",
+                            "the address of an object of incomplete type");
+            return none_value;
+        }
+        OwnedBuffer name;
+        Mangler(context, name.get()).symbol(v);
+        named_locals.append(v);
+        return back_end.declared_bytes(name.data(), name.size(), layout->size,
+                                       layout->alignment, false);
+    }
     if (!v.is_defined() ||
         v.explicitly() == Explicitly::InstantiatedElsewhere) {
         /* (an array of unknown bound: its size is its definition's) */
@@ -646,9 +666,6 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
                                           true);
         return symbols[v.index()];
     }
-    /* (a block's: its declaration is lowered before its uses) */
-    if (v.scope().owner() && v.scope().owner()->as_function())
-        return none_value;
     namespace_object(v);
     return symbols[v.index()];
 }

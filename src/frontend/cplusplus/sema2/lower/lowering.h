@@ -815,6 +815,8 @@ class Lowering
                    codegen::gen::FunctionBuilder &b);
     OwnedArray<ThreadVariable> thread_variables;
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
+    /* each of named_locals has been defined */
+    void every_named_local_defined();
     void begin_generated();
     bool end_generated(Symbol symbol, vir::Function &built, Location at,
                        codegen::gen::FunctionBuilder &b);
@@ -997,6 +999,8 @@ class Lowering
         bool initialize = false;
     };
     OwnedArray<StaticLocal> guarded_locals;
+    /* the static variables of blocks named before their definitions */
+    OwnedArray<Variable> named_locals;
     OwnedArray<ArrayDestroyer> array_destroyers;
     /* __builtin_coro_noop's frame and function, once used
        (coroutine-builtins.cpp) */
@@ -1384,7 +1388,6 @@ class Lowering
     Returns find_elided_variables(Statement s);
     Optional<Variable> returned_variable(Expression operand) const;
     bool is_elided(Variable v) const;
-    OwnedArray<Name> static_locals;
     /* the function's pass_object_size parameters and their sizes' slots */
     struct SizedParameter {
         DeclarationIndex of;

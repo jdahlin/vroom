@@ -78,8 +78,12 @@ Checked TemplateRules::define(Function used)
     /* a member template's specialization named in the class template
        itself depends on the class's parameters still: nothing to
        instantiate (but what the template's analysis needs of it) */
-    if (used.constexpr_kind() == ConstexprKind::None &&
-        !used.has_undeduced_return() && of_class_pattern(used))
+    /* (a constexpr one's is what a constant evaluation in the template may
+       ask; not of a class with parameter packs, whose expansions the body
+       may mix with its own, [temp.variadic]/5) */
+    if (!used.has_undeduced_return() && of_class_pattern(used) &&
+        (used.constexpr_kind() == ConstexprKind::None ||
+         of_class_with_packs(used)))
         return done;
     /* [temp.explicit]/11: after an explicit instantiation declaration a
        use instantiates nothing, the definition is another unit's; [impl.
@@ -381,8 +385,34 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
     if (!enclose(*in, substitution))
         return context.not_yet(used.where(), "temp.inst",
                                "this function's definition");
+    if (needed == Needed::Definition)
+        if (Checked allowed = AccessRules(context).check_specialization(
+                used, *member->as_function());
+            !allowed)
+            return allowed;
     return instantiate_needed(substitution, used, *member->as_function(),
                               needed);
+}
+
+bool TemplateRules::of_class_with_packs(Function used)
+{
+    Scope region = used.specialization()->of().scope();
+    for (Optional<Class> in = region.owner()->as_class(); in;) {
+        Declaration declared(*in);
+        Scope outer = declared.scope();
+        while (outer.is_template_parameters())
+            outer = *outer.enclosing();
+        for (Declaration d : context.lookup_in(outer, declared.name()))
+            if (auto t = d.as_template())
+                for (TemplateParameter parameter : t->parameters())
+                    if (parameter.pack)
+                        return true;
+        auto owner = outer.owner();
+        if (!owner || !owner->as_class())
+            break;
+        in = owner->as_class();
+    }
+    return false;
 }
 
 bool TemplateRules::of_class_pattern(Function used)
@@ -2214,7 +2244,10 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
         return done;
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     for (TemplateParameter parameter : declared.parameters()) {
-        if (parameter.kind == TemplateParameterKind::NonType) {
+        /* [temp.param]/17: an expansion of the class's packs is expanded
+           for each argument (parameter_type()) */
+        if (parameter.kind == TemplateParameterKind::NonType &&
+            !context.bound_type(parameter.type).as_pack_expansion()) {
             auto type = member_template_type(
                 substitution, context.bound_type(parameter.type),
                 declared.where(), "a template parameter's type");

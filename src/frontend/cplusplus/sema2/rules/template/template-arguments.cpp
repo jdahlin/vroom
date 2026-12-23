@@ -25,6 +25,7 @@
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
 #include "templates.h"
+#include "../../context/unexpanded.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
 
@@ -82,15 +83,26 @@ static Analysed<TemplateParameterKind> written_form(Context &context,
 Substituted<Type>
 TemplateRules::parameter_type(Template of, uint32_t i,
                               CheckedSpan<const TemplateArgument> earlier,
-                              Location at)
+                              Location at, Optional<uint32_t> element)
 {
     Type type = context.bound_type(of.parameter(i).type);
+    Optional<Type> pattern = type.as_pack_expansion();
+    if (pattern) {
+        if (!element)
+            return context.not_yet(at, "temp.param",
+                                   "deducing a template-parameter whose type "
+                                   "expands an enclosing pack");
+        type = *pattern;
+    }
     /* (a member template's of an instantiation: the pattern's classes in
        it are the instantiation's, dependent or not) */
     Substitution substitution(context, at, of.depth(), earlier);
     bool within = enclose(of, substitution);
     if (!within && !type.is_dependent())
         return Optional<Type>(type);
+    Restore<Optional<uint32_t>> at_element(substitution.element);
+    if (pattern)
+        substitution.element = element;
     auto made = substitution.type(type);
     if (!made || !*made)
         return made;
@@ -106,11 +118,48 @@ TemplateRules::parameter_type(Template of, uint32_t i,
     return made;
 }
 
+Analysed<Optional<uint32_t>>
+TemplateRules::expanded_length(Template of, uint32_t i, Location at)
+{
+    TemplateParameter parameter = of.parameter(i);
+    if (!parameter.pack || parameter.kind != TemplateParameterKind::NonType)
+        return Optional<uint32_t>();
+    auto pattern = context.bound_type(parameter.type).as_pack_expansion();
+    if (!pattern)
+        return Optional<uint32_t>();
+    Substitution substitution(context, at);
+    (void)enclose(of, substitution);
+    UnexpandedPacks named;
+    unexpanded_packs(context, *pattern, named);
+    auto expanding = substitution.expansion(named);
+    if (!expanding)
+        return expanding.failure();
+    if (expanding->state != Substitution::Expansion::State::Made)
+        return Optional<uint32_t>();
+    return Optional<uint32_t>(expanding->count);
+}
+
+Analysed<uint32_t> TemplateRules::parameter_of_argument(Template of, uint32_t i,
+                                                        Location at)
+{
+    Optional<uint32_t> pack = of.first_pack();
+    if (!pack || i <= *pack)
+        return i;
+    auto length = expanded_length(of, *pack, at);
+    if (!length)
+        return length.failure();
+    if (!*length || i < *pack + **length)
+        return *pack;
+    return i - **length + 1;
+}
+
 /* [temp.arg]/1: `argument`, analysed before its parameter was known, for
    `of`'s parameter `i` (none: it does not match) */
-Substituted<TemplateArgument> TemplateRules::matched_argument(
-    Template of, uint32_t i, TemplateArgument argument,
-    CheckedSpan<const TemplateArgument> earlier, Location at)
+Substituted<TemplateArgument>
+TemplateRules::matched_argument(Template of, uint32_t i,
+                                TemplateArgument argument,
+                                CheckedSpan<const TemplateArgument> earlier,
+                                Location at, Optional<uint32_t> element)
 {
     using Result = Optional<TemplateArgument>;
     switch (of.parameter(i).kind) {
@@ -139,7 +188,7 @@ Substituted<TemplateArgument> TemplateRules::matched_argument(
     if (argument.kind != TemplateArgumentKind::Value &&
         argument.kind != TemplateArgumentKind::Expression)
         return Result();
-    auto type = parameter_type(of, i, earlier, at);
+    auto type = parameter_type(of, i, earlier, at, element);
     if (!type)
         return type.failure();
     if (!*type)
@@ -171,9 +220,13 @@ Analysed<bool> TemplateRules::matched_leading(
     made.truncate(0);
     Optional<uint32_t> pack = of.first_pack();
     for (uint32_t i = 0; i < given.size(); i++) {
-        uint32_t parameter = i;
-        if (pack && parameter > *pack)
-            parameter = *pack;
+        auto taking = parameter_of_argument(of, i, at);
+        if (!taking)
+            return taking.failure();
+        uint32_t parameter = *taking;
+        Optional<uint32_t> element;
+        if (pack && parameter == *pack)
+            element = i - *pack;
         if (parameter >= of.parameter_count())
             return false;
         /* (an expansion's parameters are known when it is made) */
@@ -181,7 +234,8 @@ Analysed<bool> TemplateRules::matched_leading(
             made.append(given[i]);
             continue;
         }
-        auto one = matched_argument(of, parameter, given[i], made.span(), at);
+        auto one =
+            matched_argument(of, parameter, given[i], made.span(), at, element);
         if (!one)
             return one.failure();
         if (!*one)
@@ -237,9 +291,19 @@ Analysed<bool> TemplateRules::arranged(Template of,
         made.append(**one);
     }
     if (pack && flat.size() >= fixed) {
+        uint32_t end = flat.size();
+        auto length = expanded_length(of, *pack, at);
+        if (!length)
+            return length.failure();
+        if (*length) {
+            if (flat.size() < fixed + **length)
+                return false;
+            end = fixed + **length;
+        }
         OwnedArray<TemplateArgument> elements;
-        for (uint32_t i = fixed; i < flat.size(); i++) {
-            auto one = matched_argument(of, *pack, flat[i], made.span(), at);
+        for (uint32_t i = fixed; i < end; i++) {
+            auto one = matched_argument(of, *pack, flat[i], made.span(), at,
+                                        Optional<uint32_t>(i - fixed));
             if (!one)
                 return one.failure();
             if (!*one)
@@ -248,6 +312,17 @@ Analysed<bool> TemplateRules::arranged(Template of,
         }
         made.append(
             Specializations(context).pack({elements.data(), elements.size()}));
+        for (uint32_t i = end; i < flat.size(); i++) {
+            if (*pack + 1 + (i - end) >= count)
+                return false;
+            auto one = matched_argument(of, *pack + 1 + (i - end), flat[i],
+                                        made.span(), at);
+            if (!one)
+                return one.failure();
+            if (!*one)
+                return false;
+            made.append(**one);
+        }
     }
     return defaulted(of, made);
 }
@@ -301,9 +376,14 @@ Checked DeclarationRules::template_arguments(
         } else {
             uint32_t at_parameter = i++;
             known++;
-            if (pack && at_parameter > *pack)
-                at_parameter = *pack;
-            if (!pack && !unknown && at_parameter >= count)
+            if (pack && at_parameter > *pack) {
+                auto taking = templates.parameter_of_argument(
+                    of, at_parameter, context.location(argument));
+                if (!taking)
+                    return taking.failure();
+                at_parameter = *taking;
+            }
+            if (!unknown && at_parameter >= count)
                 return context.ill_formed(at, "temp.arg",
                                           "too many template arguments for "
                                           "template '{}'",
@@ -365,12 +445,30 @@ Checked DeclarationRules::template_arguments(
     }
     /* [temp.variadic]/3: the pack's elements, together */
     if (pack && out->size() >= *pack) {
+        uint32_t end = out->size();
+        auto length =
+            templates.expanded_length(of, *pack, context.location(at));
+        if (!length)
+            return length.failure();
+        if (*length) {
+            if (out->size() < *pack + **length)
+                return context.ill_formed(at, "temp.arg",
+                                          "too few template arguments for "
+                                          "template '{}'",
+                                          of.name());
+            end = *pack + **length;
+        }
         OwnedArray<TemplateArgument> elements;
-        for (uint32_t k = *pack; k < out->size(); k++)
+        for (uint32_t k = *pack; k < end; k++)
             elements.append((*out)[k]);
+        OwnedArray<TemplateArgument> after;
+        for (uint32_t k = end; k < out->size(); k++)
+            after.append((*out)[k]);
         out->truncate(*pack);
         out->append(
             Specializations(context).pack({elements.data(), elements.size()}));
+        for (const TemplateArgument &one : after)
+            out->append(one);
     }
     /* [temp.arg]/4: "When default template-arguments are used, a
        template-argument list can be empty" */
@@ -515,7 +613,11 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
             return done;
         }
         Location where = context.location(argument);
-        auto type = templates.parameter_type(*of, i, out.span(), where);
+        Optional<uint32_t> element;
+        if (of->parameter(i).pack)
+            element = out.size() - i;
+        auto type =
+            templates.parameter_type(*of, i, out.span(), where, element);
         if (!type)
             return type.failure();
         if (!*type)

@@ -34,6 +34,21 @@ bool yields_lvalue(Function f)
            !reference->referred().as_function_type();
 }
 
+/* two conversion function templates that convert to one type, of
+   template-heads of one length */
+static bool same_template_conversion(Declaration a, Declaration b)
+{
+    auto x = a.as_template();
+    auto y = b.as_template();
+    if (!x || !y || x->parameter_count() != y->parameter_count())
+        return false;
+    auto first = x->pattern();
+    auto second = y->pattern();
+    return first && second && first->as_function() && second->as_function() &&
+           first->as_function()->declared_return_type() ==
+               second->as_function()->declared_return_type();
+}
+
 /* `d` hidden by one of the first `own` of `out`, or there already (through
    a virtual base class, or two base classes) */
 static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
@@ -47,8 +62,10 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
         auto mine = earlier.as_function();
         /* [class.member.lookup]/4: a conversion-function-id of the same type
            is the same name */
-        if (i++ < own && f && mine &&
+        if (i < own && f && mine &&
             mine->declared_return_type() == f->declared_return_type())
+            return true;
+        if (i++ < own && same_template_conversion(earlier, d))
             return true;
     }
     return false;

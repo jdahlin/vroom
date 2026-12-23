@@ -22,6 +22,7 @@
 #include "../class/access.h"
 #include "../class/defaulted-comparison.h"
 #include "templates.h"
+#include "../../context/unexpanded.h"
 #include "class-deduction.h"
 #include "../class/access.h"
 #include "../../context/encodable.h"
@@ -1279,10 +1280,21 @@ Checked DeclarationRules::non_type_parameter(
     type = context.adjusted_parameter(*type);
     /* [temp.variadic]/2, [temp.param]/17: a pack whose type names packs is
        their expansion, one parameter for each element */
-    if (has_unexpanded_pack(context, *type))
-        return context.not_yet(written, "temp.param",
-                               "a non-type template-parameter whose type "
-                               "names a pack");
+    if (has_unexpanded_pack(context, *type)) {
+        /* (a pack of this list's, or one that is no pack declared, is
+           refused) */
+        UnexpandedPacks named;
+        unexpanded_packs(context, *type, named);
+        bool enclosing = pack;
+        for (const UnexpandedPack &one : named)
+            enclosing = enclosing && one.parameter &&
+                        one.parameter->depth < position.depth;
+        if (!enclosing)
+            return context.not_yet(written, "temp.param",
+                                   "a non-type template-parameter whose type "
+                                   "names a pack");
+        type = context.pack_expansion(*type);
+    }
     parameter.pack = pack;
     parameter.position.pack = pack;
     if (id) {

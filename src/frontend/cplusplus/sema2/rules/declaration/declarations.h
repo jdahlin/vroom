@@ -556,6 +556,11 @@ class DeclarationRules
     /* [ext:clang_atomic] (atomic-type.cpp) */
     Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
     /* [ext:clang_bit_int]: _BitInt(N) */
+  public:
+    Analysed<Type> bit_int_of_width(Expression value, bool is_unsigned,
+                                    Location at);
+
+  private:
     Analysed<Type> bit_int_specifier(ClangBitIntTypeSpecifier written,
                                      bool is_unsigned);
     Analysed<Type> atomic_qualified(SyntaxElement written, Type type);

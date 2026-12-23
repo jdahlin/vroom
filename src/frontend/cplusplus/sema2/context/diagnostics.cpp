@@ -401,6 +401,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append("_Atomic(");
         spell(d, out, atomic->value(), DiagnosticText());
         out.append(")");
+    } else if (type.is_dependent_bit_int()) {
+        if (type.bit_int_expression_unsigned())
+            out.append("unsigned ");
+        out.append("_BitInt(<dependent>)");
     } else if (auto vector = type.as_vector()) {
         /* clang: "__attribute__((__vector_size__(4 * sizeof(int)))) int",
            "int __attribute__((ext_vector_type(4)))" */

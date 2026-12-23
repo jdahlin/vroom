@@ -267,6 +267,8 @@ Substituted<Type> Substitution::type(Type pattern)
             return invalid();
         return made(context.pointer_to(**pointee).qualified(cv));
     }
+    if (unqualified.is_dependent_bit_int())
+        return bit_int_type_of(unqualified, cv);
     if (auto vector = unqualified.as_vector())
         return vector_type(*vector, cv);
     if (auto atomic = unqualified.as_atomic()) {
@@ -936,6 +938,28 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
     return made(built);
 }
 
+Substituted<Type> Substitution::bit_int_type_of(Type pattern, CvQualifiers cv)
+{
+    auto width =
+        expression(context.expression(pattern.bit_int_width_expression()));
+    if (!width)
+        return width.failure();
+    bool is_unsigned = pattern.bit_int_expression_unsigned();
+    /* (a member template's own parameters) */
+    if (width->is_value_dependent())
+        return made(
+            context.dependent_bit_int(*width, is_unsigned).qualified(cv));
+    Diagnostics::Trap trap(context);
+    auto type =
+        DeclarationRules(context).bit_int_of_width(*width, is_unsigned, point);
+    /* (a refusal is no substitution failure) */
+    if (!type && !type.unsupported() && trap.sprung())
+        return invalid();
+    if (!type)
+        return type.failure();
+    return made(type->qualified(cv));
+}
+
 Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
 {
     auto lane = type(pattern.element());
@@ -1050,9 +1074,9 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     if (!valid)
         return valid.failure();
     if (!*valid)
-        return context.not_yet(at, "temp.inst",
-                               "a variable template-id invalid with the "
-                               "template's arguments");
+        return context.ill_formed(at, "temp.deduct",
+                                  "a variable template-id invalid with the "
+                                  "template's arguments");
     Template of = context.specialization(pattern.written_variable()).of();
     bool dependent = false;
     for (TemplateArgument argument : made)
