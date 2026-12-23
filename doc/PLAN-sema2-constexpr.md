@@ -166,9 +166,8 @@ Refused, and what each waits for:
 |---|---|
 | value-dependent expressions, non-type arguments of pointer, reference and class type | the templates package; `converted_constant` gives the value |
 | a virtual call through a base that is not primary | secondary virtual tables |
-| `new`, `delete`, `throw`, lambdas, `<=>`, pointers to members | their expressions |
-| `long double`, `__float128`, `_Float16` values | a floating value wider than a double's bits |
-| an operation where a pragma may have set the rounding mode | the pragma's scope |
+| `throw`, lambdas, `<=>` | their expressions |
+| an operation in a directed rounding mode | rounding modes in `common/constant-arithmetic.h` |
 | objects larger than an address's offset | nothing uses them but tests |
 
 An implicit default constructor that would be an immediate function is
@@ -190,9 +189,9 @@ integer without asking what a class or a pointer needs.
 
 ## EC7: waiting
 
-Compile-time allocation and library exceptions need `new`, `delete` and
-`throw`, which sema2 does not analyse yet ([expr.new], [expr.throw]).  Storage
-allocated in an evaluation is to be an object of `ConstantMemory`.
+Library exceptions need `throw` in constant evaluation ([expr.throw]).
+Allocation is done (`new`, `delete`, `std::allocator`): an allocation is an
+object of `ConstantMemory`, std::allocator's with a lifetime per element.
 
 A bytecode or JIT engine waits for a profile showing dispatch dominates; no
 instruction set or backend interface before that.

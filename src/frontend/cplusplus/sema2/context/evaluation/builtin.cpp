@@ -5,6 +5,7 @@
 #include "common/int128.h"
 #include <array>
 #include <bit>
+#include "frontend/builtin-fold.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -83,6 +84,267 @@ Evaluated Evaluator::compared_bytes(Expression call, bool strings, bool bounded)
     return value(0);
 }
 
+/* element `i` of the array of `type` the pointer `from` is into */
+Evaluated Evaluator::element_at(Expression at, ConstantAddress from, uint64_t i,
+                                Type type)
+{
+    auto layout = context.layout(type);
+    if (!type.is_integral() || !layout || !layout->size)
+        return unsupported(at, "this builtin on objects of this type");
+    if (from.is_past_end())
+        return stated(at, "read of dereferenced one-past-the-end pointer is "
+                          "not allowed in a constant expression");
+    if (i > (UINT32_MAX - from.offset()) / layout->size)
+        return unsupported(at, "this builtin on so large an object");
+    return load_scalar(at, from.moved(static_cast<uint32_t>(i * layout->size)),
+                       type, none_value);
+}
+
+/* [impl.clang]: wcscmp, wcsncmp, wmemcmp: the elements compare as their own
+   type, wchar_t */
+Evaluated Evaluator::compared_wide(Expression call, bool strings, bool bounded)
+{
+    Expression::Arguments arguments = call.arguments();
+    auto next = arguments.begin();
+    Expression a = *next;
+    Expression b = *++next;
+    Evaluated left = prvalue(a);
+    if (!left)
+        return left;
+    Evaluated right = prvalue(b);
+    if (!right)
+        return right;
+    uint64_t count = UINT64_MAX;
+    if (bounded) {
+        Evaluated given = prvalue(*++next);
+        if (!given)
+            return given;
+        count = given.value;
+    }
+    Type type = pointed_type(a);
+    bool is_signed = context.is_signed(type.representation());
+    for (uint64_t i = 0; i < count; i++) {
+        if (++steps > step_limit)
+            return out_of_steps();
+        Evaluated x = element_at(call, left.address(), i, type);
+        if (!x)
+            return x;
+        Evaluated y = element_at(call, right.address(), i, pointed_type(b));
+        if (!y)
+            return y;
+        if (x.value != y.value) {
+            bool less = x.value < y.value;
+            if (is_signed)
+                less = static_cast<int64_t>(x.value) <
+                       static_cast<int64_t>(y.value);
+            if (less)
+                return value(UINT64_MAX);
+            return value(1);
+        }
+        if (strings && !x.value)
+            break;
+    }
+    return value(0);
+}
+
+/* [impl.clang]: strchr, wcschr (through the terminating NUL) and wmemchr
+   (`bounded`, its count): where the element is, or null */
+Evaluated Evaluator::found_element(Expression call, bool bounded)
+{
+    Expression::Arguments arguments = call.arguments();
+    auto next = arguments.begin();
+    Expression string = *next;
+    Evaluated from = prvalue(string);
+    if (!from)
+        return from;
+    Evaluated character = prvalue(*++next);
+    if (!character)
+        return character;
+    uint64_t count = UINT64_MAX;
+    if (bounded) {
+        Evaluated given = prvalue(*++next);
+        if (!given)
+            return given;
+        count = given.value;
+    }
+    Type type = pointed_type(string);
+    auto layout = context.layout(type);
+    if (!type.is_integral() || !layout)
+        return unsupported(call, "this builtin on objects of this type");
+    /* (the character is converted to the element's type) */
+    uint64_t wanted =
+        context.integral_value(character.value, type.representation());
+    for (uint64_t i = 0; i < count; i++) {
+        if (++steps > step_limit)
+            return out_of_steps();
+        Evaluated found = element_at(call, from.address(), i, type);
+        if (!found)
+            return found;
+        if (found.value == wanted)
+            return value(
+                from.address().moved(static_cast<uint32_t>(i * layout->size)));
+        if (!bounded && !found.value)
+            break;
+    }
+    return value(0);
+}
+
+/* [impl.clang]: the string length of a wide string */
+Evaluated Evaluator::wide_length(Expression call)
+{
+    Expression string = *call.arguments().begin();
+    Evaluated from = prvalue(string);
+    if (!from)
+        return from;
+    Type type = pointed_type(string);
+    for (uint64_t i = 0;; i++) {
+        if (++steps > step_limit)
+            return out_of_steps();
+        Evaluated found = element_at(call, from.address(), i, type);
+        if (!found)
+            return found;
+        if (!found.value)
+            return value(i);
+    }
+}
+
+/* [impl.clang]: fmin, fmax and the *_num forms, as llvm's minnum, maxnum,
+   minimumnum and maximumnum: the *_num ones ignore a signaling NaN as any
+   other, the others give it quieted; -0 is below +0 */
+Evaluated Evaluator::extremum(Expression call, bool maximum, bool numbers)
+{
+    FundamentalType which = call.type().representation();
+    std::array<common::UInt128, 2> x = {};
+    uint32_t i = 0;
+    for (Expression argument : call.arguments()) {
+        Evaluated operand = prvalue(argument);
+        if (!operand)
+            return operand;
+        x[i++ & 1] = context.binary128_of(held(operand, argument.type()),
+                                          argument.type().representation());
+    }
+    const common::UInt128 sign = common::UInt128{1} << 127;
+    const common::UInt128 quiet = common::UInt128{1} << 111;
+    bool a_nan = common::softfloat_is_nan(x[0]);
+    bool b_nan = common::softfloat_is_nan(x[1]);
+    common::UInt128 made = x[0];
+    if (!numbers && a_nan && !(x[0] & quiet))
+        made = x[0] | quiet;
+    else if (b_nan && (a_nan || (!numbers && !(x[1] & quiet))))
+        made = x[1] | quiet;
+    else if (a_nan)
+        made = x[1];
+    else if (b_nan)
+        made = x[0];
+    else if (!common::softfloat_is_nonzero(x[0]) &&
+             !common::softfloat_is_nonzero(x[1])) {
+        if (((x[0] & sign) != 0) == maximum)
+            made = x[1];
+    } else {
+        auto less = common::Comparison::Less;
+        if (maximum && common::float_compare(less, x[0], x[1]))
+            made = x[1];
+        if (!maximum && common::float_compare(less, x[1], x[0]))
+            made = x[1];
+    }
+    return valued(context.floating_value(made, which));
+}
+
+/* [impl.clang]: __builtin_nanf128, a NaN of the string-literal's payload */
+Evaluated Evaluator::nan_of(Expression call)
+{
+    Expression text = *call.arguments().begin();
+    while (text.kind() == ExpressionKind::Conversion)
+        text = text.operand();
+    Optional<uint64_t> payload;
+    if (text.kind() == ExpressionKind::StringLiteral)
+        payload = context.nan_payload(text.string_units());
+    if (!payload)
+        return violated(Violation::None, call);
+    common::UInt128 bits =
+        common::UInt128{0x7fff} << 112 | common::UInt128{1} << 111 | *payload;
+    return valued(context.floating_value(bits, call.type().representation()));
+}
+
+/* the operations of the __float128 spellings, which builtin-fold.h's rows
+   do not have */
+struct Float128Builtin {
+    const char *library;
+    uint8_t op;
+};
+static constexpr std::array float128_builtins = {
+    Float128Builtin{.library = "fabsf128", .op = VfoldFabs},
+    Float128Builtin{.library = "copysignf128", .op = VfoldCopysign},
+    Float128Builtin{.library = "nanf128", .op = VfoldNan},
+    Float128Builtin{.library = "fminf128", .op = VfoldFmin},
+    Float128Builtin{.library = "fmaxf128", .op = VfoldFmax},
+    Float128Builtin{.library = "fminimum_numf128", .op = VfoldFminimumNum},
+    Float128Builtin{.library = "fmaximum_numf128", .op = VfoldFmaximumNum},
+};
+
+/* [impl.clang]: a call of a C library function's builtin, by the operation
+   frontend/builtin-fold.h says it is; none: it is not evaluated here */
+Optional<Evaluated> Evaluator::library_builtin(Expression call)
+{
+    const BuiltinDescriptor &builtin = *call.called().builtin_descriptor();
+    const VfoldRow *row =
+        vfold_find(builtin.spelling, strlen(builtin.spelling));
+    uint8_t op = VfoldNone;
+    if (row && (row->languages & VFOLD_CXX))
+        op = row->op;
+    for (const Float128Builtin &wider : float128_builtins)
+        if (strcmp(builtin.library, wider.library) == 0)
+            op = wider.op;
+    bool copies = strcmp(builtin.library, "wmemcpy") == 0;
+    bool moves = strcmp(builtin.library, "wmemmove") == 0;
+    bool reads = copies || moves || op == VfoldStrchr || op == VfoldWcschr ||
+                 op == VfoldMemchr || op == VfoldWmemchr || op == VfoldMemcmp ||
+                 op == VfoldWmemcmp || op == VfoldWcscmp ||
+                 op == VfoldWcsncmp || op == VfoldWcslen;
+    /* (lowering's fold calls nothing) */
+    if (reads && folding())
+        return violated(Violation::None, call);
+    if (copies || moves)
+        return copied_bytes(call, moves, true);
+    switch (op) {
+    case VfoldFmin:
+    case VfoldFmax:
+        return extremum(call, op == VfoldFmax, false);
+    case VfoldFminimumNum:
+    case VfoldFmaximumNum:
+        return extremum(call, op == VfoldFmaximumNum, true);
+    case VfoldFabs:
+        return signed_magnitude(call, BuiltinId::Fabs);
+    case VfoldCopysign:
+        return signed_magnitude(call, BuiltinId::CopySign);
+    case VfoldNan:
+        return nan_of(call);
+    case VfoldMemcmp:
+        return compared_bytes(call, false, true);
+    case VfoldMemchr:
+        return searched_bytes(call, false);
+    case VfoldStrchr:
+    case VfoldWcschr:
+        return found_element(call, false);
+    case VfoldWmemchr:
+        return found_element(call, true);
+    case VfoldWmemcmp:
+        return compared_wide(call, false, true);
+    case VfoldWcscmp:
+        return compared_wide(call, true, false);
+    case VfoldWcsncmp:
+        return compared_wide(call, true, true);
+    case VfoldWcslen:
+        return wide_length(call);
+    default:
+        break;
+    }
+    /* (a spelling with __builtin_ that is not constexpr) */
+    if (builtin.folded || builtin.constexpr_)
+        return unsupported(call, "the constant evaluation of this builtin");
+    return none_value;
+}
+
 /* [impl.clang]: the length of a string; memchr: where a character is, or null
    */
 Evaluated Evaluator::searched_bytes(Expression call, bool length)
@@ -122,8 +384,10 @@ Evaluated Evaluator::searched_bytes(Expression call, bool length)
 }
 
 /* memcpy and memmove: "of trivially copyable" objects of one type, a whole
-   number of them ([basic.types]/3) */
-Evaluated Evaluator::copied_bytes(Expression call, bool overlapping)
+   number of them ([basic.types]/3); `counted`: wmemcpy's and wmemmove's count
+   is of elements */
+Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
+                                  bool counted)
 {
     Expression::Arguments arguments = call.arguments();
     auto next = arguments.begin();
@@ -138,6 +402,12 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping)
     Evaluated bytes = prvalue(*++next);
     if (!bytes)
         return bytes;
+    if (counted) {
+        auto each = context.layout(pointed_type(destination));
+        if (!each || !each->size || bytes.value > object_size_limit)
+            return unsupported(call, "a copy of these objects");
+        bytes.value *= each->size;
+    }
     if (!bytes.value)
         return to;
     if (to.address().is_null() || from.address().is_null())
@@ -351,7 +621,8 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
     uint32_t count = 0;
     for (Expression argument : call.arguments()) {
         /* (the value of an address is not known) */
-        if ((is_wide(argument.type()) && !argument.type().is_int128()) ||
+        if ((is_wide(argument.type()) && !argument.type().is_int128() &&
+             !argument.type().is_floating_point()) ||
             argument.type().as_pointer() || count == operands.size())
             return unsupported(call, "the constant evaluation of this "
                                      "builtin");
@@ -452,7 +723,15 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     case BuiltinId::MemMove:
         if (folding())
             break;
-        return copied_bytes(call, builtin == BuiltinId::MemMove);
+        return copied_bytes(call, builtin == BuiltinId::MemMove, false);
+    case BuiltinId::AlignUp:
+    case BuiltinId::AlignDown:
+    case BuiltinId::IsAligned:
+        if ((*call.arguments().begin()).type().as_pointer())
+            return aligned_pointer(call, builtin);
+        return arithmetic(call, builtin);
+    case BuiltinId::AssumeAligned:
+        return assumed_aligned(call);
     case BuiltinId::AddOverflow:
     case BuiltinId::SubOverflow:
     case BuiltinId::MulOverflow:
@@ -468,6 +747,10 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
        type T" */
     case BuiltinId::Launder:
         return prvalue(*call.arguments().begin());
+    case BuiltinId::Library:
+        if (Optional<Evaluated> made = library_builtin(call))
+            return *made;
+        return violated(Violation::NonConstexprCall, call, call.called());
     /* (expressions of their own, builtin-call.cpp) */
     case BuiltinId::None:
     case BuiltinId::AddressOf:
@@ -488,8 +771,7 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
             purpose == EvaluationPurpose::StaticObject)
             return violated(Violation::None, call);
         if (call.called().builtin_descriptor()->unevaluated ||
-            builtin == BuiltinId::X86 || builtin == BuiltinId::Library ||
-            builtin == BuiltinId::AssumeAligned)
+            builtin == BuiltinId::X86)
             return unsupported(call, "the constant evaluation of this "
                                      "builtin");
         return arithmetic(call, builtin);

@@ -224,6 +224,10 @@ Checked TemplateRules::designated(ConstantAddress address, Type type,
                                    "static variable of a function");
         break;
     }
+    case Base::TypeInfo:
+        return context.not_yet(at, "temp.arg.nontype",
+                               "a template argument that designates a "
+                               "type_info object");
     case Base::Label:
         return context.not_yet(at, "ext:gnu_labels_as_values",
                                "a template argument that designates a label");

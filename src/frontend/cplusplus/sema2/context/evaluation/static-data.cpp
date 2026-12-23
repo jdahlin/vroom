@@ -3,6 +3,7 @@
  * duration that no constant expression initializes, when every part of its
  * initializer folds (evaluator.h, EvaluationPurpose::StaticData).
  */
+#include "common/softfloat.h"
 #include <string.h>
 #include "../../model/subobject-initializers.h"
 #include "evaluator.h"
@@ -151,8 +152,7 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
         held = context.half_storage(held, type.representation());
     } else if (type.representation() == FundamentalType::Float) {
         /* (a float's value is kept as the double it is) */
-        held = std::bit_cast<uint32_t>(
-            static_cast<float>(std::bit_cast<double>(held)));
+        held = common::float_of_kept(held);
     }
     memcpy(made.bytes.data() + offset, &held, size);
     return true;

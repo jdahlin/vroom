@@ -146,7 +146,7 @@ CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	temp.over.link
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-yet	temp.inst
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	agree
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	expr.const
+CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	temp.friend
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	dcl.pre
 CXX/expr/expr.unary/expr.delete/p10.cpp	agree
 CXX/module/dcl.dcl/dcl.module/p2.cpp	agree
@@ -275,7 +275,7 @@ SemaCXX/concepts-subsumption.cpp	not-yet	abi:mangle.template-arg
 SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx14.cpp	not-parsed
 SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const
-SemaCXX/constant-expression-cxx2b.cpp	not-yet	expr.const
+SemaCXX/constant-expression-cxx2b.cpp	not-yet	dcl.constexpr
 SemaCXX/consteval-builtin.cpp	not-yet	lex.name
 SemaCXX/consteval-cleanup.cpp	not-yet	ext:clang_blocks
 SemaCXX/consteval-operators.cpp	agree
@@ -371,7 +371,7 @@ SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
 SemaCXX/cxx2a-compat.cpp	not-yet	dcl.pre
 SemaCXX/cxx2a-consteval-default-params.cpp	not-yet	expr.const
 SemaCXX/cxx2a-consteval.cpp	not-yet	dcl.pre
-SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	not-yet	expr.const
+SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc.cpp	not-yet	expr.const
 SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	expr.const
 SemaCXX/cxx2a-destroying-delete.cpp	not-yet	namespace.udecl
@@ -776,14 +776,14 @@ src/test/cxx/sema/gram/enum.udecl-scopes.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	agree
 src/test/cxx/sema/gram/expr.alignof-variable.cpp	agree
 src/test/cxx/sema/gram/expr.const-address-of-call-opaque-array.cpp	agree
-src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-bound-consteval-lambda.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-delete-first-element.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-delete-lifetime.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-new-init.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-unknown-bound.ill-formed.cpp	agree
-src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	agree
+src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	agree
 src/test/cxx/sema/gram/expr.const-bit-cast-bool-vector.cpp	agree
 src/test/cxx/sema/gram/expr.const-bit-cast-indeterminate.cpp	agree
 src/test/cxx/sema/gram/expr.const-bitcast-bool-range.cpp	agree

@@ -7,6 +7,7 @@
  * temporary object) is not encoded, nor are parentheses: "the encoding is
  * of the expression as it appears in the source".
  */
+#include "common/softfloat.h"
 #include "mangling.h"
 #include "../model/type-trait.h"
 
@@ -130,9 +131,7 @@ void Mangler::floating(Type of, ConstantValue value)
     FundamentalType which = of.fundamental_type();
     /* (the model keeps a float as the double of its value) */
     if (which == FundamentalType::Float) {
-        writer.hexadecimal(std::bit_cast<uint32_t>(static_cast<float>(
-                               std::bit_cast<double>(value.low))),
-                           8);
+        writer.hexadecimal(common::float_of_kept(value.low), 8);
     } else if (which == FundamentalType::Double) {
         writer.hexadecimal(value.low, 16);
     } else {

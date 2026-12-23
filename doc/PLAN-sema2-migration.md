@@ -261,7 +261,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | 6 |
 | R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | 12 |
 | R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | 18 |
-| R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | |
+| R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | 15 |
 | R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | |
 | R14 | Class template argument deduction | alias templates, constructor templates with template template-parameters | 5 | |
 | R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | |
@@ -413,6 +413,14 @@ Their programs:
   `vir-direct-constant-goto`
 
 Left by the packages (refused):
+
+- R12: an operation in a directed rounding mode (`FE_UPWARD`, `FE_DOWNWARD`,
+  `FE_TOWARDZERO`; clang folds them); a `__builtin_constant_p` operand whose
+  value depends on an address's number; a pointer to a member that the
+  destination class would name twice; a static or thread_local variable in a
+  lambda's constant evaluation ([dcl.constexpr]/3 is not applied to lambdas);
+  a construction inside an element of `std::allocator`'s storage that is not
+  the element; an allocation whose size is no multiple of the element's.
 
 - R11: `__builtin_os_log_format` and its buffer size, a bare
   `__builtin_counted_by_ref` and `__builtin_is_within_lifetime`; vector

@@ -282,8 +282,22 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
                 place, type, ConstantValue::of(0x7ff0000000000000 | bits << 42),
                 LiteralCategory::Floating));
         }
-        if (!payload || !has_two_words(type.representation()))
+        if (!payload)
             return none;
+        /* (a float or a double is a double's bits, a float's payload at
+           its top; one of no payload would be an infinity: clang sets the
+           bit below the quiet one) */
+        if (!has_two_words(type.representation())) {
+            unsigned cut = 0;
+            if (type.fundamental_type() == FundamentalType::Float)
+                cut = 29;
+            uint64_t kept = (*payload << cut) & ((uint64_t{1} << 51) - 1);
+            if (!(kept >> cut))
+                kept = uint64_t{1} << 50;
+            return Optional<Expression>(new (context) LiteralExpression(
+                place, type, ConstantValue::of(0x7ff0000000000000 | kept),
+                LiteralCategory::Floating));
+        }
         return Optional<Expression>(new (context) LiteralExpression(
             place, type, wide_special(type.representation(), *payload, true),
             LiteralCategory::Floating));

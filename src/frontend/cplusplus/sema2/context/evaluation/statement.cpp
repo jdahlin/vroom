@@ -173,11 +173,35 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
     if (variable.storage_duration() != StorageDuration::Automatic) {
         /* [expr.const]/5: a variable of static storage duration that is
            usable in constant expressions is one without its declaration's
-           execution ([ext:clang_later_edition_features]: not before C++23) */
+           execution ([ext:clang_later_edition_features]: not before C++23);
+           clang: control may not flow through another's definition */
         if (variable.is_constexpr())
             return {};
-        (void)unsupported(at, "expr.const",
-                          "a static variable in a constexpr function");
+        if (auto init = variable.initializer();
+            init && variable.is_potentially_constant()) {
+            if (variable_value(*init, variable))
+                return {};
+            if (failure.status == EvaluationStatus::Unsupported)
+                return failed();
+        }
+        /* ([dcl.constexpr]/3: a lambda with one is no constexpr function,
+           which is not modelled) */
+        if (auto in = frame.function;
+            in && in->object_class() && in->object_class()->is_closure()) {
+            (void)unsupported(at, "dcl.constexpr",
+                              "a static variable in a lambda's constant "
+                              "evaluation");
+            return failed();
+        }
+        const char *note = "control flows through the definition of a static "
+                           "variable";
+        if (variable.is_thread_local())
+            note = "control flows through the definition of a thread_local "
+                   "variable";
+        failure = {.status = EvaluationStatus::NotConstant,
+                   .violation = Violation::Stated,
+                   .place = variable.where(),
+                   .what = note};
         return failed();
     }
     /* (no clang rule to follow: its call at the scope's end) */

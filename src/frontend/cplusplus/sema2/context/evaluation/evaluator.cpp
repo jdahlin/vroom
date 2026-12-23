@@ -41,6 +41,13 @@ Evaluated Evaluator::stated(Expression at, const char *note)
     return {};
 }
 
+Evaluated Evaluator::misallocated(Expression at, const char *note)
+{
+    (void)violated(Violation::Allocation, at);
+    failure.what = note;
+    return {};
+}
+
 Evaluated Evaluator::unsupported(Location at, const char *subclause,
                                  const char *what)
 {
@@ -57,8 +64,7 @@ Evaluated Evaluator::operated(Expression at, const OperationValue &result,
     if (result.fault == OperationFault::None) [[likely]]
         return valued(result.value);
     if (result.fault == OperationFault::NotModelled)
-        return unsupported(at, "an operation in a rounding mode a pragma may "
-                               "have set");
+        return unsupported(at, "an operation of an unmodelled result");
     /* [expr.pre]/4 (the value itself needs more than the 128 bits a note
        shows) */
     if (result.fault == OperationFault::Overflow &&
@@ -194,15 +200,35 @@ EvaluationResult Evaluator::evaluate(Expression e)
 /* [impl.clang] */
 EvaluationResult Evaluator::probe_operand(Expression prvalue)
 {
+    Restore<bool> speculative(probing, true);
+    Restore<Optional<uint64_t>> cast(address_cast, Optional<uint64_t>());
     Restore<bool> reads(reads_floating, true);
-    return evaluate(prvalue);
+    EvaluationResult result = evaluate(prvalue);
+    if (result.status != EvaluationStatus::Value)
+        return result;
+    if (address_cast) {
+        if (result.value.low != *address_cast) {
+            (void)unsupported(prvalue.where(), "expr.const",
+                              "an address as a number in a "
+                              "__builtin_constant_p operand");
+            return failure;
+        }
+        if (!constant_pointer(ConstantAddress::from_value(*address_cast)))
+            result.status = EvaluationStatus::NotConstant;
+    } else if (prvalue.type().as_pointer() &&
+               !constant_pointer(
+                   ConstantAddress::from_value(result.value.low))) {
+        result.status = EvaluationStatus::NotConstant;
+    }
+    return result;
 }
 
 /* [meta.const.eval] */
 EvaluationResult Evaluator::evaluate_condition(Expression prvalue)
 {
     Restore<bool> dynamic(dynamic_initializer, true);
-    return probe_operand(prvalue);
+    Restore<bool> reads(reads_floating, true);
+    return evaluate(prvalue);
 }
 
 /* [dcl.constexpr] */

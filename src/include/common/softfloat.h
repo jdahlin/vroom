@@ -466,6 +466,58 @@ F128_UNUSED static double softfloat_to_double(F128U a)
     return d;
 }
 
+/* a float or double as a double's bits (a value model that keeps both so),
+   a NaN's payload and whether it signals with it: a conversion of the host's
+   or softfloat_of_double would quiet it */
+F128_UNUSED static F128U softfloat_of_kept(uint64_t u)
+{
+    if ((u << 1) > 0xffe0000000000000u)
+        return static_cast<F128U>(u >> 63) << 127 |
+               static_cast<F128U>(0x7fff) << 112 |
+               static_cast<F128U>(u & 0xfffffffffffffu) << 60;
+    double d = 0.0;
+    memcpy(&d, &u, 8);
+    return common::softfloat_of_double(d);
+}
+
+/* (a NaN's payload beyond a double's is cut) */
+F128_UNUSED static uint64_t softfloat_to_kept(F128U a)
+{
+    if (common::softfloat_is_nan(a))
+        return static_cast<uint64_t>(a >> 127) << 63 |
+               static_cast<uint64_t>(0x7ff) << 52 |
+               (static_cast<uint64_t>(a >> 60) & 0xfffffffffffffu);
+    return common::softfloat_truncate(a, 52, 0x7ff, 1023);
+}
+
+/* a float's 32 bits from the double it is kept as, and back */
+F128_UNUSED static uint32_t float_of_kept(uint64_t u)
+{
+    if ((u << 1) > 0xffe0000000000000u)
+        return static_cast<uint32_t>(u >> 63) << 31 | 0x7f800000u |
+               (static_cast<uint32_t>(u >> 29) & 0x7fffffu);
+    double d = 0.0;
+    memcpy(&d, &u, 8);
+    auto f = static_cast<float>(d);
+    uint32_t bits = 0;
+    memcpy(&bits, &f, 4);
+    return bits;
+}
+
+F128_UNUSED static uint64_t kept_of_float(uint32_t bits)
+{
+    if ((bits << 1) > 0xff000000u)
+        return static_cast<uint64_t>(bits >> 31) << 63 |
+               static_cast<uint64_t>(0x7ff) << 52 |
+               static_cast<uint64_t>(bits & 0x7fffffu) << 29;
+    float f = 0.0;
+    memcpy(&f, &bits, 4);
+    double d = f;
+    uint64_t u = 0;
+    memcpy(&u, &d, 8);
+    return u;
+}
+
 F128_UNUSED static float softfloat_to_float(F128U a)
 {
     auto u =

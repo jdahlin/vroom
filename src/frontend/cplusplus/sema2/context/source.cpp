@@ -36,6 +36,13 @@ bool SourceReader::in_system_header(Location at) const
                                                severities->location_base);
 }
 
+SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
+{
+    if (!tokens.files.floating_point_pragma_seen)
+        return SourceFiles::FloatingRoundingMode::Default;
+    return tokens.floating_pragma_at(at.token);
+}
+
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);
@@ -424,9 +431,8 @@ SourceReader::floating_literal_value(SyntaxElement literal)
     /* (a float literal's bits are a float's 32: kept as the double of the
        same value) */
     case FundamentalType::Float:
-        return ConstantValue::of(
-            std::bit_cast<uint64_t>(static_cast<double>(std::bit_cast<float>(
-                static_cast<uint32_t>(value.floating_bits_low)))));
+        return ConstantValue::of(common::kept_of_float(
+            static_cast<uint32_t>(value.floating_bits_low)));
     case FundamentalType::Double:
         return ConstantValue::of(value.floating_bits_low);
     case FundamentalType::LongDouble:

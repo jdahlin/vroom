@@ -59,6 +59,8 @@ enum class Violation : uint8_t {
     None,
     /* `what` is the whole note */
     Stated,
+    /* `what`, of an allocation, which no definition is checked for */
+    Allocation,
     NonConstantVariable,    /* [expr.const]/5.8 */
     UnknownInitializer,     /* [expr.const]/4 */
     OutsideLifetime,        /* [basic.life]/1 */
@@ -284,6 +286,7 @@ class Evaluator
     [[gnu::cold]] Evaluated mutable_read(Expression at);
     /* a violation whose note is `note` */
     [[gnu::cold]] Evaluated stated(Expression at, const char *note);
+    [[gnu::cold]] Evaluated misallocated(Expression at, const char *note);
     [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
                                         const char *what);
     [[gnu::cold]] Evaluated unsupported(Expression at, const char *what)
@@ -311,6 +314,7 @@ class Evaluator
 
     /* ---- values (expression.cpp) ---- */
     Evaluated prvalue(Expression e);
+    bool rounding_kept(Expression e);
     Evaluated node(Expression e);
     static Optional<Expression> structured_binding(Expression glvalue)
     {
@@ -328,6 +332,8 @@ class Evaluator
     Evaluated binary(Expression e);
     Evaluated three_way(Expression e, ConstantValue left, ConstantValue right);
     Evaluated probe(Expression e);
+    Evaluated probed_cast(Expression e, Evaluated operand);
+    bool constant_pointer(ConstantAddress at) const;
     Evaluated discard(Expression e);
     /* ---- values of two words (model/constant-value.h) ---- */
     static Evaluated valued(ConstantValue v)
@@ -363,8 +369,10 @@ class Evaluator
     Evaluated locate(Expression glvalue, bool extend = false);
     Evaluated locate_name(Expression name);
     Evaluated locate_through_pointer(Expression access);
-    Evaluated member_object(Expression access, ConstantAddress object,
-                            Class owner);
+    Evaluated locate_type_info(Expression e);
+    Evaluated related_object(Expression access, ConstantAddress object,
+                             Class owner);
+    bool member_of_type(Expression e, uint64_t pointer);
     Evaluated temporary(Expression materialize, bool extend);
     Evaluated base_to_derived(Expression at, ConstantAddress object, Type base,
                               Type derived);
@@ -457,6 +465,12 @@ class Evaluator
 
     /* ---- allocation (allocation.cpp) ---- */
     Evaluated allocate(Expression e);
+    bool begins_allocation(Function f) const;
+    Optional<Evaluated> replaced_allocation(Expression e, Function f);
+    Evaluated allocation_call(Expression e, Function f);
+    Evaluated allocator_deallocate(Expression e, ConstantAddress at);
+    Evaluated cast_storage(Expression e);
+    bool alive(ConstantAddress at);
     Evaluated deallocate(Expression e);
     Evaluated construct_at(Expression e);
     Evaluated end_lifetime(Expression e);
@@ -515,7 +529,20 @@ class Evaluator
     Evaluated byte(Expression at, ConstantAddress from, uint64_t i, Type type);
     Evaluated compared_bytes(Expression call, bool strings, bool bounded);
     Evaluated searched_bytes(Expression call, bool length);
-    Evaluated copied_bytes(Expression call, bool overlapping);
+    Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
+    Optional<Evaluated> library_builtin(Expression call);
+    Evaluated element_at(Expression at, ConstantAddress from, uint64_t i,
+                         Type type);
+    Evaluated compared_wide(Expression call, bool strings, bool bounded);
+    Evaluated found_element(Expression call, bool bounded);
+    Evaluated wide_length(Expression call);
+    Evaluated extremum(Expression call, bool maximum, bool numbers);
+    Evaluated nan_of(Expression call);
+    /* (builtin-pointers.cpp) */
+    Optional<uint64_t> base_alignment(ConstantAddress at);
+    Optional<uint64_t> asked_alignment(Expression argument);
+    Evaluated aligned_pointer(Expression call, BuiltinId id);
+    Evaluated assumed_aligned(Expression call);
     Evaluated overflowing(Expression call, BuiltinId id);
     Evaluated carried(Expression call, bool subtract);
     Evaluated arithmetic(Expression call, BuiltinId id);
@@ -635,6 +662,13 @@ class Evaluator
     /* [impl.clang]: a const variable of floating type is read (in what
        __builtin_constant_p probes and chooses) */
     bool reads_floating = false;
+    /* [impl.clang]: what __builtin_constant_p speculates on is evaluated,
+       and the address it converted to an integer */
+    bool probing = false;
+    /* [allocator.members]: the value type of the std::allocator<T>::allocate
+       or deallocate being evaluated, in its callees too */
+    Optional<Type> allocating;
+    Optional<uint64_t> address_cast;
     /* [meta.const.eval]: in the initializer of an automatic variable that
        is not usable in constant expressions: evaluated when it runs */
     bool dynamic_initializer = false;

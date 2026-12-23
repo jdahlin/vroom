@@ -69,15 +69,7 @@ bool ConstantExpressionRules::probe(Expression operand)
     failed = none_value;
     EvaluationResult result = evaluator.probe_operand(operand);
     refused = refused || result.status == EvaluationStatus::Unsupported;
-    if (result.status != EvaluationStatus::Value)
-        return false;
-    /* (a pointer is constant to it when null or a string literal's
-       start) */
-    if (!operand.type().as_pointer() || result.value == ConstantValue{})
-        return true;
-    ConstantAddress address = ConstantAddress::from_value(result.value.low);
-    return address.base() == ConstantAddress::Base::StringLiteral &&
-           address.offset() == 0;
+    return result.status == EvaluationStatus::Value;
 }
 
 void ConstantExpressionRules::explain(Expression prvalue,
@@ -99,8 +91,10 @@ void ConstantExpressionRules::note_at(const EvaluationResult &result,
                                       const char *pattern,
                                       const Arguments &...arguments)
 {
-    context.note(result.place.value_or(result.at->where()), pattern,
-                 arguments...);
+    Optional<Location> where = result.place;
+    if (!where)
+        where = result.at->where();
+    context.note(*where, pattern, arguments...);
     note_calls();
 }
 
@@ -224,6 +218,7 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         context.note(result.function->where(), "declared here");
         return;
     case Violation::Stated:
+    case Violation::Allocation:
         note_at(result, "{}", result.what);
         return;
     case Violation::StatedOfType:
@@ -399,7 +394,7 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
        a call reached before that, of arguments that need none either, is of
        every invocation ([impl.clang]: a constructor's whatever they are) */
     /* (a member function's object is one more: `this` has no value) */
-    if (result.violation == Violation::Stated &&
+    if (result.violation == Violation::Stated && result.at &&
         result.at->kind() == ExpressionKind::This)
         return done;
     if (f.parameters().begin() != f.parameters().end() &&
@@ -424,6 +419,7 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
     case Violation::DepthExceeded:
     case Violation::StepsExceeded:
     case Violation::PointerToVariable:
+    case Violation::Allocation:
         return done;
     case Violation::Stated:
     case Violation::ReinterpretCast:

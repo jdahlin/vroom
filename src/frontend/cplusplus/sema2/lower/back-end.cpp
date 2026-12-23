@@ -3,6 +3,7 @@
  * generator's unit today (frontend/c/ast-builder.h).  No C AST node is made:
  * a function's body is VIR, a variable's value bytes.
  */
+#include "common/softfloat.h"
 #include "back-end.h"
 
 #include <algorithm>
@@ -546,8 +547,7 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
     /* a float's bytes are its own 32 bits (the model keeps the double of
        the same value) */
     if (scalar == codegen::gen::Scalar::F32)
-        value = std::bit_cast<uint32_t>(
-            static_cast<float>(std::bit_cast<double>(value)));
+        value = common::float_of_kept(static_cast<uint64_t>(value));
     /* (zero: no bytes, the object goes to .bss) */
     if (value) {
         /* the targets are little-endian: the value's low bytes, as many

@@ -79,6 +79,9 @@ class SourceReader
        system header makes it less */
     bool is_error(DiagnosticId id, Location at) const;
     bool in_system_header(Location at) const;
+    /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
+       `at`; none seen: the default */
+    SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
     /* [ext:clang_matrix_type]: -fenable-matrix */
     bool matrix_enabled() const
     {

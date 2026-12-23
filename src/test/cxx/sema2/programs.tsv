@@ -276,7 +276,7 @@ braced-initializer-values	compiles
 braced-reference-argument	compiles
 braced-scalar-constructor-argument	compiles
 builtin-addressof	compiles
-builtin-align-pointer-constant	not-yet	expr.const
+builtin-align-pointer-constant	compiles
 builtin-align-pointer-runtime	compiles
 builtin-align	compiles
 builtin-assume-constant	compiles
@@ -593,7 +593,7 @@ constant-if-condition	compiles
 constant-initialization-class	compiles
 constant-member-function-pointer-to-derived	compiles
 constant-member-of-member-pointer	compiles
-constant-member-pointer-through-base	not-yet	expr.const
+constant-member-pointer-through-base	compiles
 constant-multilevel-qualification	compiles
 constant-object-size-unknown	compiles
 constant-object-unnamed-bit-field	compiles
@@ -608,13 +608,13 @@ constexpr-add-carry	compiles
 constexpr-address-of-extended-temporary	compiles
 constexpr-addressof-element	compiles
 constexpr-aggregate-reads-itself	compiles
-constexpr-allocator-vector	not-yet	expr.const
+constexpr-allocator-vector	compiles
 constexpr-array-from-string-literal	compiles
 constexpr-array-references	compiles
 constexpr-array-self-reference	compiles
 constexpr-bases	compiles
 constexpr-bit-cast-vector	compiles
-constexpr-builtin-constant-p-speculative	not-yet	expr.const
+constexpr-builtin-constant-p-speculative	compiles
 constexpr-call-in-namespace-while-class-defined	compiles
 constexpr-call-on-runtime-empty-object	compiles
 constexpr-captured-object-address	compiles
@@ -642,7 +642,7 @@ constexpr-empty-default	compiles
 constexpr-empty-union	compiles
 constexpr-evaluation-order	compiles
 constexpr-flexible-array-member	compiles
-constexpr-float-pragma	not-yet	expr.const
+constexpr-float-pragma	compiles
 constexpr-float128-literal	compiles
 constexpr-floating-builtins	compiles
 constexpr-function-pointer-drops-noexcept	compiles
@@ -653,12 +653,12 @@ constexpr-implicit-destructor-anonymous-struct	compiles
 constexpr-implicit-members	compiles
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	compiles
-constexpr-long-double-wide-arith	not-yet	expr.const
+constexpr-long-double-wide-arith	compiles
 constexpr-long-double-wide-literal	compiles
 constexpr-long-double	compiles
 constexpr-member-address-compare-in-array	compiles
 constexpr-member-pointer-base-of-global	compiles
-constexpr-member-pointer-classes	not-yet	expr.const
+constexpr-member-pointer-classes	compiles
 constexpr-member-pointer-equality	compiles
 constexpr-member-redeclaration	compiles
 constexpr-members	compiles
@@ -672,7 +672,7 @@ constexpr-reference-call	compiles
 constexpr-reference-not-odr-used	compiles
 constexpr-reference-read	compiles
 constexpr-reference-to-element-of-extern-array-member	compiles
-constexpr-signaling-nan	not-yet	expr.const
+constexpr-signaling-nan	compiles
 constexpr-source-location-object	compiles
 constexpr-source-location	compiles
 constexpr-static-member-dangling-object	compiles
@@ -1224,7 +1224,7 @@ expr.type.conv-array	compiles
 expr.type.conv-decltype-specifier	compiles
 expr.type.conv-incomplete-requirement	compiles
 expr.type.conv.parenthesized-aggregate	compiles
-expr.typeid-static-type-and-constant-address	not-yet	expr.const
+expr.typeid-static-type-and-constant-address	compiles
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
 ext-clang-builtin-thread-pointer	compiles
@@ -1297,7 +1297,7 @@ extern-template-members	compiles
 extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
-float-conversion-quiets-snan	not-yet	expr.const
+float-conversion-quiets-snan	compiles
 float128-literal-and-cast	compiles
 float16-constant-folding	compiles
 fold-lookahead-template-arguments	compiles
@@ -1391,11 +1391,11 @@ gnu-builtin-bswapg	compiles
 gnu-builtin-clear-padding	compiles
 gnu-builtin-complex	compiles
 gnu-builtin-constexpr-integers	compiles
-gnu-builtin-constexpr-strings	not-yet	expr.const
+gnu-builtin-constexpr-strings	compiles
 gnu-builtin-coroutine	compiles
 gnu-builtin-destructible	compiles
 gnu-builtin-eh-return-data-regno	compiles
-gnu-builtin-fp-classify	not-yet	expr.const
+gnu-builtin-fp-classify	compiles
 gnu-builtin-invoke	compiles
 gnu-builtin-launder	compiles
 gnu-builtin-library-functions	compiles
@@ -3137,7 +3137,7 @@ typedef-aligned-below-scalar	compiles
 typedef-aligned-class-name	compiles
 typedef-aligned	compiles
 typedef-of-specialization-with-argument	compiles
-typeid-constant	not-yet	expr.const
+typeid-constant	compiles
 typeid-polymorphic-glvalue	compiles
 typename-functional-cast-condition	compiles
 typename-member-of-enum	compiles
@@ -3277,7 +3277,7 @@ vir-direct-bit-fields	compiles
 vir-direct-blendvb	compiles
 vir-direct-builtin-conversions	compiles
 vir-direct-builtin-leftovers	compiles
-vir-direct-builtin-values	not-yet	expr.const
+vir-direct-builtin-values	compiles
 vir-direct-builtins	compiles
 vir-direct-by-callee-argument-throws	compiles
 vir-direct-clear-padding	compiles
@@ -3353,7 +3353,7 @@ vir-direct-statement-expressions	compiles
 vir-direct-static-address-init	compiles
 vir-direct-static-local-in-expression	compiles
 vir-direct-static-local	compiles
-vir-direct-static-nested	not-yet	expr.const
+vir-direct-static-nested	compiles
 vir-direct-static-no-initializer	compiles
 vir-direct-static-unused	compiles
 vir-direct-structor-variants	compiles

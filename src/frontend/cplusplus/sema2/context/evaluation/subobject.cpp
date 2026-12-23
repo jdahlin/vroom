@@ -1,6 +1,7 @@
 /*
  * subobject.cpp: the subobjects of an object (subobject.h).
  */
+#include "common/softfloat.h"
 #include "subobject.h"
 
 #include <algorithm>
@@ -48,8 +49,8 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
         return ConstantValue::of(
             context.half_kept(static_cast<uint16_t>(low), which));
     if (which == FundamentalType::Float)
-        return ConstantValue::of(std::bit_cast<uint64_t>(static_cast<double>(
-            std::bit_cast<float>(static_cast<uint32_t>(low)))));
+        return ConstantValue::of(
+            common::kept_of_float(static_cast<uint32_t>(low)));
     if (which == FundamentalType::Double || which == FundamentalType::None)
         return ConstantValue::of(low);
     if (bit_field) {

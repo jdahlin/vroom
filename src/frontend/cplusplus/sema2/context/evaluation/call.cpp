@@ -84,8 +84,8 @@ Optional<Function> Evaluator::member_pointer_callee(Expression call,
         return none_value;
     }
     Function f = *context.member_of_value(pointer.value).as_function();
-    designated = member_object(access, designated.address(),
-                               *f.scope().owner()->as_class());
+    designated = related_object(access, designated.address(),
+                                *f.scope().owner()->as_class());
     if (!designated)
         return none_value;
     object = designated.address();
@@ -161,6 +161,10 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         f = e.called();
         if (f->builtin() != BuiltinId::None)
             return builtin_call(e, f->builtin());
+        if (e.kind() == ExpressionKind::Call && f->name().is_allocation() &&
+            f->scope().is_global())
+            if (Optional<Evaluated> allocated = replaced_allocation(e, *f))
+                return *allocated;
     }
     /* (lowering calls what the program calls; only a constant
        initialization asks a call's value) */
@@ -356,6 +360,11 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
                         static_cast<bool>(f.return_type().as_reference())};
         Restore<Frame> caller(frame, inner);
         Restore<uint32_t> deeper(depth, depth + 1);
+        Restore<Optional<Type>> allocator(allocating);
+        if (begins_allocation(f) && f.name() == context.name_of("allocate"))
+            allocating = f.return_type().as_pointer()->pointee();
+        else if (begins_allocation(f))
+            allocating = (*f.parameters().begin()).type.as_pointer()->pointee();
         Restore<Optional<Assignment>> assignment(assigning, none_value);
         uint32_t mark = memory.top();
         if (f.is_constructor() &&
