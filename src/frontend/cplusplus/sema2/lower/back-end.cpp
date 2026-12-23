@@ -402,6 +402,13 @@ void BackEnd::keep(Symbol object)
     cc::ast_builder_symbol_keep(&unit, object.reference());
 }
 
+void BackEnd::selectany(Symbol symbol)
+{
+    cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
+                                     cc::AstSymbolFlagWeak |
+                                         cc::AstSymbolFlagComdat);
+}
+
 void BackEnd::weak(Symbol symbol)
 {
     cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),

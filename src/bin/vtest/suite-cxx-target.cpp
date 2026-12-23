@@ -5,6 +5,7 @@
 // written down here and in the fixtures.
 //   msvc-selectany   -S puts each selectany variable of msvc-selectany.cpp in a discard section;
 //                    a thrown object's copy constructor (msvc-thrown-copy.cpp)
+//   coff-weak        weak definitions are weak externals, vague linkage COMDATs (coff-weak.c, .cpp)
 //   msvc-pointer-casts  a pointer cast to a smaller integer: accepted for msvc, an error for Linux
 //   c-msvc-model     datamodel.c passes -fsyntax-only and -c for the MSVC triple, both spellings
 //   win64-model      win64-llp64.cpp: every claim well-formed, the six LLP64 macros, objects written
@@ -103,6 +104,69 @@ char *selectany_judge()
         if (!found)
             return text_format("%s: not in a discard (COMDAT) section",
                                mangled);
+    }
+    return nullptr;
+}
+
+/* a line of the assembly TEXT ends with DIRECTIVE and then NAME */
+bool has_line(const char *text, const char *directive, const char *name)
+{
+    char *end = text_format("%s%s\n", directive, name);
+    bool found = strstr(text, end) != nullptr;
+    free(end);
+    return found;
+}
+
+struct WeakRun {
+    const char *language = nullptr;
+    const char *standard = nullptr;
+    const char *source = nullptr;
+    const char *analysis = nullptr;
+    bool selectany = false;
+};
+
+/* weak definitions are weak externals (.weak), which another object's
+   definition replaces; vague linkage is a COMDAT (discard) */
+char *coff_weak_judge()
+{
+    const char *cxx_source = "src/test/cxx/target/coff-weak.cpp";
+    const std::array<WeakRun, 3> runs = {
+        WeakRun{.language = "c",
+                .standard = "-std=gnu11",
+                .source = "src/test/cxx/target/coff-weak.c"},
+        WeakRun{.language = "c++",
+                .standard = "-std=c++20",
+                .source = cxx_source,
+                .selectany = true},
+        WeakRun{.language = "c++",
+                .standard = "-std=c++20",
+                .source = cxx_source,
+                .analysis = "-fsema2",
+                .selectany = true}};
+    for (const auto &run : runs) {
+        Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", run.language,
+                         run.standard, "-S", "-o", "-"},
+                        run.source, run.analysis);
+        const char *name_of_run = run.standard;
+        if (run.analysis)
+            name_of_run = run.analysis;
+        if (r.status)
+            return text_format("%s: %s", name_of_run, r.err);
+        for (const char *name :
+             {"weak_function", "weak_variable", "weak_zero"}) {
+            if (!has_line(r.out, "\t.weak\t", name))
+                return text_format("%s: %s: not a weak external", name_of_run,
+                                   name);
+            if (has_line(r.out, ",discard,", name))
+                return text_format("%s: %s: in a COMDAT", name_of_run, name);
+        }
+        for (const char *name : {"inline_function", "any_variable"}) {
+            if (!run.selectany && !strcmp(name, "any_variable"))
+                continue;
+            if (!has_line(r.out, ",discard,", name) ||
+                has_line(r.out, "\t.weak\t", name))
+                return text_format("%s: %s: not a COMDAT", name_of_run, name);
+        }
     }
     return nullptr;
 }
@@ -595,7 +659,7 @@ char *random_layout_judge(int index)
     return nullptr;
 }
 
-constexpr int fixed_cases = 5;
+constexpr int fixed_cases = 6;
 
 char *judge_target(void *, const Instance &instance)
 {
@@ -613,6 +677,8 @@ char *judge_target(void *, const Instance &instance)
         return win64_judge(index);
     case 4:
         return mangle_ms_model_judge();
+    case 5:
+        return coff_weak_judge();
     default:
         if (index - fixed_cases < target.fixtures.n)
             return layout_judge(index - fixed_cases);
@@ -641,6 +707,7 @@ int run_target(const Host &h, const Options &o)
     collector.test("c-msvc-model");
     collector.test("win64-model");
     collector.test("mangle-ms/model");
+    collector.test("coff-weak");
     char *ms_dir = text_format("%s/src/test/cxx/mangle-ms", h.source_root);
     files_below(ms_dir, suffixes.data(), 1, &target.ms_fixtures);
     char *random_dir =

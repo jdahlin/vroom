@@ -211,6 +211,7 @@ basic.fundamental-gnu-complex-copy	compiles
 basic.link-block-extern-and-overloads	compiles
 basic.link-deeply-nested-specialization-arguments	compiles
 basic.link-unit-local-virtual-tables	compiles
+basic.link-weak-definition-replaced	compiles
 basic.lookup-adl-associated-sets	compiles
 basic.lookup-horizon-and-shadowing	compiles
 basic.lookup.argdep-ignores-class-template	compiles
@@ -2674,6 +2675,7 @@ sema2-redeclared-functions	compiles
 sema2-reference-cast-to-incomplete-class	compiles
 sema2-reference-members	compiles
 sema2-renamed-pack-expansions	compiles
+sema2-replaced-operator-new	compiles
 sema2-requires	compiles
 sema2-restrict	compiles
 sema2-result-of-later-member-class	compiles

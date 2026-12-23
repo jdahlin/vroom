@@ -949,7 +949,7 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
             return context.not_yet(a.name, "ext:microsoft_declspec",
                                    "__declspec(selectany) here");
         effects->at = a.name;
-        effects->symbol.weak = true;
+        effects->symbol.selectany = true;
         return done;
     }
     /* they change nothing generated */

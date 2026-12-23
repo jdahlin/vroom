@@ -234,6 +234,8 @@ class BackEnd
        before main (`first`), after it (`last`), of `priority` (0: the
        default) */
     void weak(Symbol symbol);
+    /* [ext:microsoft_declspec]: one of its definitions is kept */
+    void selectany(Symbol symbol);
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
     void target_features(Symbol function, const char *features, size_t length);

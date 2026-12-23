@@ -438,6 +438,8 @@ void CSymbolTable::gnu_attributes(sema::Declared e, uint32_t s)
         flags |= cc::AstSymbolFlagNothrow;
     if (a.weak)
         flags |= cc::AstSymbolFlagWeak;
+    if (a.selectany)
+        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
     if (a.gnu_inline)
         flags |= cc::AstSymbolFlagGnuInline;
     if (flags)

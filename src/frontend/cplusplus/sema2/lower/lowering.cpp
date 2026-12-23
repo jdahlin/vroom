@@ -2093,6 +2093,8 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     size_t length = 0;
     if (asked.weak)
         back_end.weak(made);
+    if (asked.selectany && entity.is_defined())
+        back_end.selectany(made);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     back_end.requests(made, asked);
