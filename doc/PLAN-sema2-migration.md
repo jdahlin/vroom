@@ -966,7 +966,7 @@ a line by line audit) found seven places; all are fixed:
 | a function of the x86 headers | its declaration | `Function::header_instruction` |
 | which x86 operation, atomic or foldable builtin | the generated table | `BuiltinDescriptor` |
 | `std`, `__fundamental_type_info` | their declarations | `Namespace::is_std`, `Class::is_fundamental_type_info` |
-| whether a class is literal, its destructor constexpr ([dcl.constexpr]/5, [basic.types]/10) | `SpecialMemberRules::completed_class_constants` | `Class::is_literal`, `has_constexpr_destructor` |
+| what a complete class is: standard-layout, abstract, literal, its special members trivial, its destructor constexpr or restricted ([class.prop], [class.abstract]/4, [basic.types]/10, [special]) | `ClassCompletion::complete` | `ClassProperties`, read by `Class::is_standard_layout`, `is_abstract`, `is_literal`, ... |
 | a replaceable allocation function ([new.delete]) | `AllocationRules::recognize`, at its declaration | `Function::is_replaceable_allocation` |
 | the function a default argument waits for ([dcl.fct.default]) | `bind_default_arguments` | `DeferredDefault::function` |
 
