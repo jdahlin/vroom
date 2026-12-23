@@ -110,6 +110,14 @@ class ConstantMemory
     {
         places[(*this)[at].serial] = 0;
     }
+    /* [basic.life]: an object on the stack whose lifetime ended, its
+       place still there, begins again */
+    void revive(uint32_t serial)
+    {
+        for (uint32_t i = 0; i < objects.size(); i++)
+            if (objects[i].serial == serial)
+                places[serial] = i + 1;
+    }
     ConstantView view(uint32_t at)
     {
         if (at & heap_bit)

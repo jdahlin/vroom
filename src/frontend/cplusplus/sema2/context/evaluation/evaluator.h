@@ -444,6 +444,7 @@ class Evaluator
     /* ---- allocation (allocation.cpp) ---- */
     Evaluated allocate(Expression e);
     Evaluated deallocate(Expression e);
+    Evaluated construct_at(Expression e);
     Evaluated end_lifetime(Expression e);
 
     /* ---- vectors (vector.cpp) ---- */

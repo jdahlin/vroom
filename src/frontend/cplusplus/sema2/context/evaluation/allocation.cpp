@@ -19,13 +19,47 @@ static bool of_std(Function f)
     return false;
 }
 
+/* [specialized.construct], [expr.const]/5.18: placement new in std's
+   functions: an object made where the argument points */
+Evaluated Evaluator::construct_at(Expression e)
+{
+    Evaluated given = prvalue(e.operand(e.placement_start()));
+    if (!given)
+        return given;
+    ConstantAddress at = given.address();
+    Type type = e.type().as_pointer()->pointee();
+    auto layout = context.layout(type);
+    /* (an element count and a union member to be made active are not
+       modelled) */
+    if (!e.element_count() && at.base() == Base::Object)
+        memory.revive(at.number());
+    if (e.element_count() || !layout || at.base() != Base::Object ||
+        !memory.find(at.number()))
+        return unsupported(e, "a construction here");
+    if (!ready(at, e) || !modifiable(e, at))
+        return {};
+    Optional<ConstantView> in = view(at);
+    if (!in || at.offset() + layout->size > in->size || !active(*in, at, type))
+        return unsupported(e, "a construction here");
+    memset(in->mask + at.offset(), 0, layout->size);
+    uint32_t temporaries = memory.top();
+    bool made = false;
+    if (auto initializer = e.object_initializer())
+        made = initialize(at, type, *initializer);
+    else
+        made = default_initialize(at, type, e);
+    if (!made || !end_full_expression(temporaries, e))
+        return {};
+    return value(at);
+}
+
 /* [expr.new] */
 Evaluated Evaluator::allocate(Expression e)
 {
     NewForm form = e.new_form();
     /* [expr.const]/5.17 */
     if (form.reserved && frame.function && of_std(*frame.function))
-        return unsupported(e, "a placement new-expression of std's");
+        return construct_at(e);
     if (form.reserved)
         return stated(e, "this placement new expression is not supported in "
                          "constant expressions");
