@@ -38,8 +38,8 @@ Checked MainFunction::check_parameters(Location at, ParameterList parameters)
 {
     uint32_t given = parameters.size();
     if (parameters.variadic())
-        context.warning(at, "main",
-                        "'main' is not allowed to be declared variadic");
+        context.extension_warning(
+            at, "main", "'main' is not allowed to be declared variadic");
     if (given > 3)
         return context.ill_formed(at, "basic.start.main",
                                   "too many parameters ({}) for 'main': must "

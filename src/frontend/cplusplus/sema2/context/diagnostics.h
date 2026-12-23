@@ -101,8 +101,10 @@ class Diagnostics : public SourceReader
     Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
     Failed ill_formed(Location at, const char *rule, const char *message);
     /* a warning of clang's group -W`group` ("": of none) at `at`: `message` (no
-       failure: analysis goes on) */
+       failure: analysis goes on, also when -Werror makes it an error) */
     void warning(Location at, const char *group, const char *message);
+    /* ... of an extension, clang's ExtWarn: an error by -pedantic-errors */
+    void extension_warning(Location at, const char *group, const char *message);
     /* a note to the diagnostic before it, at `at` */
     void note(Location at, const char *message);
     /* the same, of a message made of `pattern` with each {} the next of
@@ -125,6 +127,15 @@ class Diagnostics : public SourceReader
         DiagnosticText message;
         format(message, pattern, arguments...);
         warning(at, group, message.text());
+    }
+    template <typename... Arguments>
+    void extension_warning(Location at, const char *group, const char *pattern,
+                           const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        extension_warning(at, group, message.text());
     }
     template <typename... Arguments>
     void note(Location at, const char *pattern, const Arguments &...arguments)
@@ -403,6 +414,7 @@ class Diagnostics : public SourceReader
             refusal_origin = origin;
         return {why, origin};
     }
+    void warn(Location at, const DiagnosticNature &d, const char *message);
     bool shows_warning(Location at, const char *group) const;
     int errfd;
     /* the last warning was not shown: nor are the notes to it */

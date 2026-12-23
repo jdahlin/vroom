@@ -1,0 +1,9 @@
+sema2-options-pragmas.cpp:6:24: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-options-pragmas.cpp:7:36: warning: ISO C++ requires field designators to be specified in declaration order; field 'b' will be initialized after field 'a' [-Wreorder-init-list]
+sema2-options-pragmas.cpp:7:33: note: previous initialization for field 'b' is here
+sema2-options-pragmas.cpp:8:14: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+sema2-options-pragmas.cpp:15:26: warning: implicit conversion from 'int' to 'unsigned char' changes value from 302 to 46 [-Wconstant-conversion]
+sema2-options-pragmas.cpp:18:7: error: equality comparison result unused [-Werror,-Wunused-comparison]
+sema2-options-pragmas.cpp:20:7: warning: equality comparison result unused [-Wunused-comparison]
+sema2-options-pragmas.cpp:22:11: warning: shift count >= width of type [-Wshift-count-overflow]
+sema2-options-pragmas.cpp:24:10: warning: empty case range specified

@@ -932,10 +932,11 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
             !context.is_error(DiagnosticId::SemaAddressOfTemporary, at);
         if (temporary) {
             if (context.is_warning(DiagnosticId::SemaAddressOfTemporary, at))
-                context.warning(at, "address-of-temporary",
-                                "taking the address of a temporary object of "
-                                "type '{}'",
-                                operand.type());
+                context.extension_warning(
+                    at, "address-of-temporary",
+                    "taking the address of a temporary object of "
+                    "type '{}'",
+                    operand.type());
             operand = new (context) Materialize(operand);
         } else if (operand.category() != ValueCategory::Lvalue) {
             return context.ill_formed(operand.where(), "expr.unary.op",

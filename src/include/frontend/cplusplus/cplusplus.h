@@ -370,6 +370,23 @@ struct DiagnosticMessage {
     DiagnosticMessage &operator<<(const char *text);
 };
 
+enum class DiagnosticClass : uint8_t {
+    Error,
+    Warning,
+    Extension,
+    ExtensionWarning,
+    Note,
+    Remark
+};
+enum class DefaultMapping : uint8_t { Ignore, Warning, Error, Fatal, None };
+
+/* what a diagnostic is before the options and pragmas: all they go by */
+struct DiagnosticNature {
+    DiagnosticClass kind;
+    DefaultMapping mapping;
+    const char *group; /* its -W group; "": none */
+};
+
 /* how the command line maps diagnostics to severities (clang's -W, -pedantic) */
 struct DiagnosticOptions {
     bool pedantic = false, pedantic_errors = false, warnings_as_errors = false,
@@ -386,6 +403,9 @@ struct DiagnosticOptions {
     /* one command line argument; false if it is not a diagnostic option */
     bool parse(const char *argument);
     DiagnosticSeverity severity(DiagnosticId id) const;
+    /* outcome: what group_outcome keeps of it */
+    DiagnosticSeverity severity(const DiagnosticNature &d,
+                                uint8_t &outcome) const;
 
     /* per diagnostic, what group_settings make of its default severity
        (0: not computed yet); parse clears it.  severity runs for every
@@ -426,6 +446,9 @@ class DiagnosticConsumer
        function body or an initializer comes after the preprocessor has read
        the pragmas that follow it (stamp_mapping_events) */
     DiagnosticSeverity severity_at_token(DiagnosticId id, uint32_t token) const;
+    /* ... of one that has no DiagnosticId (sema2's warnings) */
+    DiagnosticSeverity severity_at_token(const DiagnosticNature &d,
+                                         uint32_t token) const;
     /* the pragmas read since the last call came before token `token`, the
        next one made */
     void stamp_mapping_events(uint32_t token);
@@ -480,9 +503,15 @@ class DiagnosticConsumer
     OwnedArray<GroupMapping> mappings_before_events;
     OwnedArray<uint32_t> pushes_before_events;
     void record_mapping_event(MappingEvent::Op op, const GroupMapping &mapping);
+    /* the severity the options gave, as the #pragma diagnostic mappings in
+       effect change it */
     DiagnosticSeverity
-    mapped_severity(DiagnosticId id,
+    mapped_severity(const DiagnosticNature &d, DiagnosticSeverity severity,
                     const OwnedArray<GroupMapping> &in_effect) const;
+    /* whether a pragma was read after token `token` */
+    bool mapped_after(uint32_t token) const;
+    /* the mappings in effect at it */
+    void mappings_at(uint32_t token, OwnedArray<GroupMapping> &replayed) const;
     /* severity_now's answer per diagnostic, valid while mappings_version
        is the version it was found at (0: none): the answer changes only
        when a #pragma diagnostic maps a group or a pop drops mappings, and

@@ -331,14 +331,7 @@ Checked InitializationRules::overridden(Expression earlier, Expression clause)
     /* (clang: a conversion or a substitution that overrides fails) */
     if (context.errors_trapped())
         return context.ill_formed(clause.where(), "dcl.init.aggr", message);
-    if (context.is_error(DiagnosticId::SemaInitializerRepeated,
-                         clause.where())) {
-        Failed failed =
-            context.ill_formed(clause.where(), "dcl.init.aggr", message);
-        context.note(earlier.where(), "previous initialization is here");
-        return failed;
-    }
-    context.warning(clause.where(), "initializer-overrides", message);
+    context.extension_warning(clause.where(), "initializer-overrides", message);
     context.note(earlier.where(), "previous initialization is here");
     return done;
 }
@@ -361,15 +354,8 @@ Checked InitializationRules::reordered(Name before, Name member,
         "order; field '{}' will be initialized after field '{}'";
     static constexpr const char *previous =
         "previous initialization for field '{}' is here";
-    if (context.is_error(DiagnosticId::SemaDesignatorsReordered,
-                         clause.where())) {
-        Failed failed = context.ill_formed(clause.where(), "dcl.init.aggr",
-                                           message, before, member);
-        context.note(earlier.where(), previous, before);
-        return failed;
-    }
-    context.warning(clause.where(), "reorder-init-list", message, before,
-                    member);
+    context.extension_warning(clause.where(), "reorder-init-list", message,
+                              before, member);
     context.note(earlier.where(), previous, before);
     return done;
 }

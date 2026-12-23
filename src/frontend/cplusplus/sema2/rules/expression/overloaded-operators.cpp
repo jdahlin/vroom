@@ -630,12 +630,12 @@ ExpressionRules::rewritten_comparison(Location at, PreprocessingOpOrPunc op,
         /* [impl.clang]: an integral or unscoped enumeration type with a
            warning, but in a substitution ([temp.deduct]/8) a failure */
         if (!boolean && extension && !context.is_trapping()) {
-            context.warning(at, "rewrite-not-bool",
-                            "ISO C++20 requires return type of selected "
-                            "'operator==' function for rewritten '{}' "
-                            "comparison to be 'bool', not '{}'",
-                            preprocessing_op_or_punc_spelling(op),
-                            called.type());
+            context.extension_warning(
+                at, "rewrite-not-bool",
+                "ISO C++20 requires return type of selected "
+                "'operator==' function for rewritten '{}' "
+                "comparison to be 'bool', not '{}'",
+                preprocessing_op_or_punc_spelling(op), called.type());
             context.note(chosen.function.where(), "declared here");
         } else if (!boolean) {
             Failed failed = context.ill_formed(

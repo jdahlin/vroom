@@ -79,8 +79,9 @@ class SourceReader
        system header makes it less */
     bool is_error(DiagnosticId id, Location at) const;
     bool is_warning(DiagnosticId id, Location at) const;
-    /* -w */
-    bool warnings_off() const;
+    /* what the -W options, -w, -Werror, -pedantic-errors and the pragmas
+       before `at` make of a diagnostic */
+    DiagnosticSeverity severity(const DiagnosticNature &d, Location at) const;
     bool in_system_header(Location at) const;
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */

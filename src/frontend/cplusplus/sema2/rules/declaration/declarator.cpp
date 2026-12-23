@@ -1834,8 +1834,9 @@ static Analysed<Type> variable_length_array(Context &context,
         (!context.vla.collecting && scope != ScopeKind::Namespace))
         return context.not_yet(bound, "ext:clang_vla",
                                "a variable length array here");
-    context.warning(context.location(bound), "vla-cxx-extension",
-                    "variable length arrays in C++ are a Clang extension");
+    context.extension_warning(
+        context.location(bound), "vla-cxx-extension",
+        "variable length arrays in C++ are a Clang extension");
     InitializationRules(context).explain_not_constant(prvalue, prvalue.type());
     /* [ext:clang_vla] at namespace scope the bound's folded value makes it
        an array after all, with clang's warning */
@@ -1844,9 +1845,10 @@ static Analysed<Type> variable_length_array(Context &context,
             SyntaxElement at = declared;
             if (!at)
                 at = bound;
-            context.warning(context.location(at), "gnu-folding-constant",
-                            "variable length array folded to constant array "
-                            "as an extension");
+            context.extension_warning(
+                context.location(at), "gnu-folding-constant",
+                "variable length array folded to constant array "
+                "as an extension");
             return context.array_of(element, folded);
         }
         if (!context.vla.collecting)

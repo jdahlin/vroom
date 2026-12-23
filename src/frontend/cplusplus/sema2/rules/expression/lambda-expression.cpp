@@ -88,8 +88,8 @@ Checked LambdaRules::static_lambda(const syntax::LambdaSpecifiers &specifiers,
                                    bool captures)
 {
     Location at = context.location(specifiers.static_);
-    context.warning(at, "c++23-extensions",
-                    "static lambdas are a C++23 extension");
+    context.extension_warning(at, "c++23-extensions",
+                              "static lambdas are a C++23 extension");
     if (captures)
         return context.ill_formed(at, "expr.prim.lambda",
                                   "a static lambda cannot have any captures");
