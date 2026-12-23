@@ -1084,8 +1084,10 @@ struct Storage {
         X86Operation header_instruction = X86Operation::None;
         /* Function::library_builtin, of a declaration */
         BuiltinId library_builtin = BuiltinId::None;
-        /* Function::is_replaceable_allocation */
-        ReplaceableAllocation replaceable_allocation : 2 =
+        /* Function::is_replaceable_allocation (a byte: GCC 14 takes no
+           designated initializer of a record with an enumeration's
+           bit-field that has a default) */
+        ReplaceableAllocation replaceable_allocation =
             ReplaceableAllocation::None;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;
