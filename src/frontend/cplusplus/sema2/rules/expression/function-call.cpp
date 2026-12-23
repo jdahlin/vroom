@@ -506,6 +506,12 @@ bool ExpressionRules::derives_from_this_class(Class base)
 
 bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
 {
+    /* (another class's constructor, which may be a template, takes the
+       specialization's type: `Label done(this)`) */
+    if (auto made = destination.without_reference().as_class();
+        made && !made->is_pattern() && !source.as_class() &&
+        associates_current_instantiation(source))
+        return true;
     /* (a pointer to it too, whose dependent bases may hold the other
        class) */
     if (auto pointer = source.as_pointer()) {

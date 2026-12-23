@@ -117,9 +117,13 @@ InitializationRules::direct_initialize(Type destination, Location at,
     bool dependent = destination.is_dependent();
     bool of_class = destination.as_class().has_value();
     for (Expression value : values)
-        dependent = dependent || (of_class && value.is_type_dependent()) ||
-                    (value.kind() == ExpressionKind::Dependent &&
-                     value.dependent_form() == DependentForm::Expansion);
+        dependent =
+            dependent ||
+            (of_class && (value.is_type_dependent() ||
+                          ExpressionRules(context).converts_at_instantiation(
+                              value.type(), destination))) ||
+            (value.kind() == ExpressionKind::Dependent &&
+             value.dependent_form() == DependentForm::Expansion);
     if (dependent)
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form),

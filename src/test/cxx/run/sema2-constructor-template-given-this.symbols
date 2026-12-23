@@ -1,0 +1,11 @@
+_Z2id6Handle global
+_ZN4BaseC2EP5Blocki weak comdat
+_ZN5Graph4makeEv weak comdat
+_ZN5Graph9assemblerEv weak comdat
+_ZN5GraphC2Ev weak comdat
+_ZN5LabelC2I7ReducerI5GraphEEEPT_i weak comdat
+_ZN6HandleC2I7ReducerI5GraphEEEPT_ weak comdat
+_ZN7ReducerI5GraphE3sumEv weak comdat
+_ZN7ReducerI5GraphE8returnedEv weak comdat
+_ZN7ReducerI5GraphEC2Ev weak comdat
+main global
