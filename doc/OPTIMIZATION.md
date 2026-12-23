@@ -145,6 +145,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
    simplification run a second time
    when simplification freed a slot's address.
+   A `memcpy` call whose length became a constant of at most 128 bytes, its result unused, is the
+   copy itself.
    The lanes of vectors have rules of their own (`simplify/lanes.cpp`): a vector rebuilt of its
    own lanes is that vector, a lane of a splat or of an insert is the scalar.
    After it, on VIR, in this order: `join-blocks-inlined` (`vir/pass/join-blocks.cpp`) makes the

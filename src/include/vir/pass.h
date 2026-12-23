@@ -31,7 +31,8 @@ enum class LibraryFunction : uint8_t {
     Strcpy,
     Memcmp,
     Strcmp,
-    Malloc
+    Malloc,
+    Memcpy
 };
 struct SimplifyHost {
     const void *host;

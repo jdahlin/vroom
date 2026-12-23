@@ -678,6 +678,41 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
 namespace
 {
 
+constexpr uint64_t COPY_BYTES_MAX = 128; /* of a call that becomes a memcpy */
+
+/* a memcpy call whose length became a constant (an inlined class's constructor from an
+   initializer list) and whose result nothing reads is the copy: no call, and the address of a
+   local goes nowhere */
+void memcpy_call_fold(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn call = f->insns[q];
+    int64_t length = 0;
+
+    if (q >= state->value_count || f->extra[call.c] != 3 ||
+        state->use_counts[q])
+        return;
+    const uint32_t to = state->resolve(f->extra[call.c + 1]),
+                   from = state->resolve(f->extra[call.c + 2]),
+                   bytes = state->resolve(f->extra[call.c + 3]);
+    if (!value_integer_constant(state, bytes, &length) || length < 0 ||
+        static_cast<uint64_t>(length) > COPY_BYTES_MAX ||
+        f->insns[bytes].type != vir::Type::I64 ||
+        f->insns[to].type != vir::Type::Ptr ||
+        f->insns[from].type != vir::Type::Ptr ||
+        state->host->library_function(state->host->host, &f->insns[call.a]) !=
+            vir::LibraryFunction::Memcpy)
+        return;
+    f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+    if (length)
+        f->insns[q] = vir::Insn{.op = vir::Op::Memcpy,
+                                .type = vir::Type::Void,
+                                .flags = 0,
+                                .a = to,
+                                .b = from,
+                                .c = bytes};
+}
+
 /* strlen of a string literal is its length, and strcpy of a short one whose result nothing
    reads is a copy of its bytes: what an inlined argument makes known only here
    (std::string("abc")) */
@@ -845,8 +880,11 @@ void library_calls_fold(State *state, bool has_memcmp)
         return;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t q = state->first[b]; q; q = state->next[q])
-            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q)
-                literal_string_call_fold(state, q);
+            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q) {
+                memcpy_call_fold(state, q);
+                if (f->insns[q].op == vir::Op::Call)
+                    literal_string_call_fold(state, q);
+            }
     for (uint32_t b = 0; has_memcmp && b < f->block_count; b++) {
         for (uint32_t q = state->first[b]; q; q = state->next[q])
             if (f->insns[q].op == vir::Op::Icmp && state->forward[q] == q)
