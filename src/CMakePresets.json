@@ -22,6 +22,15 @@
       }
     },
     {
+      "name": "release",
+      "inherits": "vcc",
+      "displayName": "The tools as released, and as benchmarked: ThinLTO",
+      "cacheVariables": {
+        "VCC_LTO": "-flto=thin",
+        "VCC_OUT": "${sourceDir}/../build/release/src"
+      }
+    },
+    {
       "name": "aarch64-linux-gnu",
       "inherits": "vcc",
       "displayName": "Cross build for arm64 Linux",
@@ -83,6 +92,13 @@
       "configurePreset": "vbuild",
       "targets": [
         "vbuild"
+      ]
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "targets": [
+        "vcc"
       ]
     },
     {
