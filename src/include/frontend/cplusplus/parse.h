@@ -134,7 +134,9 @@ class TokenStream
        comes (-fcxx-dump=preprocessed) */
     pp::CxxToken next_preprocessing_token()
     {
-        return read_c();
+        pp::CxxToken t = {};
+        read_c(t);
+        return t;
     }
 
   private:
@@ -203,7 +205,7 @@ class TokenStream
     void make_more(TokenIndex i);
     void make_more_c(TokenIndex i);
     void note_pragma_changes();
-    pp::CxxToken read_c();
+    void read_c(pp::CxxToken &t);
     void add_c_spelling(const pp::CxxToken *pieces, size_t count);
     Optional<pp::Context &> c_source;
     /* the spellings, a space between a token's pieces: token i's ends at

@@ -1096,6 +1096,23 @@ calls one without the storage in view does not compile.  Skia's 551 files:
 1,103 and 983 G.  What is left out of line is spread thin: no function of
 under 260 bytes has more than 1.4% of the analysis.
 
+### Tokens, and what a cache of substitutions would give (2026-12-23)
+
+- The preprocessor's temporary text (macro expansions) was never emptied in
+  C++: `TokenStream::make_more_c` held it for the whole step, the only time it
+  can be.  It is held from the step's second token on: Skia's sample 88.0 ->
+  78.6 MB of peak memory on average, -10% page faults.
+- A cycle profile showed loads waiting for narrower stores just made, which
+  an instruction count does not: a token is converted in registers and stored
+  once, `read_c` writes in its caller's place, `Checked` is one word.  With a
+  loop for the ASCII characters of a string: -1.7% instructions.
+- Not done: remembering what an alias template's use and a default template
+  argument stand for.  82% and 76% of those with concrete arguments are asked
+  again, but a cache of every one, without the conditions correctness needs (a
+  lambda, a `decltype` of a call), gave 1.8% of the instructions and no cycles.
+  Concepts' satisfaction is remembered already.  The parser reads 0.3% of its
+  tokens twice.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

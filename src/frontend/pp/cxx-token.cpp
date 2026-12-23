@@ -224,7 +224,11 @@ static VNOINLINE VCOLD void cxx_ucn_report(pp::Context *p, const pp::Ptok *k)
    is not */
 static VNOINLINE VCOLD void cxx_import_report(pp::Context *p)
 {
+    int held = p->temporary_held;
+
+    pp::temporary_hold(p, 1); /* the name's spelling stays */
     pp::cxx_read(p, &p->cxx_ahead);
+    pp::temporary_hold(p, held);
     p->cxx_has_ahead = true;
 
     const pp::Ptok *n = &p->cxx_ahead;

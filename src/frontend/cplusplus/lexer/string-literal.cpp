@@ -264,6 +264,14 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
     } else {
         i++;
         while (i < end) {
+            /* OPTIMIZATION: a character of ASCII is one code unit, its own
+               value, in every encoding */
+            auto plain = static_cast<unsigned char>(spelling[i]);
+            if (plain < 0x80 && plain != '\\') {
+                append_code_unit(plain);
+                i++;
+                continue;
+            }
             CChar c = evaluate_c_char(spelling, end, &i, at, prefix);
             error |= c.error;
             if (c.invalid_encoding) {
