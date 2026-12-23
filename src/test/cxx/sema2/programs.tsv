@@ -103,7 +103,7 @@ alias-pack-dependent-nested-name	compiles
 alias-template-argument-not-dependent	compiles
 alias-template-constrained-dependent	compiles
 alias-template-cv	compiles
-alias-template-deduction-general	not-yet	over.match.class.deduct
+alias-template-deduction-general	compiles
 alias-template-dependent-length-in-body	compiles
 alias-template-functional-cast	compiles
 alias-template-names-argument-closure	compiles
@@ -778,7 +778,7 @@ cpp.pragma-pack-bit-field	compiles
 crtp-default-member-initializer	compiles
 crtp-member-class-required-complete	compiles
 crtp-member-requires-clause	compiles
-ctad-alias-template	not-yet	over.match.class.deduct
+ctad-alias-template	compiles
 ctad-constrained-guide	not-yet	abi:expressions
 ctad-constructor-template	compiles
 ctad-copy-of-prvalue	compiles
@@ -944,14 +944,14 @@ deduce-array-cv	compiles
 deduce-call-base	compiles
 deduce-noexcept-function-pointer	compiles
 deduce-pack-after-explicit-pack	compiles
-deduce-template-template-from-template-id	not-yet	over.match.class.deduct
+deduce-template-template-from-template-id	compiles
 deduce_pack_again	compiles
 deduce_second_pack	compiles
 deduced-return-overload	compiles
 deduction-class-template-parameter-from-array	compiles
 deduction-from-vector-argument	compiles
 deduction-guide-attributes	compiles
-deduction-guide-non-template	not-yet	over.match.class.deduct
+deduction-guide-non-template	compiles
 deduction-guide-pack-before-own-pack	compiles
 deduction-guide	compiles
 deduction-pack-before-last-parameter	compiles
@@ -2810,7 +2810,7 @@ temp.alias-mangle-sizeof-pack-in-value	compiles
 temp.alias-mangle-sizeof-pack-parameter-type	compiles
 temp.alias-non-type-pack-of-template-parameter	compiles
 temp.alias-opaque-target-member-template	compiles
-temp.alias-template-all-defaults-without-arguments	not-yet	over.match.class.deduct
+temp.alias-template-all-defaults-without-arguments	compiles
 temp.alias-value-parameter-in-call	compiles
 temp.alias.value-parameter-mangling	compiles
 temp.arg.default-sfinae	compiles

@@ -22,6 +22,7 @@
 #include "../class/access.h"
 #include "../class/defaulted-comparison.h"
 #include "templates.h"
+#include "class-deduction.h"
 #include "../class/access.h"
 #include "../../context/encodable.h"
 #include "../../context/specializations.h"
@@ -195,9 +196,11 @@ void DeclarationRules::alias_template(
     Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> none(context.collecting_obligations, false);
     AliasAlignment alias;
+    context.alias_named = none_value;
     auto aliased = alias_type(written, alias);
     if (!aliased)
         return;
+    Optional<DeclarationIndex> through = context.alias_named;
     if (alias.dependent) {
         context.not_yet(written, "dcl.align",
                         "an alias template of a dependent alignment");
@@ -235,6 +238,11 @@ void DeclarationRules::alias_template(
         carry_alias(*aliased, alias);
     }
     declared->set_pattern(context, pattern);
+    if (through)
+        if (Checked checked = ClassDeduction(context).written_through(
+                *declared, *context.declaration(*through).as_template());
+            !checked)
+            return;
 }
 
 /* [temp.mem]/1: "A template can be declared within a class or class

@@ -722,8 +722,12 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
 {
     /* [temp.mem]/1: a member template of the current instantiation is the
        instance's */
-    Template of =
-        *declaration(context.specialization(written).of())->as_template();
+    Declaration from = context.specialization(written).of();
+    Template of = *from.as_template();
+    /* (a template template-parameter is no member of the class whose
+       constructor's head declares it) */
+    if (!of.parameter_position())
+        of = *declaration(from)->as_template();
     /* [temp.arg.template]: a template template-parameter's argument */
     Optional<Template> named;
     if (auto position = of.parameter_position()) {

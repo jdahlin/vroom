@@ -341,7 +341,7 @@ SemaCXX/crash-GH67914.cpp	not-parsed
 SemaCXX/crash-GH76228.cpp	not-yet	dcl.init
 SemaCXX/crash-GH78388.cpp	not-parsed
 SemaCXX/ctad-copy-init-list-narrowing.cpp	agree
-SemaCXX/ctad.cpp	not-yet	over.match.class.deduct
+SemaCXX/ctad.cpp	not-yet	stmt.pre
 SemaCXX/cxx-deprecated.cpp	not-yet	dcl.pre
 SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	ext:clang_vla
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	not-yet	dcl.pre
@@ -357,7 +357,7 @@ SemaCXX/cxx20-c99-designator.cpp#3	agree
 SemaCXX/cxx20-c99-designator.cpp#4	agree
 SemaCXX/cxx20-check-fptr-constraints.cpp	agree
 SemaCXX/cxx20-constinit.cpp	agree
-SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	over.match.class.deduct
+SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	temp.names
 SemaCXX/cxx20-decomposition.cpp	not-yet	temp.inst
 SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	agree
 SemaCXX/cxx20-designated-initializer-fixits.cpp	agree

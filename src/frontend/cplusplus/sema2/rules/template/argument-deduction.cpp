@@ -374,6 +374,14 @@ TemplateRules::deduced_specialization(Template of,
         return valid.failure();
     if (!*valid)
         return Optional<Function>();
+    if (auto alias = context.alias_guide(of.index())) {
+        auto holds =
+            ClassDeduction(context).alias_guide_holds(*alias, of, found.span());
+        if (!holds)
+            return holds.failure();
+        if (!*holds)
+            return Optional<Function>();
+    }
     if (of.guide_of()) {
         auto holds = guide_holds(of, found.span(), deduced);
         if (!holds)

@@ -516,6 +516,33 @@ class Context : public Diagnostics
         uint32_t earlier = 0;
     };
     OwnedArray<Guide> guides;
+    /* [over.match.class.deduct]/2: a guide of an alias template, made of the
+       guide `from` of the template it names (`made` none: none is formed);
+       its parameters as `from`'s arguments are a run of
+       alias_guide_arguments */
+    struct AliasGuide {
+        DeclarationIndex alias;
+        DeclarationIndex from;
+        Optional<DeclarationIndex> made;
+        uint32_t first = 0;
+        uint32_t count = 0;
+    };
+    OwnedArray<AliasGuide> alias_guides;
+    /* [impl.clang]: the alias template the last simple-template-id named
+       (none: it named no alias), and the alias templates written as a
+       template-id of an alias template that names no class template, which
+       have no guides */
+    Optional<DeclarationIndex> alias_named;
+    OwnedArray<DeclarationIndex> aliases_without_guides;
+    OwnedArray<TemplateArgument> alias_guide_arguments;
+    /* the alias guide `made` is (none: no alias template's) */
+    Optional<AliasGuide> alias_guide(DeclarationIndex made) const
+    {
+        for (const AliasGuide &guide : alias_guides)
+            if (guide.made && *guide.made == made)
+                return guide;
+        return none_value;
+    }
     void add_guide(Template of, Declaration guide, GuideKind kind);
     uint32_t last_guide(Template of);
     /* (true once: the guides of its constructors are to be made) */

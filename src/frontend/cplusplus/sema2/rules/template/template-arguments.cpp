@@ -814,8 +814,10 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
             for (TemplateArgument argument : analysed)
                 context.alias_folded =
                     context.alias_folded || context.is_dependent(argument);
+        context.alias_named = of.index();
         return **aliased;
     }
+    context.alias_named = none_value;
     /* [temp.arg.template]: a template template-parameter's, dependent */
     if (of.parameter_position()) {
         if (Checked checked = TemplateRules(context).parameter_constraints_hold(
