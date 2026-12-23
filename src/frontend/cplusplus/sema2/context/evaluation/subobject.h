@@ -16,6 +16,9 @@ namespace cplusplus::sema2
    member's), which number them in order; none: more than are kept */
 Optional<uint32_t> union_objects(Type type);
 inline constexpr uint32_t unkept_unions = 1U << 30;
+/* Class::union_objects of `c`, its subobjects' classes counted (more than
+   are kept: the count stays past the limit) */
+uint32_t count_union_objects(Class c);
 /* the types of one object read as the other is no reinterpretation: the
    same but for cv, or both pointers ([conv.qual]/2: similar types) */
 bool same_object_type(Type a, Type b);

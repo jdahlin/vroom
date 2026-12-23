@@ -80,9 +80,6 @@ class SpecialMemberRules
     explicit SpecialMemberRules(Context &context) : context(context)
     {
     }
-    /* Class::has_constexpr_destructor and Class::is_literal of `c`, just
-       completed, from what its direct subobjects' classes are */
-    void completed_class_constants(Class c);
     /* [class.default.ctor]/2: `c` can be default-initialized: a declared
        default constructor (its access is its user's to check), or an
        implicit one that is not deleted */

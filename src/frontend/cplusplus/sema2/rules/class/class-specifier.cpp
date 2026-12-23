@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "class-completion.h"
 #include "../template/implied-checks.h"
 #include "../expression/source-location.h"
 #include "abstract-classes.h"
@@ -597,8 +598,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     SpecialMemberRules(context).inherit_constructors(defined);
-    context.define_class(defined);
-    SpecialMemberRules(context).completed_class_constants(defined);
+    ClassCompletion(context).complete(defined);
     AllocationRules(context).completed_class_deallocation(defined);
     overriders_deleted_alike(context, defined);
     /* (a static data member of the class itself, declared before the class

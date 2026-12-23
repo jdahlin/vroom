@@ -30,6 +30,21 @@ Optional<uint32_t> union_objects(Type type)
     return static_cast<uint32_t>(count * c->union_objects());
 }
 
+uint32_t count_union_objects(Class c)
+{
+    uint32_t count = 0;
+    if (c.key() == ClassKey::Union)
+        count = 1;
+    for (BaseClass base : c.bases())
+        count += base.base.union_objects();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            count = std::min(
+                count + union_objects(member->type()).value_or(unkept_unions),
+                unkept_unions);
+    return count;
+}
+
 /* [basic.types] */
 ConstantValue value_at(const Context &context, const ConstantView &view,
                        uint32_t offset, Type type,

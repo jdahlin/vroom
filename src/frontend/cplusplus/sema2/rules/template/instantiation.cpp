@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/class-completion.h"
 #include "../expression/source-location.h"
 #include "../basic/allocation-functions.h"
 #include "../class/defaulted-comparison.h"
@@ -2068,8 +2069,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked laid_out = DeclarationRules(context).close_layout(made);
         !laid_out)
         return laid_out.failure();
-    context.define_class(made);
-    SpecialMemberRules(context).completed_class_constants(made);
+    ClassCompletion(context).complete(made);
     AllocationRules(context).completed_class_deallocation(made);
     DeclarationRules::overriders_deleted_alike(context, made);
     if (Checked aligned =

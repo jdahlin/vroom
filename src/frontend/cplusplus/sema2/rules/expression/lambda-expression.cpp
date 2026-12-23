@@ -18,6 +18,7 @@
  * ([temp.res]/8), and instantiated by each call.  In a template the
  * closure type is the pattern of each instantiation's own.
  */
+#include "../class/class-completion.h"
 #include "../declaration/coroutine-definition.h"
 #include "lambda.h"
 #include "../../context/encodable.h"
@@ -396,8 +397,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         implicit_packs(closure, call, explicit_captures);
         return new (context) LambdaNode(at, closure_class);
     }
-    context.define_class(closure_class);
-    SpecialMemberRules(context).completed_class_constants(closure_class);
+    ClassCompletion(context).complete(closure_class);
     ScratchFrame<Expression> values(context.scratch);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
          c = closure.next_capture(*c))

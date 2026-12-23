@@ -997,10 +997,6 @@ class Context : public Diagnostics
        defined here potentially destroys ([class.base.init]/12,
        [class.dtor]/13) */
     void mark_subobjects(Class c);
-    /* `c`'s destructor, or its constructors, are written and not defined
-       here: they make their code where that is */
-    bool destroyed_elsewhere(Class c) const;
-    bool constructed_elsewhere(Class c) const;
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
@@ -1173,13 +1169,10 @@ class Context : public Diagnostics
     void names_lost_in(Scope members);
     /* ... and one of its member-declarations failed, whatever it was */
     void member_failed(Class c);
-    /* [abi:vtable-components]: the slots of the virtual functions of
-       `defined`, laid out: its primary base's first, then one for each
-       function that overrides none of those, or whose result needs an
-       adjustment to be theirs */
-    void assign_vtable_slots(Class defined);
     /* [class.mem]/7: the class is complete at the closing }, where it is
-       laid out ([abi:class-types]) */
+       laid out ([abi:class-types]) and its virtual functions have their
+       slots.  What the language says of it then is ClassCompletion's
+       (rules/class/class-completion.h) */
     void define_class(Class defined);
     /* [class.access]/2, [class.access.base]/2: the default access is that
        of the class-key its definition has, not an earlier declaration */

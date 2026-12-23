@@ -56,6 +56,20 @@ struct LaidOutClass {
     bool leads_with_empty = false;
 };
 
+/* what the language says of a class once it is complete (ClassCompletion,
+   rules/class/class-completion.h), each read by the query of its name */
+struct ClassProperties {
+    bool standard_layout = false;
+    bool abstract = false;
+    bool nontrivial_default_constructor = false;
+    bool nontrivial_copy = false;
+    bool nontrivial_destructor = false;
+    bool restricted_destructor = false;
+    bool declares_assignment = false;
+    bool constexpr_destructor = false;
+    bool literal = false;
+};
+
 /* [class.bit]/2: an unnamed bit-field: no member, only what layout reads.
    `before`: the class's members declared before it have lower indexes */
 struct UnnamedBitField {
@@ -296,6 +310,10 @@ class Class : public Declaration
     bool has_nontrivial_copy() const;
     /* [class.dtor]: its declared destructor */
     Optional<Function> destructor() const;
+    /* its destructor, or its constructors, are written and not defined
+       here: they make their code where that is */
+    bool is_destroyed_elsewhere() const;
+    bool is_constructed_elsewhere() const;
     /* [class.dtor]/10: its declared destructor when user-provided (none:
        the implicit one is called, or the defaulted one, defined as it) */
     Optional<Function> provided_destructor() const;
@@ -312,8 +330,8 @@ class Class : public Declaration
     bool has_nontrivial_destructor() const;
     /* [dcl.constexpr]/5, [class.dtor]/9: its destructor is constexpr:
        declared so, or defaulted or implicit where those it calls are; and
-       [basic.types]/10.5: it is a literal type (SpecialMemberRules decides
-       both when it is complete; before, neither is ruled out) */
+       [basic.types]/10.5: it is a literal type (before it is
+       complete, neither is ruled out) */
     bool has_constexpr_destructor() const;
     bool is_literal() const;
     /* [class.virtual]/1: "A class that declares or inherits a virtual
@@ -386,9 +404,8 @@ class Class : public Declaration
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
-    /* ... what constant evaluation may do with it, once it is complete */
-    void rule_out_constexpr_destructor(Context &context);
-    void rule_out_literal(Context &context);
+    /* ... what the language says of it, once it is complete */
+    void record_properties(Context &context, const ClassProperties &found);
     void instantiate_from(Context &context, Class pattern,
                           Optional<Specialization> arguments);
     /* [temp.expl.spec]/5: the class-key of an explicit specialization's
