@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* cxx-run-requires: os!=windows */
 /* [conv.ptr]/1, [conv.lval]/3.1: a glvalue of std::nullptr_t converts to a
    pointer for overload resolution too */
 using Null = decltype(nullptr);

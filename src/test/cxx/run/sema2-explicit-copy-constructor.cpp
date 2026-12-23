@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* cxx-run-requires: os!=windows */
 /* [over.match.ctor]/1: copy-initialization considers the converting
    constructors alone: an explicit constructor that would match better, a
    template's too, is left out; direct-initialization takes it */

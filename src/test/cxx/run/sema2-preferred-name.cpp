@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -w */
-/* cxx-run-requires: os!=windows */
 /* sema2: [ext:clang_predefined_names]: __PRETTY_FUNCTION__ writes a
    specialization as the typedef-name its own template's preferred_name
    names, not as one of that spelling elsewhere */

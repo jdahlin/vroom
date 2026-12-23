@@ -2377,6 +2377,7 @@ sema2-cast-notation-private-member	compiles
 sema2-cast-to-class-defined-later	compiles
 sema2-casts-through-dependent-base	compiles
 sema2-casts	compiles
+sema2-class-arguments-destroyed	compiles
 sema2-class-assignment-order	compiles
 sema2-class-large-arguments	compiles
 sema2-class-layout	compiles
@@ -2697,6 +2698,8 @@ sema2-partial-specialization-inline-namespace	compiles
 sema2-partial-specialization	compiles
 sema2-placeholder-parameter-declarators	compiles
 sema2-pointer-arithmetic	compiles
+sema2-pointers-to-members-held	compiles
+sema2-pointers-to-virtual-members	compiles
 sema2-pointers	compiles
 sema2-predeclared-types	compiles
 sema2-preferred-name	compiles

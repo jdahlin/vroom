@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -w */
-/* cxx-run-requires: os!=windows */
 /* [abi:mangling-special-ctor-dtor]: a complete object of a class whose
    constructor and destructor another unit defines is made and destroyed by
    the C1 and D1 symbols: a library may export no C2 (std::filesystem::path's

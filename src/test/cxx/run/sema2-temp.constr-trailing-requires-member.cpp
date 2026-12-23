@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* cxx-run-requires: os!=windows */
 /* [dcl.decl]/4, [temp.constr.decl]/3: trailing requires-clauses of the
    members and friends of class templates: overloads by constraint, more
    constrained ones chosen, special members left out of eligibility */

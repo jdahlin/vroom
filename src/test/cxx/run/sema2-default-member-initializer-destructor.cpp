@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -w */
-/* cxx-run-requires: os!=windows */
 /* [class.base.init]/12, [class.dtor]/15: a default member initializer
    makes a member whose destructor is potentially invoked where the class's
    constructors and destructor are, not where the initializer is written; and

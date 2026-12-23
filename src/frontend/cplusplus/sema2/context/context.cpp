@@ -2594,4 +2594,11 @@ Optional<uint32_t> Context::refused(Scope region, Name name) const
     return refused(pattern->members(), name);
 }
 
+bool Context::destroyed_by_callee(Type type) const
+{
+    auto c = type.as_class();
+    return c && c->has_nontrivial_destructor() &&
+           (microsoft_layout() || !c->is_nontrivial_for_calls().value_or(true));
+}
+
 } // namespace cplusplus::sema2

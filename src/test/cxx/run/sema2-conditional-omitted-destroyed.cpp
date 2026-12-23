@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* cxx-run-requires: os!=windows */
 /* (not on Windows: sema2 passes and returns no class with a destructor by
    value in the Microsoft ABI) */
 // [ext:gnu_conditional_omitted] a ?: b of a class with a destructor.

@@ -745,6 +745,12 @@ class Context : public Diagnostics
     }
     void set_conditions(Function function, EnableIfIndex first);
     void set_diagnoses(Function function, EnableIfIndex first);
+    /* [expr.call]/7: "It is implementation-defined whether the lifetime of a
+       parameter ends when the function in which it is defined returns or at
+       the end of the enclosing full-expression": the function called ends
+       it, of a class with a destructor, in the Microsoft ABI, and of one
+       trivial_abi passes by its bytes ([impl.clang]) */
+    bool destroyed_by_callee(Type type) const;
     ParameterList parameter_list(FunctionParameters list) const
     {
         return {storage, list};

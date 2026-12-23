@@ -572,14 +572,13 @@ void SpecialMemberRules::settle_trivial_abi(Class c, bool usable)
    their destructors where it is defined */
 Checked SpecialMemberRules::parameters_destroyed(Function f)
 {
-    if (!context.has_trivial_abi)
+    if (!context.has_trivial_abi && !context.microsoft_layout())
         return done;
     for (Parameter parameter : f.parameters())
-        if (auto c = parameter.type.as_class();
-            c && c->has_nontrivial_destructor() &&
-            !c->is_nontrivial_for_calls().value_or(true))
+        if (context.destroyed_by_callee(parameter.type))
             if (Checked checked = AccessRules(context).destructor_accessible(
-                    parameter.where, *c, AccessRules::Destroyed::Variable);
+                    parameter.where, *parameter.type.as_class(),
+                    AccessRules::Destroyed::Variable);
                 !checked)
                 return checked;
     return done;
