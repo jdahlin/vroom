@@ -688,7 +688,9 @@ struct Token {
     /* token_stream::name_token gave it a name (token_stream::named) */
     bool named : 1 = false;
 
-    FundamentalType type : 5 = FundamentalType::None; /* of a literal */
+    /* of a literal (type()): a byte's bit-field, which MSVC packs with the
+       others, where FundamentalType's two bytes would not be */
+    uint8_t literal_type_bits : 5 = static_cast<uint8_t>(FundamentalType::None);
     EncodingPrefix prefix : 3 = EncodingPrefix::None;
 
     PreprocessingOpOrPunc op_or_punc : 6 = PreprocessingOpOrPunc::Count;
@@ -714,6 +716,14 @@ struct Token {
            when not known yet (preprocessing_token::identifier) */
         uint32_t identifier;
     };
+    FundamentalType type() const
+    {
+        return static_cast<FundamentalType>(literal_type_bits);
+    }
+    void set_type(FundamentalType of)
+    {
+        literal_type_bits = static_cast<uint8_t>(of);
+    }
     /* the preprocessing token's own fields */
     void take(const PreprocessingToken &pp)
     {

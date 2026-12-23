@@ -331,7 +331,7 @@ LiteralKind SourceReader::literal_kind(SyntaxElement literal)
 
 Type SourceReader::integer_literal_type(SyntaxElement literal)
 {
-    return Type::fundamental(tokens[literal.token()].type);
+    return Type::fundamental(tokens[literal.token()].type());
 }
 
 uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
@@ -341,7 +341,7 @@ uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
 
 FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const
 {
-    return tokens[literal.token()].type;
+    return tokens[literal.token()].type();
 }
 
 StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
@@ -400,10 +400,10 @@ SourceReader::floating_literal_value(SyntaxElement literal)
     if (!token.value_known)
         return none_value;
     const LiteralValue &value = tokens.files.value_of(token);
-    switch (token.type) {
+    switch (token.type()) {
     case FundamentalType::Float16:
         return ConstantValue::of(half_kept(
-            static_cast<uint16_t>(value.floating_bits_low), token.type));
+            static_cast<uint16_t>(value.floating_bits_low), token.type()));
     /* (a float literal's bits are a float's 32: kept as the double of the
        same value) */
     case FundamentalType::Float:

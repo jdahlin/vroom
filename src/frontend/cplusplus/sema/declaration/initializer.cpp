@@ -70,7 +70,7 @@ AnalysisResult SemanticAnalysis::string_initialization(
     const struct Type array = type_table[type.unqualified()];
     FundamentalType element = fundamental_of(array.operand);
     const Token &literal = tokens[string.string_literal];
-    FundamentalType of_literal = literal.type;
+    FundamentalType of_literal = literal.type();
     bool ordinary = element == FundamentalType::Char ||
                     element == FundamentalType::SignedChar ||
                     element == FundamentalType::UnsignedChar;

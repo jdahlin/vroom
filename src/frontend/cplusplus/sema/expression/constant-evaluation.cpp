@@ -8059,8 +8059,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (operand.kind == SemanticNode::Kind::Constant &&
                 literal.literal == LiteralKind::FloatingPointLiteral &&
                 literal.value_known &&
-                (literal.type == FundamentalType::LongDouble ||
-                 literal.type == FundamentalType::Float128) &&
+                (literal.type() == FundamentalType::LongDouble ||
+                 literal.type() == FundamentalType::Float128) &&
                 (evaluated_type(operand.type) == FundamentalType::LongDouble ||
                  fundamental_of(operand.type) == FundamentalType::Float128) &&
                 (target == FundamentalType::Double ||

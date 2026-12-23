@@ -532,7 +532,7 @@ SemanticAnalysis::default_argument_literal(sema::Function f, uint32_t i) const
             continue;
         const Token &k = tokens[TokenIndex(literal)];
         w.literal = k.literal;
-        w.type = k.type;
+        w.type = k.type();
         w.value = tokens.files.value_of(k).value;
         w.negated = negated;
         return w;
