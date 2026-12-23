@@ -2551,6 +2551,7 @@ sema2-implied-subsumption	compiles
 sema2-indirect-calls	compiles
 sema2-inherited-default-constructor-template	compiles
 sema2-inherited-object-parameter	compiles
+sema2-injected-class-name-templates	compiles
 sema2-injected-name-arguments	compiles
 sema2-inline-assembly	compiles
 sema2-inline	compiles
@@ -3262,6 +3263,7 @@ thread-local-address-stack-argument	compiles
 thread-safety-attributes	compiles
 three-way	compiles
 thunk-class-result	compiles
+token-line-splices	compiles
 trailing-requires-clause	compiles
 trailing-return-out-of-line-scope	compiles
 trait-deferred-member-class	compiles
@@ -3577,4 +3579,3 @@ x86-string-compare	compiles
 zero-length-array-member	compiles
 zero-length-array-of-destructible-class	compiles
 generated-macro-parameters	compiles
-sema2-injected-class-name-templates	compiles
