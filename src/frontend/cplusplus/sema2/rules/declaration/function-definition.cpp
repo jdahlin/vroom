@@ -48,8 +48,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.placeholder_allowed = true,
-                              .typeless = !written.decl_specifier_seq()};
+    DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
+                              .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         return_type =
