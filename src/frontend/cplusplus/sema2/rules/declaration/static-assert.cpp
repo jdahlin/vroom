@@ -163,6 +163,24 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
     return Optional<Expression>();
 }
 
+Checked DeclarationRules::instantiated_assertion(uint32_t written,
+                                                 Expression condition,
+                                                 Location at)
+{
+    if (written)
+        return static_assert_holds(
+            StaticAssertDeclaration(SyntaxRef(NodeIndex(written))), condition);
+    /* (a requires-expression of no dependent argument: its value) */
+    auto held = InitializationRules(context).constant_value(condition);
+    if (!held)
+        return held.failure();
+    if (!*held || **held == ConstantValue{})
+        return context.ill_formed(at, "temp.names",
+                                  "constraints not satisfied for an alias "
+                                  "template named here");
+    return done;
+}
+
 /* [dcl.pre]/6 of the condition `analysed`, which depends on no template
    parameter */
 Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,

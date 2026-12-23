@@ -2308,8 +2308,10 @@ scoped-enum-argument-integral-parameter	compiles
 secondary-vtables	compiles
 sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
+sema2-abi-tag-components	compiles
 sema2-access-paths	compiles
 sema2-adl-enumerations	compiles
+sema2-alias-requirements-mangle	compiles
 sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
@@ -2373,6 +2375,7 @@ sema2-constexpr-calls	compiles
 sema2-constexpr-classes	compiles
 sema2-constexpr-references	compiles
 sema2-constexpr-statements	compiles
+sema2-constrained-alias-checks	compiles
 sema2-constrained-alias-constraints	compiles
 sema2-constrained-alias-members	compiles
 sema2-constrained-alias-signature	compiles
@@ -2564,6 +2567,7 @@ sema2-temporaries	compiles
 sema2-thread-local-dynamic	compiles
 sema2-thread-local-units	compiles
 sema2-trailing-return	compiles
+sema2-traits-bases-lifetime	compiles
 sema2-traits	compiles
 sema2-trivial-abi-calls	compiles
 sema2-type-traits	compiles

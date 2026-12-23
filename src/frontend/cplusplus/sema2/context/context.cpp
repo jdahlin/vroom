@@ -1778,6 +1778,14 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
                               .internal = false})};
 }
 
+void Context::declare_unresolved_using(Location at, Name name)
+{
+    declare(name, at,
+            {.detail = DeclarationDetail::unresolved_using(),
+             .defined = true,
+             .internal = false});
+}
+
 void Context::keep_static_assert(Location at, MemberAssertion assertion)
 {
     VariableRecordIndex record =
@@ -1934,9 +1942,13 @@ static bool standard_layout(Class c)
     uint8_t access = c.data_member_access();
     bool standard = (access & (access - 1)) == 0 && !c.is_dynamic();
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member()) {
+            /* [class.prop]/3.1: no member "of type ... reference" */
+            if (member->type().as_reference())
+                standard = false;
             if (auto inner = member->element_type().unqualified().as_class())
                 standard = standard && inner->is_standard_layout();
+        }
     /* (the classes with non-static data members: itself and its bases) */
     uint32_t with_members = 0;
     if (access || c.first_unnamed_bit_field())

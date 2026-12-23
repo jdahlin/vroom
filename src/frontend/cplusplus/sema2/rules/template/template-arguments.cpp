@@ -839,24 +839,20 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
                                    "declaration");
         /* [temp.names]/7: its constraints hold, checked before the alias
            is replaced.  A dependent one's are kept, as the specialization
-           written, with the obligations of a declaration that keeps them.
-           In a member of a templated class or a templated body they are
-           not: substituting one there is not in an immediate context, so
-           an unsatisfied one could only make the program ill-formed (not
-           diagnosed yet) */
+           written, with the obligations of a declaration that keeps them,
+           or for the instantiation of a member or a statement */
         if (of.constraint()) {
-            bool dependent = false;
-            for (TemplateArgument argument : analysed)
-                dependent = dependent || context.is_dependent(argument);
-            ScopeKind in = context.scope().kind();
-            bool member_or_body = in == ScopeKind::Class ||
-                                  in == ScopeKind::Block ||
-                                  in == ScopeKind::FunctionParameters;
-            if (dependent && !context.collecting_obligations &&
-                (context.constraint_observable || !member_or_body))
+            bool dependent = TemplateRules(context).is_dependent(of, analysed);
+            bool saved = context.saves_checks && !context.constraint_observable;
+            if (dependent && !context.collecting_obligations && !saved)
                 return context.not_yet(written, "temp.names",
                                        "a constrained alias template with "
                                        "dependent arguments here");
+            if (dependent && !context.collecting_obligations)
+                context.saved_checks.append(
+                    {.type =
+                         Specializations(context).written(of, analysed.span()),
+                     .default_of = {}});
             if (dependent && context.collecting_obligations)
                 context.obligations.append(
                     {.type =

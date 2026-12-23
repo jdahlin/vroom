@@ -2678,9 +2678,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 at, {.condition = *condition, .written = assertion->written});
             return done;
         }
-        return DeclarationRules(context).static_assert_holds(
-            StaticAssertDeclaration(SyntaxRef(NodeIndex(assertion->written))),
-            *condition);
+        return DeclarationRules(context).instantiated_assertion(
+            assertion->written, *condition, at);
     }
     /* [temp.inst]/3: a static data member's declaration; its in-class
        initializer with it (clang's: the value a constant use reads) */

@@ -807,6 +807,8 @@ class Expression : public Handle<ExpressionIndex>
        return-type-requirement (a concept-id whose first argument stands
        for decltype((E)), [expr.prim.req.compound]/1.3) */
     RequirementKind requirement_kind() const;
+    /* no one wrote it: what a constrained alias template's use requires */
+    bool requirement_implied() const;
     Type requirement_type() const;
     /* a requires-expression of implied requirements alone */
     bool is_implied_requirement() const;

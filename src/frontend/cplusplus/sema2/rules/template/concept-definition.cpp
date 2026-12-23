@@ -8,6 +8,7 @@
  * Their satisfaction is rules/template/constraints.cpp's.
  */
 #include "templates.h"
+#include "implied-checks.h"
 
 #include <array>
 
@@ -155,11 +156,11 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
     ScratchFrame<SyntaxElement> operands(context.scratch);
     if (!syntax::constraint_operands(written, &and_, &operands) &&
         !syntax::expression_operands(written, &and_, &operands)) {
-        uint32_t mark = context.obligations.size();
+        ImpliedChecks implied(context, context.obligations);
         auto atom = ExpressionRules(context, true).expression(written);
         if (!atom)
             return atom;
-        return with_implied(*atom, mark);
+        return with_implied(*atom, implied);
     }
     Optional<Expression> joined;
     for (SyntaxElement e : operands) {
@@ -180,19 +181,11 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
 }
 
 Analysed<Expression> DeclarationRules::with_implied(Expression atom,
-                                                    uint32_t mark)
+                                                    ImpliedChecks &checks)
 {
-    if (context.obligations.size() == mark)
+    if (checks.empty())
         return atom;
-    ScratchFrame<Expression> requirements(context.scratch);
-    for (uint32_t i = mark; i < context.obligations.size(); i++)
-        requirements.append(new (context) RequirementNode(
-            atom.where(),
-            RequirementNode::Implied{context.obligations[i].type}));
-    context.obligations.truncate(mark);
-    Expression implied =
-        new (context) RequiresNode(atom.where(), requirements.span(),
-                                   context.parameters_start(), context.scope());
+    Expression implied = checks.requires_expression(atom.where());
     if (!atom.is_type_dependent())
         return ExpressionRules(context).logical_values(atom.where(), true,
                                                        implied, atom);
@@ -224,10 +217,10 @@ Checked DeclarationRules::parameter_constraint(
             parameter.where, parameter, context.value_type(parameter));
         constrained = context.dependent_decltype(value);
     }
-    uint32_t mark = context.obligations.size();
+    ImpliedChecks checks(context, context.obligations);
     auto constraint = type_constraint(written, constrained);
     if (constraint)
-        constraint = with_implied(*constraint, mark);
+        constraint = with_implied(*constraint, checks);
     if (!constraint)
         return constraint.failure();
     if (!encodable(context, *constraint))

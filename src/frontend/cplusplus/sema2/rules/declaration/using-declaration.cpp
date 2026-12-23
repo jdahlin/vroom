@@ -114,7 +114,7 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
         /* [ext:clang_using_declarator_attributes]: with using_if_exists a
            using-declarator that names nothing is ignored */
         if (if_exists)
-            return done;
+            return unresolved_introduced(id, name);
         if (region->kind() == QualifiedRegion::Kind::Global)
             return context.ill_formed(id, "namespace.udecl",
                                       "no member named '{}' in the global "
@@ -163,6 +163,26 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             !introduced)
             return introduced.failure();
     }
+    return done;
+}
+
+/* a using_if_exists using-declarator that names nothing still declares its
+   name, beside no other declaration of it */
+Checked DeclarationRules::unresolved_introduced(SyntaxElement id, Name name)
+{
+    Location at = context.location(id);
+    LookupResult here = context.declarations_here(name);
+    if (auto earlier = here.first()) {
+        if (earlier->kind() == DeclarationKind::UnresolvedUsing)
+            return done;
+        Failed failed = context.ill_formed(
+            id, "namespace.udecl",
+            "target of using declaration conflicts with declaration already "
+            "in scope");
+        context.note(earlier->where(), "conflicting declaration");
+        return failed;
+    }
+    context.declare_unresolved_using(at, name);
     return done;
 }
 

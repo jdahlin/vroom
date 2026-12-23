@@ -72,6 +72,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::Using, i.position()};
     }
+    static DeclarationDetail unresolved_using()
+    {
+        return {DeclarationKind::UnresolvedUsing, 0};
+    }
     static DeclarationDetail static_assertion(VariableRecordIndex i)
     {
         return {DeclarationKind::StaticAssert, i.position()};

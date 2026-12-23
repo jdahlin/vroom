@@ -3358,10 +3358,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto condition = expression(pattern.assertion());
         if (!condition)
             return condition.failure();
-        StaticAssertDeclaration written(
-            SyntaxRef(NodeIndex(pattern.assertion_written())));
-        if (Checked held = DeclarationRules(context).static_assert_holds(
-                written, *condition);
+        if (condition->is_value_dependent())
+            return new (context)
+                StaticAssertNode(at, *condition, pattern.assertion_written());
+        if (Checked held = DeclarationRules(context).instantiated_assertion(
+                pattern.assertion_written(), *condition, at);
             !held)
             return held.failure();
         return new (context) ExpressionStatementNode(at, none_value);

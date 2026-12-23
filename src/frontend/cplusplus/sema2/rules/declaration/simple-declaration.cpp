@@ -438,6 +438,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return defined.failure();
     if (auto written_bounds = bounds.take(context.location(meaning->id)))
         context.set_written_bounds(*defined, *written_bounds);
+    if (Checked same = same_abi_tag(context, *defined, meaning->effects.symbol,
+                                    context.location(meaning->id));
+        !same)
+        return same;
     return variable_effects(*defined, meaning->effects);
 }
 
@@ -735,6 +739,10 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* ([impl.clang]: the first declaration's alone) */
     if (!first)
         asked.no_specializations = false;
+    if (Checked same = same_abi_tag(context, function, asked,
+                                    context.location(meaning.id));
+        !same)
+        return same;
     function.add_symbol_attributes(context, asked);
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))

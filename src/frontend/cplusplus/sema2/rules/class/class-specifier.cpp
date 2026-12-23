@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "../template/implied-checks.h"
 #include "../expression/source-location.h"
 #include "abstract-classes.h"
 #include "access.h"
@@ -80,11 +81,18 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
                        AttributeSubject::Class, effects);
         !checked)
         return checked;
-    if (pattern_of)
+    if (pattern_of) {
+        /* (a class template's declarations are the template's) */
+        if (SyntaxElement id = written.class_head().identifier())
+            if (Checked same = same_abi_tag(
+                    context, *pattern_of, effects.symbol, context.location(id));
+                !same)
+                return same;
         if (Checked checked =
                 template_attributes(written, *pattern_of, true, effects);
             !checked)
             return checked;
+    }
     SymbolAttributes rest =
         effects.symbol.without_alignment().without_visibility();
     rest.trivial_abi = false;
@@ -327,6 +335,10 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
     /* [temp.dep.type]/1: its members name the current instantiation */
     if (pattern_of)
         pattern_of->set_pattern(context, *defined);
+    if (Checked same = same_abi_tag(context, *defined, effects.symbol,
+                                    context.location(id));
+        !same)
+        return same.failure();
     defined->add_symbol_attributes(context, effects.symbol);
     return class_body(written, *defined);
 }
@@ -684,6 +696,10 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
             if (Checked same = same_alignment(written, *declared, effects);
                 !same)
                 return same.failure();
+        if (Checked same = same_abi_tag(context, *declared, effects.symbol,
+                                        context.location(written.identifier()));
+            !same)
+            return same.failure();
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
         return Type::of_class(*declared);
@@ -1169,6 +1185,11 @@ void DeclarationRules::member_specification(
         uint32_t refusals = context.refusals();
         uint32_t errors = context.errors();
         guide_access = access;
+        /* [temp.names]/7: a class template's member declaration keeps its
+           constrained aliases' checks for each specialization */
+        Restore<bool> saves(context.saves_checks,
+                            context.scope().is_templated());
+        ImpliedChecks checks(context, context.saved_checks);
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -1244,6 +1265,12 @@ void DeclarationRules::member_specification(
                     bodies->append(*body);
             },
         });
+        if (!checks.empty()) {
+            Location at = context.location(e);
+            context.keep_static_assert(
+                at,
+                {.condition = checks.requires_expression(at), .written = 0});
+        }
         /* (an ill-formed one that declared nothing: its name is not reported
            again where it is used) */
         bool failed =

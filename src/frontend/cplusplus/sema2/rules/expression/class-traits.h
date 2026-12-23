@@ -14,4 +14,8 @@ namespace cplusplus::sema2
    deleted one too) */
 bool has_trivial_default(Class c);
 
+/* [meta.unary.prop] a POD: trivial and standard-layout ([class.prop]), of
+   an array its element; a scalar is */
+bool is_pod(Context &context, Type type);
+
 } // namespace cplusplus::sema2

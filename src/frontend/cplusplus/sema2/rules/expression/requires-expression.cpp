@@ -16,6 +16,7 @@
  * Requires node, decided when the arguments are substituted
  * (Substitution::requirements); with none, it is decided here.
  */
+#include "../template/implied-checks.h"
 #include "../../context/restore.h"
 #include "expressions.h"
 #include "../declaration/declarations.h"
@@ -78,19 +79,6 @@ static bool dependent_requirement(Context &context, Expression requirement)
     return dependent;
 }
 
-/* what the constrained alias templates of `at` require, the obligations
-   since `mark`, as requirements checked before it */
-static bool imply(Context &context, SyntaxElement at, uint32_t mark,
-                  ScratchFrame<Expression> &requirements)
-{
-    bool any = context.obligations.size() != mark;
-    for (uint32_t i = mark; i < context.obligations.size(); i++)
-        requirements.append(new (context) RequirementNode(
-            at, RequirementNode::Implied{context.obligations[i].type}));
-    context.obligations.truncate(mark);
-    return any;
-}
-
 /* [expr.prim.req]/2: "A requires-expression is a prvalue of type bool
    whose value is described below." */
 Analysed<Expression>
@@ -106,7 +94,7 @@ ExpressionRules::requires_expression(RequiresExpression written)
     FunctionParameters parameters = context.parameters_start();
     bool dependent = false;
     ScratchFrame<Expression> requirements(context.scratch);
-    uint32_t mark = context.obligations.size();
+    ImpliedChecks of_parameters(context, context.obligations);
     if (RequirementParameterList list = written.requirement_parameter_list()) {
         auto declared = DeclarationRules(context).parameter_clause(
             SyntaxRef(list), parameters);
@@ -121,14 +109,17 @@ ExpressionRules::requires_expression(RequiresExpression written)
             dependent = dependent || parameter.type.is_dependent();
         }
     }
-    dependent = imply(context, written, mark, requirements) || dependent;
+    dependent = !of_parameters.empty() || dependent;
+    of_parameters.require(written, requirements);
     /* the requirements are independent of each other */
     Failures failures;
     for (cplusplus::Requirement r :
          written.requirement_body().requirement_seq().requirements()) {
-        mark = context.obligations.size();
+        /* (checked before the requirement that names them) */
+        ImpliedChecks checks(context, context.obligations);
         auto made = requirement(r);
-        dependent = imply(context, r, mark, requirements) || dependent;
+        dependent = !checks.empty() || dependent;
+        checks.require(r, requirements);
         if (!made) {
             if (context.is_trapping())
                 return made.failure();

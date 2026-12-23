@@ -309,6 +309,11 @@ Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
 /* `seq` has a vector_size or an ext_vector_type */
 bool has_vector_size(Context &context, SyntaxElement seq);
 
+/* [abi:mangle.abi-tag], [impl.clang]: a redeclaration of `declared` at
+   `at` asking `asked` adds no abi_tag its first declaration lacks */
+[[nodiscard]] Checked same_abi_tag(Context &context, Declaration declared,
+                                   const SymbolAttributes &asked, Location at);
+
 /* [dcl.attr.noreturn]: whether the standard noreturn attribute is in `seq`,
    and GNU's, which any declaration may have ([ext:gnu_attributes]) */
 struct NoreturnAttribute {

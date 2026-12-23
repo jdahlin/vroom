@@ -14,6 +14,8 @@
 namespace cplusplus::sema2
 {
 
+class ImpliedChecks;
+
 class QualifiedRegion;
 
 class DeferredAccessCheck;
@@ -209,6 +211,10 @@ class DeclarationRules
     Checked static_assert_declaration(StaticAssertDeclaration written);
     Analysed<Optional<Expression>>
     static_assert_kept(StaticAssertDeclaration written);
+    /* a kept one's condition with an instantiation's arguments (`written`
+       0: constrained aliases' checks, [temp.names]/7) */
+    Checked instantiated_assertion(uint32_t written, Expression condition,
+                                   Location at);
     /* [class.conv.fct]/1: the type a conversion-function-id converts to */
     Analysed<Type> conversion_type(ConversionFunctionId written);
     Checked static_assert_holds(StaticAssertDeclaration written,
@@ -255,9 +261,9 @@ class DeclarationRules
                                    const DeclaratorMeaning &meaning);
     Analysed<Expression> clause_expression(SyntaxElement written);
     /* `atom` and what its constrained alias templates require, the
-       obligations since `mark`: [temp.constr.atomic]/3 makes a failed one
+       obligations of `checks`: [temp.constr.atomic]/3 makes a failed one
        "not satisfied" */
-    Analysed<Expression> with_implied(Expression atom, uint32_t mark);
+    Analysed<Expression> with_implied(Expression atom, ImpliedChecks &checks);
     Checked conjoin(TemplateConstraints &constraints, Expression constraint);
     /* [temp.concept]/1 */
     void concept_definition(ConceptDefinition written,
@@ -983,6 +989,7 @@ class DeclarationRules
     Checked specialized_static_member(const DeclaratorMeaning &meaning,
                                       const DeclSpecifiers &specifiers,
                                       SyntaxElement initializer);
+    Checked unresolved_introduced(SyntaxElement id, Name name);
     Checked using_declarator(UsingDeclarator written, bool typename_,
                              bool if_exists);
     Checked member_using_declarator(UsingDeclarator written,

@@ -729,7 +729,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         auto tag = string_argument(context, a);
         if (!tag)
             return tag.failure();
-        effects.symbol.abi_tag = *tag;
+        /* ([impl.clang]: the first one written counts) */
+        if (!effects.symbol.abi_tag)
+            effects.symbol.abi_tag = *tag;
         return done;
     }
     case AttributeMeaning::Nothrow:
@@ -1414,6 +1416,24 @@ Checked attributes(Context &context, SyntaxElement seq,
     syntax::each_attribute(seq, each);
     if (each.failed)
         return each.failed.failed();
+    return done;
+}
+
+Checked same_abi_tag(Context &context, Declaration declared,
+                     const SymbolAttributes &asked, Location at)
+{
+    if (!asked.abi_tag || declared.where() == at)
+        return done;
+    Optional<Name> first = declared.abi_tag();
+    if (!first)
+        return context.ill_formed(at, "abi:mangle.abi-tag",
+                                  "cannot add 'abi_tag' attribute in a "
+                                  "redeclaration");
+    if (!(*first == *asked.abi_tag))
+        return context.ill_formed(at, "abi:mangle.abi-tag",
+                                  "'abi_tag' {} missing in original "
+                                  "declaration",
+                                  *asked.abi_tag);
     return done;
 }
 

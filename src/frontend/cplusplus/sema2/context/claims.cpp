@@ -195,6 +195,7 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::Property:
     case DeclarationKind::TemplateParameter:
     case DeclarationKind::Using:
+    case DeclarationKind::UnresolvedUsing:
     case DeclarationKind::StaticAssert:
     case DeclarationKind::BaseUsing:
     case DeclarationKind::Friend:

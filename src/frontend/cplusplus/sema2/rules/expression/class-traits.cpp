@@ -21,11 +21,8 @@ bool has_trivial_default(Class c)
            (c.default_constructor() || c.default_constructor_is_implicit());
 }
 
-/* [meta.unary.prop] a POD: trivial and standard-layout ([class.prop]); a
-   scalar is */
-Analysed<bool> ExpressionRules::is_pod(Location at, Type type)
+bool is_pod(Context &context, Type type)
 {
-    (void)at;
     Type element = type.element_type();
     if (auto c = element.as_class())
         return c->is_standard_layout() && has_trivial_default(*c) &&
@@ -474,10 +471,15 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
             return object;
         if (c->is_aggregate())
             return !c->provided_destructor();
+        /* (a trivial destructor, not deleted: whoever may name it) */
         if (c->has_nontrivial_destructor() ||
-            !destruction(context, *c).accessible())
+            (c->destructor() && c->destructor()->is_deleted()) ||
+            destruction(context, *c).subobject_deleted)
             return false;
-        if (has_trivial_default(*c))
+        /* an eligible constructor: not deleted */
+        if (has_trivial_default(*c) && special.default_constructible(*c) &&
+            !(c->default_constructor() &&
+              c->default_constructor()->is_deleted()))
             return true;
         special.declare_copies(*c);
         bool found = false;
@@ -520,13 +522,12 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
     /* [impl.clang] an array's copy and assignment are answered by whether
        it is a POD type, not by its element's members */
     if (array && copy)
-        return is_pod(at, element);
+        return is_pod(context, element);
     if (!c)
         return true;
     /* [impl.clang] a POD class answers true before its members are asked */
-    auto pod = is_pod(at, element);
-    if (!pod || *pod)
-        return pod;
+    if (is_pod(context, element))
+        return true;
     return gnu_member_trait(at, trait, *c);
 }
 

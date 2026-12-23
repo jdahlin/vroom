@@ -665,6 +665,9 @@ void Mangler::requires_expression(Expression e)
     if (!parameters.empty())
         requirements.append(e);
     for (Expression requirement : e.operands()) {
+        /* (no one wrote it: no term, and no substitution candidate) */
+        if (requirement.requirement_implied())
+            continue;
         if (requirement.requirement_kind() == RequirementKind::Type) {
             writer.write(itanium::Terminal::TTypeRequirement);
             type(requirement.requirement_type());
