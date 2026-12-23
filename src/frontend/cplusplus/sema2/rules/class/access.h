@@ -84,7 +84,8 @@ class AccessRules
        expression's class, or the class whose scope an unqualified name was
        found from), which may reach it through bases; [class.protected]/1:
        a protected non-static member through an object of `naming` */
-    Checked accessible(Location at, Declaration member, Class naming);
+    Checked accessible(Location at, Declaration member, Class naming,
+                       Optional<Declaration> introduction = none_value);
     Checked accessible(SyntaxElement at, Declaration member, Class naming)
     {
         return accessible(context.location(at), member, naming);
@@ -93,7 +94,8 @@ class AccessRules
     Checked injected_accessible(Location at, Class c, Class naming);
     /* the same of a using-declarator, which names no object
        ([class.protected]/1 is not asked) */
-    Checked nameable(Location at, Declaration member, Class naming);
+    Checked nameable(Location at, Declaration member, Class naming,
+                     Optional<Declaration> introduction = none_value);
     /* a class region's lookup at `at`: the first declaration found when
        it is no function (functions wait for overload resolution) */
     Checked accessible_found(Location at, const LookupResult &found);
@@ -130,6 +132,9 @@ class AccessRules
        using-declaration of a class on the way that introduced it, whose
        access counts */
     Declaration introduced(Class naming, Declaration member);
+    /* `introduction` when member lookup already found it */
+    Declaration named_by(Class naming, Declaration member,
+                         Optional<Declaration> introduction);
     /* where the name is used: the scopes it is in, and the function
        whose body it is in (a friend of a class, [class.friend]/1) */
     struct Site {

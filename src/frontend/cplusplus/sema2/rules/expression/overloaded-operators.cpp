@@ -97,7 +97,8 @@ static bool matched_by_not_equal(Context &context, TemplateRules &templates,
 Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
                                            TemplateRules &templates,
                                            Declaration d, OperatorForm form,
-                                           const OperandOrder &operands)
+                                           const OperandOrder &operands,
+                                           Optional<Declaration> introduction)
 {
     Optional<Function> f = d.as_function();
     /* (a member's object is the first operand: [temp.deduct.call] of the
@@ -117,7 +118,8 @@ Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
         return done;
     resolution.consider(Candidate{.function = *f,
                                   .rewritten = form.rewritten,
-                                  .reversed = form.reversed});
+                                  .reversed = form.reversed,
+                                  .introduction = introduction});
     return done;
 }
 
@@ -278,9 +280,10 @@ ExpressionRules::consider_member_operators(OverloadResolution &resolution,
     if (!found)
         return found.failure();
     TemplateRules templates(context);
-    for (Declaration d : found->found)
+    for (auto it = found->found.begin(); it != found->found.end(); ++it)
         if (Checked considered =
-                consider_operator(resolution, templates, d, form, operands);
+                consider_operator(resolution, templates, *it, form, operands,
+                                  it.entry().using_introduction());
             !considered)
             return considered.failure();
     return done;

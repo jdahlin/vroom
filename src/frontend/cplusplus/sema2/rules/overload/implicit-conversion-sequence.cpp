@@ -361,32 +361,6 @@ bool writable_string(Expression argument, Type to)
                argument.type().as_array()->element().unqualified();
 }
 
-/* [over.match.funcs]/4: the class `function` is a member of as a candidate
-   for an object of class `in`: its own, or the one whose using-declaration
-   brought it where the name is found ("considered to be members of the
-   derived class") */
-static Class candidate_class(const Context &context, Class in,
-                             Function function)
-{
-    Class own = *function.object_class();
-    if (in == own)
-        return own;
-    Declaration target = function;
-    if (auto made = function.specialization())
-        target = made->of();
-    LookupResult here = context.lookup_in(in.members(), function.name());
-    for (auto it = here.begin(); it != here.end(); ++it)
-        if (it.entry().is_using() && *it == target)
-            return in;
-    if (!here.empty())
-        return own;
-    for (BaseClass edge : in.bases())
-        if (Class found = candidate_class(context, edge.base, function);
-            !(found == own))
-            return found;
-    return own;
-}
-
 /* [over.match.funcs]/5: "For non-static member functions declared without
    a ref-qualifier, even if the implicit object parameter is not
    const-qualified, an rvalue can be bound to the parameter as long as in
@@ -394,8 +368,9 @@ static Class candidate_class(const Context &context, Class in,
    implicit object parameter."  The binding is direct when the parameter is
    at least as cv-qualified ([dcl.init.ref]/4): an identity, or of a base
    class a derived-to-base conversion ([over.ics.ref]/1) */
-Sequence ConversionSequenceRules::implicit_object(Expression object,
-                                                  Function function)
+Sequence
+ConversionSequenceRules::implicit_object(Expression object, Function function,
+                                         Optional<Declaration> introduction)
 {
     /* [over.match.funcs]/4: "For static member functions, the implicit
        object parameter is considered to match any object (since if the
@@ -426,11 +401,14 @@ Sequence ConversionSequenceRules::implicit_object(Expression object,
     s.rvalue_reference = ref == RefQualifier::Rvalue;
     s.plain_object = ref == RefQualifier::None;
     s.target = object.type().unqualified().qualified(cv1);
-    /* [over.match.funcs]/4: a conversion function is a member of the
-       object's class */
+    /* [over.match.funcs]/4: a function a using-declaration brought is
+       considered a member of its class, any other of its own (a conversion
+       function one of the object's class) */
     auto in = object.type().as_class();
     if (in && !function.name().is_conversion() && function.object_class()) {
-        Class of = candidate_class(context, *in, function);
+        Class of = *function.object_class();
+        if (introduction)
+            of = *introduction->scope().owner()->as_class();
         if (!(of == *in) && in->derives_from(of)) {
             s.target = Type::of_class(of).qualified(cv1);
             s.conversion.operation = ConversionKind::DerivedToBase;

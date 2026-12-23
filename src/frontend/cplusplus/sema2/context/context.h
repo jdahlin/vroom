@@ -671,11 +671,9 @@ class Context : public Diagnostics
     /* ... those of an initializer, default argument or noexcept-specifier,
        which is instantiated apart from the declaration it is in: `held` is
        to be true where `initializer` is instantiated */
-    struct InitializerCheck {
-        ExpressionIndex initializer;
-        ExpressionIndex held;
-    };
-    OwnedArray<InitializerCheck> initializer_checks;
+    void record_initializer_check(Expression initializer, Expression held);
+    /* what `initializer` requires where it is instantiated, if anything */
+    Optional<Expression> initializer_check(Expression initializer) const;
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -1030,11 +1028,10 @@ class Context : public Diagnostics
     }
     /* [temp.inst], [expr.prim.lambda.capture]/7: a variable of a pattern's
        body that a lambda may name without capturing it, and the variable
-       an instantiation's body has for it */
-    struct LocalInstance {
-        Variable pattern, instance;
-    };
-    OwnedArray<LocalInstance> local_instances;
+       an instantiation's body has for it; the first of a function counts */
+    void record_local_instance(Variable pattern, Variable instance);
+    Optional<Variable> local_instance(Variable pattern,
+                                      Function function) const;
     /* ... all of them, in order */
     CheckedSpan<const BlockType> block_types() const
     {

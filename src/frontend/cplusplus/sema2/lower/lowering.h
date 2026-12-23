@@ -67,6 +67,14 @@ inline uint32_t wide_bytes(WideKind kind)
         return 2;
     return 16;
 }
+/* the alignment of what is `offset` past an address aligned to `align` */
+inline uint32_t alignment_past(uint32_t align, uint64_t offset)
+{
+    if (!offset)
+        return align;
+    return static_cast<uint32_t>(
+        std::min<uint64_t>(align, offset & (~offset + 1)));
+}
 /* the bytes of an object held in `s` */
 inline uint32_t scalar_bytes(codegen::gen::Scalar s)
 {
@@ -612,7 +620,10 @@ class Lowering
     atomic_wide_delta(Expression e, codegen::gen::Value right,
                       const AtomicAccess &object,
                       codegen::gen::FunctionBuilder &b);
-    AtomicAccess atomic_access(Type atomic, codegen::gen::Value address) const;
+    /* `known`: the address's alignment where more, or less, than the
+       type's is known of it */
+    AtomicAccess atomic_access(Type atomic, codegen::gen::Value address,
+                               Optional<uint32_t> known = none_value) const;
     codegen::gen::Value atomic_slot(const AtomicAccess &object,
                                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value atomic_sixteen(const char *name,

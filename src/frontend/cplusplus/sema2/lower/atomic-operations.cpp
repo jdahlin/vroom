@@ -41,14 +41,6 @@ struct AtomicArgument {
    assumes */
 static uint32_t pointer_alignment(Context &context, Expression e);
 
-static uint32_t at_offset(uint32_t alignment, uint64_t offset)
-{
-    if (!offset)
-        return alignment;
-    return static_cast<uint32_t>(
-        std::min<uint64_t>(alignment, offset & (~offset + 1)));
-}
-
 /* ... of the object a glvalue designates */
 static uint32_t object_alignment(Context &context, Expression e)
 {
@@ -74,7 +66,7 @@ static uint32_t object_alignment(Context &context, Expression e)
                 return 0;
             of = layout->alignment;
         }
-        return at_offset(of, member.offset());
+        return alignment_past(of, member.offset());
     }
     case ExpressionKind::Indirection:
         return pointer_alignment(context, e.operand());
@@ -112,7 +104,7 @@ static uint32_t pointer_alignment(Context &context, Expression e)
         auto element = context.layout(pointer->pointee());
         if (!known || !element)
             return 0;
-        return at_offset(known, element->size);
+        return alignment_past(known, element->size);
     }
     default:
         return 0;
@@ -635,13 +627,11 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
     }
     Type object = operands[0].written.type().as_pointer()->pointee();
     Type value = object.atomic_value();
-    AtomicAccess access = atomic_access(object, operands[0].value);
+    Optional<uint32_t> known;
+    if (uint32_t of = pointer_alignment(context, operands[0].written))
+        known = of;
+    AtomicAccess access = atomic_access(object, operands[0].value, known);
     access.sized = true;
-    if (uint32_t known = pointer_alignment(context, operands[0].written)) {
-        access.align = known;
-        access.lock_free = std::has_single_bit(access.size) &&
-                           access.size <= 8 && known >= access.size;
-    }
     if (Optional<AtomicOperation> operation = atomic_operation_of(id))
         return atomic_fetch(
             *operation, access, value, operands[1].value,

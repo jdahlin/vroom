@@ -83,8 +83,7 @@ class InitializerChecks
         if (checks.empty())
             return;
         Expression held = checks.requires_expression(value.where());
-        context.initializer_checks.append(
-            {.initializer = value.index(), .held = held.index()});
+        context.record_initializer_check(value, held);
     }
 
   private:

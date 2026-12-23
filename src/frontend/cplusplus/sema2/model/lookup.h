@@ -38,6 +38,14 @@ class LookupEntry
         return introduction().kind() == DeclarationKind::Using &&
                !is_block_declaration();
     }
+    /* the using-declaration that brought it where it was found, if one did
+       ([over.match.funcs]/4, [class.access.base]/5) */
+    Optional<Declaration> using_introduction() const
+    {
+        if (is_using())
+            return introduction();
+        return none_value;
+    }
     /* [basic.link]/6: a block-scope declaration of a function or extern
        variable, whose entity is a member of the enclosing namespace */
     bool is_block_declaration() const;

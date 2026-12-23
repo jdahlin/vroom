@@ -88,7 +88,10 @@ class ConversionSequenceRules
        glvalue of class type) to the implicit object parameter of the
        non-static member function `function`, "lvalue reference to cv X" or
        of the ref-qualifier && "rvalue reference to cv X" */
-    ConversionSequence implicit_object(Expression object, Function function);
+    /* `introduction`: the using-declaration that brought `function` */
+    ConversionSequence
+    implicit_object(Expression object, Function function,
+                    Optional<Declaration> introduction = none_value);
     /* [over.ics.rank]: -1 when `a` is the better conversion sequence, 1
        when `b` is, 0 when they are indistinguishable */
     int compare(const ConversionSequence &a, const ConversionSequence &b);

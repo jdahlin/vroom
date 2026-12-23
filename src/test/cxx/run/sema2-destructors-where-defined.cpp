@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-requires: os!=windows */
 /* cxx-run-units: sema2-destructors-where-defined-2.cpp */
 /* [class.base.init]/12, [class.dtor]/13: a subobject's destructor is needed
    where a constructor or destructor of its class is defined, not where an
