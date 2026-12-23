@@ -192,7 +192,6 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
         if (auto of = owner->as_class(); of && of->is_pattern())
             dependent_class = Type::of_class(*of);
     Restore<bool> qualified(qualified_declarator, of_region);
-    Restore<bool> constructor(constructor_declarator, flags.typeless);
     SyntaxElement gnu = syntax::gnu_declarator(written);
     auto meaning = [&] {
         /* (an unqualified one's names are those of the class) */
@@ -251,7 +250,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
         }
         DependentFriend kept{.pattern = context.friend_pattern(
                                  *region, context.location(meaning->id),
-                                 declared_name(meaning->id), meaning->type,
+                                 declared_name(*meaning), meaning->type,
                                  meaning->parameters, flags.constexpr_.kind),
                              .qualifier = dependent_class,
                              .region = *region,
@@ -266,6 +265,15 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
         context.keep_friend(context.location(id), kept,
                             {given.data(), given.size()});
         return;
+    }
+    if (!syntax::is_template_id(meaning->id)) {
+        EnteredScope in(context, *region);
+        if (!names_typeless(flags.typeless, *meaning)) {
+            context.drop_parameters(meaning->parameters);
+            context.not_yet(id, "class.friend",
+                            "a friend declaration without a type-specifier");
+            return;
+        }
     }
     auto chosen = befriend_named(befriending, *region, of_region, *meaning, id,
                                  none_value);
@@ -293,7 +301,7 @@ Failed DeclarationRules::unmatched(SyntaxElement id,
     SyntaxElement name = meaning.id;
     if (syntax::is_template_id(name))
         name = syntax::unqualified_name(name).name;
-    return unmatched_friend(id, declared_name(name));
+    return unmatched_friend(id, declared_name(meaning, name));
 }
 
 /* the explicit arguments of a friend's template-id in a class template,
@@ -312,8 +320,8 @@ Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
     uint32_t templates = 0;
     if (!dependent_class) {
         EnteredScope in(context, region);
-        auto found =
-            NameLookup(context).unqualified(declared_name(id.name), id.name);
+        auto found = NameLookup(context).unqualified(
+            declared_name(meaning, id.name), id.name);
         if (!found)
             return found.failure();
         for (Declaration d : *found)
@@ -359,14 +367,23 @@ Analysed<Optional<Function>> DeclarationRules::befriend_named(
        namespace, the friend declaration refers to that function" */
     if (!syntax::is_template_id(name)) {
         /* [class.friend]/7: a constructor or destructor, too */
-        if (!names_typeless(meaning))
+        /* (T::~T() of a template parameter T: the class's own name is not
+           the one written) */
+        auto owner = region.owner();
+        SyntaxElement class_name = name;
+        DestructorTypeId destructor = syntax::destructor_declarator_id(name);
+        if (destructor)
+            class_name = destructor.identifier();
+        if ((meaning.names_constructor || destructor) && owner &&
+            context.name(class_name) != owner->name())
             return context.not_yet(id, "class.friend",
-                                   "a friend declaration without a "
-                                   "type-specifier");
+                                   "a friend constructor or destructor of a "
+                                   "class not named by its own name");
         Analysed<LookupResult> found =
-            context.lookup_in(region, declared_name(name));
-        if (found->empty() && !constructor_declarator)
-            found = NameLookup(context).in_scope(region, declared_name(name),
+            context.lookup_in(region, declared_name(meaning));
+        if (found->empty() && !meaning.names_constructor &&
+            !context.name(name).is_destructor())
+            found = NameLookup(context).in_scope(region, declared_name(meaning),
                                                  context.location(id));
         if (!found)
             return found.failure();
@@ -466,11 +483,10 @@ Checked DeclarationRules::instantiated_friend(Substitution &substitution,
     DeclaratorMeaning meaning{.id = id,
                               .type = **returns,
                               .function = true,
+                              .names_constructor =
+                                  pattern.name().is_constructor(),
                               .parameters = **parameters};
     Restore<bool> qualified(qualified_declarator, kept.qualified);
-    Restore<bool> constructor(constructor_declarator,
-                              pattern.name().is_constructor() ||
-                                  pattern.name().is_destructor());
     Optional<CheckedSpan<const TemplateArgument>> explicit_;
     if (kept.arguments != 0)
         explicit_ = given.span();
@@ -513,7 +529,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
     ParameterList parameters = context.parameter_list(meaning.parameters);
     if (Checked named = named_types(id, meaning.type, parameters); !named)
         return named.failure();
-    Name name = declared_name(id);
+    Name name = declared_name(meaning);
     if (name.is_allocation())
         return context.not_yet(id, "class.free",
                                "a friend allocation function");

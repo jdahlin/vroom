@@ -455,6 +455,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     }
 
     DeclaratorFacts facts;
+    facts.typeless = !specifiers.has_defining_type_specifier;
     size_t list_mark = begin_node();
     TokenIndex list_first = position;
     if (template_declarator_violates(specifiers, true))

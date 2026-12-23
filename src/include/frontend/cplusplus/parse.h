@@ -323,6 +323,10 @@ enum class SyntaxFact : uint16_t {
     /* simple-declaration, for-range-declaration: with an identifier-list
        ([dcl.pre]/8) */
     StructuredBinding = 2,
+    /* noptr-declarator: a function's without a type-specifier, whose
+       declarator-id is an identifier that names its class's constructors
+       ([class.ctor]/1, [class.qual]/2) */
+    Constructor = 4,
 };
 template <> inline constexpr bool is_flag_enum<SyntaxFact> = true;
 using SyntaxFacts = Flags<SyntaxFact>;
@@ -961,6 +965,11 @@ enum class Derivation : uint8_t {
 
 struct DeclaratorFacts {
     NodeIndex node = 0;
+    /* in: no type-specifier is before the declarator, as only a
+       constructor, destructor or conversion function has it */
+    bool typeless = false;
+    /* the declarator-id names a constructor ([class.ctor]/1) */
+    bool constructor = false;
     /* the declarator-id, if there is one (an abstract-declarator has none) */
     TokenIndex id_first = 0, id_last = 0;
     bool has_id = false, qualified_id = false;

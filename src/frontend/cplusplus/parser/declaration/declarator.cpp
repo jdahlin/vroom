@@ -65,6 +65,7 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     } else {
         mark = begin_node();
         first_token = position;
+        facts.typeless = !specifiers.has_defining_type_specifier;
         declarator(DeclaratorForm::Concrete, facts);
         if (failed())
             return 0;
@@ -451,7 +452,11 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     SyntaxKind node = SyntaxKind::NoptrDeclarator;
     if (!facts.has_id)
         node = SyntaxKind::NoptrAbstractDeclarator;
-    facts.node = finish_node(node, mark, first);
+    const bool constructor =
+        facts.constructor && facts.first == Derivation::Function;
+    facts.node =
+        finish_node(node, mark, first,
+                    SyntaxFacts().with(SyntaxFact::Constructor, constructor));
     return facts.node;
 }
 

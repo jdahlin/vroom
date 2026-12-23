@@ -18,6 +18,9 @@ struct DeclaratorMeaning {
        a function's return type when `function` */
     Type type;
     bool function = false; /* [dcl.fct]/1 */
+    /* [class.ctor]/1: a constructor, which the declarator-id names
+       (SyntaxFact::Constructor) */
+    bool names_constructor = false;
     /* [dcl.fct]/3: a function's parameter-type-list */
     FunctionParameters parameters;
     /* [dcl.fct]/1: its cv-qualifier-seq, or its ref-qualifier without

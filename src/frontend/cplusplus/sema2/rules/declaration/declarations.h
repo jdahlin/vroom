@@ -1315,7 +1315,8 @@ class DeclarationRules
        class or namespace to which the qualifier refers": clang's errors
        when it does not, `declared` a new declaration of `id` */
     [[gnu::cold, gnu::noinline]] Failed
-    no_previous_declaration(SyntaxElement id, bool function, bool definition);
+    no_previous_declaration(const DeclaratorMeaning &meaning, bool function,
+                            bool definition);
 
     Context &context;
     /* [temp.mem]/1: the template-heads around the declaration being
@@ -1327,9 +1328,6 @@ class DeclarationRules
     /* [dcl.fct]/21: a parameter's declarator is read, which may declare a
        pack */
     bool pack_declarator = false;
-    /* [class.ctor]/1: the declarator being analysed declares a
-       constructor: its declarator-id names the constructors */
-    bool constructor_declarator = false;
     /* where the function being defined outside its class is (none: where it
        is declared) */
     Optional<Location> definition_at;
@@ -1343,14 +1341,18 @@ class DeclarationRules
     /* ... and a member template of a class template's specialization is
        being declared by it */
     bool specializing_member_template = false;
-    /* the name a function's declarator-id declares (a constructor's,
-       [class.ctor]/1) */
-    Name declared_name(SyntaxElement id);
-    /* [class.ctor]/1, [class.conv.fct]/1: a declarator without a
-       type-specifier declares a constructor, a destructor or a conversion
-       function (which constructor_declarator is no longer set for); false:
-       this one declares none of them */
-    bool names_typeless(const DeclaratorMeaning &meaning);
+    /* the name a declarator declares (a constructor's, [class.ctor]/1);
+       `id`: the name in its declarator-id, without template arguments */
+    Name declared_name(const DeclaratorMeaning &meaning, SyntaxElement id);
+    Name declared_name(const DeclaratorMeaning &meaning)
+    {
+        return declared_name(meaning, meaning.id);
+    }
+    /* [class.ctor]/1, [class.dtor]/1, [class.conv.fct]/1: only a
+       constructor, a destructor or a conversion function has a declarator
+       without a type-specifier (`typeless`); false: this one declares none
+       of them */
+    bool names_typeless(bool typeless, const DeclaratorMeaning &meaning);
     /* a declaration of the conversion function to `type`: that type */
     Analysed<Type> conversion_function(ConversionFunctionId written, Type type,
                                        FunctionParameters parameters);

@@ -675,6 +675,10 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     TokenIndex first = position;
     ScopeIndex scope = 0;
     bool known = false;
+    /* [class.qual]/2: C::C, with no type before it */
+    unsigned length = 0;
+    const bool names_class =
+        facts.typeless && classify_name(0, &length) == NameClass::Constructor;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
@@ -728,6 +732,15 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     } else if (at_identifier()) {
         if (!qualifier)
             facts.name = tokens.identifier(position);
+        /* [class.ctor]/1: ... or in the class, the injected-class-name */
+        const uint32_t name = tokens.identifier(position);
+        facts.constructor =
+            names_class ||
+            (facts.typeless && !qualifier && name == member_class_name) ||
+            /* (in parentheses, (C::C)(int)) */
+            (facts.typeless && facts.has_member_of &&
+             names.kind_of(scope) == ScopeKind::Class &&
+             names.injected_class_name(scope, name));
         add_token();
     } else {
         return expected("an identifier", "expr.prim.id.unqual");
@@ -763,6 +776,7 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
         if (failed())
             return 0;
         facts.template_id = true;
+        facts.constructor = false;
         facts.name = 0;
     }
     facts.id_last = position - 1;

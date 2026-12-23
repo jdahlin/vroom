@@ -741,6 +741,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
     }
 
     DeclaratorFacts facts;
+    facts.typeless = !specifiers.has_defining_type_specifier;
     {
         FlagSet context(member_declarator_context, true);
         declarator(DeclaratorForm::Concrete, facts);

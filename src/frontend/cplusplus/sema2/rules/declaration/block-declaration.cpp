@@ -112,7 +112,7 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
     Scope target = innermost_namespace(context.scope());
-    Name name = declared_name(id);
+    Name name = declared_name(meaning);
     Optional<Function> earlier = earlier_function(target, name, parameters);
     if (!earlier)
         earlier = context.declare_hidden_function(

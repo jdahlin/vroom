@@ -1093,8 +1093,11 @@ What the parser decided about a node goes with the node: `SyntaxFact`
 (`parse.h`), 16 bits that fit `SyntaxNode`'s padding, set by
 `finish_node` and read with `has(fact)`.  A rule reads the fact instead of
 searching the children for it again.  So far: `PlaceholderParameter` (the
-declaration declares an abbreviated function template, [dcl.fct]/18) and
-`StructuredBinding`; 0.6% fewer instructions on 80,000 generated
+declaration declares an abbreviated function template, [dcl.fct]/18),
+`StructuredBinding`, and `Constructor` (the declarator has no
+type-specifier and names its class's constructors, [class.ctor]/1), which
+`DeclaratorMeaning::names_constructor` carries to the class, friend and
+template rules; the first two: 0.6% fewer instructions on 80,000 generated
 declarations, 0.3% on eight of libstdc++'s headers (`-fsyntax-only`).
 A fact is added with the rule that reads it.  Where a declaration is (in
 a class, a block, a template) is no fact: the current scope answers it,
