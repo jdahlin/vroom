@@ -160,9 +160,10 @@ struct ConditionalChoice : ExpressionNode {
 /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `result` */
 struct UnaryExpression : ExpressionNode {
     template <class At>
-    UnaryExpression(At at, UnaryOperator op, Expression operand, Type result)
+    UnaryExpression(At at, UnaryOperator op, Expression operand, Type result,
+                    ValueCategory category = ValueCategory::Prvalue)
         : ExpressionNode(
-              at, result, ValueCategory::Prvalue, ExpressionKind::Unary,
+              at, result, category, ExpressionKind::Unary,
               {.unary_operation = {.operand = operand.index(), .op = op}})
     {
     }
@@ -809,6 +810,20 @@ struct VectorInitialization : ExpressionNode {
                          ExpressionKind::Aggregate, {.call = {}})
     {
         record.payload.call.arguments = made_in().listed(lanes.span());
+    }
+};
+
+/* [ext:gnu_complex]: a complex value of `type` from `parts`, prvalues of
+   its parts' type: the real part, then the imaginary; a part not given is
+   zero */
+struct ComplexInitialization : ExpressionNode {
+    template <class At>
+    ComplexInitialization(At at, Type type,
+                          const ScratchFrame<Expression> &parts)
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::Aggregate, {.call = {}})
+    {
+        record.payload.call.arguments = made_in().listed(parts.span());
     }
 };
 

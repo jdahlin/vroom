@@ -150,6 +150,7 @@ class Lowering
     friend class AssemblyLowering;
     /* [ext:gnu_vector_size] (vectors.cpp) */
     friend class VectorLowering;
+    friend class ComplexLowering;
     friend class X86Builtins;
     /* the function whose code is made */
     Optional<Symbol> building;
@@ -375,6 +376,8 @@ class Lowering
                                      codegen::gen::FunctionBuilder &b);
     bool wide_value(Expression e, codegen::gen::Value at,
                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value assign_complex(Expression e,
+                                       codegen::gen::FunctionBuilder &b);
     codegen::gen::Value assign_wide(Expression e,
                                     codegen::gen::FunctionBuilder &b);
     /* (extended-floating.cpp: x87's long double and binary128) */

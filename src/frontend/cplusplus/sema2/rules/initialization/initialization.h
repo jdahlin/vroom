@@ -369,6 +369,7 @@ class InitializationRules
     /* [dcl.init.list]/3.9: an object from a list's single element,
        narrowing checked */
     Analysed<Expression> list_element(Type destination, Expression value);
+    Analysed<Expression> complex_parts(Type destination, Expression list);
     /* ... an element from its initializer-clause, a braced-init-list too */
     Analysed<Expression> element_from(Type element, Expression clause);
     /* [dcl.init]/16.3, /17.6.3: a parenthesized expression-list */

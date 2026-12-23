@@ -825,6 +825,10 @@ enum {
     CodegenLibraryMuldc3,
     CodegenLibraryDivsc3,
     CodegenLibraryDivdc3,
+    CodegenLibraryMulxc3,
+    CodegenLibraryDivxc3,
+    CodegenLibraryMultc3,
+    CodegenLibraryDivtc3,
     FnMain,                      /* (MinGW: main calls __main first) */
     CodegenLibraryStackChkGuard, /* -fstack-protector on arm64 (data, through the GOT) */
     CodegenLibraryStackChkFail

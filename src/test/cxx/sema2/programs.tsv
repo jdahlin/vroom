@@ -207,7 +207,7 @@ base-clause-template-arg-not-instantiated	compiles
 base-conversion-functions	compiles
 base-explicit-specialization-member	compiles
 basic.def.odr-pure-virtual-not-instantiated	compiles
-basic.fundamental-gnu-complex-copy	not-yet	ext:gnu_complex
+basic.fundamental-gnu-complex-copy	compiles
 basic.link-block-extern-and-overloads	compiles
 basic.link-deeply-nested-specialization-arguments	compiles
 basic.link-unit-local-virtual-tables	compiles
@@ -563,9 +563,9 @@ closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
 closure-of-variable-template-as-argument	compiles
 compiler-builtins	compiles
-complex-initialized-from-call	not-yet	ext:gnu_complex
-complex-list-initialization	not-yet	ext:gnu_complex
-complex-long-double-abi	not-yet	ext:gnu_complex
+complex-initialized-from-call	compiles
+complex-list-initialization	compiles
+complex-long-double-abi	compiles
 compound-assignment-class-left	compiles
 compound-assignment-sfinae	not-yet	over.match.oper
 concepts	compiles
@@ -621,7 +621,7 @@ constexpr-captured-object-address	compiles
 constexpr-class-tag-arguments	compiles
 constexpr-class-variable-read	compiles
 constexpr-classes	compiles
-constexpr-complex-part-reference	not-yet	ext:gnu_complex
+constexpr-complex-part-reference	compiles
 constexpr-constant-p-inactive-member	compiles
 constexpr-construction-dispatch	compiles
 constexpr-copy-of-runtime-empty-object	compiles
@@ -1255,7 +1255,7 @@ ext.clang-trivially-equality-comparable-class	compiles
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	compiles
-ext.clang.intrinsic-headers	not-yet	ext:gnu_complex
+ext.clang.intrinsic-headers	not-yet	ext:clang_builtin_functions
 ext.clang.relocatable-constructor-template	compiles
 ext.clang.source-location-object	compiles
 ext.flexible-array-of-class	compiles
@@ -1389,7 +1389,7 @@ gnu-builtin-assume-trap	compiles
 gnu-builtin-atomic-types	compiles
 gnu-builtin-bswapg	not-yet	expr.call
 gnu-builtin-clear-padding	compiles
-gnu-builtin-complex	not-yet	ext:gnu_complex
+gnu-builtin-complex	compiles
 gnu-builtin-constexpr-integers	compiles
 gnu-builtin-constexpr-strings	not-yet	expr.const
 gnu-builtin-coroutine	compiles
@@ -1407,8 +1407,8 @@ gnu-builtin-vector	compiles
 gnu-builtin-virtual-base	compiles
 gnu-cleanup	compiles
 gnu-code-align	compiles
-gnu-complex-arithmetic	not-yet	ext:clang_datasizeof
-gnu-complex-types	not-yet	ext:gnu_complex
+gnu-complex-arithmetic	compiles
+gnu-complex-types	compiles
 gnu-conditional-omitted	compiles
 gnu-constructor-destructor	compiles
 gnu-diagnose-if-typedef-aligned	compiles
@@ -1746,7 +1746,7 @@ move-only-union-storage	compiles
 ms-alignas-member-layout	compiles
 ms-calling-convention-abstract-declarator	compiles
 ms-direct-thread-local	compiles
-ms-direct-windows-abi	not-yet	ext:gnu_complex
+ms-direct-windows-abi	compiles
 ms-enumerator-through-object-bound	compiles
 ms-extra-qualification	compiles
 ms-friend-class-declares	compiles
@@ -2598,7 +2598,7 @@ shared-integer-builtins	compiles
 shufflevector-pack	compiles
 sibling-calls-references	compiles
 sibling-calls	compiles
-sizeof-contexts	not-yet	ext:gnu_complex
+sizeof-contexts	compiles
 sizeof-default-argument	compiles
 sizeof-expressions	compiles
 sizeof-extensions	compiles
@@ -2969,7 +2969,7 @@ temp.inst-member-class-as-base	compiles
 temp.inst-member-class-incomplete-dep	compiles
 temp.inst-member-class-incomplete	compiles
 temp.inst-member-default-arguments-partly-ill-formed	compiles
-temp.inst-member-template-complex-body	not-yet	ext:gnu_complex
+temp.inst-member-template-complex-body	compiles
 temp.inst-named-before-definition-incomplete-argument	compiles
 temp.inst-named-specialization-not-matched	compiles
 temp.inst-named-with-later-member-class	compiles
@@ -3265,7 +3265,7 @@ vir-direct-assigned-value	compiles
 vir-direct-assignment-order	compiles
 vir-direct-atomic-bits	compiles
 vir-direct-atomic-bool	compiles
-vir-direct-atomic-complex	not-yet	ext:gnu_complex
+vir-direct-atomic-complex	compiles
 vir-direct-attributed-calls	compiles
 vir-direct-auto-var-init	compiles
 vir-direct-avx-class	compiles
@@ -3387,9 +3387,9 @@ vir-direct-wide-arithmetic	compiles
 vir-direct-wide	compiles
 vir-direct-worklist-deep-chain	compiles
 vir-direct-wrapv	compiles
-vir-direct-x86-builtins	not-yet	ext:gnu_complex
+vir-direct-x86-builtins	not-yet	ext:clang_builtin_functions
 vir-direct-x86-header-calls	compiles
-vir-direct-x86-operators	not-yet	ext:gnu_complex
+vir-direct-x86-operators	not-yet	ext:clang_builtin_functions
 vir-direct-x87-class-argument	compiles
 virtual-base-address-of-variable	compiles
 virtual-base-conversions	compiles
@@ -3419,7 +3419,7 @@ x86-builtin-constexpr-immediate	compiles
 x86-builtin-pause-rdtsc	compiles
 x86-const-array-written-at-startup	compiles
 x86-fences	compiles
-x86-header-calls	not-yet	ext:gnu_complex
+x86-header-calls	not-yet	ext:clang_builtin_functions
 x86-invoke-clobbers-memory	compiles
 x86-sse2-intrinsics	compiles
 x86-sse2-ops	compiles

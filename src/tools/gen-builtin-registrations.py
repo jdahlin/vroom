@@ -309,11 +309,15 @@ SEMA2_BASES = {
     'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
     'long double': 'LongDouble', 'size_t': 'Size', '_Float16': 'Float16',
     '__builtin_va_list': 'VaList', '__float128': 'Float128',
+    '_Complex float': 'ComplexFloat', '_Complex double': 'ComplexDouble',
+    '_Complex long double': 'ComplexLongDouble',
 }
 # The rest of what sema2 implements: Clang's record and the BuiltinId of its
 # rule and lowering.  The signature is the record's; of a custom-checked one
 # the least and most arguments follow.
 SEMA2_FAMILIES = {
+    'BuiltinComplex': ('MakeComplex', 2, 2), 'Creal': ('ComplexReal',),
+    'Cimag': ('ComplexImag',), 'Conj': ('ComplexConjugate',),
     'Clz': ('Clz',), 'Ctz': ('Ctz',), 'Popcount': ('Popcount',),
     'Parity': ('Parity',), 'FFS': ('Ffs',), 'Clrsb': ('Clrsb',),
     'BSwap': ('Bswap',), 'Bitreverse': ('Bitreverse',),

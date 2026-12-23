@@ -441,7 +441,8 @@ void Mangler::dependent(Expression e)
         writer.write(operator_of(static_cast<BinaryOperator>(op)));
         break;
     case DependentForm::Unary:
-        writer.write(operator_of(static_cast<UnaryOperator>(op)));
+        if (!names_part(static_cast<UnaryOperator>(op)))
+            writer.write(operator_of(static_cast<UnaryOperator>(op)));
         break;
     case DependentForm::AddressOf:
         writer.write(itanium::OperatorName::AdAddressOf);
@@ -726,7 +727,10 @@ void Mangler::expression(Expression e)
         operands(e);
         return;
     case ExpressionKind::Unary:
-        writer.write(operator_of(e.unary_operator()));
+        /* [ext:gnu_complex], [impl.clang]: __real__ and __imag__ are not
+           mangled */
+        if (!names_part(e.unary_operator()))
+            writer.write(operator_of(e.unary_operator()));
         operands(e);
         return;
     case ExpressionKind::Logical:
@@ -830,6 +834,11 @@ void Mangler::expression(Expression e)
        default arguments too, [impl.clang]) */
     case ExpressionKind::Construct:
     case ExpressionKind::Aggregate: {
+        if (e.type().as_complex()) {
+            context.not_yet(e.where(), "abi:mangle.expr-primary",
+                            "mangling a complex constant");
+            return;
+        }
         writer.write(itanium::Terminal::TlBracedCast);
         type(e.type());
         uint32_t count = e.argument_count();

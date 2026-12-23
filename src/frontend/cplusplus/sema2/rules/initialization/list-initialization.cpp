@@ -128,7 +128,8 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
         return analysed.failure();
     /* (a scalar's elements too many: clang at the variable's name) */
     if (entity.kind == InitializedEntity::Kind::Variable &&
-        destination.is_scalar() && analysed->argument_count() > 1)
+        destination.is_scalar() && !destination.as_complex() &&
+        analysed->argument_count() > 1)
         return excess_elements(analysed->where());
     /* [ext:clang_source_location]: copy-list-initialization names the
        brace's place */
@@ -280,6 +281,9 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
             return initializer_list_object(*c, *element, list);
         return class_list_initialize(*c, list, copy);
     }
+    /* [ext:gnu_complex]: two elements are the real and imaginary parts */
+    if (destination.as_complex() && count == 2)
+        return complex_parts(destination, list);
     if (destination.as_vector() && count > 0) {
         ListCursor cursor{.list = list};
         return vector_lanes(destination, cursor, false);
@@ -483,6 +487,33 @@ InitializationRules::new_array_list(Type element,
     return made;
 }
 
+/* [ext:gnu_complex]: _Complex T{a, b}: the parts, of real type, each as a
+   list's single element of type T */
+Analysed<Expression> InitializationRules::complex_parts(Type destination,
+                                                        Expression list)
+{
+    Type part = destination.as_complex()->part();
+    ScratchFrame<Expression> parts(context.scratch);
+    for (Expression clause : list.arguments()) {
+        if (clause.kind() == ExpressionKind::BracedList ||
+            clause.kind() == ExpressionKind::Designated ||
+            clause.type().as_class())
+            return context.not_yet(clause.where(), "ext:gnu_complex",
+                                   "this part of a complex value's list");
+        if (clause.type().as_complex())
+            return context.ill_formed(
+                clause.where(), "ext:gnu_complex",
+                "a complex value's list of two takes real parts, not '{}'",
+                clause.type());
+        auto value = list_element(part, clause);
+        if (!value)
+            return value.failure();
+        parts.append(*value);
+    }
+    return Expression(new (context) ComplexInitialization(
+        list.where(), destination.unqualified(), parts));
+}
+
 /* /3.9: an object from a list's single element, narrowing checked */
 Analysed<Expression> InitializationRules::list_element(Type destination,
                                                        Expression value)
@@ -491,7 +522,8 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
         return copy_initialize(destination, value);
     Type source = value.type();
     if (source.is_arithmetic() || source.is_enumeration() ||
-        source.as_pointer() || source.as_array() || source.as_function_type()) {
+        source.as_pointer() || source.as_array() || source.as_function_type() ||
+        source.as_complex()) {
         auto converted = pointer_value(value);
         if (!converted)
             return converted.failure();

@@ -162,9 +162,9 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next action**: `_BitInt` (B1 of "Arithmetic types" below), then
-  `_Complex` (C1); long double, `__float128`, `_Float16`/`__bf16`,
-  `__int128` and atomics (A1) are done.  After the feature: builtins,
+- **Next action**: `_BitInt` (B1 of "Arithmetic types" below); `_Complex`
+  (C1), long double, `__float128`, `_Float16`/`__bf16`, `__int128` and
+  atomics (A1) are done.  After the feature: builtins,
   builtin templates, type traits, source location.
 - **Windows** (2026-12-22): Microsoft's bit-field layout is in
   (`context/microsoft-layout.cpp`, classes without virtual bases; unnamed
@@ -259,7 +259,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | 9 |
 | R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | 12 |
 | R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | 6 |
-| R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | |
+| R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | 12 |
 | R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | |
 | R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | |
 | R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | |
@@ -414,6 +414,9 @@ Their programs:
 
 Left by the packages (refused):
 
+- R10: arithmetic, comparisons and conversions of `_Complex _Float16`;
+  `_Complex` of `__int128` and `_BitInt`; a complex non-type template
+  argument; an imaginary literal in a signature's expression (mangling).
 - R1: `__builtin_FUNCSIG` and `__FUNCSIG__` (MSVC targets'); a member whose
   default constructor, called for one subobject, takes a source location and
   is used for another; a temporary a default member initializer binds that
@@ -754,7 +757,9 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
     reducing vector builtins of them; on arm64 a vector of 4 bytes
   - [x] Windows x64's passing of them (I4)
 - [ ] B1 `_BitInt(N)`
-- [ ] C1 `_Complex`, `_Imaginary` literals
+- [x] C1 `_Complex`, imaginary literals: of every integer and
+  floating-point type, through analysis, constant evaluation, lowering,
+  calls (`__va_arg`, exceptions) and mangling
 - [x] A1 `_Atomic(T)` and the atomic builtins: "Atomics (A1)" below
 
 ## Atomics (A1)
@@ -826,7 +831,8 @@ Differences and refusals that are left:
 - Refused, of other features: `_Atomic` written after `&` (the parser keeps
   it as tokens; ill-formed); an atomic class through an ellipsis, and as a
   parameter or result on Windows (not run there); `_Atomic(_BitInt)` (B1),
-  `_Atomic(_Complex)` (C1).
+  the implicit conversion of a complex value to an `_Atomic` type, which
+  clang rejects and sema2 accepts.
 - libstdc++'s `<atomic>` is not analysed yet for other features' reasons:
   type traits of expressions, several traits, a dependent signature
   expression (`<type_traits>`).

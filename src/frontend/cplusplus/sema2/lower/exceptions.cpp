@@ -481,7 +481,7 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
     auto layout = context.layout(type);
     auto scalar = scalar_of(type);
     auto c = type.as_class();
-    bool object_value = c || is_wide(type);
+    bool object_value = c || is_wide(type) || type.as_complex();
     if (!layout || (!scalar && !object_value)) {
         refuse(e.where(), "except.throw", "an exception of this type");
         return;

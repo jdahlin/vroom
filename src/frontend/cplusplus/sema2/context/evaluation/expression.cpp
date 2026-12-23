@@ -87,7 +87,32 @@ Evaluated Evaluator::conversion(Expression e)
     if (e.written_cast() == WrittenCast::Reinterpret &&
         e.operand().type().as_member_pointer())
         return violated(Violation::ReinterpretCast, e);
+    if (e.operand().type().as_complex() &&
+        (e.conversion() == ConversionKind::ComplexToReal ||
+         e.conversion() == ConversionKind::Boolean)) {
+        ComplexOperand x;
+        if (!operand_parts(e, e.operand(), x))
+            return {};
+        if (e.conversion() == ConversionKind::ComplexToReal)
+            return valued(x.real);
+        FundamentalType which = x.type.representation();
+        Evaluated real = operated(
+            e, context.converted_value(x.real, which, FundamentalType::Bool),
+            x.real);
+        if (!real || real.value)
+            return real;
+        return operated(
+            e, context.converted_value(*x.imag, which, FundamentalType::Bool),
+            *x.imag);
+    }
     switch (e.conversion()) {
+    /* [ext:gnu_complex]: the real part, or whether a part is not zero
+       (a complex result is made by complex_value()) */
+    case ConversionKind::ComplexPromotion:
+    case ConversionKind::ComplexConversion:
+    case ConversionKind::RealToComplex:
+    case ConversionKind::ComplexToReal:
+        break;
     /* [ext:clang_atomic]: the same value */
     case ConversionKind::ToAtomic:
         return prvalue(e.operand());
@@ -269,6 +294,8 @@ Evaluated Evaluator::binary(Expression e)
     Expression r = e.right();
     Type left_type = l.type();
     Type right_type = r.type();
+    if (left_type.as_complex() || right_type.as_complex())
+        return complex_compare(e);
     Evaluated left = prvalue(l);
     if (!left)
         return left;
@@ -386,6 +413,8 @@ Evaluated Evaluator::node(Expression e)
         return valued(assigning->right);
     if (e.type().as_vector())
         return vector_value(e);
+    if (e.type().as_complex())
+        return complex_value(e);
     switch (e.kind()) {
     /* [ext:clang_vla]: a bound's effects; a variably sized type's size is no
        constant expression */
@@ -428,6 +457,18 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Conversion:
         return conversion(e);
     case ExpressionKind::Unary: {
+        /* [ext:gnu_complex]: a part of a complex prvalue */
+        if (auto complex = e.operand().type().as_complex()) {
+            Evaluated whole = prvalue(e.operand());
+            if (!whole)
+                return whole;
+            uint32_t i = 0;
+            if (e.unary_operator() == UnaryOperator::Imag)
+                i = 1;
+            Type part = complex->part().unqualified();
+            return load_scalar(e, part_at(whole.address(), part, i), part,
+                               none_value);
+        }
         Evaluated operand = prvalue(e.operand());
         if (!operand)
             return operand;

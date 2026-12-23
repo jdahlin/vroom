@@ -1525,7 +1525,7 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
     }
     if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
         !type.as_function_type() && !type.as_enumeration() &&
-        !type.as_vector() && !type.as_member_pointer())
+        !type.as_vector() && !type.as_member_pointer() && !type.as_complex())
         return context.not_yet(place, "expr.call",
                                "passing this type through an ellipsis");
     auto value = initialization.pointer_value(argument);

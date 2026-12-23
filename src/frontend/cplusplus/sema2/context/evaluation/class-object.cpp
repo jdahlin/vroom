@@ -110,7 +110,14 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         if (made)
             return whole;
     }
-    if (!c && !array && !vector) {
+    auto complex = type.as_complex();
+    if (complex) {
+        bool made = false;
+        bool whole = complex_parts(place, type, init, made);
+        if (made)
+            return whole;
+    }
+    if (!c && !array && !vector && !complex) {
         /* ([dcl.init.list]/6: the array lives as long as the object) */
         Evaluated scalar;
         if (init.kind() == ExpressionKind::Conversion &&

@@ -213,6 +213,13 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
     bool operands = x.is_integral() && y.is_integral();
     if (!integral_only)
         operands = x.is_arithmetic() && y.is_arithmetic();
+    /* [ext:gnu_complex]: complex numbers have no order */
+    bool equality =
+        op == BinaryOperator::Equal || op == BinaryOperator::NotEqual;
+    if ((x.as_complex() || y.as_complex()) && !integral_only &&
+        (!compares(op) || equality))
+        operands = (x.is_arithmetic() || x.as_complex()) &&
+                   (y.is_arithmetic() || y.as_complex());
     if (!operands)
         return invalid_operands(at, left, right);
     Type type = Type::fundamental(FundamentalType::Bool);

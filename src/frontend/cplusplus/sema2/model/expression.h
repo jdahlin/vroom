@@ -464,7 +464,16 @@ struct StringUnits {
 };
 
 /* [expr.unary.op]/7-/10: the arithmetic unary operators */
-enum class UnaryOperator : uint8_t { Plus, Minus, Not, Complement };
+enum class UnaryOperator : uint8_t {
+    Plus,
+    Minus,
+    Not,
+    Complement, /* of a complex value, its conjugate ([ext:gnu_complex]) */
+    /* [ext:gnu_complex] __real__ and __imag__: a part of a complex value,
+       of the operand's category; of a real one, itself, or zero */
+    Real,
+    Imag,
+};
 
 /* [expr.mul], [expr.add], [expr.shift], [expr.rel], [expr.eq],
    [expr.bit.and], [expr.xor], [expr.or]: the binary operators the model
@@ -563,6 +572,12 @@ enum class ConversionKind : uint8_t {
                            element type in every lane of a vector */
     ToAtomic,          /* [ext:clang_atomic]: a prvalue of T as one of
                            _Atomic(T), the same value */
+    /* [ext:gnu_complex], [impl.clang]: a complex type to another whose
+       element is a promotion of its element ([conv.fpprom], [conv.prom]) */
+    ComplexPromotion,
+    ComplexConversion, /* ... to another: each part converted */
+    RealToComplex,     /* a real value as the real part, the imaginary zero */
+    ComplexToReal,     /* the real part: only a cast writes it */
 };
 
 /* [dcl.init.aggr]/3.1: what a designator names: a member, or

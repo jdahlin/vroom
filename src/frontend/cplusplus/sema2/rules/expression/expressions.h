@@ -334,6 +334,13 @@ class ExpressionRules
        and an integer, - of two pointers, comparisons of pointers */
     Analysed<Expression> pointer_operation(Location at, BinaryOperator op,
                                            Expression left, Expression right);
+    Analysed<Expression> complex_cast(Location at, Type to, Expression value,
+                                      WrittenCast kinds);
+    Analysed<Expression>
+    complex_builtin(const BuiltinDescriptor &builtin, Location place,
+                    const ScratchFrame<Expression> &arguments);
+    Analysed<Expression> complex_part(Location at, UnaryOperator op,
+                                      Expression operand);
     Analysed<Expression> unary_values(Location at, UnaryOperator op,
                                       Expression operand);
     Failed invalid_argument(Location at, Expression operand);
@@ -1011,6 +1018,10 @@ class ExpressionRules
                                           LiteralCategory category);
     Analysed<Expression> string_literal(SyntaxElement token);
     Analysed<Expression> floating_literal(SyntaxElement token);
+    Analysed<Expression> imaginary_literal(SyntaxElement token, bool floating);
+    Analysed<Expression> imaginary_of(SyntaxElement token,
+                                      Analysed<Expression> value,
+                                      bool floating);
 
     Context &context;
     bool in_constraint = false;

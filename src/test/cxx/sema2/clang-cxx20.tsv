@@ -206,7 +206,7 @@ CXX/temp/temp.deduct/p9.cpp	not-yet	temp.over.link
 CXX/temp/temp.explicit/p8.cpp	agree
 CXX/temp/temp.fct.spec/temp.deduct/p7.cpp	not-yet	abi:expressions
 CXX/temp/temp.param/p10-2a.cpp	not-yet	temp.param
-CXX/temp/temp.param/p7.cpp	not-yet	ext:gnu_complex
+CXX/temp/temp.param/p7.cpp	not-yet	temp.over.link
 CXX/temp/temp.param/p8-cxx20.cpp	agree
 CXX/temp/temp.pre/p6.cpp	not-yet	temp.mem.enum
 CXX/temp/temp.res/p4.cpp	not-yet	dcl.spec.auto
@@ -297,11 +297,11 @@ SemaCXX/constexpr-string.cpp#2	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#3	not-yet	dcl.pre
 SemaCXX/constexpr-turing-cxx2a.cpp	agree
 SemaCXX/constexpr-vectors-access-elements.cpp	agree
-SemaCXX/constexpr-x86-avx-builtins.cpp	not-yet	ext:gnu_complex
-SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-yet	ext:gnu_complex
-SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	not-yet	ext:gnu_complex
-SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-yet	ext:gnu_complex
-SemaCXX/constexpr-x86-sse2-builtins.cpp	not-yet	ext:gnu_complex
+SemaCXX/constexpr-x86-avx-builtins.cpp	not-yet	ext:clang_builtin_functions
+SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-yet	ext:clang_builtin_functions
+SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	not-yet	ext:clang_builtin_functions
+SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-yet	ext:clang_builtin_functions
+SemaCXX/constexpr-x86-sse2-builtins.cpp	not-yet	ext:clang_builtin_functions
 SemaCXX/constrained-special-member-functions.cpp	agree
 SemaCXX/conversion-function.cpp	not-yet	class.conv.fct
 SemaCXX/copy-initialization.cpp	not-yet	over.match.copy
@@ -350,7 +350,7 @@ SemaCXX/cxx17-compat.cpp	not-yet	basic.stc.thread
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
 SemaCXX/cxx1y-variable-templates_top_level.cpp	not-yet	expr.prim.id.unqual
 SemaCXX/cxx1z-constexpr-lambdas.cpp	not-yet	basic.link
-SemaCXX/cxx1z-decomposition.cpp	not-yet	ext:gnu_complex
+SemaCXX/cxx1z-decomposition.cpp	not-yet	dcl.struct.bind
 SemaCXX/cxx20-c99-designator.cpp	agree
 SemaCXX/cxx20-c99-designator.cpp#2	agree
 SemaCXX/cxx20-c99-designator.cpp#3	agree
@@ -433,7 +433,7 @@ SemaCXX/identical-type-primary-partial-specialization.cpp	agree
 SemaCXX/implicit-special-member-deprecated.cpp	agree
 SemaCXX/inline-namespace-redeclarations.cpp	not-yet	dcl.enum
 SemaCXX/instantiate-template-broken-nontype-default.cpp	agree
-SemaCXX/integer-overflow.cpp	not-yet	ext:gnu_complex
+SemaCXX/integer-overflow.cpp	agree
 SemaCXX/invalid-base-inheritance.cpp	agree
 SemaCXX/invalid-if-constexpr.cpp	not-yet	temp.names
 SemaCXX/invalid-member-expr.cpp	agree
@@ -661,7 +661,7 @@ SemaTemplate/sort-types-builtin.cpp	not-yet	dcl.spec.auto
 SemaTemplate/sort-types-builtin.cpp#2	not-yet	dcl.spec.auto
 SemaTemplate/subst-into-subst.cpp	agree
 SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
-SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	ext:gnu_complex
+SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	temp.arg.nontype
 SemaTemplate/temp_arg_nontype_ref.cpp	not-yet	temp.class.spec
 SemaTemplate/temp_arg_string_printing.cpp	not-yet	ext:gnu_compound_literals
 SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.arg.template

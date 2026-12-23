@@ -117,7 +117,8 @@ Symbol Lowering::type_info(Type type)
             kind = "_ZTVN10__cxxabiv117__array_type_infoE";
         else if (type.as_function_type())
             kind = "_ZTVN10__cxxabiv120__function_type_infoE";
-        else if (type.fundamental_type() != FundamentalType::None)
+        else if (type.fundamental_type() != FundamentalType::None ||
+                 type.as_complex())
             kind = "_ZTVN10__cxxabiv123__fundamental_type_infoE";
         made = type_info_object(type, kind, 0, none_value, none_value,
                                 names_incomplete_class(type));

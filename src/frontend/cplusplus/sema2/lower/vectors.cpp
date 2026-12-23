@@ -605,6 +605,10 @@ bool VectorLowering::unary(Expression e, const Vector &out)
             v = mask(b.compare(Compare::Eq, v, constant(x.lane, 0), false),
                      out.lane);
             break;
+        /* (no vector has parts) */
+        case UnaryOperator::Real:
+        case UnaryOperator::Imag:
+            break;
         }
         store(out, i, v);
     }

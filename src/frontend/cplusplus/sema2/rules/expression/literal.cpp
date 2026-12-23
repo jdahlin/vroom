@@ -18,12 +18,16 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
 {
     switch (context.literal_kind(token)) {
     case LiteralKind::IntegerLiteral:
+        if (context.literal_suffix_offset(token))
+            return imaginary_literal(token, false);
         return integral_literal(token, LiteralCategory::Integer);
     case LiteralKind::CharacterLiteral:
         return integral_literal(token, LiteralCategory::Character);
     case LiteralKind::BooleanLiteral:
         return integral_literal(token, LiteralCategory::Boolean);
     case LiteralKind::FloatingPointLiteral:
+        if (context.literal_suffix_offset(token))
+            return imaginary_literal(token, true);
         return floating_literal(token);
     case LiteralKind::StringLiteral:
         return string_literal(token);
@@ -128,6 +132,14 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
     auto found = NameLookup(context).unqualified(name, token);
     if (!found)
         return found.failure();
+    /* [ext:gnu_complex]: the imaginary suffixes, when no operator is
+       named by one */
+    if (found->empty() && numeric &&
+        context.integer_literal_type(token) !=
+            Type::fundamental(FundamentalType::None)) {
+        bool floating = context.integer_literal_type(token).is_floating_point();
+        return imaginary_literal(token, floating);
+    }
     if (found->empty())
         return context.ill_formed(token, "lex.ext",
                                   "no literal operator for this suffix");
@@ -228,6 +240,36 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
         context.integral_value(context.integer_literal_value(token),
                                type.fundamental_type()),
         category);
+}
+
+/* [ext:gnu_complex]: an imaginary constant is the complex value of real
+   part zero and of the literal's value, its parts of the type the literal
+   has without its i or j */
+Analysed<Expression> ExpressionRules::imaginary_literal(SyntaxElement token,
+                                                        bool floating)
+{
+    if (floating)
+        return imaginary_of(token, floating_literal(token), floating);
+    return imaginary_of(
+        token, integral_literal(token, LiteralCategory::Integer), floating);
+}
+
+Analysed<Expression> ExpressionRules::imaginary_of(SyntaxElement token,
+                                                   Analysed<Expression> value,
+                                                   bool floating)
+{
+    if (!value)
+        return value;
+    Type part = value->type().unqualified();
+    if (part.is_int128() || is_bit_int(part.fundamental_type()))
+        return context.not_yet(token, "ext:gnu_complex",
+                               "an imaginary constant of this type");
+    ScratchFrame<Expression> parts(context.scratch);
+    parts.append(Expression(new (context) LiteralExpression(
+        token, part, ConstantValue::of(0), value->literal_category())));
+    parts.append(*value);
+    return Expression(new (context) ComplexInitialization(
+        token, context.complex_of(part), parts));
 }
 
 /* [lex.string]/6, /7, /10, /11: "array of n const char" (char8_t, char16_t,

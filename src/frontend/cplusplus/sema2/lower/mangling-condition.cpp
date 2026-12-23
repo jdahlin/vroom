@@ -150,7 +150,8 @@ void Mangler::condition(Expression converted)
         condition(e.right());
         return;
     case ExpressionKind::Unary:
-        writer.write(operator_of(e.unary_operator()));
+        if (!names_part(e.unary_operator()))
+            writer.write(operator_of(e.unary_operator()));
         condition(e.operand());
         return;
     case ExpressionKind::Logical:

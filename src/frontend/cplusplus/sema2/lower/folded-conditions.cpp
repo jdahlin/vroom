@@ -91,6 +91,11 @@ void Lowering::object_named(Expression glvalue)
     case ExpressionKind::Member:
         object_named(glvalue.object());
         return;
+    case ExpressionKind::Unary:
+        /* [ext:gnu_complex]: a part of the complex object */
+        if (glvalue.operand().type().as_complex())
+            object_named(glvalue.operand());
+        return;
     case ExpressionKind::Conversion:
         if (glvalue.operand().is_prvalue())
             objects_named(glvalue.operand());

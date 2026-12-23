@@ -352,7 +352,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         is_union = k->key() == ClassKey::Union;
     /* [basic.fundamental]/15: void, std::nullptr_t and the arithmetic
        types */
-    bool fundamental = u.form() == TypeForm::Fundamental;
+    bool fundamental = u.form() == TypeForm::Fundamental || u.as_complex();
     /* (of a scalar and of a class of the model: trivial, [basic.types]/9;
        a function, a reference and void are not object types) */
     bool object = !function && !reference && !is_void;
@@ -365,10 +365,14 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         return is_void;
     case TypeTraitKind::IsIntegral:
         return u.is_integral();
+    /* [ext:gnu_complex]: a complex type is arithmetic, and floating-point
+       as its parts are ([impl.clang]) */
     case TypeTraitKind::IsFloatingPoint:
+        if (auto complex = u.as_complex())
+            return complex->part().is_floating_point();
         return u.is_floating_point();
     case TypeTraitKind::IsArithmetic:
-        return u.is_arithmetic();
+        return u.is_arithmetic() || u.as_complex();
     /* [ext:gnu_zero_length_array] [impl.clang]: T[0] is no array of
        [dcl.array]/1, whose bound is greater than zero */
     case TypeTraitKind::IsArray:

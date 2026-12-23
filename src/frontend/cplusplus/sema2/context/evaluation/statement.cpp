@@ -229,7 +229,8 @@ Evaluator::Flow Evaluator::returned(Statement s)
        void function's operand is a void expression */
     if (frame.returns_reference)
         result = locate(*operand);
-    else if ((type.as_class() || type.as_vector()) && !frame.result.is_null())
+    else if ((type.as_class() || type.as_vector() || type.as_complex()) &&
+             !frame.result.is_null())
         result.known = initialize(frame.result, type, *operand);
     else if (type.is_void() || type.as_class())
         result = discard(*operand);
@@ -371,7 +372,8 @@ Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
     if (flow.jump == Jump::None && last) {
         if (e.type().is_void())
             flow = execute(*last);
-        else if (e.type().as_class() || e.type().as_vector()) {
+        else if (e.type().as_class() || e.type().as_vector() ||
+                 e.type().as_complex()) {
             if (!initialize(into, e.type(), *last->operand()))
                 flow = failed();
         } else {

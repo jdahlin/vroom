@@ -461,6 +461,29 @@ class Evaluator
     Evaluated construct_at(Expression e);
     Evaluated end_lifetime(Expression e);
 
+    /* ---- complex values (complex.cpp) ---- */
+    /* an operand's parts: `imag` none of a real one, whose type is `type` */
+    struct ComplexOperand {
+        Type type = Type::fundamental(FundamentalType::None);
+        ConstantValue real;
+        Optional<ConstantValue> imag;
+    };
+    ConstantAddress part_at(ConstantAddress complex, Type part,
+                            uint32_t i) const;
+    Evaluated complex_value(Expression e);
+    bool operand_parts(Expression at, Expression operand, ComplexOperand &out);
+    bool store_parts(Expression at, ConstantAddress place, Type part,
+                     ConstantValue real, ConstantValue imag);
+    bool part_operation(Expression at, BinaryOperator op, Type part,
+                        ConstantValue x, ConstantValue y, ConstantValue &out);
+    bool complex_product(Expression e, Type part, const ComplexOperand &x,
+                         const ComplexOperand &y, ConstantValue &real,
+                         ConstantValue &imag);
+    bool complex_binary(ConstantAddress place, Type part, Expression e);
+    Evaluated complex_compare(Expression e);
+    bool complex_parts(ConstantAddress place, Type type, Expression e,
+                       bool &made);
+
     /* ---- vectors (vector.cpp) ---- */
     Evaluated lane(Expression at, ConstantAddress vector, VectorType type,
                    uint32_t i);

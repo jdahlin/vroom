@@ -348,8 +348,8 @@ Analysed<Type> ExpressionRules::conditional_prvalues(Location at,
     }
     /* "arithmetic or enumeration type; the usual arithmetic conversions";
        [expr.arith.conv]/1.1: none of a scoped enumeration */
-    if (!(x.is_arithmetic() || x.is_unscoped_enumeration()) ||
-        !(y.is_arithmetic() || y.is_unscoped_enumeration()))
+    if (!(x.is_arithmetic() || x.is_unscoped_enumeration() || x.as_complex()) ||
+        !(y.is_arithmetic() || y.is_unscoped_enumeration() || y.as_complex()))
         return context.ill_formed(question, "expr.cond",
                                   "incompatible operand types ('{}' and '{}')",
                                   written_true, written_false);
@@ -359,6 +359,15 @@ Analysed<Type> ExpressionRules::conditional_prvalues(Location at,
     auto common = conversions.usual_arithmetic(if_true, if_false);
     if (!common)
         return common.failure();
+    /* [ext:gnu_complex]: the result of one complex operand is complex */
+    if (common->as_complex()) {
+        for (Expression *operand : {&if_true, &if_false}) {
+            auto converted = conversions.to_complex(*operand, *common);
+            if (!converted)
+                return converted.failure();
+            *operand = *converted;
+        }
+    }
     return *common;
 }
 

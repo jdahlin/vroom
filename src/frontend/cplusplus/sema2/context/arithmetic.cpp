@@ -446,6 +446,11 @@ OperationValue SourceReader::unary_value(UnaryOperator op,
                                          ConstantValue operand,
                                          FundamentalType type) const
 {
+    /* [ext:gnu_complex]: of a real value */
+    if (op == UnaryOperator::Real)
+        return valued(operand);
+    if (op == UnaryOperator::Imag)
+        return valued(ConstantValue::of(0));
     /* [expr.unary.op]/8: the negative of a floating-point value: its sign
        flipped (of a NaN and a zero too) */
     if (is_floating(type)) {
@@ -465,6 +470,8 @@ OperationValue SourceReader::unary_value(UnaryOperator op,
         return valued(static_cast<uint64_t>(a == 0));
     case UnaryOperator::Complement:
     case UnaryOperator::Minus:
+    case UnaryOperator::Real:
+    case UnaryOperator::Imag:
         break;
     }
     common::IntegerOperation operation = common::IntegerOperation::Negate;

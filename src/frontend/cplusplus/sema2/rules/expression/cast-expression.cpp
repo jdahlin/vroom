@@ -123,6 +123,46 @@ Analysed<Expression> ExpressionRules::overloaded_operand(Location at, Type to,
     return failed;
 }
 
+/* [ext:gnu_complex]: a static_cast, or the cast notation as one, converts
+   to, from and between complex types; its real part is the value of a
+   complex type cast to a real one */
+Analysed<Expression> ExpressionRules::complex_cast(Location at, Type to,
+                                                   Expression value,
+                                                   WrittenCast kinds)
+{
+    Type from = value.type().unqualified();
+    Type result = to.unqualified();
+    if (!cast_by_static(kinds))
+        return no_cast(at, kinds, value, to);
+    ConversionRules conversions(context);
+    Optional<ConversionKind> kind = ConversionKind::Identity;
+    if (from != result)
+        kind = conversions.complex_kind(from, result);
+    if (!kind)
+        return no_cast(at, kinds, value, to);
+    if (*kind == ConversionKind::RealToComplex) {
+        auto part = conversions.arithmetic(value, result.as_complex()->part());
+        if (!part)
+            return part.failure();
+        value = **part;
+    }
+    if (*kind == ConversionKind::ComplexToReal) {
+        Type part = from.as_complex()->part().unqualified();
+        if (part != result) {
+            value = Expression(new (context) ConversionExpression(
+                value, part, ConversionKind::ComplexToReal));
+            auto classified = conversions.classify(value, result);
+            if (!classified)
+                return classified.failure();
+            if (!*classified)
+                return no_cast(at, kinds, value, to);
+            kind = (*classified)->operation;
+        }
+    }
+    return Expression(
+        new (context) ConversionExpression(at, value, result, *kind, kinds));
+}
+
 /* [expr.cast]/4: "The conversions performed by" a static_cast or a
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
@@ -221,6 +261,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     Type result = to.unqualified();
     if (from.as_vector() || result.as_vector())
         return vector_cast(at, to, *value, kinds);
+    if ((from.as_complex() || result.as_complex()) && !result.is_enumeration())
+        return complex_cast(at, to, *value, kinds);
     /* [expr.reinterpret.cast]/2: "An expression of integral,
        enumeration, pointer, or pointer-to-member type can be explicitly
        converted to its own type; such a cast yields the value of its

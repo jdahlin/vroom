@@ -106,10 +106,13 @@ static FundamentalType builtin_base(const Context &context, BuiltinBase base)
     case BuiltinBase::Wchar:
         return FundamentalType::WcharT;
     case BuiltinBase::Float:
+    case BuiltinBase::ComplexFloat:
         return FundamentalType::Float;
     case BuiltinBase::Double:
+    case BuiltinBase::ComplexDouble:
         return FundamentalType::Double;
     case BuiltinBase::LongDouble:
+    case BuiltinBase::ComplexLongDouble:
         return FundamentalType::LongDouble;
     case BuiltinBase::Size:
         return context.size_type();
@@ -134,9 +137,13 @@ static Type builtin_type(Context &context, BuiltinType written, Location at)
             return context.pointer_to(array->element());
         return list;
     }
-    Type type = Type::fundamental(builtin_base(context, written.base))
-                    .qualified({.const_ = written.const_,
-                                .volatile_ = written.volatile_});
+    Type type = Type::fundamental(builtin_base(context, written.base));
+    if (written.base == BuiltinBase::ComplexFloat ||
+        written.base == BuiltinBase::ComplexDouble ||
+        written.base == BuiltinBase::ComplexLongDouble)
+        type = context.complex_of(type);
+    type = type.qualified(
+        {.const_ = written.const_, .volatile_ = written.volatile_});
     for (uint32_t i = 0; i < written.pointers; i++)
         type = context.pointer_to(type);
     return type;
@@ -378,6 +385,15 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     if (arguments.size() < builtin->least || arguments.size() > builtin->most)
         return wrong_argument_count(*builtin, arguments.size(), written,
                                     closing);
+    if (builtin->id == BuiltinId::MakeComplex ||
+        builtin->id == BuiltinId::ComplexReal ||
+        builtin->id == BuiltinId::ComplexImag ||
+        builtin->id == BuiltinId::ComplexConjugate) {
+        auto made = complex_builtin(*builtin, place, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     ScratchFrame<Type> types(context.scratch);
     Type returns = Type::fundamental(FundamentalType::Void);
     if (auto op = builtin_vector_operator(builtin->id)) {
@@ -526,6 +542,53 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                        "argument");
     return Optional<Expression>(new (context)
                                     CallExpression(place, *best, converted));
+}
+
+/* [ext:gnu_library_builtins]: __builtin_complex (x, y), of two values of
+   one real floating-point type, is the complex value of those parts;
+   __builtin_creal, __builtin_cimag and __builtin_conj of their complex
+   argument are __real__, __imag__ and ~ */
+Analysed<Expression>
+ExpressionRules::complex_builtin(const BuiltinDescriptor &builtin,
+                                 Location place,
+                                 const ScratchFrame<Expression> &arguments)
+{
+    InitializationRules initialization(context);
+    if (builtin.id != BuiltinId::MakeComplex) {
+        Type parameter = builtin_type(context, builtin.parameters[0], place);
+        auto value = initialization.copy_initialize(parameter, arguments[0]);
+        if (!value)
+            return value.failure();
+        if (builtin.id == BuiltinId::ComplexConjugate)
+            return unary_values(place, UnaryOperator::Complement, *value);
+        if (builtin.id == BuiltinId::ComplexImag)
+            return complex_part(place, UnaryOperator::Imag, *value);
+        return complex_part(place, UnaryOperator::Real, *value);
+    }
+    ScratchFrame<Expression> parts(context.scratch);
+    for (Expression argument : arguments) {
+        if (argument.is_type_dependent())
+            return context.not_yet(place, "ext:builtins",
+                                   "__builtin_complex of a dependent operand");
+        auto value = initialization.pointer_value(argument);
+        if (!value)
+            return value.failure();
+        parts.append(*value);
+    }
+    Type part = parts[0].type().unqualified();
+    for (Expression each : parts) {
+        if (!each.type().is_floating_point())
+            return context.ill_formed(
+                each.where(), "ext:builtins",
+                "argument type '{}' is not a real floating point type",
+                each.type());
+        if (each.type().unqualified() != part)
+            return context.ill_formed(
+                place, "ext:builtins",
+                "arguments to '{}' must have the same type", builtin.spelling);
+    }
+    return Expression(new (context) ComplexInitialization(
+        place, context.complex_of(part), parts));
 }
 
 /* [func.require]/1: "1.1 (t1.*f)(t2, ..., tN) when f is a pointer to a

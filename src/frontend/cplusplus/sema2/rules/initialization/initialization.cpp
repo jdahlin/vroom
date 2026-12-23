@@ -360,8 +360,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     Type type = destination.unqualified();
     if (auto atomic = type.as_atomic())
         return made_atomic(type, value_initialize(atomic->value(), at));
-    /* [ext:gnu_vector_size]: 0 in every lane */
-    if (type.as_vector())
+    /* [ext:gnu_vector_size], [ext:gnu_complex]: 0 in every lane or part */
+    if (type.as_vector() || type.as_complex())
         return new (context) ValueInitialized(at, type);
     if (Checked known = initializers_known(at, type); !known)
         return known.failure();
@@ -435,7 +435,7 @@ Checked InitializationRules::check_narrowing(Type destination,
     Type from_type = source.type().unqualified();
     Type to_type = destination.unqualified();
     Location at = source.where();
-    if (from_type.as_pointer()) {
+    if (from_type.as_pointer() || from_type.as_complex()) {
         if (to_type == Type::fundamental(FundamentalType::Bool)) {
             Failed failed =
                 context.ill_formed(at, "dcl.init.list",
@@ -1770,7 +1770,7 @@ void InitializationRules::check_full_expression(Expression full)
 Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
 {
     /* (a vector is no one value) */
-    if (e.type().as_vector()) {
+    if (e.type().as_vector() || e.type().as_complex()) {
         for (Expression operand : e.operands())
             (void)warn_operations(operand);
         return none_value;

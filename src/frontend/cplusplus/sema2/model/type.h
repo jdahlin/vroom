@@ -1062,7 +1062,8 @@ constexpr bool Type::is_scalar() const
                fundamental_type() == FundamentalType::StdNullptrT;
     if (form() == TypeForm::Enumeration)
         return true;
-    return as_pointer() || as_member_pointer();
+    /* [ext:gnu_complex]: a complex type is one ([impl.clang]) */
+    return as_pointer() || as_member_pointer() || as_complex();
 }
 
 struct Type::TransformationParts {

@@ -249,7 +249,8 @@ EvaluationResult Evaluator::evaluate_read(Expression name)
 EvaluationResult Evaluator::evaluate_result(Expression call)
 {
     if (!call.is_prvalue() ||
-        (!call.type().as_class() && !call.type().as_vector()))
+        (!call.type().as_class() && !call.type().as_vector() &&
+         !call.type().as_complex()))
         return evaluate(call);
     return outermost(false, [&] {
         Type type = call.type();

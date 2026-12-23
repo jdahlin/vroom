@@ -176,6 +176,12 @@ bool each_value(const Context &context, Type type, uint32_t offset,
                                 .count = count,
                                 .is_mutable = is_mutable});
     }
+    if (auto complex = type.as_complex())
+        return visit(ValuePlace{.kind = ValuePlace::Kind::Elements,
+                                .offset = offset,
+                                .type = complex->part(),
+                                .count = 2,
+                                .is_mutable = is_mutable});
     ValuePlace::Kind kind = ValuePlace::Kind::Scalar;
     if (type.as_reference())
         kind = ValuePlace::Kind::Reference;

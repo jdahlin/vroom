@@ -763,6 +763,22 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     }
     case ExpressionKind::VectorElement:
         return locate_lane(glvalue, extend);
+    /* [ext:gnu_complex]: the part __real__ or __imag__ names */
+    case ExpressionKind::Unary: {
+        auto complex = glvalue.operand().type().as_complex();
+        if (!complex && glvalue.unary_operator() == UnaryOperator::Real)
+            return locate(glvalue.operand(), extend);
+        if (!complex)
+            break;
+        Evaluated whole = locate(glvalue.operand(), extend);
+        if (!whole)
+            return whole;
+        uint32_t i = 0;
+        if (glvalue.unary_operator() == UnaryOperator::Imag)
+            i = 1;
+        return value(
+            part_at(whole.address(), complex->part().unqualified(), i));
+    }
     case ExpressionKind::MemberPointerAccess:
         return locate_through_pointer(glvalue);
     case ExpressionKind::Indirection: {
@@ -1029,7 +1045,15 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
         return violated(Violation::None, e);
     if (auto c = object.type().as_class())
         return assign_class(e, *c);
-    if (object.type().as_vector())
+    if (object.type().as_complex() && e.compound_operator()) {
+        /* [impl.clang]: no compound assignment of a complex value is a
+           constant expression; ++ and -- are (their one is written where
+           the operator is) */
+        Expression one = e.assigned_operand();
+        if (one.kind() != ExpressionKind::Literal || one.where() != e.where())
+            return violated(Violation::None, e);
+    }
+    if (object.type().as_vector() || object.type().as_complex())
         return assign_vector(e);
     Expression operand = e.assigned_operand();
     Evaluated right = prvalue(operand);

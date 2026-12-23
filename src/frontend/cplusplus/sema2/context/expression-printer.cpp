@@ -68,6 +68,10 @@ const char *unary_spelling(UnaryOperator op)
         return "!";
     case UnaryOperator::Complement:
         return "~";
+    case UnaryOperator::Real:
+        return "__real__ ";
+    case UnaryOperator::Imag:
+        return "__imag__ ";
     }
     return "";
 }

@@ -113,7 +113,8 @@ Substituted<Type> Substitution::type(Type pattern)
     if (!pattern.is_instantiation_dependent() && instances.empty() &&
         bindings.empty() && !outside_of && !pattern.is_variably_modified())
         return made(pattern);
-    if (pattern.form() == TypeForm::Fundamental)
+    /* (a complex type's part is never dependent) */
+    if (pattern.form() == TypeForm::Fundamental || pattern.as_complex())
         return made(pattern);
     if (outside_of) {
         Optional<Declaration> named;

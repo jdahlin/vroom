@@ -30,22 +30,17 @@
 namespace cplusplus::sema2
 {
 
-/* [ext:gnu_complex]: the types _Complex takes (clang's) */
+/* [ext:gnu_complex]: the types _Complex takes (clang's): the standard
+   integer and floating-point types but bool, and _Float16, __float128 and
+   the character types */
 static bool complex_part(FundamentalType part)
 {
-    switch (part) {
-    case FundamentalType::Float:
-    case FundamentalType::Double:
-    case FundamentalType::LongDouble:
-    case FundamentalType::Float128:
-    case FundamentalType::Float16:
-    case FundamentalType::Int:
-    case FundamentalType::LongInt:
-    case FundamentalType::LongLongInt:
-        return true;
-    default:
+    Type type = Type::fundamental(part);
+    if (part == FundamentalType::Bool || part == FundamentalType::Bfloat16 ||
+        part == FundamentalType::Int128 ||
+        part == FundamentalType::UnsignedInt128 || is_bit_int(part))
         return false;
-    }
+    return type.is_integral() || type.is_floating_point();
 }
 
 /* [dcl.spec]/1; [ext:gnu_vector_size]: a vector attribute among the
@@ -526,6 +521,12 @@ Analysed<Type> DeclarationRules::specified_type(
                                   "('{}' is invalid)",
                                   invalid);
     }
+    /* [ext:gnu_complex]: beside fundamental type keywords alone */
+    if (keywords.is_complex() &&
+        (named || bit_int || (specifiers && specifiers->placeholder)))
+        return context.ill_formed(written, "dcl.type",
+                                  "'_Complex' cannot be combined with this "
+                                  "type-specifier");
     /* [dcl.type]/2: "at most one defining-type-specifier": auto is one */
     if (specifiers && specifiers->placeholder) {
         if (named || keywords.type())
@@ -568,12 +569,7 @@ Analysed<Type> DeclarationRules::specified_type(
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
     if (keywords.is_complex()) {
-        /* [ext:gnu_complex]: a typedef-name alone may name a complex type,
-           as glibc's headers declare them; objects of one, their
-           conversions and arithmetic are not analysed */
-        if (!specifiers || !specifiers->typedef_)
-            return context.not_yet(written, "ext:gnu_complex",
-                                   "a complex type");
+        /* [ext:gnu_complex] */
         Type part = Type::fundamental(*type);
         if (!complex_part(*type))
             return context.not_yet(written, "ext:gnu_complex",
@@ -861,10 +857,7 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
             *alias = found->symbol_attributes().alias();
         return Type::of_enumeration(*enumeration);
     }
-    if (auto aliased = found->as_type_alias()) {
-        if (aliased->as_complex())
-            return context.not_yet(identifier, "ext:gnu_complex",
-                                   "a complex type");
+    if (found->as_type_alias()) {
         return aliased_type(*found, alias);
     }
     /* [namespace.udecl]/20: "the name introduced by the using-declaration is

@@ -198,11 +198,6 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
             return function.failure();
         type = *function;
     }
-    /* (another type made of a complex one would be used as if it were
-       none) */
-    if (specified.as_complex() && !type.as_complex())
-        return context.not_yet(written, "ext:gnu_complex",
-                               "a type made of a complex type");
     return declare_typedef_name(context, meaning->id, type, alias);
 }
 

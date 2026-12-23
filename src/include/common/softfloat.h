@@ -515,7 +515,7 @@ F128_UNUSED static F128U softfloat_to_precision(F128U a, int p)
 
 /* the 10 bytes of an x87 extended value held as above (little endian:
    64-bit significand with its explicit integer bit, then sign and exponent) */
-F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t out[10])
+F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t *out)
 {
     unsigned e = static_cast<unsigned>(a >> 112) & 0x7fff;
     uint64_t m = static_cast<uint64_t>(a >> 49) & ((1ull << 63) - 1);
@@ -529,7 +529,7 @@ F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t out[10])
 }
 
 /* softfloat_to_x87's inverse: the ten bytes as the value held here */
-F128_UNUSED static F128U softfloat_of_x87(const uint8_t in[10])
+F128_UNUSED static F128U softfloat_of_x87(const uint8_t *in)
 {
     uint64_t m = 0;
     for (int i = 0; i < 8; i++)

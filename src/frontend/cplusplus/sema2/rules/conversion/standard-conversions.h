@@ -30,6 +30,9 @@ enum class ConversionRank : uint8_t {
     ExactMatch,
     Promotion,
     Conversion,
+    /* [impl.clang]: between a real and a complex value, worse than a
+       conversion */
+    ComplexReal,
     /* [impl.clang]: a scalar to an extended vector, worse than any
        conversion to a scalar */
     VectorSplat,
@@ -50,6 +53,7 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
         return ConversionRank::ExactMatch;
     case ConversionKind::IntegralPromotion:
     case ConversionKind::FloatingPromotion:
+    case ConversionKind::ComplexPromotion:
         return ConversionRank::Promotion;
     case ConversionKind::NullPointer:
     case ConversionKind::PointerToVoid:
@@ -69,7 +73,11 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::MemberOfBase:
     case ConversionKind::MemberOfDerived:
     case ConversionKind::VectorBits:
+    case ConversionKind::ComplexConversion:
         return ConversionRank::Conversion;
+    case ConversionKind::RealToComplex:
+    case ConversionKind::ComplexToReal:
+        return ConversionRank::ComplexReal;
     case ConversionKind::VectorSplat:
         return ConversionRank::VectorSplat;
     }
@@ -162,11 +170,19 @@ class ConversionRules
        prvalues of arithmetic type, each replaced by its conversion to the
        common type, which is the answer */
     Analysed<Type> usual_arithmetic(Expression &left, Expression &right);
+    Analysed<Type> complex_arithmetic(Expression &left, Expression &right);
+    FundamentalType common_integral(FundamentalType x, FundamentalType y) const;
     /* [conv.prom]/3, /4: a prvalue of unscoped enumeration type
        converted to the type it promotes to; another prvalue as it is */
     Expression promote_enumeration(Expression prvalue);
     /* `prvalue` of integral type converted to the integral type `to` */
     Expression integral(Expression prvalue, FundamentalType to);
+    /* [ext:gnu_complex]: the conversion between `source` and `destination`,
+       one of them complex */
+    Optional<ConversionKind> complex_kind(Type source, Type destination) const;
+    /* [ext:gnu_complex]: a prvalue of real type as the real part of the
+       complex type `to`, or converted to another complex type */
+    Analysed<Expression> to_complex(Expression prvalue, Type to);
 
   private:
     Analysed<Optional<ConversionKind>> arithmetic_kind(Expression value,

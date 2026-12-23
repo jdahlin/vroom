@@ -124,6 +124,8 @@ class SubobjectSearch
             return in_class(*c, base, offset);
         if (auto vector = type.as_vector())
             return in_vector(*vector, base, offset);
+        if (auto complex = type.as_complex())
+            return in_complex(complex->part(), base, offset);
         return false;
     }
 
@@ -161,6 +163,17 @@ class SubobjectSearch
             return false;
         found.first = base + offset;
         found.count = 1U;
+        return true;
+    }
+    /* [ext:gnu_complex]: the two parts, as an array's elements */
+    bool in_complex(Type part, uint32_t base, uint32_t offset)
+    {
+        auto layout = context.layout(part);
+        if (!layout || !same_object_type(part, target) ||
+            offset % layout->size || offset / layout->size >= 2)
+            return false;
+        found.first = base;
+        found.count = 2U;
         return true;
     }
     bool in_class(Class c, uint32_t base, uint32_t offset)

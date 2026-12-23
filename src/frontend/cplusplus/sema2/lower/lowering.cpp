@@ -5,6 +5,7 @@
 #include "inline-assembly.h"
 #include "lowering.h"
 #include "vectors.h"
+#include "complex.h"
 #include "../context/exception-specification.h"
 #include "linkage.h"
 #include "mangling.h"
@@ -2242,7 +2243,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         initialize_object(e, object, false, b);
         return object;
     }
-    if (e.type().as_vector()) {
+    if (e.type().as_vector() || e.type().as_complex()) {
         if (assignment && assignment->old_left &&
             e.kind() == ExpressionKind::Assigned)
             return *assignment->old_left;
@@ -2343,6 +2344,12 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::FloatingPromotion:
         case ConversionKind::FloatingConversion:
         case ConversionKind::FloatingIntegral:
+        /* [ext:gnu_complex]: (a complex result is made by
+           initialize_object) */
+        case ConversionKind::ComplexPromotion:
+        case ConversionKind::ComplexConversion:
+        case ConversionKind::RealToComplex:
+        case ConversionKind::ComplexToReal:
             return arithmetic_conversion(e, b);
         /* (a void value is only discarded: lowered by discarded();
            DerivedToDirectBase is of a glvalue alone) */
@@ -2726,6 +2733,16 @@ void Lowering::end_conditional_arm(const ConditionalPaths &paths, bool first,
 Value Lowering::unary(Expression e, FunctionBuilder &b)
 {
     using codegen::gen::Binary;
+    /* [ext:gnu_complex]: __real__ or __imag__ of a complex prvalue */
+    if (e.operand().type().as_complex()) {
+        Optional<Scalar> part = scalar_of(e.type());
+        Value at = ComplexLowering(*this, b).part_address(e);
+        if (part)
+            return b.load({.address = at,
+                           .scalar = *part,
+                           .align = scalar_bytes(*part),
+                           .is_volatile = false});
+    }
     Optional<Scalar> scalar = scalar_of(e.operand().type());
     if (!scalar) {
         refuse(e.where(), "expr.unary.op", "lowering an operator of this type");
@@ -2735,7 +2752,13 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
     vir::Type type = codegen::gen::scalar_type(*scalar);
     switch (e.unary_operator()) {
     case UnaryOperator::Plus:
+    case UnaryOperator::Real:
         return value;
+    /* [ext:gnu_complex]: of a real value, evaluated */
+    case UnaryOperator::Imag:
+        if (codegen::gen::scalar_is_float(*scalar))
+            return constant_value(*scalar, 0, b);
+        return b.integer(type, 0);
     /* /8: "The negative of an unsigned quantity is computed by subtracting
        its value from 2^n" (a signed one's out of range is undefined) */
     case UnaryOperator::Minus: {
@@ -2858,6 +2881,8 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
     using codegen::gen::Compare;
     if (e.binary_operator() == BinaryOperator::ThreeWay)
         return three_way(e, b);
+    if (e.left().type().as_complex() || e.right().type().as_complex())
+        return ComplexLowering(*this, b).compare(e);
     if (e.left().type().as_pointer() || e.right().type().as_pointer())
         return pointer_binary(e, b);
     if (e.left().type().as_member_pointer() && !back_end.windows())
@@ -2960,6 +2985,8 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
    false; any other value is converted to true" */
 Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
 {
+    if (e.operand().type().as_complex())
+        return ComplexLowering(*this, b).converted(e);
     if (e.operand().type().as_member_pointer() && !back_end.windows())
         return member_pointer_test(e.operand(), b);
     Optional<Scalar> from = scalar_of(e.operand().type());
@@ -3242,7 +3269,6 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:
     case ExpressionKind::VectorOperation:
-    case ExpressionKind::Unary:
     case ExpressionKind::Logical:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
@@ -3262,6 +3288,13 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         break;
     /* [expr.comma]/1: the right operand's object; [expr.cond]/7.1: the
        chosen operand's */
+    /* [ext:gnu_complex]: the part __real__ or __imag__ names */
+    case ExpressionKind::Unary:
+        if (e.operand().type().as_complex())
+            return ComplexLowering(*this, b).part_address(e);
+        if (e.unary_operator() == UnaryOperator::Real)
+            return address(e.operand(), b);
+        break;
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return address(e.right(), b);
@@ -3337,6 +3370,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     }
     if (object.type().as_vector())
         return assign_vector(e, b);
+    if (object.type().as_complex())
+        return assign_complex(e, b);
     if (is_wide(object.type()))
         return assign_wide(e, b);
     /* (two words: the right operand's kept apart until the object is

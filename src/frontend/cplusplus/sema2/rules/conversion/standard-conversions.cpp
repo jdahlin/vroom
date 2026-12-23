@@ -300,6 +300,54 @@ Expression ConversionRules::promote_enumeration(Expression prvalue)
         ConversionKind::IntegralPromotion);
 }
 
+Optional<ConversionKind> ConversionRules::complex_kind(Type source,
+                                                       Type destination) const
+{
+    auto from = source.as_complex();
+    auto to = destination.as_complex();
+    if (from && destination.fundamental_type() == FundamentalType::Bool)
+        return ConversionKind::Boolean;
+    Type part = source;
+    if (from)
+        part = from->part();
+    else if (!source.is_arithmetic() && !source.is_unscoped_enumeration())
+        return none_value;
+    if (!to) {
+        if (!destination.is_arithmetic())
+            return none_value;
+        return ConversionKind::ComplexToReal;
+    }
+    if (!from)
+        return ConversionKind::RealToComplex;
+    Type other = to->part();
+    if (part == other)
+        return ConversionKind::Identity;
+    /* [impl.clang]: a promotion of the elements is one of the complex */
+    if ((part.fundamental_type() == FundamentalType::Float &&
+         other.fundamental_type() == FundamentalType::Double) ||
+        (part.is_integral() && other.is_integral() &&
+         promoted(part.fundamental_type()) == other.fundamental_type()))
+        return ConversionKind::ComplexPromotion;
+    return ConversionKind::ComplexConversion;
+}
+
+Analysed<Expression> ConversionRules::to_complex(Expression prvalue, Type to)
+{
+    to = to.unqualified();
+    Type source = prvalue.type().unqualified();
+    Optional<ConversionKind> kind = complex_kind(source, to);
+    if (source == to)
+        return prvalue;
+    /* (a real value is converted to the parts' type first) */
+    if (*kind == ConversionKind::RealToComplex) {
+        auto part = arithmetic(prvalue, to.as_complex()->part());
+        if (!part)
+            return part.failure();
+        prvalue = **part;
+    }
+    return Expression(new (context) ConversionExpression(prvalue, to, *kind));
+}
+
 Analysed<Optional<ConversionKind>>
 ConversionRules::arithmetic_kind(Expression value, Type destination)
 {
@@ -308,6 +356,11 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
     /* [impl.clang]: a prvalue of an _Atomic type converts to nothing */
     if (source.as_atomic())
         return Optional<ConversionKind>();
+    if (source.as_complex() || destination.as_complex()) {
+        if (source == destination)
+            return Optional<ConversionKind>(ConversionKind::Identity);
+        return complex_kind(source, destination);
+    }
     if (source.is_enumeration() || destination.is_enumeration())
         return enumeration_kind(source, destination);
     FundamentalType to = destination.fundamental_type();
@@ -560,6 +613,25 @@ Analysed<Expression> ConversionRules::apply(Expression prvalue,
     }
     if (classified.operation == ConversionKind::Identity)
         return prvalue;
+    if (classified.operation == ConversionKind::RealToComplex)
+        return to_complex(prvalue, destination);
+    if (classified.operation == ConversionKind::ComplexToReal) {
+        /* [impl.clang]: ranked as a conversion, and no implicit one is
+           permitted; where only its validity is asked it is one */
+        if (!context.is_trapping())
+            return context.ill_formed(
+                prvalue.where(), "ext:gnu_complex",
+                "implicit conversion from '{}' to '{}' is not permitted in "
+                "C++",
+                prvalue.type(), destination);
+        prvalue = new (context) ConversionExpression(
+            prvalue, prvalue.type().as_complex()->part().unqualified(),
+            ConversionKind::ComplexToReal);
+        auto real = arithmetic(prvalue, destination);
+        if (!real)
+            return real.failure();
+        return **real;
+    }
     /* (the scalar is converted to the lanes' type first) */
     if (classified.operation == ConversionKind::VectorSplat) {
         auto lane = arithmetic(prvalue, destination.as_vector()->element());
@@ -613,6 +685,8 @@ ConversionRules::sequence(Expression value, Type destination)
     }
     if (from.as_vector() || destination.as_vector())
         return vector_sequence(from, destination);
+    if (from.as_complex() || destination.as_complex())
+        return classify(value, destination);
     if ((from.is_arithmetic() || from.is_enumeration()) &&
         (destination.is_arithmetic() || destination.is_enumeration()))
         return classify(value, destination);

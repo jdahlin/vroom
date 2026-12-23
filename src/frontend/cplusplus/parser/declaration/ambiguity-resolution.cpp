@@ -104,6 +104,9 @@ bool Parser::parenthesized_type_id(bool cast)
        (glibc's CPU_ISSET_S) */
     if (at(ExtensionKeyword::Extension, 1))
         return false;
+    /* [ext:gnu_complex]: __real__ and __imag__ likewise */
+    if (at(ExtensionKeyword::Real, 1) || at(ExtensionKeyword::Imag, 1))
+        return false;
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
     FlagSet greater(greater_is_operator, true);

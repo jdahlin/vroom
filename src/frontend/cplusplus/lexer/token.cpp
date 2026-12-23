@@ -142,14 +142,25 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
         if (PpNumberAnalysis a; !analyze_pp_number(
                 spelling_buffer.data(), spelling_buffer.size(), pp.location, a))
             out.kind = TokenKind::Invalid;
-        else if (a.ud_suffix) {
+        else if (a.ud_suffix && !a.imaginary) {
             out.literal = LiteralKind::UserDefinedLiteral;
             own_value(out).ud_suffix_offset =
                 static_cast<uint32_t>(a.suffix_begin);
-        } else if (a.floating)
-            convert_floating_point_literal(a, out);
-        else
-            convert_integer_literal(a, out);
+        } else {
+            if (a.floating)
+                convert_floating_point_literal(a, out);
+            else
+                convert_integer_literal(a, out);
+            /* [ext:gnu_complex]: an imaginary constant keeps where its
+               suffix begins: with no literal operator of that name, a
+               user-defined one too is the constant */
+            if (a.imaginary && out.kind == TokenKind::Literal) {
+                if (a.ud_suffix)
+                    out.literal = LiteralKind::UserDefinedLiteral;
+                own_value(out).ud_suffix_offset =
+                    static_cast<uint32_t>(a.suffix_begin);
+            }
+        }
         break;
     case PreprocessingTokenKind::CharacterLiteral:
         spelled(source, 0, spelling_buffer.get());

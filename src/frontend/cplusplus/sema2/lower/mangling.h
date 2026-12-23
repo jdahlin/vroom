@@ -17,6 +17,11 @@ namespace cplusplus::sema2
 /* [abi:mangling-operator]: the code of a built-in operator */
 itanium::OperatorName operator_of(BinaryOperator op);
 itanium::OperatorName operator_of(UnaryOperator op);
+/* [ext:gnu_complex]: __real__ or __imag__ */
+constexpr bool names_part(UnaryOperator op)
+{
+    return op == UnaryOperator::Real || op == UnaryOperator::Imag;
+}
 
 class Mangler
 {

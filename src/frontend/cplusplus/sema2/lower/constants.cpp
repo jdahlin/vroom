@@ -391,6 +391,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     if (linkage == ObjectLinkage::Vague)
         naming_linkage = linkage;
     if (type.atomic_value().as_class() || type.as_array() || type.as_vector() ||
+        type.atomic_value().as_complex() ||
         has_two_words(type.atomic_value().representation())) {
         contents(
             symbol,

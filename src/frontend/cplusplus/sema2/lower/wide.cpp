@@ -8,6 +8,7 @@
  * functions.
  */
 #include "lowering.h"
+#include "complex.h"
 
 namespace cplusplus::sema2
 {
@@ -491,6 +492,11 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
    any object is made by (initialize_object) */
 bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
 {
+    if (e.kind() == ExpressionKind::Conversion &&
+        e.operand().type().as_complex()) {
+        ComplexLowering(*this, b).copy_part(e, at);
+        return true;
+    }
     /* (an assignment's operand and old value, held as objects) */
     Optional<Value> held;
     if (assignment && assignment->operand == e)
@@ -608,6 +614,15 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         wide_binary(e, at, b);
         return true;
     case ExpressionKind::Unary: {
+        if (e.operand().type().as_complex()) {
+            ComplexLowering(*this, b).copy_part(e, at);
+            return true;
+        }
+        if (e.unary_operator() == UnaryOperator::Imag) {
+            refuse(e.where(), "ext:gnu_complex",
+                   "lowering __imag__ of a value of this type");
+            return true;
+        }
         if (is_half(kind)) {
             if (e.unary_operator() == UnaryOperator::Minus)
                 half_negate(e, at, b);
@@ -644,6 +659,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
             break;
         }
         case UnaryOperator::Not:
+        case UnaryOperator::Real:
+        case UnaryOperator::Imag:
             refuse(e.where(), "expr.unary.op",
                    "lowering this operator of an __int128");
             return true;

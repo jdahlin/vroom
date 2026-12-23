@@ -781,6 +781,9 @@ static PreprocessingOpOrPunc unary_token(UnaryOperator op)
         return PreprocessingOpOrPunc::Exclamation;
     case UnaryOperator::Complement:
         return PreprocessingOpOrPunc::Tilde;
+    case UnaryOperator::Real:
+    case UnaryOperator::Imag:
+        break;
     }
     VBUG("a unary operator of no punctuator");
 }
@@ -789,10 +792,15 @@ static PreprocessingOpOrPunc unary_token(UnaryOperator op)
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
+    SyntaxElement op = syntax::unary_operator(written);
+    /* [ext:gnu_complex] */
+    if (op.extension_keyword() == ExtensionKeyword::Real)
+        return arithmetic_unary(written, UnaryOperator::Real);
+    if (op.extension_keyword() == ExtensionKeyword::Imag)
+        return arithmetic_unary(written, UnaryOperator::Imag);
     if (written.of_type() || written.of_expression() || written.sizeof_pack() ||
         written.datasizeof())
         return size_or_alignment(written);
-    SyntaxElement op = syntax::unary_operator(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);
     if (op.is(PreprocessingOpOrPunc::Plus))
         return arithmetic_unary(written, UnaryOperator::Plus);
@@ -942,6 +950,8 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
 Analysed<Expression>
 ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
 {
+    if (op == UnaryOperator::Real || op == UnaryOperator::Imag)
+        return complex_part(at, op, operand);
     /* [over.match.oper]/2: an operand of class type finds an operator
        function, or a built-in one by its conversion functions ([over.unary]/1: "@x" as "x.operator@()" or
        "operator@(x)") */
@@ -994,6 +1004,9 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
        the argument." */
     if (op == UnaryOperator::Plus && type.as_pointer())
         return *value;
+    /* [ext:gnu_complex]: + - and ~, the conjugate, of a complex value */
+    if (type.as_complex())
+        return new (context) UnaryExpression(at, op, *value, type);
     Expression operand_value = conversions.promote_enumeration(*value);
     type = operand_value.type().unqualified();
     /* /8: "The operand of the unary - operator shall have arithmetic or
@@ -1010,6 +1023,40 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
     return new (context)
         UnaryExpression(at, op, conversions.integral(operand_value, promoted),
                         Type::fundamental(promoted));
+}
+
+/* [ext:gnu_complex]: __real__ and __imag__ of a complex value, a part of
+   the object, of the operand's category and volatility ([impl.clang]: its
+   const is dropped); of a real value __real__ is the operand itself and
+   __imag__ zero */
+Analysed<Expression>
+ExpressionRules::complex_part(Location at, UnaryOperator op, Expression operand)
+{
+    Type type = operand.type();
+    if (auto complex = type.as_complex()) {
+        Type part = complex->part().qualified(
+            {.volatile_ = type.qualifiers().volatile_});
+        return Expression(new (context) UnaryExpression(at, op, operand, part,
+                                                        operand.category()));
+    }
+    if (!type.is_arithmetic())
+        return invalid_argument(at, operand);
+    if (op == UnaryOperator::Real) {
+        /* (of a glvalue, a unary expression of its own, which decltype
+           sees as one; [impl.clang]: of a bit-field its value) */
+        if (operand.is_prvalue())
+            return operand;
+        if (designated_bit_field(operand))
+            return InitializationRules(context).pointer_value(operand);
+        return Expression(new (context) UnaryExpression(at, op, operand, type,
+                                                        operand.category()));
+    }
+    InitializationRules initialization(context);
+    auto value = initialization.pointer_value(operand);
+    if (!value)
+        return value.failure();
+    return Expression(new (context)
+                          UnaryExpression(at, op, *value, value->type()));
 }
 
 /* clang: "invalid argument type 'T' to unary expression" */
