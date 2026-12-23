@@ -33,14 +33,48 @@ class OverloadResolution
     friend struct ViableOrder;
 
   public:
+    /* [over.match.viable]/2, /3: which candidates have a parameter for each
+       argument and their constraints satisfied, in the order considered:
+       found once, when made */
+    struct Rows {
+        explicit Rows(OverloadResolution &resolution)
+            : candidates(resolution.context.scratch),
+              found(resolution.eligible(candidates))
+        {
+        }
+        ScratchFrame<uint32_t> candidates;
+        Checked found;
+    };
+    /* one choice from the candidates, made after the last consider(): each
+       eligible candidate's row, and the rows' implicit conversion sequences
+       (a frame grows only while it is the top one: the rows are complete
+       before the sequences start) */
+    struct Attempt {
+        explicit Attempt(OverloadResolution &resolution)
+            : rows(resolution), sequences(resolution.context.scratch)
+        {
+        }
+        uint32_t size() const
+        {
+            return rows.candidates.size();
+        }
+        Rows rows;
+        ScratchFrame<ConversionSequence> sequences;
+        /* the sequences are those of every row */
+        bool ranked = false;
+    };
     /* a resolution of a call of `name` written at `at` with these
        arguments */
     OverloadResolution(Context &context, Location at, Name name,
                        const ScratchFrame<Expression> &arguments)
         : context(context), at(at), name(name), arguments(arguments),
           candidates(context.scratch), ranking(context),
-          assignments(context.unsatisfied_assignments)
+          assignments(context.deductions_failed_by_assignment)
     {
+    }
+    ~OverloadResolution()
+    {
+        context.deductions_failed_by_assignment = assignments;
     }
     OverloadResolution(const OverloadResolution &) = delete;
     OverloadResolution &operator=(const OverloadResolution &) = delete;
@@ -73,10 +107,9 @@ class OverloadResolution
     {
         of_guides = true;
     }
-    Analysed<Optional<Function>>
-    best_guide(ScratchFrame<ConversionSequence> &sequences)
+    Analysed<Optional<Function>> best_guide(Attempt &attempt)
     {
-        return choose(sequences);
+        return choose(attempt);
     }
     Location where() const
     {
@@ -116,23 +149,21 @@ class OverloadResolution
                                  bool variadic, Optional<Function> declared);
     /* [over.match.best]/3: the one viable function better than all
        others; none after a diagnostic (none viable, ambiguous) or a
-       refusal.  `sequences` (a frame opened after the last consider())
-       is left holding the chosen function's implicit conversion
-       sequences, the implied object's first: what initialization applies
-       to the arguments.  It is left empty when a lone viable function is
-       taken without ranking: initialization classifies its arguments
-       itself (once), and says why one does not convert */
+       refusal.  The attempt's sequences are left the chosen function's,
+       the implied object's first: what initialization applies to the
+       arguments.  They are left empty when a lone viable function is taken
+       without ranking: initialization classifies its arguments itself
+       (once), and says why one does not convert */
     /* [temp.inst]/4: a specialization chosen is defined (its body
        instantiated, once) */
-    Analysed<Function>
-    best_viable_function(ScratchFrame<ConversionSequence> &sequences);
+    Analysed<Function> best_viable_function(Attempt &attempt);
     /* the same of a resolution with built-in candidates: none when a
        built-in one is chosen, or no candidate considered is viable */
-    Analysed<Optional<Function>>
-    best_operator(ScratchFrame<ConversionSequence> &sequences);
-    /* [dcl.fct.def.coroutine]/4, /9: whether any candidate is viable (other
-       arguments are tried when none is) */
-    Analysed<bool> any_viable();
+    Analysed<Optional<Function>> best_operator(Attempt &attempt);
+    /* whether any candidate is viable, for a caller that does something else
+       when none is ([expr.new]/18, [dcl.fct.def.coroutine]/4, /9): what it
+       ranks, the choice from the same attempt reads */
+    Analysed<bool> any_viable(Attempt &attempt);
     /* the candidate best_operator() chose */
     Candidate chosen() const
     {
@@ -144,9 +175,8 @@ class OverloadResolution
 
   private:
     Failed unexplained(Failed failed);
-    Analysed<Optional<Function>>
-    choose(ScratchFrame<ConversionSequence> &sequences);
-    Checked rank(ScratchFrame<ConversionSequence> &sequences);
+    Analysed<Optional<Function>> choose(Attempt &attempt);
+    Checked rank(Attempt &attempt);
     /* [over.match.best]/2: the built-in candidate against the best of
        those considered, whose sequences are `sequences`' first row */
     Analysed<bool>
@@ -154,9 +184,12 @@ class OverloadResolution
                        const ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
     Checked check_constraints();
+    /* the candidates that viable_by_count() and their constraints leave,
+       appended to `rows` */
+    Checked eligible(ScratchFrame<uint32_t> &rows);
     /* [ext:gnu_attributes]: the enable_if conditions of the candidates that
        have a sequence for each argument */
-    Checked check_conditions(const ScratchFrame<ConversionSequence> &sequences);
+    Checked check_conditions(const Attempt &attempt);
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const
     {
@@ -164,8 +197,11 @@ class OverloadResolution
             return "constructor";
         return "function";
     }
-    /* the viable function of row `row` of the sequences */
-    Candidate viable(uint32_t row) const;
+    /* the candidate of row `row` of the attempt */
+    Candidate candidate_at(const Attempt &attempt, uint32_t row) const
+    {
+        return candidates[attempt.rows.candidates[row]];
+    }
     /* the operand candidate `c`'s parameter `i` takes, its implicit object
        parameter counted ([over.match.oper]/3.4.2: the other one of a
        reversed candidate's) */
@@ -186,21 +222,17 @@ class OverloadResolution
     static bool same_parameters(Function a, Function b);
 
   private:
-    void
-    warn_ambiguous_reversed(uint32_t best, uint32_t count,
-                            const ScratchFrame<ConversionSequence> &sequences);
+    void warn_ambiguous_reversed(uint32_t best, const Attempt &attempt);
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
     int inherited_order(Function f1, Function f2) const;
     void candidate_note(Function f);
     /* clang: "candidate disabled: MESSAGE" */
     [[gnu::cold]] void disabled_note(const Candidate &c);
-    bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
-                uint32_t f2);
+    bool better(const Attempt &attempt, uint32_t f1, uint32_t f2);
     /* [over.match.viable]/3: row `f` has an implicit conversion sequence
        for each argument */
-    bool has_sequences(const ScratchFrame<ConversionSequence> &sequences,
-                       uint32_t f) const;
+    bool has_sequences(const Attempt &attempt, uint32_t f) const;
     /* a row's sequences: the implied object's first, when there is one */
     uint32_t width() const;
     /* of an operator's operands, 1 for a member candidate (the first
@@ -220,18 +252,14 @@ class OverloadResolution
     /* clang: "candidate function not viable: no known conversion from
        'float *' to 'int *' for 1st argument", of row `row` */
     [[gnu::cold, gnu::noinline]] void
-    conversion_note(const Candidate &c,
-                    const ScratchFrame<ConversionSequence> &sequences,
-                    uint32_t row);
+    conversion_note(const Candidate &c, const Attempt &attempt, uint32_t row);
     /* [dcl.fct.def.delete]/2: the best viable function is deleted */
-    [[gnu::cold, gnu::noinline]] Failed
-    deleted_chosen(Function chosen,
-                   const ScratchFrame<ConversionSequence> &sequences);
+    [[gnu::cold, gnu::noinline]] Failed deleted_chosen(Function chosen,
+                                                       const Attempt &attempt);
     /* no viable function, and why each candidate is not (by its row of
        `sequences` when it has one) */
-    [[gnu::cold, gnu::noinline]] Failed
-    none_viable(const char *message,
-                const ScratchFrame<ConversionSequence> &sequences);
+    [[gnu::cold, gnu::noinline]] Failed none_viable(const char *message,
+                                                    const Attempt &attempt);
 
     Context &context;
     Location at;
@@ -250,7 +278,7 @@ class OverloadResolution
        when the best is asked for) */
     ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
-    /* context.unsatisfied_assignments before the candidates were
+    /* context.deductions_failed_by_assignment before the candidates were
        gathered */
     uint32_t assignments;
 };

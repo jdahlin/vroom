@@ -625,7 +625,7 @@ bool AccessRules::subobject_member_usable(Class of, Declaration member,
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
-    if (!context.unevaluated &&
+    if (!context.within.unevaluated &&
         (what == Destroyed::Variable || what == Destroyed::Temporary))
         context.mark_constructed(c, context.location(at));
     if (!c.has_restricted_destructor())

@@ -27,6 +27,25 @@ void Context::mark_lowering_nonconstant(Expression e)
     storage.expressions[e.index()].lowering_nonconstant = true;
 }
 
+Expression Context::satisfaction_value(Location at, Satisfaction found)
+{
+    Expression value = new (*this)
+        LiteralExpression(at, Type::fundamental(FundamentalType::Bool),
+                          holds(found), LiteralCategory::Boolean);
+    if (found == Satisfaction::UnsatisfiedByAssignment)
+        false_by_assignment.append(value.index());
+    return value;
+}
+
+bool Context::is_false_by_assignment(Expression e) const
+{
+    /* (asked mostly of the last one made) */
+    uint32_t i = false_by_assignment.size();
+    while (i && e.index().precedes(false_by_assignment[i - 1]))
+        i--;
+    return i && false_by_assignment[i - 1] == e.index();
+}
+
 void Context::parenthesized(Expression e)
 {
     uint8_t &count = storage.expressions[e.index()].parentheses;
@@ -270,10 +289,10 @@ bool Context::in_template() const
 {
     if (instantiating)
         return false;
-    bool within = false;
     for (Optional<Scope> s = current; s; s = s->enclosing())
-        within = within || s->is_template_parameters();
-    return within;
+        if (s->is_template_parameters())
+            return true;
+    return false;
 }
 
 DeclarationIndex Context::next_declaration() const

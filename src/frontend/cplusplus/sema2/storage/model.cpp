@@ -1506,7 +1506,7 @@ Optional<Expression> Function::trailing_requires_clause() const
     return Expression(*home, *declared.record().trailing_requires_clause);
 }
 
-Optional<bool> Function::satisfied() const
+Optional<Satisfaction> Function::satisfied() const
 {
     return record().satisfied;
 }
@@ -3422,6 +3422,16 @@ bool Class::is_constructed_elsewhere() const
 bool Class::has_constexpr_destructor() const
 {
     return !record().nonconstexpr_destructor;
+}
+
+bool Class::has_constexpr_default_constructor() const
+{
+    return !record().nonconstexpr_default_constructor;
+}
+
+bool Class::has_nothrow_destruction() const
+{
+    return record().nothrow_destruction;
 }
 
 bool Class::is_literal() const

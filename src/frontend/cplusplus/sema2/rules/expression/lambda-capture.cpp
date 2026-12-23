@@ -271,7 +271,7 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
           Declaration(lambda->closure).index().precedes(entity.index())));
     /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
        operand" alone captures the entity */
-    if (variable && (own || context.unevaluated > 0))
+    if (variable && (own || context.within.unevaluated > 0))
         return new (context) VariableName(at, *variable);
     /* (an init-capture outside its lambda-expression's body: in its
        lambda-declarator) */
@@ -364,7 +364,7 @@ Analysed<Optional<Expression>> LambdaRules::captured_this(Location at,
         auto value = this_outside(at, lambda.outer, lambda.enclosing);
         if (!value || !*value)
             return value;
-        if (context.unevaluated > 0)
+        if (context.within.unevaluated > 0)
             return value;
         if (lambda.capture_default == CaptureDefault::None) {
             Failed failed =
@@ -399,7 +399,7 @@ LambdaRules::dependent_member_call(Location at, const LookupResult &found,
                                    CheckedSpan<const TemplateArgument> given)
 {
     auto lambda = context.active_lambda();
-    if (!lambda || !lambda->generic_depth || context.unevaluated > 0 ||
+    if (!lambda || !lambda->generic_depth || context.within.unevaluated > 0 ||
         !names_non_static_member(found) ||
         !ExpressionRules(context).implies_object(*found.first()))
         return done;

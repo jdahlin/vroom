@@ -12,6 +12,7 @@
 #include "../../context/expression-printer.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../template/templates.h"
 
 #include <bit>
 
@@ -146,7 +147,6 @@ Analysed<Optional<Expression>>
 DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
-    uint32_t assignments = context.unsatisfied_assignments;
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
@@ -157,8 +157,8 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
         context.in_template())
         return Optional<Expression>(*analysed);
     if (Checked held = static_assert_holds(written, *analysed); !held) {
-        if (context.unsatisfied_assignments != assignments &&
-            !context.is_trapping())
+        if (!context.is_trapping() &&
+            TemplateRules(context).explained_by_assignment(*analysed))
             return context.not_yet(written, "temp.constr.atomic",
                                    "explaining an unsatisfied constraint on "
                                    "an assignment");

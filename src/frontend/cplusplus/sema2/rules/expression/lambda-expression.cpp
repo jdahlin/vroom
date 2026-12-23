@@ -44,8 +44,8 @@ Expression LambdaRules::made(Location at, Closure closure,
 Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
                           Type returns, FunctionParameters parameters)
 {
-    Restore<uint32_t> evaluated(context.unevaluated, 0);
-    Restore<bool> no_condition(context.constant_condition, false);
+    Restore<uint32_t> evaluated(context.within.unevaluated, 0);
+    Restore<bool> no_condition(context.within.constant_condition, false);
     Restore<Optional<LambdaBody &>> within(context.lambda_body, lambda);
     auto member_defined = context.nesting.member_defined;
     FunctionScope scope(context, returns, context.parameter_list(parameters),

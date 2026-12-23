@@ -20,6 +20,9 @@ namespace cplusplus::sema2
    of a complete one, its destructor accessible: checked at once, or by the
    DecltypeOperand whose operand the call is directly in */
 Checked call_result(Context &context, const CallResult &result);
+/* `call` is the call whose result was last checked by call_result() for its
+   function and place: known by it from here on */
+Expression call_made(Context &context, Expression call);
 
 class DecltypeOperand
 {

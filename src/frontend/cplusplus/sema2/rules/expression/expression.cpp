@@ -228,8 +228,8 @@ Analysed<Expression> ExpressionRules::variable_template_id(
             *of, given.span(), context.location(written));
         if (!satisfied)
             return satisfied.failure();
-        return new (context) LiteralExpression(written, bool_, *satisfied,
-                                               LiteralCategory::Boolean);
+        return context.satisfaction_value(context.location(written),
+                                          *satisfied);
     }
     if (dependent) {
         Type type = context.dependent_type();
@@ -423,8 +423,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     if (variable) {
         /* [dcl.fct.default]/9: "A parameter shall not appear as a
            potentially-evaluated expression in a default argument." */
-        if (context.default_argument_of && !context.unevaluated &&
-            variable->scope() == *context.default_argument_of)
+        if (context.within.default_argument_of && !context.within.unevaluated &&
+            variable->scope() == *context.within.default_argument_of)
             return context.ill_formed(identifier, "dcl.fct.default",
                                       "default argument references parameter "
                                       "'{}'",
@@ -765,7 +765,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     auto data_member = found->first()->as_data_member();
     /* [expr.prim.id]/2.3: in an unevaluated operand, of no object */
     if (data_member && !found->base_using() &&
-        (context.unevaluated || implies_object(*data_member))) {
+        (context.within.unevaluated || implies_object(*data_member))) {
         Location place = context.location(identifier);
         auto object = implicit_object(place, *data_member);
         if (!object)
