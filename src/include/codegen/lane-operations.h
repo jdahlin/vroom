@@ -56,6 +56,8 @@ class LaneOperations
                   const LaneOperand &x, const LaneOperand &y);
     bool magnitude(const LaneOperand &out, Scalar s, uint64_t count,
                    const LaneOperand &x);
+    /* size bytes of x, a vector's */
+    bool copy(const LaneOperand &out, const LaneOperand &x, uint64_t size);
     /* each lane of x, a from, converted to a to */
     bool convert(const LaneOperand &out, Scalar to, uint64_t count,
                  const LaneOperand &x, Scalar from);
@@ -97,6 +99,9 @@ class LaneOperations
                  const LaneOperand &x, const char *mnemonic, uint64_t pattern);
     bool chosen(const LaneOperand &out, bool larger, Scalar s, uint64_t count,
                 const LaneOperand &x, const LaneOperand &y);
+    bool divide(const LaneOperand &out, Binary o, Scalar s, uint64_t count,
+                const LaneOperand &x, uint64_t divisor);
+    Value joined(Value low, Value high, uint32_t bytes);
     bool plan_compare(Compare c, Scalar s, uint32_t bytes, Plan &plan) const;
     bool plan_shift(Binary o, Scalar s, uint32_t bytes, Plan &plan) const;
     bool add_step(Steps &steps, const char *mnemonic, uint32_t bytes) const;

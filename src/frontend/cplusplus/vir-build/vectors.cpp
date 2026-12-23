@@ -120,16 +120,38 @@ bool Emitter::vector_side(SemanticIndex index, QualifiedType other, Address &x,
                           QualifiedType &type)
 {
     type = node(index).type;
-    if (vector(type))
-        return vector_operand(index, x);
+    if (vector(type)) {
+        const SemanticNode &n = node(index);
+        if (n.kind != SemanticNode::Kind::Conversion ||
+            n.conversion() != ConversionKind::VectorSplat)
+            return vector_operand(index, x);
+        /* [ext:clang_ext_vector_type] a scalar converted to the vector */
+        index = n.as<SemanticNode::Kind::Conversion>().operand();
+        other = type;
+    }
     Scalar element = Scalar::I64, scalar = Scalar::I64;
     if (!vector(other) || !scalar_of(record(other).operand, element) ||
-        !scalar_of(type, scalar) || scalar == Scalar::Ptr)
+        !scalar_of(node(index).type, scalar) || scalar == Scalar::Ptr)
         return refuse("an operator on this vector");
-    Value v = value(index);
-    if (!v)
-        return false;
-    v = b->convert(v, scalar, element);
+    Value v;
+    const SemanticNode &given = node(index);
+    if (given.evaluation == Constness::Constant &&
+        !::codegen::gen::scalar_is_float(scalar) &&
+        !::codegen::gen::scalar_is_float(element)) {
+        /* (a constant stays one: a division by it is a shift or a multiply) */
+        const int unused =
+            64 - 8 * static_cast<int>(::codegen::gen::scalar_size(element));
+        uint64_t bits = static_cast<uint64_t>(given.value) << unused;
+        auto lane = static_cast<int64_t>(bits >> unused);
+        if (::codegen::gen::scalar_is_signed(element))
+            lane = static_cast<int64_t>(bits) >> unused;
+        v = b->integer(::codegen::gen::scalar_type(element), lane);
+    } else {
+        v = value(index);
+        if (!v)
+            return false;
+        v = b->convert(v, scalar, element);
+    }
     type = other;
     x = {.align = align_of(other), .every = v};
     return true;
@@ -881,7 +903,10 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
     Scalar s = Scalar::I64;
     Stencil stencil;
     if (builtin >= 15 && r.unit.generic_stencil(n, &stencil)) {
-        stencil_call(n, stencil, x);
+        if (stencil.op.kind != ::codegen::X86Operator::Kind::None)
+            operator_call(n, stencil.op, x);
+        else
+            stencil_call(n, stencil, x);
         return !*why;
     }
     if (builtin == 15 && vector_node.lanes_count() == 3 &&

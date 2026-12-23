@@ -308,6 +308,10 @@ bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
         return bytes && plan_shift(o, s, bytes, plan) &&
                apply(out, s, count, x, y, bytes, plan);
     }
+    uint64_t divisor = 0;
+    if ((o == Binary::Div || o == Binary::Rem) && y.every && !x.every &&
+        b.constant_bits(y.every, divisor))
+        return divide(out, o, s, count, x, divisor);
     /* (AVX alone has the 256-bit float operations, but no broadcast from a
        general register) */
     uint32_t widest = integer_bytes;
@@ -319,6 +323,56 @@ bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
     const char *mnemonic = arithmetic_mnemonic(o, s, bytes);
     return bytes && *mnemonic && x64_operator_named(mnemonic, -1, &plan.code) &&
            apply(out, s, count, x, y, bytes, plan);
+}
+
+/* unsigned lanes by one constant: a power of two by a shift or a mask, words
+   by the high half of a product (Granlund and Montgomery, "Division by
+   Invariant Integers using Multiplication", figure 4.1) */
+bool LaneOperations::divide(const LaneOperand &out, Binary o, Scalar s,
+                            uint64_t count, const LaneOperand &x,
+                            uint64_t divisor)
+{
+    const uint64_t size = count * scalar_size(s);
+    const uint32_t bytes = part_bytes(size, integer_bytes);
+    const uint32_t width = 8 * scalar_size(s);
+    if (scalar_is_float(s) || scalar_is_signed(s) || !bytes)
+        return false;
+    divisor &= ~uint64_t{0} >> (64 - width);
+    if (!divisor)
+        return false;
+    if (std::has_single_bit(divisor)) {
+        const uint64_t mask = divisor - 1;
+        if (o == Binary::Rem)
+            return binary(out, Binary::And, s, count, x,
+                          {.every = b.integer(scalar_type(s),
+                                              static_cast<int64_t>(mask))});
+        return binary(
+            out, Binary::Shr, s, count, x,
+            {.every = b.integer(scalar_type(s), std::countr_zero(divisor))});
+    }
+    if (width != 16 || o != Binary::Div)
+        return false;
+    const int bits = std::bit_width(divisor - 1);
+    const uint64_t multiplier =
+        (((uint64_t{1} << bits) - divisor) << 16) / divisor + 1;
+    uint32_t high = 0, subtract = 0, halve = 0, sum = 0, shift = 0;
+    if (!x64_operator_named("pmulhuw", -1, &high) ||
+        !x64_operator_named("psubw", -1, &subtract) ||
+        !x64_operator_named("psrlw", 1, &halve) ||
+        !x64_operator_named("paddw", -1, &sum) ||
+        !x64_operator_named("psrlw", bits - 1, &shift))
+        return false;
+    const vir::Type type = register_type(bytes);
+    Value factor = pattern_lanes(multiplier * 0x0001000100010001, bytes);
+    for (uint64_t at = 0; at < size; at += bytes) {
+        Value v = load_part(x, at, bytes);
+        Value t = b.x86(type, v, factor, high);
+        Value rest = b.x86(type, v, t, subtract);
+        rest = b.x86(type, rest, rest, halve);
+        rest = b.x86(type, rest, t, sum);
+        store_part(out, at, b.x86(type, rest, rest, shift), bytes);
+    }
+    return true;
 }
 
 bool LaneOperations::plan_compare(Compare c, Scalar s, uint32_t bytes,
@@ -571,8 +625,16 @@ bool LaneOperations::plan_convert(Steps &steps, uint32_t lanes, Scalar from,
     }
     if (float_to) {
         /* through dwords; unsigned ones have cvtudq2ps in AVX-512 alone */
-        if (in == 8)
-            return false;
+        if (in == 8) {
+            /* (AVX-512DQ's, which this layer has with whole registers) */
+            static constexpr std::array<std::array<const char *, 2>, 2> names =
+                {{{"cvtuqq2ps", "cvtqq2ps"}, {"cvtuqq2pd", "cvtqq2pd"}}};
+            return lanes == 8 &&
+                   add_step(steps,
+                            names[static_cast<size_t>(out == 8)]
+                                 [static_cast<size_t>(scalar_is_signed(from))],
+                            lanes * out);
+        }
         if (in < 4 && !resize(steps, lanes, in, 4, scalar_is_signed(from)))
             return false;
         if (from == Scalar::U32)
@@ -647,10 +709,46 @@ bool LaneOperations::convert(const LaneOperand &out, Scalar to, uint64_t count,
     steps.bytes = lanes * in;
     if (!plan_convert(steps, lanes, from, to))
         return false;
-    for (uint64_t lane = 0; lane < count; lane += lanes)
-        store_part(out, lane * size,
-                   run(steps, load_part(x, lane * in, lanes * in)),
-                   lanes * size);
+    const uint32_t made = lanes * size;
+    if (made < 16 || made * 2 > integer_bytes || count % (lanes * 2)) {
+        for (uint64_t lane = 0; lane < count; lane += lanes)
+            store_part(out, lane * size,
+                       run(steps, load_part(x, lane * in, lanes * in)), made);
+        return true;
+    }
+    /* two halves are one register: a load of it is not forwarded from the
+       stores of its halves */
+    for (uint64_t lane = 0; lane < count; lane += lanes * 2) {
+        Value low = run(steps, load_part(x, lane * in, lanes * in));
+        Value high = run(steps, load_part(x, (lane + lanes) * in, lanes * in));
+        store_part(out, lane * size, joined(low, high, made * 2), made * 2);
+    }
+    return true;
+}
+
+/* a register of bytes from its two halves */
+Value LaneOperations::joined(Value low, Value high, uint32_t bytes)
+{
+    const char *mnemonic = "insertf128";
+    if (bytes == 64)
+        mnemonic = "inserti64x4";
+    uint32_t code = 0;
+    if (!x64_operator_with_immediate(mnemonic, 1, &code))
+        return low;
+    return b.x86(register_type(bytes), low, high, code);
+}
+
+/* in parts of the widest register, moves which the float ones do too */
+bool LaneOperations::copy(const LaneOperand &out, const LaneOperand &x,
+                          uint64_t size)
+{
+    uint32_t bytes = 0;
+    if (integer_bytes)
+        bytes = part_bytes(size, float_bytes);
+    if (!bytes)
+        return false;
+    for (uint64_t at = 0; at < size; at += bytes)
+        store_part(out, at, load_part(x, at, bytes), bytes);
     return true;
 }
 

@@ -371,17 +371,25 @@ vir::Type Emitter::integer_vector(uint64_t bytes) const
     return whole_vector(bytes);
 }
 
+/* the longest memcpy of a constant size without a call: clang's eight moves
+   of the widest register, for x86-64 */
+uint64_t Emitter::inline_copy_limit() const
+{
+    if (r.target != vir::Target::X8664linux || !r.integer_vector_bytes)
+        return 64;
+    return uint64_t{8} * r.vector_bytes;
+}
+
 /* an object of type t copied: a vector's bytes as one value */
 void Emitter::copy_object(const Address &to, const Address &from,
                           QualifiedType t)
 {
     if (vector(t) && to.align >= 8 && from.align >= 8) {
-        vir::Type whole = whole_vector(a.size_of_type(t));
-        if (whole != vir::Type::Void) {
-            b->store_vector(to.at, b->load_vector(from.at, whole, from.align),
-                            to.align);
+        const uint64_t size = a.size_of_type(t);
+        /* (a long one is memcpy's) */
+        if (size <= uint64_t{4} * r.vector_bytes &&
+            lane_operations().copy(lane_operand(to), lane_operand(from), size))
             return;
-        }
     }
     b->copy(to.at, to.align, from.at, from.align, copy_size(t));
 }

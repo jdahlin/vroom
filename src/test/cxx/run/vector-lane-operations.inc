@@ -94,6 +94,17 @@ __attribute__((noinline)) void check(const char *what, V got, const E &expected)
         check<T, N>("x >> " #K, a >> K, f);                                    \
     }
 
+#define DIVIDE_BY(D)                                                           \
+    {                                                                          \
+        T e[N], f[N];                                                          \
+        for (int i = 0; i < N; i++) {                                          \
+            e[i] = static_cast<T>(x[i] / static_cast<T>(D));                   \
+            f[i] = static_cast<T>(x[i] % static_cast<T>(D));                   \
+        }                                                                      \
+        check<T, N>("x / " #D, a / static_cast<T>(D), e);                      \
+        check<T, N>("x % " #D, a % static_cast<T>(D), f);                      \
+    }
+
 template <class T, int N> __attribute__((noinline)) void operators(int seed)
 {
     using M = typename MaskOf<T>::type;
@@ -155,6 +166,21 @@ template <class T, int N> __attribute__((noinline)) void operators(int seed)
         SHIFT_BY(8)
         SHIFT_BY(31)
         SHIFT_BY(63)
+        DIVIDE_BY(1)
+        DIVIDE_BY(2)
+        DIVIDE_BY(3)
+        DIVIDE_BY(7)
+        DIVIDE_BY(64)
+        DIVIDE_BY(100)
+        if constexpr (sizeof(T) > 1) {
+            DIVIDE_BY(255)
+            DIVIDE_BY(256)
+            DIVIDE_BY(32767)
+        }
+        if constexpr (static_cast<T>(-1) > 0) {
+            DIVIDE_BY(-1)
+            DIVIDE_BY(-2)
+        }
         T one = static_cast<T>(seed % 8);
         for (int i = 0; i < N; i++)
             left[i] = static_cast<T>(static_cast<unsigned long>(x[i]) << one);

@@ -116,6 +116,52 @@ void Emitter::shuffled(const Address &x, const ::codegen::X86Shuffle &s,
                     x.align);
 }
 
+/* a builtin of three operands (X86Operator::Kind::Dot) */
+Value Emitter::dot_call(const SemanticNode &n, const ::codegen::X86Operator &op,
+                        Optional<const Address &> into)
+{
+    const Operands operands = builtin_operands(n);
+    NodeList items = a.semantics.nodes(operands.first);
+    std::array<Address, 3> x;
+    Value mask;
+    for (uint32_t i = 0; i < 3; i++) {
+        if (i || !op.mask_first) {
+            if (!materialize(items[i], x[i]))
+                return {};
+            continue;
+        }
+        Scalar s = Scalar::I32;
+        mask = value(items[0]);
+        if (!mask || !scalar_of(node(items[0]).type, s))
+            return refused("a builtin's mask of this type");
+        mask = b->convert(mask, s, Scalar::U32);
+    }
+    const uint64_t bytes = a.size_of_type(n.type);
+    const vir::Type type = whole_vector(bytes);
+    if (type == vir::Type::Void)
+        return refused("an operator on this vector");
+    std::array<Value, 3> v;
+    for (size_t i = 0; i < 3; i++) {
+        const Address &from = x[op.order[i]];
+        if (op.mask_first && !op.order[i])
+            v[i] = mask;
+        else
+            v[i] = b->load_vector(from.at, type, from.align);
+    }
+    Address out;
+    if (into && into->align >= 8)
+        out = *into;
+    else
+        out = temporary_object(n.type);
+    b->store_vector(out.at, b->x86_dot(type, op.code, v[0], v[1], v[2]),
+                    out.align);
+    if (into && into->at.id != out.at.id) {
+        copy_object(*into, out, n.type);
+        return into->at;
+    }
+    return out.at;
+}
+
 Value Emitter::operator_call(const SemanticNode &n,
                              const ::codegen::X86Operator &op,
                              Optional<const Address &> into)
@@ -123,6 +169,8 @@ Value Emitter::operator_call(const SemanticNode &n,
     const Operands operands = builtin_operands(n);
     using Kind = ::codegen::X86Operator::Kind;
     NodeList items = a.semantics.nodes(operands.first);
+    if (op.kind == Kind::Dot)
+        return dot_call(n, op, into);
     std::array<Address, 2> x;
     uint32_t vectors = op.operands;
     if (op.kind == Kind::Count)
@@ -130,6 +178,8 @@ Value Emitter::operator_call(const SemanticNode &n,
     for (uint32_t i = 0; i < vectors; i++)
         if (!materialize(items[i], x[i]))
             return {};
+    if (vectors > 1 && op.order[0])
+        std::swap(x[0], x[1]);
     if (vectors == 1)
         x[1] = x[0];
     Value count;

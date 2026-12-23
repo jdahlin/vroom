@@ -147,6 +147,8 @@ X86Builtins::generic(const char *name, Expression e, Optional<Value> into)
         lowering.back_end.generic_stencil(name, operands, *lowering.building);
     if (!made)
         return none_value;
+    if (made->op.kind != ::codegen::X86Operator::Kind::None)
+        return machine_operator(e, made->op, into);
     return stencil(e, *made, into);
 }
 
@@ -209,6 +211,39 @@ X86Builtins::Value X86Builtins::stencil(Expression e,
     return to;
 }
 
+/* a builtin of three operands (X86Operator::Kind::Dot) */
+X86Builtins::Value X86Builtins::dot_operator(Expression e,
+                                             const ::codegen::X86Operator &op,
+                                             Optional<Value> into)
+{
+    auto layout = lowering.context.layout(e.type());
+    const vir::Type type = vectors.whole_register(layout->size);
+    if (type == vir::Type::Void)
+        return refuse(e, "lowering an operator on this vector");
+    std::array<Value, 3> given;
+    uint32_t i = 0;
+    for (Expression argument : e.arguments()) {
+        if (i == given.size())
+            break;
+        if (!i && op.mask_first) {
+            auto from = lowering.scalar_of(argument.type());
+            given[i++] = b.convert(lowering.expression(argument, b),
+                                   from.value_or(Scalar::I32), Scalar::U32);
+            continue;
+        }
+        auto held = vectors.operand(argument);
+        if (!held)
+            return refuse(e, "lowering an operator on this vector");
+        given[i++] = b.load_vector(held->at, type, held->align);
+    }
+    Value to = destination(e, into);
+    b.store_vector(to,
+                   b.x86_dot(type, op.code, given[op.order[0]],
+                             given[op.order[1]], given[op.order[2]]),
+                   layout->alignment);
+    return to;
+}
+
 /* a builtin that is one x86 operator, on the whole vectors or on each 16
    bytes of them */
 X86Builtins::Value
@@ -216,6 +251,8 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
                               Optional<Value> into)
 {
     using Kind = ::codegen::X86Operator::Kind;
+    if (op.kind == Kind::Dot)
+        return dot_operator(e, op, into);
     std::array<Vector, 2> x;
     uint32_t count = op.operands;
     if (op.kind == Kind::Count)
@@ -235,6 +272,8 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
     }
     if (count == 1)
         x[1] = x[0];
+    else if (op.order[0])
+        std::swap(x[0], x[1]);
     if (op.kind == Kind::Scalar) {
         vir::Type from = vectors.integer_register(x[0].size);
         if (from == vir::Type::Void)

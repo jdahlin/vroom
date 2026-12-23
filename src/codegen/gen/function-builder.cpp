@@ -920,6 +920,12 @@ Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
     return emit<vir::Op::X86>(t, 0, a, b, code);
 }
 
+Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,
+                               Value c)
+{
+    return emit<vir::Op::X86Dot>(t, flag, a, b, c);
+}
+
 bool FunctionBuilder::is_constant(Value v) const
 {
     /* constant_count is 0 until canon: ask the defining instruction */

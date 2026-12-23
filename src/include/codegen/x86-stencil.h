@@ -29,10 +29,15 @@ struct X86Operator {
         Halved, /* each 128-bit part alone, or the whole in a wide register */
         Count,  /* ... the second operand a shift count */
         Scalar, /* one 16-byte vector to a general register */
+        Dot,    /* vir::Op::X86Dot, its flag in code, of three operands */
     };
     uint32_t code = 0;
     Kind kind = Kind::None;
     uint8_t operands = 0;
+    /* Whole and Dot: the builtin's argument that is each operand */
+    std::array<uint8_t, 3> order = {0, 1, 2};
+    /* Dot: argument 0 is a mask's bits in an integer */
+    bool mask_first = false;
 };
 
 /* the operator of builtin call n (a C AST node) in function symbol fn; kind

@@ -876,6 +876,8 @@ class Emitter
     bool elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
                               uint32_t &code) const;
     /* a builtin that is one x86 operator on its operands */
+    Value dot_call(const SemanticNode &n, const ::codegen::X86Operator &op,
+                   Optional<const Address &> into);
     Value operator_call(const SemanticNode &n, const ::codegen::X86Operator &op,
                         Optional<const Address &> into);
     void shuffled(const Address &x, const ::codegen::X86Shuffle &s,
@@ -902,6 +904,7 @@ class Emitter
                       QualifiedType first_type, const Address &second,
                       QualifiedType second_type);
     ::codegen::gen::LaneOperations lane_operations() const;
+    uint64_t inline_copy_limit() const;
     bool vector_registers(const Address &x, QualifiedType t,
                           PreprocessingOpOrPunc op, const Address &first,
                           QualifiedType first_type, const Address &second,
