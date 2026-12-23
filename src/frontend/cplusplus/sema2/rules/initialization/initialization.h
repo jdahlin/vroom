@@ -215,6 +215,12 @@ class InitializationRules
        shift count out of range, an overflow ([expr.pre]/4) */
     void check_full_expression(Expression full);
 
+    /* [expr.new]/22: the initializer of a new array of `element` given
+       `clauses`: an array of one more, the last, `rest`, for every element
+       after them (none: there is none, the last clause's again) */
+    Analysed<Expression> new_array_list(Type element,
+                                        CheckedSpan<const Expression> clauses,
+                                        Optional<Expression> rest, Location at);
     /* [dcl.init]/16.1: an object initialized from a braced-init-list,
        [dcl.init.list] */
     Analysed<Expression> list_initialize(Type destination, BracedInitList list,
@@ -349,6 +355,8 @@ class InitializationRules
     /* [dcl.init.list]/3.9: an object from a list's single element,
        narrowing checked */
     Analysed<Expression> list_element(Type destination, Expression value);
+    /* ... an element from its initializer-clause, a braced-init-list too */
+    Analysed<Expression> element_from(Type element, Expression clause);
     /* [dcl.init]/16.3, /17.6.3: a parenthesized expression-list */
     Analysed<Expression> direct_initialize(Type destination,
                                            ParenthesizedInitializer list);

@@ -632,8 +632,9 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
         whole = context.declaration(object.declaration()).as_variable()->type();
     /* (an element's or a member's place in the object is not asked) */
     Optional<Class> c;
+    /* (an array's element, a new-expression's too) */
     if (whole)
-        c = whole->as_class();
+        c = innermost_element(*whole).as_class();
     if (!c || offset > object.offset())
         return unsupported(at, "this conversion to a derived class");
     if (*c != *to && c->find_base(*to).count != 1)

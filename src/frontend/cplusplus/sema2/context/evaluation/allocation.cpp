@@ -38,6 +38,10 @@ Evaluated Evaluator::allocate(Expression e)
             return given;
     }
     Type element = e.type().as_pointer()->pointee();
+    auto initializer = e.object_initializer();
+    /* (a new array's clauses, then what every element after them gets) */
+    bool listed = initializer && initializer->type().as_array() &&
+                  initializer->kind() == ExpressionKind::Aggregate;
     Type whole = element;
     uint64_t count = 1;
     bool array = false;
@@ -55,6 +59,15 @@ Evaluated Evaluator::allocate(Expression e)
                                   "bound is too large");
         }
         count = given.value;
+        if (listed &&
+            count * (layout->size /
+                     context.layout(innermost_element(element))->size) <
+                initializer->argument_count() - 1) {
+            if (form.may_be_null)
+                return value(ConstantAddress{});
+            return stated(*bound, "evaluated array bound is too small to hold "
+                                  "the explicitly initialized elements");
+        }
         whole = context.array_of(element, static_cast<uint32_t>(count));
         array = true;
     }
@@ -72,7 +85,6 @@ Evaluated Evaluator::allocate(Expression e)
         return unsupported(e, "so many objects");
     /* /22: none: the object is default-initialized (an array's elements
        too) */
-    auto initializer = e.object_initializer();
     if (!initializer) {
         uint32_t temporaries = memory.top();
         if (!default_initialize(*made, whole, e) ||
@@ -89,8 +101,12 @@ Evaluated Evaluator::allocate(Expression e)
         if (++steps > step_limit)
             return out_of_steps();
         uint32_t temporaries = memory.top();
+        Expression given = *initializer;
+        if (listed)
+            given = initializer->argument(static_cast<uint32_t>(
+                std::min<uint64_t>(i, initializer->argument_count() - 1)));
         if (!initialize(made->moved(static_cast<uint32_t>(i * each)), object,
-                        *initializer) ||
+                        given) ||
             !end_full_expression(temporaries, e))
             return {};
     }

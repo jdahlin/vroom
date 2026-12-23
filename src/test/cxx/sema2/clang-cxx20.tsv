@@ -780,7 +780,7 @@ src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	not-yet	expr.co
 src/test/cxx/sema/gram/expr.const-array-bound-consteval-lambda.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-delete-first-element.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-delete-lifetime.cpp	agree
-src/test/cxx/sema/gram/expr.const-array-new-init.cpp	not-yet	dcl.init.aggr
+src/test/cxx/sema/gram/expr.const-array-new-init.cpp	agree
 src/test/cxx/sema/gram/expr.const-array-unknown-bound.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	not-yet	expr.const

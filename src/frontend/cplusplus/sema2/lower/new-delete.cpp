@@ -195,14 +195,21 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
 /* [expr.new]/16: the elements' bytes and the cookie's, all ones when they
    do not fit: no allocation function has that many ([expr.new]/9) */
 Value Lowering::array_bytes(Value count, uint64_t element, uint64_t cookie,
-                            FunctionBuilder &b)
+                            uint64_t least, FunctionBuilder &b)
 {
-    if (element == 1 && !cookie)
+    if (element == 1 && !cookie && !least)
         return count;
     Place size = word_at(b.slot(8, 8));
     b.store(size, word(UINT64_MAX, b));
     BlockLabel fits = b.label();
     BlockLabel done_ = b.label();
+    /* ([expr.new]/9: a bound too small for the clauses is erroneous too) */
+    if (least) {
+        BlockLabel holds = b.label();
+        b.branch_if(b.compare(Compare::Gt, word(least, b), count, false), done_,
+                    holds);
+        b.place(holds);
+    }
     b.branch_if(b.compare(Compare::Gt, count,
                           word((UINT64_MAX - cookie) / element, b), false),
                 done_, fits);
@@ -238,6 +245,20 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
         made.extent = cursor;
         live.append(made);
     }
+    /* the clauses' elements, then the rest's */
+    if (initializer && initializer->type().as_array() &&
+        initializer->kind() == ExpressionKind::Aggregate) {
+        uint32_t clauses = initializer->argument_count() - 1;
+        for (uint32_t i = 0; i < clauses; i++) {
+            Value current = b.load(pointer_at(cursor));
+            uint32_t inner = live.size();
+            initialize(element, initializer->argument(i), current, false, b);
+            end_full_expression(inner, b);
+            b.store(pointer_at(cursor),
+                    b.offset(current, static_cast<int64_t>(size)));
+        }
+        initializer = initializer->argument(clauses);
+    }
     BlockLabel test = b.label();
     BlockLabel body = b.label();
     BlockLabel done_ = b.label();
@@ -272,7 +293,13 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
     Value size = word(context.layout(allocated)->size, b);
     if (auto bound = e.element_count()) {
         count = expression(*bound, b);
-        size = array_bytes(*count, context.layout(allocated)->size, cookie, b);
+        uint64_t least = 0;
+        if (auto listed = e.object_initializer();
+            listed && listed->type().as_array() &&
+            listed->kind() == ExpressionKind::Aggregate)
+            least = listed->argument_count() - 1;
+        size = array_bytes(*count, context.layout(allocated)->size, cookie,
+                           least, b);
         if (elements.count != 1)
             count = b.binary(Binary::Mul, *count, word(elements.count, b),
                              false, false);
