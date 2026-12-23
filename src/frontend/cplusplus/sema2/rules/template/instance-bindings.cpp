@@ -141,7 +141,15 @@ Checked Substitution::member_specialization(Declaration named)
         auto owner = named.scope().owner();
         if (!owner || !owner->as_class())
             return done;
-        return member_specialization(*owner);
+        if (Checked found = member_specialization(*owner); !found)
+            return found;
+        /* [temp.inst]/2: a type of a member class, named by it before
+           anything else needed that complete */
+        auto around = instance_of(*owner);
+        if (!around || !around->as_class() || *around == *owner ||
+            (!c && !named.as_enumeration()))
+            return done;
+        return TemplateRules(context).complete(*around->as_class());
     }
     Template of = specialization->of();
     if (Checked found = member_specialization(of); !found)

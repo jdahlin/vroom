@@ -2312,6 +2312,7 @@ sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
 sema2-abi-tag-components	compiles
 sema2-access-paths	compiles
+sema2-address-of-sized-overload	compiles
 sema2-adl-enumerations	compiles
 sema2-adl-template-id-statement	compiles
 sema2-alias-constraints	compiles
@@ -2446,6 +2447,7 @@ sema2-declared-destructor-members	compiles
 sema2-declared-specialization	compiles
 sema2-declared-template	compiles
 sema2-decltype-literals	compiles
+sema2-decltype-of-const-deduced	compiles
 sema2-decltype-of-deduced-class	compiles
 sema2-decltype-result-not-materialized	compiles
 sema2-deduced-member-in-template	compiles
@@ -2506,6 +2508,7 @@ sema2-destructors-of-temporaries	compiles
 sema2-destructors-where-defined	compiles
 sema2-destructors	compiles
 sema2-diagnose-if-warning-group	compiles
+sema2-discarded-uses-nothing	compiles
 sema2-elementwise-builtins-of-long-double	compiles
 sema2-elementwise-math	compiles
 sema2-empty-pack-substitution	compiles
@@ -2648,6 +2651,7 @@ sema2-member-template-requires	compiles
 sema2-member-templates-by-head	compiles
 sema2-member-templates-defined-outside	compiles
 sema2-member-templates	compiles
+sema2-member-type-of-base-argument	compiles
 sema2-member-variable-template-ids	compiles
 sema2-names	compiles
 sema2-namespace-scope	compiles
@@ -2697,6 +2701,7 @@ sema2-pointers	compiles
 sema2-predeclared-types	compiles
 sema2-preferred-name	compiles
 sema2-pretty-function-specifiers	compiles
+sema2-private-assignment-in-template-argument	compiles
 sema2-private-names-in-nested-template-heads	compiles
 sema2-protected-inherited-constructor	compiles
 sema2-protected-member-of-this	compiles
@@ -2729,6 +2734,7 @@ sema2-sizeof-pack-of-pattern	compiles
 sema2-source-location-inline-namespace	compiles
 sema2-specialization-alignment	compiles
 sema2-specialization-once	compiles
+sema2-specialized-member-class-base	compiles
 sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-assert-waits-for-instantiation	compiles
@@ -2750,6 +2756,7 @@ sema2-switch	compiles
 sema2-target-pragma-of-member-templates	compiles
 sema2-target-templates	compiles
 sema2-temp.constr-trailing-requires-member	compiles
+sema2-template-address-beside-functions	compiles
 sema2-template-argument-conversion	compiles
 sema2-template-argument-growth	compiles
 sema2-template-calls-member-template	compiles
@@ -2762,6 +2769,7 @@ sema2-trailing-return	compiles
 sema2-traits-bases-lifetime	compiles
 sema2-traits	compiles
 sema2-trivial-abi-calls	compiles
+sema2-type-of-member-class	compiles
 sema2-type-traits	compiles
 sema2-typedef-natural-alignment	compiles
 sema2-union-copies	compiles

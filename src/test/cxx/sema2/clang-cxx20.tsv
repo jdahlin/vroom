@@ -601,7 +601,7 @@ SemaCXX/warn-zero-nullptr-cxx20.cpp	agree
 SemaCXX/wasm-refs-and-tables.cpp	agree
 SemaCXX/zero-length-arrays.cpp	agree
 SemaTemplate/GH161657.cpp	agree
-SemaTemplate/GH164330.cpp	not-yet	temp.inst
+SemaTemplate/GH164330.cpp	agree
 SemaTemplate/GH176155.cpp	agree
 SemaTemplate/GH71595.cpp	agree
 SemaTemplate/GH75426.cpp	not-yet	dcl.pre

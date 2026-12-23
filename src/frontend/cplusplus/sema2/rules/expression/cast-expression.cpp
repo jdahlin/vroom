@@ -109,6 +109,12 @@ Analysed<Expression> ExpressionRules::overloaded_operand(Location at, Type to,
                                                          WrittenCast kinds)
 {
     OverloadedAddress addresses(context);
+    bool function = OverloadedAddress::function_of(to).has_value();
+    if (!function && !to.has_placeholder()) {
+        auto only = addresses.only_addressable(set);
+        if (!only || only->kind() != ExpressionKind::OverloadSet)
+            return only;
+    }
     if (kinds != WrittenCast::Reinterpret)
         return addresses.resolved(set, to);
     auto alone = addresses.alone(set);

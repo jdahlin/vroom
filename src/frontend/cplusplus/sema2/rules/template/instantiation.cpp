@@ -204,7 +204,9 @@ Checked TemplateRules::use(Function used, Location at)
     if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
-    if (context.unevaluated || used.body() ||
+    /* ([basic.def.odr]/2: an expression in a discarded statement is not
+       potentially evaluated, so it odr-uses nothing) */
+    if (context.unevaluated || context.nesting.discarded || used.body() ||
         used.instantiation() != Instantiation::NotBegun ||
         (!used.specialization() && !used.instantiated_from()))
         return done;
@@ -640,7 +642,9 @@ Checked TemplateRules::variable_named(Variable named)
 {
     if (!named.instantiated_from() || named.is_defined())
         return done;
-    if (context.unevaluated && named.type().is_complete())
+    bool unused = context.unevaluated || (context.nesting.discarded &&
+                                          !named.is_potentially_constant());
+    if (unused && named.type().is_complete())
         return done;
     return define(named);
 }

@@ -1,0 +1,4 @@
+_ZN7Builder1fEv weak comdat
+_ZN7BuilderC2Ev weak comdat
+_ZN9AssemblerIJ7ReducerEEC2Ev weak comdat
+main global

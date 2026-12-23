@@ -20,6 +20,9 @@ Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse,
                                            bool &chose_none)
 {
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    /* (access is part of the answer, also in a template argument or a
+       decl-specifier, whose own names' access is checked later) */
+    Restore<bool> immediate(context.defer_access, false);
     Diagnostics::Trap trap(context);
     uint32_t refused = context.refusals();
     Analysed<Expression> made = analyse();
