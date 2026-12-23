@@ -52,7 +52,9 @@ void Lexer::spelled(const SpellingSource &source, size_t k,
     OwnedArray<char> room;
     size_t length = 0;
 
-    room.resize(c.token.len);
+    /* (a spelling without line splices is read where it is written) */
+    if (c.token.flags & lex::LexTokenFlagSpliced)
+        room.resize(c.token.len);
     const char *s = pp::cxx_token_spell(&c, room.data(), &length);
     common::buffer_append(out, s, length);
 }

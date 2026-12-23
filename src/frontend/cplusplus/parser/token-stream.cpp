@@ -132,18 +132,19 @@ pp::CxxToken TokenStream::read_c()
 
 void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
 {
-    OwnedArray<char> room;
-
     for (size_t k = 0; k < count; k++) {
         size_t length = 0;
 
         if (k)
             c_spellings.append(' ');
         if (pieces[k].token.kind != lex::LexTokenEof) {
-            room.resize(pieces[k].token.len);
-            const char *s =
-                pp::cxx_token_spell(&pieces[k], room.data(), &length);
-            memcpy(c_spellings.extend(length), s, length);
+            /* (spelled in place: never longer than it is written) */
+            uint32_t before = c_spellings.size();
+            char *at = c_spellings.extend(pieces[k].token.len);
+            const char *s = pp::cxx_token_spell(&pieces[k], at, &length);
+            if (s != at)
+                memcpy(at, s, length);
+            c_spellings.truncate(before + length);
         }
         c_piece_end.append(c_spellings.size());
     }
@@ -189,7 +190,7 @@ void TokenStream::note_pragma_changes()
 
 void TokenStream::make_more_c(TokenIndex i)
 {
-    OwnedArray<pp::CxxToken> pieces;
+    OwnedArray<pp::CxxToken> &pieces = c_pieces;
 
     pp::temporary_hold(&*c_source, 1); /* the spellings of this step stay */
     while (!complete && tokens.size() <= i.index()) {

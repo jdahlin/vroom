@@ -201,6 +201,9 @@ class TokenStream
     OwnedArray<char> c_spellings;
     OwnedArray<uint32_t> c_piece_end;
     OwnedArray<uint32_t> c_token_end;
+    /* make_more_c's: the pieces of the token it makes, its room kept from
+       one to the next */
+    OwnedArray<pp::CxxToken> c_pieces;
     pp::CxxToken c_ahead = {};
     bool c_has_ahead = false;
 };

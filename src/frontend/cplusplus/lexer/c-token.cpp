@@ -150,7 +150,8 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
         size_t length = 0;
 
         out.kind = K::Identifier;
-        room.resize(t.len);
+        if (out.spelling_differs)
+            room.resize(t.len);
         const char *s = pp::cxx_token_spell(&c, room.data(), &length);
         out.identifier = table.intern_written(s, length) + 1;
         return;
@@ -209,18 +210,21 @@ Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
 void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                          IdentifierTable &table)
 {
+    /* OPTIMIZATION: nearly every token is of one piece, and allocates
+       nothing */
+    if (count == 1) {
+        PreprocessingToken only;
+        c_token_fields(*pieces, table, only);
+        convert_from_into(out, only, {.pieces = &only, .c_first = *pieces});
+        return;
+    }
     OwnedArray<PreprocessingToken> fields;
 
     for (size_t k = 0; k < count; k++) {
         fields.append(PreprocessingToken());
         c_token_fields(pieces[k], table, fields.back());
     }
-    SpellingSource source = {.pieces = fields.data(), .c_first = *pieces};
-
-    if (count > 1)
-        out = concatenate(source, count);
-    else
-        convert_from_into(out, fields[0], source);
+    out = concatenate({.pieces = fields.data(), .c_first = *pieces}, count);
 }
 
 } // namespace cplusplus
