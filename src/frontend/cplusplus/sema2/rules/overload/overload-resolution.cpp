@@ -62,14 +62,6 @@ void OverloadResolution::consider(Candidate candidate)
         candidates.append(candidate);
 }
 
-bool OverloadResolution::takes_the_arguments() const
-{
-    bool found = false;
-    for (Candidate c : candidates)
-        found = found || viable_by_count(c.function);
-    return found;
-}
-
 Checked OverloadResolution::count_matches(
     Context &context, Location closing, uint32_t given,
     const ScratchFrame<SyntaxElement> &written, uint32_t required,
@@ -400,6 +392,19 @@ bool OverloadResolution::better(
     bool worse = false;
     bool preferred = first.reversed != second.reversed &&
                      same_parameters(first.function, second.function);
+    /* [impl.clang]: since C++11 a function that converts a string literal
+       to char * is worse than any viable one that does not, whatever the
+       other arguments */
+    bool first_writes = false;
+    bool second_writes = false;
+    for (uint32_t i = 0; i < width; i++) {
+        first_writes = first_writes ||
+                       sequences[f1 * width + i].conversion.writable_string;
+        second_writes = second_writes ||
+                        sequences[f2 * width + i].conversion.writable_string;
+    }
+    if (first_writes != second_writes)
+        return second_writes;
     for (uint32_t i = 0; i < width; i++) {
         int c = ranking.compare(sequences[f1 * width + i],
                                 sequences[f2 * width + i]);
@@ -604,8 +609,7 @@ Failed OverloadResolution::deleted_chosen(
     if (chosen.is_defaulted() && chosen.object_class() &&
         ComparisonRules::is_comparison(chosen.name())) {
         Type compared = (*chosen.parameters().begin()).type;
-        if (auto reference = compared.as_reference())
-            compared = reference->referred();
+        compared = compared.without_reference();
         Failed failed = context.ill_formed(
             at, "class.compare.default",
             "object of type '{}' cannot be compared because its '{}' is "
@@ -847,7 +851,7 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     SpecialMemberRules(context).prepare_calls(chosen);
     /* [class.dtor]/15: the result object, a temporary, and the parameters
        are destroyed */
-    if (!context.unevaluated) {
+    if (context.unevaluated == context.requirement_unevaluated) {
         AccessRules access(context);
         /* [basic.def.odr]/12.9: "A class type T must be complete if ... a
            function with a return type or argument type of type T is
@@ -908,7 +912,33 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     if (first && of && of->is_closure() && chosen.specialization() &&
         defined_where_named(chosen) && !in_deferred)
         context.named_early.append({.closure = of->index(), .at = at});
+    /* ... and clang names the closures among the arguments of a
+       specialization it defines at once when it does */
+    if (first && defined_where_named(chosen) && !in_deferred) {
+        if (of && of->specialization())
+            name_closures_early(*of->specialization());
+        if (chosen.specialization())
+            name_closures_early(*chosen.specialization());
+    }
     return found;
+}
+
+void OverloadResolution::name_closures_early(Specialization of)
+{
+    for (uint32_t i = 0; i < of.argument_count(); i++)
+        name_closures_early(of.argument(i));
+}
+
+void OverloadResolution::name_closures_early(TemplateArgument argument)
+{
+    if (argument.kind == TemplateArgumentKind::Pack) {
+        for (TemplateArgument element : context.elements(argument).arguments())
+            name_closures_early(element);
+    } else if (argument.kind == TemplateArgumentKind::Type) {
+        auto named = context.bound_type(argument.type).as_class();
+        if (named && named->is_closure())
+            context.named_early.append({.closure = named->index(), .at = at});
+    }
 }
 
 Analysed<bool> OverloadResolution::built_in_is_better(
@@ -975,6 +1005,17 @@ Checked OverloadResolution::append_sequences(
     return done;
 }
 
+/* `failed`, the error of no viable candidate; refused where clang would add
+   the errors of an assignment that a candidate's constraint asked about */
+Failed OverloadResolution::unexplained(Failed failed)
+{
+    if (context.unsatisfied_assignments == assignments || context.is_trapping())
+        return failed;
+    return context.not_yet(at, "temp.constr.atomic",
+                           "explaining an unsatisfied constraint on an "
+                           "assignment");
+}
+
 Analysed<Optional<Function>>
 OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
 {
@@ -1004,7 +1045,8 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!viable_count && !of_guides && !name.is_constructor() &&
         !name.is_operator() && candidates.size() == 1 &&
         !candidates[0].function.satisfied().value_or(true))
-        return ExpressionRules(context).unsatisfied(at, candidates[0].function);
+        return unexplained(
+            ExpressionRules(context).unsatisfied(at, candidates[0].function));
     /* (clang: a lone member function, by its argument count) */
     if (!viable_count && !operator_form && object && candidates.size() == 1 &&
         closing && !name.is_operator()) {
@@ -1019,7 +1061,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!viable_count && built_in_types)
         return Optional<Function>();
     if (!viable_count)
-        return this->none_viable(none_viable, sequences);
+        return unexplained(this->none_viable(none_viable, sequences));
     /* [over.match.best]/3: one viable function alone has no rival, by
        whatever conversions or ellipsis (initializing its parameters
        converts the arguments, [expr.call]/7, or finds there is no

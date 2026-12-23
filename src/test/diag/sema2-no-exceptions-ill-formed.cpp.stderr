@@ -1,0 +1,15 @@
+sema2-no-exceptions-ill-formed.cpp:8:24: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:12:29: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:13:20: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:14:23: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:15:33: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:18:12: error: cannot use 'try' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:19:12: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:20:16: error: cannot use 'try' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:21:26: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:22:12: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:24:21: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:25:32: error: cannot use 'throw' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:26:15: note: in instantiation of function template specialization 'u1' requested here
+sema2-no-exceptions-ill-formed.cpp:27:32: error: cannot use 'try' with exceptions disabled [except.pre]
+sema2-no-exceptions-ill-formed.cpp:28:15: note: in instantiation of function template specialization 'u2' requested here

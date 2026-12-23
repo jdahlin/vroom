@@ -14,8 +14,11 @@ namespace cplusplus::sema2
    [basic.type.qualifier]/3) */
 static bool same_bound_or_unknown(ArrayType a, ArrayType b)
 {
-    if (a.is_variable() || b.is_variable() || a.has_dependent_bound() ||
-        b.has_dependent_bound())
+    /* [ext:clang_vla]: run-time bounds are the same ones written once */
+    if (a.is_variable() || b.is_variable())
+        return a.is_variable() && b.is_variable() &&
+               a.variable_bound() == b.variable_bound();
+    if (a.has_dependent_bound() || b.has_dependent_bound())
         return false;
     return !a.has_bound() || !b.has_bound() || a.bound() == b.bound();
 }
@@ -107,7 +110,8 @@ static Optional<Combined> combine(Context &context, Type a, Type b)
     CvQualifiers y = b.qualifiers();
     CvQualifiers cv{.const_ = x.const_ || y.const_,
                     .volatile_ = x.volatile_ || y.volatile_,
-                    .restrict_ = x.restrict_ || y.restrict_};
+                    .restrict_ = x.restrict_ || y.restrict_,
+                    .unaligned_ = x.unaligned_ || y.unaligned_};
     Type type = a.unqualified();
     bool below = false;
     auto pa = a.as_pointer();
@@ -203,7 +207,8 @@ static Analysed<Optional<Type>> composite_of_pointers(Context &context, Type x,
     CvQualifiers q = b.qualifiers();
     CvQualifiers cv{.const_ = p.const_ || q.const_,
                     .volatile_ = p.volatile_ || q.volatile_,
-                    .restrict_ = p.restrict_ || q.restrict_};
+                    .restrict_ = p.restrict_ || q.restrict_,
+                    .unaligned_ = p.unaligned_ || q.unaligned_};
     /* "pointer to cv1 void" and a pointer to an object type or void */
     if ((a.is_void() && !b.as_function_type()) ||
         (b.is_void() && !a.as_function_type()))
@@ -259,9 +264,13 @@ Analysed<Optional<Type>> composite_pointer_type(Context &context, Expression a,
     bool second = is_null_pointer_operand(b);
     if (first && second)
         return Optional<Type>(Type::fundamental(FundamentalType::StdNullptrT));
-    if (first && (y.as_pointer() || y.as_member_pointer()))
+    if (first &&
+        (y.as_pointer() || y.as_member_pointer() || y.as_block_pointer()))
         return Optional<Type>(y);
-    if (second && (x.as_pointer() || x.as_member_pointer()))
+    if (second &&
+        (x.as_pointer() || x.as_member_pointer() || x.as_block_pointer()))
+        return Optional<Type>(x);
+    if (x.as_block_pointer() && x == y)
         return Optional<Type>(x);
     if (x.as_pointer() && y.as_pointer())
         return composite_of_pointers(context, x, y);

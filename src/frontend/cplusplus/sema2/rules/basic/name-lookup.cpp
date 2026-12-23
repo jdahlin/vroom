@@ -87,6 +87,21 @@ void NameLookup::nominations(Scope directive, Scope region,
    there), each with its inline namespace set; /2: "The declarations from
    the namespace nominated by a using-directive become visible in a
    namespace enclosing the using-directive" */
+Analysed<LookupResult> NameLookup::resolved(Context &context,
+                                            Analysed<LookupResult> found,
+                                            Name name, Location at)
+{
+    if (!found)
+        return found;
+    auto first = found->first();
+    if (first && first->kind() == DeclarationKind::UnresolvedUsing)
+        return context.ill_formed(at, "namespace.udecl",
+                                  "reference to unresolved using declaration "
+                                  "'{}'",
+                                  name);
+    return found;
+}
+
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
     ScratchFrame<Nominated> nominated(context.scratch);
@@ -111,7 +126,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             if (horizon && region->kind() == ScopeKind::Namespace)
                 found = found->declared_before(*horizon);
             if (!found->empty())
-                return found;
+                return resolved(context, found, name, at);
             if (outermost && *outermost == *region)
                 return found;
             continue;
@@ -122,7 +137,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             if (n.appears_in == *region)
                 collect(n.region, name, found);
         if (!found.empty() || (outermost && *outermost == *region))
-            return together(found, name, at);
+            return resolved(context, together(found, name, at), name, at);
     }
     /* [impl.sema2]: a name whose declaration was refused */
     Optional<uint32_t> held;
@@ -135,6 +150,19 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
     if (held)
         return context.refused_quietly(*held);
     return LookupResult();
+}
+
+void NameLookup::declaring(Scope region, Name name, ScratchFrame<Scope> &out)
+{
+    LookupResult here = context.lookup_in(region, name);
+    for (auto it = here.begin(); it != here.end(); ++it)
+        if (!it.entry().is_using()) {
+            out.append(region);
+            break;
+        }
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        declaring(inner->members(), name, out);
 }
 
 Optional<uint32_t> NameLookup::refused(Scope region, Name name) const

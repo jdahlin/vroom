@@ -143,8 +143,13 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
                 built_in_converted(at, binary_token(op), left, right);
             !converted)
             return converted.failure();
-        if (left.type().as_class() || right.type().as_class())
+        if (left.type().as_class() || right.type().as_class()) {
+            if (beyond_built_in(left) || beyond_built_in(right))
+                return context.not_yet(at, "over.built",
+                                       "a built-in candidate of a vector or "
+                                       "an atomic type");
             return invalid_operands(at, left, right);
+        }
     }
     /* (no built-in operator's operand is a target of [over.over]/1) */
     for (Expression *operand : {&left, &right}) {
@@ -181,8 +186,12 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
     bool members = x.as_member_pointer() || y.as_member_pointer();
     if (members && !compares(op))
         return invalid_operands(at, left, right);
-    bool pointers =
-        members || x.as_pointer() || y.as_pointer() || x == null || y == null;
+    /* [ext:clang_blocks]: block pointers are compared for equality */
+    bool blocks =
+        (op == BinaryOperator::Equal || op == BinaryOperator::NotEqual) &&
+        (x.as_block_pointer() || y.as_block_pointer());
+    bool pointers = members || blocks || x.as_pointer() || y.as_pointer() ||
+                    x == null || y == null;
     if (pointers && (compares(op) || op == BinaryOperator::Add ||
                      op == BinaryOperator::Subtract))
         return pointer_operation(at, op, *a, *b);
@@ -213,6 +222,13 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
     bool operands = x.is_integral() && y.is_integral();
     if (!integral_only)
         operands = x.is_arithmetic() && y.is_arithmetic();
+    /* [ext:gnu_complex]: complex numbers have no order */
+    bool equality =
+        op == BinaryOperator::Equal || op == BinaryOperator::NotEqual;
+    if ((x.as_complex() || y.as_complex()) && !integral_only &&
+        (!compares(op) || equality))
+        operands = (x.is_arithmetic() || x.as_complex()) &&
+                   (y.is_arithmetic() || y.as_complex());
     if (!operands)
         return invalid_operands(at, left, right);
     Type type = Type::fundamental(FundamentalType::Bool);
@@ -275,25 +291,22 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
                                       "arithmetic on a pointer to the "
                                       "function type '{}'",
                                       pointee);
-        if (pointee.is_void())
-            return context.not_yet(at, "expr.add",
-                                   "arithmetic on a "
-                                   "pointer to void");
+        /* [impl.clang]: the GNU arithmetic on void* is an error in C++ */
+        if (pointee.is_void()) {
+            if (op == BinaryOperator::Subtract && integer.type().as_pointer())
+                return context.ill_formed(at, "expr.add",
+                                          "arithmetic on pointers to void");
+            return context.ill_formed(at, "expr.add",
+                                      "arithmetic on a pointer to void");
+        }
         /* [temp.inst]/2: the stride needs the pointee complete, a
            class template specialization's implicitly instantiated */
         if (Checked made = TemplateRules(context).complete(pointee); !made)
             return made.failure();
-        Type element = pointee;
-        while (auto inner = element.as_array()) {
-            if (inner->is_variable())
-                return context.not_yet(at, "ext:clang_vla",
-                                       "arithmetic on a pointer to a "
-                                       "variable length array");
-            element = inner->element();
-        }
         /* (a member class of a template's definition, defined later,
            [temp.dep.type]/9: measured for each specialization) */
-        if (!context.layout(pointee) && !pointee.is_instantiation_dependent())
+        if (!context.layout(pointee) && !pointee.is_instantiation_dependent() &&
+            !pointee.is_variably_sized())
             return context.ill_formed(at, "expr.add",
                                       "arithmetic on a pointer to an "
                                       "incomplete type '{}'",
@@ -372,7 +385,8 @@ Analysed<Expression> ExpressionRules::pointer_comparison(Location at,
         }
     }
     bool pointer = x.as_pointer() || y.as_pointer() || x.as_member_pointer() ||
-                   y.as_member_pointer() ||
+                   y.as_member_pointer() || x.as_block_pointer() ||
+                   y.as_block_pointer() ||
                    x == Type::fundamental(FundamentalType::StdNullptrT) ||
                    y == Type::fundamental(FundamentalType::StdNullptrT);
     Optional<Type> composite;
@@ -441,6 +455,8 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
                                                        Expression left,
                                                        Expression right)
 {
+    if (left.kind() == ExpressionKind::Property)
+        return property_subscripted(left, right);
     if (left.type().as_class() || right.type().as_class()) {
         if (left.type().as_class() && !has_conversions(left) &&
             !has_conversions(right))

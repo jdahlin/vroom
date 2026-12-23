@@ -30,8 +30,7 @@ Analysed<Expression> ExpressionRules::bit_cast(ClangBitCastExpression written)
    them */
 static bool trivially_copyable(Context &context, Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     if (auto c = type.as_class())
         return SpecialMemberRules(context).is_trivially_copyable(*c);
     return type.is_scalar() || type.as_vector();

@@ -67,6 +67,18 @@ struct MemberName {
     Declaration of;
 };
 
+/* [impl.clang] how a class or enumeration is named where the diagnostics'
+   spelling is not the one wanted (__PRETTY_FUNCTION__'s): the type at the
+   bottom of a declarator */
+class TypeNaming
+{
+  public:
+    virtual void append(DiagnosticText &out, Declaration named) const = 0;
+
+  protected:
+    ~TypeNaming() = default;
+};
+
 /* (a SourceReader: a diagnostic is at a place in the source) */
 class Diagnostics : public SourceReader
 {
@@ -134,6 +146,20 @@ class Diagnostics : public SourceReader
     /* [impl.clang] the type as clang prints it in a diagnostic: `int *`,
        `const int *const`, `int[3]`, `int (*)(int)` */
     void append_type(DiagnosticText &out, Type type) const;
+    /* ... its classes and enumerations named by it (none: as here) */
+    Optional<const TypeNaming &> naming;
+    void append_name(DiagnosticText &out, Name name) const
+    {
+        size_t length = 0;
+        const char *text = spelling(name, &length);
+        out.append(text, length);
+    }
+    /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
+       `operator`; of another declaration nothing */
+    void append_conversion_type(DiagnosticText &out, Declaration d) const;
+    /* ... as the type of what `declarator` declares */
+    void append_declaration(DiagnosticText &out, Type type,
+                            const DiagnosticText &declarator) const;
     /* [impl.clang] a declaration's name as clang prints it, qualified by
        the namespaces and classes it is a member of: `N::J`, `N::S` */
     void append_qualified_name(DiagnosticText &out, Declaration d) const;
@@ -302,12 +328,10 @@ class Diagnostics : public SourceReader
     }
     void append_argument(DiagnosticText &out, Name name) const
     {
-        size_t length = 0;
-        const char *text = spelling(name, &length);
         /* [class.dtor]/1: a destructor is spelled ~ class-name */
         if (name.is_destructor())
             out.append("~");
-        out.append(text, length);
+        append_name(out, name);
     }
     void append_argument(DiagnosticText &out, Declaration d) const
     {
@@ -349,9 +373,6 @@ class Diagnostics : public SourceReader
         append_argument(out, name.of.name());
         append_conversion_type(out, name.of);
     }
-    /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
-       `operator`; of another declaration nothing */
-    void append_conversion_type(DiagnosticText &out, Declaration d) const;
     /* a function type's cv-qualifier-seq and ref-qualifier: "const &" */
     void append_argument(DiagnosticText &out, FunctionQualifiers of) const;
     /* the includes that lead to the place's file, before a diagnostic there

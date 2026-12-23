@@ -242,9 +242,14 @@ Analysed<Expression> ExpressionRules::member_pointer_values(Location at,
             return converted.failure();
     }
     InitializationRules initialization(context);
+    /* [expr.mptr.oper]/2: "of type ... pointer to member of T": no
+       conversion function applies (->*'s built-in candidates converted it
+       already) */
     if (right.type().as_class())
-        return context.not_yet(at, "expr.mptr.oper",
-                               "a right operand of class type");
+        return context.ill_formed(at, "expr.mptr.oper",
+                                  "right hand operand to {} has non-pointer-"
+                                  "to-member type '{}'",
+                                  spelling, right.type());
     auto pointer = initialization.pointer_value(right);
     if (!pointer)
         return pointer.failure();

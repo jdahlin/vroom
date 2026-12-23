@@ -87,6 +87,8 @@ class Statement : public Handle<StatementIndex>
     /* [stmt.return]/2: a return statement's operand, if it has one; an
        expression statement's expression; a computed goto's */
     Optional<Expression> operand() const;
+    /* [ext:clang_musttail]: a return statement whose call is a jump */
+    bool is_musttail() const;
     /* [stmt.if]: its init-statement, condition (a bool prvalue), first
        substatement and the else one */
     /* (also a For's or a Switch's init-statement) */

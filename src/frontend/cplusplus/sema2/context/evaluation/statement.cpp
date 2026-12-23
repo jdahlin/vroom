@@ -173,11 +173,41 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
     if (variable.storage_duration() != StorageDuration::Automatic) {
         /* [expr.const]/5: a variable of static storage duration that is
            usable in constant expressions is one without its declaration's
-           execution ([ext:clang_later_edition_features]: not before C++23) */
+           execution ([ext:clang_later_edition_features]: not before C++23);
+           clang: control may not flow through another's definition */
         if (variable.is_constexpr())
             return {};
+        if (auto init = variable.initializer();
+            init && variable.is_potentially_constant()) {
+            if (variable_value(*init, variable))
+                return {};
+            if (failure.status == EvaluationStatus::Unsupported)
+                return failed();
+        }
+        /* ([dcl.constexpr]/3: a lambda with one is no constexpr function,
+           which is not modelled) */
+        if (auto in = frame.function;
+            in && in->object_class() && in->object_class()->is_closure()) {
+            (void)unsupported(at, "dcl.constexpr",
+                              "a static variable in a lambda's constant "
+                              "evaluation");
+            return failed();
+        }
+        const char *note = "control flows through the definition of a static "
+                           "variable";
+        if (variable.is_thread_local())
+            note = "control flows through the definition of a thread_local "
+                   "variable";
+        failure = {.status = EvaluationStatus::NotConstant,
+                   .violation = Violation::Stated,
+                   .place = variable.where(),
+                   .what = note};
+        return failed();
+    }
+    /* (no clang rule to follow: its call at the scope's end) */
+    if (variable.symbol_attributes().cleanup) {
         (void)unsupported(at, "expr.const",
-                          "a static variable in a constexpr function");
+                          "a cleanup attribute in a constant evaluation");
         return failed();
     }
     auto init = variable.initializer();
@@ -223,7 +253,8 @@ Evaluator::Flow Evaluator::returned(Statement s)
        void function's operand is a void expression */
     if (frame.returns_reference)
         result = locate(*operand);
-    else if ((type.as_class() || type.as_vector()) && !frame.result.is_null())
+    else if ((type.as_class() || type.as_vector() || type.as_complex()) &&
+             !frame.result.is_null())
         result.known = initialize(frame.result, type, *operand);
     else if (type.is_void() || type.as_class())
         result = discard(*operand);
@@ -365,7 +396,8 @@ Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
     if (flow.jump == Jump::None && last) {
         if (e.type().is_void())
             flow = execute(*last);
-        else if (e.type().as_class() || e.type().as_vector()) {
+        else if (e.type().as_class() || e.type().as_vector() ||
+                 e.type().as_complex()) {
             if (!initialize(into, e.type(), *last->operand()))
                 flow = failed();
         } else {

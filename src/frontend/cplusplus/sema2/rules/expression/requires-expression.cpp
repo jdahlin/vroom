@@ -16,6 +16,7 @@
  * Requires node, decided when the arguments are substituted
  * (Substitution::requirements); with none, it is decided here.
  */
+#include "../template/implied-checks.h"
 #include "../../context/restore.h"
 #include "expressions.h"
 #include "../declaration/declarations.h"
@@ -83,6 +84,8 @@ static bool dependent_requirement(Context &context, Expression requirement)
 Analysed<Expression>
 ExpressionRules::requires_expression(RequiresExpression written)
 {
+    Restore<bool> observable(context.constraint_observable, true);
+    Restore<bool> collecting(context.collecting_obligations, true);
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     /* /4: its parameters, in a scope of their own; "The
        parameter-declaration-clause of a requirement-parameter-list shall
@@ -90,6 +93,8 @@ ExpressionRules::requires_expression(RequiresExpression written)
     BlockScope block(context);
     FunctionParameters parameters = context.parameters_start();
     bool dependent = false;
+    ScratchFrame<Expression> requirements(context.scratch);
+    ImpliedChecks of_parameters(context, context.obligations);
     if (RequirementParameterList list = written.requirement_parameter_list()) {
         auto declared = DeclarationRules(context).parameter_clause(
             SyntaxRef(list), parameters);
@@ -104,12 +109,17 @@ ExpressionRules::requires_expression(RequiresExpression written)
             dependent = dependent || parameter.type.is_dependent();
         }
     }
-    ScratchFrame<Expression> requirements(context.scratch);
+    dependent = !of_parameters.empty() || dependent;
+    of_parameters.require(written, requirements);
     /* the requirements are independent of each other */
     Failures failures;
     for (cplusplus::Requirement r :
          written.requirement_body().requirement_seq().requirements()) {
+        /* (checked before the requirement that names them) */
+        ImpliedChecks checks(context, context.obligations);
         auto made = requirement(r);
+        dependent = !checks.empty() || dependent;
+        checks.require(r, requirements);
         if (!made) {
             if (context.is_trapping())
                 return made.failure();
@@ -195,7 +205,8 @@ ExpressionRules::requirement(cplusplus::Requirement written)
         /* [expr.prim.req.nested]/1: "A nested-requirement can be used to
            specify additional constraints in terms of local parameters." */
         [&](NestedRequirement r) -> Analysed<Expression> {
-            auto e = expression(syntax::nested_requirement_expression(r));
+            auto e = DeclarationRules(context).clause_expression(
+                syntax::nested_requirement_expression(r));
             if (!e)
                 return e.failure();
             return new (context)

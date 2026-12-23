@@ -158,6 +158,7 @@ struct Context {
     const char *level = "-O2";
     const char *language = "c";
     int stride = 1;
+    Array<char *> vflags; /* --vflags, for vcc */
     const char *break_how = nullptr;
     Array<Builtin> builtins;
     Array<Reference> references;
@@ -706,6 +707,8 @@ char *judge(void *ctx, const Instance &instance)
         if (*f)
             a.add() = text_dup(f);
     a.add() = text_dup(c->level);
+    for (int i = 0; i < c->vflags.n; i++)
+        a.add() = text_dup(c->vflags.v[i]);
     a.add() = text_dup("-c");
     a.add() = source;
     a.add() = text_dup("-o");
@@ -809,6 +812,7 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     context.level = o.level;
     context.language = language;
     context.stride = stride;
+    context.vflags = o.vflags;
     context.dump = getenv("VTEST_DUMP");
     if (const char *s = getenv("VTEST_STRIDE"))
         context.stride = atoi(s);

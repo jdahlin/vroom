@@ -27,7 +27,7 @@ static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
                                     bool defines);
 /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
 static Checked declare_typedef_name(Context &context, SyntaxElement id,
-                                    Type type, uint32_t alignment = 0);
+                                    Type type, AliasAlignment alias = {});
 static Type earlier_bound(Context &context, SyntaxElement id, Type type);
 static Failed exception_specification_mismatch(Context &context,
                                                SyntaxElement id,
@@ -43,6 +43,15 @@ static Checked merge_default_arguments(Context &context, Function function,
                                        FunctionParameters redeclared);
 static Failed using_conflict(Context &context, SyntaxElement id,
                              LookupEntry using_);
+
+/* the first run-time bound of the variably sized `type` */
+static Expression bound_of(Context &context, Type type)
+{
+    ArrayType array = *type.as_array();
+    while (!array.is_variable())
+        array = *array.element().as_array();
+    return context.expression(array.variable_bound());
+}
 
 Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 {
@@ -151,20 +160,31 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
         return meaning.failure();
     /* (a mode is in the type; nothing is asked of a typedef-name's symbol) */
     type = meaning->type;
-    uint32_t alignment = meaning->effects.symbol.alignment;
+    AliasAlignment own{.bytes = meaning->effects.symbol.alignment,
+                       .dependent =
+                           meaning->effects.symbol.dependent_alignment};
     SymbolAttributes aligned;
-    aligned.alignment = alignment;
-    if (!(meaning->effects.symbol == aligned) ||
-        (alignment && (meaning->function || type.is_dependent())))
+    aligned.alignment = own.bytes;
+    aligned.dependent_alignment = own.dependent;
+    if (!(meaning->effects.symbol == aligned) || (own && meaning->function))
         return no_effects(context, meaning->effects);
-    if (alignment) {
+    /* [ext:gnu_attributes] the typedef-name's own alignment, else that of
+       the one it names */
+    AliasAlignment alias = own;
+    if (!own) {
+        alias = kept_alias(specified, type, specifiers.alias);
+        if (Checked divides = aligned_elements(meaning->id, type, alias);
+            !divides)
+            return divides;
+    } else if (own.bytes && !type.is_dependent()) {
         auto natural = context.layout(type);
         if (!natural)
             return no_effects(context, meaning->effects);
         /* (nothing asked) */
-        if (natural->alignment == alignment)
-            alignment = 0;
+        if (natural->alignment == own.bytes)
+            alias = {};
     }
+    carry_alias(type, specifiers.alias);
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
     /* [dcl.fct]/12: "A typedef of function type may be used to declare a
@@ -178,12 +198,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
             return function.failure();
         type = *function;
     }
-    /* (another type made of a complex one would be used as if it were
-       none) */
-    if (specified.as_complex() && !type.as_complex())
-        return context.not_yet(written, "ext:gnu_complex",
-                               "a type made of a complex type");
-    return declare_typedef_name(context, meaning->id, type, alignment);
+    return declare_typedef_name(context, meaning->id, type, alias);
 }
 
 /* [dcl.typedef]/2: "A typedef-name can also be introduced by an
@@ -192,46 +207,60 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
    if it were introduced by the typedef specifier" */
 Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
 {
-    auto aliased = alias_type(written);
-    if (!aliased)
-        return aliased.failure();
-    return declare_typedef_name(context, written.identifier(), *aliased);
+    AliasAlignment alias;
+    auto type = alias_type(written, alias);
+    if (!type)
+        return type.failure();
+    return declare_typedef_name(context, written.identifier(), *type, alias);
 }
 
 /* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
    names */
-Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
+Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
+                                            Optional<AliasAlignment &> alias)
 {
     /* [dcl.typedef]/2: the attributes appertain to the typedef-name; a
        vector one makes its type */
     AttributeEffects effects;
-    Optional<AttributeEffects &> taken;
-    if (has_vector_size(context, written.attribute_specifier_seq()))
-        taken = effects;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Declared, taken);
+                                     AttributeSubject::Declared, effects);
         !checked)
         return checked.failure();
     AttributeEffects::VectorSize vector = effects.take_vector();
+    /* [ext:gnu_attributes] aligned: the typedef-name's (a template's alias
+       takes none yet) */
+    AliasAlignment own{.bytes = effects.symbol.alignment,
+                       .dependent = effects.symbol.dependent_alignment};
+    if (own && alias) {
+        effects.symbol.alignment = 0;
+        effects.symbol.dependent_alignment = none_value;
+        effects.settle();
+    }
     if (Checked checked = no_effects(context, effects); !checked)
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     Restore<bool> implied(context.typename_implied, true);
-    auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
-    if (!type)
-        return type.failure();
-    Type aliased = *type;
-    if (SyntaxElement abstract = type_id.abstract_declarator()) {
-        if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
-            return context.not_yet(abstract,
-                                   syntax_kind_subclause(abstract.kind()),
-                                   syntax_kind_name(abstract.kind()));
-        auto made = abstract_declarator(abstract, aliased);
-        if (!made)
-            return made.failure();
-        aliased = *made;
+    NamedType named;
+    if (Checked checked =
+            named_type(type_id.defining_type_specifier_seq(),
+                       type_id.abstract_declarator(), none_value, named);
+        !checked)
+        return checked.failure();
+    auto made = vector_type(context, vector, named.type);
+    if (!made || !alias)
+        return made;
+    *alias = own;
+    if (!own && *made == named.type) {
+        *alias = kept_alias(named.specified, *made, named.alias);
+        if (Checked divides = aligned_elements(written, *made, *alias);
+            !divides)
+            return divides.failure();
+    } else if (own.bytes && !made->is_dependent()) {
+        auto natural = context.layout(*made);
+        if (natural && natural->alignment == own.bytes)
+            *alias = {};
     }
-    return vector_type(context, vector, aliased);
+    return made;
 }
 
 /* [basic.def]/5, in clang's words: an array of unknown bound, or the
@@ -246,16 +275,23 @@ Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
                                       "type needs an explicit size or an "
                                       "initializer");
         incomplete = array->element();
-        if (auto inner = incomplete.as_array(); inner && inner->is_variable())
-            return context.not_yet(id, "ext:clang_vla",
-                                   "an array of variable length arrays");
     }
     return context.ill_formed(id, "basic.def",
                               "variable has incomplete type '{}'", incomplete);
 }
 
+/* what the typedef-name's symbol records of `alias` */
+static SymbolAttributes aliased(AliasAlignment alias)
+{
+    SymbolAttributes asked;
+    asked.alias_alignment = alias.bytes;
+    asked.dependent_alignment = alias.dependent;
+    asked.dependent_of_alias = static_cast<bool>(alias.dependent);
+    return asked;
+}
+
 static Checked declare_typedef_name(Context &context, SyntaxElement id,
-                                    Type type, uint32_t alignment)
+                                    Type type, AliasAlignment alias)
 {
     Name name = context.name(id);
     auto previous = context.scope().find(name);
@@ -272,17 +308,11 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
                                            class_->name() == Name(0) &&
                                            class_->scope() == context.scope())
             context.name_for_linkage(*class_, name);
-        SymbolAttributes asked;
-        asked.alias_alignment = alignment;
         context.declare_type_alias(context.location(id), name, type)
-            .add_symbol_attributes(context, asked);
+            .add_symbol_attributes(context, aliased(alias));
         return done;
     }
     Optional<Type> earlier = previous->as_type_alias();
-    if (alignment || previous->symbol_attributes().alias_alignment)
-        return context.not_yet(id, "ext:gnu_attributes",
-                               "a second declaration of an aligned "
-                               "typedef-name");
     if (previous->as_class())
         earlier = Type::of_class(*previous);
     if (auto enumeration = previous->as_enumeration())
@@ -305,6 +335,16 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
         return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }
+    /* [ext:gnu_attributes] [impl.clang] each declaration's alignment is
+       the name's, the strictest; a class's or enumeration's own name takes
+       it too (an elaborated-type-specifier does not) */
+    AliasAlignment before = previous->symbol_attributes().alias();
+    if (alias.dependent || before.dependent)
+        return context.not_yet(id, "ext:gnu_attributes",
+                               "a second declaration of a typedef-name of a "
+                               "dependent alignment");
+    if (alias.bytes > before.bytes)
+        previous->add_symbol_attributes(context, aliased(alias));
     /* [dcl.typedef]/4: "In a given class scope, a typedef specifier can be
        used to redeclare any class-name declared in that scope that is not
        also a typedef-name"; /3: in a non-class scope, any type's name */
@@ -343,6 +383,9 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
+    /* [ext:clang_vla] what the declarator writes is evaluated where a
+       variable is declared */
+    BoundsCollector bounds(context);
     auto meaning = declarator(parts.declarator, type);
     context.defer_access = false;
     if (!meaning)
@@ -357,6 +400,11 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                           specifiers.storage.kind == StorageClass::Static));
     if (!meaning)
         return meaning.failure();
+    DeclaratorMeaning aligned = *meaning;
+    if (Checked taken = take_alias(aligned, type, specifiers.alias, true);
+        !taken)
+        return taken;
+    meaning = aligned;
     type = meaning->type;
     if (qualified_id && !meaning->function && !type.as_function_type() &&
         !context.declarations_here(context.name(meaning->id)).first())
@@ -366,9 +414,6 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
        of function type that is no function declarator declares a function
        of that type, its parameters unnamed */
     meaning = through_function_type(*meaning);
-    if (meaning->function && specifiers.type_constraint)
-        return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
-                               "a constrained placeholder return type");
     if (meaning->function) {
         meaning = constrained(requires_clause, *meaning);
         if (!meaning)
@@ -382,11 +427,88 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                   "when declaring a function");
     if (Checked checked = not_mutable(specifiers, meaning->id); !checked)
         return checked.failure();
+    /* [ext:gnu_attributes]: the destructor is not used */
+    Restore<bool> omitted(destruction_omitted, meaning->effects.symbol.asks(
+                                                   SymbolRequest::NoDestroy));
+    Restore<bool> imports(imported_declaration, meaning->effects.symbol.asks(
+                                                    SymbolRequest::Imported));
     Analysed<Variable> defined =
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
         return defined.failure();
+    if (auto written_bounds = bounds.take(context.location(meaning->id)))
+        context.set_written_bounds(*defined, *written_bounds);
+    if (Checked same = same_abi_tag(context, *defined, meaning->effects.symbol,
+                                    context.location(meaning->id));
+        !same)
+        return same;
     return variable_effects(*defined, meaning->effects);
+}
+
+/* [ext:gnu_attributes] [impl.clang] auto deduced from a name declared
+   through an aligned typedef-name keeps the typedef-name */
+Checked DeclarationRules::alias_not_kept(Location at, Type deduced,
+                                         Expression initial)
+{
+    deduced = deduced.without_reference();
+    if (!context.has_realigned(deduced))
+        return done;
+    auto alias = expression_alias(context, initial);
+    if (alias && !*alias)
+        return done;
+    return context.not_yet(at, "ext:gnu_attributes",
+                           "a type deduced from an expression that may be of "
+                           "a typedef-name of another alignment");
+}
+
+Checked DeclarationRules::deduced_alias(Variable variable)
+{
+    auto initializer = variable.initializer();
+    if (!initializer)
+        return done;
+    Expression source = *initializer;
+    while (source.kind() == ExpressionKind::LvalueToRvalue)
+        source = source.operand();
+    Type type = variable.type().without_reference();
+    auto pointer = type.as_pointer();
+    if (pointer)
+        type = pointer->pointee();
+    if (!context.has_realigned(type))
+        return done;
+    Optional<AliasAlignment> alias;
+    if (pointer && source.kind() == ExpressionKind::AddressOf) {
+        alias = expression_alias(context, source.operand());
+    } else if (pointer) {
+        if (source.kind() == ExpressionKind::Name &&
+            source.named().as_variable())
+            alias = source.named().symbol_attributes().alias();
+        if (alias && !*alias)
+            alias = none_value;
+    } else if (!type.as_array()) {
+        alias = expression_alias(context, source);
+    }
+    /* (what is reached through a pointer is accessed as the least aligned
+       of its type: only a later deduction from it needs to know) */
+    if (!alias && pointer) {
+        context.carry_alignment(type, Context::Carried::Pointee);
+        return done;
+    }
+    if (!alias)
+        return context.not_yet(variable.where(), "ext:gnu_attributes",
+                               "a type deduced from an expression that may "
+                               "be of a typedef-name of another alignment");
+    if (!alias->bytes)
+        return done;
+    SymbolAttributes of_type;
+    of_type.alias_alignment = alias->bytes;
+    if (!pointer && !variable.type().as_reference())
+        if (auto natural = context.layout(type);
+            natural && alias->bytes > natural->alignment)
+            of_type.alignment = alias->bytes;
+    if (pointer)
+        context.carry_alignment(type, Context::Carried::Pointee);
+    variable.add_symbol_attributes(context, of_type);
+    return done;
 }
 
 /* [ext:gnu_attributes]: what the attributes ask of a variable's symbol
@@ -407,7 +529,59 @@ Checked DeclarationRules::variable_effects(Variable variable,
     /* (an automatic variable has no symbol; register's asm label names a
        machine register) */
     bool automatic = variable.storage_duration() != StorageDuration::Static;
+    if (effects.cleanup) {
+        if (!automatic || !variable.scope().is_block())
+            context.warning(context.location(effects.at), "ignored-attributes",
+                            "'cleanup' attribute only applies to local "
+                            "variables");
+        else if (Checked checked = cleanup_of(variable, effects.cleanup);
+                 !checked)
+            return checked;
+    }
+    if (asked.asks(SymbolRequest::NoDestroy) &&
+        variable.storage_duration() == StorageDuration::Automatic)
+        return context.ill_formed(effects.at, "ext:gnu_attributes",
+                                  "no_destroy attribute can only be applied to "
+                                  "a variable with static or thread storage "
+                                  "duration");
+    if (asked.asks(SymbolRequest::ConstantInitialization)) {
+        if (automatic)
+            return context.ill_formed(
+                effects.at, "ext:clang_require_constant_initialization",
+                "'require_constant_initialization' attribute only applies "
+                "to global variables");
+        /* (checked here where the declaration has its initializer, else
+           where it is defined, as constinit) */
+        context.declared_constinit(variable);
+        if (auto initializer = variable.initializer()) {
+            InitializationRules initialization(
+                context, {.kind = InitializedEntity::Kind::Variable,
+                          .written = SyntaxElement()});
+            if (Checked checked = initialization.check_constinit(
+                    context.location(effects.at), variable, *initializer,
+                    variable.where());
+                !checked)
+                return checked;
+        }
+    }
+    if (asked.init_priority) {
+        Type object = variable.type().element_type();
+        /* ([temp.dep]: a specialization's is checked there) */
+        bool file_scope = !variable.scope().is_block();
+        if (!file_scope || variable.is_thread_local() ||
+            (!object.as_class() && !object.is_dependent()))
+            return context.ill_formed(effects.at, "ext:gnu_attributes",
+                                      "can only use 'init_priority' attribute "
+                                      "on file-scope definitions of objects of "
+                                      "class type");
+    }
     SymbolAttributes of_symbol = asked.without_alignment();
+    if (automatic && asked.asks(SymbolRequest::InternalLinkage)) {
+        context.warning(context.location(effects.at), "ignored-attributes",
+                        "'internal_linkage' attribute on a non-static local "
+                        "variable is ignored");
+        of_symbol.take_back(SymbolRequest::InternalLinkage);
+    }
     if (automatic)
         of_symbol.take_back(SymbolRequest::Uninitialized);
     else if (asked.asks(SymbolRequest::Uninitialized))
@@ -417,12 +591,12 @@ Checked DeclarationRules::variable_effects(Variable variable,
     if (automatic && !(of_symbol == SymbolAttributes()))
         return no_effects(context, effects);
     if (asked.asks_alignment()) {
-        if (auto array = variable.type().as_array();
-            array && array->is_variable())
-            return context.not_yet(effects.at, "ext:gnu_attributes",
-                                   "an aligned variable length array");
+        /* (a variably sized array's alignment is its element's) */
+        Type aligned = variable.type();
+        while (aligned.is_variably_sized())
+            aligned = aligned.as_array()->element();
         if (Checked checked = strict_enough(
-                context, context.location(effects.at), asked, variable.type());
+                context, context.location(effects.at), asked, aligned);
             !checked)
             return checked;
     }
@@ -565,6 +739,10 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* ([impl.clang]: the first declaration's alone) */
     if (!first)
         asked.no_specializations = false;
+    if (Checked same = same_abi_tag(context, function, asked,
+                                    context.location(meaning.id));
+        !same)
+        return same;
     function.add_symbol_attributes(context, asked);
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))
@@ -688,7 +866,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 id, name, returns, parameters, static_, specifiers.inline_);
             !checked)
             return checked.failure();
-    if (name.is_operator())
+    if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, member, false);
             !checked)
@@ -742,17 +920,23 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return same_constraints.failure();
         if (!*same_constraints)
             continue;
-        /* (a member of a class template, declared out of it) */
+        /* [temp.over.link]/5: a return type written alike is the same one,
+           whose dependent expressions are not the same nodes (a member of a
+           class template, declared out of it) */
+        bool same_return = function->declared_return_type() == returns;
         if (!(function->return_type() == returns) &&
-            function->return_type().is_dependent() && returns.is_dependent() &&
-            TemplateRules(context).equivalent(
-                function->return_type(), returns) != Equivalence::Different)
-            return context.not_yet(id, "temp.over.link",
-                                   "a redeclaration whose return type has "
-                                   "this dependent expression");
+            function->return_type().is_dependent() && returns.is_dependent()) {
+            Equivalence alike = TemplateRules(context).equivalent(
+                function->return_type(), returns);
+            if (alike == Equivalence::Unknown)
+                return context.not_yet(id, "temp.over.link",
+                                       "a redeclaration whose return type has "
+                                       "this dependent expression");
+            same_return = same_return || alike == Equivalence::Same;
+        }
         /* [over.load]/2.1: "Function declarations that differ only in the
            return type ... cannot be overloaded" */
-        if (!(function->declared_return_type() == returns))
+        if (!same_return)
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");
@@ -771,6 +955,19 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 same_exception_specification(id, *function, parameters);
             !same)
             return same.failure();
+        /* [ext:gnu_attributes]: a later declaration may leave the calling
+           convention out, the type being the first one's, but add none */
+        if (CallingConvention asked = parameters.declared().convention;
+            asked != CallingConvention::Standard &&
+            asked != function->parameters().declared().convention) {
+            Failed failed = context.ill_formed(
+                id, "ext:gnu_attributes",
+                "function declared '{}' here was previously declared without "
+                "calling convention",
+                convention_attribute(asked));
+            context.note(function->where(), "previous declaration is here");
+            return failed;
+        }
         /* [dcl.stc]/6: "each declaration declaring ... the same
            overloading of a function name shall imply the same linkage"
            (one without static keeps the earlier's: [basic.link]/3.1) */
@@ -1027,10 +1224,7 @@ Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
 {
     if (!type.is_const() || type.is_dependent())
         return done;
-    Type element = type;
-    while (auto array = element.as_array())
-        element = array->element();
-    auto class_ = element.as_class();
+    auto class_ = type.element_type().as_class();
     /* (clang names the missing constructor for a class object, not for an
        array of them) */
     if (class_ && type.as_class() && !class_->is_const_default_constructible())
@@ -1064,9 +1258,7 @@ Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
        before, is a literal type) */
     /* (an object of class type is initialized by its default constructor,
        [dcl.init]/7) */
-    Type element = type;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = type.element_type();
     if (constexpr_.kind == ConstexprKind::Constexpr && !initialized &&
         !element.as_class() && !type.is_dependent()) {
         return context.ill_formed(
@@ -1082,6 +1274,19 @@ Analysed<Variable>
 DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       const DeclSpecifiers &specifiers,
                                       SyntaxElement initializer)
+{
+    Analysed<Variable> defined =
+        variable_defined(id, type, specifiers, initializer);
+    if (defined && specifiers.placeholder)
+        if (Checked kept = deduced_alias(*defined); !kept)
+            return kept.failure();
+    return defined;
+}
+
+Analysed<Variable>
+DeclarationRules::variable_defined(SyntaxElement id, Type type,
+                                   const DeclSpecifiers &specifiers,
+                                   SyntaxElement initializer)
 {
     /* [dcl.type.auto.deduct]/2.1: a variable's placeholder is replaced by
        the type deduced from its initializer, analysed once, here */
@@ -1124,10 +1329,6 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 "as '{}' in declaration of '{}'",
                 *specifiers.first_deduced, context.name(specifiers.first_id),
                 deduced->replacement, context.name(id));
-        if (Checked checked = constraint_of_placeholder(
-                specifiers.type_constraint, deduced->replacement);
-            !checked)
-            return checked.failure();
         specifiers.first_deduced = deduced->replacement;
         specifiers.first_id = id;
         /* [temp.dep.expr]/3: the variable of a type-dependent initializer is
@@ -1145,6 +1346,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     bool extern_ = specifiers.storage.kind == StorageClass::Extern ||
                    (context.linkage_directly() &&
                     context.scope().kind() == ScopeKind::Namespace);
+    /* [ext:microsoft_declspec]: a dllimport variable without an
+       initializer is declared, not defined */
+    extern_ = extern_ || (imported_declaration && !initializer && !static_);
     bool block = context.scope().is_block();
     bool inline_ = static_cast<bool>(specifiers.inline_);
     /* [dcl.inline]/4: "The inline specifier shall not appear on a block
@@ -1175,9 +1379,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
-    /* [ext:clang_vla] a variable length array is an automatic
-       variable's, never initialized: clang's errors */
-    if (auto array = type.as_array(); array && array->is_variable()) {
+    /* [ext:clang_vla] a variably sized array is an automatic variable's,
+       never initialized (but for a bound that folds): clang's errors */
+    if (type.is_variably_sized()) {
         if (!block)
             return context.ill_formed(id, "ext:clang_vla",
                                       "variable length array declaration not "
@@ -1189,13 +1393,27 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (constexpr_.kind != ConstexprKind::None)
             return context.not_yet(id, "ext:clang_vla",
                                    "a constexpr variable length array");
-        if (initializer)
-            return context.ill_formed(
-                context.expression(array->variable_bound()).where(),
-                "ext:clang_vla",
-                "variable-sized object may not be "
-                "initialized");
+        if (initializer) {
+            auto array = type.as_array();
+            Optional<uint32_t> folded;
+            if (array->is_variable() && !array->element().is_variably_sized())
+                folded =
+                    folded_bound(context.expression(array->variable_bound()));
+            if (!folded)
+                return context.ill_formed(
+                    bound_of(context, type).where(), "ext:clang_vla",
+                    "variable-sized object may not be initialized");
+            context.warning(context.location(id), "gnu-folding-constant",
+                            "variable length array folded to constant array "
+                            "as an extension");
+            type = context.array_of(array->element(), folded);
+        }
     }
+    /* (a name with linkage of such a type) */
+    if ((!block || extern_) && type.is_variably_modified())
+        return context.not_yet(id, "ext:clang_vla",
+                               "a declaration with linkage of a variably "
+                               "modified type");
     /* [dcl.array]/3: "the bound ... can also be omitted ... if the
        declaration is preceded by a declaration of the same entity that
        specifies the bound ... the omitted bound is taken to be the same
@@ -1468,9 +1686,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
            rest have their value from its zero-initialization, which it is
            given in static storage and no member is without in automatic) */
         Optional<Expression> value = *made;
-        Type element = type;
-        while (auto array = element.as_array())
-            element = array->element();
+        Type element = type.element_type();
         if (!value && element.as_class() &&
             (defined->is_constexpr() || defined->is_constinit()))
             value = Expression(new (context) ValueInitialized(id, type));
@@ -1493,6 +1709,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
          .written = id,
          .constant_context = constexpr_.kind == ConstexprKind::Constexpr &&
                              !block && !class_member});
+    if (type.as_class() &&
+        defined->storage_duration() != StorageDuration::Automatic &&
+        !type.is_dependent())
+        initialization.fills_flexible_array();
     uint32_t binaries = context.binary_count();
     /* (a deduced variable's initializer is analysed already: the forms
        deduction takes, = E and (E), copy-initialize it here) */
@@ -1535,9 +1755,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
 Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
                                                Variable defined)
 {
-    Type element = defined.type();
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = defined.type().element_type();
     /* [ext:gnu_thread_local] (clang's words) */
     if (auto c = element.as_class();
         c && c->has_nontrivial_destructor() &&
@@ -1545,7 +1763,9 @@ Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
         return context.ill_formed(id, "ext:gnu_thread_local",
                                   "type of thread-local variable has "
                                   "non-trivial destruction");
-    if (auto c = element.as_class())
+    bool omitted =
+        destruction_omitted || defined.asks(SymbolRequest::NoDestroy);
+    if (auto c = element.as_class(); c && !omitted)
         if (Checked checked = AccessRules(context).destructor_accessible(
                 id, *c, AccessRules::Destroyed::Variable);
             !checked && checked.failure().why != Failure::Diagnosed)

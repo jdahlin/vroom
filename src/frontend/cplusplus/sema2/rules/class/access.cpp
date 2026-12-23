@@ -331,10 +331,36 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     if (!looked_up)
         return member;
     LookupResult found = looked_up->found;
+    /* (of an enumerator the class has twice, the last declaration's
+       access, [impl.clang]) */
+    Declaration last = member;
     for (auto it = found.begin(); it != found.end(); ++it)
-        if (it.entry().is_using() && *it == target)
-            return it.entry().introduction();
-    return member;
+        if (it.entry().is_using() && *it == target) {
+            last = it.entry().introduction();
+            if (!member.as_enumerator())
+                break;
+        }
+    return last;
+}
+
+bool AccessRules::inherited_accessible(Declaration member, Class naming)
+{
+    uint32_t through = 0;
+    for (BaseClass edge : naming.bases()) {
+        if (!granted(here(), edge.access, naming, Optional<Class>()))
+            continue;
+        auto looked_up = MemberLookupRules(context).lookup(
+            edge.base, member.name(), member.where());
+        if (!looked_up)
+            continue;
+        auto first = looked_up->found.first();
+        through += static_cast<uint32_t>(
+            first && *first == member &&
+            (named_accessible(here(), introduced(edge.base, member), edge.base,
+                              Optional<Class>()) ||
+             inherited_accessible(member, edge.base)));
+    }
+    return through != 0;
 }
 
 Checked AccessRules::nameable(Location at, Declaration member, Class naming)
@@ -404,20 +430,29 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         object = naming;
     if (named_accessible(here(), declaration, naming, object))
         return done;
+    if (member.as_enumerator() && inherited_accessible(member, naming))
+        return done;
     if (context.defer_access) {
         context.deferred_access.append(
             {.at = at, .member = member, .naming = naming});
         return done;
     }
     /* [class.friend]: a specialization of the template whose pattern this is
-       may be a friend, which its instantiation would find: the pattern's
-       names are checked once, here */
+       may be a friend: a member function's names are checked for each
+       specialization's definition, the pattern's others are not */
     for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
         if (auto c = scope_class(*s);
-            c && owner.befriends_specialization_of(*c))
-            return context.not_yet(at, "temp.friend",
-                                   "an access in a class template one of "
-                                   "whose specializations is a friend");
+            c && owner.befriends_specialization_of(*c)) {
+            auto f = context.enclosing_function();
+            if (!f || f->member_of() != *c || Declaration(naming).is_pattern())
+                return context.not_yet(at, "temp.friend",
+                                       "an access in a class template one of "
+                                       "whose specializations is a friend");
+            context.specialization_access.append(
+                {.pattern = f->index(),
+                 .use = {.at = at, .member = member, .naming = naming}});
+            return done;
+        }
     if (auto f = context.enclosing_function();
         f && specialization_befriended(context, naming, *f)) {
         context.specialization_access.append(

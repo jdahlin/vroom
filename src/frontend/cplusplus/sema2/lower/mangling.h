@@ -17,6 +17,11 @@ namespace cplusplus::sema2
 /* [abi:mangling-operator]: the code of a built-in operator */
 itanium::OperatorName operator_of(BinaryOperator op);
 itanium::OperatorName operator_of(UnaryOperator op);
+/* [ext:gnu_complex]: __real__ or __imag__ */
+constexpr bool names_part(UnaryOperator op)
+{
+    return op == UnaryOperator::Real || op == UnaryOperator::Imag;
+}
 
 class Mangler
 {
@@ -104,7 +109,11 @@ class Mangler
                                  Optional<Function> inheriting = {});
     /* [impl.clang]: a function's trailing requires-clause, Q <expression>
        after its type */
-    void requires_clause(Optional<Expression> trailing);
+    void requires_clause(Optional<Expression> trailing, Function of);
+    /* [impl.clang]: in the requires-clause of a member of a class template's
+       specialization, a call of a member template of the class, written by
+       name and template-arguments as in the template (false: not one) */
+    bool member_template_call(Expression e);
     /* (`constrained`: a function template's, its parameters'
        type-constraints and its requires-clause written too; `from`: the
        arguments before it left out) */
@@ -135,6 +144,7 @@ class Mangler
     void template_parameter(TemplateParameterPosition position);
     void write_parameter(TemplateParameterPosition position);
     void non_type_parameter_type(const TemplateParameter &parameter);
+    bool same_template_head(Closure a, Closure b) const;
     void template_param_decl(const TemplateParameter &parameter);
     bool same_constraint(Optional<Expression> a, Optional<Expression> b) const;
     Optional<Expression>
@@ -153,6 +163,7 @@ class Mangler
     uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
+    void concept_name(Specialization written);
     void expr_primary(Type of, ConstantValue held);
     void expr_primary(Type of, uint64_t value)
     {
@@ -172,6 +183,7 @@ class Mangler
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);
     void member_object(Expression object, bool arrow);
+    bool parameter_qualifier(Type qualifier);
     /* a DependentMember: [sr <qualifier> E] <base-unresolved-name> */
     void dependent_member_access(Expression member);
     /* a DependentName's <base-unresolved-name> [<template-args>] */
@@ -179,6 +191,15 @@ class Mangler
     void dependent(Expression e);
     void fold(Expression e);
     void written_cast(WrittenCast written, Type to);
+    void operator_expression(Expression call);
+    static itanium::OperatorName allocation_name(Name name);
+    void later_arguments(Expression call, uint32_t from);
+    void new_operation(Expression e);
+    void delete_operation(Expression e);
+    void destroy_operation(Expression e);
+    bool single_function_reference(Expression unresolved);
+    bool single_function_member(Expression scoped);
+    bool builtin_reference(Expression unresolved);
     void requires_expression(Expression e);
     void measured(Expression e);
     void decltype_type(Expression operand);
@@ -190,6 +211,7 @@ class Mangler
     /* the function template whose signature is written, whether one of its
        parameters' types is, and the function types around */
     Optional<Function> signature_of;
+    Optional<Template> signature_template;
     bool in_parameters = false;
     uint32_t prototypes = 0;
     /* [impl.clang]: clang's enable_if */
@@ -198,6 +220,16 @@ class Mangler
     void condition(Expression converted);
     void sizeof_value(Expression e, Type type);
     void parameter(Variable of);
+    /* [abi:mangle.abi-tag]: the tags written after `entity`'s name, its
+       own and ([impl.clang]) those of its type that the rest of its name
+       does not have */
+    struct AbiTags;
+    AbiTags tags_of(Declaration entity) const;
+    void abi_tags(Declaration entity);
+    void unqualified_name_without_tags(Declaration entity);
+    void declared_tags(Declaration entity, AbiTags &tags) const;
+    void argument_tags(Specialization made, AbiTags &tags) const;
+    void type_tags(Type type, AbiTags &tags) const;
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
@@ -229,6 +261,7 @@ class Mangler
     bool deleting_destructor = false;
     /* [abi:mangle.function-type] */
     void bare_function_type(Function function);
+    void pass_object_size_qualifier(uint8_t object_size);
     /* [abi:mangling-type] */
     void type(Type written);
     void compound_type(Type written);
@@ -276,6 +309,8 @@ class Mangler
     OwnedArray<Candidate> candidates;
     /* same_encoding's: no <substitution> is written */
     bool in_full = false;
+    /* the class of the member whose requires-clause is written */
+    Optional<Class> clause_class;
     /* the function whose enable_if is written */
     Optional<Function> condition_of;
 };

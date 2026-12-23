@@ -36,7 +36,8 @@ class OverloadResolution
     OverloadResolution(Context &context, Location at, Name name,
                        const ScratchFrame<Expression> &arguments)
         : context(context), at(at), name(name), arguments(arguments),
-          candidates(context.scratch), ranking(context)
+          candidates(context.scratch), ranking(context),
+          assignments(context.unsatisfied_assignments)
     {
     }
     OverloadResolution(const OverloadResolution &) = delete;
@@ -95,8 +96,6 @@ class OverloadResolution
         written_arguments = &list;
     }
     /* [over.match.viable]: a candidate function */
-    /* [over.match.viable]/2: a candidate has parameters for the arguments */
-    bool takes_the_arguments() const;
     void consider(Function candidate);
     void consider(Candidate candidate);
     /* [expr.ass]/1: = and the compound assignment operators */
@@ -137,6 +136,7 @@ class OverloadResolution
     static Optional<Template> template_of(Function f);
 
   private:
+    Failed unexplained(Failed failed);
     Analysed<Optional<Function>>
     choose(ScratchFrame<ConversionSequence> &sequences);
     Checked rank(ScratchFrame<ConversionSequence> &sequences);
@@ -168,6 +168,9 @@ class OverloadResolution
             return 1 - i;
         return i;
     }
+    /* Context::named_early: the closures among the arguments */
+    void name_closures_early(Specialization of);
+    void name_closures_early(TemplateArgument argument);
     /* the sequences of `c`'s row, appended to `sequences` */
     Checked append_sequences(const Candidate &c,
                              ScratchFrame<ConversionSequence> &sequences);
@@ -237,6 +240,9 @@ class OverloadResolution
        when the best is asked for) */
     ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
+    /* context.unsatisfied_assignments before the candidates were
+       gathered */
+    uint32_t assignments;
 };
 
 /* [expr.ass]/1: = and the compound assignment operators */

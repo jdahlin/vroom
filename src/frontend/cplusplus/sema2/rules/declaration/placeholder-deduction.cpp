@@ -8,9 +8,11 @@
  *
  * of a function, by the type deduced from its return statements, and of a
  * templated variable or function in each instantiation.  A type-constraint
- * that depends on a template parameter is refused.
+ * that depends on a template parameter is checked by each instantiation.
  */
 #include "declarations.h"
+#include "../../context/encodable.h"
+#include "../../context/specializations.h"
 #include "../overload/overloaded-address.h"
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
@@ -126,7 +128,7 @@ static Type without(Context &context, Type a, CvQualifiers of_p)
 /* [temp.deduct.type]/8: the part of A that stands where P, a declared type,
    has its placeholder (P's cv-qualifiers there left out); none when the
    two are not of one form */
-static Optional<Type> placeholder_part(Context &context, Type p, Type a)
+Optional<Type> placeholder_part(Context &context, Type p, Type a)
 {
     if (p.is_placeholder())
         return without(context, a, p.qualifiers());
@@ -151,7 +153,8 @@ static Optional<Type> placeholder_part(Context &context, Type p, Type a)
     }
     if (auto member = p.as_member_pointer()) {
         auto from = a.as_member_pointer();
-        if (!from || !(from->class_type() == member->class_type()))
+        if (!from || (!member->class_type().is_dependent() &&
+                      !(from->class_type() == member->class_type())))
             return none_value;
         return placeholder_part(context, member->member_type(),
                                 from->member_type());
@@ -384,8 +387,8 @@ Failed DeclarationRules::not_deduced(Location at, Optional<Name> variable,
    f(E) of `template <class U> void f(P)`, P being T with U for auto; of
    the variable `variable`, or a function's return type */
 Analysed<DeclarationRules::Deduction>
-DeclarationRules::deduced_type(Location at, Optional<Name> variable,
-                               Type declared, Expression initial)
+DeclarationRules::unconstrained_type(Location at, Optional<Name> variable,
+                                     Type declared, Expression initial)
 {
     Type argument = initial.type();
     bool list = initial.kind() == ExpressionKind::BracedList;
@@ -515,32 +518,99 @@ DeclarationRules::deduced_type(Location at, Optional<Name> variable,
                      .completed = with_placeholder(context, at, declared, *u)};
 }
 
-/* [dcl.type.auto.deduct]/6: "the immediately-declared constraint
-   ([temp.param]) of the type-constraint for the type deduced for the
-   placeholder shall be satisfied" */
-Checked DeclarationRules::constraint_of_placeholder(SyntaxElement written,
-                                                    Type deduced)
+/* the placeholder in P, a declared type, that has a type-constraint */
+static Optional<Type> constrained_part(Type p)
 {
-    if (!written)
-        return done;
-    if (deduced.is_dependent())
-        return context.not_yet(written, "dcl.type.auto.deduct",
-                               "a type-constraint of a dependent placeholder");
-    auto constraint = type_constraint(TypeConstraint(written), deduced);
+    if (p.placeholder_constraint())
+        return p;
+    if (auto pointer = p.as_pointer())
+        return constrained_part(pointer->pointee());
+    if (auto reference = p.as_reference())
+        return constrained_part(reference->referred());
+    if (auto array = p.as_array())
+        return constrained_part(array->element());
+    if (auto member = p.as_member_pointer())
+        return constrained_part(member->member_type());
+    if (auto function = p.as_function_type())
+        return constrained_part(function->return_type());
+    return none_value;
+}
+
+Analysed<Type> DeclarationRules::constrained_auto(SyntaxElement written,
+                                                  Type base)
+{
+    auto constraint =
+        type_constraint(TypeConstraint(written), Type::placeholder());
     if (!constraint)
         return constraint.failure();
-    if (constraint->is_value_dependent())
-        return context.not_yet(written, "dcl.type.auto.deduct",
-                               "a dependent type-constraint of a placeholder");
-    auto held = InitializationRules(context).constant_value(*constraint);
+    if (!encodable(context, *constraint))
+        return context.not_yet(written, "abi:mangle.template-arg",
+                               "a type-constraint with this argument");
+    return context.constrained_placeholder(base,
+                                           constraint->written_variable());
+}
+
+/* [dcl.type.auto.deduct]/6: "For a placeholder-type-specifier with a
+   type-constraint, the immediately-declared constraint ([temp.param]) of
+   the type-constraint for the type deduced for the placeholder shall be
+   satisfied" */
+Checked DeclarationRules::placeholder_constraint_holds(Location at,
+                                                       Type declared,
+                                                       Type deduced)
+{
+    Optional<Type> part = constrained_part(declared);
+    if (!part)
+        return done;
+    Specialization written =
+        context.specialization(*part->placeholder_constraint());
+    ScratchFrame<TemplateArgument> arguments(context.scratch);
+    for (TemplateArgument argument : written.arguments())
+        arguments.append(argument);
+    /* (the placeholder's place: the first argument, or the first element
+       of the pack it opens) */
+    if (arguments[0].kind == TemplateArgumentKind::Pack) {
+        Specialization elements = context.elements(arguments[0]);
+        ScratchFrame<TemplateArgument> rest(context.scratch);
+        rest.append(TemplateArgument::of_type(deduced));
+        for (uint32_t i = 1; i < elements.argument_count(); i++)
+            rest.append(elements.argument(i));
+        TemplateArgument packed = Specializations(context).pack(rest.span());
+        arguments.set(0, packed);
+    } else {
+        arguments.set(0, TemplateArgument::of_type(deduced));
+    }
+    auto held = TemplateRules(context).concept_satisfied(written.of(),
+                                                         arguments.span(), at);
     if (!held)
         return held.failure();
-    if (!*held || **held == ConstantValue{})
-        return context.ill_formed(written, "dcl.type.auto.deduct",
-                                  "deduced type '{}' does not satisfy its "
-                                  "type-constraint",
-                                  deduced);
+    if (!*held)
+        return context.ill_formed(at, "dcl.type.auto.deduct",
+                                  "deduced type '{}' does not satisfy '{}'",
+                                  deduced, written.of().name());
     return done;
+}
+
+/* [dcl.type.auto.deduct]/4, /6 */
+Analysed<DeclarationRules::Deduction>
+DeclarationRules::deduced_type(Location at, Optional<Name> variable,
+                               Type declared, Expression initial)
+{
+    auto made = unconstrained_type(at, variable, declared, initial);
+    if (!made || made->replacement.is_dependent())
+        return made;
+    Optional<Type> part = constrained_part(declared);
+    if (!part)
+        return made;
+    /* (arguments of the type-constraint that are not yet known: each
+       instantiation deduces anew) */
+    if (part->is_dependent())
+        return Deduction{.replacement = context.dependent_type(),
+                         .completed = context.dependent_type()};
+    if (Checked held =
+            placeholder_constraint_holds(at, declared, made->replacement);
+        !held)
+        return held.failure();
+    return made;
 }
 
 /* [dcl.type.auto.deduct]/2.1: "for a non-discarded return statement that
@@ -555,11 +625,16 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
     Type declared = f.declared_return_type();
     Type completed = Type::fundamental(FundamentalType::Void);
     if (operand && !operand->type().is_void()) {
-        auto deduced = deduced_type(at, none_value, declared, *operand);
+        auto deduced = deduced_type(f.where(), none_value, declared, *operand);
         if (!deduced)
             return deduced.failure();
         completed = deduced->completed;
     } else if (declared.is_placeholder()) {
+        if (!declared.is_dependent())
+            if (Checked held = placeholder_constraint_holds(f.where(), declared,
+                                                            completed);
+                !held)
+                return held.failure();
         completed = completed.qualified(declared.qualifiers());
     } else if (operand && declared.as_reference() && f.has_undeduced_return()) {
         return context.ill_formed(f.where(), "dcl.ref",
@@ -571,6 +646,20 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
                                   "cannot deduce return type '{}' from "
                                   "returned value of type 'void'",
                                   declared);
+    }
+    /* [ext:gnu_attributes]: what calls it may then be of the returned
+       expression's typedef-name */
+    if (operand) {
+        Type returned = completed.without_reference();
+        if (auto pointer = returned.as_pointer()) {
+            if (context.has_realigned(pointer->pointee()))
+                context.carry_alignment(pointer->pointee(),
+                                        Context::Carried::Pointee);
+        } else if (context.has_realigned(returned)) {
+            auto alias = expression_alias(context, *operand);
+            if (!alias || *alias)
+                context.carry_alignment(returned, Context::Carried::Result);
+        }
     }
     if (f.has_undeduced_return()) {
         if (completed.as_function_type() || completed.as_array())

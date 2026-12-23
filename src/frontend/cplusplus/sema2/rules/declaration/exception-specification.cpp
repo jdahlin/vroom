@@ -58,6 +58,8 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
     /* [temp.deduct]/8: no part of the template's immediate context */
     Restore<bool> signature(context.collecting_obligations, false);
+    /* (instantiated when needed, [temp.inst]/15: no check is kept) */
+    Restore<bool> lazy(context.saves_checks, false);
     auto found = exception_specification(argument);
     if (!found)
         return found.failure();

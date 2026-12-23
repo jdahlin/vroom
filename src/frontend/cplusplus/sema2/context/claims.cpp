@@ -99,6 +99,9 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::const_<");
     if (cv.volatile_)
         print(out, "::vcc_claim::volatile_<");
+    /* (the claims have no spelling of __unaligned) */
+    if (cv.unaligned_)
+        return false;
     if (cv.restrict_)
         print(out, "::vcc_claim::restrict_<");
     if (!write_unqualified(type.unqualified(), out))
@@ -126,6 +129,12 @@ void write_name(const SourceReader &source, Name name, common::Buffer *out)
     size_t length = 0;
     const char *text = source.spelling(name, &length);
     /* (the claims' names are one token) */
+    /* (a literal operator's claim is by its keyword, as the other
+       analysis's) */
+    if (name.is_literal_operator()) {
+        print(out, "operator");
+        return;
+    }
     if (name.is_allocation())
         length = 8; /* operator */
     if (name.is_destructor())
@@ -183,8 +192,10 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::Namespace:
     case DeclarationKind::Template:
     case DeclarationKind::DataMember:
+    case DeclarationKind::Property:
     case DeclarationKind::TemplateParameter:
     case DeclarationKind::Using:
+    case DeclarationKind::UnresolvedUsing:
     case DeclarationKind::StaticAssert:
     case DeclarationKind::BaseUsing:
     case DeclarationKind::Friend:
@@ -331,8 +342,8 @@ void Context::write_layout_claims(common::Buffer *out)
         name.clear();
         /* (a class with a refused or ill-formed member is laid out without
            it, and a pattern's is none) */
-        if (!c || !c->is_defined() || !c->size() || c->has_lost_members() ||
-            c->has_failed_member() || d.is_pattern() ||
+        if (!c || !c->is_defined() || !c->alignment() ||
+            c->has_lost_members() || c->has_failed_member() || d.is_pattern() ||
             !write_class_name(*this, d, name.get()))
             continue;
         print(out, "record\t");

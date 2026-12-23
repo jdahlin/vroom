@@ -2,6 +2,7 @@
  * standard-conversions.cpp: [conv] Standard conversions: [conv.rank],
  * [conv.prom], [conv.integral], [conv.bool].
  */
+#include "../overload/implicit-conversion-sequence.h"
 #include "standard-conversions.h"
 #include "../../context/expression-nodes.h"
 
@@ -10,19 +11,24 @@
 namespace cplusplus::sema2
 {
 
-/* [conv.rank]/1: "Every integer type has an integer conversion rank":
-   /1.3 "The rank of long long int shall be greater than the rank of long
-   int, which shall be greater than the rank of int, which shall be
-   greater than the rank of short int, which shall be greater than the
-   rank of signed char"; /1.4 an unsigned type's rank is its signed
-   type's; /1.6 char, signed char and unsigned char (and char8_t, whose
-   underlying type is unsigned char, /1.8) share one; /1.9 bool's is the
-   lowest.  /1.7 an extended type's rank relative to a standard one of
-   the same width is implementation-defined, and wider is greater (/1.1):
-   __int128 above long long ([impl.clang]).  char16_t, char32_t and
-   wchar_t have their underlying types' (/1.8): their promotions are
-   decided by width, /2, so their rank is asked only against int's */
-unsigned integer_rank(FundamentalType type)
+/* the rank of the standard type of `width` bits (LP64's) */
+static unsigned standard_rank(unsigned width)
+{
+    switch (width) {
+    case 8:
+        return 1;
+    case 16:
+        return 2;
+    case 32:
+        return 3;
+    case 64:
+        return 4;
+    default:
+        return 6;
+    }
+}
+
+static unsigned keyword_rank(FundamentalType type)
 {
     switch (type) {
     case FundamentalType::Bool:
@@ -52,9 +58,42 @@ unsigned integer_rank(FundamentalType type)
     }
 }
 
+/* [conv.rank]/1: "Every integer type has an integer conversion rank":
+   /1.3 "The rank of long long int shall be greater than the rank of long
+   int, which shall be greater than the rank of int, which shall be
+   greater than the rank of short int, which shall be greater than the
+   rank of signed char"; /1.4 an unsigned type's rank is its signed
+   type's; /1.6 char, signed char and unsigned char (and char8_t, whose
+   underlying type is unsigned char, /1.8) share one; /1.9 bool's is the
+   lowest.  /1.7 an extended type's rank relative to a standard one of
+   the same width is implementation-defined, and wider is greater (/1.1):
+   __int128 above long long ([impl.clang]).  char16_t, char32_t and
+   wchar_t have their underlying types' (/1.8): their promotions are
+   decided by width, /2, so their rank is asked only against int's */
+unsigned integer_rank(FundamentalType type)
+{
+    /* [ext:clang_bit_int] (C23 6.3.1.1): by width: below the standard type
+       of its width, above the narrower ones */
+    if (is_bit_int(type)) {
+        unsigned width = bit_int_width(type);
+        unsigned above = 128;
+        for (unsigned limit : {8u, 16u, 32u, 64u}) {
+            if (width <= limit) {
+                above = limit;
+                break;
+            }
+        }
+        return standard_rank(above) * 1000 - 500 + width;
+    }
+    return 1000 * keyword_rank(type);
+}
+
 FundamentalType ConversionRules::promoted(Expression prvalue) const
 {
     FundamentalType type = prvalue.type().fundamental_type();
+    /* [ext:clang_bit_int]: a _BitInt is promoted to no other type */
+    if (is_bit_int(type))
+        return type;
     /* [conv.prom]/5: "A prvalue for an integral bit-field can be converted
        to a prvalue of type int if int can represent all the values of the
        bit-field; otherwise, it can be converted to unsigned int if
@@ -122,7 +161,8 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
        source prvalue can be converted to a prvalue of type unsigned int"
        (a bit-field's, /5, and an enumeration's, /3-/4: neither is in the
        model yet) */
-    if (integer_rank(type) >= integer_rank(FundamentalType::Int))
+    if (is_bit_int(type) ||
+        integer_rank(type) >= integer_rank(FundamentalType::Int))
         return type;
     unsigned width = context.width(type);
     unsigned int_width = context.width(FundamentalType::Int);
@@ -162,8 +202,17 @@ Optional<bool> qualification_convertible(Type from, Type to)
                 break;
             if (from == to)
                 return true;
-            if (a->is_variable() || b->is_variable() ||
-                a->has_dependent_bound() || b->has_dependent_bound())
+            /* [ext:clang_vla]: run-time bounds are the same ones written
+               once */
+            if (a->is_variable() || b->is_variable()) {
+                if (!a->is_variable() || !b->is_variable() ||
+                    !(a->variable_bound() == b->variable_bound()))
+                    return false;
+                from = a->element();
+                to = b->element();
+                continue;
+            }
+            if (a->has_dependent_bound() || b->has_dependent_bound())
                 return none_value;
             if (b->has_bound() && (!a->has_bound() || a->bound() != b->bound()))
                 return false;
@@ -252,6 +301,54 @@ Expression ConversionRules::promote_enumeration(Expression prvalue)
         ConversionKind::IntegralPromotion);
 }
 
+Optional<ConversionKind> ConversionRules::complex_kind(Type source,
+                                                       Type destination) const
+{
+    auto from = source.as_complex();
+    auto to = destination.as_complex();
+    if (from && destination.fundamental_type() == FundamentalType::Bool)
+        return ConversionKind::Boolean;
+    Type part = source;
+    if (from)
+        part = from->part();
+    else if (!source.is_arithmetic() && !source.is_unscoped_enumeration())
+        return none_value;
+    if (!to) {
+        if (!destination.is_arithmetic())
+            return none_value;
+        return ConversionKind::ComplexToReal;
+    }
+    if (!from)
+        return ConversionKind::RealToComplex;
+    Type other = to->part();
+    if (part == other)
+        return ConversionKind::Identity;
+    /* [impl.clang]: a promotion of the elements is one of the complex */
+    if ((part.fundamental_type() == FundamentalType::Float &&
+         other.fundamental_type() == FundamentalType::Double) ||
+        (part.is_integral() && other.is_integral() &&
+         promoted(part.fundamental_type()) == other.fundamental_type()))
+        return ConversionKind::ComplexPromotion;
+    return ConversionKind::ComplexConversion;
+}
+
+Analysed<Expression> ConversionRules::to_complex(Expression prvalue, Type to)
+{
+    to = to.unqualified();
+    Type source = prvalue.type().unqualified();
+    Optional<ConversionKind> kind = complex_kind(source, to);
+    if (source == to)
+        return prvalue;
+    /* (a real value is converted to the parts' type first) */
+    if (*kind == ConversionKind::RealToComplex) {
+        auto part = arithmetic(prvalue, to.as_complex()->part());
+        if (!part)
+            return part.failure();
+        prvalue = **part;
+    }
+    return Expression(new (context) ConversionExpression(prvalue, to, *kind));
+}
+
 Analysed<Optional<ConversionKind>>
 ConversionRules::arithmetic_kind(Expression value, Type destination)
 {
@@ -260,6 +357,11 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
     /* [impl.clang]: a prvalue of an _Atomic type converts to nothing */
     if (source.as_atomic())
         return Optional<ConversionKind>();
+    if (source.as_complex() || destination.as_complex()) {
+        if (source == destination)
+            return Optional<ConversionKind>(ConversionKind::Identity);
+        return complex_kind(source, destination);
+    }
     if (source.is_enumeration() || destination.is_enumeration())
         return enumeration_kind(source, destination);
     FundamentalType to = destination.fundamental_type();
@@ -277,7 +379,8 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
         return Optional<ConversionKind>();
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.is_floating_point() ||
-         source.as_pointer() || source.as_member_pointer()) &&
+         source.as_pointer() || source.as_member_pointer() ||
+         source.as_block_pointer()) &&
         !(source == destination))
         return Optional<ConversionKind>(ConversionKind::Boolean);
     if (source.is_floating_point() &&
@@ -303,14 +406,6 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
         return Optional<ConversionKind>(ConversionKind::FloatingIntegral);
     if (!source.is_integral() || !destination.is_integral())
         return Optional<ConversionKind>();
-    /* [basic.fundamental]/1: a bit-precise integer's width is its own,
-       which the model does not keep ([ext:clang_bit_int]) */
-    if (from == FundamentalType::BitPreciseInt ||
-        from == FundamentalType::UnsignedBitPreciseInt ||
-        to == FundamentalType::BitPreciseInt ||
-        to == FundamentalType::UnsignedBitPreciseInt)
-        return context.not_yet(value.where(), "ext:clang_bit_int",
-                               "a conversion of a bit-precise integer");
     if (from == to)
         return Optional<ConversionKind>(ConversionKind::Identity);
     /* [conv.prom]: the conversion to the type the source promotes to is
@@ -357,6 +452,12 @@ ConversionRules::classify_pointer(Expression value, Type source,
     }
     auto from = source.as_pointer();
     auto to = destination.as_pointer();
+    /* [ext:clang_blocks]: a block pointer to a pointer to void */
+    if (to && source.as_block_pointer() && to->pointee().is_void()) {
+        classified.operation = ConversionKind::PointerToVoid;
+        classified.rank = conversion_rank(classified.operation);
+        return Optional<StandardConversion>(classified);
+    }
     if (!from || !to)
         return Optional<StandardConversion>();
     if (source.unqualified() == destination)
@@ -520,6 +621,25 @@ Analysed<Expression> ConversionRules::apply(Expression prvalue,
     }
     if (classified.operation == ConversionKind::Identity)
         return prvalue;
+    if (classified.operation == ConversionKind::RealToComplex)
+        return to_complex(prvalue, destination);
+    if (classified.operation == ConversionKind::ComplexToReal) {
+        /* [impl.clang]: ranked as a conversion, and no implicit one is
+           permitted; where only its validity is asked it is one */
+        if (!context.is_trapping())
+            return context.ill_formed(
+                prvalue.where(), "ext:gnu_complex",
+                "implicit conversion from '{}' to '{}' is not permitted in "
+                "C++",
+                prvalue.type(), destination);
+        prvalue = new (context) ConversionExpression(
+            prvalue, prvalue.type().as_complex()->part().unqualified(),
+            ConversionKind::ComplexToReal);
+        auto real = arithmetic(prvalue, destination);
+        if (!real)
+            return real.failure();
+        return **real;
+    }
     /* (the scalar is converted to the lanes' type first) */
     if (classified.operation == ConversionKind::VectorSplat) {
         auto lane = arithmetic(prvalue, destination.as_vector()->element());
@@ -556,6 +676,11 @@ ConversionRules::sequence(Expression value, Type destination)
         from = context.pointer_to(value.type());
     if (from == destination)
         return Optional<StandardConversion>(StandardConversion{});
+    if (writable_string(value, destination))
+        return Optional<StandardConversion>(
+            StandardConversion{.operation = ConversionKind::Qualification,
+                               .rank = ConversionRank::Conversion,
+                               .writable_string = true});
     /* [impl.clang]: a prvalue of an _Atomic type converts to nothing; to
        one the value converts as to T, ranked as that, a promotion as a
        conversion */
@@ -573,6 +698,8 @@ ConversionRules::sequence(Expression value, Type destination)
     }
     if (from.as_vector() || destination.as_vector())
         return vector_sequence(from, destination);
+    if (from.as_complex() || destination.as_complex())
+        return classify(value, destination);
     if ((from.is_arithmetic() || from.is_enumeration()) &&
         (destination.is_arithmetic() || destination.is_enumeration()))
         return classify(value, destination);
@@ -581,7 +708,8 @@ ConversionRules::sequence(Expression value, Type destination)
            pointer, or pointer-to-member type can be converted to a prvalue
            of type bool."  std::nullptr_t converts to bool only in a
            direct-initialization ([dcl.init]/17.8) */
-        if (!from.as_pointer() && !from.as_member_pointer())
+        if (!from.as_pointer() && !from.as_member_pointer() &&
+            !from.as_block_pointer())
             return Optional<StandardConversion>();
         return Optional<StandardConversion>(
             StandardConversion{.operation = ConversionKind::Boolean,
@@ -601,6 +729,17 @@ ConversionRules::sequence(Expression value, Type destination)
         return classify_pointer(value, from, destination);
     if (destination.as_member_pointer())
         return classify_member_pointer(value, from, destination);
+    /* [ext:clang_blocks]: a null pointer constant, or a block pointer of
+       its type */
+    if (destination.as_block_pointer()) {
+        ConversionKind kind = ConversionKind::Identity;
+        if (value.is_null_pointer_constant())
+            kind = ConversionKind::NullPointer;
+        else if (!(from.unqualified() == destination.unqualified()))
+            return Optional<StandardConversion>();
+        return Optional<StandardConversion>(StandardConversion{
+            .operation = kind, .rank = conversion_rank(kind)});
+    }
     return Optional<StandardConversion>();
 }
 

@@ -19,6 +19,7 @@
  * ([temp.constr.atomic]/3), then evaluated.
  */
 
+#include "port/stack-guard.h"
 #include "templates.h"
 #include "constraint-order.h"
 #include "../overload/overloaded-address.h"
@@ -114,11 +115,15 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     Substitution substitution(context, at);
     if (!made || !enclose(*made, substitution))
         return true;
-    if (context.constraint_depth >= 64)
+    if (context.constraint_depth >= instantiation_limit ||
+        port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
+    /* [class.access]/1: a member's requires-clause names what the class's
+       members may, wherever its satisfaction is asked */
+    EnteredScope member(context, made->members());
     auto result = substitution.satisfied(*constraint);
     if (result)
         f.set_satisfied(context, *result);
@@ -160,6 +165,72 @@ static bool names_diagnosed(Expression e)
     return v && v->is_constexpr() && !v->initializer();
 }
 
+static bool is_named(const Context &context, Name name, std::string_view text)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    return std::string_view(spelled, length) == text;
+}
+
+static bool declared_in_std(Declaration d)
+{
+    for (Optional<Scope> s = d.scope(); s; s = s->enclosing())
+        if (auto owner = s->owner())
+            if (auto space = owner->as_namespace(); space && space->is_std())
+                return true;
+    return false;
+}
+
+/* the template `t` is std::is_assignable, or libstdc++'s class behind that
+   alias template */
+static bool is_std_assignable(const Context &context, Template t)
+{
+    return (is_named(context, t.name(), "is_assignable") ||
+            is_named(context, t.name(), "__details_is_assignable")) &&
+           declared_in_std(t);
+}
+
+/* [impl.clang]: whether clang explains the false atomic constraint,
+   written `pattern` and substituted `e`, by performing an assignment:
+   __is_assignable itself, std::is_assignable_v<T, U> or
+   std::is_assignable<T, U>::value.  Its own expression tells, nothing else
+   of the unit */
+static bool explained_by_assignment(Context &context, Expression pattern,
+                                    Expression e)
+{
+    while (e.kind() == ExpressionKind::Conversion ||
+           e.kind() == ExpressionKind::LvalueToRvalue)
+        e = e.operand();
+    if (e.kind() == ExpressionKind::TypeTrait)
+        return e.trait() == TypeTraitKind::IsAssignable;
+    while (pattern.kind() == ExpressionKind::Conversion ||
+           pattern.kind() == ExpressionKind::LvalueToRvalue)
+        pattern = pattern.operand();
+    if (pattern.kind() == ExpressionKind::VariableTemplateId) {
+        Template t = context.specialization(pattern.written_variable()).of();
+        return is_named(context, t.name(), "is_assignable_v") &&
+               declared_in_std(t);
+    }
+    if (pattern.kind() == ExpressionKind::DependentScopeName) {
+        auto qualifier =
+            pattern.scoped_qualifier().as_dependent_specialization();
+        return qualifier &&
+               is_named(context, pattern.unresolved_name(), "value") &&
+               is_std_assignable(context,
+                                 context.specialization(*qualifier).of());
+    }
+    if (e.kind() != ExpressionKind::Name || !e.declaration())
+        return false;
+    auto variable = e.declaration()->as_variable();
+    if (!variable || !is_named(context, variable->name(), "value"))
+        return false;
+    auto owner = variable->scope().owner();
+    if (!owner || !owner->as_class())
+        return false;
+    auto made = owner->as_class()->specialization();
+    return made && is_std_assignable(context, made->of());
+}
+
 /* [temp.constr.constr]: whether `constraint`, of the template `of`, is
    satisfied by `arguments` */
 Analysed<bool> TemplateRules::constraint_satisfied(
@@ -167,24 +238,85 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     CheckedSpan<const TemplateArgument> arguments, Location at)
 {
     Specializations published(context);
-    if (auto known = published.satisfied(of, arguments))
-        return *known;
+    if (auto known = published.satisfied(of, arguments)) {
+        /* (the reason is remembered with the answer) */
+        if (*known == Satisfaction::UnsatisfiedByAssignment)
+            context.unsatisfied_assignments++;
+        return *known == Satisfaction::Satisfied;
+    }
     OwnedArray<TemplateArgument> asked;
     for (TemplateArgument argument : arguments)
         asked.append(argument);
-    /* (a constraint whose check asks for itself; each level is a deep
-       stack) */
-    if (context.constraint_depth >= 64)
+    /* (a constraint whose check asks for itself ends here; clang's
+       -ftemplate-depth) */
+    if (context.constraint_depth >= instantiation_limit ||
+        port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
+    uint32_t assignments = context.unsatisfied_assignments;
     auto result = substitution.satisfied(constraint);
-    if (result)
-        published.satisfied(of, {asked.data(), asked.size()}, *result);
+    if (result) {
+        Satisfaction found = Satisfaction::Satisfied;
+        if (!*result && context.unsatisfied_assignments != assignments)
+            found = Satisfaction::UnsatisfiedByAssignment;
+        else if (!*result)
+            found = Satisfaction::Unsatisfied;
+        published.satisfied(of, {asked.data(), asked.size()}, found);
+    }
     return result;
+}
+
+/* [temp.constr.normal]/1.4: "The normal form of a concept-id C<A1, ..., An>
+   is the normal form of the constraint-expression of C, after substituting
+   A1, ..., An for C's respective template parameters in the parameter
+   mappings in each atomic constraint": so an argument that does not
+   substitute leaves the atomic constraints that use its parameter not
+   satisfied, not the concept-id ([impl.clang]) */
+Analysed<Optional<bool>>
+Substitution::partly_invalid_concept(Expression constraint)
+{
+    Specialization written =
+        context.specialization(constraint.written_variable());
+    Template concept_ = written.of();
+    Optional<Declaration> pattern = concept_.pattern();
+    if (!pattern || !pattern->as_variable() ||
+        !pattern->as_variable()->initializer() ||
+        written.argument_count() != concept_.parameter_count() ||
+        written.argument_count() > 64)
+        return Optional<bool>();
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    uint64_t invalid_here = 0;
+    for (uint32_t i = 0; i < written.argument_count(); i++) {
+        TemplateArgument given = written.argument(i);
+        if (given.kind == TemplateArgumentKind::Pack ||
+            concept_.parameter(i).pack)
+            return Optional<bool>();
+        used_invalid = false;
+        auto argument = substituted_argument(given);
+        if (!argument)
+            return argument.failure();
+        if (*argument && !used_invalid) {
+            made.append(**argument);
+            continue;
+        }
+        invalid_here |= uint64_t{1} << i;
+        made.append(TemplateArgument::of_type(
+            Type::fundamental(FundamentalType::Void)));
+    }
+    if (!invalid_here)
+        return Optional<bool>();
+    Substitution inner(context, constraint.where(), concept_.depth(),
+                       made.span());
+    inner.invalid_at = invalid_here;
+    (void)TemplateRules(context).enclose(concept_, inner);
+    auto satisfied = inner.satisfied(*pattern->as_variable()->initializer());
+    if (!satisfied)
+        return satisfied.failure();
+    return Optional<bool>(*satisfied);
 }
 
 Analysed<bool> Substitution::satisfied(Expression constraint)
@@ -205,10 +337,21 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
        satisfied, the parameter mapping and template arguments are first
        substituted into its expression.  If substitution results in an
        invalid type or expression, the constraint is not satisfied." */
+    if (constraint.kind() == ExpressionKind::VariableTemplateId &&
+        context.specialization(constraint.written_variable())
+            .of()
+            .is_concept()) {
+        auto partly = partly_invalid_concept(constraint);
+        if (!partly)
+            return partly.failure();
+        if (*partly)
+            return **partly;
+    }
+    used_invalid = false;
     auto substituted = trapped(constraint);
     if (!substituted)
         return substituted.failure();
-    if (!*substituted)
+    if (!*substituted || used_invalid)
         return false;
     /* "Otherwise, the lvalue-to-rvalue conversion ([conv.lval]) is
        performed if necessary, and E shall be a constant expression of
@@ -237,7 +380,10 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
         return context.ill_formed(point, "temp.constr.atomic",
                                   "substitution into constraint expression "
                                   "resulted in a non-constant expression");
-    return !(**constant == ConstantValue{});
+    bool holds = !(**constant == ConstantValue{});
+    if (!holds && explained_by_assignment(context, constraint, **substituted))
+        context.unsatisfied_assignments++;
+    return holds;
 }
 
 Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
@@ -329,6 +475,11 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     case RequirementKind::Compound:
         break;
     }
+    /* [expr.prim.req]/2: "Expressions appearing within a requirement-body
+       are unevaluated operands" */
+    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> destroys(context.requirement_unevaluated,
+                               context.unevaluated);
     auto substituted = trapped(pattern.requirement_expression());
     if (!substituted)
         return substituted.failure();
@@ -395,6 +546,7 @@ Checked TemplateRules::constraints_hold(
     for (TemplateArgument argument : arguments)
         kept.append(argument);
     arguments = {kept.data(), kept.size()};
+    uint32_t assignments = context.unsatisfied_assignments;
     auto satisfied = constraint_satisfied(*constraint, of, arguments, at);
     if (!satisfied)
         return satisfied.failure();
@@ -409,15 +561,23 @@ Checked TemplateRules::constraints_hold(
         context.specialization(*Specializations(context)
                                     .written(of, arguments)
                                     .as_dependent_specialization());
+    Optional<Failed> failed;
     if (of.parameter_position())
-        return context.ill_formed(at, "temp.names",
-                                  "constraints not satisfied for template "
-                                  "template parameter '{}' [with {}]",
-                                  of.name(), TemplateBindings{written});
-    return context.ill_formed(at, "temp.names",
-                              "constraints not satisfied for {} template "
-                              "'{}' [with {}]",
-                              what, of.name(), TemplateBindings{written});
+        failed = context.ill_formed(at, "temp.names",
+                                    "constraints not satisfied for template "
+                                    "template parameter '{}' [with {}]",
+                                    of.name(), TemplateBindings{written});
+    else
+        failed = context.ill_formed(at, "temp.names",
+                                    "constraints not satisfied for {} "
+                                    "template '{}' [with {}]",
+                                    what, of.name(), TemplateBindings{written});
+    if (context.unsatisfied_assignments != assignments &&
+        !context.is_trapping())
+        return context.not_yet(at, "temp.constr.atomic",
+                               "explaining an unsatisfied constraint on an "
+                               "assignment");
+    return *failed;
 }
 
 } // namespace cplusplus::sema2

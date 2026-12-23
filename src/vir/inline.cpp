@@ -31,7 +31,8 @@ namespace
 /* a callee's shape: whether it can be copied at all */
 struct Shape {
     bool usable = false;
-    bool pads = false; /* invokes, landing pads or resumes of its own */
+    bool pads = false;  /* invokes, landing pads or resumes of its own */
+    bool tails = false; /* musttail calls of its own */
 };
 
 Shape shape_of(const vir::Function *g)
@@ -66,7 +67,7 @@ Shape shape_of(const vir::Function *g)
             break;
         case vir::Op::Call:
             if (in.flags & vir::VirInsnFlagCallMusttail)
-                return s;
+                s.tails = true;
             break;
         default:
             if (in.op >= vir::Op::TargetFirst)
@@ -387,6 +388,11 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
             }
             case vir::Op::Call:
             case vir::Op::Invoke: {
+                /* (a musttail call copied into a caller that does not tail
+                   call the callee: an ordinary call, the frame the caller's) */
+                if (!(f->insns[s.insn].flags & vir::VirInsnFlagCallMusttail))
+                    in.flags &=
+                        static_cast<uint16_t>(~vir::VirInsnFlagCallMusttail);
                 in.b = extra(&g->extra[from.b],
                              signature_length(g->extra, from.b));
                 uint32_t n = g->extra[from.c];
@@ -489,8 +495,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
              i++) {
             const vir::Insn &in = f->insns[i];
             if (!vir::op_is_call(in.op) ||
-                (in.flags & (vir::VirInsnFlagCallNoreturn |
-                             vir::VirInsnFlagCallMusttail)) ||
+                (in.flags & vir::VirInsnFlagCallNoreturn) ||
                 f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
                 f->insns[in.a].c)
                 continue;
@@ -508,6 +513,9 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                 continue;
             Shape shape = shape_of(g);
             if (!shape.usable || (shape.pads && in.op == vir::Op::Invoke))
+                continue;
+            if ((shape.tails || (in.flags & vir::VirInsnFlagCallMusttail)) &&
+                !(host.always && host.always(host.context, f->insns[in.a].a)))
                 continue;
             constexpr uint32_t environment = vir::VirFunctionFlagNofp |
                                              vir::VirFunctionFlagFenv |

@@ -72,16 +72,7 @@ common::UInt128 SourceReader::binary128_of(ConstantValue value,
 {
     if (has_two_words(type))
         return value.bits();
-    auto held = std::bit_cast<double>(value.low);
-    /* (a signaling NaN of a _Float16 stays one, which the conversion of a
-       double would quiet) */
-    if ((type == FundamentalType::Float16 ||
-         type == FundamentalType::Bfloat16) &&
-        isnan(held))
-        return static_cast<common::UInt128>(value.low >> 63) << 127 |
-               static_cast<common::UInt128>(0x7fff) << 112 |
-               static_cast<common::UInt128>(value.low & 0xfffffffffffff) << 60;
-    return common::softfloat_of_double(held);
+    return common::softfloat_of_kept(value.low);
 }
 
 ConstantValue SourceReader::floating_value(common::UInt128 bits,
@@ -90,8 +81,7 @@ ConstantValue SourceReader::floating_value(common::UInt128 bits,
     common::UInt128 rounded = common::float_round(float_format(type), bits);
     if (has_two_words(type))
         return ConstantValue::of_bits(rounded);
-    return ConstantValue::of(
-        std::bit_cast<uint64_t>(common::softfloat_to_double(rounded)));
+    return ConstantValue::of(common::softfloat_to_kept(rounded));
 }
 
 uint16_t SourceReader::half_storage(uint64_t kept, FundamentalType type) const
@@ -143,7 +133,7 @@ void SourceReader::write_floating(ConstantValue value, FundamentalType type,
         common::softfloat_to_x87(held, bytes);
         return;
     case common::FloatFormat::Binary64: {
-        double d = common::softfloat_to_double(held);
+        uint64_t d = common::softfloat_to_kept(held);
         memcpy(bytes, &d, sizeof d);
         return;
     }
@@ -160,9 +150,9 @@ ConstantValue SourceReader::read_floating(const uint8_t *bytes,
     case common::FloatFormat::X87Extended:
         return ConstantValue::of_bits(common::softfloat_of_x87(bytes));
     case common::FloatFormat::Binary64: {
-        double d = 0;
+        uint64_t d = 0;
         memcpy(&d, bytes, sizeof d);
-        return ConstantValue::of_bits(common::softfloat_of_double(d));
+        return ConstantValue::of_bits(common::softfloat_of_kept(d));
     }
     default: {
         common::UInt128 held = 0;
@@ -347,9 +337,13 @@ OperationValue SourceReader::converted_value(ConstantValue value,
                                   common::softfloat_is_nan(held)));
     /* [conv.double]/1 (a value beyond the destination's range is the
        infinity, as clang folds it, [impl.clang]); [conv.fpprom]/1: the
-       value unchanged */
-    if (is_floating(to))
+       value unchanged.  A conversion between two types quiets a signaling
+       NaN, its payload kept ([impl.clang]) */
+    if (is_floating(to)) {
+        if (from != to && common::softfloat_is_nan(held))
+            held |= common::UInt128{1} << 111;
         return valued(floating_value(held, to));
+    }
     if (common::softfloat_is_nan(held) || common::softfloat_is_infinity(held))
         return faulted(OperationFault::OutOfRange);
     return truncated(held, width(to), is_signed(to), to);
@@ -377,9 +371,6 @@ OperationValue SourceReader::binary_value(BinaryOperator op, ConstantValue left,
     /* [expr.mul], [expr.add], [expr.rel], [expr.eq] of floating-point
        operands of the type `left_type` */
     if (is_floating(left_type)) {
-        /* (the rounding mode a pragma sets, [cfenv.syn]: not modelled) */
-        if (tokens.files.floating_point_pragma_seen)
-            return faulted(OperationFault::NotModelled);
         common::UInt128 a = binary128_of(left, left_type);
         common::UInt128 b = binary128_of(right, left_type);
         /* IEEE-754: a NaN is unordered, only != holds */
@@ -446,6 +437,11 @@ OperationValue SourceReader::unary_value(UnaryOperator op,
                                          ConstantValue operand,
                                          FundamentalType type) const
 {
+    /* [ext:gnu_complex]: of a real value */
+    if (op == UnaryOperator::Real)
+        return valued(operand);
+    if (op == UnaryOperator::Imag)
+        return valued(ConstantValue::of(0));
     /* [expr.unary.op]/8: the negative of a floating-point value: its sign
        flipped (of a NaN and a zero too) */
     if (is_floating(type)) {
@@ -465,6 +461,8 @@ OperationValue SourceReader::unary_value(UnaryOperator op,
         return valued(static_cast<uint64_t>(a == 0));
     case UnaryOperator::Complement:
     case UnaryOperator::Minus:
+    case UnaryOperator::Real:
+    case UnaryOperator::Imag:
         break;
     }
     common::IntegerOperation operation = common::IntegerOperation::Negate;

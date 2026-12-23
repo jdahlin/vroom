@@ -105,7 +105,7 @@ AnalysisResult SemanticAnalysis::real_literal(TokenIndex t,
     switch (k.literal) {
     case LiteralKind::IntegerLiteral:
     case LiteralKind::CharacterLiteral:
-        if (!fundamental_type_is_integral(k.type))
+        if (!fundamental_type_is_integral(k.type()))
             return not_supported_because(
                 current_declaration, "lex.icon",
                 "an integer or character literal whose type is not integral");
@@ -115,32 +115,32 @@ AnalysisResult SemanticAnalysis::real_literal(TokenIndex t,
             b.edition >= StandardEdition::Cplusplus14)
             return not_supported_because(current_declaration, "ext.gnu",
                                          "an imaginary integer literal");
-        m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);
+        m.type = QualifiedType::make(type_table.fundamental(k.type()), cv_none);
         if (!k.value_known)
             return ill_formed(
                 current_declaration,
                 "an integer or character literal that no type represents",
                 "lex.icon");
         m.evaluation = Constness::Constant;
-        m.value = integer_wrap(b, k.type, v.value);
+        m.value = integer_wrap(b, k.type(), v.value);
         m.zero_literal =
             k.literal == LiteralKind::IntegerLiteral && v.value == 0;
         return AnalysisResult::WellFormed;
     case LiteralKind::FloatingPointLiteral:
-        if (!fundamental_type_is_floating(k.type) &&
-            k.type != FundamentalType::Float128)
+        if (!fundamental_type_is_floating(k.type()) &&
+            k.type() != FundamentalType::Float128)
             return not_supported_because(
                 current_declaration, "lex.fcon",
                 "a floating literal whose type is not a floating-point type");
         if (imaginary_literal(t) && b.edition >= StandardEdition::Cplusplus14)
             return not_supported_because(current_declaration, "ext.gnu",
                                          "an imaginary floating literal");
-        m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);
+        m.type = QualifiedType::make(type_table.fundamental(k.type()), cv_none);
         m.beyond_integral_constant = true;
         if (!k.value_known)
             return AnalysisResult::WellFormed;
-        if (k.type == FundamentalType::LongDouble ||
-            k.type == FundamentalType::Float128) {
+        if (k.type() == FundamentalType::LongDouble ||
+            k.type() == FundamentalType::Float128) {
             /* kept as a double, when a double holds it */
             if (v.long_double_in_double) {
                 m.evaluation = Constness::Constant;
@@ -149,10 +149,10 @@ AnalysisResult SemanticAnalysis::real_literal(TokenIndex t,
             return AnalysisResult::WellFormed;
         }
         m.evaluation = Constness::Constant;
-        if (k.type == FundamentalType::Float) {
+        if (k.type() == FundamentalType::Float) {
             m.value = floating_kept(std::bit_cast<float>(
                 static_cast<uint32_t>(v.floating_bits_low)));
-        } else if (k.type == FundamentalType::Float16) {
+        } else if (k.type() == FundamentalType::Float16) {
             /* the literal's value is its binary16 bits */
             m.value = half_kept(static_cast<uint32_t>(v.floating_bits_low));
         } else {
@@ -288,7 +288,7 @@ bool SemanticAnalysis::string_literal_meaning(TokenIndex t,
                                               ExpressionMeaning &m)
 {
     const Token &k = tokens[t];
-    FundamentalType element = k.type;
+    FundamentalType element = k.type();
     if (element != FundamentalType::Char &&
         element != FundamentalType::Char8T &&
         element != FundamentalType::Char16T &&

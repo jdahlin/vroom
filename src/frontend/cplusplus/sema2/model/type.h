@@ -20,6 +20,7 @@ namespace cplusplus::sema2
 
 class Class;
 class Enumeration;
+class Template;
 
 /* [basic.types]/1: the three forms a stored type has */
 enum class TypeForm : uint8_t {
@@ -46,9 +47,12 @@ struct CvQualifiers {
     /* [ext:gnu_restrict] __restrict, a qualifier of a pointer: part of its
        type, dropped with the others from a parameter's ([dcl.fct]/5) */
     bool restrict_ : 1 = false;
+    /* [ext:microsoft_unaligned] __unaligned: part of the type, converted to
+       and from as if it were not; its objects are of alignment 1 */
+    bool unaligned_ : 1 = false;
     constexpr bool any() const
     {
-        return const_ || volatile_ || restrict_;
+        return const_ || volatile_ || restrict_ || unaligned_;
     }
     /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
        twice through a typedef-name is one: [dcl.type.cv]/1) */
@@ -56,7 +60,8 @@ struct CvQualifiers {
     {
         return {.const_ = const_ || other.const_,
                 .volatile_ = volatile_ || other.volatile_,
-                .restrict_ = restrict_ || other.restrict_};
+                .restrict_ = restrict_ || other.restrict_,
+                .unaligned_ = unaligned_ || other.unaligned_};
     }
     friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
 };
@@ -65,7 +70,7 @@ struct CvQualifiers {
    __restrict") */
 constexpr const char *cv_spelling(CvQualifiers cv)
 {
-    constexpr std::array<const char *, 8> spellings = {
+    constexpr std::array<const char *, 16> spellings = {
         "",
         "const",
         "volatile",
@@ -74,10 +79,19 @@ constexpr const char *cv_spelling(CvQualifiers cv)
         "const __restrict",
         "volatile __restrict",
         "const volatile __restrict",
+        "__unaligned",
+        "const __unaligned",
+        "volatile __unaligned",
+        "const volatile __unaligned",
+        "__restrict __unaligned",
+        "const __restrict __unaligned",
+        "volatile __restrict __unaligned",
+        "const volatile __restrict __unaligned",
     };
     return spellings[static_cast<size_t>(cv.const_) |
                      (static_cast<size_t>(cv.volatile_) << 1) |
-                     (static_cast<size_t>(cv.restrict_) << 2)];
+                     (static_cast<size_t>(cv.restrict_) << 2) |
+                     (static_cast<size_t>(cv.unaligned_) << 3)];
 }
 
 /* [dcl.fct]/1: a function type's or function's ref-qualifier */
@@ -97,6 +111,7 @@ struct FunctionQualifiers {
     bool non_throwing : 1 = false;
     /* [temp.dep.type]/7: a value-dependent one, of a template's type */
     bool dependent_noexcept : 1 = false;
+    CallingConvention convention : 2 = CallingConvention::Standard;
     /* it has a cv-qualifier-seq or a ref-qualifier */
     constexpr bool of_object() const
     {
@@ -110,9 +125,9 @@ struct FunctionQualifiers {
    carries for its rules (8 bytes, not a Type's 16) */
 struct StoredType {
     TypeForm form = TypeForm::Fundamental;
-    FundamentalType which = FundamentalType::None;
     /* (in what was padding: a cv-qualified type costs no record) */
     CvQualifiers cv;
+    FundamentalType which = FundamentalType::None;
     /* (the form says which is there) */
     union Reference {
         Optional<DeclarationIndex> class_;
@@ -212,6 +227,9 @@ static_assert(type_transformation_names.size() ==
 enum class CompoundKind : uint8_t {
     /* [dcl.ptr]: "pointer to T" */
     Pointer,
+    /* [ext:clang_blocks] "pointer to block of function type T", the
+       element T, a function type: no pointer type */
+    BlockPointer,
     /* [dcl.ref]/2: "lvalue reference to T", "rvalue reference to T",
        distinct types */
     LvalueReference,
@@ -243,10 +261,17 @@ enum class CompoundKind : uint8_t {
        VariableLengthArray's */
     DependentVector,
     DependentExtendedVector,
+    /* [ext:clang_bit_int] [temp.dep.type]/7: _BitInt(N) of a value-dependent
+       N: `element` int or unsigned int (its signedness), `bound` N's
+       expression as VariableLengthArray's */
+    DependentBitInt,
     /* [temp.param]/3: the type a type-parameter names, not known until
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
     TemplateTypeParameter,
+    /* [ext:clang_pack_indexing]: T...[N]: `element` the pattern naming the
+       pack T, `bound` N's expression as VariableLengthArray's */
+    PackIndexed,
     /* [temp.dep.type]/7.8: an array whose bound is value-dependent:
        `bound` the bound's expression as VariableLengthArray's */
     DependentBoundArray,
@@ -259,6 +284,12 @@ enum class CompoundKind : uint8_t {
     Dependent,
     /* [dcl.spec.auto]/1: the placeholder decltype(auto) (one record) */
     DecltypeAuto,
+    /* ... either placeholder with a type-constraint: `element` auto or
+       decltype(auto), `bound` the specialization record of the concept's
+       template-id, its first argument the placeholder; the second kind,
+       one whose other arguments are dependent */
+    ConstrainedPlaceholder,
+    DependentConstrainedPlaceholder,
     /* [temp.dep.type]/9.6: a simple-template-id of a class template with
        a dependent argument: `bound` its specialization record's position
        (one record per template and argument list, so equal ids are one
@@ -324,11 +355,14 @@ class Type
     {
         return Type(FundamentalType::None);
     }
-    constexpr bool is_placeholder() const
-    {
-        return stored_.form == TypeForm::Fundamental &&
-               stored_.which == FundamentalType::None;
-    }
+    bool is_placeholder() const;
+    /* [dcl.spec.auto]/1: a placeholder's type-constraint, the concept's
+       template-id written (see CompoundKind::ConstrainedPlaceholder) */
+    Optional<SpecializationIndex> placeholder_constraint() const;
+    Optional<Template> placeholder_concept() const;
+    static Type constrained_placeholder(Storage &storage, Type base,
+                                        SpecializationIndex written,
+                                        bool dependent);
     /* dependent() */
     bool is_undeduced() const;
     /* [dcl.spec.auto]/1: the placeholder decltype(auto) */
@@ -336,6 +370,12 @@ class Type
     bool is_decltype_auto() const;
     /* whether either placeholder is in the type */
     bool has_placeholder() const;
+    /* [ext:clang_vla] an array of a run-time bound, or one of such arrays:
+       its size is known only at run time */
+    bool is_variably_sized() const;
+    /* [ext:clang_vla] a variably modified type: variably sized, or a
+       pointer, reference, pointer to member or array of one */
+    bool is_variably_modified() const;
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {
@@ -364,6 +404,13 @@ class Type
        one's lanes */
     static Type dependent_vector_of(Storage &storage, Type element,
                                     ExpressionIndex size, bool extended);
+    /* [ext:clang_bit_int]: _BitInt of the value-dependent `width` */
+    static Type dependent_bit_int(Storage &storage, ExpressionIndex width,
+                                  bool is_unsigned);
+    bool is_dependent_bit_int() const;
+    /* ... its width and signedness (of one) */
+    ExpressionIndex bit_int_width_expression() const;
+    bool bit_int_expression_unsigned() const;
     /* [dcl.ref]/1: "lvalue reference to" or "rvalue reference to"
        `referred`, interned in `storage`; [dcl.ref]/6: a reference to a
        reference collapses (an lvalue reference if either is), and
@@ -415,7 +462,16 @@ class Type
     /* [temp.type]/4: decltype(`operand`), of a dependent operand */
     static Type dependent_decltype(Storage &storage, ExpressionIndex operand);
     Optional<ExpressionIndex> as_dependent_decltype() const;
+    /* [ext:clang_pack_indexing]: `pattern`...[`index`]; of one, its pattern
+       and its index */
+    static Type pack_indexed(Storage &storage, Type pattern,
+                             ExpressionIndex index);
+    Optional<Type> as_pack_indexed() const;
+    ExpressionIndex pack_index() const;
     /* [temp.variadic]/5: the expansion of `pattern`; the pattern of one */
+    static Type block_pointer_to(Storage &storage, Type function);
+    /* ... the function type of one */
+    Optional<Type> as_block_pointer() const;
     static Type pack_expansion(Storage &storage, Type pattern);
     Optional<Type> as_pack_expansion() const;
     /* [ext:clang_type_traits]: __remove_cv(T), ... of a dependent T */
@@ -586,6 +642,18 @@ class Type
     /* [conv.lval]/1: the type of a prvalue read from an object of this
        type: cv-unqualified, and T of an _Atomic(T) that is no class */
     Type loaded_type() const;
+    /* the type of an array's elements that are no arrays, or this type */
+    Type element_type() const;
+    /* [ext:gnu_zero_length_array]: an array of no elements, one of its
+       bounds 0 */
+    bool has_no_elements() const;
+    /* [dcl.array]/4: an array whose bound is neither written nor left to
+       an instantiation or the run time */
+    bool is_array_of_unknown_bound() const;
+    /* its elements' class, or it, has a non-trivial destructor */
+    bool is_destroyed_nontrivially() const;
+    /* [expr.type]/1: the type a reference refers to, or this type */
+    Type without_reference() const;
     /* [dcl.fct]: the function type's view, for a function type */
     inline Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as
@@ -982,6 +1050,8 @@ constexpr bool Type::is_integral() const
 {
     if (stored_.form != TypeForm::Fundamental)
         return false;
+    if (is_bit_int(stored_.which))
+        return true;
     switch (stored_.which) {
     /* [basic.fundamental]/11: "bool, char, wchar_t, char8_t, char16_t,
        char32_t, and the signed and unsigned integer types" */
@@ -1040,7 +1110,9 @@ constexpr bool Type::is_scalar() const
                fundamental_type() == FundamentalType::StdNullptrT;
     if (form() == TypeForm::Enumeration)
         return true;
-    return as_pointer() || as_member_pointer();
+    /* [ext:gnu_complex]: a complex type is one ([impl.clang]) */
+    return as_pointer() || as_member_pointer() || as_complex() ||
+           as_block_pointer();
 }
 
 struct Type::TransformationParts {

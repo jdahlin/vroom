@@ -145,6 +145,24 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     return Rax;
 }
 
+/* the registers, as bits of the save masks, that hold the result: of
+   preserve_most and preserve_all, which give back every other one */
+VPRIV uint32_t x64_vir_result_registers(const vir::Function *f)
+{
+    uint32_t group = f->extra[f->signature + 1];
+    if (VIR_GROUP_KIND(group) != vir::VirGroupReg)
+        return 0;
+    uint32_t registers = 0;
+    for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(group); i++) {
+        uint8_t r = x64_vir_return_register(group, i);
+        uint32_t number = r;
+        if (VIR_REGISTER_CLASS(r))
+            number = Xmm0 + (r & 63u);
+        registers |= UINT32_C(1) << number;
+    }
+    return registers;
+}
+
 /* Microsoft x64 keeps only the low 128 bits of xmm6-xmm15 across a call: a
    256- or 512-bit value in one of them would come back with its upper half
    undefined.  A function with such values and a call is not offered them (a

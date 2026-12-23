@@ -51,7 +51,8 @@ bool points_to_member_function(Type type)
 bool Lowering::held_in_memory(Type type) const
 {
     type = type.atomic_value();
-    return type.as_class() || type.as_vector() || is_wide(type) ||
+    return type.as_class() || type.as_vector() || type.as_complex() ||
+           is_wide(type) ||
            (points_to_member_function(type) && !back_end.windows());
 }
 

@@ -52,6 +52,9 @@ Analysed<Type> BuiltinSignatures::integer(uint32_t i, bool is_unsigned)
     Type type = passed(i);
     if (auto e = type.as_enumeration(); e && !e->is_scoped() && !is_unsigned)
         return type;
+    /* (clang converts a class by its conversion function) */
+    if (type.as_class())
+        return not_yet("this builtin of an object of class type");
     if (!type.is_integral())
         return wrong(i, "an integer");
     if (is_unsigned && context.is_signed(type.representation()))
@@ -141,7 +144,9 @@ Analysed<Type> BuiltinSignatures::bit_function()
     auto of = integer(0, !any);
     if (!of)
         return of.failure();
-    if (is_bool(*of) || of->is_enumeration())
+    /* (bswapg and bitreverseg take a bool or an unscoped enumeration as
+       it is) */
+    if (!any && (is_bool(*of) || of->is_enumeration()))
         return not_yet("this builtin of a bool or an enumeration");
     parameters.append(*of);
     switch (builtin.id) {
@@ -294,6 +299,20 @@ Analysed<Type> BuiltinSignatures::assume_aligned()
     return context.pointer_to(Type::fundamental(FundamentalType::Void));
 }
 
+/* `&v`, v a variable of type `type` itself (whatever casts keep it) */
+static bool is_address_of_variable(Context &context, Expression e, Type type)
+{
+    while (e.kind() == ExpressionKind::Conversion ||
+           e.kind() == ExpressionKind::LvalueToRvalue)
+        e = e.operand();
+    if (e.kind() != ExpressionKind::AddressOf ||
+        e.operand().kind() != ExpressionKind::Name)
+        return false;
+    auto variable = e.operand().named().as_variable();
+    return variable && !variable->type().as_reference() &&
+           context.unqualified(variable->type()) == context.unqualified(type);
+}
+
 /* __builtin_launder ([ptr.launder]) and __builtin_clear_padding of a
    pointer to an object */
 Analysed<Type> BuiltinSignatures::object_pointer()
@@ -306,9 +325,7 @@ Analysed<Type> BuiltinSignatures::object_pointer()
         return wrong(0, wanted);
     /* [ptr.launder]/2: "T is neither a function type nor cv void", and
        clang asks for a complete one */
-    Type element = *object;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = object->element_type();
     if (auto of = element.as_class()) {
         auto completed = TemplateRules(context).complete(*of);
         if (!completed)
@@ -322,11 +339,51 @@ Analysed<Type> BuiltinSignatures::object_pointer()
         return pointer;
     if (object->is_const())
         return wrong(0, "a pointer to a non-const object");
-    if (auto of = element.as_class())
-        if (of->has_nontrivial_copy() || of->has_nontrivial_destructor())
-            return not_yet("__builtin_clear_padding of a class that is not "
-                           "trivially copyable");
+    if (auto of = element.as_class()) {
+        if (of->has_flexible_array_member())
+            return wrong(0, "a pointer to a class without a flexible array "
+                            "member");
+        /* [impl.clang]: of a class that is not trivially copyable, only a
+           whole object a variable is */
+        if ((of->has_nontrivial_copy() || of->has_nontrivial_destructor()) &&
+            !is_address_of_variable(context, arguments[0], *object))
+            return wrong(0, "a pointer to a trivially-copyable type");
+    }
     return Type::fundamental(FundamentalType::Void);
+}
+
+/* void *__builtin_trivially_relocate(to, from, count): pointers to one
+   object type, trivially relocatable */
+Analysed<Type> BuiltinSignatures::relocation()
+{
+    const char *wanted = "a pointer to an object";
+    auto to = pointee(0, wanted);
+    if (!to)
+        return to.failure();
+    auto from = pointee(1, wanted);
+    if (!from)
+        return from.failure();
+    if (to->is_const() || from->is_const())
+        return wrong(0, "a pointer to a non-const object");
+    if (!(to->unqualified() == from->unqualified()))
+        return wrong(1, "a pointer to the first's type");
+    Type element = to->element_type();
+    if (auto of = element.as_class()) {
+        auto completed = TemplateRules(context).complete(*of);
+        if (!completed)
+            return completed.failure();
+        /* (clang's test of a trivially relocatable class is of its
+           special members; a class it could not copy refuses) */
+        if (of->has_nontrivial_copy() || of->has_nontrivial_destructor())
+            return not_yet("relocating a class that is not trivially "
+                           "copyable");
+    }
+    if (!element.is_complete())
+        return wrong(0, "a pointer to an object of complete type");
+    parameters.append(context.pointer_to(*to));
+    parameters.append(context.pointer_to(*from));
+    parameters.append(Type::fundamental(context.size_type()));
+    return context.pointer_to(Type::fundamental(FundamentalType::Void));
 }
 
 /* const void *__builtin_get_vtable_pointer(p): p points to a polymorphic
@@ -446,6 +503,8 @@ Analysed<Type> BuiltinSignatures::signature()
         return object_pointer();
     case BuiltinId::GetVtablePointer:
         return virtual_table_pointer();
+    case BuiltinId::TriviallyRelocate:
+        return relocation();
     case BuiltinId::VaStart:
     case BuiltinId::VaEnd:
     case BuiltinId::VaCopy:

@@ -102,6 +102,14 @@ ObjectLinkage Lowering::object_linkage(Variable v) const
     return name_linkage(v);
 }
 
+/* [basic.start.term]/1: an object of static storage duration with a
+   destructor run at exit ([ext:gnu_attributes]: none so marked) */
+bool Lowering::destroyed_at_exit(Variable v)
+{
+    return !trivially_destructible(v.type()) && !v.is_constexpr() &&
+           !asked_of(v).asks(SymbolRequest::NoDestroy);
+}
+
 /* [basic.start.static]/1: a namespace-scope variable or static data member
    defined here */
 void Lowering::variable(Variable v)
@@ -166,8 +174,7 @@ void Lowering::namespace_object(Variable v)
         return;
     symbol_attributes(v, *symbols[v.index()]);
     bool dynamic = made == StaticInitialization::Dynamic;
-    bool by_code =
-        dynamic || (!trivially_destructible(v.type()) && !v.is_constexpr());
+    bool by_code = dynamic || destroyed_at_exit(v);
     if (v.is_thread_local() && !declare_thread_variable(v, linkage, by_code))
         return;
     if (!by_code)
@@ -190,7 +197,6 @@ void Lowering::begin_generated()
     locals.resize_zeroed(context.next_declaration());
     lowered = none_value;
     result_object = none_value;
-    static_locals.resize(0);
     begin_function(false);
     this_value = none_value;
 }
@@ -297,7 +303,8 @@ void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
             default_initialize(v.type(), at, b);
         end_full_expression(mark, b);
     }
-    register_destruction(v.type(), v.where(), at, v.is_thread_local(), b);
+    if (!asked_of(v).asks(SymbolRequest::NoDestroy))
+        register_destruction(v.type(), v.where(), at, v.is_thread_local(), b);
 }
 
 /* [abi:guards]: `v`'s guard variable, eight bytes */
@@ -416,13 +423,22 @@ void Lowering::dynamic_initialization(const char *main_path)
                   return context.precedes(x.of.definition_where(),
                                           y.of.definition_where());
               });
+    /* [ext:gnu_attributes]: a smaller priority first, before those
+       without one */
+    OwnedArray<PrioritizedCall> prioritized;
     for (uint32_t i = 0; i < dynamic_initializers.size(); i++) {
         if (!dynamic_initializers[i].lowered)
             dynamic_initializer(i);
         const DynamicInitializer &d = dynamic_initializers[i];
-        if (d.function && !d.thread)
+        if (!d.function || d.thread)
+            continue;
+        uint16_t priority = asked_of(d.of).init_priority;
+        if (priority)
+            prioritized.append({.priority = priority, .call = *d.function});
+        else
             calls.append(*d.function);
     }
+    initialize_by_priority(prioritized);
     if (calls.empty())
         return;
     OwnedBuffer name;
@@ -449,6 +465,45 @@ void Lowering::dynamic_initialization(const char *main_path)
     (void)end_generated(start, built, dynamic_initializers[0].of.where(), b);
 }
 
+/* [impl.clang]: one function per init_priority, _GLOBAL__I_ and the
+   priority in six digits, run from .init_array.<priority>; a priority's
+   variables in the order of their definitions */
+void Lowering::initialize_by_priority(
+    const OwnedArray<PrioritizedCall> &prioritized)
+{
+    uint16_t done_to = 0;
+    for (;;) {
+        uint16_t next = UINT16_MAX;
+        bool any = false;
+        for (const PrioritizedCall &p : prioritized)
+            if (p.priority > done_to && p.priority <= next) {
+                next = p.priority;
+                any = true;
+            }
+        if (!any)
+            return;
+        done_to = next;
+        std::array<char, 24> name{};
+        int length = snprintf(name.data(), name.size(), "_GLOBAL__I_%06u",
+                              static_cast<unsigned>(next));
+        Symbol start = back_end.defined_function(
+            name.data(), static_cast<size_t>(length), true);
+        OwnedArray<Symbol> calls;
+        for (const PrioritizedCall &p : prioritized)
+            if (p.priority == next)
+                calls.append(p.call);
+        codegen::gen::Signature signature;
+        vir::Function built{};
+        FunctionBuilder b(&built, back_end.target(), start.reference(),
+                          signature, back_end.windows());
+        begin_generated();
+        call_each(calls, b);
+        if (!end_generated(start, built, dynamic_initializers[0].of.where(), b))
+            return;
+        back_end.run_at(start, true, false, next);
+    }
+}
+
 /* [stmt.dcl]/3: a block variable of static storage duration "is
    initialized the first time control passes through its declaration"; a
    constant initialization ([basic.start.static]/2) is done before, so it
@@ -461,13 +516,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         refuse(v.where(), "stmt.dcl", "lowering a static local of this type");
         return;
     }
-    /* [abi:mangling-scope]: the static locals of its name before it in
-       the function */
-    uint32_t earlier = 0;
-    for (Name seen : static_locals)
-        if (seen == v.name())
-            earlier++;
-    static_locals.append(v.name());
+    uint32_t earlier = context.local_static_number(v);
     OwnedBuffer name;
     Mangler mangler(context, name.get());
     if (lowered)
@@ -505,7 +554,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         /* (no control reaches it: its object alone) */
         if (b.is_terminated())
             return;
-        if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
+        if (!dynamic && !destroyed_at_exit(v))
             return;
         earlier_body = StaticLocal{.of = v,
                                    .guard = guard_variable(name, linkage),
@@ -555,6 +604,18 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     b.place(done_);
 }
 
+void Lowering::every_named_local_defined()
+{
+    for (Variable v : named_locals)
+        if (!symbols[v.index()]) {
+            context.not_yet(v.where(), "temp.arg.nontype",
+                            "the address of a static variable of a function "
+                            "this unit does not define");
+            failed = true;
+            return;
+        }
+}
+
 /* a variable of static storage duration's symbol: made by variable() or
    static_local(), or at its first use: an extern declaration's, a
    constexpr variable's, or one defined later; none for another variable */
@@ -564,6 +625,21 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         return made;
     if (v.storage_duration() != StorageDuration::Static)
         return none_value;
+    /* [temp.arg.nontype]: a block's, named outside its function's body: its
+       definition is that body's (every_named_local_defined()) */
+    if (v.scope().is_block() && v.is_defined()) {
+        auto layout = context.layout(v.type());
+        if (!layout) {
+            context.not_yet(v.where(), "basic.types",
+                            "the address of an object of incomplete type");
+            return none_value;
+        }
+        OwnedBuffer name;
+        Mangler(context, name.get()).symbol(v);
+        named_locals.append(v);
+        return back_end.declared_bytes(name.data(), name.size(), layout->size,
+                                       layout->alignment, false);
+    }
     if (!v.is_defined() ||
         v.explicitly() == Explicitly::InstantiatedElsewhere) {
         /* (an array of unknown bound: its size is its definition's) */
@@ -590,9 +666,6 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
                                           true);
         return symbols[v.index()];
     }
-    /* (a block's: its declaration is lowered before its uses) */
-    if (v.scope().owner() && v.scope().owner()->as_function())
-        return none_value;
     namespace_object(v);
     return symbols[v.index()];
 }

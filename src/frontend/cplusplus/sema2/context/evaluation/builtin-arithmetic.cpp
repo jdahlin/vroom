@@ -270,6 +270,11 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
     if (!first.is_integral() && !first.is_enumeration())
         return none_value;
     unsigned width = context.width(first.representation());
+    /* (bswapg and bitreverseg of one bit: itself) */
+    if ((id == BuiltinId::Bswapg || id == BuiltinId::Bitreverseg) &&
+        !first.is_enumeration() &&
+        first.fundamental_type() == FundamentalType::Bool)
+        return operands[0];
     common::UInt128 mask = ~common::UInt128{0} >> (128 - width);
     common::UInt128 x = operands[0] & mask;
     Optional<common::UInt128> made;

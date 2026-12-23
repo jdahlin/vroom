@@ -63,6 +63,14 @@ struct TemplateParameter {
 /* [temp.arg]/1: "There are three forms of template-argument,
    corresponding to the three forms of template-parameter: type, non-type
    and template" */
+/* [temp.constr.atomic]/3: whether constraints are satisfied; where not,
+   whether by an assignability that clang performs again to explain */
+enum class Satisfaction : uint8_t {
+    Satisfied,
+    Unsatisfied,
+    UnsatisfiedByAssignment,
+};
+
 enum class TemplateArgumentKind : uint8_t {
     Type,
     Value,

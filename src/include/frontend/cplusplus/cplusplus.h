@@ -585,12 +585,39 @@ struct LexerOptions {
 
 /* [basic.fundamental]: the fundamental types, the ones a literal can have
    first */
-enum class FundamentalType : uint8_t {
+enum class FundamentalType : uint16_t {
 #define FUNDAMENTAL_TYPE(name, spelling) name,
 #include "../../../frontend/cplusplus/parser/basic/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
     Count
 };
+
+/* [ext:clang_bit_int]: a _BitInt(N) of sema2's is a value past Count that
+   holds its width and signedness, so that what asks a type's width is
+   answered like any other's (the old front end has BitPreciseInt) */
+constexpr unsigned widest_bit_int = 128;
+constexpr FundamentalType bit_int_type(unsigned width, bool is_unsigned)
+{
+    return static_cast<FundamentalType>(
+        static_cast<unsigned>(FundamentalType::Count) + 2 * width +
+        static_cast<unsigned>(is_unsigned));
+}
+constexpr bool is_bit_int(FundamentalType type)
+{
+    return type > FundamentalType::Count;
+}
+constexpr unsigned bit_int_width(FundamentalType type)
+{
+    return (static_cast<unsigned>(type) -
+            static_cast<unsigned>(FundamentalType::Count)) /
+           2;
+}
+constexpr bool bit_int_is_unsigned(FundamentalType type)
+{
+    return ((static_cast<unsigned>(type) -
+             static_cast<unsigned>(FundamentalType::Count)) &
+            1) != 0;
+}
 
 const char *fundamental_type_name(FundamentalType type);
 unsigned fundamental_type_width(const ImplementationDefinedBehavior &behavior,
@@ -661,7 +688,9 @@ struct Token {
     /* token_stream::name_token gave it a name (token_stream::named) */
     bool named : 1 = false;
 
-    FundamentalType type : 5 = FundamentalType::None; /* of a literal */
+    /* of a literal (type()): a byte's bit-field, which MSVC packs with the
+       others, where FundamentalType's two bytes would not be */
+    uint8_t literal_type_bits : 5 = static_cast<uint8_t>(FundamentalType::None);
     EncodingPrefix prefix : 3 = EncodingPrefix::None;
 
     PreprocessingOpOrPunc op_or_punc : 6 = PreprocessingOpOrPunc::Count;
@@ -687,6 +716,14 @@ struct Token {
            when not known yet (preprocessing_token::identifier) */
         uint32_t identifier;
     };
+    FundamentalType type() const
+    {
+        return static_cast<FundamentalType>(literal_type_bits);
+    }
+    void set_type(FundamentalType of)
+    {
+        literal_type_bits = static_cast<uint8_t>(of);
+    }
     /* the preprocessing token's own fields */
     void take(const PreprocessingToken &pp)
     {
@@ -834,6 +871,15 @@ class Lexer
     const uint32_t *string_code_units() const
     {
         return code_units.data();
+    }
+    /* the code units of `length` characters of text the front end makes
+       itself (a source location's names): the first one's index */
+    uint32_t add_code_units(const char *text, size_t length)
+    {
+        auto first = static_cast<uint32_t>(code_units.size());
+        for (size_t i = 0; i < length; i++)
+            code_units.append(static_cast<uint8_t>(text[i]));
+        return first;
     }
     /* the value of a literal this lexer converted: until the next convert */
     const LiteralValue &value_of(const Token &t) const
@@ -1047,6 +1093,11 @@ class SourceFiles
     const Lexer &phase7() const
     {
         return conversion.lex;
+    }
+    /* Lexer::add_code_units */
+    uint32_t add_code_units(const char *text, size_t length)
+    {
+        return conversion.lex.add_code_units(text, length);
     }
     /* the value of a literal that convert() made a token of */
     const LiteralValue &value_of(const Token &t) const

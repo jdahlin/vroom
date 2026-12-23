@@ -12,6 +12,7 @@
  * implicit conversion sequence is the standard conversion sequence
  * consisting of the identity conversion".
  */
+#include "../expression/expressions.h"
 #include "implicit-conversion-sequence.h"
 #include "../class/special-members.h"
 #include "../expression/lambda.h"
@@ -97,6 +98,14 @@ bool differ_in_qualification(const Sequence &a, const Sequence &b)
 
 bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
 {
+    if (auto member = from.as_member_pointer()) {
+        auto other = to.as_member_pointer();
+        auto function = member->member_type().as_function_type();
+        return other && function && function->is_noexcept() &&
+               member->class_type() == other->class_type() &&
+               context.pointer_to_throwing(*function) ==
+                   context.pointer_to(other->member_type());
+    }
     auto pointer = from.as_pointer();
     if (!pointer)
         return false;
@@ -225,10 +234,6 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
             return user(argument, to);
         return bad();
     }
-    if (writable_string(argument, to))
-        return context.not_yet(argument.where(), "conv.qual",
-                               "a string-literal converted to a pointer to "
-                               "a non-const character");
     auto classified = ConversionRules(context).sequence(argument, to);
     if (!classified)
         return classified.failure();
@@ -249,6 +254,9 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
 Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
                                                       ReferenceType reference)
 {
+    if (scalar_imaginary_part(argument))
+        return context.not_yet(argument.where(), "ext:gnu_complex",
+                               "a reference to __imag__ of a real value");
     Type t1 = reference.referred();
     Type t2 = argument.type();
     bool rvalue_reference = !reference.is_lvalue();
@@ -517,6 +525,10 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
                        qualification_converts(tb, ta));
         if (c)
             return c;
+        /* [ext:microsoft_unaligned]: types apart only by __unaligned
+           convert both ways; [impl.clang] the identity is better */
+        if (a.identity() != b.identity())
+            return prefer(a.identity(), b.identity());
     }
     /* /3.2.6: "S1 and S2 include reference bindings, and the types to
        which the references refer are the same type except for top-level

@@ -3,6 +3,7 @@
  * generator's unit today (frontend/c/ast-builder.h).  No C AST node is made:
  * a function's body is VIR, a variable's value bytes.
  */
+#include "common/softfloat.h"
 #include "back-end.h"
 
 #include <algorithm>
@@ -19,6 +20,14 @@
 
 namespace cplusplus::sema2
 {
+
+/* (of the targets, Windows x64 is the same code generator as x86-64
+   Linux's) */
+bool BackEnd::linux_target() const
+{
+    int target = cc::ast_builder_options(&unit)->target;
+    return target == pp::PpLinuxX8664 || target == pp::PpLinuxAarch64;
+}
 
 vir::Target BackEnd::target() const
 {
@@ -42,6 +51,11 @@ bool BackEnd::exceptions() const
 {
     return cc::ast_builder_exceptions_enabled(&unit) &&
            !cc::ast_builder_exceptions_ms(&unit);
+}
+
+bool BackEnd::no_exceptions() const
+{
+    return cc::ast_builder_options(&unit)->no_exceptions != 0;
 }
 
 bool BackEnd::instruments_functions() const
@@ -174,6 +188,15 @@ Symbol BackEnd::explicitly_instantiated_function(const char *name,
     cc::ast_builder_symbol_define(&unit, s);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+Optional<BackEnd::CpuQuery> BackEnd::x86_cpu_query(const char *name, bool is)
+{
+    cc::AstCpuQuery found{};
+    if (!cc::ast_builder_x86_cpu_query(name, is, &found))
+        return none_value;
+    return CpuQuery{
+        .table = found.table, .word = found.word, .value = found.value};
 }
 
 Symbol BackEnd::declared_function(const char *name, size_t length)
@@ -318,6 +341,8 @@ static cc::AstQualifiedType instruction_type(cc::Context &unit,
     if (!type.lane)
         return cc::ast_builder_type_basic(cc::AstTypeVoid);
     cc::AstQualifiedType lane = object_type(unit, *type.lane);
+    if (type.half)
+        lane = cc::ast_builder_type_basic(cc::AstTypeFloat16);
     if (!type.lanes)
         return lane;
     return cc::ast_builder_type_vector(&unit, lane, type.lanes);
@@ -406,6 +431,16 @@ void BackEnd::always_inline(Symbol function)
     cc::ast_builder_symbol_flags_add(&unit, function.reference(),
                                      cc::AstSymbolFlagAlwaysInline);
     cc::ast_builder_prebuilt_functions(&unit, target())->always_inline_note();
+}
+
+void BackEnd::preserve(Symbol function, CallingConvention convention)
+{
+    if (convention == CallingConvention::Standard)
+        return;
+    AstPreserve kept = AstPreserveMost;
+    if (convention == CallingConvention::PreserveAll)
+        kept = AstPreserveAll;
+    cc::ast_builder_symbol_preserve(&unit, function.reference(), kept);
 }
 
 void BackEnd::in_group(Symbol member, const char *name, size_t length)
@@ -525,8 +560,7 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
     /* a float's bytes are its own 32 bits (the model keeps the double of
        the same value) */
     if (scalar == codegen::gen::Scalar::F32)
-        value = std::bit_cast<uint32_t>(
-            static_cast<float>(std::bit_cast<double>(value)));
+        value = common::float_of_kept(static_cast<uint64_t>(value));
     /* (zero: no bytes, the object goes to .bss) */
     if (value) {
         /* the targets are little-endian: the value's low bytes, as many

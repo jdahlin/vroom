@@ -139,6 +139,7 @@ Analysed<Function> DeclarationRules::function_defined(
     access.collected();
     if (!meaning)
         return meaning.failure();
+    carry_alias(meaning->type, specifiers.alias, true);
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
@@ -280,6 +281,13 @@ Checked DeclarationRules::parameters_complete(Function function)
             failed.add(made.failure());
             continue;
         }
+        /* [ext:gnu_attributes] (clang's words) */
+        if (parameter.object_size && !parameter.type.is_const() &&
+            !parameter.type.is_dependent())
+            failed.add(context.ill_formed(
+                parameter.where, "ext:gnu_attributes",
+                "pass_object_size attribute only applies to constant pointer "
+                "arguments"));
         if (parameter.type.is_complete())
             continue;
         failed.add(context.ill_formed(parameter.where, "dcl.fct.def.general",
@@ -371,8 +379,7 @@ Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
 /* (a class type, or an array of one: its class) */
 static Optional<Class> destroyed_class(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     return type.as_class();
 }
 
@@ -498,8 +505,9 @@ static Checked subobject_destructors(Context &context, Class c)
 {
     AccessRules access(context);
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member();
-            member && !member->is_anonymous_union())
+        if (auto member = d.as_data_member(); member &&
+                                              !member->is_anonymous_union() &&
+                                              !member->type().has_no_elements())
             if (auto inner = destroyed_class(member->type()))
                 if (Checked checked = access.destructor_accessible(
                         member->where(), *inner, AccessRules::Destroyed::Field);
@@ -673,9 +681,7 @@ static Analysed<Function> defaulted_comparison(Context &context,
 {
     Optional<Class> of = function.object_class();
     for (Parameter parameter : function.parameters()) {
-        Type type = parameter.type;
-        if (auto reference = type.as_reference())
-            type = reference->referred();
+        Type type = parameter.type.without_reference();
         if (!of)
             of = type.as_class();
     }

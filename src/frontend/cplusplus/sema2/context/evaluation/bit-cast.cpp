@@ -15,8 +15,7 @@ namespace cplusplus::sema2
    reference type." */
 bool Evaluator::castable(Expression at, Type type, bool from)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     bool union_ = c && c->key() == ClassKey::Union;
     if (type.as_member_pointer()) {
@@ -76,10 +75,18 @@ static uint32_t place_size(const Context &context, const ValuePlace &place)
 
 /* [bit.cast], [basic.types]: the bits of its byte `i` that are of the value
    representation */
-static uint8_t value_bits(const ValuePlace &place, uint32_t i)
+static uint8_t value_bits(const Context &context, const ValuePlace &place,
+                          uint32_t i, bool vector)
 {
     /* ([basic.fundamental]/14: a std::nullptr_t's are not) */
     if (place.type.fundamental_type() == FundamentalType::StdNullptrT)
+        return 0;
+    /* (x87's ten bytes of its sixteen; [impl.clang] refuses a vector's
+       bit_cast of them) */
+    if (!vector && place.type.is_floating_point() && !place.type.as_complex() &&
+        context.float_format(place.type.representation()) ==
+            common::FloatFormat::X87Extended &&
+        i % 16 >= 10)
         return 0;
     if (place.kind != ValuePlace::Kind::BitField)
         return 0xff;
@@ -112,6 +119,7 @@ bool Evaluator::no_source(Expression e)
 bool Evaluator::bit_cast(ConstantAddress place, Expression e)
 {
     Expression from = e.operand();
+    bool vector = from.type().as_vector() || e.type().as_vector();
     if (!castable(e, from.type(), true) || !castable(e, e.type(), false))
         return false;
     Evaluated source;
@@ -144,7 +152,8 @@ bool Evaluator::bit_cast(ConstantAddress place, Expression e)
     auto give = [&](const ValuePlace &found) {
         uint32_t end = place_size(context, found);
         for (uint32_t i = 0; i < end; i++) {
-            uint8_t known = value_bits(found, i) & read->mask[found.offset + i];
+            uint8_t known = value_bits(context, found, i, vector) &
+                            read->mask[found.offset + i];
             mask[found.offset + i] |= known;
             bytes[found.offset + i] |=
                 static_cast<uint8_t>(read->bytes[found.offset + i] & known);
@@ -158,7 +167,7 @@ bool Evaluator::bit_cast(ConstantAddress place, Expression e)
         FundamentalType which = found.type.representation();
         uint32_t end = place_size(context, found);
         for (uint32_t i = 0; i < end; i++) {
-            uint8_t wanted = value_bits(found, i);
+            uint8_t wanted = value_bits(context, found, i, vector);
             if ((mask[found.offset + i] & wanted) != wanted &&
                 which != FundamentalType::UnsignedChar)
                 indeterminate = found.type;

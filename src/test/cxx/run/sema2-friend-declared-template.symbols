@@ -1,0 +1,4 @@
+_ZN4TreeIiiE3addEi weak comdat
+_ZN4TreeIiiE7add_allIPiEEvT_S3_ weak comdat
+_ZN4TreeIiiEC2Ev weak comdat
+main global

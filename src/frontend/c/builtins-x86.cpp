@@ -2,6 +2,7 @@
 #include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
+#include "frontend/c/cpu-supports.h"
 #include "common/span.h"
 
 namespace cc
@@ -117,29 +118,14 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
 }
 
 /* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as
-   clang, reads of the tables the C runtime fills (libgcc, compiler-rt) */
-static const struct X86CpuQuery {
-    const char *name;
-    bool is; /* __builtin_cpu_is: the word compared with value */
-    const char *table;
-    int word, value;
-} x86_cpu_queries[] = {
-#define CPU_FEATURE(name, table, word, bit) {name, false, table, word, bit},
-#define CPU_IS(name, table, word, value) {name, true, table, word, value},
-#include "frontend/c/cpu-supports.inc"
-#undef CPU_FEATURE
-#undef CPU_IS
-};
-
+   clang, reads of the tables the C runtime fills (frontend/c/cpu-supports.h) */
 bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out)
 {
-    for (const X86CpuQuery &entry : x86_cpu_queries)
-        if (entry.is == is && !strcmp(entry.name, name)) {
-            *out = {
-                .table = entry.table, .word = entry.word, .value = entry.value};
-            return true;
-        }
-    return false;
+    const X86CpuQuery *entry = x86_cpu_query(name, is);
+    if (!entry)
+        return false;
+    *out = {.table = entry->table, .word = entry->word, .value = entry->value};
+    return true;
 }
 
 /* the file's declaration of a runtime table of n words, or of the function
@@ -190,10 +176,7 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
     }
     const Cstr *text = &c->strs[AST_NODE(m)->a];
     bool is = b->id == cc::CcBuiltinCpuIs;
-    const X86CpuQuery *q = nullptr;
-    for (const X86CpuQuery &entry : x86_cpu_queries)
-        if (entry.is == is && !strcmp(entry.name, text->s))
-            q = &entry;
+    const X86CpuQuery *q = x86_cpu_query(text->s, is);
     if (!q) {
         cc::report_error(c, loc, "invalid cpu feature string for builtin");
         return cc::node_error_new(c, loc);

@@ -70,6 +70,10 @@ struct DeletedBecause {
 
 Class variant_class(Class c);
 
+/* [class.copy.ctor]/1, /2, [class.copy.assign]/1, /3: the copy or move
+   member of `c` that `f`, a member of it, is; none of another function */
+Optional<CopyMember> copy_member(Function f, Class c);
+
 class SpecialMemberRules
 {
   public:
@@ -200,6 +204,8 @@ class SpecialMemberRules
     void deleted_copy_because(Function f);
     void deleted_copy_because(Class c, CopyMember kind, CvQualifiers from);
     Checked define_memberwise(Function f, CopyMember kind);
+    Analysed<Expression> elements_assigned(Location at, Expression left,
+                                           Expression right, uint32_t loops);
     Checked copied_subobjects(Function f, CopyMember kind, Location at,
                               Expression from);
     Checked assigned_subobjects(CopyMember kind, Location at, Expression from,

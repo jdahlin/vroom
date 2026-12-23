@@ -53,7 +53,8 @@ ConstantMemory::allocate(StoredType type, uint32_t size, uint32_t unions,
              {.block = {.at = at, .size = size, .unions = unions, .type = type},
               .serial = serial},
          .made = made,
-         .array = array});
+         .array = array,
+         .lifetimes = lifetimes.size()});
     return ConstantAddress::of_object(serial);
 }
 
@@ -64,6 +65,7 @@ void ConstantMemory::release(uint32_t mark)
     for (uint32_t i = mark; i < allocations.size(); i++)
         places[allocations[i].object.serial] = 0;
     heap.truncate(allocations[mark].object.block.at);
+    lifetimes.truncate(allocations[mark].lifetimes);
     allocations.truncate(mark);
 }
 

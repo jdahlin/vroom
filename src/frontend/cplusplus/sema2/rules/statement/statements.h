@@ -9,6 +9,20 @@
 namespace cplusplus::sema2
 {
 
+/* what a jump into or out of a scope does that it may not: where, and
+   clang's words for it */
+struct Obstacle {
+    Location at;
+    const char *what = "";
+};
+
+/* into `out`: what leaving the scopes from `from` up to `outer`, a scope
+   around it, without running their ends would skip: the objects declared
+   before `before` that are destroyed or cleaned up, try blocks and
+   handlers (at `label`); of a computed goto, and of a tail call */
+void collect_left(Scope from, Scope outer, DeclarationIndex before,
+                  Location label, ScratchFrame<Obstacle> &out);
+
 class StatementRules
 {
   public:
@@ -99,6 +113,9 @@ class StatementRules
   public:
     Analysed<Statement> returned(Location at, Optional<Expression> value,
                                  bool checked);
+    /* [ext:clang_musttail]: the return statement `made`, its call a tail
+       call (musttail.cpp) */
+    Analysed<Statement> tail_return(Statement made);
 
   private:
     /* [stmt.select] */
@@ -110,6 +127,7 @@ class StatementRules
     Analysed<Statement> switch_statement(SelectionStatement written,
                                          syntax::SelectionParts parts);
     Analysed<Statement> labeled_statement(LabeledStatement written);
+    Checked nothing_left(Location at);
     /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
     Analysed<Statement> attributed_statement(AttributedStatement written);
     Checked fallthrough_precedes_label(Statement block, bool last);

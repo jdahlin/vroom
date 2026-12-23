@@ -24,6 +24,20 @@ void Context::member_failed(Class c)
     get_record(c).member_failed = true;
 }
 
+void DataMember::bind_initializer(Context &context,
+                                  Optional<DeclarationIndex> constructor,
+                                  Expression value) const
+{
+    check_element(home == &context.storage);
+    for (BoundInitializer &bound : context.storage.bound_initializers)
+        if (bound.member == index() && bound.of == constructor) {
+            bound.value = value.index();
+            return;
+        }
+    context.storage.bound_initializers.append(
+        {.of = constructor, .member = index(), .value = value.index()});
+}
+
 void DataMember::mark_overlapping(Context &context) const
 {
     SymbolAttributes asked;
@@ -82,10 +96,7 @@ void Context::mark_constructed(Class c, Location at, bool destroyed)
         auto member = d.as_data_member();
         if (!member)
             continue;
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        if (auto inner = type.as_class())
+        if (auto inner = member->type().element_type().as_class())
             mark_constructed(*inner, Declaration(c).where());
     }
 }
@@ -212,6 +223,12 @@ void DataMember::place_bit_field(Context &context, uint64_t unit, uint8_t shift)
     auto &record = mutable_record(context);
     record.value = unit;
     record.bit_shift = shift;
+}
+
+void Context::make_flexible_array(Class c)
+{
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .flexible_array = true;
 }
 
 } // namespace cplusplus::sema2

@@ -259,8 +259,22 @@ Checked DeclarationRules::explicit_variable(
         initializer || (!(owner && owner->as_class()) &&
                         specifiers.storage.kind != StorageClass::Extern);
     Type type = meaning.type;
+    /* [dcl.spec.auto]: its type deduced from its own initializer */
+    Optional<Expression> deducing_from;
+    DeclaratorMeaning typed = meaning;
+    if (type.has_placeholder()) {
+        auto analysed = placeholder_initializer(
+            meaning.id, specifiers.placeholder, initializer);
+        if (!analysed)
+            return analysed.failure();
+        auto deduced = deduced_type(meaning.id, type, *analysed);
+        if (!deduced)
+            return deduced.failure();
+        deducing_from = *analysed;
+        typed.type = deduced->completed;
+    }
     if (Checked checked = template_variable_type(
-            meaning, specifiers, static_cast<bool>(initializer), defines, type);
+            typed, specifiers, static_cast<bool>(initializer), defines, type);
         !checked)
         return checked;
     Specializations published(context);
@@ -308,7 +322,11 @@ Checked DeclarationRules::explicit_variable(
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
-    auto value = initialization.initialize(type, initializer);
+    Analysed<Expression> value = Failed{Failure::Diagnosed};
+    if (deducing_from)
+        value = initialization.copy_initialize(type, *deducing_from);
+    else
+        value = initialization.initialize(type, initializer);
     if (!value)
         return value.failure();
     return TemplateRules(context).initialized(*made, *value, at);

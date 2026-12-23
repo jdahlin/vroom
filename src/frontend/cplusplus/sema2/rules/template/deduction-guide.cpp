@@ -96,10 +96,10 @@ void DeclarationRules::deduction_guide(
         context.note(of->where(), "template is declared here");
         return;
     }
-    if (parts.attributes) {
-        context.not_yet(parts.attributes,
-                        "ext:clang_deduction_guide_attributes",
-                        "attributes of a deduction-guide");
+    /* [ext:clang_deduction_guide_attributes]: those that change nothing;
+       another is refused, taken by nothing */
+    if (parts.attributes &&
+        !attributes(context, parts.attributes, AttributeSubject::Function)) {
         return;
     }
     DeclSpecifiers specifiers;

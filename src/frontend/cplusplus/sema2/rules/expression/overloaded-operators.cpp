@@ -35,11 +35,12 @@ static bool of_enumeration_operand(Function f,
     for (Parameter parameter : f.parameters()) {
         if (i == operands.size())
             break;
-        Type operand = operands[i++].type().unqualified();
-        Type type = parameter.type;
-        if (auto reference = type.as_reference())
-            type = reference->referred();
-        if (operand.is_enumeration() && type.unqualified() == operand)
+        Type operand = operands[i++].type();
+        Type type = parameter.type.without_reference();
+        /* (neither unqualified before it is one: an array's needs the
+           context) */
+        if (operand.is_enumeration() && type.is_enumeration() &&
+            type.unqualified() == operand.unqualified())
             return true;
     }
     return false;
@@ -163,6 +164,9 @@ static bool assigns(PreprocessingOpOrPunc op)
    integral promotions; void when none takes it (a scoped enumeration) */
 static Type built_in_operand(Context &context, Expression operand)
 {
+    /* [conv.array]: an array operand is its first element's address */
+    if (auto array = operand.type().as_array())
+        return context.pointer_to(array->element());
     Type type = operand.type().unqualified();
     if (type.is_scoped_enumeration())
         return Type::fundamental(FundamentalType::Void);
@@ -183,8 +187,9 @@ ExpressionRules::built_in_operands(PreprocessingOpOrPunc op, Expression left,
 {
     Type nothing = Type::fundamental(FundamentalType::Void);
     std::array<Type, 2> types{nothing, nothing};
-    Type x = left.type().unqualified();
-    if (is_comparison(op) && right && x == right->type().unqualified())
+    Type x = context.unqualified(left.type());
+    if (is_comparison(op) && right && !x.as_array() &&
+        x == context.unqualified(right->type()))
         return {x, x};
     if (assigns(op) || op == PreprocessingOpOrPunc::PlusPlus ||
         op == PreprocessingOpOrPunc::MinusMinus ||
@@ -290,6 +295,26 @@ bool ExpressionRules::has_conversions(Expression operand)
     OwnedArray<Declaration> found;
     return UserConversionRules(context, false).visible(*c, found) &&
            !found.empty();
+}
+
+/* whether [over.built]'s candidates of vectors and of atomic objects, which
+   are not formed (BuiltInCandidates), could take `operand` */
+bool ExpressionRules::beyond_built_in(Expression operand)
+{
+    Type type = operand.type();
+    if (type.as_vector() || type.as_atomic())
+        return true;
+    auto c = type.as_class();
+    if (!c)
+        return false;
+    OwnedArray<Declaration> found;
+    if (!UserConversionRules(context, false).visible(*c, found))
+        return false;
+    bool vector = false;
+    for (Declaration d : found)
+        if (auto f = d.as_function())
+            vector = vector || f->return_type().without_reference().as_vector();
+    return vector;
 }
 
 Checked ExpressionRules::built_in_converted(Location at,
@@ -508,7 +533,8 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         operands.set(0, *right);
         operands.set(1, left);
     }
-    auto called = operator_call(at, chosen.function, operands, sequences);
+    auto called = operator_call(at, chosen.function, operands, sequences,
+                                chosen.rewritten || chosen.reversed);
     if (!called)
         return called.failure();
     if (!chosen.rewritten)
@@ -523,7 +549,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
    conversions are `sequences` */
 Analysed<Expression> ExpressionRules::operator_call(
     Location at, Function f, const ScratchFrame<Expression> &operands,
-    const ScratchFrame<ConversionSequence> &sequences)
+    const ScratchFrame<ConversionSequence> &sequences, bool rewritten)
 {
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : f.parameters())
@@ -574,6 +600,7 @@ Analysed<Expression> ExpressionRules::operator_call(
         call =
             Expression(new (context) CallExpression(at, f, converted, assigns));
     }
+    context.mark_operator_syntax(*call, rewritten);
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)
         return *call;

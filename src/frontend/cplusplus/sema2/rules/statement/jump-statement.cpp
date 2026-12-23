@@ -96,6 +96,10 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
         if (!deduced)
             return deduced.failure();
         returns = *deduced;
+        /* (a friend defined in a class template is no member of a template
+           by its scope: its dependent operand says it) */
+        if (value && value->is_type_dependent() && returns.is_dependent())
+            return new (context) ReturnNode(at, *value);
     }
     /* "A return statement with no operand shall be used only in a function
        whose return type is cv void, a constructor, or a destructor." */
@@ -119,6 +123,9 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
                                   "type void in a function that does not "
                                   "return void");
     }
+    /* [temp.res]: a type-dependent operand's type may be void */
+    if (returns.is_void() && value->is_type_dependent())
+        return new (context) ReturnNode(at, *value);
     /* "A return statement with any other operand shall be used only in a
        function whose return type is not cv void" */
     if (returns.is_void())

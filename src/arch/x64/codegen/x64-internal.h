@@ -278,8 +278,6 @@ VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
                                   const CodegenLvalue *l, bool sgn);
 VPRIV void x64_mov(CodegenContext *e, int rd, int rs);
 VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v);
-VPRIV uint32_t x64_abi_result_registers(CodegenContext *e,
-                                        cc::AstQualifiedType t);
 VPRIV void x64_callee_save_use(
     CodegenContext *e,
     int r); /* a callee-saved register used: the prologue saves it */
@@ -479,7 +477,7 @@ VPRIV void x64_named(
     uint32_t
         ref); /* a label with a symbol name here (ref: CODEGEN_REFERENCE_LABEL, an address taken) */
 VPRIV void x64_begin(CodegenContext *e, uint32_t s);
-VPRIV void x64_finish(CodegenContext *e, uint32_t s);
+VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result);
 
 /* X64OpSti's 32-bit immediate, kept in the bytes a store's memory operand leaves free */
 inline void x64_store_immediate_set(Record *r, int32_t v)

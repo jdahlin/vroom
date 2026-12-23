@@ -194,6 +194,9 @@ Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
         auto deduced = deduced_type(at, names[0].name, declared, initial);
         if (!deduced)
             return deduced.failure();
+        if (Checked kept = alias_not_kept(at, deduced->completed, initial);
+            !kept)
+            return kept.failure();
         Type type = deduced->completed;
         if (auto class_ = type.as_class())
             if (Checked checked = AccessRules(context).destructor_accessible(
@@ -239,6 +242,17 @@ DeclarationRules::array_binding_object(Location at, Type declared,
     Variable from = unnamed_variable(at, reference, specifics);
     context.initialize_variable(from, *bound);
     Type element = context.qualified(array.element(), declared.qualifiers());
+    if (auto c = element.element_type().as_class();
+        c && c->has_nontrivial_copy()) {
+        Type whole = context.array_of(element, array.bound());
+        auto copied = initialization.array_copied(
+            at, whole, new (context) VariableName(at, from));
+        if (!copied)
+            return copied.failure();
+        Variable e = unnamed_variable(at, whole, specifics);
+        context.initialize_variable(e, *copied);
+        return e;
+    }
     ScratchFrame<Expression> elements(context.scratch);
     for (uint32_t i = 0; i < array.bound(); i++) {
         auto value = element_of(new (context) VariableName(at, from), i);
@@ -412,11 +426,6 @@ Checked DeclarationRules::bind_members(Variable e, Class c,
     for (uint32_t i = 0; i < names.size(); i++) {
         DataMember member = members[i];
         failed.add(AccessRules(context).accessible(names[i].where, member, c));
-        if (member.bit_width()) {
-            failed.add(context.not_yet(names[i].where, "dcl.struct.bind",
-                                       "a structured binding of a bit-field"));
-            continue;
-        }
         Expression named =
             expressions.data_member_access(at, object, member, false);
         Type bound = named.type();

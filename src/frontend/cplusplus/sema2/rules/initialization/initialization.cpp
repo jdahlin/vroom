@@ -68,9 +68,8 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
    called direct-initialization"; /14: "If the entity being initialized
    does not have class type, the expression-list in a parenthesized
    initializer shall be a single expression."  Of the model's scalar
-   types the value is then /17.9's, as by copy-initialization (/17.8,
-   std::nullptr_t to bool, which only direct-initialization allows, is
-   not analysed yet) */
+   types the value is then /17.9's, as by copy-initialization (but /17.8's
+   std::nullptr_t to bool) */
 Analysed<Expression>
 InitializationRules::direct_initialize(Type destination,
                                        ParenthesizedInitializer list)
@@ -122,8 +121,10 @@ InitializationRules::direct_initialize(Type destination, Location at,
             at, DependentForm::Construct, static_cast<uint8_t>(form),
             values.span(), destination);
     /* /17.6.2: constructors are considered */
-    if (auto c = destination.as_class())
+    if (auto c = destination.as_class()) {
+        Restore<bool> directly(direct, true);
         return construct(entity.written, entity.place.value_or(at), *c, values);
+    }
     /* /11: "An object whose initializer is an empty set of parentheses,
        i.e., (), shall be value-initialized." */
     if (values.empty())
@@ -170,7 +171,9 @@ InitializationRules::atomic_initialize(Type destination, Expression initializer)
         of.unqualified() == destination.unqualified())
         return initializer;
     Type value = destination.atomic_value();
-    if (value.as_class() && of.as_atomic())
+    /* [impl.clang]: nor a complex value converted to one */
+    if ((value.as_class() && of.as_atomic()) ||
+        (value.as_complex() && of.as_complex()))
         return no_conversion(destination, initializer);
     return made_atomic(destination, copy_initialize(value, initializer));
 }
@@ -214,7 +217,7 @@ InitializationRules::parenthesized_array(Type type, Location at,
             return rest.failure();
         elements.append(*rest);
     }
-    return new (context) ArrayInitialization(at, type, elements);
+    return new (context) ArrayInitialization(at, type, elements, true);
 }
 
 /* /17.6.2.2: "Otherwise, if no constructor is viable, the destination type
@@ -228,11 +231,12 @@ InitializationRules::parenthesized_array(Type type, Location at,
 Analysed<Expression> InitializationRules::parenthesized_aggregate(
     Class c, Location at, const ScratchFrame<Expression> &values)
 {
-    if (c.key() == ClassKey::Union)
-        return context.not_yet(at, "dcl.init",
-                               "a parenthesized initializer of a union");
     ScratchFrame<Declaration> elements(context.scratch);
     class_elements(c, &elements);
+    /* [dcl.init.aggr]/19: "there shall not be more than one explicitly
+       initialized element" */
+    if (c.key() == ClassKey::Union)
+        return parenthesized_union(c, at, elements, values);
     if (values.size() > elements.size())
         return context.ill_formed(values[elements.size()].where(), "dcl.init",
                                   "excess elements in struct initializer");
@@ -243,12 +247,7 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         Analysed<Expression> value(Failed{Failure::Diagnosed});
         if (i < values.size()) {
             /* (a temporary bound to a member here lives to the end of the
-               full-expression only, which lowering takes from the kind of
-               the initializer) */
-            if (type.as_reference() && values[i].is_prvalue())
-                return context.not_yet(values[i].where(), "dcl.init",
-                                       "a temporary bound to a reference by "
-                                       "a parenthesized initializer");
+               full-expression only: from_parentheses()) */
             value = copy_initialize(type, values[i]);
         } else if (auto member = elements[i].as_data_member();
                    type.as_class() &&
@@ -267,13 +266,29 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
     }
     if (failures)
         return failures.failed();
-    return new (context) AggregateInitialization(at, c, listed);
+    return new (context) AggregateInitialization(at, c, listed, true);
+}
+
+Analysed<Expression> InitializationRules::parenthesized_union(
+    Class c, Location at, const ScratchFrame<Declaration> &elements,
+    const ScratchFrame<Expression> &values)
+{
+    if (values.size() > 1 || (values.size() == 1 && elements.empty()))
+        return context.ill_formed(values[values.size() - 1].where(),
+                                  "dcl.init.aggr",
+                                  "excess elements in union initializer");
+    DataMember member = *elements[0].as_data_member();
+    auto value = copy_initialize(member.type(), values[0]);
+    if (!value)
+        return value.failure();
+    ScratchFrame<Expression> listed(context.scratch);
+    listed.append(*value);
+    return new (context) AggregateInitialization(at, c, member, listed, true);
 }
 
 Checked InitializationRules::complete(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     return TemplateRules(context).complete(type);
 }
 
@@ -337,12 +352,11 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     /* /8.2: "if T is an array type, then each element is
        value-initialized" */
     if (auto array = destination.as_array()) {
+        /* [ext:gnu_zero_length_array]: of a flexible array member, no
+           element */
         if (!array->has_bound())
-            return context.not_yet(at, "dcl.init",
-                                   "value-initialization of this array");
-        Type innermost = array->element();
-        while (auto inner = innermost.as_array())
-            innermost = inner->element();
+            return empty_array(array->element(), at);
+        Type innermost = array->element().element_type();
         if (!innermost.as_class())
             return new (context) ValueInitialized(at, destination);
         auto element = value_initialize(array->element(), at);
@@ -355,12 +369,13 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     Type type = destination.unqualified();
     if (auto atomic = type.as_atomic())
         return made_atomic(type, value_initialize(atomic->value(), at));
-    /* [ext:gnu_vector_size]: 0 in every lane */
-    if (type.as_vector())
+    /* [ext:gnu_vector_size], [ext:gnu_complex]: 0 in every lane or part */
+    if (type.as_vector() || type.as_complex())
         return new (context) ValueInitialized(at, type);
     if (Checked known = initializers_known(at, type); !known)
         return known.failure();
-    if (type.as_pointer() || type.as_member_pointer()) {
+    if (type.as_pointer() || type.as_member_pointer() ||
+        type.as_block_pointer()) {
         Expression zero = new (context)
             LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
                               LiteralCategory::Integer);
@@ -430,7 +445,7 @@ Checked InitializationRules::check_narrowing(Type destination,
     Type from_type = source.type().unqualified();
     Type to_type = destination.unqualified();
     Location at = source.where();
-    if (from_type.as_pointer()) {
+    if (from_type.as_pointer() || from_type.as_complex()) {
         if (to_type == Type::fundamental(FundamentalType::Bool)) {
             Failed failed =
                 context.ill_formed(at, "dcl.init.list",
@@ -683,6 +698,31 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     return new (context) LvalueToRvalue{initializer};
 }
 
+Analysed<Expression> InitializationRules::array_copied(Location at, Type type,
+                                                       Expression source)
+{
+    return elements_copied(at, type, source, 0, dimensions_of(type));
+}
+
+Analysed<Expression>
+InitializationRules::elements_copied(Location at, Type type, Expression source,
+                                     uint32_t level, uint32_t loops)
+{
+    Expression from = element_at_depth(context, source, level, loops);
+    if (level == loops) {
+        ScratchFrame<Expression> one(context.scratch);
+        one.append(from);
+        return construct(SyntaxElement(), at, *from.type().as_class(), one);
+    }
+    auto element = elements_copied(at, type.as_array()->element(), source,
+                                   level + 1, loops);
+    if (!element)
+        return element;
+    ScratchFrame<Expression> elements(context.scratch);
+    elements.append(*element);
+    return Expression(new (context) ArrayInitialization(at, type, elements));
+}
+
 /* [dcl.init]/17.6.2: an object of class `c` copied from an object of it or
    of a derived class by the constructor overload resolution chooses; of a
    plain class, the object's bytes, modelled as the glvalue's value.  (An
@@ -794,7 +834,18 @@ InitializationRules::converted_value(Type destination, Expression initializer)
         value->type().is_integral() && value->is_null_pointer_constant())
         return new (context) ConversionExpression(
             *value, destination.unqualified(), ConversionKind::NullPointer);
-    if (destination.as_vector() || value->type().as_vector()) {
+    /* [dcl.init]/17.8: std::nullptr_t to bool, which only
+       direct-initialization allows */
+    if (direct &&
+        destination.unqualified() == Type::fundamental(FundamentalType::Bool) &&
+        value->type().fundamental_type() == FundamentalType::StdNullptrT) {
+        context.warning(initializer.where(), "null-conversion",
+                        "implicit conversion of nullptr constant to 'bool'");
+        return new (context) ConversionExpression(
+            *value, destination.unqualified(), ConversionKind::Boolean);
+    }
+    if (destination.as_vector() || value->type().as_vector() ||
+        destination.as_block_pointer()) {
         ConversionRules conversions(context);
         auto classified = conversions.sequence(*value, destination);
         if (!classified)
@@ -1254,6 +1305,14 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
         source = initializer.type();
     }
     auto from = source.as_pointer();
+    /* [ext:clang_blocks]: a block pointer to a pointer to void */
+    if (source.as_block_pointer() && pointer.pointee().is_void()) {
+        auto block = prvalue(initializer);
+        if (!block)
+            return block.failure();
+        return new (context) ConversionExpression(
+            *block, destination, ConversionKind::PointerToVoid);
+    }
     if (!from) {
         /* [conv]/1: no standard conversion makes a pointer of an integer
            other than a null pointer constant, of a floating-point type, of
@@ -1263,10 +1322,13 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     auto value = prvalue(initializer);
     if (!value)
         return value.failure();
-    if (writable_string(written, destination))
-        return context.not_yet(written.where(), "conv.qual",
-                               "a string-literal converted to a pointer to "
-                               "a non-const character");
+    if (writable_string(written, destination)) {
+        if (Checked checked = string_made_writable(written.where(), declared);
+            !checked)
+            return checked.failure();
+        return new (context) ConversionExpression(
+            *value, destination, ConversionKind::Qualification);
+    }
     auto classified =
         ConversionRules(context).classify_pointer(*value, source, destination);
     if (!classified)
@@ -1280,6 +1342,18 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
         return checked.failure();
     return new (context)
         ConversionExpression(*value, destination, (*classified)->operation);
+}
+
+/* [impl.clang] -Wwritable-strings: a string literal converted to `to`, a
+   pointer to its character type without const */
+Checked InitializationRules::string_made_writable(Location at, Type to)
+{
+    static constexpr const char *message =
+        "ISO C++11 does not allow conversion from string literal to '{}'";
+    if (context.is_error(DiagnosticId::SemaWritableString, at))
+        return context.ill_formed(at, "conv.qual", message, to.unqualified());
+    context.warning(at, "writable-strings", message, to.unqualified());
+    return done;
 }
 
 /* [conv.mem], [conv.qual], [conv.fctptr]: a pointer to member initialized
@@ -1373,6 +1447,9 @@ InitializationRules::bind_reference(ReferenceType reference,
             initializer.type(), reference.referred());
         !made)
         return made.failure();
+    if (scalar_imaginary_part(initializer))
+        return context.not_yet(initializer.where(), "ext:gnu_complex",
+                               "a reference to __imag__ of a real value");
     Type t1 = reference.referred();
     Type t2 = initializer.type();
     CvQualifiers cv1 = t1.qualifiers();
@@ -1393,10 +1470,6 @@ InitializationRules::bind_reference(ReferenceType reference,
         compatible = reference_compatible(context, t1, t2);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
-    if (!initializer.is_prvalue() && designates_realigned(initializer))
-        return context.not_yet(initializer.where(), "ext:gnu_attributes",
-                               "a reference to a data member whose type has "
-                               "another alignment");
     /* [class.bit]/3: "A non-const reference shall not bind to a
        bit-field"; a const one is bound to a temporary (5.4.2) */
     if (designates_bit_field(initializer)) {
@@ -1515,6 +1588,10 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
                 return no_conversion(referred, initializer);
         }
     }
+    /* (no explicit constructor makes it, in a direct-initialization of the
+       reference either) */
+    Restore<bool> copied(direct, direct && (!referred.as_class() ||
+                                            initializer.type().as_class()));
     auto value = copy_initialize(referred.unqualified(), initializer);
     if (!value)
         return value.failure();
@@ -1585,6 +1662,10 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     auto value = pointer_value(argument);
     if (!value)
         return value.failure();
+    if (sequence.conversion.writable_string)
+        if (Checked checked = string_made_writable(argument.where(), parameter);
+            !checked)
+            return checked.failure();
     if (sequence.conversion.operation == ConversionKind::DerivedToBase)
         if (Checked checked = pointer_base_conversion(*value, parameter);
             !checked)
@@ -1618,6 +1699,15 @@ InitializationRules::constant_value(Expression prvalue)
 {
     return constants.evaluate(prvalue,
                               ConstantExpressionRules::Report::Refusals);
+}
+
+Analysed<Optional<ConstantValue>>
+InitializationRules::promoted_value(Expression &value)
+{
+    if (!value.is_prvalue())
+        value = new (context) LvalueToRvalue{value};
+    value = ConversionRules(context).promote_enumeration(value);
+    return constant_value(value);
 }
 
 /* [expr.const]/10: "A converted constant expression of type T is an
@@ -1696,7 +1786,8 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
 /* [dcl.constinit]/2: "If a variable declared with the constinit specifier
    has dynamic initialization, the program is ill-formed." */
 Checked InitializationRules::check_constinit(Location at, Variable variable,
-                                             Expression initializer)
+                                             Expression initializer,
+                                             Optional<Location> reported)
 {
     bool thread = variable.thread_storage() == ThreadStorage::Static;
     if ((!variable.is_constinit() && !thread) ||
@@ -1717,9 +1808,9 @@ Checked InitializationRules::check_constinit(Location at, Variable variable,
         explain_not_constant(initializer, variable.type());
         return failed;
     }
-    Failed failed =
-        context.ill_formed(initializer.where(), "dcl.constinit",
-                           "variable does not have a constant initializer");
+    Failed failed = context.ill_formed(
+        reported.value_or(initializer.where()), "dcl.constinit",
+        "variable does not have a constant initializer");
     context.note(at, "required by 'constinit' specifier here");
     explain_not_constant(initializer, variable.type());
     return failed;
@@ -1743,7 +1834,7 @@ void InitializationRules::check_full_expression(Expression full)
 Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
 {
     /* (a vector is no one value) */
-    if (e.type().as_vector()) {
+    if (e.type().as_vector() || e.type().as_complex()) {
         for (Expression operand : e.operands())
             (void)warn_operations(operand);
         return none_value;
@@ -1753,6 +1844,7 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
@@ -1764,6 +1856,8 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     /* (its statements' expressions were each checked) */
     case ExpressionKind::StatementExpression:
     case ExpressionKind::LabelAddress:
+    case ExpressionKind::VariableBound:
+    case ExpressionKind::VariableSize:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
@@ -1892,6 +1986,11 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
         warn_fault(e, value, static_cast<bool>(left));
         return none_value;
     }
+    /* (the implicit definitions' own) */
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Elementwise:
+    case ExpressionKind::Forwarded:
+        return none_value;
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:

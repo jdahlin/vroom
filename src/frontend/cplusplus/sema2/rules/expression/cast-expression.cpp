@@ -123,6 +123,46 @@ Analysed<Expression> ExpressionRules::overloaded_operand(Location at, Type to,
     return failed;
 }
 
+/* [ext:gnu_complex]: a static_cast, or the cast notation as one, converts
+   to, from and between complex types; its real part is the value of a
+   complex type cast to a real one */
+Analysed<Expression> ExpressionRules::complex_cast(Location at, Type to,
+                                                   Expression value,
+                                                   WrittenCast kinds)
+{
+    Type from = value.type().unqualified();
+    Type result = to.unqualified();
+    if (!cast_by_static(kinds))
+        return no_cast(at, kinds, value, to);
+    ConversionRules conversions(context);
+    Optional<ConversionKind> kind = ConversionKind::Identity;
+    if (from != result)
+        kind = conversions.complex_kind(from, result);
+    if (!kind)
+        return no_cast(at, kinds, value, to);
+    if (*kind == ConversionKind::RealToComplex) {
+        auto part = conversions.arithmetic(value, result.as_complex()->part());
+        if (!part)
+            return part.failure();
+        value = **part;
+    }
+    if (*kind == ConversionKind::ComplexToReal) {
+        Type part = from.as_complex()->part().unqualified();
+        if (part != result) {
+            value = Expression(new (context) ConversionExpression(
+                value, part, ConversionKind::ComplexToReal));
+            auto classified = conversions.classify(value, result);
+            if (!classified)
+                return classified.failure();
+            if (!*classified)
+                return no_cast(at, kinds, value, to);
+            kind = (*classified)->operation;
+        }
+    }
+    return Expression(
+        new (context) ConversionExpression(at, value, result, *kind, kinds));
+}
+
 /* [expr.cast]/4: "The conversions performed by" a static_cast or a
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
@@ -219,8 +259,23 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         return value.failure();
     Type from = value->type().unqualified();
     Type result = to.unqualified();
+    /* [ext:clang_blocks]: to a pointer to void, as implicitly */
+    if (auto pointer = result.as_pointer();
+        pointer && from.as_block_pointer() && pointer->pointee().is_void() &&
+        kinds != WrittenCast::Const && kinds != WrittenCast::Reinterpret)
+        return new (context) ConversionExpression(
+            at, *value, result, ConversionKind::PointerToVoid, kinds);
+    if ((from.as_block_pointer() || result.as_block_pointer()) &&
+        !(from == result))
+        return context.not_yet(at, "ext:clang_blocks",
+                               "a cast of a block pointer");
     if (from.as_vector() || result.as_vector())
         return vector_cast(at, to, *value, kinds);
+    if (from.as_complex() && result.as_atomic())
+        return context.not_yet(at, "ext:clang_atomic",
+                               "a cast of this kind to an _Atomic type");
+    if ((from.as_complex() || result.as_complex()) && !result.is_enumeration())
+        return complex_cast(at, to, *value, kinds);
     /* [expr.reinterpret.cast]/2: "An expression of integral,
        enumeration, pointer, or pointer-to-member type can be explicitly
        converted to its own type; such a cast yields the value of its
@@ -350,18 +405,51 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
         .construct({}, at, c, arguments);
 }
 
+/* [ext:clang_vla]: `made` after the bounds its type-id wrote */
+Analysed<Expression> ExpressionRules::with_bounds(Optional<Expression> bounds,
+                                                  Analysed<Expression> made)
+{
+    if (!made || !bounds)
+        return made;
+    return context.after_bounds(bounds, *made);
+}
+
 /* [expr.cast]/1: "The result of the expression (T) cast-expression is of
    type T" */
 Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
 {
     auto cast = written.cast();
-    auto to = DeclarationRules(context).type_id(cast.type());
+    return written_cast(written, cast.type(), cast.operand(),
+                        WrittenCast::Notation);
+}
+
+Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
+                                                   SyntaxElement type_id,
+                                                   SyntaxElement written,
+                                                   WrittenCast kinds)
+{
+    /* [ext:clang_vla]: the type-id's bounds are evaluated with the cast */
+    BoundsCollector bounds(context);
+    AliasAlignment named;
+    auto to = [&] {
+        /* [temp.res]/5: a named cast's type-id alone, not the operand */
+        Restore<bool> implied(context.typename_implied,
+                              context.typename_implied ||
+                                  kinds != WrittenCast::Notation);
+        return DeclarationRules(context).type_id(type_id, false, named);
+    }();
+    if (to && named)
+        context.carry_alignment(to->without_reference(),
+                                Context::Carried::Cast);
     if (!to)
-        return also(to.failure(), cast.operand());
-    auto operand = operand_of_target(cast.operand());
+        return also(to.failure(), written);
+    Optional<Expression> written_bounds =
+        bounds.take(context.location(type_id));
+    auto operand = operand_of_target(written);
     if (!operand)
         return operand.failure();
-    return explicit_conversion(written, *to, *operand, WrittenCast::Notation);
+    return with_bounds(written_bounds,
+                       explicit_conversion(at, *to, *operand, kinds));
 }
 
 /* [expr.static.cast]/1: "The result of the expression static_cast<T>(v)
@@ -379,20 +467,9 @@ ExpressionRules::named_cast(PostfixOperation at,
         kinds = WrittenCast::Const;
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
-    /* [temp.res]/5: the type-id alone, not the operand */
-    auto to = [&] {
-        Restore<bool> implied(context.typename_implied, true);
-        return DeclarationRules(context).type_id(written.type_id());
-    }();
-    if (!to)
-        return also(to.failure(), written.operand());
-    auto operand = operand_of_target(written.operand());
-    if (!operand)
-        return operand.failure();
-    return explicit_conversion(at, *to, *operand, kinds);
+    return written_cast(at, written.type_id(), written.operand(), kinds);
 }
 
-/* whether `here` is within a template-declaration ([temp.res]) */
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
    specified type whose result object is direct-initialized ([dcl.init])
    with the initializer.": T{...}, list-initialization ([dcl.init.list]) */

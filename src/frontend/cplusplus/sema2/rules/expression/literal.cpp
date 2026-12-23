@@ -2,8 +2,11 @@
  * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals,
  * [lex.fcon] Floating-point literals, [lex.string] String literals.
  */
+#include "source-location.h"
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
+#include "../basic/name-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -17,12 +20,16 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
 {
     switch (context.literal_kind(token)) {
     case LiteralKind::IntegerLiteral:
+        if (context.literal_suffix_offset(token))
+            return imaginary_literal(token, false);
         return integral_literal(token, LiteralCategory::Integer);
     case LiteralKind::CharacterLiteral:
         return integral_literal(token, LiteralCategory::Character);
     case LiteralKind::BooleanLiteral:
         return integral_literal(token, LiteralCategory::Boolean);
     case LiteralKind::FloatingPointLiteral:
+        if (context.literal_suffix_offset(token))
+            return imaginary_literal(token, true);
         return floating_literal(token);
     case LiteralKind::StringLiteral:
         return string_literal(token);
@@ -33,11 +40,235 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
             token, Type::fundamental(FundamentalType::StdNullptrT), 0,
             LiteralCategory::Pointer);
     case LiteralKind::UserDefinedLiteral:
-        return context.not_yet(token, "lex.ext", "a user-defined-literal");
+        return user_defined_literal(token);
     case LiteralKind::None:
         break;
     }
     return context.not_yet(token, "expr.prim", "this token");
+}
+
+/* whether `found` has a literal operator of one parameter of `type` */
+static bool takes(Context &context, const LookupResult &found, Type type)
+{
+    for (Declaration d : found) {
+        auto function = d.as_function();
+        if (!function || function->parameters().size() != 1)
+            continue;
+        for (Parameter parameter : function->parameters())
+            if (context.unqualified(parameter.type) == type)
+                return true;
+    }
+    return false;
+}
+
+static bool has_template(const LookupResult &found)
+{
+    uint32_t templates = 0;
+    for (Declaration d : found)
+        if (d.as_template())
+            templates++;
+    return templates != 0;
+}
+
+/* [lex.icon]: the value of an integer-literal spelled `digits`, without
+   separators or suffix; none past 64 bits or of another form */
+static Optional<uint64_t> integer_of(std::string_view digits)
+{
+    unsigned base = 10;
+    if (digits.size() > 1 && digits[0] == '0') {
+        base = 8;
+        size_t prefix = 1;
+        if (digits[1] == 'x' || digits[1] == 'X') {
+            base = 16;
+            prefix = 2;
+        } else if (digits[1] == 'b' || digits[1] == 'B') {
+            base = 2;
+            prefix = 2;
+        }
+        digits.remove_prefix(prefix);
+    }
+    uint64_t value = 0;
+    for (char c : digits) {
+        unsigned digit = base;
+        if (c >= '0' && c <= '9')
+            digit = static_cast<unsigned>(c - '0');
+        else if (c >= 'a' && c <= 'f')
+            digit = static_cast<unsigned>(c - 'a') + 10;
+        else if (c >= 'A' && c <= 'F')
+            digit = static_cast<unsigned>(c - 'A') + 10;
+        if (digit >= base || value > (UINT64_MAX - digit) / base)
+            return none_value;
+        value = value * base + digit;
+    }
+    return value;
+}
+
+/* [over.literal]/6, [lex.ext]/5: the template-argument a string literal
+   operator template takes for `literal`: of one template of one non-type
+   parameter of class type */
+Analysed<TemplateArgument>
+ExpressionRules::string_argument(SyntaxElement token, const LookupResult &found,
+                                 Expression literal)
+{
+    Optional<Template> one;
+    bool others = false;
+    for (Declaration d : found)
+        if (auto t = d.as_template(); t && !one)
+            one = *t;
+        else
+            others = true;
+    if (!one || others || one->parameter_count() != 1)
+        return context.not_yet(token, "over.literal",
+                               "a choice among literal operator templates "
+                               "and functions of a suffix");
+    TemplateParameter parameter = one->parameter(0);
+    Type type = context.bound_type(parameter.type);
+    if (parameter.kind != TemplateParameterKind::NonType || parameter.pack ||
+        !(type.has_placeholder() || type.as_class()))
+        return context.not_yet(token, "over.literal",
+                               "a literal operator template of this form");
+    return TemplateRules(context).non_type_argument(type, literal,
+                                                    context.location(token));
+}
+
+/*
+ * [lex.ext]/2: "A user-defined-literal is treated as a call to a literal
+ * operator or literal operator template ([over.literal]).  To determine the
+ * form of this call for a given user-defined-literal L with ud-suffix X,
+ * the literal-operator-id whose literal suffix identifier is X is looked up
+ * in the context of L using the rules for unqualified name lookup"
+ */
+Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
+{
+    std::array<char, 256> text{};
+    common::Buffer spelled{};
+    buffer_fixed(&spelled, text.data(), text.size());
+    size_t length = context.spelling(token, &spelled);
+    if (spelled.failed || !length)
+        return context.not_yet(token, "lex.ext",
+                               "a user-defined-literal this long");
+    std::string_view spelling(text.data(), length);
+    bool numeric =
+        spelling[0] == '.' || (spelling[0] >= '0' && spelling[0] <= '9');
+    size_t at = context.literal_suffix_offset(token);
+    if (!numeric)
+        at = spelling.find_last_of("\"'") + 1;
+    if (!at || at >= length)
+        return context.not_yet(token, "lex.ext", "this user-defined-literal");
+    /* (not substr, which can throw: the C++ library is not linked) */
+    std::string_view before(text.data(), at);
+    std::string_view suffix(text.data() + at, length - at);
+    Name name = context.literal_operator_name(suffix);
+    auto found = NameLookup(context).unqualified(name, token);
+    if (!found)
+        return found.failure();
+    /* [ext:gnu_complex]: the imaginary suffixes, when no operator is
+       named by one */
+    if (found->empty() && numeric &&
+        context.integer_literal_type(token) !=
+            Type::fundamental(FundamentalType::None)) {
+        bool floating = context.integer_literal_type(token).is_floating_point();
+        return imaginary_literal(token, floating);
+    }
+    if (found->empty())
+        return context.ill_formed(token, "lex.ext",
+                                  "no literal operator for this suffix");
+    ScratchFrame<Expression> arguments(context.scratch);
+    ScratchFrame<SyntaxElement> written(context.scratch);
+    OwnedArray<TemplateArgument> characters;
+    Optional<CheckedSpan<const TemplateArgument>> substituted;
+    if (numeric) {
+        /* the literal without its ud-suffix and separators */
+        std::array<char, 256> digits{};
+        size_t count = 0;
+        for (char c : before)
+            if (c != '\'')
+                digits[count++] = c;
+        std::string_view n(digits.data(), count);
+        bool hex = count > 1 && (n[1] == 'x' || n[1] == 'X');
+        std::string_view exponent = "eE.";
+        if (hex)
+            exponent = "pP.";
+        bool floating = n.find_first_of(exponent) != std::string_view::npos;
+        /* /3, /4: the cooked operator, else a raw one or a template's */
+        Type text_type =
+            context.pointer_to(Type::fundamental(FundamentalType::Char)
+                                   .qualified({.const_ = true}));
+        bool raw = takes(context, *found, text_type);
+        Type cooked = Type::fundamental(FundamentalType::UnsignedLongLongInt);
+        if (floating)
+            cooked = Type::fundamental(FundamentalType::LongDouble);
+        if (takes(context, *found, cooked)) {
+            ConstantValue value = context.long_double_of(n);
+            LiteralCategory category = LiteralCategory::Floating;
+            if (!floating) {
+                auto integer = integer_of(n);
+                if (!integer)
+                    return context.not_yet(token, "lex.ext",
+                                           "a user-defined integer literal "
+                                           "past 64 bits");
+                value = ConstantValue::of(*integer);
+                category = LiteralCategory::Integer;
+            }
+            arguments.append(new (context) LiteralExpression(token, cooked,
+                                                             value, category));
+        } else if (raw && has_template(*found)) {
+            return context.ill_formed(token, "lex.ext",
+                                      "both a raw literal operator and a "
+                                      "literal operator template take this "
+                                      "literal");
+        } else if (raw) {
+            /* operator "" X("n"): /3, the source characters, digit
+               separators too */
+            arguments.append(made_string_literal(context,
+                                                 context.location(token),
+                                                 before.data(), before.size()));
+        } else if (has_template(*found)) {
+            /* operator "" X<'c1', 'c2', ..., 'ck'>(), digit separators
+               too ([impl.clang]) */
+            Type character = Type::fundamental(FundamentalType::Char);
+            for (char c : before)
+                characters.append(context.value_argument(
+                    character,
+                    ConstantValue::of(static_cast<unsigned char>(c))));
+            substituted = CheckedSpan<const TemplateArgument>{
+                characters.data(), characters.size()};
+        } else {
+            return context.ill_formed(token, "lex.ext",
+                                      "no literal operator takes this "
+                                      "literal");
+        }
+    } else if (spelling[at - 1] == '\'') {
+        auto value = integral_literal(token, LiteralCategory::Character);
+        if (!value)
+            return value;
+        if (!takes(context, *found, value->type()))
+            return context.ill_formed(token, "lex.ext",
+                                      "no literal operator takes this "
+                                      "character's type");
+        arguments.append(*value);
+    } else {
+        /* /5: operator "" X<str>(), else operator "" X(str, len) */
+        auto value = string_literal(token);
+        if (!value)
+            return value;
+        if (has_template(*found)) {
+            auto argument = string_argument(token, *found, *value);
+            if (!argument)
+                return argument.failure();
+            characters.append(*argument);
+            substituted = CheckedSpan<const TemplateArgument>{
+                characters.data(), characters.size()};
+        } else {
+            arguments.append(*value);
+            arguments.append(new (context) LiteralExpression(
+                token, Type::fundamental(context.size_type()),
+                context.string_literal_units(token).count,
+                LiteralCategory::Integer));
+        }
+    }
+    return named_call(token, context.location(token), name, *found, false,
+                      arguments, written, none_value, substituted);
 }
 
 /* [lex.icon]/3: "The type of an integer-literal is the first type in the
@@ -60,6 +291,36 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
         context.integral_value(context.integer_literal_value(token),
                                type.fundamental_type()),
         category);
+}
+
+/* [ext:gnu_complex]: an imaginary constant is the complex value of real
+   part zero and of the literal's value, its parts of the type the literal
+   has without its i or j */
+Analysed<Expression> ExpressionRules::imaginary_literal(SyntaxElement token,
+                                                        bool floating)
+{
+    if (floating)
+        return imaginary_of(token, floating_literal(token), floating);
+    return imaginary_of(
+        token, integral_literal(token, LiteralCategory::Integer), floating);
+}
+
+Analysed<Expression> ExpressionRules::imaginary_of(SyntaxElement token,
+                                                   Analysed<Expression> value,
+                                                   bool floating)
+{
+    if (!value)
+        return value;
+    Type part = value->type().unqualified();
+    if (part.is_int128() || is_bit_int(part.fundamental_type()))
+        return context.not_yet(token, "ext:gnu_complex",
+                               "an imaginary constant of this type");
+    ScratchFrame<Expression> parts(context.scratch);
+    parts.append(Expression(new (context) LiteralExpression(
+        token, part, ConstantValue::of(0), value->literal_category())));
+    parts.append(*value);
+    return Expression(new (context) ComplexInitialization(
+        token, context.complex_of(part), parts));
 }
 
 /* [lex.string]/6, /7, /10, /11: "array of n const char" (char8_t, char16_t,

@@ -6,6 +6,7 @@
  * by the base's constructor with its own parameters, and the rest as a
  * defaulted default constructor would.
  */
+#include "../expression/source-location.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/well-formed.h"
@@ -113,8 +114,7 @@ bool SpecialMemberRules::is_inherited_specialization(Function f)
 static bool taken_as(Function constructor, Class c)
 {
     Type first = (*constructor.parameters().begin()).type;
-    if (auto reference = first.as_reference())
-        first = reference->referred();
+    first = first.without_reference();
     auto class_ = first.as_class();
     return class_ && Declaration(*class_) == Declaration(c);
 }
@@ -174,7 +174,7 @@ Checked SpecialMemberRules::define_inherited(Function f)
     Function constructor = *f.inherited_from();
     Class base = *constructor.object_class();
     Location at = f.where();
-    if (of.has_virtual_bases() || f.parameters().variadic())
+    if (f.parameters().variadic())
         return context.not_yet(at, "class.inhctor.init",
                                "this inherited constructor");
     FunctionParameters declared = f.declared_parameters();
@@ -201,12 +201,10 @@ Checked SpecialMemberRules::define_inherited(Function f)
         Variable variable = *d.as_variable();
         Expression argument = new (context) VariableName(at, variable);
         auto reference = variable.type().as_reference();
-        auto class_ = variable.type().as_class();
-        if (class_ && !is_plain(*class_))
-            return context.not_yet(at, "class.inhctor.init",
-                                   "an inherited constructor's parameter of "
-                                   "a class that is not copied as its bytes");
-        if (reference && !reference->is_lvalue())
+        /* (a parameter of class type is the base constructor's own) */
+        if (variable.type().as_class())
+            argument = new (context) ForwardedNode(argument);
+        else if (reference && !reference->is_lvalue())
             argument = new (context) GlvalueCast(
                 at, argument, argument.type(), ValueCategory::Xvalue,
                 ConversionKind::Identity, WrittenCast::Implicit);
@@ -245,6 +243,9 @@ Checked SpecialMemberRules::define_inherited(Function f)
         return rest;
     f.set_member_initializers(context, {initialized.data(), 1},
                               {values.data(), 1});
+    if (Checked bound = SourceLocationRules(context).bind_constructor(f);
+        !bound)
+        return bound;
     f.define(context, new (context) CompoundNode(at, none), named,
              parameter_scope);
     return done;

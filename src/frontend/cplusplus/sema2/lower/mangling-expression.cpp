@@ -7,6 +7,7 @@
  * temporary object) is not encoded, nor are parentheses: "the encoding is
  * of the expression as it appears in the source".
  */
+#include "common/softfloat.h"
 #include "mangling.h"
 #include "../model/type-trait.h"
 
@@ -130,9 +131,7 @@ void Mangler::floating(Type of, ConstantValue value)
     FundamentalType which = of.fundamental_type();
     /* (the model keeps a float as the double of its value) */
     if (which == FundamentalType::Float) {
-        writer.hexadecimal(std::bit_cast<uint32_t>(static_cast<float>(
-                               std::bit_cast<double>(value.low))),
-                           8);
+        writer.hexadecimal(common::float_of_kept(value.low), 8);
     } else if (which == FundamentalType::Double) {
         writer.hexadecimal(value.low, 16);
     } else {
@@ -176,11 +175,44 @@ void Mangler::entity_reference(Declaration named)
         }
     }
     writer.write(itanium::Terminal::LZExternalName);
-    if (named.has_c_language_linkage())
+    /* (a built-in function's too, whatever declares it) */
+    auto function = named.as_function();
+    if (named.has_c_language_linkage() ||
+        (function && function->builtin() != BuiltinId::None))
         source_name(named.name());
     else
         encoding(named);
     writer.write(itanium::Terminal::EEnd);
+}
+
+bool Mangler::member_template_call(Expression e)
+{
+    auto specialization = e.called().specialization();
+    if (!specialization || !clause_class)
+        return false;
+    /* (of the class, or of the template's it is a specialization of) */
+    auto owner = specialization->of().scope().owner();
+    if (!owner || !owner->as_class() ||
+        !(*owner->as_class() == *clause_class ||
+          clause_class->instantiation_pattern() == owner->as_class()))
+        return false;
+    if (e.is_qualified_call()) {
+        writer.write(itanium::Terminal::SrUnresolvedScope);
+        source_name(Declaration(*clause_class).name());
+        writer.write(itanium::Terminal::EEnd);
+    }
+    source_name(e.called().name());
+    /* (as written: a pack's elements, each its own) */
+    writer.write(itanium::Terminal::ITemplateArgs);
+    for (TemplateArgument argument : specialization->arguments())
+        if (argument.kind == TemplateArgumentKind::Pack)
+            for (TemplateArgument element :
+                 context.elements(argument).arguments())
+                template_arg(element, false);
+        else
+            template_arg(argument, false);
+    writer.write(itanium::Terminal::EEnd);
+    return true;
 }
 
 /*
@@ -213,6 +245,9 @@ bool Mangler::requirement_parameter(Variable variable)
             uint32_t level = outwards;
             if (in_template_head)
                 level++;
+            /* (in a function type, as a parameter of the signature) */
+            if (prototypes > 0)
+                level += prototypes + static_cast<uint32_t>(in_parameters);
             parameter_number(level, position - 1, parameter.type);
             return true;
         }
@@ -223,14 +258,17 @@ bool Mangler::requirement_parameter(Variable variable)
 /* a parameter of the function template whose signature is written, by its
    name there (an instantiated member template's expressions name its
    class template's parameters); [impl.clang]: L is one in the type of
-   another parameter, and counts the requires-expressions around */
+   another parameter, and counts the requires-expressions and function
+   types around */
 void Mangler::function_parameter(Variable variable)
 {
-    uint32_t level = requirements.size();
-    if (level == 0 && in_parameters)
-        level = 1;
+    /* (a function type's parameters are a level of their own, its return
+       type is not) */
+    uint32_t level = requirements.size() + prototypes;
+    if (in_parameters && (prototypes > 0 || requirements.empty()))
+        level++;
     uint32_t position = 0;
-    if (signature_of && prototypes == 0)
+    if (signature_of)
         for (Parameter parameter : signature_of->parameters()) {
             if (parameter.name && *parameter.name == variable.name()) {
                 parameter_number(level, position, parameter.type);
@@ -251,13 +289,7 @@ void Mangler::parameter_number(uint32_t level, uint32_t position, Type type)
         writer.number(level - 1);
         writer.write(itanium::Terminal::PParameterOfLevel);
     }
-    CvQualifiers cv = type.qualifiers();
-    if (cv.restrict_)
-        writer.write(itanium::Terminal::RRestrictQualifier);
-    if (cv.volatile_)
-        writer.write(itanium::Terminal::VVolatileQualifier);
-    if (cv.const_)
-        writer.write(itanium::Terminal::KConstQualifier);
+    cv_qualifiers(type.qualifiers());
     writer.ordinal_underscore(position);
 }
 
@@ -287,13 +319,17 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
     writer.write(itanium::Terminal::SrUnresolvedScope);
     bool levels = true;
     /* (a template template-parameter's is an <unresolved-type>) */
-    if (auto written = innermost.as_dependent_specialization();
-        written &&
-        !context.specialization(*written).of().parameter_position()) {
-        Specialization s = context.specialization(*written);
-        qualifier_levels(s.of().scope(), before.levels);
-        source_name(s.of().name());
-        written_args(s, 0, before.arguments);
+    Optional<Specialization> specialization;
+    if (auto written = innermost.as_dependent_specialization())
+        specialization = context.specialization(*written);
+    /* (a template-id that substitution made a class, as written) */
+    else if (auto c = innermost.as_class();
+             c && before.arguments != 0xff && members.empty())
+        specialization = c->specialization();
+    if (specialization && !specialization->of().parameter_position()) {
+        qualifier_levels(specialization->of().scope(), before.levels);
+        source_name(specialization->of().name());
+        written_args(*specialization, 0, before.arguments);
     } else if (auto class_ = innermost.as_class(); class_ && before.levels) {
         qualifier_levels(class_->members(), before.levels);
     } else {
@@ -363,9 +399,29 @@ void Mangler::dependent_member_access(Expression member)
     Type named = member.dependent_named();
     member_object(member.dependent_object(), member.is_dependent_arrow());
     Type qualifier = named.as_dependent_name()->qualifier;
-    if (!qualifier.is_placeholder())
+    if (!qualifier.is_placeholder() && !parameter_qualifier(qualifier))
         unresolved_scope(qualifier, member.written_qualifier());
     dependent_base_name(named);
+}
+
+/* [impl.clang]: a member access qualified by the name of one of the
+   signature's type parameters writes it as that name,
+   sr <source-name> E, no <template-param> */
+bool Mangler::parameter_qualifier(Type qualifier)
+{
+    auto position = qualifier.as_template_parameter();
+    if (!position || !signature_template ||
+        position->depth != signature_template->depth() ||
+        position->index >= signature_template->parameter_count())
+        return false;
+    TemplateParameter parameter =
+        signature_template->parameter(position->index);
+    if (!parameter.name)
+        return false;
+    writer.write(itanium::Terminal::SrUnresolvedScope);
+    source_name(*parameter.name);
+    writer.write(itanium::Terminal::EEnd);
+    return true;
 }
 
 void Mangler::dependent_base_name(Type named)
@@ -406,6 +462,11 @@ void Mangler::member_object(Expression object, bool arrow)
    call with one argument, a member's too, else the binary one's */
 void Mangler::base_unresolved_name(Name name)
 {
+    if (name.is_allocation()) {
+        writer.write(itanium::Terminal::OnOperatorFunctionId);
+        writer.write(allocation_name(name));
+        return;
+    }
     if (!name.is_operator()) {
         source_name(name);
         return;
@@ -437,7 +498,8 @@ void Mangler::dependent(Expression e)
         writer.write(operator_of(static_cast<BinaryOperator>(op)));
         break;
     case DependentForm::Unary:
-        writer.write(operator_of(static_cast<UnaryOperator>(op)));
+        if (!names_part(static_cast<UnaryOperator>(op)))
+            writer.write(operator_of(static_cast<UnaryOperator>(op)));
         break;
     case DependentForm::AddressOf:
         writer.write(itanium::OperatorName::AdAddressOf);
@@ -456,8 +518,7 @@ void Mangler::dependent(Expression e)
             writer.write(itanium::OperatorName::MmDecrement);
         else
             writer.write(itanium::OperatorName::PpIncrement);
-        if (!(op & 2))
-            writer.write(itanium::Terminal::Underscore);
+        /* ([impl.clang]: a prefix one as a postfix one, without the _) */
         break;
     case DependentForm::Logical:
         writer.write(logical_of(op == 1));
@@ -496,6 +557,12 @@ void Mangler::dependent(Expression e)
         } else {
             writer.write(itanium::Terminal::CvCast);
             type(e.type());
+            /* "::= cv <type> <expression>  # type (expression), conversion
+               with one argument" */
+            if (e.operand_count() == 1) {
+                operands(e);
+                return;
+            }
             writer.write(itanium::Terminal::Underscore);
         }
         if (op != 0)
@@ -508,6 +575,10 @@ void Mangler::dependent(Expression e)
        expansion */
     case DependentForm::Expansion:
         writer.write(itanium::Terminal::SpPackExpansionExpression);
+        break;
+    /* [ext:clang_pack_indexing], clang's: "sy <expression> <expression>" */
+    case DependentForm::PackIndex:
+        writer.write(itanium::Terminal::SyPackIndexing);
         break;
     case DependentForm::Fold:
         fold(e);
@@ -563,6 +634,8 @@ void Mangler::written_cast(WrittenCast written, Type to)
         writer.write(itanium::Terminal::RcReinterpretCast);
     else if (written == WrittenCast::Const)
         writer.write(itanium::Terminal::CcConstCast);
+    else if (written == WrittenCast::Dynamic)
+        writer.write(itanium::Terminal::DcDynamicCast);
     else
         writer.write(itanium::Terminal::CvCast);
     /* ([impl.clang]: the type of the expression, no reference) */
@@ -595,6 +668,9 @@ void Mangler::requires_expression(Expression e)
     if (!parameters.empty())
         requirements.append(e);
     for (Expression requirement : e.operands()) {
+        /* (no one wrote it: no term, and no substitution candidate) */
+        if (requirement.requirement_implied())
+            continue;
         if (requirement.requirement_kind() == RequirementKind::Type) {
             writer.write(itanium::Terminal::TTypeRequirement);
             type(requirement.requirement_type());
@@ -640,6 +716,21 @@ void Mangler::measured(Expression e)
             write_parameter(*position);
         else
             type(e.measured_type());
+        return;
+    }
+    /* [impl.clang]: __alignof__ a vendor extended expression,
+       u11__alignof__ and its operand (a type, or X <expression> E), E */
+    if (e.spelled_vendor_alignof()) {
+        writer.write(itanium::Terminal::UVendorType);
+        writer.source_name("__alignof__");
+        if (operand) {
+            writer.write(itanium::Terminal::XTemplateArgExpression);
+            expression(*operand);
+            writer.write(itanium::Terminal::EEnd);
+        } else {
+            type(e.measured_type());
+        }
+        writer.write(itanium::Terminal::EEnd);
         return;
     }
     if (operand) {
@@ -707,10 +798,18 @@ void Mangler::expression(Expression e)
         operands(e);
         return;
     case ExpressionKind::Unary:
-        writer.write(operator_of(e.unary_operator()));
+        /* [ext:gnu_complex], [impl.clang]: __real__ and __imag__ are not
+           mangled */
+        if (!names_part(e.unary_operator()))
+            writer.write(operator_of(e.unary_operator()));
         operands(e);
         return;
     case ExpressionKind::Logical:
+        /* (the conjunct no one wrote) */
+        if (e.left().is_implied_requirement()) {
+            expression(e.right());
+            return;
+        }
         writer.write(logical_of(e.is_logical_and()));
         operands(e);
         return;
@@ -721,6 +820,14 @@ void Mangler::expression(Expression e)
     case ExpressionKind::Conditional:
         writer.write(itanium::OperatorName::QuConditional);
         operands(e);
+        return;
+    /* T() of a type without a user-provided default constructor:
+       "cv <type> _ <expression>* E" of no expression */
+    case ExpressionKind::ValueInitialize:
+        writer.write(itanium::Terminal::CvCast);
+        type(e.type());
+        writer.write(itanium::Terminal::Underscore);
+        writer.write(itanium::Terminal::EEnd);
         return;
     case ExpressionKind::Noexcept:
         writer.write(itanium::Terminal::NxNoexcept);
@@ -733,7 +840,7 @@ void Mangler::expression(Expression e)
        extended expression" */
     case ExpressionKind::TypeTrait:
         writer.write(itanium::Terminal::UVendorType);
-        writer.source_name(type_trait_keyword(e.trait()));
+        writer.source_name(trait_row(e.trait()).name);
         for (Type argument : e.trait_arguments())
             type(argument);
         writer.write(itanium::Terminal::EEnd);
@@ -746,8 +853,13 @@ void Mangler::expression(Expression e)
         dependent_member_access(e);
         return;
     case ExpressionKind::Call:
+        if (e.written_as_operator()) {
+            operator_expression(e);
+            return;
+        }
         writer.write(itanium::OperatorName::ClCall);
-        entity_reference(e.called());
+        if (!member_template_call(e))
+            entity_reference(e.called());
         operands(e);
         writer.write(itanium::Terminal::EEnd);
         return;
@@ -757,6 +869,10 @@ void Mangler::expression(Expression e)
         writer.write(itanium::Terminal::EEnd);
         return;
     case ExpressionKind::MemberCall: {
+        if (e.written_as_operator()) {
+            operator_expression(e);
+            return;
+        }
         writer.write(itanium::OperatorName::ClCall);
         /* (the object's address: E1 of E1.f, the pointer of E1->f) */
         Expression pointer = e.object_pointer();
@@ -766,13 +882,19 @@ void Mangler::expression(Expression e)
             arrow = pointer.kind() == ExpressionKind::Indirection &&
                     pointer.parentheses() == 0;
         }
+        /* ([impl.clang]: a unary operator's name of one argument) */
+        uint32_t outer = callee_arguments;
+        callee_arguments = e.argument_count();
         member_access(pointer, e.called().name(), arrow);
+        callee_arguments = outer;
         for (Expression argument : e.arguments())
             expression(argument);
         writer.write(itanium::Terminal::EEnd);
         return;
     }
     case ExpressionKind::UnresolvedName: {
+        if (builtin_reference(e) || single_function_reference(e))
+            return;
         Scope region = e.unresolved_scope();
         written_scope(region, e.written_qualifier());
         base_unresolved_name(e.unresolved_name());
@@ -783,7 +905,15 @@ void Mangler::expression(Expression e)
         return;
     }
     case ExpressionKind::DependentScopeName:
-        unresolved_scope(e.scoped_qualifier(), e.written_qualifier());
+        if (single_function_member(e))
+            return;
+        if (!(e.scoped_alias() == Name(0))) {
+            writer.write(itanium::Terminal::SrUnresolvedScope);
+            source_name(e.scoped_alias());
+            writer.write(itanium::Terminal::EEnd);
+        } else {
+            unresolved_scope(e.scoped_qualifier(), e.written_qualifier());
+        }
         dependent_base_name(e.dependent_named());
         return;
     case ExpressionKind::VariableTemplateId: {
@@ -796,6 +926,49 @@ void Mangler::expression(Expression e)
     case ExpressionKind::Requires:
         requires_expression(e);
         return;
+    case ExpressionKind::New:
+        new_operation(e);
+        return;
+    case ExpressionKind::Delete:
+        delete_operation(e);
+        return;
+    case ExpressionKind::Destroy:
+        destroy_operation(e);
+        return;
+    /* "<expression> ::= tw <expression>  # throw expression", "::= tr  #
+       throw with no operand" */
+    case ExpressionKind::Throw: {
+        auto thrown = e.thrown();
+        if (!thrown) {
+            writer.write(itanium::Terminal::TrRethrow);
+            return;
+        }
+        writer.write(itanium::Terminal::TwThrow);
+        expression(*thrown);
+        return;
+    }
+    /* "<expression> ::= ti <type>  # typeid (type)", "::= te <expression>" */
+    case ExpressionKind::TypeId:
+        if (auto object = e.identified_object()) {
+            writer.write(itanium::Terminal::TeTypeidExpression);
+            expression(*object);
+            return;
+        }
+        writer.write(itanium::Terminal::TiTypeidType);
+        type(e.identified_type());
+        return;
+    /* "<expression> ::= dc <type> <expression>" */
+    case ExpressionKind::DynamicCast:
+        written_cast(WrittenCast::Dynamic, e.type());
+        expression(e.operand());
+        return;
+    /* "<braced-expression> ::= di <field source-name> <braced-expression>
+       #  .name = expr" */
+    case ExpressionKind::Designated:
+        writer.write(itanium::Terminal::DiDesignatedMember);
+        source_name(e.designator().member);
+        expression(e.operand());
+        return;
     /* "<expression> ::= il <braced-expression>* E" */
     case ExpressionKind::BracedList:
         writer.write(itanium::Terminal::IlBracedList);
@@ -806,6 +979,11 @@ void Mangler::expression(Expression e)
        default arguments too, [impl.clang]) */
     case ExpressionKind::Construct:
     case ExpressionKind::Aggregate: {
+        if (e.type().as_complex()) {
+            context.not_yet(e.where(), "abi:mangle.expr-primary",
+                            "mangling a complex constant");
+            return;
+        }
         writer.write(itanium::Terminal::TlBracedCast);
         type(e.type());
         uint32_t count = e.argument_count();

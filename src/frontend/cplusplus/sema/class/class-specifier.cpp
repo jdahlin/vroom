@@ -4702,6 +4702,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         entity_table[*e].mutable_member = s.mutable_;
         entity_table.set(entity_table[*e], &EntityDetails::alignment,
                          static_cast<uint32_t>(m.aligned));
+        bool lowered = named && named < alignment;
         if (named > entity_table[*e].details().alignment)
             entity_table.set(entity_table[*e], &EntityDetails::alignment,
                              named);
@@ -4715,6 +4716,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 "a packed member of class type in a packed class");
         entity_table[*e].gnu_flags =
             (m.gnu_flags | entity_table[c].gnu_flags) & GnuFlag::Packed;
+        /* (a typedef-name's lower alignment: the member placed as a packed
+           one of that alignment) */
+        if (lowered)
+            entity_table[*e].gnu_flags |= GnuFlag::Packed;
         /* [dcl.attr.nouniqueaddr]/2: the declaration's or the
            declarator's */
         /* (clang's Microsoft ABI ignores [[no_unique_address]]: the member

@@ -18,11 +18,13 @@
 namespace cplusplus::sema2
 {
 
-Analysed<Type> DeclarationRules::typeof_specifier(SyntaxElement written)
+Analysed<Type>
+DeclarationRules::typeof_specifier(SyntaxElement written,
+                                   Optional<AliasAlignment &> alias)
 {
     SyntaxElement operand = syntax::typeof_operand(written);
     if (operand.is(SyntaxKind::TypeId))
-        return type_id(operand);
+        return type_id(operand, false, alias);
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     auto e = ExpressionRules(context).expression(operand);
     if (!e)
@@ -35,6 +37,14 @@ Analysed<Type> DeclarationRules::typeof_specifier(SyntaxElement written)
     if (e->type() == context.dependent_type())
         return context.not_yet(operand, "ext:gnu_typeof",
                                "typeof of this dependent expression");
+    if (alias) {
+        auto carried = expression_alias(context, *e);
+        if (!carried)
+            return context.not_yet(written, "ext:gnu_attributes",
+                                   "typeof of an expression that may be of "
+                                   "a typedef-name of another alignment");
+        *alias = *carried;
+    }
     return e->type();
 }
 

@@ -41,11 +41,11 @@ Analysed<Type>
 ClassDeduction::deduced(Type placeholder, Location at,
                         const ScratchFrame<Expression> &arguments, Form form)
 {
-    Template of = *placeholder.as_deduced_class();
+    Template named = *placeholder.as_deduced_class();
     bool list = form == Form::List || form == Form::CopyList;
     /* [temp.dep.type], [temp.dep.expr]/3: which template, or with which
        arguments, is known at instantiation */
-    bool dependent = at_instantiation(of);
+    bool dependent = at_instantiation(named);
     for (Expression argument : arguments)
         dependent = dependent || waits_for_arguments(argument);
     ScratchFrame<Expression> clauses(context.scratch);
@@ -56,9 +56,34 @@ ClassDeduction::deduced(Type placeholder, Location at,
         }
     if (dependent)
         return placeholder;
-    if (of.templated() != DeclarationKind::Class)
+    Template of = named;
+    bool alias = named.templated() == DeclarationKind::TypeAlias;
+    if (alias) {
+        auto aliased = aliased_class_template(named);
+        if (!aliased)
+            return aliased.failure();
+        if (!*aliased) {
+            Failed failed = context.ill_formed(
+                at, "over.match.class.deduct",
+                "alias template '{}' requires template arguments; argument "
+                "deduction only allowed for class templates or alias "
+                "templates",
+                Declaration(named));
+            context.note(named.where(), "template is declared here");
+            return failed;
+        }
+        of = **aliased;
+        for (DeclarationIndex one : context.aliases_without_guides)
+            if (one == named.index())
+                return context.ill_formed(
+                    at, "over.match.class.deduct",
+                    "no viable constructor or deduction guide for deduction "
+                    "of template arguments of '{}'",
+                    Declaration(named));
+    } else if (of.templated() != DeclarationKind::Class) {
         return context.not_yet(at, "over.match.class.deduct",
-                               "deduction for an alias template");
+                               "deduction for a placeholder of this kind");
+    }
     const ScratchFrame<Expression> *elements = &arguments;
     if (list)
         elements = &clauses;
@@ -66,6 +91,21 @@ ClassDeduction::deduced(Type placeholder, Location at,
     OwnedArray<Context::Guide> further;
     if (Checked made = make_guides(of, *elements, form, further); !made)
         return made.failure();
+    OwnedArray<Context::Guide> guides;
+    for (Context::Guide guide : further)
+        guides.append(guide);
+    for (uint32_t i = context.last_guide(of); i;) {
+        guides.append(context.guides[i - 1]);
+        i = context.guides[i - 1].earlier;
+    }
+    if (alias) {
+        OwnedArray<Context::Guide> transformed;
+        if (Checked made = alias_guides(named, of, guides, transformed); !made)
+            return made.failure();
+        guides.clear();
+        for (Context::Guide guide : transformed)
+            guides.append(guide);
+    }
     bool converting = form == Form::Copy;
     Optional<Function> chosen;
     /* /4: "The first phase in [over.match.list] (considering
@@ -81,9 +121,7 @@ ClassDeduction::deduced(Type placeholder, Location at,
         first_phase = !*copied;
     }
     if (list && clauses.empty())
-        for (uint32_t i = context.last_guide(of); i;) {
-            Context::Guide guide = context.guides[i - 1];
-            i = guide.earlier;
+        for (Context::Guide guide : guides) {
             Declaration declared = context.declaration(guide.declared);
             auto f = declared.as_function();
             if (auto t = declared.as_template())
@@ -91,10 +129,10 @@ ClassDeduction::deduced(Type placeholder, Location at,
             first_phase = first_phase && f->parameters().required() != 0;
         }
     if (first_phase) {
-        OverloadResolution resolution(context, at, of.name(), arguments);
+        OverloadResolution resolution(context, at, named.name(), arguments);
         resolution.guides();
-        if (Checked considered = consider(of, {.list_only = true}, further,
-                                          arguments, resolution);
+        if (Checked considered =
+                consider({.list_only = true}, guides, arguments, resolution);
             !considered)
             return considered.failure();
         auto viable = resolution.any_viable();
@@ -109,10 +147,10 @@ ClassDeduction::deduced(Type placeholder, Location at,
         }
     }
     if (!chosen) {
-        OverloadResolution resolution(context, at, of.name(), *elements);
+        OverloadResolution resolution(context, at, named.name(), *elements);
         resolution.guides();
-        if (Checked considered = consider(of, {.converting = converting},
-                                          further, *elements, resolution);
+        if (Checked considered = consider({.converting = converting}, guides,
+                                          *elements, resolution);
             !considered)
             return considered.failure();
         ScratchFrame<ConversionSequence> sequences(context.scratch);
@@ -128,7 +166,7 @@ ClassDeduction::deduced(Type placeholder, Location at,
             at, "over.match.list",
             "class template argument deduction for '{}' selected an explicit "
             "constructor for copy-list-initialization",
-            Declaration(of));
+            Declaration(named));
         context.note(chosen->where(), "explicit constructor declared here");
         return failed;
     }
@@ -201,8 +239,7 @@ bool ClassDeduction::takes_list(Function guide) const
     if (parameters.empty() || parameters.required() > 1)
         return false;
     Type taken = (*parameters.begin()).type;
-    if (auto reference = taken.as_reference())
-        taken = reference->referred();
+    taken = taken.without_reference();
     if (taken.as_array())
         return false;
     InitializationRules initialization(context);
@@ -211,20 +248,13 @@ bool ClassDeduction::takes_list(Function guide) const
     return initialization.initializer_list_element(taken).has_value();
 }
 
-Checked ClassDeduction::consider(Template of, Considered which,
-                                 const OwnedArray<Context::Guide> &further,
+Checked ClassDeduction::consider(Considered which,
+                                 const OwnedArray<Context::Guide> &guides,
                                  const ScratchFrame<Expression> &arguments,
                                  OverloadResolution &resolution)
 {
     TemplateRules templates(context);
     OwnedArray<Candidate> candidates;
-    OwnedArray<Context::Guide> guides;
-    for (Context::Guide guide : further)
-        guides.append(guide);
-    for (uint32_t i = context.last_guide(of); i;) {
-        guides.append(context.guides[i - 1]);
-        i = context.guides[i - 1].earlier;
-    }
     for (Context::Guide guide : guides) {
         Declaration declared = context.declaration(guide.declared);
         auto f = declared.as_function();
@@ -380,19 +410,53 @@ Checked ClassDeduction::renumbered(Template of, Location at, Class pattern,
                                    CheckedSpan<const TemplateArgument> before,
                                    TemplateParameter &parameter)
 {
-    if (parameter.kind == TemplateParameterKind::Template)
-        return context.not_yet(at, "over.match.class.deduct",
-                               "deduction from a constructor template with a "
-                               "template template-parameter");
-    parameter.position.depth = of.depth();
-    parameter.position.index =
+    TemplateParameterPosition position = parameter.position;
+    position.depth = of.depth();
+    position.index =
         static_cast<uint16_t>(of.parameter_count() + before.size());
-    /* (checked on the constructor template's own, guide_holds) */
-    parameter.type_constraint = none_value;
     Substitution substitution(context, at,
                               static_cast<uint16_t>(of.depth() + 1), before);
     (void)TemplateRules(context).enclose(of, substitution);
     substitution.outside(pattern, written);
+    return renumber(substitution, at, position, parameter);
+}
+
+/* [temp.param]: its type and default argument substituted; a type-constraint
+   is checked on the constructor template's or the alias's own declaration */
+Checked ClassDeduction::renumber(Substitution &substitution, Location at,
+                                 TemplateParameterPosition position,
+                                 TemplateParameter &parameter)
+{
+    parameter.position = position;
+    parameter.type_constraint = none_value;
+    if (parameter.kind == TemplateParameterKind::Template) {
+        Template inner = context.parameter_template(parameter);
+        if (inner.constraint())
+            return context.not_yet(at, "over.match.class.deduct",
+                                   "deduction with a constrained template "
+                                   "template-parameter");
+        ScratchFrame<TemplateParameter> own(context.scratch);
+        for (TemplateParameter one : inner.parameters()) {
+            if (one.kind == TemplateParameterKind::Template ||
+                one.default_argument || one.type_constraint ||
+                (one.kind == TemplateParameterKind::NonType &&
+                 context.value_type(one).is_dependent()))
+                return context.not_yet(at, "over.match.class.deduct",
+                                       "deduction with a template "
+                                       "template-parameter of these "
+                                       "parameters");
+            one.position.depth = static_cast<uint16_t>(position.depth + 1);
+            own.append(one);
+        }
+        Name name(0);
+        if (parameter.name)
+            name = *parameter.name;
+        parameter.template_ = context
+                                  .declare_template_parameter(
+                                      parameter.where, name, own, position)
+                                  .index();
+        return done;
+    }
     StoredType *type = &parameter.default_type;
     if (parameter.kind == TemplateParameterKind::NonType)
         type = &parameter.type;
@@ -403,8 +467,7 @@ Checked ClassDeduction::renumbered(Template of, Location at, Class pattern,
             return made.failure();
         if (!*made)
             return context.not_yet(at, "over.match.class.deduct",
-                                   "deduction from a constructor template "
-                                   "with a parameter of this type");
+                                   "deduction with a parameter of this type");
         *type = (*made)->stored();
     }
     if (parameter.default_value) {
@@ -480,6 +543,11 @@ Checked ClassDeduction::constructor_guide(Template of, Type written,
    and of the constructor, of `guide`'s parameters */
 Analysed<Optional<Expression>> ClassDeduction::constraint(Template guide)
 {
+    /* (an alias guide's is its origin's: the deducible constraint, which
+       all of them have, orders none) */
+    if (auto record = context.alias_guide(guide.index()))
+        if (auto from = context.declaration(record->from).as_template())
+            guide = *from;
     Optional<Expression> all = guide.constraint();
     auto from = guide.guide_of();
     if (!from)

@@ -146,14 +146,39 @@ Analysed<Optional<Expression>>
 DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
+    uint32_t assignments = context.unsatisfied_assignments;
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
     if (analysed->is_type_dependent() || analysed->is_value_dependent())
         return Optional<Expression>(*analysed);
-    if (Checked held = static_assert_holds(written, *analysed); !held)
+    if (Checked held = static_assert_holds(written, *analysed); !held) {
+        if (context.unsatisfied_assignments != assignments &&
+            !context.is_trapping())
+            return context.not_yet(written, "temp.constr.atomic",
+                                   "explaining an unsatisfied constraint on "
+                                   "an assignment");
         return held.failure();
+    }
     return Optional<Expression>();
+}
+
+Checked DeclarationRules::instantiated_assertion(uint32_t written,
+                                                 Expression condition,
+                                                 Location at)
+{
+    if (written)
+        return static_assert_holds(
+            StaticAssertDeclaration(SyntaxRef(NodeIndex(written))), condition);
+    /* (a requires-expression of no dependent argument: its value) */
+    auto held = InitializationRules(context).constant_value(condition);
+    if (!held)
+        return held.failure();
+    if (!*held || **held == ConstantValue{})
+        return context.ill_formed(at, "temp.names",
+                                  "constraints not satisfied for an alias "
+                                  "template named here");
+    return done;
 }
 
 /* [dcl.pre]/6 of the condition `analysed`, which depends on no template
@@ -163,7 +188,10 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     InitializationRules initialization(context);
-    if (analysed.type().as_class()) {
+    Expression converted = analysed;
+    if (!analysed.type().is_arithmetic()) {
+        /* a class, an enumeration, a pointer, a pointer to member or
+           std::nullptr_t: converted as a condition is ([conv]/4) */
         ExpressionRules expressions(context);
         auto truth = expressions.contextually_converted(
             context.location(condition), analysed);
@@ -172,16 +200,12 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
         if (!*truth)
             return expressions.not_contextually_bool(
                 context.location(condition), analysed);
-        analysed = **truth;
+        converted = **truth;
     }
-    auto prvalue = initialization.pointer_value(analysed);
+    auto prvalue = initialization.pointer_value(converted);
     if (!prvalue)
         return prvalue.failure();
     Type type = prvalue->type();
-    if (!type.is_arithmetic())
-        return context.not_yet(condition, "dcl.pre",
-                               "a static_assert of other than an arithmetic "
-                               "value");
     auto value = initialization.constant_value(*prvalue);
     if (!value)
         return value.failure();

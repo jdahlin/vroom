@@ -289,6 +289,8 @@ inline LabelKind label_kind(LabeledStatement s)
 struct SyntaxAttribute {
     SyntaxElement scope, name, arguments, other;
     bool gnu = false;
+    /* [ext:microsoft_declspec]: written in __declspec ( ... ) */
+    bool declspec = false;
 };
 
 /* (one attribute-specifier's attributes as the parser keeps them: an
@@ -326,7 +328,8 @@ void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
                      PreprocessingOpOrPunc::RightBracket) ||
                 e.is(PreprocessingOpOrPunc::LeftParenthesis,
                      PreprocessingOpOrPunc::RightParenthesis) ||
-                e.extension_keyword() == ExtensionKeyword::Attribute)
+                e.extension_keyword() == ExtensionKeyword::Attribute ||
+                e.extension_keyword() == ExtensionKeyword::Declspec)
                 continue;
             if (s.open && !s.current.name) {
                 s.current.name = e;
@@ -377,6 +380,21 @@ void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
         visit(SyntaxAttribute{.other = e});
     }
 }
+/* whether `specifier` is a __declspec ( ... ) */
+inline bool is_declspec(SyntaxElement specifier)
+{
+    return specifier.is(SyntaxKind::GnuAttributeSpecifier) &&
+           specifier[0].extension_keyword() == ExtensionKeyword::Declspec;
+}
+/* a visit of each attribute, marked as a __declspec's */
+template <class Visit> struct MarkDeclspec {
+    Visit &visit;
+    void operator()(SyntaxAttribute a)
+    {
+        a.declspec = true;
+        visit(a);
+    }
+};
 /* each attribute of an attribute-specifier-seq, an attribute-specifier,
    GNU's, or an alignment-specifier ({}: none) */
 template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
@@ -398,6 +416,12 @@ template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
     bool gnu = seq.is(SyntaxKind::GnuAttributeSpecifier) &&
                seq[0].extension_keyword() == ExtensionKeyword::Attribute;
     AttributeTokens s{};
+    if (is_declspec(seq)) {
+        MarkDeclspec<Visit> declspec{visit};
+        attribute_elements(SyntaxRef(seq), gnu, s, declspec);
+        attribute_finish(s, declspec);
+        return;
+    }
     attribute_elements(SyntaxRef(seq), gnu, s, visit);
     attribute_finish(s, visit);
 }
@@ -414,6 +438,48 @@ inline SyntaxElement attribute_only_argument(SyntaxElement arguments)
     if (arguments.size() != open + 3)
         return {};
     return arguments[open + 1];
+}
+/* a token of an attribute's argument that is a name, qualified or not */
+template <class Push> struct AttributeName {
+    Push &parts;
+    bool global = false, named = false, other = false;
+    void take(SyntaxElement e)
+    {
+        if (!e.is_token()) {
+            for (SyntaxElement inner : SyntaxRef(e).elements())
+                take(inner);
+            return;
+        }
+        if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+            global = global || parts.empty();
+            other = other || (!named && !parts.empty());
+            named = false;
+            return;
+        }
+        if (!e.is_identifier() || named) {
+            other = true;
+            return;
+        }
+        parts.append(e);
+        named = true;
+    }
+};
+/* the identifiers, in order, of the argument of an attribute that is one
+   name, qualified or not; `global`: it begins with ::; false: it is
+   none */
+template <class Push>
+bool attribute_argument_name(SyntaxElement arguments, Push &parts, bool &global)
+{
+    if (!arguments)
+        return false;
+    uint32_t open = 0;
+    if (arguments.is(SyntaxKind::GnuAttribute))
+        open = 1;
+    AttributeName<Push> name{.parts = parts};
+    for (uint32_t i = open + 1; i + 1 < arguments.size(); i++)
+        name.take(arguments[i]);
+    global = name.global;
+    return name.named && !name.other;
 }
 /* [dcl.align]: the type-id or constant-expression of alignas ( ... ), {}
    for a pack expansion's */
@@ -740,6 +806,14 @@ inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
     if (id && !id.is_token() && QualifiedId::accepts(id.kind()))
         id = QualifiedId(id).unqualified_id();
     if (!id || id.is_token() || !OperatorFunctionId::accepts(id.kind()))
+        return {};
+    return {id};
+}
+
+/* [over.literal]/1: a declarator-id that is a literal-operator-id */
+inline LiteralOperatorId literal_declarator_id(SyntaxElement id)
+{
+    if (!id || id.is_token() || !LiteralOperatorId::accepts(id.kind()))
         return {};
     return {id};
 }
@@ -1252,28 +1326,62 @@ inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
 struct ListedUsing {
     UsingDeclarator written;
     bool pack = false;
+    /* [ext:clang_using_declarator_attributes]: those written after it, GNU's
+       and then the standard's (`more`: there were others too) */
+    std::array<SyntaxElement, 2> attributes{};
+    uint8_t attribute_count = 0;
+    bool more = false;
 };
+
+inline bool is_attribute_element(SyntaxElement e)
+{
+    return !e.is_token() && (e.kind() == SyntaxKind::AttributeSpecifierSeq ||
+                             e.kind() == SyntaxKind::AttributeSpecifier ||
+                             e.kind() == SyntaxKind::GnuAttributeSpecifier);
+}
+
+/* [namespace.udecl]/1: the attribute-specifier-seq before `using` ({}:
+   none; those after a using-declarator are its own) */
+inline SyntaxElement using_leading_attributes(SyntaxRef declaration)
+{
+    for (SyntaxElement e : declaration.elements()) {
+        if (is_attribute_element(e))
+            return e;
+        if (!e.is_token())
+            break;
+    }
+    return {};
+}
+
+/* one element of a using-declaration or its list, into `out` */
+template <typename Out> void using_part(SyntaxElement e, Out *out)
+{
+    if (e.is(PreprocessingOpOrPunc::Ellipsis) && !out->empty()) {
+        ListedUsing last = (*out)[out->size() - 1];
+        last.pack = true;
+        out->set(out->size() - 1, last);
+    } else if (!e.is_token() && e.kind() == SyntaxKind::UsingDeclarator) {
+        out->append(ListedUsing{.written = UsingDeclarator(e)});
+    } else if (is_attribute_element(e) && !out->empty()) {
+        ListedUsing last = (*out)[out->size() - 1];
+        if (last.attribute_count < last.attributes.size())
+            last.attributes[last.attribute_count++] = e;
+        else
+            last.more = true;
+        out->set(out->size() - 1, last);
+    }
+}
+
 template <typename Out>
 inline void using_declarators(SyntaxRef declaration, Out *out)
 {
     for (SyntaxElement e : declaration.elements()) {
-        if (e.is_token())
-            continue;
-        if (e.kind() == SyntaxKind::UsingDeclarator) {
-            out->append(ListedUsing{.written = UsingDeclarator(e)});
+        if (!e.is_token() && e.kind() == SyntaxKind::UsingDeclaratorList) {
+            for (SyntaxElement item : e.elements())
+                using_part(item, out);
             continue;
         }
-        if (e.kind() != SyntaxKind::UsingDeclaratorList)
-            continue;
-        for (SyntaxElement item : e.elements()) {
-            if (item.is(PreprocessingOpOrPunc::Ellipsis)) {
-                ListedUsing last = (*out)[out->size() - 1];
-                last.pack = true;
-                out->set(out->size() - 1, last);
-            }
-            if (!item.is_token() && item.kind() == SyntaxKind::UsingDeclarator)
-                out->append(ListedUsing{.written = UsingDeclarator(item)});
-        }
+        using_part(e, out);
     }
 }
 
@@ -1486,12 +1594,27 @@ template <typename Out> void list_clauses(SyntaxRef node, Out *out)
     }
 }
 
+/* [ext:clang_bit_int]: the N of _BitInt(N) (a literal is a token, which
+   the view's constant_expression() cannot hold) */
+inline SyntaxElement bit_int_width(ClangBitIntTypeSpecifier written)
+{
+    auto operands = written.elements(2);
+    if (operands.begin() != operands.end())
+        return *operands.begin();
+    return {};
+}
+
 /* [dcl.spec.auto]: a placeholder-type-specifier's decltype ( auto ) */
 inline bool is_decltype_auto(PlaceholderTypeSpecifier written)
 {
     bool found = false;
-    for (SyntaxElement e : written.elements())
+    /* (a type-constraint's decltype(auto) is a specifier of its own
+       inside) */
+    for (SyntaxElement e : written.elements()) {
         found = found || e.is(StandardKeyword::Decltype);
+        if (!e.is_token() && PlaceholderTypeSpecifier::accepts(e.kind()))
+            found = found || is_decltype_auto(PlaceholderTypeSpecifier(e));
+    }
     return found;
 }
 
@@ -1593,9 +1716,13 @@ template <typename Out> void mem_initializers(CtorInitializer written, Out *out)
             out->append(mem_initializer_parts(one));
         },
         [&](MemInitializers many) {
-            for (SyntaxElement e : SyntaxRef(many).elements())
-                if (!e.is(PreprocessingOpOrPunc::Comma))
+            for (SyntaxElement e : SyntaxRef(many).elements()) {
+                if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+                    (*out)[out->size() - 1].expansion = true;
+                } else if (!e.is(PreprocessingOpOrPunc::Comma)) {
                     out->append(mem_initializer_parts(e));
+                }
+            }
         },
     });
 }
@@ -1856,6 +1983,12 @@ inline CompoundLiteralParts compound_literal(GnuCompoundLiteral written)
     return {.type = written[1], .list = written[3]};
 }
 
+/* [ext:clang_source_location]: the builtin's name */
+inline SyntaxElement location_builtin(ClangSourceLocationExpression written)
+{
+    return written[0];
+}
+
 /* [ext:clang_convertvector]: the assignment-expression, a token alone
    too */
 inline SyntaxElement converted_vector(ClangConvertvectorExpression written)
@@ -2040,6 +2173,25 @@ inline SyntaxElement without_parentheses(SyntaxElement e)
         e = inner.expression();
     }
     return e;
+}
+
+/* [temp.constr.normal]/1: the same of a constraint-expression written as
+   any expression (a concept's, a nested-requirement's), through
+   parentheses */
+template <typename Out>
+inline bool expression_operands(SyntaxElement written, bool *and_, Out *out)
+{
+    SyntaxElement e = without_parentheses(written);
+    if (e.is_token())
+        return false;
+    *and_ = LogicalAndOperation::accepts(e.kind());
+    if (!*and_ && !LogicalOrOperation::accepts(e.kind()))
+        return false;
+    for (SyntaxElement part : e.elements())
+        if (!part.is(PreprocessingOpOrPunc::BarBar) &&
+            !part.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            out->append(part);
+    return true;
 }
 
 /*
@@ -2594,7 +2746,8 @@ inline SyntaxElement cv_qualifier_seq(ParametersAndQualifiers written)
         if (closed && e.kind() == SyntaxKind::CvQualifierSeq)
             return e;
         if (closed && e.is_token() &&
-            (e.is(StandardKeyword::Const) || e.is(StandardKeyword::Volatile)))
+            (e.is(StandardKeyword::Const) || e.is(StandardKeyword::Volatile) ||
+             e.extension_keyword() == ExtensionKeyword::Unaligned))
             return e;
     }
     return {};
@@ -2717,15 +2870,27 @@ inline bool has_friend_specifier(DeclSpecifierSeq seq)
                           specifier.keyword() == StandardKeyword::Friend);
     return found;
 }
-/* its decl-specifier when it has exactly one (none otherwise) */
-inline SyntaxElement only_decl_specifier(DeclSpecifierSeq seq)
-{
-    if (seq.size() != 1)
-        return {};
-    return seq[0];
-}
 
 /* [lex.string]/9: the string-literal tokens concatenated into one */
+/* [ext:clang_pack_indexing]: "identifier ... [ constant-expression ]", of a
+   specifier or an expression: its identifier and its index */
+struct PackIndexWords {
+    SyntaxElement identifier, index;
+};
+inline PackIndexWords pack_index_words(SyntaxElement written)
+{
+    PackIndexWords words;
+    uint32_t at = 0;
+    for (SyntaxElement e : written.elements()) {
+        if (at == 0)
+            words.identifier = e;
+        else if (at == 3)
+            words.index = e;
+        at++;
+    }
+    return words;
+}
+
 inline SyntaxElements string_literal_pieces(SyntaxElement literal)
 {
     return literal.elements();

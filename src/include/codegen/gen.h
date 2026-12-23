@@ -318,6 +318,10 @@ enum class Runtime : uint8_t {
     Muldc3,
     Divsc3,
     Divdc3,
+    Mulxc3, /* x87's long double */
+    Divxc3,
+    Multc3, /* binary128 */
+    Divtc3,
 };
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);

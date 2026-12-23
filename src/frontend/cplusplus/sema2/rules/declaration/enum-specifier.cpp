@@ -157,7 +157,16 @@ class EnumerationDefinition
 Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
 {
     syntax::EnumHeadParts head = syntax::enum_head_parts(written);
-    auto declared = enumeration_head(head, true);
+    /* [dcl.enum]/2: a definition of an enumeration declared before, by its
+       qualified name */
+    Analysed<Enumeration> declared = Failed{Failure::Diagnosed};
+    if (head.qualified) {
+        declared = member_enumeration_definition(written);
+        if (!declared)
+            return declared.failure();
+        return Type::of_enumeration(*declared);
+    }
+    declared = enumeration_head(head, true);
     if (!declared)
         return declared.failure();
     Enumeration e = *declared;
@@ -188,9 +197,11 @@ Checked DeclarationRules::enumerator_list(EnumSpecifier written, Enumeration e)
     return done;
 }
 
-/* [temp.mem.enum]/1: a member enumeration of a class template defined
-   outside it, in the class template's region and with its own heads */
-Checked DeclarationRules::member_enumeration_definition(EnumSpecifier written)
+/* [dcl.enum]/2, [temp.mem.enum]/1: an enumeration defined outside the
+   class or namespace that declares it, in that region; a class template's
+   with its own heads */
+Analysed<Enumeration>
+DeclarationRules::member_enumeration_definition(EnumSpecifier written)
 {
     syntax::EnumHeadParts head = syntax::enum_head_parts(written);
     /* ([impl.clang] takes one in an extern "C" block, and no member
@@ -206,8 +217,35 @@ Checked DeclarationRules::member_enumeration_definition(EnumSpecifier written)
     if (!region)
         return region.failure();
     Scope members = region->members();
+    /* [namespace.def]/7: of the one namespace of the inline namespace set
+       that declares it */
+    if (region->kind() != QualifiedRegion::Kind::Class) {
+        ScratchFrame<Scope> declaring(context.scratch);
+        NameLookup(context).declaring(members, name, declaring);
+        /* (clang finds a name its initializers use ambiguous in the
+           namespaces between) */
+        if (declaring.size() == 1 && !(declaring[0] == members))
+            return context.not_yet(qualified.identifier(), "dcl.enum",
+                                   "an enumeration of an inline namespace "
+                                   "defined through the enclosing one");
+    }
+    /* [dcl.meaning]/1: in a namespace enclosing the one declaring it */
+    Scope here = context.scope().outside_template_parameters();
+    if (here.kind() != ScopeKind::Namespace || !here.encloses(members))
+        return context.ill_formed(qualified.identifier(), "dcl.enum",
+                                  "cannot define enumeration '{}' here: its "
+                                  "namespace or class is not enclosed",
+                                  name);
+    /* ([impl.clang] finds a namespace's unscoped enumerators defined in
+       another one where the definition is written, too) */
+    if (region->kind() != QualifiedRegion::Kind::Class && !head.scoped &&
+        !(here == members))
+        return context.not_yet(qualified.identifier(), "dcl.enum",
+                               "an unscoped enumeration of a namespace "
+                               "defined outside it");
     Optional<Enumeration> found;
-    if (auto entry = members.find(name))
+    if (auto entry = members.introduction(name);
+        entry && entry->kind() != DeclarationKind::Using)
         found = entry->as_enumeration();
     if (!found)
         return context.ill_formed(qualified.identifier(), "temp.mem.enum",
@@ -240,9 +278,15 @@ Checked DeclarationRules::member_enumeration_definition(EnumSpecifier written)
     EnteredScope list(context, listed);
     EnumerationDefinition definition(context, e, head_scope(listed));
     if (Checked declared = definition.declare_all(definitions); !declared)
-        return declared;
+        return declared.failure();
     definition.finish();
-    return done;
+    /* [class.access]: the enumerators of a member enumeration have its
+       access */
+    if (!e.is_scoped() && region->kind() == QualifiedRegion::Kind::Class)
+        for (Enumerator enumerator : e.enumerators())
+            context.member_accessed(enumerator, Declaration(e).member_access(),
+                                    Declaration(e).access_written());
+    return e;
 }
 
 /* [temp.inst]/3: the enumeration and its enumerators, each initializer
@@ -1087,15 +1131,40 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
     }
     if (member) {
         Declaration of = *context.scope().owner();
-        if (of.as_class()->is_pattern())
-            context.class_using_enums.append(
+        if (!record_member_enumerator_using(
                 {.of = of.index(),
-                 .enumeration = named->index(),
+                 .qualifier = named->index(),
+                 .enumerator = none_value,
                  .at = context.location(id),
                  .access = member->access,
-                 .access_written = member->written});
+                 .access_written = member->written}))
+            return context.ill_formed(id, "namespace.udecl",
+                                      "redeclaration of using-enum "
+                                      "declaration");
     }
     return enumerators_used(*named, context.location(id), member);
+}
+
+/* [class.mem]/5: "A member shall not be declared twice in the
+   member-specification": kept, unless the class has one of the same
+   qualifier and name */
+bool DeclarationRules::record_member_enumerator_using(
+    const Context::MemberEnumeratorUsing &written)
+{
+    auto name_of = [](Declaration d) { return d.name(); };
+    for (const Context::MemberEnumeratorUsing &earlier :
+         context.member_enumerator_usings) {
+        if (!(earlier.of == written.of) ||
+            earlier.enumerator.has_value() != written.enumerator.has_value() ||
+            !(earlier.qualifier == written.qualifier))
+            continue;
+        if (!written.enumerator ||
+            name_of(context.declaration(*earlier.enumerator)) ==
+                name_of(context.declaration(*written.enumerator)))
+            return false;
+    }
+    context.member_enumerator_usings.append(written);
+    return true;
 }
 
 /* [enum.udecl]/2: "as if by a using-declaration for each enumerator", at
@@ -1103,14 +1172,26 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
 Checked DeclarationRules::enumerators_used(Enumeration named, Location at,
                                            Optional<MemberAccessGiven> member)
 {
-    for (Enumerator e : named.enumerators()) {
-        /* [namespace.udecl]/12: a using-declarator's target conflicts with
-           another declaration of its name in the scope (clang's words; the
-           same enumerator again is a redeclaration) */
-        auto earlier = context.scope().find(e.name());
-        if (earlier && !NameLookup::hides(e, *earlier)) {
-            if (*earlier == e)
-                continue;
+    for (Enumerator e : named.enumerators())
+        if (Checked used = enumerator_used(e, at, member); !used)
+            return used;
+    return done;
+}
+
+/* [namespace.udecl]/1: `e` introduced into the current scope */
+Checked DeclarationRules::enumerator_used(Enumerator e, Location at,
+                                          Optional<MemberAccessGiven> member)
+{
+    /* [namespace.udecl]/12: a using-declarator's target conflicts with
+       another declaration of its name in the scope (clang's words; the
+       same enumerator again is a redeclaration) */
+    auto earlier = context.scope().find(e.name());
+    if (earlier && !NameLookup::hides(e, *earlier)) {
+        /* (of a class, another declaration all the same: the access of
+           the last is the member's, [impl.clang]) */
+        if (*earlier == e && !member)
+            return done;
+        if (!(*earlier == e)) {
             Failed failed = context.ill_formed(
                 at, "namespace.udecl",
                 "target of using declaration conflicts with declaration "
@@ -1119,12 +1200,12 @@ Checked DeclarationRules::enumerators_used(Enumeration named, Location at,
             context.note(earlier->where(), "conflicting declaration");
             return failed;
         }
-        /* (a using-declaration is no entity of the class's member list:
-           its access is given here, [namespace.udecl]/19) */
-        Declaration made = context.declare_using(at, e);
-        if (member)
-            context.member_accessed(made, member->access, member->written);
     }
+    /* (a using-declaration is no entity of the class's member list: its
+       access is given here, [namespace.udecl]/19) */
+    Declaration made = context.declare_using(at, e);
+    if (member)
+        context.member_accessed(made, member->access, member->written);
     return done;
 }
 

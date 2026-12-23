@@ -1,0 +1,6 @@
+sema2-abi-tag-redeclared-ill-formed.cpp:4:35: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+sema2-abi-tag-redeclared-ill-formed.cpp:6:35: error: 'abi_tag' y missing in original declaration [abi:mangle.abi-tag]
+sema2-abi-tag-redeclared-ill-formed.cpp:8:38: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+sema2-abi-tag-redeclared-ill-formed.cpp:10:35: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+sema2-abi-tag-redeclared-ill-formed.cpp:12:57: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+sema2-abi-tag-redeclared-ill-formed.cpp:16:43: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]

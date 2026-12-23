@@ -3,6 +3,7 @@
  * duration that no constant expression initializes, when every part of its
  * initializer folds (evaluator.h, EvaluationPurpose::StaticData).
  */
+#include "common/softfloat.h"
 #include <string.h>
 #include "../../model/subobject-initializers.h"
 #include "evaluator.h"
@@ -17,9 +18,11 @@ bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
     auto layout = context.layout(type);
     if (!layout)
         return false;
+    uint64_t size =
+        std::max(layout->size, context.flexible_extent(type, init).value_or(0));
     made.bytes.clear();
-    made.bytes.resize(layout->size);
-    memset(made.bytes.data(), 0, layout->size);
+    made.bytes.resize(size);
+    memset(made.bytes.data(), 0, size);
     made.addresses.clear();
     return fold_part(init, type, 0, made);
 }
@@ -36,6 +39,27 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
     if (e.kind() == ExpressionKind::ValueInitialize)
         return zero_initializes(e.type());
     if (auto array = type.as_array()) {
+        /* [dcl.init.string]: a literal's units, then zeros */
+        Expression literal = e;
+        if (literal.kind() == ExpressionKind::LvalueToRvalue)
+            literal = literal.operand();
+        /* (a flexible array member's elements are its initializer's) */
+        if (!array->has_bound())
+            array = e.type().as_array();
+        if (!array || !array->has_bound())
+            return false;
+        if (literal.kind() == ExpressionKind::StringLiteral) {
+            StringUnits units = literal.string_units();
+            auto one = context.layout(array->element());
+            if (!one)
+                return false;
+            context.write_units(units,
+                                static_cast<uint32_t>(std::min<uint64_t>(
+                                    units.count, array->bound())),
+                                static_cast<uint32_t>(one->size),
+                                made.bytes.data() + offset);
+            return true;
+        }
         if (e.kind() != ExpressionKind::Aggregate || !e.argument_count())
             return false;
         auto layout = context.layout(array->element());
@@ -111,7 +135,8 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
     if (result.status != EvaluationStatus::Value)
         return false;
     uint64_t held = result.value.low;
-    if (leaf.type().as_pointer() || !leaf.is_prvalue()) {
+    if (leaf.type().as_pointer() || leaf.type().as_block_pointer() ||
+        !leaf.is_prvalue()) {
         ConstantAddress pointed = ConstantAddress::from_value(held);
         if (auto number = number_of(pointed)) {
             held = *number;
@@ -128,8 +153,7 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
         held = context.half_storage(held, type.representation());
     } else if (type.representation() == FundamentalType::Float) {
         /* (a float's value is kept as the double it is) */
-        held = std::bit_cast<uint32_t>(
-            static_cast<float>(std::bit_cast<double>(held)));
+        held = common::float_of_kept(held);
     }
     memcpy(made.bytes.data() + offset, &held, size);
     return true;

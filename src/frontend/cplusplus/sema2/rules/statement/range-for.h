@@ -37,6 +37,7 @@ class RangeForRules
   private:
     Analysed<Variable> exposition(Expression initializer, Type type);
     Checked array_ends(Expression object, ArrayType array);
+    Expression element_size(Location at, Type element);
     Checked class_ends(Expression object, Class c);
     Checked associated_ends(Expression object);
     Analysed<Expression> member_end(Name name, LookupResult found);

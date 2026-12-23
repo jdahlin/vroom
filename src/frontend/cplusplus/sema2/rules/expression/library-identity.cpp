@@ -10,11 +10,10 @@
 namespace cplusplus::sema2
 {
 
-/* `f` is a member of the namespace std, or of an inline one of it
-   (libc++'s std::__1) */
-static bool in_std(Function f, Name std_)
+/* `region` is the namespace std, or an inline one of it (libc++'s
+   std::__1) */
+static bool in_std(Optional<Declaration> region, Name std_)
 {
-    Optional<Declaration> region = f.specialization()->of().scope().owner();
     while (region) {
         auto n = region->as_namespace();
         if (!n)
@@ -24,6 +23,19 @@ static bool in_std(Function f, Name std_)
         region = n->scope().owner();
     }
     return false;
+}
+
+/* (t1.get() of one is spelled here as its conversion to T&) */
+bool ExpressionRules::is_reference_wrapper(Class c) const
+{
+    auto specialization = c.specialization();
+    if (!specialization)
+        return false;
+    size_t length = 0;
+    const char *spelled = context.spelling(Declaration(c).name(), &length);
+    return std::string_view(spelled, length) == "reference_wrapper" &&
+           in_std(specialization->of().scope().owner(),
+                  context.library_names().std_);
 }
 
 /* whether `f` is one of those (clang: "Unrelated move functions are not the
@@ -38,7 +50,7 @@ bool ExpressionRules::is_library_identity(Context &context, Function f)
                name == names.forward || name == names.move ||
                name == names.move_if_noexcept || name == names.forward_like ||
                name == names.as_const;
-    return one && in_std(f, names.std_);
+    return one && in_std(f.specialization()->of().scope().owner(), names.std_);
 }
 
 /* [impl.clang]: a reference (or pointer) to T from one to U, "where T and U only differ in

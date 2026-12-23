@@ -22,6 +22,8 @@
 #include "../class/access.h"
 #include "../class/defaulted-comparison.h"
 #include "templates.h"
+#include "../../context/unexpanded.h"
+#include "class-deduction.h"
 #include "../class/access.h"
 #include "../../context/encodable.h"
 #include "../../context/specializations.h"
@@ -192,10 +194,19 @@ void DeclarationRules::alias_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
+    Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> none(context.collecting_obligations, false);
-    auto aliased = alias_type(written);
+    AliasAlignment alias;
+    context.alias_named = none_value;
+    auto aliased = alias_type(written, alias);
     if (!aliased)
         return;
+    Optional<DeclarationIndex> through = context.alias_named;
+    if (alias.dependent) {
+        context.not_yet(written, "dcl.align",
+                        "an alias template of a dependent alignment");
+        return;
+    }
     /* ([class.mem]/5: a member is declared once) */
     Optional<Declaration> owner = context.scope().enclosing()->owner();
     bool member = owner && owner->as_class();
@@ -218,10 +229,21 @@ void DeclarationRules::alias_template(
                                *aliased, earlier);
         return;
     }
-    declared->set_pattern(context,
-                          context.declare_type_alias(
-                              context.location(written.identifier()),
-                              context.name(written.identifier()), *aliased));
+    Declaration pattern = context.declare_type_alias(
+        context.location(written.identifier()),
+        context.name(written.identifier()), *aliased);
+    if (alias) {
+        SymbolAttributes asked;
+        asked.alias_alignment = alias.bytes;
+        pattern.add_symbol_attributes(context, asked);
+        carry_alias(*aliased, alias);
+    }
+    declared->set_pattern(context, pattern);
+    if (through)
+        if (Checked checked = ClassDeduction(context).written_through(
+                *declared, *context.declaration(*through).as_template());
+            !checked)
+            return;
 }
 
 /* [temp.mem]/1: "A template can be declared within a class or class
@@ -279,15 +301,16 @@ Optional<MemberFunctionBody> DeclarationRules::templated_member(
         SyntaxElement one = d.member_declarator_list();
         if (!one)
             one = d.identifier();
-        if (d.attribute_specifier_seq() || (!d.decl_specifier_seq() && !one)) {
+        /* (a declarator takes the leading attributes with it) */
+        if (one) {
+            member_template_declaration(d, one, parameters, constraints);
+            return none_value;
+        }
+        if (d.attribute_specifier_seq() || !d.decl_specifier_seq()) {
             context.not_yet(d, "temp.mem",
                             "a member template other than a member function "
                             "template's definition or a member class "
                             "template");
-            return none_value;
-        }
-        if (one) {
-            member_template_declaration(d, one, parameters, constraints);
             return none_value;
         }
         if (syntax::has_friend_specifier(d.decl_specifier_seq())) {
@@ -1210,7 +1233,8 @@ Checked DeclarationRules::non_type_parameter(
         EnteredScope earlier(context, region);
         /* (/6.4: "a type that contains a placeholder type") */
         DeclSpecifiers specifiers{.placeholder_allowed = true,
-                                  .class_template_allowed = true};
+                                  .class_template_allowed = true,
+                                  .constrains = false};
         type =
             decl_specifier_seq(written.decl_specifier_seq(), false, specifiers);
         /* [temp.param]/8: "A storage class shall not be specified in a
@@ -1256,10 +1280,21 @@ Checked DeclarationRules::non_type_parameter(
     type = context.adjusted_parameter(*type);
     /* [temp.variadic]/2, [temp.param]/17: a pack whose type names packs is
        their expansion, one parameter for each element */
-    if (has_unexpanded_pack(context, *type))
-        return context.not_yet(written, "temp.param",
-                               "a non-type template-parameter whose type "
-                               "names a pack");
+    if (has_unexpanded_pack(context, *type)) {
+        /* (a pack of this list's, or one that is no pack declared, is
+           refused) */
+        UnexpandedPacks named;
+        unexpanded_packs(context, *type, named);
+        bool enclosing = pack;
+        for (const UnexpandedPack &one : named)
+            enclosing = enclosing && one.parameter &&
+                        one.parameter->depth < position.depth;
+        if (!enclosing)
+            return context.not_yet(written, "temp.param",
+                                   "a non-type template-parameter whose type "
+                                   "names a pack");
+        type = context.pack_expansion(*type);
+    }
     parameter.pack = pack;
     parameter.position.pack = pack;
     if (id) {
@@ -1577,6 +1612,37 @@ defaults_in_order(Context &context,
     return done;
 }
 
+/* [dcl.attr.grammar]: GNU attributes may follow a class-specifier,
+   appertaining to the class (their alignment: class_attributes): the one
+   other specifier of `specifiers` ({}: none or several); none: they ask
+   what nothing here takes, refused */
+Optional<SyntaxElement>
+DeclarationRules::sole_class_specifier(syntax::DeclSpecifierSeq specifiers)
+{
+    SyntaxElement only;
+    uint32_t others = 0;
+    for (SyntaxElement specifier : syntax::decl_specifiers(specifiers)) {
+        if (!specifier.is_token() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
+            AttributeEffects effects;
+            if (!attributes(context, specifier, AttributeSubject::Declared,
+                            effects))
+                return none_value;
+            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
+                effects.vector.at) {
+                (void)no_effects(context, effects);
+                return none_value;
+            }
+            continue;
+        }
+        only = specifier;
+        others++;
+    }
+    if (others != 1)
+        return SyntaxElement();
+    return only;
+}
+
 /*
  * [temp.class]/1: "A class template defines the layout and operations for
  * an unbounded set of related types": a class-specifier or
@@ -1591,29 +1657,11 @@ void DeclarationRules::class_template(
     const TemplateConstraints &constraints)
 {
     Restore<bool> none(context.collecting_obligations, false);
-    /* [dcl.attr.grammar]: GNU attributes may follow the class-specifier,
-       appertaining to the class */
-    SyntaxElement only;
-    uint32_t others = 0;
-    for (SyntaxElement specifier : syntax::decl_specifiers(specifiers)) {
-        if (!specifier.is_token() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
-            /* (its alignment: class_attributes) */
-            AttributeEffects effects;
-            if (!attributes(context, specifier, AttributeSubject::Declared,
-                            effects))
-                return;
-            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
-                effects.vector.at) {
-                (void)no_effects(context, effects);
-                return;
-            }
-            continue;
-        }
-        only = specifier;
-        others++;
-    }
-    if (others != 1 || only.is_token()) {
+    auto found = sole_class_specifier(specifiers);
+    if (!found)
+        return;
+    SyntaxElement only = *found;
+    if (!only || only.is_token()) {
         context.not_yet(specifiers, "dcl.pre",
                         "a template-declaration without declarators");
         return;
@@ -1651,8 +1699,14 @@ void DeclarationRules::class_template(
         [&](ElaboratedClassSpecifier s) {
             /* [temp.class.spec]/1: a partial specialization declared alone */
             if (SimpleTemplateId id = s.simple_template_id();
-                id && !s.nested_name_specifier() &&
-                !s.attribute_specifier_seq()) {
+                id && !s.attribute_specifier_seq()) {
+                /* /4: by a qualified name, in the template's region and
+                   with its parameters */
+                if (s.nested_name_specifier()) {
+                    qualified_partial_declaration(s, id, parameters,
+                                                  constraints);
+                    return;
+                }
                 auto of = specialized_template(id, DeclarationKind::Class);
                 if (of)
                     (void)partial_specialization(*of, id, parameters,
@@ -1673,7 +1727,9 @@ void DeclarationRules::class_template(
                                parameters, constraints, false);
             if (!declared)
                 return;
-            if (!template_attributes(s, *declared, false, effects))
+            if (!same_abi_tag(context, *declared, effects.symbol,
+                              context.location(s.identifier())) ||
+                !template_attributes(s, *declared, false, effects))
                 return;
             if (!(effects.symbol == SymbolAttributes()))
                 (void)no_effects(context, effects);
@@ -1732,6 +1788,34 @@ void DeclarationRules::qualified_class_template(
                                    constraints, true);
     if (declared)
         (void)class_specifier(written, *declared);
+}
+
+void DeclarationRules::qualified_partial_declaration(
+    ElaboratedClassSpecifier written, SimpleTemplateId id,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    DeferredAccessCheck access(context);
+    Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                          context.nesting.member_defined);
+    auto region = member_region(written.nested_name_specifier());
+    if (!region)
+        return;
+    auto own = own_head(*region, written);
+    if (!own)
+        return;
+    if (!*own || region->kind() != QualifiedRegion::Kind::Namespace) {
+        context.not_yet(written, "temp.class.spec",
+                        "a partial specialization of a member template "
+                        "declared by a qualified name");
+        return;
+    }
+    context.access_from = region->members();
+    access.collected();
+    EnteredScope in_head(context, head_scope(region->members()));
+    auto of = specialized_template(id, DeclarationKind::Class);
+    if (of)
+        (void)partial_specialization(*of, id, parameters, constraints);
 }
 
 /* [temp.pre]/2: a function template's definition */
@@ -2004,11 +2088,13 @@ Analysed<Template> DeclarationRules::template_named(
     Scope around = *context.scope().enclosing();
     auto previous = around.find(name);
     /* (declared by a friend declaration only: visible from here) */
+    bool was_hidden = false;
     if (!previous)
         if (auto befriended =
                 context.friend_template(around, name, templated)) {
             context.reveal(*befriended);
             previous = Declaration(*befriended);
+            was_hidden = true;
         }
     if (!previous) {
         if (Checked checked = defaults_in_order(context, parameters); !checked)
@@ -2067,6 +2153,11 @@ Analysed<Template> DeclarationRules::template_named(
     if (Checked checked = defaults_in_order(context, parameters, *earlier);
         !checked)
         return checked.failure();
+    /* [temp.friend]/1: a friend declaration in a class template wrote its
+       parameters at that template's depth: the ones written here are the
+       template's */
+    if (was_hidden)
+        context.replace_template_parameters(*earlier, parameters);
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;
@@ -2100,11 +2191,10 @@ Analysed<Template> DeclarationRules::function_template_named(
         Declaration d = *it;
         /* [basic.scope.declarative]/4: "they shall all refer to the same
            entity, or all refer to functions and function templates" (a
-           class of the name is hidden by them: not analysed yet) */
+           class or enumeration of the name is hidden by them,
+           [basic.scope.hiding]/2) */
         if (d.as_class() || d.as_enumeration())
-            return context.not_yet(id, "basic.scope.hiding",
-                                   "a function template of a class's or "
-                                   "enumeration's name");
+            continue;
         auto t = d.as_template();
         if (d.as_base_using())
             continue;

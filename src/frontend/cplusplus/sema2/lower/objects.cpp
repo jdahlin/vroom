@@ -9,6 +9,7 @@
 #include "lowering.h"
 #include "vectors.h"
 #include "../model/class.h"
+#include "complex.h"
 
 #include <algorithm>
 
@@ -78,6 +79,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         out.append({.offset = base, .scalar = Scalar::I64});
         out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
+    }
+    /* [ext:gnu_complex]: the real part, then the imaginary */
+    if (auto complex = type.as_complex()) {
+        Type part = complex->part();
+        return fields_of(part, base, out) &&
+               fields_of(part, base + context.layout(part)->size, out);
     }
     /* [abi:member-pointers]: {ptr, adj} */
     if (points_to_member_function(type) && held_in_memory(type)) {
@@ -238,6 +245,20 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     if (!layout)
         return false;
     out.aggregate = true;
+    /* [abi:calls] SysV x86-64 3.2.3: a _Complex long double is returned in
+       x87's st0 and st1 (class COMPLEX_X87), and passed in memory */
+    if (auto complex = type.as_complex();
+        complex && result && !back_end.windows() &&
+        wide_kind(complex->part()) == WideKind::X87) {
+        out.passing = {.kind = Passing::Kind::Registers,
+                       .pieces = 2,
+                       .classes = {vir::VirClassV128, vir::VirClassV128},
+                       .offsets = {0, 16},
+                       .size = layout->size,
+                       .align = layout->alignment,
+                       .x87 = true};
+        return true;
+    }
     if (*nontrivial) {
         /* (Microsoft's rules not yet) */
         if (back_end.windows())
@@ -364,9 +385,8 @@ Value Lowering::block_slot(uint64_t size, uint32_t alignment,
 Value Lowering::object_slot(Variable v, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(v.type());
-    return block_slot(
-        layout.size,
-        std::max(layout.alignment, v.symbol_attributes().alignment), b);
+    return block_slot(layout.size,
+                      static_cast<uint32_t>(*v.object_alignment(context)), b);
 }
 
 Value Lowering::temporary(Type type, FunctionBuilder &b)
@@ -418,6 +438,21 @@ void Lowering::initialize_object(Expression initializer, Value at,
          (common && common->operand == initializer)) &&
         wide_value(initializer, at, b))
         return;
+    if (type.as_complex()) {
+        /* (an assignment's operands, emitted before its object) */
+        Optional<Value> held;
+        if (assignment && assignment->operand == initializer)
+            held = assignment->right;
+        else if (initializer.kind() == ExpressionKind::Assigned && assignment)
+            held = assignment->old_left;
+        if (held) {
+            uint32_t alignment = context.layout(type)->alignment;
+            b.copy(at, alignment, *held, alignment, context.layout(type)->size);
+            return;
+        }
+        if (ComplexLowering(*this, b).initialize(initializer, at))
+            return;
+    }
     if (type.as_vector()) {
         /* (an assignment's operands, emitted before its object) */
         Optional<Value> held;
@@ -434,10 +469,13 @@ void Lowering::initialize_object(Expression initializer, Value at,
         }
         if (initializer.kind() == ExpressionKind::LvalueToRvalue) {
             Expression from = initializer.operand();
-            if (from.type().is_volatile())
-                refuse(initializer.where(), "ext:gnu_vector_size",
-                       "lowering a read of a volatile vector");
             Value source = address(from, b);
+            if (from.type().is_volatile()) {
+                code.volatile_copy(at, alignment, source,
+                                   alignment_of(from, alignment),
+                                   context.layout(type)->size);
+                return;
+            }
             code.copy(at, alignment, source, alignment_of(from, alignment),
                       context.layout(type)->size);
             return;

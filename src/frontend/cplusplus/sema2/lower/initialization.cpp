@@ -7,6 +7,7 @@
 #include "../context/evaluation/subobject.h"
 #include "../model/subobject-initializers.h"
 #include "lowering.h"
+#include "vectors.h"
 #include "../model/class.h"
 #include "../context/restore.h"
 #include "../context/exception-specification.h"
@@ -25,9 +26,10 @@ using codegen::gen::Value;
 
 bool Lowering::trivially_destructible(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
-    auto c = type.as_class();
+    /* [ext:gnu_zero_length_array]: no element to destroy */
+    if (type.has_no_elements())
+        return true;
+    auto c = type.element_type().as_class();
     if (!c || !c->has_nontrivial_destructor())
         return true;
     /* [impl.clang]: a constexpr destructor with an empty body, of a class
@@ -92,27 +94,35 @@ Lowering::ElementLoop Lowering::begin_elements(Value at, uint64_t first,
                                                uint64_t count, uint64_t size,
                                                bool reverse, FunctionBuilder &b)
 {
+    return begin_element_bytes(
+        at, b.integer(vir::Type::I64, static_cast<int64_t>(first * size)),
+        b.integer(vir::Type::I64, static_cast<int64_t>(count * size)), size,
+        reverse, b);
+}
+
+/* ... of the bytes from `first` to `end` */
+Lowering::ElementLoop Lowering::begin_element_bytes(Value at, Value first,
+                                                    Value end, uint64_t size,
+                                                    bool reverse,
+                                                    FunctionBuilder &b)
+{
     ElementLoop loop{
         .offset = {.address = b.slot(8, 8), .scalar = Scalar::I64, .align = 8},
         .test = b.label(),
         .end = b.label(),
         .size = size,
         .reverse = reverse};
-    uint64_t start = first * size;
-    uint64_t stop = count * size;
+    Value start = first;
+    Value stop = end;
     if (reverse) {
-        start = count * size;
-        stop = first * size;
+        start = end;
+        stop = first;
     }
-    b.store(loop.offset,
-            b.integer(vir::Type::I64, static_cast<int64_t>(start)));
+    b.store(loop.offset, start);
     b.place(loop.test);
     Value offset = b.load(loop.offset);
     BlockLabel body = b.label();
-    b.branch_if(b.compare(Compare::Ne, offset,
-                          b.integer(vir::Type::I64, static_cast<int64_t>(stop)),
-                          false),
-                body, loop.end);
+    b.branch_if(b.compare(Compare::Ne, offset, stop, false), body, loop.end);
     b.place(body);
     if (reverse) {
         offset = b.binary(Binary::Sub, offset,
@@ -121,6 +131,7 @@ Lowering::ElementLoop Lowering::begin_elements(Value at, uint64_t first,
         b.store(loop.offset, offset);
     }
     loop.element = b.offset(at, offset);
+    loop.position = offset;
     return loop;
 }
 
@@ -152,6 +163,16 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
         ObjectLayout layout = *context.layout(type);
         b.copy(at, layout.alignment, address(initializer, b), layout.alignment,
                layout.size);
+        return;
+    }
+    /* [intro.execution]/7: a volatile vector is written by volatile
+       accesses, from an object made first */
+    if (type.is_volatile() && type.as_vector()) {
+        ObjectLayout layout = *context.layout(type);
+        Value made = temporary(type, b);
+        initialize_object(initializer, made, extended, b);
+        VectorLowering(*this, b).volatile_copy(at, layout.alignment, made,
+                                               layout.alignment, layout.size);
         return;
     }
     if (held_in_memory(type) || type.as_array()) {
@@ -199,6 +220,10 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
         if (e.conversion() == ConversionKind::Identity ||
             e.conversion() == ConversionKind::Qualification)
             return extended_address(e.operand(), b);
+        if (e.conversion() == ConversionKind::DerivedToDirectBase)
+            return direct_base_address(extended_address(e.operand(), b),
+                                       *e.operand().type().as_class(),
+                                       *e.type().as_class(), b);
         if (e.conversion() != ConversionKind::DerivedToBase)
             break;
         return base_address(extended_address(e.operand(), b),
@@ -265,6 +290,42 @@ Value Lowering::materialize(Expression e, bool extended, FunctionBuilder &b)
     return object;
 }
 
+/* [ext:clang_vla]: each element of the variably sized array `type` at `at`,
+   from `each` (the initializer of the arrays around it) or by
+   default-initialization */
+void Lowering::construct_elements(Location where, Type type,
+                                  Optional<Expression> each, Value at,
+                                  FunctionBuilder &b)
+{
+    for (Type array = type; array.as_array() && each;
+         array = array.as_array()->element()) {
+        if (each->kind() != ExpressionKind::Aggregate ||
+            each->arguments().size() != 1) {
+            refuse(where, "ext:clang_vla",
+                   "lowering this initialization of a variable length array");
+            return;
+        }
+        each = *each->arguments().begin();
+    }
+    Type element = type.element_type();
+    uint64_t size = context.layout(element)->size;
+    Value bytes = object_bytes(where, type, b);
+    uint32_t mark = live.size();
+    Optional<Value> made = guard_elements(element, at, b);
+    ElementLoop loop = begin_element_bytes(at, b.integer(vir::Type::I64, 0),
+                                           bytes, size, false, b);
+    if (each) {
+        uint32_t temporaries = live.size();
+        initialize(element, *each, loop.element, false, b);
+        end_full_expression(temporaries, b);
+    } else {
+        default_initialize(element, loop.element, b);
+    }
+    elements_made(made, loop.element, size, b);
+    end_elements(loop, b);
+    live.resize(mark);
+}
+
 /* [dcl.init]/7: "To default-initialize an object of type T means: ... If T
    is an array type, each element is default-initialized." */
 void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
@@ -273,6 +334,11 @@ void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
         return;
     if (auto c = type.as_class()) {
         default_initialize(*c, at, b);
+        return;
+    }
+    if (type.is_variably_sized()) {
+        construct_elements(type.element_type().as_class()->where(), type,
+                           none_value, at, b);
         return;
     }
     ArrayType array = *type.as_array();
@@ -297,10 +363,25 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
         return;
     }
     ArrayType array = *type.as_array();
+    Type element = type.element_type();
+    /* [ext:clang_vla]: of its elements, the bytes known at run time */
+    if (type.is_variably_sized()) {
+        uint64_t each = context.layout(element)->size;
+        Value bytes = object_bytes(element.as_class()->where(), type, b);
+        if (back_end.exceptions() && destruction_throws(*element.as_class())) {
+            Value extent = b.slot(8, 8);
+            b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8},
+                    b.offset(at, bytes));
+            destroy_elements(*element.as_class(), at, extent, b);
+            return;
+        }
+        ElementLoop loop = begin_element_bytes(at, b.integer(vir::Type::I64, 0),
+                                               bytes, each, true, b);
+        destroy(element, loop.element, b);
+        end_elements(loop, b);
+        return;
+    }
     uint64_t size = context.layout(array.element())->size;
-    Type element = array.element();
-    while (auto inner = element.as_array())
-        element = inner->element();
     /* [except.ctor]/3: the others are destroyed when one throws */
     if (back_end.exceptions() && destruction_throws(*element.as_class())) {
         Value extent = b.slot(8, 8);
@@ -324,8 +405,7 @@ Optional<Value> Lowering::guard_elements(Type element, Value at,
 {
     if (!back_end.exceptions() || trivially_destructible(element))
         return none_value;
-    while (auto inner = element.as_array())
-        element = inner->element();
+    element = element.element_type();
     Value extent = b.slot(8, 8);
     b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8}, at);
     live.append({.of = element,
@@ -347,8 +427,7 @@ void Lowering::elements_made(Optional<Value> extent, Value element,
 
 static bool holds_reference(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     if (type.as_reference())
         return true;
     auto c = type.as_class();
@@ -364,11 +443,37 @@ static bool holds_reference(Type type)
     return found;
 }
 
+/* ... the element at `offset` of its array */
+void Lowering::initialize_element(Type type, Expression initializer, Value at,
+                                  uint64_t offset, bool extended,
+                                  FunctionBuilder &b)
+{
+    element_positions.append(
+        b.integer(vir::Type::I64, static_cast<int64_t>(offset)));
+    initialize(type, initializer, at, extended, b);
+    element_positions.resize(element_positions.size() - 1);
+}
+
+void Lowering::elementwise(Expression e, FunctionBuilder &b)
+{
+    ArrayType array = *e.left().type().as_array();
+    uint64_t size = context.layout(array.element())->size;
+    ElementLoop loop =
+        begin_elements(address(e.left(), b), 0, array.bound(), size, false, b);
+    element_positions.append(loop.position);
+    uint32_t mark = live.size();
+    discarded(e.right(), b);
+    end_full_expression(mark, b);
+    element_positions.resize(element_positions.size() - 1);
+    end_elements(loop, b);
+}
+
 /* [dcl.init.aggr]/3, /5: an array's elements in order, the last
    initializer for every element from its place on */
 void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
                                 FunctionBuilder &b)
 {
+    extended = extended && !aggregate.from_parentheses();
     ArrayType array = *aggregate.type().as_array();
     Type element = array.element();
     auto layout = context.layout(element);
@@ -389,7 +494,8 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
         if (i + 1 < given || rest <= 1) {
             if (rest) {
                 Value place = element_address(at, i * layout->size, b);
-                initialize(element, initializer, place, extended, b);
+                initialize_element(element, initializer, place,
+                                   i * layout->size, extended, b);
                 elements_made(made, place, layout->size, b);
             }
             continue;
@@ -403,14 +509,17 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
         if (extended && holds_reference(element)) {
             for (uint64_t k = i; k < bound && !failed; k++) {
                 Value place = element_address(at, k * layout->size, b);
-                initialize(element, initializer, place, true, b);
+                initialize_element(element, initializer, place,
+                                   k * layout->size, true, b);
                 elements_made(made, place, layout->size, b);
             }
             continue;
         }
         ElementLoop loop = begin_elements(at, i, bound, layout->size, false, b);
         uint32_t mark = live.size();
+        element_positions.append(loop.position);
         initialize(element, initializer, loop.element, false, b);
+        element_positions.resize(element_positions.size() - 1);
         /* [class.temporary]/5: "the destruction of every temporary created
            in a default argument is sequenced before the construction of
            the next array element, if any" */
@@ -517,9 +626,7 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
     if (!member.bit_width()) {
         /* (a packed __int128's or long double's value, or an array's of
            them, is made apart and copied in) */
-        Type element = member.type();
-        while (auto array = element.as_array())
-            element = array->element();
+        Type element = member.type().element_type();
         if (is_wide(element)) {
             ObjectLayout layout = *context.layout(member.type());
             uint32_t align = alignment_in(member, layout.alignment);
@@ -552,6 +659,7 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
 void Lowering::initialize_aggregate(Expression aggregate, Value at,
                                     bool extended, FunctionBuilder &b)
 {
+    extended = extended && !aggregate.from_parentheses();
     Class c = *aggregate.type().as_class();
     uint32_t from = live.size();
     AggregateElements elements(c, aggregate);

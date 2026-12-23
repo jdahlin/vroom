@@ -2,6 +2,7 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
+#include "../expression/source-location.h"
 #include "../overload/enable-if.h"
 #include "../overload/user-conversion.h"
 #include "../template/constraint-order.h"
@@ -17,6 +18,34 @@
 
 namespace cplusplus::sema2
 {
+
+/* [over.match.best]/2.4: whether the non-template constructor `f` takes each
+   argument by an exact match no specialization can better: a value of the
+   parameter's own type, or a reference of the argument's value category
+   binding its type, unconstrained */
+static bool takes_exactly(Function f, const ScratchFrame<Expression> &arguments)
+{
+    ParameterList parameters = f.parameters();
+    if (parameters.size() != arguments.size() || f.trailing_requires_clause() ||
+        EnableIfRules::has_conditions(f))
+        return false;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        Expression argument = arguments[i++];
+        if (argument.kind() == ExpressionKind::BracedList)
+            return false;
+        Type type = parameter.type;
+        if (auto reference = type.as_reference()) {
+            if (reference->referred() != argument.type() ||
+                reference->is_lvalue() != argument.is_lvalue())
+                return false;
+        } else if (!argument.is_prvalue() ||
+                   type.unqualified() != argument.type().unqualified()) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /* a cv-qualified or unqualified `c` (an array has no unqualified type a
    Type alone can make) */
@@ -79,7 +108,7 @@ Checked InitializationRules::object_made(Location at, Class c)
     if (!context.unevaluated && !elsewhere)
         context.mark_constructed(c, at, !allocated);
     if (entity.kind == InitializedEntity::Kind::Temporary &&
-        !context.unevaluated)
+        context.unevaluated == context.requirement_unevaluated)
         if (Checked checked = AccessRules(context).destructor_accessible(
                 at, c, AccessRules::Destroyed::Temporary);
             !checked)
@@ -159,12 +188,12 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     }
     /* [dcl.init]/17.6.2.2: where no constructor takes a volatile object, an
        aggregate's first member may be made from it by a conversion function */
-    if (arguments.size() == 1 && c.is_aggregate() &&
+    if (direct && arguments.size() == 1 && c.is_aggregate() &&
         arguments[0].type().is_volatile() &&
+        (of_class(arguments[0].type(), c) ||
+         derived_to_base(arguments[0].type(), type)) &&
         ExpressionRules(context).has_conversions(arguments[0]))
-        return context.not_yet(at, "dcl.init",
-                               "an aggregate from a volatile object with a "
-                               "conversion function");
+        return parenthesized_aggregate(c, at, arguments);
     /* [class.conv.fct]/2, CWG2327: a conversion function of the argument's
        class may make the object */
     if (arguments.size() == 1 && arguments[0].type().as_class() &&
@@ -225,11 +254,17 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
     TemplateRules templates(context);
-    /* (the implicit copy constructor's parameter from a list: below) */
-    bool braced = arguments.size() == 1 &&
-                  arguments[0].kind() == ExpressionKind::BracedList;
+    /* ([impl.clang]: beside a constructor that takes the arguments as they
+       are, no template's specialization is deduced, nor its constraints
+       checked) */
+    bool exact = false;
+    for (Declaration d : context.lookup_in(c.members(), name))
+        if (auto f = d.as_function())
+            exact = exact || takes_exactly(*f, arguments);
     for (Declaration d : context.lookup_in(c.members(), name)) {
         if (auto t = d.as_template()) {
+            if (exact)
+                continue;
             /* [temp.over]/1: its specialization of the arguments */
             auto candidate = templates.call_candidate(*t, arguments);
             if (!candidate)
@@ -246,7 +281,6 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (!SpecialMemberRules::is_inherited_specialization(
                 *d.as_function()) &&
             !takes_itself_by_value(*d.as_function(), c) &&
-            !(d.as_function()->is_implicit() && braced) &&
             !(arguments.size() == 1 &&
               copies_through_base(*d.as_function(), c)))
             resolution.consider(*d.as_function());
@@ -260,15 +294,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (arguments.size() != 1 || !copies_through_base(f, c))
             resolution.consider(f);
     /* (the implicit copy constructor's parameter from a braced-init-list,
-       when no declared constructor takes one argument) */
+       when no declared constructor takes the list) */
     if (arguments.size() == 1 && !list_arguments &&
         arguments[0].kind() == ExpressionKind::BracedList) {
-        if (!resolution.takes_the_arguments())
+        auto viable = resolution.any_viable();
+        if (!viable)
+            return viable.failure();
+        if (!*viable)
             return list_initialize(type, arguments[0], true);
-        if (!c.declares_copy_constructor())
-            return context.not_yet(at, "class.copy.ctor",
-                                   "a braced-init-list for a constructor "
-                                   "or the implicit copy constructor");
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
@@ -296,14 +329,18 @@ Analysed<Expression> InitializationRules::constructor_call(
        default constructor's is handled above) copies the object's bytes */
     if (constructor.is_defaulted() && constructor.is_trivial() &&
         !arguments.empty()) {
-        if (arguments[0].kind() == ExpressionKind::BracedList)
-            return context.not_yet(at, "class.copy.ctor",
-                                   "a defaulted copy constructor of a "
-                                   "braced-init-list");
         Type parameter = (*constructor.parameters().begin()).type;
-        auto bound =
-            InitializationRules(context, entity)
-                .bind_reference(*parameter.as_reference(), arguments[0]);
+        InitializationRules binding(context, entity);
+        /* ([over.ics.list]: a list makes the temporary bound) */
+        Analysed<Expression> bound = Failed{Failure::Diagnosed};
+        if (arguments[0].kind() != ExpressionKind::BracedList)
+            bound =
+                binding.bind_reference(*parameter.as_reference(), arguments[0]);
+        else if (sequences.empty())
+            bound = binding.copy_initialize(parameter, arguments[0]);
+        else
+            bound =
+                binding.convert_argument(parameter, arguments[0], sequences[0]);
         if (!bound)
             return bound.failure();
         return new (context) LvalueToRvalue{*bound};
@@ -344,6 +381,9 @@ Analysed<Expression> InitializationRules::constructor_call(
         else
             value = initialization.convert_argument(parameter.type,
                                                     arguments[i], sequences[i]);
+        if (value && !given)
+            value = SourceLocationRules(context).used_at(
+                *value, context.constructed_at.value_or(at));
         if (!value) {
             failures.add(value);
             if (context.is_trapping() || value.diagnosed())
@@ -363,6 +403,11 @@ Analysed<Expression> InitializationRules::constructor_call(
         }
         converted.append(*value);
     }
+    if (!failures)
+        if (Checked checked =
+                EnableIfRules(context).diagnose(at, constructor, converted);
+            !checked)
+            return checked.failure();
     if (failures)
         return failures.failed();
     if (constructor.is_defaulted() && constructor.parameters().empty() &&
@@ -389,8 +434,17 @@ Checked InitializationRules::use_constructor(Function constructor)
    instantiated, its default arguments analysed ([dcl.fct.default]/9) */
 Checked InitializationRules::use_default_constructor(Class c, Location at)
 {
-    if (!context.mark_default_constructed(c))
+    if (!context.mark_default_constructed(c)) {
+        /* [ext:clang_source_location]: one call serves every subobject, but
+           its builtins name each one's place */
+        auto construction = c.default_construction();
+        if (construction &&
+            SourceLocationRules(context).names_place(*construction))
+            return context.not_yet(at, "ext:clang_source_location",
+                                   "a source location default argument of a "
+                                   "subobject's default constructor");
         return done;
+    }
     if (c.default_constructor_is_implicit()) {
         if (c.has_trivial_default_constructor())
             return done;
@@ -452,10 +506,7 @@ Checked InitializationRules::default_initialize_subobjects(
                 return used;
             continue;
         }
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        if (auto inner = type.as_class())
+        if (auto inner = member->type().element_type().as_class())
             made.append(*inner);
     }
     for (Class c : made)
@@ -877,7 +928,8 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
     auto element = default_initialize(written, at, array->element());
     if (!element || !*element)
         return element;
-    if (!array->has_bound())
+    /* (a variably sized array's is each element's too) */
+    if (!array->has_bound() && !array->is_variable())
         return context.not_yet(at, "dcl.init",
                                "default-initialization of this array");
     ScratchFrame<Expression> elements(context.scratch);

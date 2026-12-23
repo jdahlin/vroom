@@ -25,6 +25,7 @@ class VectorLowering
     }
     /* the vector prvalue `e` stored at `at`, aligned as its type is; false:
        `e` is not of a kind only vectors have */
+    bool half_scalar(Expression e, Value at);
     bool initialize(Expression e, Value at);
     /* a VectorOperation of scalar type: a reduction, or an elementwise
        builtin of scalars */
@@ -36,6 +37,8 @@ class VectorLowering
     Value bits(Expression e, Scalar to);
     /* an object of vector type copied, as one value where a register holds
        it */
+    void volatile_copy(Value to, uint32_t to_align, Value from,
+                       uint32_t from_align, uint64_t size);
     void copy(Value to, uint32_t to_align, Value from, uint32_t from_align,
               uint64_t size);
     /* a compound assignment's operand `e` of half lanes that keeps excess
@@ -111,6 +114,7 @@ class VectorLowering
                                  const Operands &from);
     /* one lane of an elementwise builtin; none, refused, of one there is no
        code for */
+    Value math_call(VectorOperator op, Scalar s, Value x, Value y);
     Optional<Value> elementwise(Expression e, Scalar s, Value x, Value y,
                                 Value z, uint32_t count);
     Value saturated(bool subtract, Scalar s, Value x, Value y);

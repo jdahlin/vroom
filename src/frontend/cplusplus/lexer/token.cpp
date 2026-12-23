@@ -105,15 +105,15 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
             /* [lex.nullptr]/1: the pointer literal is the keyword */
             if (k == true_keyword)
                 out.literal = LiteralKind::BooleanLiteral,
-                out.type = FundamentalType::Bool, add_value(out).value = 1,
+                out.set_type(FundamentalType::Bool), add_value(out).value = 1,
                 out.value_known = true;
             else if (k == false_keyword)
                 /* its value is 0, as value_of() gives without an entry */
                 out.literal = LiteralKind::BooleanLiteral,
-                out.type = FundamentalType::Bool, out.value_known = true;
+                out.set_type(FundamentalType::Bool), out.value_known = true;
             else if (k == nullptr_keyword || k == microsoft_nullptr_keyword)
                 out.literal = LiteralKind::PointerLiteral,
-                out.type = FundamentalType::StdNullptrT;
+                out.set_type(FundamentalType::StdNullptrT);
             else if (k == null_keyword)
             /* [ext.gnu] GCC's and clang's __null: a null pointer
                    constant of the integer type as wide as a pointer: long,
@@ -121,9 +121,9 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
                    the literal's value 0 */
             {
                 out.literal = LiteralKind::IntegerLiteral;
-                out.type = FundamentalType::LongInt;
+                out.set_type(FundamentalType::LongInt);
                 if (behavior.microsoft_abi)
-                    out.type = FundamentalType::LongLongInt;
+                    out.set_type(FundamentalType::LongLongInt);
                 add_value(out).value = 0;
                 out.value_known = true;
             }
@@ -142,14 +142,25 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
         if (PpNumberAnalysis a; !analyze_pp_number(
                 spelling_buffer.data(), spelling_buffer.size(), pp.location, a))
             out.kind = TokenKind::Invalid;
-        else if (a.ud_suffix) {
+        else if (a.ud_suffix && !a.imaginary) {
             out.literal = LiteralKind::UserDefinedLiteral;
             own_value(out).ud_suffix_offset =
                 static_cast<uint32_t>(a.suffix_begin);
-        } else if (a.floating)
-            convert_floating_point_literal(a, out);
-        else
-            convert_integer_literal(a, out);
+        } else {
+            if (a.floating)
+                convert_floating_point_literal(a, out);
+            else
+                convert_integer_literal(a, out);
+            /* [ext:gnu_complex]: an imaginary constant keeps where its
+               suffix begins: with no literal operator of that name, a
+               user-defined one too is the constant */
+            if (a.imaginary && out.kind == TokenKind::Literal) {
+                if (a.ud_suffix)
+                    out.literal = LiteralKind::UserDefinedLiteral;
+                own_value(out).ud_suffix_offset =
+                    static_cast<uint32_t>(a.suffix_begin);
+            }
+        }
         break;
     case PreprocessingTokenKind::CharacterLiteral:
         spelled(source, 0, spelling_buffer.get());

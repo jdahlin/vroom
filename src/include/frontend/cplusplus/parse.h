@@ -77,6 +77,8 @@ class TokenStream
     SourcePosition position(TokenIndex i);
     /* the spelling of the token, its pieces separated by one space */
     size_t spelling(TokenIndex i, common::Buffer *out);
+    /* ... is `text`: compared where it is kept, of any length */
+    bool spells(TokenIndex i, const char *text);
     /* ... of its piece k alone ([lex.phases]/1.6), of pieces()'s count */
     void piece_spelling(TokenIndex i, size_t k, common::Buffer *out);
     /* the number of the token's identifier (the preprocessor's, so equal
@@ -154,6 +156,7 @@ class TokenStream
     OwnedArray<KeptPieces> kept;
     /* token i's entry, empty if it has none */
     CheckedSpan<const KeptPieces> kept_of(TokenIndex i) const;
+    CheckedSpan<const char> kept_spelling(TokenIndex i);
     OwnedArray<PreprocessingToken> preprocessing_tokens;
     /* the names name_token gave, rare (an identifier's own number is its
        preprocessing token's, set when first asked) */

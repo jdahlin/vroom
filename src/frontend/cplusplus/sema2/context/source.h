@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include <string_view>
+
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -76,7 +78,23 @@ class SourceReader
     /* clang's extension `id` is an error at `at`: no -W option, pragma or
        system header makes it less */
     bool is_error(DiagnosticId id, Location at) const;
+    bool is_warning(DiagnosticId id, Location at) const;
+    /* -w */
+    bool warnings_off() const;
     bool in_system_header(Location at) const;
+    /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
+       `at`; none seen: the default */
+    SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
+    /* [ext:clang_blocks]: -fblocks */
+    bool blocks_enabled() const
+    {
+        return tokens.files.behavior.has(Extension::ClangBlocks);
+    }
+    /* [ext:clang_matrix_type]: -fenable-matrix */
+    bool matrix_enabled() const
+    {
+        return tokens.files.behavior.enable_matrix;
+    }
     void severities_from(DiagnosticConsumer &consumer)
     {
         severities = consumer;
@@ -102,6 +120,9 @@ class SourceReader
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */
     Location last_location(SyntaxRef written) const;
+    /* the '}' that closes the brace at `open` (`open` itself when it is no
+       brace) */
+    Location closing_brace(Location open) const;
     /* `a` is written before `b` in the translation unit */
     static bool precedes(Location a, Location b)
     {
@@ -117,6 +138,14 @@ class SourceReader
     Name name(SyntaxElement identifier);
     /* ... the name spelled `spelled`: a declaration the compiler makes */
     Name name_of(const char *spelled);
+    /* [over.literal]/1: the name of the literal operators of `suffix` */
+    Name literal_operator_name(std::string_view suffix);
+    /* [lex.ext]/1: where a user-defined-literal's ud-suffix begins in its
+       spelling */
+    size_t literal_suffix_offset(SyntaxElement literal) const;
+    /* [lex.fcon]: the long double of a floating-point-literal spelled
+       `digits`, without separators or suffix */
+    ConstantValue long_double_of(std::string_view digits) const;
     /* the name's identifier as written, NUL terminated, and its length */
     const char *spelling(Name name, size_t *length) const;
     /* a token as written, into `out`; its length */
@@ -142,6 +171,9 @@ class SourceReader
        node which the parser left out of the tree (it changes nothing vcc
        generates) */
     Optional<AttributeToken> dropped_attribute_after(SyntaxRef written);
+    /* [ext:clang_predefined_names]: the names the preferred_name attributes
+       of the translation unit give */
+    CheckedSpan<const Name> preferred_names();
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a
@@ -158,6 +190,9 @@ class SourceReader
        i-th of those units */
     FundamentalType string_literal_type(SyntaxElement literal) const;
     StringUnits string_literal_units(SyntaxElement literal) const;
+    /* the code units of characters the implementation makes, kept with the
+       literals' */
+    StringUnits synthesized_units(const char *text, size_t length);
     /* the characters of an ordinary string-literal, escape sequences
        decoded, appended to `out` */
     void characters(StringUnits units, common::Buffer *out) const;
@@ -166,9 +201,10 @@ class SourceReader
        little-endian as the targets are */
     void write_units(StringUnits units, uint32_t count, uint32_t size,
                      uint8_t *bytes) const;
-    /* the payload __builtin_nan's string gives, an integer as strtoull
-       reads it; none: another string, the C library's to read */
-    Optional<uint64_t> nan_payload(StringUnits units) const;
+    /* the payload the string of `argument`, __builtin_nan's, gives, an
+       integer as strtoull reads it; none: another string, the C library's
+       to read, or no string-literal */
+    Optional<uint64_t> nan_payload(Expression argument) const;
     /* an ordinary string-literal's characters as a name (an asm label's,
        a section's); none for another literal, or one with a null
        character or longer than a symbol may be here */
@@ -234,6 +270,8 @@ class SourceReader
     /* [abi:class-types]: the classes are laid out as Microsoft's compiler
        does */
     bool microsoft_layout() const;
+    /* [ext:microsoft_declspec]: -fms-extensions */
+    bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the
        class as their types do */
     bool unnamed_bit_fields_align() const;
@@ -275,6 +313,8 @@ class SourceReader
 
   private:
     TokenStream &tokens;
+    OwnedArray<Name> preferred;
+    bool preferred_found = false;
     Optional<DiagnosticConsumer &> severities;
 };
 

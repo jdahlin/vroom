@@ -33,3 +33,8 @@ src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:12 L	size 1 dsize 
 src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:13 M	size 2 dsize 0 align 1; base	0	E; bits	0	0	; field	1	e	[class.bit]/2
 src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:4 C	size 2 dsize 2 align 1; base	0	E; bits	0	0	; field	1	e	[class.bit]/2
 src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:5 D	size 2 dsize 2 align 1; base	0	E; bits	0	3	; field	1	e	[class.bit]/2
+# [ext:clang_pass_object_size] a parameter's attribute makes an overload, the better one at a call (clang's AST names it); the old analysis takes the two for one function.
+src/test/cxx/run/abi.mangle-overloadable-fortify.cpp:16:12 atoi	src/test/cxx/run/abi.mangle-overloadable-fortify.cpp:8:1	[over.match.best]/2
+src/test/cxx/run/ext.gnu-inline-overloadable-address.cpp:31:12 memset	src/test/cxx/run/ext.gnu-inline-overloadable-address.cpp:14:1	[over.match.best]/2
+src/test/cxx/run/ext.gnu.overloadable-static-redecl.cpp:19:9 my_fortify_fn	src/test/cxx/run/ext.gnu.overloadable-static-redecl.cpp:9:1	[over.match.best]/2
+src/test/cxx/run/over.match.best-fortify-wrapper.cpp:12:21 vf	src/test/cxx/run/over.match.best-fortify-wrapper.cpp:8:5	[over.match.best]/2

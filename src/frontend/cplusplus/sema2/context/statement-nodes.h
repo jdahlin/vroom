@@ -54,10 +54,12 @@ class StatementNode : public StagedNode
 
 /* [stmt.return]: return, of its operand if any */
 struct ReturnNode : StatementNode {
-    ReturnNode(Location at, Optional<Expression> operand)
+    /* (`tail`: [ext:clang_musttail]) */
+    ReturnNode(Location at, Optional<Expression> operand, bool tail = false)
         : StatementNode(at, StatementKind::Return,
                         {.operand = index_of(operand)})
     {
+        record.tail = tail;
     }
 };
 

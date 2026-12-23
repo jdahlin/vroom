@@ -39,13 +39,17 @@ void DeclarationRules::named_namespace_definition(
     for (SyntaxElement e : specifiers)
         if (!attributes(context, e, AttributeSubject::Namespace, effects))
             return;
-    if (!(effects.symbol.without_visibility() == SymbolAttributes()) &&
-        !no_effects(context, effects))
+    SymbolAttributes rest = effects.symbol.without_visibility();
+    rest.abi_tag = none_value;
+    if (!(rest == SymbolAttributes()) && !no_effects(context, effects))
         return;
     auto defined = namespace_named(context, written.identifier(),
                                    syntax::namespace_is_inline(written));
     if (!defined)
         return;
+    /* [impl.clang]: abi_tag is ignored on a namespace that is not inline */
+    if (!defined->is_inline())
+        effects.symbol.abi_tag = none_value;
     /* ([impl.clang]: of the namespace, whichever definition says it) */
     if (!(effects.symbol == SymbolAttributes()))
         defined->add_symbol_attributes(context, effects.symbol);

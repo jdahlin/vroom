@@ -17,6 +17,7 @@ namespace cplusplus::sema2
 class Class;
 class Context;
 class DataMember;
+class Property;
 struct MemberAssertion;
 struct BaseUsing;
 struct DependentFriend;
@@ -83,6 +84,13 @@ enum class DeclarationKind : uint8_t {
     /* [temp.friend]: a class template's friend declaration its arguments
        decide: declares nothing, and is made again in each specialization */
     Friend,
+    /* [ext:microsoft_declspec]: a __declspec(property) member, a name for
+       its get= and put= functions; no object's */
+    Property,
+    /* [ext:clang_using_declarator_attributes]: a using_if_exists
+       using-declarator that names nothing: a name of the scope, which
+       lookup finds and no use may name */
+    UnresolvedUsing,
 };
 
 /* [class.access]/1: a member's access */
@@ -91,6 +99,19 @@ enum class MemberAccess : uint8_t {
     Protected = 2,
     Private = 4,
 };
+
+/* [ext:gnu_attributes] preserve_most and preserve_all: a function type's
+   calling convention (the callee keeps more registers), which clang makes
+   part of the type ([abi:mangling]: the Itanium ABI does not encode it) */
+enum class CallingConvention : uint8_t { Standard, PreserveMost, PreserveAll };
+
+/* the attribute clang spells it with (none for the standard one) */
+constexpr const char *convention_attribute(CallingConvention convention)
+{
+    constexpr std::array<const char *, 3> spellings = {"", "preserve_most",
+                                                       "preserve_all"};
+    return spellings[static_cast<size_t>(convention)];
+}
 
 /* [ext:gnu_attributes]: a symbol's ELF visibility */
 enum class SymbolVisibility : uint8_t { Unsaid, Default, Hidden, Protected };
@@ -136,13 +157,34 @@ enum class SymbolRequest : uint16_t {
     Uninitialized = 2048,
     /* unavailable: a use of it is ill-formed */
     Unavailable = 4096,
+    /* [ext:gnu_attributes]: a variable's destructor is not run at exit */
+    NoDestroy = 8192,
+    /* [ext:gnu_attributes]: as static */
+    InternalLinkage = 16384,
+    /* require_constant_initialization: a variable's, as constinit */
+    ConstantInitialization = 32768,
 };
 /* those only a function takes */
 inline constexpr uint16_t function_requests = static_cast<uint16_t>(
     ~(static_cast<unsigned>(SymbolRequest::Retain) |
       static_cast<unsigned>(SymbolRequest::Excluded) |
       static_cast<unsigned>(SymbolRequest::Unavailable) |
-      static_cast<unsigned>(SymbolRequest::Uninitialized)));
+      static_cast<unsigned>(SymbolRequest::Uninitialized) |
+      static_cast<unsigned>(SymbolRequest::NoDestroy) |
+      static_cast<unsigned>(SymbolRequest::InternalLinkage) |
+      static_cast<unsigned>(SymbolRequest::ConstantInitialization)));
+
+/* [ext:gnu_attributes] aligned of a typedef-name: the alignment of what is
+   declared through the name where it is not the type's own (0: it is);
+   of a templated one, the value-dependent expression */
+struct AliasAlignment {
+    uint32_t bytes = 0;
+    Optional<ExpressionIndex> dependent;
+    explicit operator bool() const
+    {
+        return bytes || dependent;
+    }
+};
 
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
@@ -156,6 +198,8 @@ struct SymbolAttributes {
     /* constructor(N), destructor(N): run before main, after it (0: the
        default priority) */
     uint16_t priority = 0;
+    /* init_priority(N): of a variable's dynamic initialization (0: none) */
+    uint16_t init_priority = 0;
     bool before_main = false;
     bool after_main = false;
     /* a definition elsewhere may replace it, or there may be none */
@@ -179,6 +223,12 @@ struct SymbolAttributes {
     Optional<Name> no_specializations_message;
     /* unavailable("message") */
     Optional<Name> unavailable_message;
+    /* [abi:mangle.abi-tag]: abi_tag("tag"): of a class, function,
+       variable or inline namespace */
+    Optional<Name> abi_tag;
+    /* cleanup(f): the function an automatic variable's address is passed
+       to as its scope ends */
+    Optional<DeclarationIndex> cleanup;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
     /* type_visibility: of a class's virtual tables and type_info alone */
     SymbolVisibility type_visibility = SymbolVisibility::Unsaid;
@@ -208,7 +258,17 @@ struct SymbolAttributes {
        alignment: the typedef-name's; of a data member, that of the
        typedef-name its type was written as */
     uint32_t alias_alignment = 0;
+    /* ... dependent_alignment is that typedef-name's: its value replaces
+       the type's alignment */
+    bool dependent_of_alias = false;
 
+    AliasAlignment alias() const
+    {
+        AliasAlignment named{.bytes = alias_alignment};
+        if (dependent_of_alias)
+            named.dependent = dependent_alignment;
+        return named;
+    }
     bool asks(SymbolRequest request) const
     {
         return requests & static_cast<uint16_t>(request);
@@ -216,6 +276,32 @@ struct SymbolAttributes {
     void take_back(SymbolRequest request)
     {
         requests &= static_cast<uint16_t>(~static_cast<unsigned>(request));
+    }
+    /* what a declaration asks of the symbols of a class's members:
+       visibility, abi_tag, exclude_from_explicit_instantiation */
+    bool has_symbols() const
+    {
+        return visibility != SymbolVisibility::Unsaid ||
+               type_visibility != SymbolVisibility::Unsaid || abi_tag ||
+               asks(SymbolRequest::Excluded);
+    }
+    void inherit_symbols(const SymbolAttributes &other)
+    {
+        if (other.visibility != SymbolVisibility::Unsaid)
+            visibility = other.visibility;
+        if (other.type_visibility != SymbolVisibility::Unsaid)
+            type_visibility = other.type_visibility;
+        if (other.abi_tag)
+            abi_tag = other.abi_tag;
+        requests |=
+            other.requests & static_cast<uint16_t>(SymbolRequest::Excluded);
+    }
+    void drop_symbols()
+    {
+        visibility = SymbolVisibility::Unsaid;
+        type_visibility = SymbolVisibility::Unsaid;
+        abi_tag = none_value;
+        take_back(SymbolRequest::Excluded);
     }
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
@@ -228,6 +314,8 @@ struct SymbolAttributes {
             target = other.target;
         if (other.priority)
             priority = other.priority;
+        if (other.init_priority)
+            init_priority = other.init_priority;
         before_main = before_main || other.before_main;
         after_main = after_main || other.after_main;
         weak = weak || other.weak;
@@ -244,6 +332,10 @@ struct SymbolAttributes {
             no_specializations_message = other.no_specializations_message;
         if (other.unavailable_message)
             unavailable_message = other.unavailable_message;
+        if (other.abi_tag)
+            abi_tag = other.abi_tag;
+        if (other.cleanup)
+            cleanup = other.cleanup;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
         if (other.type_visibility != SymbolVisibility::Unsaid)
@@ -261,6 +353,7 @@ struct SymbolAttributes {
         trivial_abi = trivial_abi || other.trivial_abi;
         if (other.alias_alignment)
             alias_alignment = other.alias_alignment;
+        dependent_of_alias = dependent_of_alias || other.dependent_of_alias;
     }
     /* what it asks besides a visibility */
     SymbolAttributes without_visibility() const
@@ -280,6 +373,7 @@ struct SymbolAttributes {
         rest.packed = false;
         rest.alignment_limit = 0;
         rest.alias_alignment = 0;
+        rest.dependent_of_alias = false;
         return rest;
     }
     bool asks_alignment() const
@@ -335,6 +429,9 @@ class Declaration : public Handle<DeclarationIndex>
     bool asks(SymbolRequest request) const;
     /* unavailable("message") of it or of what it is instantiated from */
     Optional<Name> unavailable_message() const;
+    /* [abi:mangle.abi-tag]: its own tag, or that of the pattern it was
+       instantiated from */
+    Optional<Name> abi_tag() const;
     /* ... `added` to it (context/function.cpp) */
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;
@@ -353,6 +450,7 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Template> as_template() const;
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
+    Optional<Property> as_property() const;
     Optional<MemberAssertion> as_static_assert() const;
     Optional<BaseUsing> as_base_using() const;
     Optional<DependentFriend> as_dependent_friend() const;

@@ -1,6 +1,7 @@
 /*
  * subobject.cpp: the subobjects of an object (subobject.h).
  */
+#include "common/softfloat.h"
 #include "subobject.h"
 
 #include <algorithm>
@@ -48,8 +49,8 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
         return ConstantValue::of(
             context.half_kept(static_cast<uint16_t>(low), which));
     if (which == FundamentalType::Float)
-        return ConstantValue::of(std::bit_cast<uint64_t>(static_cast<double>(
-            std::bit_cast<float>(static_cast<uint32_t>(low)))));
+        return ConstantValue::of(
+            common::kept_of_float(static_cast<uint32_t>(low)));
     if (which == FundamentalType::Double || which == FundamentalType::None)
         return ConstantValue::of(low);
     if (bit_field) {
@@ -74,7 +75,7 @@ bool is_scalar_value(Type type)
     type = type.atomic_value();
     return type.is_integral() || type.is_floating_point() ||
            type.is_enumeration() || type.as_pointer() ||
-           type.as_member_pointer() ||
+           type.as_member_pointer() || type.as_block_pointer() ||
            type.fundamental_type() == FundamentalType::StdNullptrT;
 }
 
@@ -124,6 +125,8 @@ class SubobjectSearch
             return in_class(*c, base, offset);
         if (auto vector = type.as_vector())
             return in_vector(*vector, base, offset);
+        if (auto complex = type.as_complex())
+            return in_complex(complex->part(), base, offset);
         return false;
     }
 
@@ -161,6 +164,17 @@ class SubobjectSearch
             return false;
         found.first = base + offset;
         found.count = 1U;
+        return true;
+    }
+    /* [ext:gnu_complex]: the two parts, as an array's elements */
+    bool in_complex(Type part, uint32_t base, uint32_t offset)
+    {
+        auto layout = context.layout(part);
+        if (!layout || !same_object_type(part, target) ||
+            offset % layout->size || offset / layout->size >= 2)
+            return false;
+        found.first = base;
+        found.count = 2U;
         return true;
     }
     bool in_class(Class c, uint32_t base, uint32_t offset)
@@ -226,8 +240,7 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
    of only such members ([expr.const]/5.9: a copy of it reads nothing) */
 static bool holds_value(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     if (!c || c->is_polymorphic())
         return true;
@@ -244,8 +257,7 @@ static bool holds_value(Type type)
 /* [expr.const] */
 static bool has_mutable(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     if (!c)
         return false;
@@ -305,8 +317,7 @@ bool reads_mutable(const Context &context, Type root, uint32_t offset,
 /* [dcl.init] */
 bool zero_initializes(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     if (auto pointer = type.as_member_pointer())
         return pointer->to_function();
     auto c = type.as_class();

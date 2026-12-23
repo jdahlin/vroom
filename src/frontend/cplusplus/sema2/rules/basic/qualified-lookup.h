@@ -85,8 +85,14 @@ class QualifiedNameRules
        set); empty when there are none ([namespace.qual]/3's error is the
        caller's: what it names differs, not_found_in) */
     Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
-                                  SyntaxElement at,
+                                  Location at,
                                   LookupFor which = LookupFor::Any);
+    Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
+                                  SyntaxElement at,
+                                  LookupFor which = LookupFor::Any)
+    {
+        return lookup(region, name, context.location(at), which);
+    }
 
   private:
     Context &context;
@@ -107,6 +113,9 @@ struct Qualifier {
     Optional<Type> dependent;
     /* the names written before the dependent type */
     WrittenQualifier written;
+    /* the typedef-name of a dependent type that alone names it, else
+       Name(0) */
+    Name alias{0};
 };
 /* (`declarator`: a declarator-id's, whose nested classes are named as in
    the member declared, [class.access]/6) */

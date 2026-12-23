@@ -101,6 +101,14 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
     return Optional<Function>();
 }
 
+/* `call`, written with the operator */
+Analysed<Expression> ExpressionRules::as_operator(Analysed<Expression> call)
+{
+    if (call)
+        context.mark_operator_syntax(*call, false);
+    return call;
+}
+
 /* [over.call]/1: "a call expression where the postfix-expression is of
    class type ... x(arg1, ...) is interpreted as x.operator()(arg1, ...)
    for a class object x of type T if T::operator()(T1, T2, T3) exists and
@@ -150,8 +158,9 @@ ExpressionRules::object_call(const CallPlace &place, Expression object,
         return context.ill_formed(place.at, "over.call.object",
                                   "type '{}' does not provide a call operator",
                                   object.type());
-    return member_function_call(place.callee, place.at, name, object, *found,
-                                arguments, written, place.closing);
+    return as_operator(member_function_call(place.callee, place.at, name,
+                                            object, *found, arguments, written,
+                                            place.closing));
 }
 
 /* [over.sub]/1: "a subscripting expression x[y] is interpreted as
@@ -173,8 +182,8 @@ Analysed<Expression> ExpressionRules::object_subscript(Location at,
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(index);
     ScratchFrame<SyntaxElement> written(context.scratch);
-    return member_function_call(SyntaxElement(), at, name, object, *found,
-                                arguments, written, at);
+    return as_operator(member_function_call(SyntaxElement(), at, name, object,
+                                            *found, arguments, written, at));
 }
 
 /* [over.ref]/1: "An expression x->m is interpreted as (x.operator->())->m

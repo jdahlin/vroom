@@ -4,11 +4,13 @@
  *     postfix-expression:
  *         postfix-expression ( expression-list_opt )
  */
+#include "source-location.h"
 #include "../template/templates.h"
 #include "../class/special-members.h"
 #include "../../context/specializations.h"
 #include "../basic/allocation-functions.h"
 #include "expressions.h"
+#include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -20,6 +22,7 @@
 #include "../declaration/declarations.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
+#include "../overload/enable-if.h"
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 #include "../class/member-lookup.h"
@@ -121,17 +124,30 @@ ExpressionRules::subscript_operation(PostfixOperation at,
 {
     SyntaxElement index = written.index();
     if (!index ||
-        (!index.is_token() && (BracedInitList::accepts(index.kind()) ||
-                               InitializerClauses::accepts(index.kind()))))
+        (!index.is_token() && InitializerClauses::accepts(index.kind())))
         return context.not_yet(written.bracket(), "expr.sub",
                                "a subscript of other than one expression");
-    auto array = expression(written.operand());
-    auto subscript = expression(index);
+    auto array = place_operand(written.operand());
+    /* [over.sub]/1: a braced-init-list is the operator[]'s argument */
+    bool braced = !index.is_token() && BracedInitList::accepts(index.kind());
+    Analysed<Expression> subscript = Failed{Failure::Diagnosed};
+    if (braced)
+        subscript =
+            InitializationRules(context).braced_list(BracedInitList(index));
+    else
+        subscript = expression(index);
     if (auto poison = poisoned(array, subscript))
         return *poison;
+    if (array->kind() == ExpressionKind::Property)
+        return property_subscripted(*array, *subscript);
     if (auto dependent = dependent_operation(at, DependentForm::Subscript, 0,
                                              *array, *subscript))
         return *dependent;
+    if (braced && !array->type().as_class() &&
+        array->kind() != ExpressionKind::Property)
+        return context.ill_formed(context.location(written.bracket()),
+                                  "expr.sub",
+                                  "array subscript is not an integer");
     return subscript_values(context.location(written.bracket()), *array,
                             *subscript);
 }
@@ -163,12 +179,13 @@ ExpressionRules::dependent_call(Location at, Expression callee,
    instantiation's: an argument is type-dependent, or a function's return
    type is deduced from a templated body ([dcl.spec.auto]/12), or its
    constraint is one of the class's arguments */
-static bool instantiation_decides(const LookupResult &found,
-                                  const ScratchFrame<Expression> &arguments)
+bool ExpressionRules::waits_for_instantiation(
+    const LookupResult &found, const ScratchFrame<Expression> &arguments)
 {
     bool decides = false;
     for (Expression argument : arguments)
-        decides = decides || argument.is_type_dependent();
+        decides = decides || argument.is_type_dependent() ||
+                  of_template_block(argument.type());
     for (Declaration d : found)
         if (auto f = d.as_function())
             decides =
@@ -176,6 +193,15 @@ static bool instantiation_decides(const LookupResult &found,
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
     return decides;
+}
+
+/* [temp.dep.type]/9: an enumeration of a template's block, another type in
+   each instantiation */
+bool ExpressionRules::of_template_block(Type type)
+{
+    auto enumeration = type.as_enumeration();
+    return enumeration && enumeration->scope().is_block() &&
+           enumeration->is_pattern();
 }
 
 /* whether a lookup found one function alone, a non-static member */
@@ -200,10 +226,7 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
     auto c = source.as_class();
     if (!c || !c->is_pattern())
         return false;
-    Type to = destination;
-    if (auto reference = to.as_reference())
-        to = reference->referred();
-    auto target = to.as_class();
+    auto target = destination.without_reference().as_class();
     return !target || (!(*target == *c) && !c->derives_from(*target));
 }
 
@@ -268,9 +291,7 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
    associated entities are the specialization's */
 static bool associates_current_instantiation(Type type)
 {
-    Type t = type;
-    if (auto reference = t.as_reference())
-        t = reference->referred();
+    Type t = type.without_reference();
     if (auto pointer = t.as_pointer())
         t = pointer->pointee();
     return ExpressionRules::of_current_instantiation(t);
@@ -279,6 +300,18 @@ static bool associates_current_instantiation(Type type)
 /* [temp.arg.explicit]: a call of the function templates `found` by the
    template-id's name, its explicit arguments; a dependent one's name is
    looked up again from `scope` */
+bool names_static_member(LookupResult found)
+{
+    bool static_ = false;
+    for (Declaration d : found) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        static_ = static_ || (f && !f->object_class());
+    }
+    return static_;
+}
+
 bool names_non_static_member(LookupResult found)
 {
     bool non_static = false;
@@ -360,6 +393,10 @@ Analysed<Expression> ExpressionRules::template_id_call(
                 *first, explicit_of(given.span(), ends, 0));
         else
             unresolved_id = *unfound;
+        if (Checked captured = LambdaRules(context).dependent_member_call(
+                context.location(id), found, arguments, given.span());
+            !captured)
+            return captured.failure();
         Expression unresolved = new (context)
             UnresolvedNameNode(id, name, scope, context.next_declaration(),
                                unresolved_id, qualifier);
@@ -409,7 +446,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 return also_items(looked_up.failure(), written.arguments());
             member = *looked_up;
         }
+    Restore<Optional<Location>> start(context.callee_start,
+                                      Optional<Location>());
     ScratchFrame<Expression> arguments(context.scratch);
+    if (!member)
+        context.callee_start = context.location(written.node);
     if (Checked analysed = call_arguments(written_arguments, &arguments);
         !analysed)
         return analysed.failure();
@@ -421,12 +462,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
                               arguments);
     }
     if (member) {
-        bool functions = true;
-        for (Declaration d : member->found)
-            functions = functions && (d.as_function() || d.as_template());
+        bool functions = member->found.all_functions();
         /* [temp.dep]/1: a type-dependent argument: overload resolution is
            the instantiation's (its object analysed already, `->` gone) */
-        bool waits = instantiation_decides(member->found, arguments);
+        bool waits = waits_for_instantiation(member->found, arguments);
         /* [temp.dep.expr]/3: ... as are a template-id's dependent
            arguments */
         Optional<Type> named;
@@ -458,11 +497,14 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 none_value, member->qualified);
         /* (a data member's value is called through: [expr.call]/1;
            its object, analysed already, is not analysed again) */
-        if (!member->found.first()->as_data_member())
+        if (!member->found.first()->as_data_member() &&
+            !member->found.first()->as_property())
             return context.not_yet(member->place, "class.mem",
                                    "a call of a member other than a "
                                    "function or data member");
         auto target = member_expression(*member);
+        if (target && target->kind() == ExpressionKind::Property)
+            target = property_read(*target);
         if (!target)
             return target.failure();
         return call_through(written, *target, arguments, written_arguments);
@@ -478,6 +520,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto looked_up = NameLookup(context).unqualified(context.name(id), id);
         if (!looked_up)
             return looked_up.failure();
+        /* [expr.type.conv]: a builtin template's simple-template-id is a
+           type */
+        if (looked_up->empty() && context.is_reserved(context.name(id)) &&
+            context.builtin_template(context.name(id), context.location(id)))
+            return type_conversion(written.node, written.callee(),
+                                   written.arguments());
         /* [temp.names]/8: a variable template's, an object called through */
         if (auto first = looked_up->first())
             if (auto t = first->as_template();
@@ -520,7 +568,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
            argument is looked up again at instantiation, by ADL too, from
            where it was written ([temp.res]/10: the functions declared
            before the definition, which lookup from here finds) */
-        bool dependent_arguments = instantiation_decides(found, arguments);
+        bool dependent_arguments = waits_for_instantiation(found, arguments);
         for (Expression argument : arguments)
             dependent_arguments =
                 dependent_arguments ||
@@ -557,9 +605,13 @@ ExpressionRules::function_call(PostfixOperationCall written)
                         false),
                     arguments);
             }
-            Expression unresolved = new (context)
-                UnresolvedNameNode(name_written, name, context.scope(),
-                                   context.next_declaration());
+            if (Checked captured = LambdaRules(context).dependent_member_call(
+                    context.location(name_written), found, arguments);
+                !captured)
+                return captured.failure();
+            Expression unresolved = new (context) UnresolvedNameNode(
+                name_written, name, context.scope(), context.next_declaration(),
+                {}, found.empty() && is_builtin_function(context, name));
             return dependent_call(context.location(written.node), unresolved,
                                   arguments);
         }
@@ -579,6 +631,16 @@ ExpressionRules::function_call(PostfixOperationCall written)
         if (found.empty()) {
             /* [lex.name]/3: a reserved name is the implementation's: a
                builtin, which sema2 declares none of yet */
+            /* [ext:clang_matrix_type]: there only with -fenable-matrix */
+            if (!context.matrix_enabled()) {
+                size_t length = 0;
+                const char *spelled = context.spelling(name, &length);
+                if (std::string_view(spelled, length)
+                        .starts_with("__builtin_matrix_"))
+                    return context.ill_formed(
+                        name_written, "expr.call",
+                        "matrix types extension is disabled");
+            }
             if (context.is_reserved(name))
                 return context.not_yet(name_written, "lex.name",
                                        "a builtin of the implementation");
@@ -592,9 +654,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
            function ... the function call is an ordinary unqualified
            function call": a name of functions; of an object, the call is
            through its value (below) */
-        bool functions = true;
-        for (Declaration d : found)
-            functions = functions && (d.as_function() || d.as_template());
+        bool functions = found.all_functions();
         /* [over.call.func]/3: "If the keyword this is in scope and refers
            to class T, or a derived class of T, then the implied object
            argument is (*this)" */
@@ -734,11 +794,16 @@ ExpressionRules::function_call(PostfixOperationCall written)
             /* [temp.dep.expr]/3, [temp.dep.type]/4: a member of the current
                instantiation called with a type-dependent argument is
                chosen at instantiation */
-            bool dependent = instantiation_decides(*found, arguments);
+            bool dependent = waits_for_instantiation(*found, arguments);
             for (Expression argument : arguments)
                 dependent = dependent ||
                             associates_current_instantiation(argument.type());
             if (functions && dependent) {
+                if (Checked captured =
+                        LambdaRules(context).dependent_member_call(
+                            context.location(identifier), *found, arguments);
+                    !captured)
+                    return captured.failure();
                 if (region->kind() == QualifiedRegion::Kind::Class)
                     return dependent_call(
                         written.node,
@@ -751,7 +816,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
                         arguments);
                 Expression unresolved = new (context) UnresolvedNameNode(
                     identifier, name, region->members(),
-                    context.next_declaration(), written_before);
+                    context.next_declaration(), written_before,
+                    found->empty() &&
+                        region->kind() == QualifiedRegion::Kind::Global &&
+                        is_builtin_function(context, name));
                 return dependent_call(written.node, unresolved, arguments);
             }
             /* [class.mfct.non-static]/3: (*this).X::f(), the object as one
@@ -1223,7 +1291,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
         bool plain = object.kind() == ExpressionKind::Name ||
                      (object.kind() == ExpressionKind::Indirection &&
                       object.operand().kind() == ExpressionKind::This);
-        Expression call = new (context) CallExpression(place, *best, converted);
+        Expression call = new (context)
+            CallExpression(place, *best, converted, false, qualified);
         if (best->constexpr_kind() == ConstexprKind::Consteval) {
             auto constant =
                 ConstantExpressionRules(context).immediate(place, call, *best);
@@ -1234,6 +1303,16 @@ Analysed<Expression> ExpressionRules::member_function_call(
         if (plain)
             return call;
         return new (context) CommaResult(place, object, call);
+    }
+    /* (an implied object the lambda-expression has not captured, of a set
+       with static members: [expr.prim.lambda.capture]/8 captures it now) */
+    if (context.active_lambda() && context.unevaluated == 0 &&
+        object.kind() == ExpressionKind::Indirection &&
+        object.operand().kind() == ExpressionKind::This) {
+        auto pointer = this_expression(place);
+        if (!pointer)
+            return pointer.failure();
+        object = new (context) Indirection(place, *pointer, object.type());
     }
     /* [over.match.funcs]/5: the implicit object parameter of a base's
        member function is bound to the base class subobject */
@@ -1312,8 +1391,11 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
         return dependent_call(place.at, target, arguments);
     /* [over.call.object]: an object of class type is called by its
        operator() or a surrogate call function */
-    if (type.as_class())
+    if (type.as_class()) {
+        Restore<Optional<Location>> start(
+            context.callee_start, Optional<Location>(place.parenthesis));
         return object_call(place, target, arguments, written);
+    }
     /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
        that result can be used only as the operand for the function call
        operator ()." */
@@ -1328,6 +1410,11 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
         if (auto to = target.type().as_pointer())
             function = to->pointee().as_function_type();
     }
+    /* ([ext:clang_blocks] its code takes the block itself first, which
+       is not lowered) */
+    if (!function && target.type().as_block_pointer())
+        return context.not_yet(place.parenthesis, "ext:clang_blocks",
+                               "a call of a block");
     if (!function)
         return context.ill_formed(
             place.parenthesis, "expr.call",
@@ -1379,6 +1466,18 @@ Analysed<bool> ExpressionRules::pass_arguments(
        makes the function not viable, reported once ([over.match.viable]/4) */
     Failures failures;
     for (; at < parameters.size(); at++) {
+        /* [basic.def.odr]/12.9: a class type "shall be complete if ... a
+           function with a return type or argument type of type T is
+           defined ... or called" */
+        if (auto c = parameters[at].as_class();
+            c && context.unevaluated == context.requirement_unevaluated) {
+            if (Checked made = TemplateRules(context).complete(*c); !made)
+                return made.failure();
+            if (!c->is_defined())
+                return context.ill_formed(place, "expr.call",
+                                          "argument type '{}' is incomplete",
+                                          parameters[at]);
+        }
         /* (overload resolution chose it: the rest are defaulted) */
         if (at >= arguments.size()) {
             auto given = default_argument_of(*called, at);
@@ -1389,6 +1488,9 @@ Analysed<bool> ExpressionRules::pass_arguments(
                 continue;
             }
             auto value = initialization.copy_initialize(parameters[at], *given);
+            if (value)
+                value = SourceLocationRules(context).used_at(
+                    *value, context.callee_start.value_or(place));
             if (!value) {
                 failures.add(value);
                 if (context.is_trapping() || value.diagnosed())
@@ -1434,6 +1536,11 @@ Analysed<bool> ExpressionRules::pass_arguments(
     }
     if (failures)
         return failures.failed();
+    if (called)
+        if (Checked checked =
+                EnableIfRules(context).diagnose(place, *called, *converted);
+            !checked)
+            return checked.failure();
     return true;
 }
 
@@ -1442,7 +1549,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
    converted to type void*", then the integral or floating-point promotion;
    an object of class type is copied (one with an "eligible non-trivial
    copy constructor" or destructor is conditionally-supported: clang's
-   error, not analysed yet) */
+   error) */
 Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
                                                         Expression argument)
 {
@@ -1459,16 +1566,24 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
             argument);
     if (auto c = type.as_class()) {
         SpecialMemberRules(context).prepare_calls(type);
-        /* (trivial_abi's: no one would destroy it) */
+        /* [impl.clang]: one with a non-trivial copy or move constructor or
+           destructor is an error, unless it is not evaluated */
         if (c->is_nontrivial_for_calls().value_or(true) ||
-            c->has_nontrivial_destructor())
-            return context.not_yet(place, "expr.call",
-                                   "passing an object of a non-trivial class "
-                                   "through an ellipsis");
+            c->has_nontrivial_destructor()) {
+            if (context.unevaluated)
+                return argument;
+            return context.ill_formed(
+                place, "expr.call",
+                "cannot pass object of non-trivial type '{}' through variadic "
+                "function; call will abort at runtime",
+                type);
+        }
         return initialization.copy_initialize(type.unqualified(), argument);
     }
     if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
-        !type.as_function_type() && !type.as_enumeration() && !type.as_vector())
+        !type.as_function_type() && !type.as_enumeration() &&
+        !type.as_vector() && !type.as_member_pointer() && !type.as_complex() &&
+        !type.as_block_pointer())
         return context.not_yet(place, "expr.call",
                                "passing this type through an ellipsis");
     auto value = initialization.pointer_value(argument);

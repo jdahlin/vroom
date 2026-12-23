@@ -68,8 +68,7 @@ static OperatorForm operator_form(PreprocessingOpOrPunc op)
    become one: each specialization is checked) */
 static bool class_or_enumeration(Type type)
 {
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     return type.as_class() || type.as_enumeration() || type.is_dependent();
 }
 
@@ -79,6 +78,64 @@ bool DeclarationRules::has_class_operand(ParameterList parameters)
     for (Parameter parameter : parameters)
         typed = typed || class_or_enumeration(parameter.type);
     return typed;
+}
+
+/* [lex.ccon]: a character type */
+static bool is_character(FundamentalType t)
+{
+    return t == FundamentalType::Char || t == FundamentalType::WcharT ||
+           t == FundamentalType::Char8T || t == FundamentalType::Char16T ||
+           t == FundamentalType::Char32T;
+}
+
+/* [over.literal]/2: "A declaration whose declarator-id is a
+   literal-operator-id shall be a declaration of a namespace-scope function
+   or function template"; /3: its parameter-declaration-clause one of the
+   listed ones, none with a default argument.  A template's (/5, /6) has
+   none */
+Checked DeclarationRules::literal_operator(Location id,
+                                           ParameterList parameters,
+                                           bool member)
+{
+    if (member)
+        return context.ill_formed(id, "over.literal",
+                                  "a literal operator shall be a "
+                                  "namespace-scope function");
+    bool fits = !parameters.variadic() && parameters.size() <= 2;
+    uint32_t i = 0;
+    Optional<Type> first;
+    for (Parameter parameter : parameters) {
+        if (parameter.has_default)
+            return context.ill_formed(parameter.where, "over.literal",
+                                      "a literal operator's parameter shall "
+                                      "not have a default argument");
+        Type type = context.unqualified(parameter.type);
+        if (i++ == 0) {
+            first = type;
+            continue;
+        }
+        fits = fits && type == Type::fundamental(context.size_type());
+    }
+    if (fits && first) {
+        if (auto pointer = first->as_pointer()) {
+            Type to = pointer->pointee();
+            fits = to.qualifiers() == CvQualifiers{.const_ = true} &&
+                   is_character(to.fundamental_type()) &&
+                   (parameters.size() == 2 ||
+                    to.fundamental_type() == FundamentalType::Char);
+        } else {
+            FundamentalType t = first->fundamental_type();
+            fits =
+                parameters.size() == 1 &&
+                (is_character(t) || t == FundamentalType::UnsignedLongLongInt ||
+                 t == FundamentalType::LongDouble);
+        }
+    }
+    if (!fits)
+        return context.ill_formed(id, "over.literal",
+                                  "a literal operator's parameters are not "
+                                  "one of the lists allowed");
+    return done;
 }
 
 /* [over.oper]/7: "An operator function shall either be a non-static
@@ -91,15 +148,20 @@ Checked DeclarationRules::operator_function(Location id, Name name,
                                             ParameterList parameters,
                                             bool member, bool static_)
 {
+    if (name.is_literal_operator())
+        return literal_operator(id, parameters, member);
     OperatorForm form = operator_form(name.operator_token());
-    /* [impl.clang]: a static operator() or operator[] is a C++23
-       extension */
-    if (member && static_ &&
-        (name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis ||
-         name.operator_token() == PreprocessingOpOrPunc::LeftBracket))
-        return context.not_yet(id, "over.oper",
-                               "a static operator() or operator[] (C++23)");
-    if (member && static_)
+    /* [ext:clang_later_edition_features]: a static operator() or
+       operator[] is C++23's */
+    bool later =
+        name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis ||
+        name.operator_token() == PreprocessingOpOrPunc::LeftBracket;
+    if (member && static_ && later)
+        context.warning(id, "c++23-extensions",
+                        "declaring overloaded '{}' as 'static' is a C++23 "
+                        "extension",
+                        name);
+    if (member && static_ && !later)
         return context.ill_formed(id, "over.oper",
                                   "overloaded '{}' cannot be a static member "
                                   "function",

@@ -9,6 +9,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
+#include "../template/implied-checks.h"
 
 #include <array>
 #include <utility>
@@ -30,7 +31,19 @@ Analysed<Statement> StatementRules::substatement(SyntaxElement written,
     Context::Nesting inner = context.nesting;
     inner.controlled = context.scope();
     Restore<Context::Nesting> nesting(context.nesting, inner);
-    return statement(syntax::Statement(written));
+    ImpliedChecks checks(context, context.saved_checks);
+    auto analysed = statement(syntax::Statement(written));
+    /* [temp.names]/7: a discardable substatement keeps its own constrained
+       aliases' checks, not the enclosing statement (a compound one's
+       statements keep theirs) */
+    if (entry != ScopeEntry::ConstexprIf || checks.empty() || !analysed)
+        return analysed;
+    Location at = context.location(written);
+    Expression held = checks.requires_expression(at);
+    ScratchFrame<sema2::Statement> both(context.scratch);
+    both.append(new (context) StaticAssertNode(at, held, 0));
+    both.append(*analysed);
+    return new (context) CompoundNode(at, both);
 }
 
 /* [stmt.if]/1: "If the condition ([stmt.select]) yields true the first

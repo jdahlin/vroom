@@ -324,7 +324,8 @@ static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
  * writes them all).  Those the result is in stay the result's; a result in
  * memory leaves rax as the caller had it (clang).
  */
-static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
+static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
+                                         uint32_t result)
 {
     cc::Context *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
@@ -336,7 +337,6 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
         codegen_fatal_report(e, c->syms[s].loc,
                              "x86-64: preserve_most and preserve_all are not "
                              "supported with this calling convention");
-    uint32_t result = x64_abi_result_registers(e, T(c, c->syms[s].ty)->base);
     static const auto general =
         std::to_array<const uint8_t>({Rax, Rcx, Rdx, Rsi, Rdi, R8, R9, R10});
 
@@ -354,7 +354,7 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
                 walk_slot_permanent(e, context->vector_save_bytes, 16);
 }
 
-VPRIV void x64_finish(CodegenContext *e, uint32_t s)
+VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
 {
     static const RecordLayout layout = {
         .stride = sizeof(Record),
@@ -378,7 +378,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s)
             sizeof(Record), offsetof(Record, opcode), x64_flow_table(),
             X64OpCount, e->debug_row_count ? x64_compact_remap : nullptr, &d);
     d.cursor = 0;
-    x64_preserved_registers_save(e, s);
+    x64_preserved_registers_save(e, s, result);
     /* (every level: clang's -O0 instruction selection emits no jump to the next block either) */
     e->x64_context->record_count = record_fallthrough_drop(
         e->x64_context->records, e->x64_context->record_count, &layout,

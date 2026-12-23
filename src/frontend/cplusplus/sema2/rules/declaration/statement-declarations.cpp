@@ -66,7 +66,15 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
                           {}, *meaning, meaning->declared(false, false));
     if (!meaning)
         return meaning.failure();
-    if (Checked checked = no_effects(context, meaning->effects); !checked)
+    DeclaratorMeaning aligned = *meaning;
+    if (Checked taken = take_alias(aligned, *specified, specifiers.alias, true);
+        !taken)
+        return taken.failure();
+    meaning = aligned;
+    /* [ext:gnu_attributes] cleanup alone of a condition's */
+    AttributeEffects others = meaning->effects;
+    SyntaxElement cleanup = others.take_cleanup();
+    if (Checked checked = no_effects(context, others); !checked)
         return checked.failure();
     if (meaning->function || meaning->type.as_function_type())
         return context.ill_formed(meaning->id, "stmt.pre",
@@ -74,8 +82,12 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
     if (meaning->type.as_array())
         return context.ill_formed(meaning->id, "stmt.pre",
                                   "an array type is not allowed here");
-    return variable_definition(meaning->id, meaning->type, specifiers,
-                               written.brace_or_equal_initializer());
+    auto made = variable_definition(meaning->id, meaning->type, specifiers,
+                                    written.brace_or_equal_initializer());
+    if (made && cleanup)
+        if (Checked checked = cleanup_of(*made, cleanup); !checked)
+            return checked.failure();
+    return made;
 }
 
 Analysed<RangeDeclaration>
@@ -106,6 +118,10 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
         return meaning.failure();
     if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
+    if (kept_alias(*specified, meaning->type, specifiers.alias))
+        return context.not_yet(meaning->id, "ext:gnu_attributes",
+                               "a for-range-declaration of a type of another "
+                               "alignment");
     if (meaning->function || meaning->type.as_function_type())
         return context.ill_formed(meaning->id, "stmt.ranged",
                                   "for range declaration must declare a "
@@ -129,6 +145,10 @@ DeclarationRules::initialized_variable(const NamedDeclaration &declared,
         auto deduced = deduced_type(declared.at, declared.name, type, element);
         if (!deduced)
             return deduced.failure();
+        if (Checked kept =
+                alias_not_kept(declared.at, deduced->completed, element);
+            !kept)
+            return kept.failure();
         type = deduced->completed;
     }
     if (declared.constexpr_ && !type.as_reference())

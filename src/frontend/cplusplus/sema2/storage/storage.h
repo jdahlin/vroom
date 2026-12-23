@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include "../model/source-location.h"
+
 #include "../model/class.h"
 #include "../model/closure.h"
 #include "../model/enumeration.h"
@@ -58,6 +60,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::Enumeration, i.position()};
     }
+    static DeclarationDetail property(PropertyRecordIndex i)
+    {
+        return {DeclarationKind::Property, i.position()};
+    }
     static DeclarationDetail enumerator(EnumeratorRecordIndex i)
     {
         return {DeclarationKind::Enumerator, i.position()};
@@ -65,6 +71,10 @@ class DeclarationDetail
     static DeclarationDetail using_target(DeclarationIndex i)
     {
         return {DeclarationKind::Using, i.position()};
+    }
+    static DeclarationDetail unresolved_using()
+    {
+        return {DeclarationKind::UnresolvedUsing, 0};
     }
     static DeclarationDetail static_assertion(VariableRecordIndex i)
     {
@@ -124,6 +134,11 @@ class DeclarationDetail
         expect(kind_ == DeclarationKind::Class);
         return ClassRecordIndex::at(position);
     }
+    PropertyRecordIndex property_record() const
+    {
+        expect(kind_ == DeclarationKind::Property);
+        return PropertyRecordIndex::at(position);
+    }
     EnumerationRecordIndex enumeration_record() const
     {
         expect(kind_ == DeclarationKind::Enumeration);
@@ -172,6 +187,8 @@ struct ParameterRecord {
     Optional<Name> name;
     bool has_default = false;
     Optional<ExpressionIndex> default_argument;
+    uint8_t object_size = 0;
+    uint32_t alias_alignment = 0;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */
@@ -284,8 +301,17 @@ struct Storage {
         /* [over.match.oper]/2: a call written as an assignment operator,
            whose right operand is sequenced before the left ([expr.ass]/1) */
         bool right_first : 1 = false;
+        /* Call, MemberCall: an operator function's call written with the
+           operator, which its mangled name writes ([abi:expressions]) */
+        bool operator_syntax : 1 = false;
+        /* ... of a rewritten or reversed candidate ([over.match.oper]/8),
+           another operation than was written */
+        bool rewritten_operator : 1 = false;
         /* Indirection: [expr.sub]/1, a subscript with an array operand */
         bool array_element : 1 = false;
+        /* Aggregate: [dcl.init]/16.6: initialized from parentheses, whose
+           temporaries bound to references are not lifetime-extended */
+        bool parenthesized_aggregate : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
@@ -312,6 +338,11 @@ struct Storage {
             ConversionKind conversion;
             /* the cast that wrote it, if one did */
             WrittenCast written;
+        };
+        /* ArrayElement: the array and the loops between */
+        struct ElementOf {
+            ExpressionIndex array;
+            uint32_t up;
         };
         /* Call: the function and its arguments */
         struct Called {
@@ -364,12 +395,14 @@ struct Storage {
                 StoredType type;
                 ExpressionIndex operand;
             } of;
-            bool alignof_;
-            bool of_expression;
+            bool alignof_ : 1;
+            bool of_expression : 1;
+            /* [ext:gnu_alignof_expression] written __alignof__ */
+            bool vendor : 1;
             /* [expr.sizeof]/5: sizeof...(what), a pack */
-            bool pack = false;
+            bool pack : 1 = false;
             /* ... whose elements are counted, `value` */
-            bool counted = false;
+            bool counted : 1 = false;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
@@ -384,6 +417,8 @@ struct Storage {
         struct Sequenced {
             ExpressionIndex left, right;
             bool and_ = false;
+            /* (a Comma: the bounds a size is measured after) */
+            bool of_size = false;
         };
         /* VectorOperation: the operator and its operands */
         struct VectorOperands {
@@ -413,6 +448,8 @@ struct Storage {
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
+            /* no declaration of it is found: a builtin's name */
+            bool builtin = false;
         };
         /* OverloadSet: the functions and templates; the template-id's
            explicit arguments, a written specialization's type */
@@ -421,6 +458,11 @@ struct Storage {
             StoredType arguments;
             bool has_arguments;
             bool address;
+        };
+        /* Property: the object and the subscripts, and the property */
+        struct PropertyUse {
+            Run<ExpressionIndex> operands;
+            DeclarationIndex property;
         };
         /* DependentMember: the name (a DependentName type) and the object
            (`arrow`: ->) */
@@ -437,6 +479,9 @@ struct Storage {
             /* its nested-name-specifier as written (a DependentScopeName's:
                what comes before the dependent type) */
             WrittenQualifier written;
+            /* DependentScopeName: the typedef-name that alone names the
+               qualifier, else Name(0) */
+            Name alias{0};
         };
         /* Requires: its requirements and its parameters' scope */
         struct Requirements {
@@ -453,6 +498,9 @@ struct Storage {
             StoredType type;
             RequirementKind kind;
             bool noexcept_, constrained;
+            /* made for a constrained alias template's use, not written
+               (RequirementNode's) */
+            bool implied;
         };
         /* Designated: the clause and its designator */
         struct DesignatedClause {
@@ -513,6 +561,7 @@ struct Storage {
             DependentOperation dependent;
             Unresolved unresolved;
             MemberName member_name;
+            PropertyUse property;
             DesignatedClause designated;
             ScopedName scoped;
             Overloads overloads;
@@ -527,6 +576,7 @@ struct Storage {
             VectorOperands vector;
             Named name;
             Converted lvalue_to_rvalue;
+            ElementOf element;
             Called call;
             CalledThrough call_through;
             ConvertedValue conversion;
@@ -557,6 +607,8 @@ struct Storage {
         /* While, For: the init-statement is the condition's declaration,
            made anew by each iteration ([stmt.while]/2) */
         bool condition_declared{};
+        /* Return: [ext:clang_musttail], its call a jump */
+        bool tail{};
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {
@@ -795,6 +847,9 @@ struct Storage {
         bool abstract : 1 = false;
         /* [class.pre]/5: its class-virt-specifier final */
         bool final_ : 1 = false;
+        /* [ext:gnu_zero_length_array]: it ends in a flexible array member,
+           its own or its last member's (a union's, any member's) */
+        bool flexible_array : 1 = false;
         /* [abi:class-types]: its primary base class is a (nearly empty)
            virtual one */
         bool primary_virtual : 1 = false;
@@ -904,6 +959,9 @@ struct Storage {
            whether they are signed */
         uint8_t value_bits = 0;
         bool signed_values = false;
+        /* [ext:gnu_attributes]: a typedef-name redeclaring its name with
+           aligned */
+        Optional<SymbolAttributesIndex> attributes;
         /* [temp.dep.type]/9.2: a template's enum-base that depends
            (underlying is a stand-in until an instantiation) */
         Optional<StoredType> dependent_base;
@@ -994,7 +1052,7 @@ struct Storage {
         bool written = false;
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
-        Optional<bool> satisfied;
+        Optional<Satisfaction> satisfied;
         uint32_t hash = 0;
     };
     struct FunctionRecord {
@@ -1154,6 +1212,13 @@ struct Storage {
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
+    /* [ext:microsoft_declspec]: a property: its type and its accessors'
+       names (none: not given) */
+    struct PropertyRecord {
+        StoredType type;
+        Optional<Name> get, put;
+    };
+    Table<PropertyRecordIndex, PropertyRecord> properties;
     Table<ScopeIndex, ScopeRecord> scopes;
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
@@ -1175,6 +1240,8 @@ struct Storage {
     struct TypeTraitRecord {
         Run<StoredType> arguments;
         TypeTraitKind trait{};
+        /* __array_extent's dimension, where it is value-dependent */
+        Optional<ExpressionIndex> operand;
     };
     Table<TypeTraitIndex, TypeTraitRecord> type_traits;
     List<StoredType> trait_arguments;
@@ -1194,6 +1261,23 @@ struct Storage {
        (storage/specialization-keys.h), open hashing: the first record of
        each bucket, chained through SpecializationRecord::next */
     OwnedArray<Optional<SpecializationIndex>> specialization_keys;
+    /* [class.base.init]/9: the default member initializers that name their
+       constructor's place (model/source-location.h); the last of a
+       constructor and member counts */
+    OwnedArray<BoundInitializer> bound_initializers;
+    /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
+       of a definition's parameters (by their scope), evaluated where the
+       declaration or the function is */
+    struct VariableBounds {
+        DeclarationIndex of;
+        ExpressionIndex bounds;
+    };
+    struct ParameterBounds {
+        ScopeIndex of;
+        ExpressionIndex bounds;
+    };
+    OwnedArray<VariableBounds> variable_bounds;
+    OwnedArray<ParameterBounds> parameter_bounds;
     TypeInterner compound_types;
     WideConstants wide_constants;
     /* what a record of a constant of `type` keeps in its 64 bits, and the

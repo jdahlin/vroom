@@ -398,7 +398,7 @@ SourcePosition TokenStream::position(TokenIndex i)
     return files.position(location(i));
 }
 
-size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
+CheckedSpan<const char> TokenStream::kept_spelling(TokenIndex i)
 {
     make_through(i);
     size_t at = i.index();
@@ -410,9 +410,22 @@ size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
     size_t begin = 0;
     if (first)
         begin = c_piece_end[first - 1];
-    size_t written = c_piece_end[c_token_end[at] - 1] - begin;
-    common::buffer_append(out, c_spellings.data() + begin, written);
-    return written;
+    return {c_spellings.data() + begin,
+            c_piece_end[c_token_end[at] - 1] - begin};
+}
+
+size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
+{
+    CheckedSpan<const char> characters = kept_spelling(i);
+    common::buffer_append(out, characters.data(), characters.size());
+    return characters.size();
+}
+
+bool TokenStream::spells(TokenIndex i, const char *text)
+{
+    CheckedSpan<const char> characters = kept_spelling(i);
+    return characters.size() == strlen(text) &&
+           !memcmp(characters.data(), text, characters.size());
 }
 
 uint32_t TokenStream::identifier(TokenIndex i)

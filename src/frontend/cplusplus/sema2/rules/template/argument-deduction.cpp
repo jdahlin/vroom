@@ -69,6 +69,17 @@ bool TemplateRules::specified_arguments(
         uint32_t last = used + 1;
         if (parameter.pack)
             last = given.size();
+        /* [temp.arg.explicit]/4: a pack of a known length takes that many */
+        if (parameter.pack) {
+            auto length = expanded_length(of, deduced.size(), of.where());
+            if (!length)
+                return false;
+            if (*length) {
+                if (given.size() - used < **length)
+                    return false;
+                last = used + **length;
+            }
+        }
         for (uint32_t i = used; i < last; i++)
             if (!of_kind(given[i], parameter.kind))
                 return false;
@@ -77,9 +88,9 @@ bool TemplateRules::specified_arguments(
                 {.argument = given[used++], .found = true, .explicit_ = true});
             continue;
         }
-        TemplateArgument pack = Specializations(context).pack(
-            {given.data() + used, given.size() - used});
-        used = given.size();
+        TemplateArgument pack =
+            Specializations(context).pack({given.data() + used, last - used});
+        used = last;
         deduced.append({.argument = pack, .found = true, .explicit_ = true});
     }
     return used == given.size();
@@ -209,10 +220,6 @@ Analysed<Optional<Function>> TemplateRules::conversion_candidate(Template of,
     Optional<Declaration> pattern = of.pattern();
     if (!pattern || !pattern->as_function())
         return Optional<Function>();
-    for (TemplateParameter parameter : of.parameters())
-        if (parameter.pack)
-            return context.not_yet(of.where(), "temp.variadic",
-                                   "a variadic conversion function template");
     /* /2: "If P is a reference type, the type referred to by P is used in
        place of P" */
     Type p = pattern->as_function()->return_type();
@@ -327,24 +334,7 @@ TemplateRules::deduced_specialization(Template of,
                 {elements.data(), elements.size()}));
             continue;
         }
-        if (d.found) {
-            found.append(d.argument);
-            continue;
-        }
-        /* [temp.arg.explicit]/3 */
-        if (parameter.pack) {
-            found.append(Specializations(context).pack({}));
-            continue;
-        }
-        /* [temp.deduct]/8: invalid with the arguments before it, a
-           failure of the deduction */
-        Diagnostics::Trap trap(context);
-        auto given = default_argument(of, k, found.span());
-        if (!given && given.failure().why == Failure::Diagnosed &&
-            trap.sprung()) {
-            trap.answered();
-            return Optional<Function>();
-        }
+        auto given = argument_found(of, k, d, found.span());
         if (!given)
             return given.failure();
         if (!*given)
@@ -374,6 +364,14 @@ TemplateRules::deduced_specialization(Template of,
         return valid.failure();
     if (!*valid)
         return Optional<Function>();
+    if (auto alias = context.alias_guide(of.index())) {
+        auto holds =
+            ClassDeduction(context).alias_guide_holds(*alias, of, found.span());
+        if (!holds)
+            return holds.failure();
+        if (!*holds)
+            return Optional<Function>();
+    }
     if (of.guide_of()) {
         auto holds = guide_holds(of, found.span(), deduced);
         if (!holds)
@@ -399,7 +397,8 @@ Analysed<bool> TemplateRules::pack_declaration_valid(
         return true;
     if (parameter.kind == TemplateParameterKind::NonType) {
         Type type = context.bound_type(parameter.type);
-        if (!type.is_dependent() || has_unexpanded_pack(context, type))
+        if (!type.is_dependent() || has_unexpanded_pack(context, type) ||
+            type.as_pack_expansion())
             return true;
         auto made = parameter_type(of, i, earlier, at);
         if (!made)
@@ -542,6 +541,9 @@ bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
         /* ([over.over]/4) */
         if (of && !set.overload_address())
             continue;
+        /* ([ext:gnu_attributes]: no address to take) */
+        if (f.first_sized_parameter())
+            continue;
         Type a = context.type_of(f);
         if (of)
             a = context.member_pointer_to(Type::of_class(*of), a);
@@ -577,12 +579,18 @@ Analysed<Optional<Function>> TemplateRules::addressed_specialization(
     depth = of.depth();
     if (target) {
         Function function = *pattern->as_function();
-        /* /2: "the return type is determined from instantiation of the
-           function body" */
-        if (function.has_undeduced_return())
-            return context.not_yet(function.where(), "temp.deduct.funcaddr",
-                                   "the address of a function template of "
-                                   "deduced return type");
+        /* /2: "A placeholder type ([dcl.spec.auto]) in the return type of a
+           function template is a non-deduced context", what is around it is
+           not */
+        Type returns = function.declared_return_type();
+        if (returns.has_placeholder()) {
+            auto part =
+                placeholder_part(context, returns, target->return_type());
+            if (!part)
+                return Optional<Function>();
+            returns =
+                with_placeholder(context, function.where(), returns, *part);
+        }
         ParameterList parameters = function.parameters();
         if (parameters.variadic() != target->is_variadic())
             return Optional<Function>();
@@ -594,11 +602,16 @@ Analysed<Optional<Function>> TemplateRules::addressed_specialization(
             as.append(parameter_argument(given));
         if (!deduce_list({ps.data(), ps.size()}, {as.data(), as.size()},
                          deduced, true) ||
-            !deduce_type(function.return_type(), target->return_type(),
-                         deduced))
+            !deduce_type(returns, target->return_type(), deduced))
             return Optional<Function>();
     }
-    return deduced_specialization(of, deduced);
+    auto made = deduced_specialization(of, deduced);
+    /* /2: "the return type is determined from instantiation of the
+       function body", which the target's type is compared with */
+    if (target && made && *made && (**made).has_undeduced_return())
+        if (Checked defined = define(**made); !defined)
+            return defined.failure();
+    return made;
 }
 
 /* [temp.deduct.call]/1: "If removing references and cv-qualifiers from P
@@ -614,9 +627,7 @@ Analysed<Optional<Function>> TemplateRules::addressed_specialization(
 bool TemplateRules::deduce_from_list(Type parameter, Expression list,
                                      ScratchFrame<Deduced> &deduced)
 {
-    Type p = parameter;
-    if (auto reference = p.as_reference())
-        p = reference->referred();
+    Type p = parameter.without_reference();
     Optional<Type> element;
     if (auto array = p.as_array()) {
         element = array->element();
@@ -784,6 +795,10 @@ bool TemplateRules::deduce_parameter(TemplateParameterPosition position,
     /* (an enclosing template's parameter is known here) */
     if (position.depth != depth)
         return true;
+    /* [ext:clang_vla]: no variably modified type is a template argument */
+    if (found.kind == TemplateArgumentKind::Type &&
+        context.bound_type(found.type).is_variably_modified())
+        return false;
     Deduced earlier = deduced[position.index];
     /* (a specified pack's elements are PackDeduction's) */
     if (earlier.explicit_ &&
@@ -855,8 +870,7 @@ TemplateRules::agrees_with_specified(Expression p, TemplateArgument a,
 {
     if (a.kind != TemplateArgumentKind::Value)
         return none_value;
-    while (p.kind() == ExpressionKind::Conversion)
-        p = p.operand();
+    p = p.without_conversions();
     if (p.kind() != ExpressionKind::TemplateParameterValue ||
         p.template_parameter().depth != depth)
         return none_value;
@@ -1043,7 +1057,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             t = bare_argument.qualified(
                 {.const_ = a.const_ && !p.const_,
                  .volatile_ = a.volatile_ && !p.volatile_,
-                 .restrict_ = a.restrict_ && !p.restrict_});
+                 .restrict_ = a.restrict_ && !p.restrict_,
+                 .unaligned_ = a.unaligned_ && !p.unaligned_});
         }
         return deduce_parameter(*position, TemplateArgument::of_type(t),
                                 deduced);
@@ -1107,6 +1122,33 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         return true;
     /* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
        vector's bytes substitution checks */
+    /* [temp.deduct.type]/8 ([ext:clang_bit_int]): _BitInt(i), i a non-type
+       parameter, from a _BitInt of the same signedness */
+    if (bare_parameter.is_dependent_bit_int()) {
+        bool is_unsigned = bare_parameter.bit_int_expression_unsigned();
+        Expression width =
+            context.expression(bare_parameter.bit_int_width_expression());
+        TemplateArgument found = context.value_argument(
+            Type::fundamental(context.size_type()), ConstantValue::of(0));
+        if (bare_argument.is_dependent_bit_int()) {
+            if (bare_argument.bit_int_expression_unsigned() != is_unsigned)
+                return false;
+            found = TemplateArgument::of_expression(
+                Type::fundamental(context.size_type()),
+                bare_argument.bit_int_width_expression());
+        } else {
+            if (bare_argument.form() != TypeForm::Fundamental ||
+                !is_bit_int(bare_argument.fundamental_type()) ||
+                bit_int_is_unsigned(bare_argument.fundamental_type()) !=
+                    is_unsigned)
+                return false;
+            found =
+                context.value_argument(Type::fundamental(context.size_type()),
+                                       ConstantValue::of(bit_int_width(
+                                           bare_argument.fundamental_type())));
+        }
+        return deduce_value(width, found, true, deduced);
+    }
     if (auto vector = bare_parameter.as_vector()) {
         auto a = bare_argument.as_vector();
         if (!a || a->is_extended() != vector->is_extended() ||
@@ -1172,7 +1214,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
        are non-deduced contexts (the other forms not deduced from yet
        match nothing in partial ordering) */
     return !ordering || bare_parameter.as_dependent_name() ||
-           bare_parameter.as_dependent_decltype();
+           bare_parameter.as_dependent_decltype() ||
+           bare_parameter.as_pack_indexed();
 }
 
 /* /5, /7, /9 of one pair of types, `b`'s P deduced from `a`'s `argument` */

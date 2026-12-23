@@ -110,7 +110,14 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         if (made)
             return whole;
     }
-    if (!c && !array && !vector) {
+    auto complex = type.as_complex();
+    if (complex) {
+        bool made = false;
+        bool whole = complex_parts(place, type, init, made);
+        if (made)
+            return whole;
+    }
+    if (!c && !array && !vector && !complex) {
         /* ([dcl.init.list]/6: the array lives as long as the object) */
         Evaluated scalar;
         if (init.kind() == ExpressionKind::Conversion &&
@@ -183,6 +190,7 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
 bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
                           bool extend)
 {
+    extend = extend && !init.from_parentheses();
     AggregateElements elements(c, init);
     while (auto element = elements.next()) {
         if (!element->member) {
@@ -199,8 +207,22 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
         /* (a default member initializer's `this` is the aggregate's,
            [class.mem]/9) */
         Restore<ConstantAddress> outer(frame.object);
-        if (element->by_default())
+        if (element->by_default()) {
             frame.object = place;
+            /* [class.temporary]/6: how long a temporary lives that such
+               an initializer binds: one with a destructor, or of an
+               aggregate that is no variable's */
+            Expression bound = element->initializer.without_conversions();
+            auto object = bound.type().as_class();
+            if (element->member->type().as_reference() &&
+                bound.kind() == ExpressionKind::Materialize &&
+                (!extend || (object && object->has_nontrivial_destructor()))) {
+                (void)unsupported(bound.where(), "class.temporary",
+                                  "a temporary a default member initializer "
+                                  "binds, in a constant expression");
+                return false;
+            }
+        }
         if (!initialize_member(place, *element->member, element->initializer,
                                extend))
             return false;
@@ -224,9 +246,19 @@ bool Evaluator::initialize_member(ConstantAddress object, DataMember member,
 bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
                                Expression init, bool extend)
 {
+    extend = extend && !init.from_parentheses();
     Type element = array.element();
     auto layout = context.layout(element);
     Expression::Arguments elements = init.arguments();
+    /* [ext:gnu_zero_length_array] [impl.clang]: a flexible array member
+       given no element is in a constant expression, one given elements not */
+    if (!array.has_bound() && !array.is_variable()) {
+        if (elements.empty())
+            return true;
+        return static_cast<bool>(
+            stated(init, "initialization of a flexible array member is not "
+                         "allowed in a constant expression"));
+    }
     if (!layout || !array.has_bound() || elements.empty())
         return array.has_bound() && !array.bound();
     auto size = static_cast<uint32_t>(layout->size);
@@ -235,7 +267,10 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
     for (Expression given : elements) {
         if (i == array.bound())
             return true;
-        if (!initialize(place.moved(i * size), element, given, extend))
+        element_indexes.append(i);
+        bool made = initialize(place.moved(i * size), element, given, extend);
+        element_indexes.resize(element_indexes.size() - 1);
+        if (!made)
             return false;
         i++;
     }
@@ -255,7 +290,10 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
             (void)out_of_steps();
             return false;
         }
-        if (!initialize(at, element, last, extend))
+        element_indexes.append(i);
+        bool made = initialize(at, element, last, extend);
+        element_indexes.resize(element_indexes.size() - 1);
+        if (!made)
             return false;
     }
     return true;
@@ -270,6 +308,11 @@ bool Evaluator::string_elements(ConstantAddress place, ArrayType array,
     StringUnits units = literal.string_units();
     auto layout = context.layout(array.element());
     auto in = view(place);
+    /* [ext:gnu_zero_length_array] [impl.clang] */
+    if (!array.has_bound() && !array.is_variable())
+        return static_cast<bool>(
+            stated(literal, "initialization of a flexible array member is not "
+                            "allowed in a constant expression"));
     if (!in || !layout || !array.has_bound()) {
         (void)unsupported(literal, "this initialization of an object");
         return false;

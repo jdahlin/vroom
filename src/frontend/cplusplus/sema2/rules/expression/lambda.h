@@ -29,6 +29,13 @@ class LambdaRules
        enclosing closure's init-capture, in the body of a lambda-expression:
        the member that captures it, when it is an enclosing scope's */
     Analysed<Expression> named(Location at, Declaration entity);
+    /* [expr.prim.lambda.capture]/7.3: a call, in a generic lambda's body,
+       of the functions `found` that one of its parameters leaves to the
+       instantiation: a non-static member among them captures the object */
+    Checked
+    dependent_member_call(Location at, const LookupResult &found,
+                          const ScratchFrame<Expression> &arguments,
+                          CheckedSpan<const TemplateArgument> given = {});
     /* `this` where analysis is (none: there is none) */
     Analysed<Optional<Expression>> this_pointer(Location at);
     /* the closure object a call operator's body is called on */
@@ -112,6 +119,8 @@ class LambdaRules
                                  ScratchFrame<TemplateParameter> &parameters,
                                  const FunctionParameters &declared_parameters,
                                  TemplateConstraints &constraints);
+    Checked static_lambda(const syntax::LambdaSpecifiers &specifiers,
+                          bool captures);
     void implicit_packs(Closure closure, Function call, uint32_t written);
     Checked body(LambdaExpression written, LambdaBody &lambda, Type returns,
                  FunctionParameters parameters);

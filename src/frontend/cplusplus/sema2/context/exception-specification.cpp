@@ -127,8 +127,7 @@ bool non_throwing(Function f)
    throw) and its variables' destructors */
 static OperandEffects object_destruction(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     if (auto c = type.as_class())
         return destruction_effects(*c);
     return {};
@@ -219,6 +218,7 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Enumerator:
     case ExpressionKind::MemberAddress:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::VariableSize:
     case ExpressionKind::OffsetOf:
     case ExpressionKind::LabelAddress:
     /* (a dependent operand is decided at instantiation: the
@@ -227,6 +227,7 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
@@ -238,6 +239,14 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Constant:
     case ExpressionKind::ConstantProbe:
         return operand_effects(e.operand());
+    /* [ext:clang_vla]: as clang, a cast to a variably modified type may
+       throw; a sizeof of one (below) does not */
+    case ExpressionKind::VariableBound:
+        found = operand_effects(e.operand());
+        /* (a literal: a value-dependent bound that became constant) */
+        if (e.operand().kind() != ExpressionKind::Literal)
+            found.throwing = true;
+        return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
@@ -289,9 +298,20 @@ OperandEffects operand_effects(Expression e)
         return operand_effects(e.operand());
     case ExpressionKind::Member:
         return operand_effects(e.object());
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Forwarded:
+        return operand_effects(e.operand());
+    case ExpressionKind::Elementwise:
+        return operand_effects(e.right());
+    case ExpressionKind::Comma:
+        /* [impl.clang]: what a size is measured after has no effect */
+        if (e.measures_after_bounds())
+            return found;
+        found = temporary_effects(e.left());
+        found.add(operand_effects(e.right()));
+        return found;
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
-    case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::VectorElement:
         found = temporary_effects(e.left());
@@ -331,9 +351,7 @@ OperandEffects operand_effects(Expression e)
             found.add(call_effects(e.deallocation_function()));
         if (form.usual.destroying && !form.virtual_)
             return found;
-        Type object = pointer->pointee();
-        while (auto array = object.as_array())
-            object = array->element();
+        Type object = pointer->pointee().element_type();
         if (auto c = object.as_class(); c && object.is_complete())
             found.add(destruction_effects(*c));
         return found;

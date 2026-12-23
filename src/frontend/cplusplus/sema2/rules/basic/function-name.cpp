@@ -1,0 +1,495 @@
+/*
+ * function-name.cpp: [ext:clang_predefined_names] a function's name, and the
+ * signature clang prints for __PRETTY_FUNCTION__: "int ns::S::g(int) const",
+ * "static void ns::S::h()", "virtual int B::v()", of a specialization the
+ * declaration as written and then the arguments, "T tr(T) [T = int]".  The
+ * return and parameter types are the declaration's as written
+ * (written-signature.cpp); the function's scope names its classes'
+ * specializations ("ns::C<int>"), a lambda's
+ * "f(int)::(lambda)::operator()(int) const"; then the template arguments of
+ * the enclosing specializations, outermost first.  A type in the arguments
+ * is canonical: a class's trailing arguments equal to their defaults left
+ * out, an inline namespace left out where it is redundant, and an
+ * instantiated specialization's preferred_name typedef.
+ */
+#include "function-name.h"
+#include "../../context/restore.h"
+#include "../template/templates.h"
+
+namespace cplusplus::sema2
+{
+
+void append_function_name(Context &context, DiagnosticText &out, Declaration in)
+{
+    auto function = in.as_function();
+    if (!function) {
+        context.append_name(out, in.name());
+        return;
+    }
+    if (auto owner = function->member_of()) {
+        if (function->is_constructor()) {
+            context.append_name(out, owner->name());
+            return;
+        }
+        if (function->name().is_destructor()) {
+            out.append("~");
+            context.append_name(out, owner->name());
+            return;
+        }
+    }
+    context.append_name(out, function->name());
+    context.append_conversion_type(out, *function);
+}
+
+/* the class template arguments a specialization's members are printed
+   with: none of an explicit specialization or a pattern */
+static Optional<Specialization> instantiated_arguments(Class c)
+{
+    if (c.explicitly() == Explicitly::Specialized || !c.instantiation_pattern())
+        return none_value;
+    /* (the primary template's parameters and the specialization's
+       arguments, a partial specialization's instance too) */
+    return c.specialization();
+}
+
+/* what __PRETTY_FUNCTION__ names the classes, enumerations and scopes by */
+class PrettyNames final : public TypeNaming
+{
+  public:
+    explicit PrettyNames(Context &context) : context(context)
+    {
+    }
+    void append(DiagnosticText &out, Declaration named) const override;
+    /* "name" or "name<args>" of a class, with no scope */
+    void append_class(DiagnosticText &out, Class c) const;
+    /* the scopes `d` is a member of as the arguments' types name them */
+    void append_scopes(DiagnosticText &out, Declaration d) const;
+    void append_argument(DiagnosticText &out, Specialization s,
+                         uint32_t i) const;
+    void append_arguments(DiagnosticText &out, Specialization s,
+                          uint32_t count) const;
+
+  private:
+    Context &context;
+    uint32_t shown_arguments(Class c, Specialization s) const;
+    bool preferred_name(DiagnosticText &out, Class c) const;
+};
+
+/* [temp.arg]/4 with [impl.clang]: the arguments of `s` printed: those
+   before the trailing ones that are the parameters' default
+   template-arguments for the arguments before them.  An explicit
+   specialization's are written: all of them */
+uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
+{
+    uint32_t shown = s.argument_count();
+    Template of = s.of();
+    if (c.explicitly() == Explicitly::Specialized ||
+        shown != of.parameter_count())
+        return shown;
+    OwnedArray<TemplateArgument> arguments;
+    for (uint32_t i = 0; i < shown; i++)
+        arguments.append(s.argument(i));
+    while (shown > 0) {
+        bool same = false;
+        {
+            /* (one invalid with these arguments is no default) */
+            Restore<uint32_t> unevaluated(context.unevaluated,
+                                          context.unevaluated + 1);
+            Diagnostics::Trap trap(context);
+            auto made = TemplateRules(context).default_argument(
+                of, shown - 1, {arguments.data(), shown - 1});
+            same = !trap.sprung() && made && *made &&
+                   **made == arguments[shown - 1];
+            trap.answered();
+        }
+        if (!same)
+            break;
+        shown--;
+    }
+    return shown;
+}
+
+void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
+                                  uint32_t i) const
+{
+    TemplateArgument argument = s.argument(i);
+    switch (argument.kind) {
+    case TemplateArgumentKind::Type:
+    case TemplateArgumentKind::DependentTemplate:
+        context.append_type(out, s.argument_type(i));
+        break;
+    case TemplateArgumentKind::Value: {
+        Type type = s.argument_type(i);
+        if (type.fundamental_type() == FundamentalType::Bool) {
+            if (argument.kept())
+                out.append("true");
+            else
+                out.append("false");
+            break;
+        }
+        if (auto enumeration = type.as_enumeration()) {
+            ConstantValue held = s.argument_value(i);
+            for (Enumerator e : enumeration->enumerators())
+                if (e.value() == held) {
+                    append(out, e);
+                    return;
+                }
+            out.append("(");
+            append(out, *enumeration);
+            out.append(")");
+            context.append_value(out, held, type.representation());
+            break;
+        }
+        if (!type.is_integral()) {
+            if (s.argument_value(i).low == 0) {
+                out.append("nullptr");
+                break;
+            }
+            if (type.as_pointer())
+                out.append("&");
+            append(out, s.argument_referent(i));
+            break;
+        }
+        context.append_value(out, s.argument_value(i), type.fundamental_type());
+        switch (type.fundamental_type()) {
+        case FundamentalType::UnsignedInt:
+            out.append("U");
+            break;
+        case FundamentalType::LongInt:
+            out.append("L");
+            break;
+        case FundamentalType::UnsignedLongInt:
+            out.append("UL");
+            break;
+        case FundamentalType::LongLongInt:
+            out.append("LL");
+            break;
+        case FundamentalType::UnsignedLongLongInt:
+            out.append("ULL");
+            break;
+        default:
+            break;
+        }
+        break;
+    }
+    case TemplateArgumentKind::Expression:
+        out.append("<expr>");
+        break;
+    case TemplateArgumentKind::Template:
+        append(out, s.argument_template(i));
+        break;
+    case TemplateArgumentKind::Pack: {
+        Specialization elements = s.elements(i);
+        out.append("<");
+        append_arguments(out, elements, elements.argument_count());
+        out.append(">");
+        break;
+    }
+    }
+    if (argument.expansion)
+        out.append("...");
+}
+
+/* the first `count` arguments of `s`, a pack's elements among them */
+void PrettyNames::append_arguments(DiagnosticText &out, Specialization s,
+                                   uint32_t count) const
+{
+    bool first = true;
+    for (uint32_t i = 0; i < count; i++) {
+        if (s.argument(i).kind == TemplateArgumentKind::Pack &&
+            !s.elements(i).argument_count())
+            continue;
+        if (!first)
+            out.append(", ");
+        first = false;
+        if (s.argument(i).kind == TemplateArgumentKind::Pack)
+            append_arguments(out, s.elements(i),
+                             s.elements(i).argument_count());
+        else
+            append_argument(out, s, i);
+    }
+}
+
+void PrettyNames::append_class(DiagnosticText &out, Class c) const
+{
+    if (c.name() != Name(0))
+        context.append_name(out, c.name());
+    else if (c.is_closure())
+        out.append("(lambda)");
+    else if (c.key() == ClassKey::Union)
+        out.append("(unnamed union)");
+    else
+        out.append("(unnamed struct)");
+    if (auto s = c.specialization()) {
+        out.append("<");
+        append_arguments(out, *s, shown_arguments(c, *s));
+        out.append(">");
+    }
+}
+
+void PrettyNames::append_scopes(DiagnosticText &out, Declaration d) const
+{
+    auto owner = d.scope().owner();
+    if (!owner)
+        return;
+    if (auto space = owner->as_namespace()) {
+        /* (an inline namespace is redundant where its enclosing
+           namespace's own names have no other entity of the next one's) */
+        if (space->is_inline() && d.name() != Name(0)) {
+            Scope outer = owner->scope();
+            auto found = context.lookup_in(outer, d.name()).first();
+            if (!found || found->index() == d.index()) {
+                /* the scopes around the inline namespace, named for d */
+                append_scopes(out, *owner);
+                return;
+            }
+        }
+        append_scopes(out, *owner);
+        if (owner->name() != Name(0))
+            context.append_name(out, owner->name());
+        else
+            out.append("(anonymous namespace)");
+        out.append("::");
+        return;
+    }
+    if (auto c = owner->as_class()) {
+        append_scopes(out, *owner);
+        append_class(out, *c);
+        out.append("::");
+    }
+}
+
+/* a preferred_name of its template that denotes it, once the
+   specialization is instantiated: the typedef-name the attribute names
+   which is one for it */
+bool PrettyNames::preferred_name(DiagnosticText &out, Class c) const
+{
+    auto specialization = c.specialization();
+    if (!specialization || !c.is_defined() ||
+        c.explicitly() == Explicitly::Specialized)
+        return false;
+    auto found = context.preferred_name(specialization->of().origin(),
+                                        Type::of_class(c));
+    if (!found)
+        return false;
+    append_scopes(out, *found);
+    context.append_name(out, found->name());
+    return true;
+}
+
+void PrettyNames::append(DiagnosticText &out, Declaration named) const
+{
+    if (auto c = named.as_class()) {
+        if (preferred_name(out, *c))
+            return;
+        append_scopes(out, named);
+        append_class(out, *c);
+        return;
+    }
+    append_scopes(out, named);
+    if (named.name() != Name(0))
+        context.append_name(out, named.name());
+    else
+        out.append("(unnamed enum)");
+}
+
+/* what `d` is declared in: a class, a namespace or a function (of a
+   block's, the function it is in) */
+static Optional<Declaration> declared_in(Declaration d)
+{
+    for (Optional<Scope> scope = d.scope(); scope; scope = scope->enclosing()) {
+        if (auto owner = scope->owner())
+            return owner;
+        if (auto f = scope->function())
+            return Declaration(*f);
+    }
+    return none_value;
+}
+
+/* the class template specialization around `f`, nearest first */
+static Optional<Class> enclosing_specialization(Declaration f)
+{
+    for (auto owner = declared_in(f); owner; owner = declared_in(*owner))
+        if (auto c = owner->as_class())
+            if (instantiated_arguments(*c))
+                return *c;
+    return none_value;
+}
+
+static void append_member_qualifiers(DiagnosticText &out, FunctionQualifiers of)
+{
+    if (!of.of_object())
+        return;
+    if (of.cv.any()) {
+        out.append(" ");
+        out.append(cv_spelling(of.cv));
+    }
+    if (of.ref == RefQualifier::Lvalue)
+        out.append(" &");
+    if (of.ref == RefQualifier::Rvalue)
+        out.append(" &&");
+}
+
+/* the scopes `d`, a function or a local entity's, is declared in, as the
+   prefix of its qualified name: no inline namespace, classes with their
+   arguments, a function "f(int)" */
+static bool function_prefix(Context &context, const PrettyNames &names,
+                            DiagnosticText &out, Declaration d)
+{
+    Optional<Declaration> owner = declared_in(d);
+    if (!owner)
+        return true;
+    if (auto space = owner->as_namespace()) {
+        if (!function_prefix(context, names, out, *owner))
+            return false;
+        if (space->is_inline())
+            return true;
+        if (owner->name() != Name(0))
+            context.append_name(out, owner->name());
+        else
+            out.append("(anonymous namespace)");
+        out.append("::");
+        return true;
+    }
+    if (auto c = owner->as_class()) {
+        if (!function_prefix(context, names, out, *owner))
+            return false;
+        names.append_class(out, *c);
+        out.append("::");
+        return true;
+    }
+    if (auto f = owner->as_function()) {
+        if (!function_prefix(context, names, out, *f))
+            return false;
+        WrittenSignature written;
+        if (!written_signature(context, *f, enclosing_specialization(*f),
+                               written))
+            return false;
+        append_function_name(context, out, *f);
+        out.append("(");
+        out.append(written.parameters);
+        out.append(")::");
+        return true;
+    }
+    return false;
+}
+
+/* "[T = int, N = 3" for the parameters of the specialization `s` of
+   `function`'s or a class around it (a pack as "Ts = <int, double>") */
+static void append_bindings(Context &context, const PrettyNames &names,
+                            DiagnosticText &out, Specialization s,
+                            Function function, bool &any)
+{
+    Template of = s.of();
+    uint32_t invented = 0;
+    for (uint32_t i = 0; i < s.argument_count() && i < of.parameter_count();
+         i++) {
+        TemplateParameter parameter = of.parameter(i);
+        uint32_t place = invented;
+        if (parameter.invented)
+            invented++;
+        /* [impl.clang] clang leaves an unnamed template-parameter out */
+        if (!parameter.invented && !parameter.name)
+            continue;
+        if (any)
+            out.append(", ");
+        else
+            out.append(" [");
+        any = true;
+        if (!parameter.invented) {
+            context.append_name(out, *parameter.name);
+        } else if (!invented_parameter_name(context, out, function, place)) {
+            out.append("auto:");
+            out.append_integer(i + 1, false);
+        }
+        out.append(" = ");
+        names.append_argument(out, s, i);
+    }
+}
+
+/* the arguments of the specializations around `f` and its own, outermost
+   first */
+static void append_enclosing_bindings(Context &context,
+                                      const PrettyNames &names,
+                                      DiagnosticText &out, Function f)
+{
+    auto closure = f.member_of();
+    bool lambda_call = closure && closure->is_closure();
+    OwnedArray<Declaration> chain;
+    for (Optional<Declaration> d = Declaration(f); d; d = declared_in(*d))
+        chain.append(*d);
+    bool any = false;
+    for (size_t i = chain.size(); i-- > 0;) {
+        Declaration d = chain[i];
+        if (auto c = d.as_class()) {
+            if (auto s = instantiated_arguments(*c))
+                append_bindings(context, names, out, *s, f, any);
+            continue;
+        }
+        auto function = d.as_function();
+        if (!function || function->explicitly() == Explicitly::Specialized)
+            continue;
+        /* (a lambda's in a function template's specialization has the
+           enclosing classes' bindings, not the function's) */
+        if (lambda_call && !(*function == f))
+            continue;
+        if (auto s = function->specialization())
+            append_bindings(context, names, out, *s, *function, any);
+    }
+    if (any)
+        out.append("]");
+}
+
+bool append_pretty_function_name(Context &context, DiagnosticText &out,
+                                 Declaration in)
+{
+    PrettyNames names(context);
+    Restore<Optional<const TypeNaming &>> naming(context.naming, names);
+    if (auto c = in.as_class()) {
+        /* (an implicit default constructor) */
+        if (!function_prefix(context, names, out, in))
+            return false;
+        names.append_class(out, *c);
+        out.append("::");
+        context.append_name(out, in.name());
+        out.append("()");
+        return true;
+    }
+    Function f = *in.as_function();
+    if (f.inherited_from())
+        return false;
+    bool implicit_default =
+        f.is_implicit() && f.is_constructor() && f.parameters().empty();
+    Optional<Class> injected = enclosing_specialization(f);
+    WrittenSignature written;
+    if (!implicit_default && !written_signature(context, f, injected, written))
+        return false;
+    DiagnosticText declarator;
+    if (!function_prefix(context, names, declarator, f))
+        return false;
+    append_function_name(context, declarator, f);
+    declarator.append("(");
+    declarator.append(written.parameters);
+    declarator.append(")");
+    append_member_qualifiers(declarator, f.parameters().object_qualifiers());
+    if (f.is_static_member())
+        out.append("static ");
+    if (f.is_virtual())
+        out.append("virtual ");
+    bool conversion = !f.name().is_identifier() && !f.name().is_destructor() &&
+                      f.member_of() && !f.name().is_operator();
+    if (f.is_constructor() || f.name().is_destructor()) {
+        out.append(declarator);
+    } else if (written.denoted || conversion) {
+        context.append_declaration(out, f.declared_return_type(), declarator);
+    } else {
+        out.append(written.result);
+        if (written.result.last() != '*' && written.result.last() != '&')
+            out.append(" ");
+        out.append(declarator);
+    }
+    append_enclosing_bindings(context, names, out, f);
+    return !out.truncated();
+}
+
+} // namespace cplusplus::sema2

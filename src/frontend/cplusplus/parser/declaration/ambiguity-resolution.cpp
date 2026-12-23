@@ -64,6 +64,10 @@ bool Parser::cast_expression_follows()
             return false;
         }
     }
+    /* [ext:gnu_labels_as_values]: (char *)&&label */
+    if (at(PreprocessingOpOrPunc::AmpersandAmpersand))
+        return at_identifier(1) &&
+               tokens.files.behavior.has(Extension::GnuLabelsAsValues);
     return at(PreprocessingOpOrPunc::LeftParenthesis) ||
            at(PreprocessingOpOrPunc::LeftBracket) ||
            at(PreprocessingOpOrPunc::ColonColon) ||
@@ -103,6 +107,9 @@ bool Parser::parenthesized_type_id(bool cast)
        never a type-id: ( __extension__ ... ) is a parenthesized expression
        (glibc's CPU_ISSET_S) */
     if (at(ExtensionKeyword::Extension, 1))
+        return false;
+    /* [ext:gnu_complex]: __real__ and __imag__ likewise */
+    if (at(ExtensionKeyword::Real, 1) || at(ExtensionKeyword::Imag, 1))
         return false;
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */

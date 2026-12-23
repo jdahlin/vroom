@@ -207,6 +207,7 @@ ITANIUM_TERMINAL(FFunctionType, "F")
 ITANIUM_TERMINAL(DoNonThrowing, "Do")
 ITANIUM_TERMINAL(DOComputedNoexcept, "DO")
 ITANIUM_TERMINAL(DpPackExpansion, "Dp")
+ITANIUM_TERMINAL(DyPackIndexing, "Dy")
 /*
  * [abi:mangle.decltype]:
  *
@@ -299,6 +300,15 @@ ITANIUM_TERMINAL(FMemberLikeFriend, "F")
  * requirement, so of a subobject (clang's spelling of each).
  */
 ITANIUM_TERMINAL(DcDynamicCast, "dc")
+/* a throw-expression, a rethrow, typeid of a type and of an expression, a
+   destructor's name */
+ITANIUM_TERMINAL(TwThrow, "tw")
+ITANIUM_TERMINAL(TrRethrow, "tr")
+ITANIUM_TERMINAL(TiTypeidType, "ti")
+ITANIUM_TERMINAL(TeTypeidExpression, "te")
+ITANIUM_TERMINAL(DnDestructorName, "dn")
+/* a designated member of a braced list */
+ITANIUM_TERMINAL(DiDesignatedMember, "di")
 ITANIUM_TERMINAL(ScStaticCast, "sc")
 ITANIUM_TERMINAL(CcConstCast, "cc")
 ITANIUM_TERMINAL(RcReinterpretCast, "rc")
@@ -312,6 +322,7 @@ ITANIUM_TERMINAL(NxNoexcept, "nx")
 ITANIUM_TERMINAL(DtMemberAccess, "dt")
 ITANIUM_TERMINAL(OnOperatorFunctionId, "on")
 ITANIUM_TERMINAL(SZSizeofPack, "sZ")
+ITANIUM_TERMINAL(SyPackIndexing, "sy")
 ITANIUM_TERMINAL(SpPackExpansionExpression, "sp")
 /* a unary fold: left and right */
 ITANIUM_TERMINAL(FlLeftFold, "fl")

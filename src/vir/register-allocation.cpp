@@ -1692,42 +1692,6 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
 #undef VIR_ALLOC_LIVE_COUNT
 }
 
-/* v is read in a block reachable from landing pad b (exactly: livein's answer is by position) */
-static bool alloc_landing_pad_reads(vir::Allocator *a, uint32_t v, uint32_t b)
-{
-    vir::Function *f = a->function;
-    uint32_t nb = f->block_count, top = 0, *stack = nullptr;
-    uint8_t *seen = nullptr;
-    bool hit = false;
-
-    stack = static_cast<uint32_t *>(
-        malloc(static_cast<size_t>(nb) * sizeof *stack));
-    seen = static_cast<uint8_t *>(calloc(nb, 1));
-    if (!stack || !seen) {
-        free(stack), free(seen);
-        return true; /* (as if it did: the function falls back) */
-    }
-    stack[top++] = b, seen[b] = 1;
-    while (top && !hit) {
-        uint32_t x = stack[--top];
-        const vir::Block *k = &f->blocks[x];
-
-        for (uint32_t i = k->first; i < k->first + k->insn_count && !hit; i++) {
-            vir::OperandIterator it;
-            uint32_t *q = nullptr;
-
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
-            while ((q = vir::operand_iterator_next(&it)) && !hit)
-                hit = *q == v;
-        }
-        for (uint32_t s = ax.soff[x]; s < ax.soff[x + 1]; s++)
-            if (!seen[ax.succ[s]])
-                seen[ax.succ[s]] = 1, stack[top++] = ax.succ[s];
-    }
-    free(stack), free(seen);
-    return hit;
-}
-
 /* the edge from p (its successor number k) to b: moves that turn p's end state into b's entry state */
 static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
 {
@@ -1770,6 +1734,10 @@ static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
             if (x == ax.ent_n[b] || !ax.ps[ax.ent_off[b] + x])
                 continue; /* in a register at b, not taken as stored */
         } else if (!livein(a, v, b)) {
+            continue;
+        }
+        if (t->flags & vir::VirBlockFlagLpad) {
+            ax.sdef[v] = 1; /* no place for a store on an unwind edge */
             continue;
         }
         ax.pm[n++] =
@@ -1833,23 +1801,14 @@ static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
                              vir::VirEditMove);
             n++;
         }
-    /* an unwind edge (into a landing pad, 8.8) has no place for moves: those of values the pad
-	   does not read go, and a value it reads must already be where the pad has it */
+    /* an unwind edge (into a landing pad, 8.8) has no place for moves:
+	   alloc_landing_pad_enter leaves none */
     if (n && (t->flags & vir::VirBlockFlagLpad)) {
-        uint32_t kept = 0;
-
-        for (uint32_t j = 0; j < n; j++)
-            if (vir::alloc_landing_pad_reads(a, ax.pm[j].value, b))
-                ax.pm[kept++] = ax.pm[j];
-        n = kept;
-        if (n) {
-            vir::alloc_failure_set(
-                a,
-                "a value live into the landing pad b%u needs "
-                "a move on its unwind edge",
-                b);
-            return;
-        }
+        vir::alloc_failure_set(a,
+                               "a value live into the landing pad b%u needs "
+                               "a move on its unwind edge",
+                               b);
+        return;
     }
     if (n) {
         vir::alloc_moves_sequence(a, n, nmask.data());
@@ -2074,6 +2033,49 @@ static bool alloc_late_parameter_keeps_callee_saved(const vir::Allocator *a,
                ax.fr[c] & callee & ~(1ull << VIR_REGISTER_NUMBER(r)))) >= 2;
 }
 
+/*
+ * A landing pad's edges come from invokes and can carry no moves.  A value stays in a
+ * register into the pad only when every one of those invokes leaves it in that register;
+ * any other is in its slot, stored at its definition.  With an invoke laid out behind the
+ * pad, whose state is not known yet, that is every value.
+ */
+static void alloc_landing_pad_enter(vir::Allocator *a, uint32_t b)
+{
+    vir::Function *f = a->function;
+    const vir::Block *k = &f->blocks[b];
+    std::array<uint64_t, 2> keep = {~a->registers->alloc[0] | ~ax.fr[0],
+                                    ~a->registers->alloc[1] | ~ax.fr[1]};
+
+    for (uint32_t j = 0; j < k->predecessor_count; j++) {
+        uint32_t p = f->extra[k->predecessor_first + j];
+        std::array<uint64_t, 2> same = {0, 0};
+
+        if (p < b)
+            for (uint32_t x = ax.end_off[p]; x < ax.end_off[p] + ax.end_n[p];
+                 x++)
+                if (ax.regval[ax.pr[x]] == ax.pv[x])
+                    same[VIR_REGISTER_CLASS(ax.pr[x])] |=
+                        1ull << VIR_REGISTER_NUMBER(ax.pr[x]);
+        keep[0] &= same[0];
+        keep[1] &= same[1];
+    }
+    for (int c = 0; c < 2; c++)
+        for (uint64_t m = a->registers->alloc[static_cast<size_t>(c)] &
+                          ~ax.fr[static_cast<size_t>(c)] &
+                          ~keep[static_cast<size_t>(c)];
+             m; m &= m - 1) {
+            uint32_t r = VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m)),
+                     v = ax.regval[r];
+
+            vir::alloc_register_clear(a, r);
+            if (!vir::alloc_value_is_constant(f, v)) {
+                vir::alloc_spill_slot_assign(a, v);
+                ax.sdef[v] = 1;
+                vir::alloc_value_stored_mark(a, v);
+            }
+        }
+}
+
 static void alloc_block_enter(vir::Allocator *a, uint32_t b)
 {
     vir::Function *f = a->function;
@@ -2148,6 +2150,8 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
             }
         }
     }
+    if (k->flags & vir::VirBlockFlagLpad)
+        vir::alloc_landing_pad_enter(a, b);
     if (a->options && a->options->entry)
         a->options->entry(a->options->entry_context, b, best, 0,
                           vir::VirRegisterNone, false, "predecessor");
@@ -2357,7 +2361,8 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                                   : static_cast<uint8_t>(vir::VirRegisterNone),
                               ax.sst[q] == ax.bgen, decision);
     }
-    if (loop_header && best != VIR_BLOCK_NONE && !a->linear)
+    if (loop_header && best != VIR_BLOCK_NONE && !a->linear &&
+        !(k->flags & vir::VirBlockFlagLpad))
         vir::alloc_loop_values_preload(a, b, l, best);
     vir::alloc_state_save(a, ax.ent_off, ax.ent_n, b);
     if (a->options && a->options->entry)
@@ -3585,7 +3590,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     out->statistics.slots = a->spill_count;
     out->statistics.callee = static_cast<uint32_t>(
         std::popcount(a->used_callee[0]) + std::popcount(a->used_callee[1]));
-    return !a->failed; /* (conform: a move a landing pad's unwind edge cannot carry) */
+    return !a->failed; /* (conform can fail) */
 }
 
 } // namespace vir

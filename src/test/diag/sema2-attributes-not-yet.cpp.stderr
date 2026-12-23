@@ -1,1 +1,1 @@
-sema2-attributes-not-yet.cpp:8:16: error: -fsema2 does not analyse an abi_tag on a declaration other than a namespace yet [abi:mangle.abi-tag]
+sema2-attributes-not-yet.cpp:8:16: error: -fsema2 does not analyse an attribute whose argument is not one string-literal yet [ext:gnu_attributes]

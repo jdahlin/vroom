@@ -355,7 +355,7 @@ Token Lexer::concatenate(const SpellingSource &source, size_t count)
         }
     }
     out.prefix = prefix;
-    out.type = element_type(behavior, prefix);
+    out.set_type(element_type(behavior, prefix));
 
     OwnedBuffer spelling_buffer, suffix;
     size_t suffix_piece = count;

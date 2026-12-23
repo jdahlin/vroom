@@ -1,6 +1,7 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
@@ -36,6 +37,23 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 
 Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
 {
+    auto analysed = unconverted_operand(written);
+    if (analysed && analysed->kind() == ExpressionKind::Property)
+        return property_read(*analysed);
+    return analysed;
+}
+
+Analysed<Expression> ExpressionRules::place_operand(SyntaxElement written)
+{
+    auto analysed = unconverted_operand(written);
+    if (analysed && analysed->kind() == ExpressionKind::OverloadSet &&
+        !analysed->is_type_dependent())
+        return OverloadedAddress(context).without_target(*analysed);
+    return analysed;
+}
+
+Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
+{
     using Result = Analysed<sema2::Expression>;
     if (context.doomed())
         return context.doomed_failure();
@@ -51,7 +69,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
            identical to those of E." */
         [&](ParenthesizedOrThis e) -> Result {
             if (auto inner = e.parenthesized()) {
-                auto analysed = operand_of_target(inner.expression());
+                auto analysed = unconverted_operand(inner.expression());
                 if (analysed)
                     context.parenthesized(*analysed);
                 return analysed;
@@ -135,7 +153,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         },
         /* extensions */
         [&](GnuExtensionExpression e) -> Result {
-            return operand_of_target(syntax::extended(e));
+            return unconverted_operand(syntax::extended(e));
         },
         [&](GnuCompoundLiteral e) -> Result { return compound_literal(e); },
         [&](GnuLabelAddress e) -> Result {
@@ -149,11 +167,10 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
             return convert_vector(e);
         },
         [&](ClangSourceLocationExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_source_location",
-                                   "a source location builtin");
+            return SourceLocationRules(context).written(e);
         },
         [&](ClangPackIndexExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_pack_index", "pack indexing");
+            return pack_index_expression(e);
         },
         [&](ClangBlockLiteral e) -> Result {
             return context.not_yet(e, "ext:clang_blocks", "a block literal");
@@ -263,6 +280,11 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     /* [basic.lookup]/1: the name is declared before its use (clang:
        "use of undeclared identifier"); [lex.name]/3: a reserved one is
        the implementation's, a builtin sema2 declares none of yet */
+    /* [impl.clang]: a builtin function has no address or value */
+    if (!found && is_builtin_function(context, name))
+        return context.ill_formed(identifier, "expr.prim.id",
+                                  "builtin functions must be directly "
+                                  "called");
     if (!found && context.is_reserved(name))
         return context.not_yet(identifier, "lex.name",
                                "a builtin of the implementation");
@@ -329,6 +351,18 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     /* [temp.dep.type]/6: a using-declaration's of a dependent base */
     if (found.base_using())
         return dependent_base_member(identifier);
+    /* [ext:microsoft_declspec]: a property named alone is (*this)'s */
+    if (auto property = found.first()->as_property()) {
+        auto object = implicit_object(context.location(identifier), *property);
+        if (!object)
+            return object.failure();
+        if (auto naming = object->type().as_class(); unqualified && naming)
+            if (Checked checked = AccessRules(context).accessible(
+                    identifier, *property, *naming);
+                !checked)
+                return checked.failure();
+        return property_node(context.location(identifier), *property, *object);
+    }
     /* [class.mfct.non-static]/3: a non-static data member's name is
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
@@ -601,8 +635,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             *named->dependent, parts);
         if (!member)
             return member.failure();
-        return new (context)
-            DependentScopeNameNode(parts.name, *member, named->written);
+        return new (context) DependentScopeNameNode(
+            parts.name, *member, named->written, named->alias);
     }
     /* [temp.names]/1: N::v<A>, a variable template of a namespace */
     SyntaxElement identifier = written.identifier();
@@ -633,8 +667,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
                 Type::of_class(*named->region->owner()->as_class()), parts);
             if (!member)
                 return member.failure();
-            return new (context)
-                DependentScopeNameNode(parts.name, *member, named->written);
+            return new (context) DependentScopeNameNode(
+                parts.name, *member, named->written, named->alias);
         }
         if (found->empty())
             return not_found_in(context, template_name, *named->region,
@@ -662,7 +696,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             identifier,
             context.dependent_name_type(
                 Type::of_class(*region->owner()->as_class()), name),
-            named->written);
+            named->written, named->alias);
     if (found->empty())
         return not_found_in(context, identifier, *region, "member");
     if (Checked checked =
@@ -674,7 +708,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (region->kind() == QualifiedRegion::Kind::Class &&
         !found->first()->as_enumerator() && !found->first()->as_variable() &&
         !found->first()->as_function() && !found->first()->as_template() &&
-        !found->first()->as_data_member())
+        !found->first()->as_data_member() && !found->first()->as_property())
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
     /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
@@ -746,6 +780,9 @@ static PreprocessingOpOrPunc unary_token(UnaryOperator op)
         return PreprocessingOpOrPunc::Exclamation;
     case UnaryOperator::Complement:
         return PreprocessingOpOrPunc::Tilde;
+    case UnaryOperator::Real:
+    case UnaryOperator::Imag:
+        break;
     }
     VBUG("a unary operator of no punctuator");
 }
@@ -754,9 +791,15 @@ static PreprocessingOpOrPunc unary_token(UnaryOperator op)
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
-    if (written.of_type() || written.of_expression() || written.sizeof_pack())
-        return size_or_alignment(written);
     SyntaxElement op = syntax::unary_operator(written);
+    /* [ext:gnu_complex] */
+    if (op.extension_keyword() == ExtensionKeyword::Real)
+        return arithmetic_unary(written, UnaryOperator::Real);
+    if (op.extension_keyword() == ExtensionKeyword::Imag)
+        return arithmetic_unary(written, UnaryOperator::Imag);
+    if (written.of_type() || written.of_expression() || written.sizeof_pack() ||
+        written.datasizeof())
+        return size_or_alignment(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);
     if (op.is(PreprocessingOpOrPunc::Plus))
         return arithmetic_unary(written, UnaryOperator::Plus);
@@ -842,13 +885,27 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
         /* /3: "The operand of the unary & operator shall be an lvalue of
            some type T.  The result is a prvalue ... of type 'pointer to
            T'" */
-        if (operand.category() != ValueCategory::Lvalue)
+        if (scalar_imaginary_part(operand))
+            return context.not_yet(at, "ext:gnu_complex",
+                                   "the address of __imag__ of a real value");
+        /* [impl.clang]: the address of a class or array prvalue is an
+           error that -Wno-error=address-of-temporary makes a warning, the
+           pointer then to a temporary of the full-expression */
+        bool temporary =
+            operand.category() == ValueCategory::Prvalue &&
+            (operand.type().as_class() || operand.type().as_array()) &&
+            !context.is_error(DiagnosticId::SemaAddressOfTemporary, at);
+        if (temporary) {
+            if (context.is_warning(DiagnosticId::SemaAddressOfTemporary, at))
+                context.warning(at, "address-of-temporary",
+                                "taking the address of a temporary object of "
+                                "type '{}'",
+                                operand.type());
+            operand = new (context) Materialize(operand);
+        } else if (operand.category() != ValueCategory::Lvalue) {
             return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
-        if (designates_realigned(operand))
-            return context.not_yet(at, "ext:gnu_attributes",
-                                   "the address of a data member whose type "
-                                   "has another alignment");
+        }
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
         if (designates_bit_field(operand))
@@ -892,10 +949,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
     /* [temp.res]/6: of a pointer, - and ~ are invalid whatever it points
        to ([expr.unary.op]/8, /10): diagnosed at the definition, as clang
        does, though the pointee is dependent */
-    Type operand_type = operand->type();
-    if (auto reference = operand_type.as_reference())
-        operand_type = reference->referred();
-    if (operand_type.as_pointer() &&
+    if (operand->type().without_reference().as_pointer() &&
         (op == UnaryOperator::Minus || op == UnaryOperator::Complement))
         return invalid_argument(
             context.location(syntax::unary_operator(written)), *operand);
@@ -910,6 +964,8 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
 Analysed<Expression>
 ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
 {
+    if (op == UnaryOperator::Real || op == UnaryOperator::Imag)
+        return complex_part(at, op, operand);
     /* [over.match.oper]/2: an operand of class type finds an operator
        function, or a built-in one by its conversion functions ([over.unary]/1: "@x" as "x.operator@()" or
        "operator@(x)") */
@@ -962,6 +1018,9 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
        the argument." */
     if (op == UnaryOperator::Plus && type.as_pointer())
         return *value;
+    /* [ext:gnu_complex]: + - and ~, the conjugate, of a complex value */
+    if (type.as_complex())
+        return new (context) UnaryExpression(at, op, *value, type);
     Expression operand_value = conversions.promote_enumeration(*value);
     type = operand_value.type().unqualified();
     /* /8: "The operand of the unary - operator shall have arithmetic or
@@ -980,6 +1039,48 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
                         Type::fundamental(promoted));
 }
 
+/* [ext:gnu_complex]: __real__ and __imag__ of a complex value, a part of
+   the object, of the operand's category and volatility ([impl.clang]: its
+   const is dropped); of a real value __real__ is the operand itself and
+   __imag__ zero */
+Analysed<Expression>
+ExpressionRules::complex_part(Location at, UnaryOperator op, Expression operand)
+{
+    Type type = operand.type();
+    if (auto complex = type.as_complex()) {
+        Type part = complex->part().qualified(
+            {.volatile_ = type.qualifiers().volatile_});
+        return Expression(new (context) UnaryExpression(at, op, operand, part,
+                                                        operand.category()));
+    }
+    if (!type.is_arithmetic())
+        return invalid_argument(at, operand);
+    if (op == UnaryOperator::Real) {
+        /* (of a glvalue, a unary expression of its own, which decltype
+           sees as one; [impl.clang]: of a bit-field its value) */
+        if (operand.is_prvalue())
+            return operand;
+        if (designated_bit_field(operand))
+            return InitializationRules(context).pointer_value(operand);
+        return Expression(new (context) UnaryExpression(at, op, operand, type,
+                                                        operand.category()));
+    }
+    InitializationRules initialization(context);
+    auto value = initialization.pointer_value(operand);
+    if (!value)
+        return value.failure();
+    return Expression(new (context)
+                          UnaryExpression(at, op, *value, value->type()));
+}
+
+bool scalar_imaginary_part(Expression e)
+{
+    return e.kind() == ExpressionKind::Unary &&
+           e.unary_operator() == UnaryOperator::Imag &&
+           !e.operand().type().as_complex() &&
+           e.operand().kind() == ExpressionKind::LvalueToRvalue;
+}
+
 /* clang: "invalid argument type 'T' to unary expression" */
 Failed ExpressionRules::invalid_argument(Location at, Expression operand)
 {
@@ -992,6 +1093,13 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 {
     if (token.is_identifier())
         return id_expression(token);
+    if (context.spells(token, "__func__") ||
+        context.spells(token, "__FUNCTION__"))
+        return SourceLocationRules(context).predefined(SourceLocationKind::Func,
+                                                       token);
+    if (context.spells(token, "__PRETTY_FUNCTION__"))
+        return SourceLocationRules(context).predefined(
+            SourceLocationKind::PrettyFunction, token);
     switch (token.keyword()) {
     case StandardKeyword::This:
         return this_expression(context.location(token));
@@ -1001,8 +1109,18 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     case StandardKeyword::None:
         return literal(token);
     default:
-        return context.not_yet(token, "expr.prim", "this primary-expression");
+        break;
     }
+    /* [impl.gnu]: __null, an integer zero of the pointer's width and so
+       a null pointer constant */
+    if (context.spells(token, "__null")) {
+        FundamentalType type = FundamentalType::LongInt;
+        if (context.width(type) != 64)
+            type = FundamentalType::LongLongInt;
+        return new (context) LiteralExpression(token, Type::fundamental(type),
+                                               0, LiteralCategory::Integer);
+    }
+    return context.not_yet(token, "expr.prim", "this primary-expression");
 }
 
 } // namespace cplusplus::sema2

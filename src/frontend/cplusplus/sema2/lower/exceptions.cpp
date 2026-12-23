@@ -350,6 +350,9 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
     case LiveObject::Kind::Guard:
         runtime_call("__cxa_guard_abort", {&entry.at, 1}, none_value, false, b);
         break;
+    case LiveObject::Kind::Cleanup:
+        run_cleanup(entry, b);
+        break;
     case LiveObject::Kind::Try:
     case LiveObject::Kind::Done:
         break;
@@ -463,7 +466,8 @@ void Lowering::destroy_elements(Class c, Value begin, Value extent,
    exception being handled again ([abi:eh-2.5.4]) */
 void Lowering::throw_expression(Expression e, FunctionBuilder &b)
 {
-    if (!back_end.exceptions()) {
+    /* (with -fno-exceptions a system header's is thrown all the same) */
+    if (!back_end.exceptions() && !back_end.no_exceptions()) {
         refuse(e.where(), "except.throw",
                "a throw-expression without exceptions enabled");
         return;
@@ -478,7 +482,7 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
     auto layout = context.layout(type);
     auto scalar = scalar_of(type);
     auto c = type.as_class();
-    bool object_value = c || is_wide(type);
+    bool object_value = c || is_wide(type) || type.as_complex();
     if (!layout || (!scalar && !object_value)) {
         refuse(e.where(), "except.throw", "an exception of this type");
         return;
@@ -512,16 +516,21 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
 }
 
 /* [except.pre]: the body, whose exceptions unwind to the handlers; each
-   handler's code, when something in the body may throw */
+   handler's code, when something in the body may throw.  [impl.clang]
+   With -fno-exceptions nothing does, and clang emits the body alone (the
+   try blocks left are of system headers) */
 void Lowering::try_statement(Statement s, FunctionBuilder &b,
                              Optional<Function> whole, bool complete)
 {
-    if (!back_end.exceptions()) {
+    bool disabled = back_end.no_exceptions();
+    if (!disabled && !back_end.exceptions()) {
         refuse(s.where(), "except.pre", "a try block without exceptions");
         return;
     }
     TryRegion region{.first = try_handlers.size(), .count = 0};
     for (Statement one : s.handlers()) {
+        if (disabled)
+            break;
         TryHandler made{.type = none_value, .at = b.label()};
         if (auto type = one.caught_type())
             made.type = type_info(type->unqualified());
@@ -551,7 +560,8 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
         b.branch(done_);
     }
     bool reached = live[mark].node != 0;
-    live.resize(mark);
+    /* (a goto out of the block destroys what it leaves) */
+    end_scope(mark, b);
     /* [except.ctor]/3: "Such destruction is sequenced before entering a
        handler of the function-try-block" */
     subobjects_destroyed = destructor;
@@ -632,7 +642,8 @@ void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
             b.branch(done_);
         }
     }
-    live.resize(mark);
+    /* (a goto out of the handler ends it) */
+    end_scope(mark, b);
 }
 
 } // namespace cplusplus::sema2

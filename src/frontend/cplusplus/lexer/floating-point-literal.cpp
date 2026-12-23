@@ -158,15 +158,15 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
 {
     out.literal = LiteralKind::FloatingPointLiteral;
     if (a.float_suffix)
-        out.type = FundamentalType::Float;
+        out.set_type(FundamentalType::Float);
     else if (a.long_suffix)
-        out.type = FundamentalType::LongDouble;
+        out.set_type(FundamentalType::LongDouble);
     else if (a.float16_suffix)
-        out.type = FundamentalType::Float16;
+        out.set_type(FundamentalType::Float16);
     else if (a.quad_suffix)
-        out.type = FundamentalType::Float128;
+        out.set_type(FundamentalType::Float128);
     else
-        out.type = FundamentalType::Double;
+        out.set_type(FundamentalType::Double);
 
     /*
      * [lex.fcon]/2: "In the significand, the sequence of digits or
@@ -207,7 +207,7 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
      * implementation chooses the nearest, ties to even (IEEE 754
      * roundTiesToEven), and, as clang, only warns out of range.
      */
-    FloatingPointFormat f = format_of(behavior, out.type);
+    FloatingPointFormat f = format_of(behavior, out.type());
     common::UInt128 bits = round_to_format(
         rounded_literals, significand_and_exponent.data(), n, f);
     /* the literal has no sign: its bits are its magnitude */
@@ -218,7 +218,7 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
                                << exponent_at;
     std::array<char, 32> type_name;
     int type_length = snprintf(type_name.data(), sizeof type_name, "'%s'",
-                               fundamental_type_name(out.type));
+                               fundamental_type_name(out.type()));
     if (bits == infinity)
         diagnostics.issue(DiagnosticId::WarnFloatOverflow, out.location)
                 .text(type_name.data(), static_cast<size_t>(type_length))
@@ -228,11 +228,11 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
                 .text(type_name.data(), static_cast<size_t>(type_length))
             << f.minimum;
     LiteralValue &v = add_value(out);
-    if (out.type == FundamentalType::LongDouble ||
-        out.type == FundamentalType::Float128) {
+    if (out.type() == FundamentalType::LongDouble ||
+        out.type() == FundamentalType::Float128) {
         /* (binary128 for a __float128, the target's long double otherwise) */
         int exact_bits = behavior.long_double_fraction_bits;
-        if (out.type == FundamentalType::Float128)
+        if (out.type() == FundamentalType::Float128)
             exact_bits = 112;
         uint64_t narrow = static_cast<uint64_t>(
             round_to_format(rounded_literals, significand_and_exponent.data(),
@@ -240,7 +240,7 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
         auto d = std::bit_cast<double>(narrow);
         /* (a long double that is a double, as on Windows, rounds, underflows and overflows as a double) */
         bool is_double =
-            out.type == FundamentalType::LongDouble &&
+            out.type() == FundamentalType::LongDouble &&
             exact_bits ==
                 format_of(behavior, FundamentalType::Double).fraction_bits;
         if (is_double ||

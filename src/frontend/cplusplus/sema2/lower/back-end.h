@@ -100,6 +100,8 @@ class BackEnd
     {
     }
     vir::Target target() const;
+    /* the operating system is Linux */
+    bool linux_target() const;
     bool has_popcount(Symbol function);
     /* the widest vector register the function uses, and the widest with
        integer instructions, in bytes (x86-64: 0 without SSE2) */
@@ -109,6 +111,14 @@ class BackEnd
     };
     VectorRegisters vector_registers(Symbol function);
     bool has_x86_feature(Symbol function, const char *name);
+    /* what __builtin_cpu_supports or _is of `name` reads: a bit, or a
+       value, of word `word` of the run-time library's table ("": none) */
+    struct CpuQuery {
+        const char *table;
+        int word;
+        int value;
+    };
+    Optional<CpuQuery> x86_cpu_query(const char *name, bool is);
     /* a builtin that is x86-64 code of the back end's: its record, the
        operands its code reads from the block FunctionBuilder::stencil()
        gives it (the others are constants in it), and the one operator it
@@ -122,6 +132,8 @@ class BackEnd
     struct InstructionType {
         Optional<codegen::gen::Scalar> lane;
         uint32_t lanes = 0;
+        /* the lanes are _Float16s (`lane` their size's) */
+        bool half = false;
     };
     struct InstructionOperand {
         InstructionType type;
@@ -149,6 +161,8 @@ class BackEnd
     /* [except]: exceptions unwind through this unit's functions (the
        Itanium C++ ABI's; Microsoft's are not lowered) */
     bool exceptions() const;
+    /* -fno-exceptions: nothing throws into a try block of this unit */
+    bool no_exceptions() const;
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
@@ -226,6 +240,9 @@ class BackEnd
     /* a call of `function` is replaced by its body at every level, or at
        none */
     void always_inline(Symbol function);
+    /* [ext:gnu_attributes]: the function's calls and definition keep
+       `convention`'s registers */
+    void preserve(Symbol function, CallingConvention convention);
     /* `member` is kept or dropped with the COMDAT group of `name`'s (ELF) */
     void in_group(Symbol member, const char *name, size_t length);
     /* COMDAT groups may hold a function of this unit alone and its entry in

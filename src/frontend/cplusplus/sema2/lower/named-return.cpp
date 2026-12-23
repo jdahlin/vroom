@@ -27,14 +27,15 @@ Optional<Variable> Lowering::returned_variable(Expression operand) const
         source = operand.operand();
     }
     /* (/3: a move of the variable first) */
-    while (source.kind() == ExpressionKind::Conversion)
-        source = source.operand();
+    source = source.without_conversions();
     if (source.kind() != ExpressionKind::Name)
         return none_value;
     auto v = source.declaration()->as_variable();
     if (!v || v->binding() ||
         v->storage_duration() != StorageDuration::Automatic ||
         v->type().is_volatile() ||
+        /* [ext:gnu_attributes]: its function is given its own object */
+        v->symbol_attributes().cleanup ||
         !(context.unqualified(v->type()) ==
           context.unqualified(operand.type())))
         return none_value;

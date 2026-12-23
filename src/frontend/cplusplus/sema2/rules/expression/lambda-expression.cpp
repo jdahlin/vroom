@@ -82,6 +82,23 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     return done;
 }
 
+/* [ext:clang_later_edition_features] C++23's static lambda
+   ([expr.prim.lambda.general]: no captures, not mutable); clang's messages */
+Checked LambdaRules::static_lambda(const syntax::LambdaSpecifiers &specifiers,
+                                   bool captures)
+{
+    Location at = context.location(specifiers.static_);
+    context.warning(at, "c++23-extensions",
+                    "static lambdas are a C++23 extension");
+    if (captures)
+        return context.ill_formed(at, "expr.prim.lambda",
+                                  "a static lambda cannot have any captures");
+    if (specifiers.mutable_)
+        return context.ill_formed(at, "expr.prim.lambda",
+                                  "lambda cannot be both mutable and static");
+    return done;
+}
+
 /* [expr.prim.lambda.capture]/5: "If an identifier in a simple-capture
    appears as the declarator-id of a parameter of the lambda-declarator's
    parameter-declaration-clause, the program is ill-formed."; and of an
@@ -202,15 +219,7 @@ Checked LambdaRules::operator_constraints(
     }
     if (!constraints.joined)
         return done;
-    Closure closure = *lambda.closure.closure();
     Location at = lambda.introducer;
-    /* (its constraints are part of a <lambda-sig>) */
-    if (context.closure_numbered(closure))
-        return context.not_yet(at, "abi:closure-types",
-                               "the name of a constrained generic lambda");
-    if (lambda.in_template)
-        return context.not_yet(at, "temp.inst",
-                               "a constrained generic lambda in a template");
     for (Optional<Expression> one :
          {constraints.requires_clause, constraints.trailing})
         if (one && !encodable(context, *one))
@@ -289,8 +298,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
             return context.not_yet(specifiers.throws, "except.spec",
                                    "a dynamic-exception-specification");
         if (specifiers.static_)
-            return context.not_yet(specifiers.static_, "expr.prim.lambda",
-                                   "a static lambda");
+            if (Checked checked =
+                    static_lambda(specifiers, closure.has_lambda_capture());
+                !checked)
+                return checked.failure();
         if (Checked checked =
                 attributes(context, declared.attribute_specifier_seq(),
                            AttributeSubject::Type);
@@ -307,6 +318,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         !checked)
         return checked.failure();
     bool generic = !parameters.empty();
+    if (outer)
+        lambda.generic_depth = outer->generic_depth;
+    if (generic && !lambda.generic_depth)
+        lambda.generic_depth = parameters[0].position.depth;
     Scope declared_in = context.scope();
     if (generic)
         declared_in = context.template_parameter_scope(parameters);
@@ -334,8 +349,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
                 trailing = type.failure();
         }
     }
-    /* [expr.prim.lambda.closure]/4 */
-    list.object_cv = {.const_ = !specifiers.mutable_};
+    /* [expr.prim.lambda.closure]/4 (a static one's has no object) */
+    list.object_cv = {.const_ = !specifiers.mutable_ && !specifiers.static_};
     TemplateConstraints constraints;
     if (Checked checked = operator_constraints(written, lambda, auto_,
                                                parameters, list, constraints);
@@ -365,6 +380,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     }
     Function call = *lambda.call;
     call.mark_inline(context);
+    if (specifiers.static_)
+        call.mark_static_member(context);
     if (Checked analysed = body(written, lambda, returns, list); !analysed)
         return analysed.failure();
     if (!trailing)

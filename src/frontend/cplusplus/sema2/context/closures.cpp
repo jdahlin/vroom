@@ -36,26 +36,6 @@ bool Context::closure_numbered(Closure closure)
            function->specialization() || function->instantiated_from();
 }
 
-/* [impl.clang]: a closure type unique to the translation unit is numbered
-   among those of its function, or of namespace scope, as their names are
-   first written */
-uint32_t Context::unit_closure_number(Closure closure) const
-{
-    closure_numbers.resize_zeroed(storage.closures.next());
-    UnitNumbers &own = closure_numbers[closure.index()];
-    if (own.number)
-        return own.number - 1;
-    uint32_t *count = &namespace_closures;
-    if (closure.context())
-        count = &closure_numbers[first_in_context(storage, closure.index())]
-                     .counted;
-    own.number = ++*count;
-    /* (namespace scope's numbers count every one) */
-    if (closure.context())
-        namespace_closures++;
-    return own.number - 1;
-}
-
 Class Context::declare_closure(Location at, Optional<Function> enclosing)
 {
     /* (no member of the scope it is in: no name finds it) */

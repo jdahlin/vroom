@@ -59,6 +59,8 @@ enum class Violation : uint8_t {
     None,
     /* `what` is the whole note */
     Stated,
+    /* `what`, of an allocation, which no definition is checked for */
+    Allocation,
     NonConstantVariable,    /* [expr.const]/5.8 */
     UnknownInitializer,     /* [expr.const]/4 */
     OutsideLifetime,        /* [basic.life]/1 */
@@ -115,8 +117,7 @@ static constexpr uint64_t object_size_limit = ConstantAddress::size_limit;
 
 inline Type innermost_element(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     return type;
 }
 
@@ -174,6 +175,17 @@ class Evaluator
     /* [expr.const]/13: the value of an immediate invocation, kept: of a
        prvalue of class type the block of its object */
     EvaluationResult evaluate_result(Expression call);
+    /* [ext:clang_source_location]: a member of the object of
+       __builtin_source_location(): a string-literal's address, or a
+       number */
+    struct MemberValue {
+        DataMember member;
+        Optional<Expression> string;
+        uint32_t number = 0;
+    };
+    /* ... that object, of `type`, kept: its block */
+    EvaluationResult static_object(Location at, Type type,
+                                   CheckedSpan<const MemberValue> values);
     /* [ext:gnu_attributes]: the value of an enable_if's `condition`, a
        prvalue of type bool, with the variables of `scope` the parameters
        initialized with `arguments`, one each (none: not known), which are
@@ -182,6 +194,9 @@ class Evaluator
     condition(Expression condition, Optional<Scope> scope,
               ParameterList parameters,
               CheckedSpan<const Optional<Expression>> arguments);
+    /* [ext:gnu_attributes]: __builtin_object_size(pointer, kind)
+       where the expression tells the object */
+    EvaluationResult object_bytes(Expression pointer, uint64_t kind);
     /* a call the last evaluation failed in: the arguments, of integral
        types, are `count` traced values from `first` on */
     struct TracedCall {
@@ -270,6 +285,7 @@ class Evaluator
     [[gnu::cold]] Evaluated mutable_read(Expression at);
     /* a violation whose note is `note` */
     [[gnu::cold]] Evaluated stated(Expression at, const char *note);
+    [[gnu::cold]] Evaluated misallocated(Expression at, const char *note);
     [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
                                         const char *what);
     [[gnu::cold]] Evaluated unsupported(Expression at, const char *what)
@@ -297,6 +313,7 @@ class Evaluator
 
     /* ---- values (expression.cpp) ---- */
     Evaluated prvalue(Expression e);
+    bool rounding_kept(Expression e);
     Evaluated node(Expression e);
     static Optional<Expression> structured_binding(Expression glvalue)
     {
@@ -314,6 +331,12 @@ class Evaluator
     Evaluated binary(Expression e);
     Evaluated three_way(Expression e, ConstantValue left, ConstantValue right);
     Evaluated probe(Expression e);
+    Evaluated probed_cast(Expression e, Evaluated operand);
+    /* ... whether it takes `probed`, of `type`, for a constant; an address
+       that became another number is not told */
+    Evaluated probed_constant(Location at, Type type, uint64_t probed);
+    Evaluated address_as_number(Location at);
+    bool constant_pointer(ConstantAddress at) const;
     Evaluated discard(Expression e);
     /* ---- values of two words (model/constant-value.h) ---- */
     static Evaluated valued(ConstantValue v)
@@ -349,8 +372,10 @@ class Evaluator
     Evaluated locate(Expression glvalue, bool extend = false);
     Evaluated locate_name(Expression name);
     Evaluated locate_through_pointer(Expression access);
-    Evaluated member_object(Expression access, ConstantAddress object,
-                            Class owner);
+    Evaluated locate_type_info(Expression e);
+    Evaluated related_object(Expression access, ConstantAddress object,
+                             Class owner);
+    bool member_of_type(Expression e, uint64_t pointer);
     Evaluated temporary(Expression materialize, bool extend);
     Evaluated base_to_derived(Expression at, ConstantAddress object, Type base,
                               Type derived);
@@ -443,16 +468,44 @@ class Evaluator
 
     /* ---- allocation (allocation.cpp) ---- */
     Evaluated allocate(Expression e);
+    bool begins_allocation(Function f) const;
+    Optional<Evaluated> replaced_allocation(Expression e, Function f);
+    Evaluated allocation_call(Expression e, Function f);
+    Evaluated allocator_deallocate(Expression e, ConstantAddress at);
+    Evaluated cast_storage(Expression e);
+    bool alive(ConstantAddress at);
     Evaluated deallocate(Expression e);
     Evaluated construct_at(Expression e);
     Evaluated end_lifetime(Expression e);
+
+    /* ---- complex values (complex.cpp) ---- */
+    /* an operand's parts: `imag` none of a real one, whose type is `type` */
+    struct ComplexOperand {
+        Type type = Type::fundamental(FundamentalType::None);
+        ConstantValue real;
+        Optional<ConstantValue> imag;
+    };
+    ConstantAddress part_at(ConstantAddress complex, Type part,
+                            uint32_t i) const;
+    bool operand_parts(Expression at, Expression operand, ComplexOperand &out);
+    bool store_parts(Expression at, ConstantAddress place, Type part,
+                     ConstantValue real, ConstantValue imag);
+    bool part_operation(Expression at, BinaryOperator op, Type part,
+                        ConstantValue x, ConstantValue y, ConstantValue &out);
+    bool complex_product(Expression e, Type part, const ComplexOperand &x,
+                         const ComplexOperand &y, ConstantValue &real,
+                         ConstantValue &imag);
+    bool complex_binary(ConstantAddress place, Type part, Expression e);
+    Evaluated complex_compare(Expression e);
+    bool complex_parts(ConstantAddress place, Type type, Expression e,
+                       bool &made);
 
     /* ---- vectors (vector.cpp) ---- */
     Evaluated lane(Expression at, ConstantAddress vector, VectorType type,
                    uint32_t i);
     bool store_lane(Expression at, ConstantAddress vector, VectorType type,
                     uint32_t i, ConstantValue stored);
-    Evaluated vector_value(Expression e);
+    Evaluated object_value(Expression e);
     bool vector_lanes(ConstantAddress place, VectorType type, Expression e,
                       bool &made);
     bool vector_conversion(ConstantAddress place, VectorType type,
@@ -474,11 +527,23 @@ class Evaluator
     /* (a class result initializes the object `into`) */
     Evaluated call(Expression e, ConstantAddress into = {});
     Evaluated builtin_call(Expression call, BuiltinId builtin);
-    /* the byte `i` of the integers of `type` at `from` */
-    Evaluated byte(Expression at, ConstantAddress from, uint64_t i, Type type);
-    Evaluated compared_bytes(Expression call, bool strings);
-    Evaluated searched_bytes(Expression call, bool length);
-    Evaluated copied_bytes(Expression call, bool overlapping);
+    Evaluated element_at(Expression at, ConstantAddress from, uint64_t i,
+                         Type type, bool bytes);
+    Evaluated compared_elements(Expression call, bool strings, bool bounded,
+                                bool bytes);
+    /* strlen and wcslen; strchr and wcschr (through the terminating NUL);
+       memchr and wmemchr, of a count */
+    enum class Search : uint8_t { Length, String, Bytes, Elements };
+    Evaluated searched(Expression call, Search search);
+    Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
+    Optional<Evaluated> library_builtin(Expression call);
+    Evaluated extremum(Expression call, bool maximum, bool numbers);
+    Evaluated nan_of(Expression call);
+    /* (builtin-pointers.cpp) */
+    Optional<uint64_t> base_alignment(ConstantAddress at);
+    Optional<uint64_t> asked_alignment(Expression argument);
+    Evaluated aligned_pointer(Expression call, BuiltinId id);
+    Evaluated assumed_aligned(Expression call);
     Evaluated overflowing(Expression call, BuiltinId id);
     Evaluated carried(Expression call, bool subtract);
     Evaluated arithmetic(Expression call, BuiltinId id);
@@ -490,6 +555,7 @@ class Evaluator
     Optional<Extent> value_extent(ConstantAddress at, Type root, Type pointee);
     Optional<Extent> pointer_extent(Expression pointer);
     Evaluated object_size(Expression call);
+    Evaluated bytes_left(Expression call, Expression pointer, uint64_t kind);
     /* __atomic_always_lock_free, __atomic_is_lock_free,
        __c11_atomic_is_lock_free */
     Evaluated lock_free_query(Expression call, BuiltinId id);
@@ -597,10 +663,21 @@ class Evaluator
     /* [impl.clang]: a const variable of floating type is read (in what
        __builtin_constant_p probes and chooses) */
     bool reads_floating = false;
+    /* [impl.clang]: what __builtin_constant_p speculates on is evaluated,
+       and the address it converted to an integer */
+    bool probing = false;
+    /* [allocator.members]: the value type of the std::allocator<T>::allocate
+       or deallocate being evaluated, in its callees too */
+    Optional<Type> allocating;
+    Optional<uint64_t> address_cast;
     /* [meta.const.eval]: in the initializer of an automatic variable that
        is not usable in constant expressions: evaluated when it runs */
     bool dynamic_initializer = false;
     Optional<Assignment> assigning;
+    /* [class.copy.ctor]/14.1: the indexes of the elementwise loops around,
+       the outermost first: what an ArrayElement reads */
+    OwnedArray<uint32_t> element_indexes;
+    Evaluated elementwise(Expression e);
     /* the bit-field the last assignment to a conditional chose */
     Optional<DataMember> chosen_field;
     /* [ext:gnu_conditional_omitted] the operand of the a ?: b being

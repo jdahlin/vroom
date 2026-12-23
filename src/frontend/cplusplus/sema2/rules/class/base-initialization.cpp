@@ -2,12 +2,14 @@
  * base-initialization.cpp: [class.base.init] Initializing bases and
  * members: a constructor's ctor-initializer.
  */
+#include "../expression/source-location.h"
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "special-members.h"
+#include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
 
 namespace cplusplus::sema2
@@ -99,6 +101,10 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
         CheckedSpan<const Expression>(initializers.data(),
                                       initializers.size()));
+    if (Checked bound =
+            SourceLocationRules(context).bind_constructor(constructor);
+        !bound)
+        return bound;
     if (delegates)
         return delegation_ends(context, constructor, of);
     return done;
@@ -151,15 +157,8 @@ Analysed<Declaration> DeclarationRules::initialized_subobject(
             return type.failure();
         named = *type;
     }
-    if (auto c = named->as_class()) {
-        if (*c == of)
-            return Declaration(*c);
-        for (BaseClass base : of.bases())
-            if (base.base == *c)
-                return Declaration(*c);
-        if (of.virtual_base(*c))
-            return Declaration(*c);
-    }
+    if (auto c = named->as_class(); c && initializable_class(of, *c))
+        return Declaration(*c);
     for (uint32_t i = 0; i < of.dependent_base_count(); i++)
         if (of.dependent_base(i).type == context.unqualified(*named))
             return context.declare_type_alias(context.location(parts.id),
@@ -222,13 +221,40 @@ static bool exclusive_variants(const OwnedArray<Declaration> &initialized,
     return false;
 }
 
+bool DeclarationRules::initializable_class(Class of, Class named)
+{
+    bool initializable = named == of || of.virtual_base(named).has_value();
+    for (BaseClass base : of.bases())
+        initializable = initializable || base.base == named;
+    return initializable;
+}
+
+Checked
+DeclarationRules::initialized_once(Location at, Declaration target,
+                                   const OwnedArray<Declaration> &initialized)
+{
+    for (Declaration earlier : initialized)
+        if (same_subobject(earlier, target)) {
+            if (target.as_data_member())
+                return context.ill_formed(at, "class.base.init",
+                                          "multiple initializations given "
+                                          "for non-static member '{}'",
+                                          target.name());
+            return context.ill_formed(at, "class.base.init",
+                                      "multiple initializations given for "
+                                      "base '{}'",
+                                      target);
+        }
+    if (exclusive_variants(initialized, target))
+        return context.ill_formed(at, "class.base.init",
+                                  "initializing multiple members of union");
+    return done;
+}
+
 Checked DeclarationRules::mem_initializer(
     Class of, const syntax::MemInitializerParts &parts,
     OwnedArray<Declaration> &initialized, OwnedArray<Expression> &initializers)
 {
-    if (parts.expansion)
-        return context.not_yet(parts.at, "temp.variadic",
-                               "a pack expansion of a mem-initializer");
     if (parts.other)
         return context.not_yet(parts.at, "class.base.init",
                                "this mem-initializer");
@@ -241,21 +267,10 @@ Checked DeclarationRules::mem_initializer(
        initialize a base class using any class-or-decltype that denotes that
        base class type"; "the program is ill-formed if" one is initialized
        twice */
-    for (Declaration earlier : initialized)
-        if (same_subobject(earlier, *target)) {
-            if (target->as_data_member())
-                return context.ill_formed(parts.id, "class.base.init",
-                                          "multiple initializations given "
-                                          "for non-static member '{}'",
-                                          target->name());
-            return context.ill_formed(parts.id, "class.base.init",
-                                      "multiple initializations given for "
-                                      "base '{}'",
-                                      *target);
-        }
-    if (exclusive_variants(initialized, *target))
-        return context.ill_formed(parts.id, "class.base.init",
-                                  "initializing multiple members of union");
+    if (Checked once =
+            initialized_once(context.location(parts.id), *target, initialized);
+        !once)
+        return once;
     Type type = Type::fundamental(FundamentalType::Void);
     if (auto member = target->as_data_member())
         type = member->type();
@@ -266,6 +281,30 @@ Checked DeclarationRules::mem_initializer(
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();
+    /* [temp.variadic]/5.3: the bases of each element of the packs the
+       mem-initializer names, made in each specialization */
+    if (parts.expansion) {
+        auto alias = target->as_type_alias();
+        UnexpandedPacks named;
+        if (alias) {
+            unexpanded_packs(context, *alias, named);
+            unexpanded_packs(context, *value, named);
+        }
+        if (named.empty())
+            return context.ill_formed(parts.at, "temp.variadic",
+                                      "pack expansion does not contain any "
+                                      "unexpanded parameter packs");
+        target = Declaration(
+            context.declare_type_alias(context.location(parts.id), Name(0),
+                                       context.pack_expansion(*alias)));
+    }
+    /* [ext:gnu_zero_length_array]: clang stores past the object */
+    if (auto array = type.as_array(); array && !array->has_bound())
+        if (auto made = value->type().as_array();
+            made && made->has_bound() && made->bound())
+            return context.not_yet(parts.at, "ext:gnu_zero_length_array",
+                                   "a mem-initializer giving a flexible array "
+                                   "member elements");
     initialized.append(*target);
     initializers.append(*value);
     return done;

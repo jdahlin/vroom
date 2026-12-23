@@ -13,6 +13,8 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "../template/implied-checks.h"
+#include "../expression/source-location.h"
 #include "abstract-classes.h"
 #include "access.h"
 #include "defaulted-comparison.h"
@@ -79,14 +81,22 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
                        AttributeSubject::Class, effects);
         !checked)
         return checked;
-    if (pattern_of)
+    if (pattern_of) {
+        /* (a class template's declarations are the template's) */
+        if (SyntaxElement id = written.class_head().identifier())
+            if (Checked same = same_abi_tag(
+                    context, *pattern_of, effects.symbol, context.location(id));
+                !same)
+                return same;
         if (Checked checked =
                 template_attributes(written, *pattern_of, true, effects);
             !checked)
             return checked;
+    }
     SymbolAttributes rest =
         effects.symbol.without_alignment().without_visibility();
     rest.trivial_abi = false;
+    rest.abi_tag = none_value;
     rest.take_back(SymbolRequest::Excluded);
     if (!(rest == SymbolAttributes()))
         return no_effects(context, effects);
@@ -97,7 +107,8 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     AttributeEffects after;
     for (SyntaxElement specifier : syntax::decl_specifiers(SyntaxRef(among)))
         if (!specifier.is_token() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier))
+            specifier.is(SyntaxKind::GnuAttributeSpecifier) &&
+            !syntax::is_declspec(specifier))
             if (Checked checked = attributes(context, specifier,
                                              AttributeSubject::Declared, after);
                 !checked)
@@ -115,6 +126,48 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     return done;
 }
 
+/* [ext:clang_predefined_names]: the typedef-names preferred_name's
+   arguments name, looked up where they are written (one that names no
+   typedef-name is ignored, as an attribute that names nothing here) */
+void DeclarationRules::preferred_names(Template of,
+                                       const AttributeEffects &effects)
+{
+    for (uint32_t i = 0; i < effects.preferred_count; i++) {
+        ScratchFrame<SyntaxElement> parts(context.scratch);
+        bool global = false;
+        if (!syntax::attribute_argument_name(effects.preferred[i], parts,
+                                             global))
+            continue;
+        Optional<Declaration> found;
+        uint32_t next = 0;
+        if (!global) {
+            auto first = NameLookup(context).unqualified(context.name(parts[0]),
+                                                         parts[0]);
+            if (!first)
+                continue;
+            found = first->first();
+            next = 1;
+        }
+        for (; next < parts.size(); next++) {
+            Optional<Scope> region;
+            if (next == 0)
+                region = context.global_scope();
+            else if (auto space = found->as_namespace())
+                region = space->members();
+            else if (auto c = found->as_class())
+                region = c->members();
+            if (!region)
+                break;
+            found =
+                context.lookup_in(*region, context.name(parts[next])).first();
+            if (!found)
+                break;
+        }
+        if (found && next == parts.size() && found->as_type_alias())
+            context.add_preferred_name(of, *found);
+    }
+}
+
 /* [ext:gnu_attributes]: what the attributes of a class template's
    declaration ask of the template, taken from `effects`; of one that is no
    definition its alignment too, which the definition's must be
@@ -124,6 +177,7 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
                                               bool definition,
                                               AttributeEffects &effects)
 {
+    preferred_names(of, effects);
     SymbolAttributes before = of.symbol_attributes();
     SymbolAttributes asked;
     asked.alignas_ = before.alignas_;
@@ -161,6 +215,20 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
     asked.no_specializations = effects.symbol.no_specializations;
     asked.no_specializations_message =
         effects.symbol.no_specializations_message;
+    /* [ext:gnu_attributes]: what a declaration says of the members' symbols
+       is the definition's too */
+    if (definition)
+        effects.symbol.inherit_symbols(before);
+    else {
+        asked.inherit_symbols(before);
+        asked.inherit_symbols(effects.symbol);
+        effects.symbol.drop_symbols();
+        /* (of a definition made earlier: not given to it here) */
+        if (of.pattern() && asked.has_symbols())
+            return context.not_yet(at, "ext:gnu_attributes",
+                                   "attributes of a class template declared "
+                                   "after its definition");
+    }
     /* ([impl.clang]: the last declaration's, not all of them) */
     if (!(asked == of.symbol_attributes()))
         context.set_symbol_attributes(of, asked);
@@ -171,14 +239,15 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
     return done;
 }
 
-/* what ClassLayout does not place yet: a virtual table pointer without its
-   alignment ([ext:gnu_attributes] packed, #pragma pack) */
+/* what ClassLayout does not place yet: a virtual table pointer of a packed
+   class ([ext:gnu_attributes]), Microsoft's layout under #pragma pack */
 Checked DeclarationRules::close_layout(Class defined)
 {
     /* (each part's errors are its own) */
     Failures failed;
     SymbolAttributes of_class = defined.symbol_attributes();
-    if (of_class.alignment_limit && defined.is_polymorphic())
+    if (of_class.alignment_limit && defined.is_polymorphic() &&
+        context.microsoft_layout())
         return context.not_yet(defined.where(), "cpp.pragma",
                                "a polymorphic class under #pragma pack");
     if (of_class.packed && defined.is_polymorphic())
@@ -201,13 +270,58 @@ Checked DeclarationRules::close_layout(Class defined)
                                        "a class with virtual bases"));
             continue;
         }
-        /* (a packed class gives its members the alignment 1 whatever their
-           types') */
-        if (member->symbol_attributes().alias_alignment && !of_class.packed)
-            failed.add(context.not_yet(member->where(), "ext:gnu_attributes",
-                                       "a data member whose type has another "
-                                       "alignment"));
     }
+    if (failed)
+        return failed.failed();
+    return flexible_array_members(defined);
+}
+
+/* [ext:gnu_zero_length_array] [impl.clang]: a member of an array of unknown
+   bound, a flexible array member, ends its class (a union's members may all
+   be), its elements' destruction runs no code, and the class it ends in has
+   one too */
+Checked DeclarationRules::flexible_array_members(Class defined)
+{
+    bool union_ = defined.key() == ClassKey::Union;
+    Failures failed;
+    Optional<DataMember> flexible;
+    Optional<DataMember> last;
+    bool ends = false;
+    for (Declaration d : defined.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (flexible && !union_) {
+            failed.add(context.ill_formed(
+                flexible->where(), "ext:gnu_zero_length_array",
+                "flexible array member '{}' with type '{}' is not at the end "
+                "of struct",
+                Declaration(*flexible), flexible->type()));
+            flexible = none_value;
+        }
+        last = *member;
+        Type type = member->type();
+        if (type.is_array_of_unknown_bound()) {
+            flexible = *member;
+            ends = true;
+            if (type.is_destroyed_nontrivially())
+                failed.add(context.ill_formed(
+                    member->where(), "ext:gnu_zero_length_array",
+                    "flexible array member '{}' of type '{}' with non-trivial "
+                    "destruction",
+                    Declaration(*member), type));
+            continue;
+        }
+        if (auto c = type.as_class();
+            union_ && c && c->has_flexible_array_member())
+            ends = true;
+    }
+    if (!union_ && last)
+        if (auto c = last->type().as_class();
+            c && c->has_flexible_array_member())
+            ends = true;
+    if (ends)
+        context.make_flexible_array(defined);
     if (failed)
         return failed.failed();
     return done;
@@ -258,11 +372,38 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         class_named(context, syntax::class_key(head), id, *key, true);
     if (!defined)
         return defined.failure();
+    if (!pattern_of && defined->symbol_attributes().alignas_)
+        if (Checked same = same_alignment(written, *defined, effects); !same)
+            return same.failure();
     /* [temp.dep.type]/1: its members name the current instantiation */
     if (pattern_of)
         pattern_of->set_pattern(context, *defined);
+    if (Checked same = same_abi_tag(context, *defined, effects.symbol,
+                                    context.location(id));
+        !same)
+        return same.failure();
     defined->add_symbol_attributes(context, effects.symbol);
     return class_body(written, *defined);
+}
+
+/* [dcl.align]/6: "every defining declaration of that entity shall specify
+   an equivalent alignment" as an earlier declaration's */
+Checked DeclarationRules::same_alignment(SyntaxElement at, Class of,
+                                         const AttributeEffects &effects)
+{
+    SymbolAttributes before = of.symbol_attributes();
+    if (!effects.symbol.alignas_)
+        return context.ill_formed(at, "dcl.align",
+                                  "'alignas' must be specified on definition "
+                                  "if it is specified on any declaration");
+    if (before.dependent_alignment || effects.symbol.dependent_alignment)
+        return context.not_yet(at, "dcl.align",
+                               "comparing these dependent alignments");
+    if (before.alignas_ && before.alignment != effects.symbol.alignment)
+        return context.ill_formed(at, "dcl.align",
+                                  "redeclaration has different alignment "
+                                  "requirement");
+    return done;
 }
 
 /* [class.nest]/3: "If class X is defined in a namespace scope, a nested
@@ -566,7 +707,12 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
-    if (!(effects.symbol.without_visibility() == SymbolAttributes()))
+    /* (trivial_abi on a declaration alone is the class's, however it is
+       later defined) */
+    SymbolAttributes others =
+        effects.symbol.without_visibility().without_alignment();
+    others.trivial_abi = false;
+    if (!(others == SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
     /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole
@@ -589,6 +735,14 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                     written.identifier(), *key, false);
         if (!declared)
             return declared.failure();
+        if (declared->is_defined() && effects.symbol.alignas_)
+            if (Checked same = same_alignment(written, *declared, effects);
+                !same)
+                return same.failure();
+        if (Checked same = same_abi_tag(context, *declared, effects.symbol,
+                                        context.location(written.identifier()));
+            !same)
+            return same.failure();
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
         return Type::of_class(*declared);
@@ -822,6 +976,23 @@ Checked DeclarationRules::base_specifier(
                                   "parameter pack");
     if (parts.ellipsis)
         base_type = context.pack_expansion(*base_type);
+    /* [ext:clang_builtin_templates]: a dedup pack of known types, each
+       a base */
+    if (parts.ellipsis)
+        if (auto pack = base_type->as_pack_expansion())
+            if (auto dedup = context.dedup_pack_of(*pack)) {
+                OwnedArray<TemplateArgument> elements;
+                if (TemplateRules(context).dedup_elements(*dedup, elements)) {
+                    Failures failed;
+                    for (const TemplateArgument &one : elements)
+                        failed.add(add_base_class(derived, parts,
+                                                  context.bound_type(one.type),
+                                                  access, written_before));
+                    if (failed)
+                        return failed.failed();
+                    return done;
+                }
+            }
     if (base_type->is_dependent()) {
         dependent.append({.type = base_type->stored(),
                           .where = context.location(parts.at),
@@ -830,8 +1001,21 @@ Checked DeclarationRules::base_specifier(
                           .position = written_before++});
         return done;
     }
+    return add_base_class(derived, parts, *base_type, access, written_before);
+}
+
+/* [class.derived]/2: `type`, not dependent, a direct base of `derived` */
+Checked DeclarationRules::add_base_class(
+    Class derived, const syntax::BaseSpecifierParts &parts, Type type,
+    MemberAccess access, uint32_t &written_before)
+{
+    SyntaxElement named_at = parts.identifier;
+    if (parts.template_id)
+        named_at = parts.template_id;
+    else if (parts.decltype_specifier)
+        named_at = parts.decltype_specifier;
     written_before++;
-    Optional<Class> base = base_type->as_class();
+    Optional<Class> base = type.as_class();
     if (!base)
         return context.ill_formed(named_at, "class.derived",
                                   "expected class name");
@@ -909,6 +1093,10 @@ Checked DeclarationRules::direct_base(Class derived, Class base, Location at)
                                       "base class '{}' specified more than "
                                       "once as a direct base class",
                                       Declaration(base));
+    if (base.has_flexible_array_member())
+        return context.ill_formed(at, "ext:gnu_zero_length_array",
+                                  "base class '{}' has a flexible array member",
+                                  Declaration(base));
     if (base.is_final()) {
         Failed failed = context.ill_formed(
             at, "class.pre", "base '{}' is marked 'final'", Declaration(base));
@@ -1040,6 +1228,11 @@ void DeclarationRules::member_specification(
         uint32_t refusals = context.refusals();
         uint32_t errors = context.errors();
         guide_access = access;
+        /* [temp.names]/7: a class template's member declaration keeps its
+           constrained aliases' checks for each specialization */
+        Restore<bool> saves(context.saves_checks,
+                            context.scope().is_templated());
+        ImpliedChecks checks(context, context.saved_checks);
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -1086,10 +1279,14 @@ void DeclarationRules::member_specification(
             },
             /* [temp.expl.spec]/3: in the class that declares the template */
             [&](ExplicitSpecialization d) {
-                if (defined.is_pattern()) {
+                /* /2: of a class template's member template, kept with
+                   the template: a function's definition only so far */
+                SyntaxElement declared = syntax::specialized_declaration(d);
+                if (defined.is_pattern() &&
+                    !FunctionDefinition::accepts(declared.kind())) {
                     context.not_yet(d, "temp.expl.spec",
                                     "an explicit specialization in a class "
-                                    "template");
+                                    "template of this form");
                     return;
                 }
                 Optional<MemberFunctionBody> body;
@@ -1111,6 +1308,12 @@ void DeclarationRules::member_specification(
                     bodies->append(*body);
             },
         });
+        if (!checks.empty()) {
+            Location at = context.location(e);
+            context.keep_static_assert(
+                at,
+                {.condition = checks.requires_expression(at), .written = 0});
+        }
         /* (an ill-formed one that declared nothing: its name is not reported
            again where it is used) */
         bool failed =
@@ -1156,9 +1359,8 @@ void DeclarationRules::member_declaration(
                          .class_template_allowed = true,
                          .thread_allowed = true,
                          .anonymous_allowed = true};
-    auto type =
-        decl_specifier_seq(written.decl_specifier_seq(), !declarators.empty(),
-                           flags, flags.alias_alignment);
+    auto type = decl_specifier_seq(written.decl_specifier_seq(),
+                                   !declarators.empty(), flags);
     if (!type) {
         Class of = *context.scope().owner()->as_class();
         context.lose_member(of);
@@ -1169,13 +1371,6 @@ void DeclarationRules::member_declaration(
     if (flags.thread_ && (declarators.empty() || flags.friend_)) {
         context.not_yet(flags.thread_, "dcl.stc",
                         "thread_local where no variable is declared");
-        return;
-    }
-    if (flags.alias_alignment &&
-        (declarators.empty() || flags.friend_ || flags.typedef_ ||
-         flags.storage.kind == StorageClass::Static)) {
-        context.not_yet(written, "ext:gnu_attributes",
-                        "this use of a type of another alignment");
         return;
     }
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
@@ -1194,7 +1389,9 @@ void DeclarationRules::member_declaration(
         return;
     }
     if (flags.friend_) {
-        if (!attributes(context, flags.attributes, AttributeSubject::Declared))
+        /* [ext:gnu_attributes]: GNU's before `friend`, the function's */
+        if (!attributes(context, flags.attributes, AttributeSubject::Declared,
+                        flags.effects))
             return;
         /* [temp.friend]/9 (clang's words) */
         if (SyntaxElement clause = syntax::member_requires_clause(written)) {
@@ -1276,11 +1473,6 @@ void DeclarationRules::member_declarator(SyntaxElement member,
                            "non-local variables");
         return;
     }
-    if (parts.bit_field && flags.alias_alignment) {
-        context.not_yet(member, "ext:gnu_attributes",
-                        "this use of a type of another alignment");
-        return;
-    }
     if (parts.bit_field) {
         if (!not_member_function(flags) || !not_constinit(flags) ||
             !not_thread_local(flags) ||
@@ -1292,6 +1484,14 @@ void DeclarationRules::member_declarator(SyntaxElement member,
             !gnu_declarator(context, gnu, own) ||
             !bit_field_effects(context, own))
             return;
+        /* [ext:gnu_attributes] the bit-field's unit is aligned as the
+           typedef-name of its type says */
+        if (flags.alias.dependent) {
+            context.not_yet(member, "ext:gnu_attributes",
+                            "a bit-field of a dependent alignment");
+            return;
+        }
+        own.symbol.alias_alignment = flags.alias.bytes;
         (void)bit_field(parts, type, flags, own.symbol);
         return;
     }
@@ -1305,12 +1505,6 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return;
-    if (flags.alias_alignment &&
-        (meaning->function || !(meaning->type == type))) {
-        context.not_yet(meaning->id, "ext:gnu_attributes",
-                        "this use of a type of another alignment");
-        return;
-    }
     meaning = through_function_type(*meaning);
     if (!return_placeholder(flags, *meaning) ||
         !member_storage(context, flags.storage, meaning->function))
@@ -1323,6 +1517,11 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         meaning->declared(true, flags.storage.kind == StorageClass::Static));
     if (!meaning)
         return;
+    DeclaratorMeaning aligned = *meaning;
+    if (!take_alias(aligned, type, flags.alias,
+                    flags.storage.kind == StorageClass::Static))
+        return;
+    meaning = aligned;
     if (!meaning->function && !not_member_function(flags))
         return;
     if (!constructor_specifiers(flags, *meaning))
@@ -1337,6 +1536,10 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     }
     type = meaning->type;
     bool static_ = flags.storage.kind == StorageClass::Static;
+    if (meaning->effects.property.at) {
+        property_member(*meaning, type, flags, parts);
+        return;
+    }
     if (parts.initializer && (meaning->function || flags.typedef_)) {
         context.not_yet(parts.initializer, "dcl.fct.def",
                         "an initializer of a member function or typedef "
@@ -1421,11 +1624,6 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     }
     if (member_declared && overlapping)
         member_declared->mark_overlapping(context);
-    if (member_declared && flags.alias_alignment) {
-        SymbolAttributes of_type;
-        of_type.alias_alignment = flags.alias_alignment;
-        member_declared->add_symbol_attributes(context, of_type);
-    }
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */
@@ -1434,6 +1632,34 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         deferred_initializers->append(
             {.member = *member_declared, .initializer = parts.initializer});
     }
+}
+
+/* [ext:microsoft_declspec]: a member declared __declspec(property):
+   a name of its accessors, no member of the object */
+void DeclarationRules::property_member(
+    DeclaratorMeaning meaning, Type type, const DeclSpecifiers &flags,
+    const syntax::MemberDeclaratorParts &parts)
+{
+    AttributeEffects::PropertyAccessors accessors =
+        meaning.effects.take_property();
+    Location at = context.location(meaning.id);
+    if (meaning.function || flags.storage.kind != StorageClass::None ||
+        flags.typedef_ || parts.initializer || type.has_placeholder()) {
+        context.ill_formed(accessors.at, "ext:microsoft_declspec",
+                           "'property' attribute only applies to non-static "
+                           "data members");
+        return;
+    }
+    if (!no_effects(context, meaning.effects))
+        return;
+    /* `T x[]`: x[i] is get(i) */
+    type = type.element_type();
+    Optional<Name> get, put;
+    if (accessors.get)
+        get = context.name(accessors.get);
+    if (accessors.put)
+        put = context.name(accessors.put);
+    context.declare_property(at, declared_name(meaning.id), type, get, put);
 }
 
 /* what the attributes of a bit-field ask of it: packed and aligned */
@@ -1666,6 +1892,10 @@ static Checked default_member_initializer(Context &context,
         of = *holder->scope().owner()->as_class();
     }
     EnteredScope in(context, of.members());
+    if (deferred.member.type().is_array_of_unknown_bound())
+        return context.ill_formed(deferred.initializer, "dcl.array",
+                                  "array bound cannot be deduced from a "
+                                  "default member initializer");
     MemberInitializerScope scope(context, declaring);
     ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
@@ -1684,7 +1914,7 @@ static Checked default_member_initializer(Context &context,
         LocalClassRules(context).initializer(*value, deferred.member.type());
     context.default_member_initializer(deferred.member, *value);
     context.closures_written_in(closures, deferred.member, 0);
-    return done;
+    return SourceLocationRules(context).bind_member_initializers(declaring);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class
@@ -1714,6 +1944,7 @@ void DeclarationRules::member_function_definition(
         meaning->type.is_placeholder() &&
         declared_name(meaning->id) ==
             Name::operator_of(PreprocessingOpOrPunc::Spaceship);
+    carry_alias(meaning->type, specifiers.alias, true);
     if (!deduced_order && !return_placeholder(specifiers, *meaning))
         return;
     meaning = constrained(written.requires_clause(), *meaning);
@@ -1936,7 +2167,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             context.drop_parameters(meaning.parameters);
             return checked.failure();
         }
-    if (name.is_operator())
+    if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, true, static_);
             !checked) {
@@ -2161,20 +2392,18 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
 {
     /* [class.mem]/15: "The type of a non-static data member shall not be
        an incomplete type" */
-    /* a flexible array member, the last member of an array of unknown
-       bound (GCC and clang take it, [ext:gnu_zero_length_array]) */
-    if (auto array = type.as_array();
-        array && !array->has_bound() && !array->has_dependent_bound())
-        return context.not_yet(id, "ext:gnu_zero_length_array",
-                               "a flexible array member");
+    /* a flexible array member, of unknown bound, has complete elements
+       (GCC and clang take it, [ext:gnu_zero_length_array]; its place in the
+       class: flexible_array_members) */
+    Type object = type;
+    if (type.is_array_of_unknown_bound())
+        object = type.as_array()->element();
     /* (a dependent type is complete or not in each specialization) */
-    if (Checked made = TemplateRules(context).complete(type); !made)
+    if (Checked made = TemplateRules(context).complete(object); !made)
         return made.failure();
     /* (a member class's member of the class template around it, whose
        specialization is complete where the member class's is) */
-    Type element = type;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = type.element_type();
     bool around = false;
     if (auto c = element.as_class())
         around = Declaration(*c).scope().is_template_parameters() &&
@@ -2184,8 +2413,8 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
        whose members' classes are defined with it complete) */
     bool own = element.as_class() &&
                context.scope().owner() == Declaration(*element.as_class());
-    if (!type.is_complete() &&
-        (own || (!type.is_instantiation_dependent() && !around)))
+    if (!object.is_complete() &&
+        (own || (!object.is_instantiation_dependent() && !around)))
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     if (Checked checked = not_abstract(context, context.location(id), type,

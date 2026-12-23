@@ -82,7 +82,7 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
 
 void Diagnostics::warning(Location at, const char *group, const char *message)
 {
-    if (trapping)
+    if (trapping || warnings_off())
         return;
     SourcePosition p = position(at);
     include_stack(at);
@@ -113,7 +113,7 @@ static void append_qualifiers(DiagnosticText &out, CvQualifiers cv)
 }
 
 /* a fundamental type's spelling (std::nullptr_t's is the caller's) */
-static const char *fundamental_name(FundamentalType type)
+static const char *keyword_name(FundamentalType type)
 {
     static constexpr std::array names = {
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the X-macro of the table
@@ -122,6 +122,20 @@ static const char *fundamental_name(FundamentalType type)
 #undef FUNDAMENTAL_TYPE
     };
     return names[static_cast<size_t>(type)];
+}
+
+/* ... appended: a bit-precise integer's has its width */
+static void append_fundamental(DiagnosticText &out, FundamentalType type)
+{
+    if (!is_bit_int(type)) {
+        out.append(keyword_name(type));
+        return;
+    }
+    if (bit_int_is_unsigned(type))
+        out.append("unsigned ");
+    std::array<char, 16> text{};
+    snprintf(text.data(), text.size(), "_BitInt(%u)", bit_int_width(type));
+    out.append(text.data());
 }
 
 /* clang's type printer: a declarator is built inside out, so `decl` is
@@ -312,6 +326,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     const char *mark = "*";
     if (auto pointer = type.as_pointer())
         inner = pointer->pointee();
+    if (auto block = type.as_block_pointer()) {
+        inner = *block;
+        mark = "^";
+    }
     if (auto reference = type.as_reference()) {
         inner = reference->referred();
         mark = "&&";
@@ -367,6 +385,12 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         }
         if (function->is_noexcept())
             next.append(" noexcept");
+        if (CallingConvention convention = function->qualifiers().convention;
+            convention != CallingConvention::Standard) {
+            next.append(" __attribute__((");
+            next.append(convention_attribute(convention));
+            next.append("))");
+        }
         spell(d, out, function->return_type(), next);
         return;
     }
@@ -376,11 +400,15 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     }
     if (auto complex = type.as_complex()) {
         out.append("_Complex ");
-        out.append(fundamental_name(complex->part().fundamental_type()));
+        append_fundamental(out, complex->part().fundamental_type());
     } else if (auto atomic = type.as_atomic()) {
         out.append("_Atomic(");
         spell(d, out, atomic->value(), DiagnosticText());
         out.append(")");
+    } else if (type.is_dependent_bit_int()) {
+        if (type.bit_int_expression_unsigned())
+            out.append("unsigned ");
+        out.append("_BitInt(<dependent>)");
     } else if (auto vector = type.as_vector()) {
         /* clang: "__attribute__((__vector_size__(4 * sizeof(int)))) int",
            "int __attribute__((ext_vector_type(4)))" */
@@ -417,14 +445,15 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         }
         spell(d, out, dependent->qualifier, DiagnosticText());
         out.append("::");
-        size_t length = 0;
-        const char *name = d.spelling(dependent->name, &length);
-        out.append(name, length);
+        d.append_name(out, dependent->name);
         if (auto arguments = type.dependent_name_arguments())
             spell_arguments(d, out, *arguments);
     } else if (auto pattern = type.as_pack_expansion()) {
         spell(d, out, *pattern, DiagnosticText());
         out.append("...");
+    } else if (auto indexed = type.as_pack_indexed()) {
+        spell(d, out, *indexed, DiagnosticText());
+        out.append("...[<index>]");
     } else if (type.as_dependent_decltype()) {
         out.append("decltype(<dependent>)");
     } else if (auto of = type.as_deduced_class()) {
@@ -434,7 +463,11 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append("(");
         spell(d, out, made->operand, DiagnosticText());
         out.append(")");
-    } else if (auto class_ = type.as_class()) {
+    } else if (auto class_ = type.as_class(); class_ && d.naming) {
+        d.naming->append(out, *class_);
+    } else if (auto named = type.as_enumeration(); named && d.naming) {
+        d.naming->append(out, *named);
+    } else if (class_) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())
             spell_arguments(d, out, *s);
@@ -449,6 +482,12 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append_integer(parameter->index, false);
     } else if (auto enumeration = type.as_enumeration()) {
         d.append_qualified_name(out, *enumeration);
+    } else if (auto concept_ = type.placeholder_concept()) {
+        d.append_qualified_name(out, Declaration(*concept_));
+        if (type.is_decltype_auto())
+            out.append(" decltype(auto)");
+        else
+            out.append(" auto");
     } else if (type.is_placeholder()) {
         out.append("auto");
     } else if (type.is_decltype_auto()) {
@@ -456,7 +495,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
         out.append("std::nullptr_t");
     } else {
-        out.append(fundamental_name(type.fundamental_type()));
+        append_fundamental(out, type.fundamental_type());
     }
     /* (clang writes an array's bound right after the type: int[3]) */
     if (!decl.empty() && decl.first() != '[')
@@ -518,9 +557,7 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
         out.append(")");
         return;
     }
-    size_t length = 0;
-    const char *name = spelling(d.name(), &length);
-    out.append(name, length);
+    append_name(out, d.name());
     append_conversion_type(out, d);
 }
 
@@ -537,6 +574,12 @@ void Diagnostics::append_conversion_type(DiagnosticText &out,
 void Diagnostics::append_type(DiagnosticText &out, Type type) const
 {
     spell(*this, out, type, DiagnosticText());
+}
+
+void Diagnostics::append_declaration(DiagnosticText &out, Type type,
+                                     const DiagnosticText &declarator) const
+{
+    spell(*this, out, type, declarator);
 }
 
 void DiagnosticText::append_floating(double value, unsigned precision)

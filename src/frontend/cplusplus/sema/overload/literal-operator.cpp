@@ -416,11 +416,11 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         /* /6: "S shall contain a literal operator ([over.literal]) whose
            only parameter has the type of ch and the literal L is treated as
            a call of the form operator "" X(ch)" */
-        if (!k.value_known || !fundamental_type_is_integral(k.type))
+        if (!k.value_known || !fundamental_type_is_integral(k.type()))
             return not_supported_because(current_declaration, "lex.ext",
                                          "a user-defined character literal of "
                                          "unknown value or non-integral type");
-        if (Optional<sema::Function> w = with_parameter(k.type))
+        if (Optional<sema::Function> w = with_parameter(k.type()))
             chosen = w.value();
         if (!chosen)
             return ill_formed_at_token(t,
@@ -429,8 +429,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                        "the character literal",
                                        "lex.ext");
         arguments.append(
-            integer_constant(k.type,
-                             integer_wrap(tokens.files.behavior, k.type,
+            integer_constant(k.type(),
+                             integer_wrap(tokens.files.behavior, k.type(),
                                           tokens.files.value_of(k).value),
                              t));
     } else {

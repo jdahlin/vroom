@@ -80,7 +80,8 @@ Value Lowering::call_with(Function f, const OwnedArray<Value> &given,
     AbiSignature abi;
     abi_signature(f.return_type(), types, false, false, abi);
     if (!abi.result_passed || !abi.parameters_passed || abi.result.aggregate ||
-        f.parameters().variadic() || given.size() != types.size()) {
+        f.parameters().variadic() || f.first_sized_parameter() ||
+        given.size() != types.size()) {
         refuse(f.where(), "abi:calls",
                "an allocation or deallocation function of this signature");
         return b.integer(vir::Type::Ptr, 0);
@@ -210,9 +211,12 @@ Value Lowering::array_bytes(Value count, uint64_t element, uint64_t cookie,
                     holds);
         b.place(holds);
     }
-    b.branch_if(b.compare(Compare::Gt, count,
-                          word((UINT64_MAX - cookie) / element, b), false),
-                done_, fits);
+    /* ([ext:gnu_zero_length_array]: elements of no bytes fit any count) */
+    uint64_t most = UINT64_MAX;
+    if (element)
+        most = (UINT64_MAX - cookie) / element;
+    b.branch_if(b.compare(Compare::Gt, count, word(most, b), false), done_,
+                fits);
     b.place(fits);
     Value bytes = b.binary(Binary::Mul, count, word(element, b), false, false);
     b.store(size, b.binary(Binary::Add, bytes, word(cookie, b), false, false));
@@ -221,29 +225,51 @@ Value Lowering::array_bytes(Value count, uint64_t element, uint64_t cookie,
     return b.load(size);
 }
 
+/* a string literal given to elements of type `element` at once */
+static bool is_string_copy(Expression e, Type element)
+{
+    return e.kind() == ExpressionKind::LvalueToRvalue && e.type().as_array() &&
+           !element.as_array() &&
+           e.operand().kind() == ExpressionKind::StringLiteral;
+}
+
 /* [expr.new]/22: the `count` elements of type `element` from `first` on,
    each initialized; those made are destroyed if a later one's
    initialization throws ([except.ctor]/3) */
 void Lowering::initialize_new_array(Expression e, Value first, Value count,
                                     Type element, FunctionBuilder &b)
 {
+    Type innermost = element;
     auto initializer = e.object_initializer();
+    /* (the new array's elements may be arrays, initialized one by one) */
+    if (initializer && initializer->kind() == ExpressionKind::Aggregate &&
+        initializer->type().as_array())
+        element = initializer->type().as_array()->element();
     auto c = element.as_class();
     if (!initializer && (!c || c->has_trivial_default_constructor()))
         return;
     uint64_t size = context.layout(element)->size;
-    Value bytes = b.binary(Binary::Mul, count, word(size, b), false, false);
+    Value bytes =
+        b.binary(Binary::Mul, count, word(context.layout(innermost)->size, b),
+                 false, false);
     Value end = b.offset(first, bytes);
     Value cursor = b.slot(8, 8);
     b.store(pointer_at(cursor), first);
     uint32_t mark = live.size();
     if (!trivially_destructible(element)) {
-        LiveObject made{.of = element,
+        LiveObject made{.of = innermost,
                         .at = first,
                         .kind = LiveObject::Kind::Elements,
                         .unwinding_only = true};
         made.extent = cursor;
         live.append(made);
+    }
+    /* [dcl.init.string]: the elements a string literal initializes, then
+       zeros: the whole array, of a constant bound */
+    if (initializer && is_string_copy(*initializer, element)) {
+        copy_array(*initializer, first, b);
+        live.resize(mark);
+        return;
     }
     /* the clauses' elements, then the rest's */
     if (initializer && initializer->type().as_array() &&
@@ -252,10 +278,17 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
         for (uint32_t i = 0; i < clauses; i++) {
             Value current = b.load(pointer_at(cursor));
             uint32_t inner = live.size();
-            initialize(element, initializer->argument(i), current, false, b);
+            Expression clause = initializer->argument(i);
+            uint64_t step = size;
+            if (is_string_copy(clause, element)) {
+                copy_array(clause, current, b);
+                step = context.layout(clause.type())->size;
+            } else {
+                initialize(element, clause, current, false, b);
+            }
             end_full_expression(inner, b);
             b.store(pointer_at(cursor),
-                    b.offset(current, static_cast<int64_t>(size)));
+                    b.offset(current, static_cast<int64_t>(step)));
         }
         initializer = initializer->argument(clauses);
     }
@@ -296,8 +329,16 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
         uint64_t least = 0;
         if (auto listed = e.object_initializer();
             listed && listed->type().as_array() &&
-            listed->kind() == ExpressionKind::Aggregate)
-            least = listed->argument_count() - 1;
+            listed->kind() == ExpressionKind::Aggregate) {
+            Type each = listed->type().as_array()->element();
+            for (uint32_t i = 0; i + 1 < listed->argument_count(); i++) {
+                Expression clause = listed->argument(i);
+                uint64_t given = 1;
+                if (is_string_copy(clause, each))
+                    given = clause.type().as_array()->bound();
+                least += given;
+            }
+        }
         size = array_bytes(*count, context.layout(allocated)->size, cookie,
                            least, b);
         if (elements.count != 1)
@@ -429,16 +470,25 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
     Elements elements = elements_of(e.operand().type().as_pointer()->pointee());
     auto c = elements.of.as_class();
     auto complete = context.layout(elements.of);
-    if (!complete) {
-        refuse(e.where(), "expr.delete", "deleting an incomplete object");
-        return;
-    }
-    ObjectLayout layout = *complete;
     BlockLabel work = b.label();
     BlockLabel done_ = b.label();
     b.branch_if(is_null(object, b), done_, work);
     b.place(work);
     uint32_t mark = live.size();
+    /* [expr.delete]/5, /7: of void or of an incomplete class no destructor
+       runs and the size is unknown */
+    if (!complete) {
+        deallocate({.function = e.deallocation_function(),
+                    .storage = object,
+                    .size = none_value,
+                    .alignment = 1,
+                    .usual = form.usual},
+                   b);
+        b.branch(done_);
+        b.place(done_);
+        return;
+    }
+    ObjectLayout layout = *complete;
     if (form.virtual_ && !form.global) {
         /* /3: the deleting destructor frees it too */
         destroy_virtually(*c, true, object, b);

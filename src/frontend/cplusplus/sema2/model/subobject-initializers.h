@@ -27,8 +27,9 @@ struct AggregateElement {
     {
         if (!member)
             return false;
+        /* (made again for its place, it is where it was written) */
         auto written = member->default_initializer();
-        return written && *written == initializer;
+        return written && written->where() == initializer.where();
     }
 };
 
@@ -121,6 +122,11 @@ class ConstructedMembers
             auto data = d.as_data_member();
             if (!data)
                 continue;
+            /* [ext:gnu_zero_length_array]: no element of a flexible array
+               member is constructed */
+            if (auto array = data->type().as_array();
+                array && !array->has_bound())
+                continue;
             Optional<Expression> written;
             if (constructor)
                 written = constructor->member_initializer(d);
@@ -136,7 +142,7 @@ class ConstructedMembers
                                    .initializer = written,
                                    .anonymous = none_value};
             if (!written && !(union_ && designated)) {
-                made.initializer = data->default_initializer();
+                made.initializer = data->initializer_in(constructor);
                 made.by_default = static_cast<bool>(made.initializer);
                 made.uninstantiated =
                     data->initializer_instantiation() == Instantiation::Used;

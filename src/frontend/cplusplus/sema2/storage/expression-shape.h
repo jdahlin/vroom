@@ -48,6 +48,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::OffsetOf:
     case ExpressionKind::Constant:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::VariableSize:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::Caught:
@@ -94,6 +95,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::BitCast:
     case ExpressionKind::PostIncrement:
     case ExpressionKind::DynamicCast:
+    case ExpressionKind::VariableBound:
         shape.field(p.unary.glvalue);
         break;
     case ExpressionKind::Unary:
@@ -107,6 +109,16 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         shape.field(p.assignment.object);
         shape.field(p.assignment.operand);
         shape.field(p.assignment.value);
+        break;
+    case ExpressionKind::ArrayElement:
+        shape.field(p.element.array);
+        break;
+    case ExpressionKind::Forwarded:
+        shape.field(p.unary.glvalue);
+        break;
+    case ExpressionKind::Property:
+        shape.list = p.property.operands;
+        shape.declaration = p.property.property;
         break;
     case ExpressionKind::Member:
         shape.field(p.member.object);
@@ -140,6 +152,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::VectorElement:
+    case ExpressionKind::Elementwise:
         shape.field(p.sequenced.left);
         shape.field(p.sequenced.right);
         break;

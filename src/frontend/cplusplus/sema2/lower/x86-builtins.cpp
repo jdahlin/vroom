@@ -33,11 +33,15 @@ BackEnd::InstructionType X86Builtins::type_of(Type type) const
     if (type.is_void())
         return {};
     auto vector = type.as_vector();
-    if (!vector)
+    if (!vector) {
+        if (lowering.wide_kind(type) == WideKind::Half)
+            return {.lane = Scalar::U16, .half = true};
         return {.lane = lowering.scalar_of(type)};
-    /* (a half's lanes are as wide as a short's: only the size is read) */
+    }
+    /* (a half's lanes are as wide as a short's) */
     return {.lane = lowering.scalar_of(vector->element()).value_or(Scalar::U16),
-            .lanes = vector->lanes()};
+            .lanes = vector->lanes(),
+            .half = lowering.wide_kind(vector->element()) == WideKind::Half};
 }
 
 X86Builtins::Value X86Builtins::call(Expression e, Optional<Value> into)
@@ -174,6 +178,9 @@ X86Builtins::Value X86Builtins::stencil(Expression e,
             Value held = lowering.expression(argument, b);
             auto layout = lowering.context.layout(argument.type());
             vectors.copy(to, 16, held, layout->alignment, layout->size);
+        } else if (is_half(lowering.wide_kind(argument.type()))) {
+            /* (a half's value is the address of its two bytes) */
+            b.copy(to, 16, lowering.expression(argument, b), 2, 2);
         } else if (auto scalar = lowering.scalar_of(argument.type())) {
             b.store({.address = to, .scalar = *scalar, .align = 16},
                     lowering.expression(argument, b));
@@ -185,6 +192,11 @@ X86Builtins::Value X86Builtins::stencil(Expression e,
     b.stencil(stencil.record, block);
     if (e.type().is_void())
         return b.integer(vir::Type::I32, 0);
+    if (is_half(lowering.wide_kind(e.type()))) {
+        Value to = destination(e, into);
+        b.copy(to, 2, block, 16, 2);
+        return to;
+    }
     if (!e.type().as_vector()) {
         auto scalar = lowering.scalar_of(e.type());
         if (!scalar)

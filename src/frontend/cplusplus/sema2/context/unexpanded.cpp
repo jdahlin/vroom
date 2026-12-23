@@ -229,6 +229,15 @@ void unexpanded_packs(const Context &context, Type pattern,
         unexpanded_packs(context, reference->referred(), packs);
         return;
     }
+    /* [ext:clang_pack_indexing]: the pack an index names one element of is
+       expanded by it: what is left is the index's */
+    if (auto indexed = pattern.as_pack_indexed()) {
+        unexpanded_packs(context, context.expression(pattern.pack_index()),
+                         packs);
+        if (packs.every)
+            unexpanded_packs(context, *indexed, packs);
+        return;
+    }
     Type unqualified = pattern.unqualified();
     if (auto position = unqualified.as_template_parameter())
         add(packs, *position);
@@ -245,6 +254,8 @@ void unexpanded_packs(const Context &context, Type pattern,
 void unexpanded_packs(const Context &context, Expression pattern,
                       UnexpandedPacks &packs)
 {
+    if (packs.types)
+        unexpanded_packs(context, pattern.type(), packs);
     switch (pattern.kind()) {
     case ExpressionKind::TemplateParameterValue:
         add(packs, pattern.template_parameter());
@@ -274,6 +285,11 @@ void unexpanded_packs(const Context &context, Expression pattern,
             unexpanded_packs(context, pattern.type(), packs);
         else if (pattern.dependent_form() == DependentForm::Expansion)
             return;
+        if (pattern.dependent_form() == DependentForm::PackIndex &&
+            !packs.every) {
+            unexpanded_packs(context, pattern.operand(1), packs);
+            return;
+        }
         /* (a binary fold's other operand is in no expansion) */
         if (pattern.dependent_form() == DependentForm::Fold && !packs.every) {
             if (pattern.operand_count() > 1)
@@ -299,6 +315,8 @@ void unexpanded_packs(const Context &context, Expression pattern,
     case ExpressionKind::TypeTrait:
         for (Type argument : pattern.trait_arguments())
             unexpanded_packs(context, argument, packs);
+        if (auto operand = pattern.trait_operand())
+            unexpanded_packs(context, *operand, packs);
         return;
     case ExpressionKind::VariableTemplateId:
         in_template_id(context, pattern.written_variable(), packs);
@@ -328,6 +346,17 @@ void unexpanded_packs(const Context &context, Expression pattern,
     }
     for (Expression operand : pattern.operands())
         unexpanded_packs(context, operand, packs);
+}
+
+bool is_dedup_pack(const Context &context, Type pattern)
+{
+    return context.dedup_pack_of(pattern).has_value();
+}
+
+bool is_dedup_pack(const Context &context, const TemplateArgument &pattern)
+{
+    return pattern.kind == TemplateArgumentKind::Type &&
+           is_dedup_pack(context, context.bound_type(pattern.type));
 }
 
 } // namespace cplusplus::sema2

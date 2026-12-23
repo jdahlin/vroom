@@ -18,6 +18,10 @@ struct InlineHost {
     /* the function to copy for a direct call of symbol from f, or null to
        keep the call */
     const vir::Function *(*callee)(void *context, uint32_t symbol);
+    /* whether symbol is always_inline: inlined through a musttail call, and
+       with musttail calls of its own (LLVM inlines both: the copy leaves no
+       frame to tail call from) */
+    bool (*always)(void *context, uint32_t symbol);
     /* a caller stops growing at this many instructions */
     uint32_t caller_max;
     /* calls inside an inlined copy are inlined too, to this depth */

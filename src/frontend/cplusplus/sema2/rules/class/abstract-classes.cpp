@@ -9,8 +9,7 @@ namespace cplusplus::sema2
 
 Optional<Class> abstract_class(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     if (!c || type.is_dependent() || !type.is_complete() || !c->is_abstract())
         return none_value;

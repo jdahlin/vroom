@@ -137,11 +137,14 @@ class TypeInterner
             record.kind == CompoundKind::DependentTemplateId ||
             record.kind == CompoundKind::DependentElaborated ||
             record.kind == CompoundKind::DependentDecltype ||
+            record.kind == CompoundKind::PackIndexed ||
             record.kind == CompoundKind::PackExpansion ||
             record.kind == CompoundKind::Transformation ||
             record.kind == CompoundKind::DeducedClass ||
             record.kind == CompoundKind::DependentBoundArray ||
             record.kind == CompoundKind::DependentExceptionLink ||
+            record.kind == CompoundKind::DependentConstrainedPlaceholder ||
+            record.kind == CompoundKind::DependentBitInt ||
             record.kind == CompoundKind::DependentVector ||
             record.kind == CompoundKind::DependentExtendedVector)
             return true;
@@ -177,6 +180,7 @@ class TypeInterner
                uint64_t{static_cast<uint8_t>(f.ref)} << 58 |
                uint64_t{f.variadic} << 60 | uint64_t{f.non_throwing} << 61 |
                uint64_t{f.dependent_noexcept} << 62;
+        key ^= uint64_t{static_cast<uint8_t>(f.convention)} << 49;
         key ^= uint64_t{record.bound} * 0xff51afd7ed558ccdULL;
         key *= 0x9e3779b97f4a7c15ULL;
         return static_cast<uint32_t>(key >> 32);

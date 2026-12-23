@@ -94,7 +94,7 @@ struct Sema2Writer {
     const char *owner;
     const char *why;
 };
-constexpr std::array<Sema2Writer, 17> sema2_writers = {{
+constexpr std::array<Sema2Writer, 18> sema2_writers = {{
     {.writes = "mutable_record(context)",
      .owner = "context/",
      .why = "an entity's record is changed by its mutations, in context/"},
@@ -128,6 +128,9 @@ constexpr std::array<Sema2Writer, 17> sema2_writers = {{
     {.writes = "record.holds_empty = ",
      .owner = "context/class.cpp",
      .why = "a class's layout is recorded through Class::record_layout"},
+    {.writes = ".flexible_array = ",
+     .owner = "context/class.cpp",
+     .why = "a class's records change through Class's mutations"},
     {.writes = "record.bit_shift = ",
      .owner = "context/class.cpp",
      .why = "a member's place is recorded through DataMember::place_bit_field"},

@@ -1,1 +1,1 @@
-sema2-declarator-not-yet.cpp:8:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
+sema2-declarator-not-yet.cpp:8:17: error: -fsema2 does not analyse an array of more than 2^32 - 1 elements yet [dcl.array]

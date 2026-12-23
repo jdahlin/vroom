@@ -133,6 +133,7 @@ class TemplateRules
     friend class PackDeduction;
     friend class ClassDeduction;
     friend class LambdaRules;
+    friend class Substitution;
 
   public:
     explicit TemplateRules(Context &context) : context(context)
@@ -169,10 +170,28 @@ class TemplateRules
     Analysed<Optional<Function>>
     addressed_specialization(Template of, Optional<FunctionType> target,
                              CheckedSpan<const TemplateArgument> specified);
+    /* [class.base.init]: a pattern's mem-initializer instantiated */
+    Checked instantiate_initializer(Substitution &substitution, Function used,
+                                    MemberInitializer initializer,
+                                    OwnedArray<Declaration> &initialized,
+                                    OwnedArray<Expression> &values);
+    Checked initialize_subobject(Substitution &substitution, Function used,
+                                 Declaration target, Expression initializer,
+                                 OwnedArray<Declaration> &initialized,
+                                 OwnedArray<Expression> &values);
     /* [temp.inst]/4: a specialization of a function template is defined
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* [temp.expl.spec]/2: the explicit specialization a class template
+       keeps that `made`, of one of its specializations' member template,
+       is defined by */
+    Optional<Function> class_scope_specialization(Specialization made);
+    /* whether `used` is a member template's specialization named in the
+       class template the member is of */
+    static bool of_class_pattern(Function used);
+    /* ... one of whose class or an enclosing one's parameters is a pack */
+    bool of_class_with_packs(Function used);
     void use_compared(Function comparison);
     /* [class.mem]/10: the default member initializer of a specialization's
        member, used by an initialization: made now from the template's */
@@ -290,6 +309,11 @@ class TemplateRules
     Analysed<Optional<TemplateArgument>>
     default_argument(Template of, uint32_t i,
                      CheckedSpan<const TemplateArgument> earlier);
+    /* the argument of `of`'s parameter `i`: the deduced one, for a pack none
+       were deduced for no elements, else the default argument */
+    Analysed<Optional<TemplateArgument>>
+    argument_found(Template of, uint32_t i, const Deduced &deduced,
+                   CheckedSpan<const TemplateArgument> earlier);
     /* [temp.inst]/2: a default argument `pattern` of `used`, a
        specialization's or a class specialization's member's, substituted
        where a call uses it */
@@ -300,11 +324,27 @@ class TemplateRules
        dependent member of the current instantiation" */
     bool is_dependent(Template of,
                       const ScratchFrame<TemplateArgument> &arguments) const;
+    /* [ext:clang_builtin_templates]: the type the builtin template `of`'s
+       template-id with `given` is (builtin-templates.cpp) */
+    Analysed<Type> builtin_template_type(BuiltinTemplate which, Template of,
+                                         ScratchFrame<TemplateArgument> &given,
+                                         Location at);
+    bool dedup_elements(SpecializationIndex written,
+                        OwnedArray<TemplateArgument> &out) const;
+    Analysed<Type> builtin_common_type(ScratchFrame<TemplateArgument> &given,
+                                       Location at);
+    Analysed<Optional<Type>> common_type_pair(Template common, Type a, Type b,
+                                              Location at);
+    Analysed<Optional<Type>>
+    applied_template(Template of, CheckedSpan<const Type> types, Location at);
+    Analysed<uint64_t> builtin_count(Type type, TemplateArgument argument,
+                                     Location at);
     /* [temp.alias]/2: the type the alias template `of`'s template-id
-       with `arguments` is (none: invalid with them) */
+       with `arguments` is (none: invalid with them), and in `alias` the
+       alignment a typedef-name gave it ([impl.clang]: kept) */
     Substituted<Type>
     aliased_type(Template of, CheckedSpan<const TemplateArgument> arguments,
-                 Location at);
+                 Location at, Optional<AliasAlignment &> alias = {});
     /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
        `arguments`: the current instantiation when they are its own
        parameters in order, else a dependent type */
@@ -376,6 +416,9 @@ class TemplateRules
     /* [class.local]: the class of an instantiation's body made from
        `pattern`, one of its template's */
     Analysed<Class> local_class(Substitution &substitution, Class pattern);
+    /* [temp.dep.type]/9: an enumeration of a template's body, another type in
+       each instantiation, made again when the instantiation names it */
+    Checked local_enumeration(Substitution &substitution, Enumeration pattern);
     /* the member template of the class template `of`, a member template
        of a specialization, is instantiated from (else `of`): its
        constraints and partial specializations are that one's */
@@ -389,7 +432,18 @@ class TemplateRules
                                              Location at);
     Substituted<Type>
     parameter_type(Template of, uint32_t i,
-                   CheckedSpan<const TemplateArgument> earlier, Location at);
+                   CheckedSpan<const TemplateArgument> earlier, Location at,
+                   Optional<uint32_t> element = none_value);
+    /* [temp.param]/17: how many elements parameter `i`'s expansion has (a
+       pack whose type names packs of an enclosing template; none: it is no
+       such pack, or they have no arguments yet) */
+    Analysed<Optional<uint32_t>> expanded_length(Template of, uint32_t i,
+                                                 Location at);
+    /* [temp.arg.explicit]/4: the parameter the `i`th argument of a
+       template-id is for: a pack takes the rest, one of a known length as
+       many as that */
+    Analysed<uint32_t> parameter_of_argument(Template of, uint32_t i,
+                                             Location at);
     /* non-type-arguments.cpp */
     Analysed<TemplateArgument> non_type_argument(Type type, Expression value,
                                                  Location at);
@@ -397,11 +451,13 @@ class TemplateRules
                                    Location at);
     Checked structural(Type type, Location at);
     Checked designated(ConstantAddress address, Type type, Location at);
+    bool designates_templated_local(ConstantAddress address) const;
     Analysed<Variable> parameter_object(Type type, uint32_t block,
                                         Expression value, Location at);
     Substituted<TemplateArgument>
     matched_argument(Template of, uint32_t i, TemplateArgument argument,
-                     CheckedSpan<const TemplateArgument> earlier, Location at);
+                     CheckedSpan<const TemplateArgument> earlier, Location at,
+                     Optional<uint32_t> element = none_value);
     /* [temp.arg.explicit]/3: a template-id's arguments `made`, read before
        their template was known, converted to `of`'s first parameters
        (false: they are none of its) */
@@ -436,6 +492,10 @@ class TemplateRules
     Checked instantiate_alignment(Substitution &substitution,
                                   Declaration pattern, Declaration made,
                                   Type type);
+    /* [ext:gnu_attributes]: `made` of `type` takes the alignment of the
+       typedef-name substituting its type reached */
+    Checked substituted_alias(Declaration made, Type type,
+                              AliasAlignment alias);
 
   private:
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
@@ -513,6 +573,9 @@ class TemplateRules
                                Function pattern, Needed needed);
     Checked instantiate_exception(Substitution &substitution, Function used,
                                   Function pattern);
+    Analysed<EnableIfIndex>
+    substituted_list(Substitution &substitution, EnableIfIndex first,
+                     ParameterList named, const OwnedArray<uint32_t> &counts);
     Checked substituted_conditions(Substitution &substitution, Function used,
                                    Function pattern);
     /* `used`'s parameters as `definition` names them (`counts`:
@@ -609,6 +672,8 @@ Optional<Template> injected_template(Declaration found);
    parameters of a template of `depth` (an outer template's are kept) */
 class Substitution
 {
+    friend class TemplateRules;
+
   public:
     /* (`at`: the pattern's place, where what substituting cannot do yet
        is reported) */
@@ -637,6 +702,14 @@ class Substitution
     /* [temp.inst]/1: a type of the pattern (none: invalid with these
        arguments, [temp.deduct]/8; nothing is reported) */
     Substituted<Type> type(Type pattern);
+    /* ... and in `alias` the alignment of a typedef-name `pattern` turns
+       out to name ([ext:gnu_attributes]) */
+    Substituted<Type> type_keeping(Type pattern, AliasAlignment &alias);
+    /* substituting reached a typedef-name of another alignment: kept
+       where asked, dropped in a template argument, else refused */
+    Checked reached_alias(AliasAlignment alias);
+    Optional<AliasAlignment &> keeps_alias;
+    bool drops_alias = false;
     /* [dcl.fct]/3: a function's parameters with their types substituted
        (none: one is invalid; nothing is kept) */
     Substituted<FunctionParameters> parameters(Function pattern);
@@ -650,7 +723,11 @@ class Substitution
     Substituted<Type> function_type(FunctionType pattern);
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type] */
     Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
+    Substituted<Type> bit_int_type_of(Type pattern, CvQualifiers cv);
     Analysed<Expression> expression(Expression pattern);
+    /* ... a property named left unread (an operand written or
+       subscripted) */
+    Analysed<Expression> place(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */
@@ -676,6 +753,10 @@ class Substitution
        nothing, `mixed` set, instead of being refused */
     bool partial = false;
     bool mixed = false;
+    /* [ext:gnu_zero_length_array]: an array of no elements may be made, as
+       in a member or a body (else substituting it is a deduction failure,
+       clang's) */
+    bool empty_arrays = false;
     /* [temp.variadic]/7: the elements of the expansion `written` (false:
        invalid with these arguments) */
     Analysed<bool> expand(TemplateArgument written,
@@ -683,6 +764,8 @@ class Substitution
     /* one template-argument that is no expansion */
     Substituted<TemplateArgument>
     substituted_argument(TemplateArgument written);
+    /* the variable `pattern` declared again, of `type` */
+    Variable declared_instance(Variable pattern, Type type);
     /* [temp.inst]: the pattern's declaration `from` (a parameter, a
        variable of its body) is `to` in this instantiation alone; a
        substitution made inside it has bindings of its own, and its end
@@ -747,8 +830,11 @@ class Substitution
     Optional<TemplateArgument> whole(TemplateParameterPosition position) const
     {
         if (position.depth == depth)
-            if (position.index < arguments.size())
+            if (position.index < arguments.size()) {
+                if (position.index < 64 && (invalid_at >> position.index & 1))
+                    used_invalid = true;
                 return arguments[position.index];
+            }
         for (const Level &level : outers)
             if (position.depth == level.depth &&
                 position.index < level.arguments.argument_count())
@@ -777,6 +863,13 @@ class Substitution
     Location point;
     uint16_t depth;
     SubstitutedArguments arguments;
+    /* [temp.constr.normal]/1.4: the arguments of a concept-id in a constraint
+       that did not substitute, and whether one was asked for since */
+    uint64_t invalid_at = 0;
+    mutable bool used_invalid = false;
+    /* whether the concept-id `constraint` is satisfied, one of its arguments
+       invalid with these (none: they all substitute) */
+    Analysed<Optional<bool>> partly_invalid_concept(Expression constraint);
     struct Binding {
         Declaration from, to;
     };
@@ -787,6 +880,19 @@ class Substitution
         Expression from, to;
     };
     Optional<SharedOperand> shared;
+    /* [ext:clang_vla] each variable bound of the pattern, substituted once,
+       so that the types and sizes of one instance share it */
+    struct VariableBound {
+        ExpressionIndex from;
+        Expression to;
+        /* whether a variable length array's, and no constant */
+        bool run_time = true;
+    };
+    OwnedArray<VariableBound> variable_bounds;
+    Analysed<VariableBound> variable_bound(ExpressionIndex from);
+    /* a substituted value-dependent bound: as std::size_t, none when it is
+       a constant */
+    Analysed<Optional<Expression>> run_time_bound(Expression bound);
     struct PackBinding {
         Declaration from;
         uint32_t first = 0;
@@ -825,6 +931,16 @@ class Substitution
         State state{};
         uint32_t count = 0;
     };
+    /* [ext:clang_pack_indexing]: the element `index` names of `named`'s
+       packs (none: kept, by the index) */
+    struct PackElement {
+        Optional<uint32_t> element;
+        Expression index;
+    };
+    Analysed<PackElement> pack_element(const UnexpandedPacks &named,
+                                       Expression written);
+    Substituted<Type> pack_indexed_type(Type written, CvQualifiers cv);
+    Analysed<Expression> pack_indexed(Expression pattern);
     Analysed<Expansion> expansion(const UnexpandedPacks &named);
     Optional<const PackBinding &> variables_of(Declaration pack) const;
     bool element_expands(const UnexpandedPacks &named, uint32_t i) const;
@@ -884,6 +1000,9 @@ class Substitution
     /* a DependentName's qualifier and arguments substituted (none:
        invalid) */
     Substituted<Type> written_name(Type written);
+    static bool in_object_class(Type qualifier);
+    Analysed<Class> object_class_member(Location at, Expression object,
+                                        Name name, bool arrow);
     /* [temp.dep.expr]/3: what a DependentScopeName's name names in the
        substituted qualifier: nothing looked up while it is dependent
        still (`named`) */
@@ -917,8 +1036,10 @@ class Substitution
     Checked declared_too_late(Expression callee,
                               const ScratchFrame<Expression> &arguments,
                               Location at);
-    Analysed<Expression> scoped_call(Expression callee, Location at,
-                                     const ScratchFrame<Expression> &operands);
+    Analysed<Expression>
+    scoped_call(Expression callee, Location at,
+                const ScratchFrame<Expression> &call_arguments,
+                const ScratchFrame<SyntaxElement> &written);
     [[gnu::noinline]] Analysed<Expression> overload_set(Expression pattern);
     [[gnu::noinline]] Analysed<Expression>
     of_operands(Expression pattern, const ScratchFrame<Expression> &substituted,

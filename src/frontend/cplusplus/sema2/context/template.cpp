@@ -17,6 +17,23 @@ auto &Template::mutable_record(Context &context) const
     return context.get_record(*this);
 }
 
+void Context::add_preferred_name(Template of, Declaration alias)
+{
+    preferred_typedefs.append({.of = of.index(), .alias = alias.index()});
+}
+
+Optional<Declaration> Context::preferred_name(Template of, Type denoted) const
+{
+    for (PreferredName one : preferred_typedefs) {
+        if (!(one.of == of.index()))
+            continue;
+        Declaration alias(storage, one.alias);
+        if (*alias.as_type_alias() == denoted)
+            return alias;
+    }
+    return none_value;
+}
+
 void Template::set_pattern(Context &context, Declaration pattern) const
 {
     auto &record = mutable_record(context);

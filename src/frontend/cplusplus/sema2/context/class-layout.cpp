@@ -122,7 +122,8 @@ void ClassLayout::place_vptr()
     ObjectLayout pointer = context.pointer_layout();
     data_bits = pointer.size * 8;
     size = pointer.size;
-    alignment = std::max(alignment, pointer.alignment);
+    /* [impl.clang]: #pragma pack caps the pointer's alignment too */
+    alignment = std::max(alignment, limited(pointer.alignment));
 }
 
 /* II: the primary base first, at offset 0 */
@@ -380,26 +381,32 @@ uint32_t ClassLayout::limited(uint32_t wanted) const
    members have the alignment 1; alignas and aligned make it stricter.
    [impl.clang]: a packed class does not pack a member of a class that is
    no POD for layout and not packed itself */
-ObjectLayout ClassLayout::member_layout(DataMember member,
-                                        ObjectLayout natural) const
+ObjectLayout ClassLayout::member_layout_of(Class of_class, DataMember member,
+                                           ObjectLayout natural)
 {
     ObjectLayout layout = natural;
     SymbolAttributes asked = member.symbol_attributes();
+    /* [ext:gnu_attributes] the type's alignment is that of the typedef-name
+       it was written as, which packed and aligned change */
+    if (asked.alias_alignment)
+        layout.alignment = asked.alias_alignment;
     bool packed = asked.packed;
-    if (c.symbol_attributes().packed) {
+    if (of_class.symbol_attributes().packed) {
         auto of = member.type().as_class();
         packed = packed || !of || of->is_pod_for_layout() ||
                  of->symbol_attributes().packed;
     }
     if (packed)
         layout.alignment = 1;
-    layout.alignment = limited(std::max(layout.alignment, asked.alignment));
+    layout.alignment = std::max(layout.alignment, asked.alignment);
+    if (uint32_t limit = of_class.symbol_attributes().alignment_limit)
+        layout.alignment = std::min(layout.alignment, limit);
     return layout;
 }
 
 bool ClassLayout::place_member(DataMember member)
 {
-    auto natural = context.layout(member.type());
+    auto natural = context.member_object_layout(member.type());
     if (!natural)
         return false;
     pod = pod && member.is_pod_for_layout();
@@ -507,6 +514,8 @@ uint64_t ClassLayout::place_bits(const BitField &field)
 
 void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
 {
+    if (uint32_t alias = member.symbol_attributes().alias_alignment)
+        natural.alignment = alias;
     uint64_t start = place_bits({.natural = natural,
                                  .asked = member.symbol_attributes().alignment,
                                  .width = member.bit_width(),
@@ -535,7 +544,10 @@ void ClassLayout::finalize()
     /* (an empty base raises sizeof(C) and leaves dsize(C) where it was) */
     uint64_t covered = std::max(size, data_bytes());
     uint64_t total = aligned(std::max(covered, padded_size), alignment);
-    if (!total)
+    /* [ext:gnu_zero_length_array] [impl.clang]: a class of no bytes that
+       is not empty (its members are arrays of no elements, or of such
+       classes) stays of no bytes */
+    if (!total && c.is_empty())
         total = alignment;
     uint64_t data_size = data_bytes();
     if (pod) {
@@ -650,6 +662,25 @@ void ClassLayout::record_empty(Class type, uint64_t at, bool complete)
                          at + member->offset() + i * elements->type.size(),
                          true);
     }
+}
+
+/* [impl.clang]: the x86-64 psABI, 3.1.2: "an array uses the same alignment as its
+   elements, except that a local or global array variable of length at least
+   16 bytes ... always has alignment of at least 16 bytes"; [impl.clang]: a
+   declaration that asks for an alignment has that one, and Microsoft's
+   compiler does not do it */
+Optional<uint64_t> Variable::object_alignment(const Context &context) const
+{
+    Type type = this->type();
+    auto layout = context.layout(type);
+    if (!layout)
+        return none_value;
+    SymbolAttributes asked = symbol_attributes();
+    uint64_t alignment = std::max<uint64_t>(asked.alignment, layout->alignment);
+    if (!asked.alignment && context.is_x86_64() &&
+        !context.microsoft_layout() && type.as_array() && layout->size >= 16)
+        alignment = std::max<uint64_t>(alignment, 16);
+    return alignment;
 }
 
 } // namespace cplusplus::sema2

@@ -85,6 +85,25 @@ Optional<FoldOperator> ExpressionRules::assignment_fold(SyntaxElement op)
     return FoldOperator{.form = DependentForm::Assignment, .op = compound};
 }
 
+/* [impl.clang]: what a computed value is converted to before it is stored
+   in an object of type `target`: of an _Atomic complex object the complex
+   type, which an assignment stores and no conversion makes atomic */
+static Type computed_type(Type target)
+{
+    if (target.as_atomic() && target.atomic_value().as_complex())
+        return target.atomic_value();
+    return target;
+}
+
+Expression ExpressionRules::stored_value(Type target, Expression value)
+{
+    if (computed_type(target) == target ||
+        value.type().unqualified() == target.unqualified())
+        return value;
+    return {new (context) ConversionExpression(value, target.unqualified(),
+                                               ConversionKind::ToAtomic)};
+}
+
 /* [expr.ass]/1: "All require a modifiable lvalue as their left operand;
    their result is an lvalue referring to the left operand";
    [basic.lval]/10: "An lvalue is modifiable unless its type is
@@ -94,6 +113,9 @@ Optional<FoldOperator> ExpressionRules::assignment_fold(SyntaxElement op)
 Failed ExpressionRules::not_modifiable(Location op, Expression left)
 {
     Type type = left.type();
+    if (scalar_imaginary_part(left))
+        return context.not_yet(op, "ext:gnu_complex",
+                               "an assignment to __imag__ of a real value");
     if (!left.is_lvalue())
         return context.ill_formed(op, "expr.ass", "expression is not {}",
                                   "assignable");
@@ -144,7 +166,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     AssignmentOperator op = assignment_operator(parts.op);
     if (!op.known)
         return context.not_yet(written, "expr.ass", "this assignment");
-    auto left = expression(parts.left);
+    auto left = place_operand(parts.left);
     auto right = InitializationRules(context).clause(parts.right);
     if (auto poison = poisoned(left, right))
         return *poison;
@@ -164,6 +186,8 @@ ExpressionRules::assignment_values(Location at,
                                    Optional<BinaryOperator> compound,
                                    Expression left, Expression right)
 {
+    if (left.kind() == ExpressionKind::Property)
+        return property_assignment(at, compound, left, right);
     /* [over.over]/1: the target can be "the left side of an assignment" */
     if (!compound && OverloadedAddress::to_resolve(right, left.type())) {
         auto chosen = OverloadedAddress(context).resolved(right, left.type());
@@ -194,10 +218,23 @@ ExpressionRules::assignment_values(Location at,
                     at, assignment_token(compound), left, right);
                 !converted)
                 return converted.failure();
-        if (left.type().as_class() || (compound && right.type().as_class()))
-            return context.not_yet(at, "over.match.oper",
-                                   "an assignment of an operand of class "
-                                   "type");
+        /* [over.match.oper]/4: no built-in candidate takes a class left
+           operand, and a right one of class type that converts to none
+           (built_in_converted) is no operand */
+        if (compound && (left.type().as_class() || right.type().as_class()) &&
+            (beyond_built_in(left) || beyond_built_in(right)))
+            return context.not_yet(at, "over.built",
+                                   "a built-in candidate of a vector or an "
+                                   "atomic type");
+        if (compound && left.type().as_class())
+            return context.ill_formed(
+                at, "over.match.oper", "no viable overloaded '{}'",
+                preprocessing_op_or_punc_spelling(assignment_token(compound)));
+        if (compound && right.type().as_class())
+            return context.ill_formed(
+                at, "over.match.oper",
+                "invalid operands to binary expression ('{}' and '{}')",
+                left.type(), right.type());
     }
     Type type = left.type();
     /* [impl.clang]: v.xy = e assigns to the lanes named */
@@ -244,11 +281,14 @@ ExpressionRules::assignment_values(Location at,
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Assignment, .place = at});
     if (!compound) {
-        auto value = initialization.copy_initialize(target, *operand);
+        Type to = target;
+        if (right.type().as_atomic())
+            to = computed_type(target);
+        auto value = initialization.copy_initialize(to, *operand);
         if (!value)
             return value.failure();
-        return new (context)
-            AssignmentExpression(at, left, *operand, *value, none_value);
+        return new (context) AssignmentExpression(
+            at, left, *operand, stored_value(target, *value), none_value);
     }
     /* [expr.ass]/6: "For += and -=, E1 shall either have arithmetic type
        or be a pointer to a possibly cv-qualified completely-defined object
@@ -268,10 +308,11 @@ ExpressionRules::assignment_values(Location at,
         value = Expression(new (context) ConversionExpression(
             *computed, target, ConversionKind::FloatingConversion));
     else {
-        auto converted = initialization.copy_initialize(target, *computed);
+        auto converted =
+            initialization.copy_initialize(computed_type(target), *computed);
         if (!converted)
             return converted.failure();
-        value = *converted;
+        value = stored_value(target, *converted);
     }
     return new (context)
         AssignmentExpression(at, left, *operand, *value, compound);
@@ -358,6 +399,7 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     Expression pointer = new (context) AddressOf(object.where(), object);
     Expression call = new (context)
         MemberCall(at, *best, pointer, converted, qualified, true);
+    context.mark_operator_syntax(call, false);
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;
     return ConstantExpressionRules(context).immediate(at, call, *best);
@@ -394,7 +436,7 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
                                                 SyntaxElement written_operand,
                                                 bool postfix)
 {
-    auto operand = expression(written_operand);
+    auto operand = place_operand(written_operand);
     if (!operand)
         return operand.failure();
     uint8_t how = 0;
@@ -413,6 +455,8 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
 Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
                                                        Expression operand)
 {
+    if (operand.kind() == ExpressionKind::Property)
+        return property_increment(at, how, operand);
     bool adds = (how & 1) == 0;
     bool postfix = (how & 2) != 0;
     Type type = operand.type();
@@ -485,15 +529,15 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
     auto computed = built_in_binary(at, binary, old, one);
     if (!computed)
         return computed.failure();
-    auto value =
-        InitializationRules(context).copy_initialize(target, *computed);
+    auto value = InitializationRules(context).copy_initialize(
+        computed_type(target), *computed);
     if (!value)
         return value.failure();
     Optional<Type> named;
     if (target.as_atomic() && !postfix)
         named = target.loaded_type();
-    Expression assigned = new (context)
-        AssignmentExpression(at, operand, one, *value, binary, named);
+    Expression assigned = new (context) AssignmentExpression(
+        at, operand, one, stored_value(target, *value), binary, named);
     if (!postfix)
         return assigned;
     return new (context) PostIncrementExpression(at, assigned);

@@ -143,7 +143,7 @@ void Specializations::parameter_object(SpecializationIndex values,
         .parameter_object = values;
 }
 
-Optional<bool>
+Optional<Satisfaction>
 Specializations::satisfied(Template of,
                            CheckedSpan<const TemplateArgument> arguments)
 {
@@ -156,7 +156,7 @@ Specializations::satisfied(Template of,
 
 void Specializations::satisfied(Template of,
                                 CheckedSpan<const TemplateArgument> arguments,
-                                bool result)
+                                Satisfaction result)
 {
     Storage &storage = context.storage;
     auto s = SpecializationKeys::find(storage, of.index(), arguments, true);

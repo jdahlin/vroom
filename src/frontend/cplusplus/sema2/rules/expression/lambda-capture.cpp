@@ -68,8 +68,7 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
     Type type = declared;
     if (auto pattern = type.as_pack_expansion())
         type = *pattern;
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     if (type.as_function_type())
         return by_reference(at, value, in_template);
     /* (converted in each instantiation) */
@@ -83,19 +82,24 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
                                   "incomplete type '{}'",
                                   type);
     if (auto array = type.as_array()) {
+        /* [ext:clang_vla]: clang's error */
         if (array->is_variable())
-            return context.not_yet(at, "ext:clang_vla",
-                                   "a variable length array captured by copy");
+            return context.ill_formed(at, "ext:clang_vla",
+                                      "variable-sized object may not be "
+                                      "initialized");
         /* /15: "(For array members, the array elements are
            direct-initialized in increasing subscript order.)": the object's
            bytes copied */
-        Type element = array->element();
-        while (auto inner = element.as_array())
-            element = inner->element();
-        if (auto c = element.as_class(); c && c->has_nontrivial_copy())
-            return context.not_yet(at, "expr.prim.lambda.capture",
-                                   "an array of a class with a non-trivial "
-                                   "copy constructor captured by copy");
+        if (auto c = array->element().element_type().as_class();
+            c && c->has_nontrivial_copy()) {
+            InitializationRules copying(
+                context,
+                {.kind = InitializedEntity::Kind::Variable, .place = at});
+            auto copied = copying.array_copied(at, type, value);
+            if (!copied)
+                return copied.failure();
+            return Captured{.type = type, .value = *copied};
+        }
         return Captured{.type = type, .value = value};
     }
     InitializationRules initialization(
@@ -140,10 +144,24 @@ Analysed<DataMember> LambdaRules::add(Location at, Name name, Captured value,
         return context.not_yet(at, "expr.prim.lambda.capture",
                                "an entity a generic lambda's instantiation "
                                "captures");
+    /* [ext:gnu_attributes]: the member keeps the typedef-name's alignment
+       of what it holds */
+    Optional<AliasAlignment> alias = AliasAlignment{};
+    if (!value.type.as_reference() && context.has_realigned(value.type))
+        alias = expression_alias(context, value.value);
+    if (!alias)
+        return context.not_yet(at, "ext:gnu_attributes",
+                               "a capture of an expression that may be of a "
+                               "typedef-name of another alignment");
     Optional<DataMember> member;
     {
         EnteredScope members(context, lambda.closure.members());
         member = context.declare_data_member(at, name, value.type, false);
+    }
+    if (alias->bytes) {
+        SymbolAttributes asked;
+        asked.alias_alignment = alias->bytes;
+        member->add_symbol_attributes(context, asked);
     }
     context.add_capture(
         *lambda.closure.closure(),
@@ -368,6 +386,54 @@ Analysed<Optional<Expression>> LambdaRules::captured_this(Location at,
     if (earlier->kind.by_copy)
         return Optional<Expression>(new (context) AddressOf(at, held));
     return Optional<Expression>(new (context) LvalueToRvalue(held));
+}
+
+/* [expr.prim.lambda.capture]/7.3: what a potentially-evaluated expression
+   names, "where the enclosing full-expression depends on a generic lambda
+   parameter", is captured where the lambda-expression is written; here the
+   object of a call that the instantiation resolves ([expr.prim.this], as
+   clang for any non-static member among the candidates) */
+Checked
+LambdaRules::dependent_member_call(Location at, const LookupResult &found,
+                                   const ScratchFrame<Expression> &arguments,
+                                   CheckedSpan<const TemplateArgument> given)
+{
+    auto lambda = context.active_lambda();
+    if (!lambda || !lambda->generic_depth || context.unevaluated > 0 ||
+        !names_non_static_member(found) ||
+        !ExpressionRules(context).implies_object(*found.first()))
+        return done;
+    /* (of an enclosing template's parameter alone: each instantiation
+       decides) */
+    UnexpandedPacks named;
+    named.every = true;
+    named.types = true;
+    for (Expression argument : arguments)
+        unexpanded_packs(context, argument, named);
+    for (TemplateArgument argument : given)
+        unexpanded_packs(context, argument, named);
+    bool depends = false;
+    for (const UnexpandedPack &one : named)
+        depends = depends || (one.parameter &&
+                              one.parameter->depth >= *lambda->generic_depth);
+    /* (without a capture-default, the instantiation's error) */
+    for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
+        if (find(*in->closure.closure(), none_value))
+            break;
+        if (in->capture_default == CaptureDefault::None)
+            return done;
+    }
+    /* (dependent on an enclosing template alone: clang captures as the
+       instantiation chooses, which only a set of non-static members
+       decides here) */
+    if (!depends && names_static_member(found))
+        return context.not_yet(at, "expr.prim.lambda.capture",
+                               "a generic lambda's call of static and "
+                               "non-static members that an enclosing "
+                               "template decides");
+    if (auto captured = captured_this(at, *lambda); !captured)
+        return captured.failure();
+    return done;
 }
 
 Analysed<Optional<Expression>> LambdaRules::this_pointer(Location at)

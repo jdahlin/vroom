@@ -318,6 +318,8 @@ class Class : public Declaration
     Optional<uint32_t> virtual_destructor_slot() const;
     /* [class.pre]/5: marked with the class-virt-specifier final */
     bool is_final() const;
+    /* [ext:gnu_zero_length_array]: it ends in a flexible array member */
+    bool has_flexible_array_member() const;
     /* [dcl.init]/7: a const object of it may be default-initialized */
     bool is_const_default_constructible() const;
     bool has_default_constructor_template() const;
@@ -492,6 +494,12 @@ class DataMember : public Declaration
     bool has_variant_initializer() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* ... as `constructor` (none: the implicit default constructor) uses
+       it, its source location builtins naming the constructor */
+    Optional<Expression> initializer_in(Optional<Function> constructor) const;
+    void bind_initializer(Context &context,
+                          Optional<DeclarationIndex> constructor,
+                          Expression value) const;
     /* [class.mem]/10: one is written, analysed or not */
     bool has_default_initializer() const;
     /* [temp.inst]/3: of a specialization's member, whether it is still its
@@ -517,6 +525,25 @@ class DataMember : public Declaration
     const auto &record() const;
 };
 
+/* [ext:microsoft_declspec]: `T x` or `T x[]` declared
+   __declspec(property(get = g, put = p)): a use of x is a call of g or p */
+class Property : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(Property)
+    Property(const Storage &storage, DeclarationIndex record)
+        : Declaration(storage, record)
+    {
+    }
+    /* the type declared (the elements', of `x[]`) */
+    Type type() const;
+    /* the accessors' names (none: not given) */
+    Optional<Name> getter() const;
+    Optional<Name> setter() const;
+
+  private:
+    const auto &record() const;
+};
+
 /* [class.bit]/1: the bit-field an lvalue designates: a class member
    access of one, or an assignment to one ([expr.ass]/1: "The result in all
    cases is a bit-field if the left operand is a bit-field") */
@@ -524,9 +551,6 @@ Optional<DataMember> designated_bit_field(Expression lvalue);
 /* [expr.cond]/5: the glvalue is a bit-field: of a conditional, when either
    operand is, which has no one field */
 bool designates_bit_field(Expression glvalue);
-/* ... a data member declared with a typedef-name of another alignment than
-   its type's (SymbolAttributes::alias_alignment) */
-bool designates_realigned(Expression lvalue);
 
 /* [ext:gnu_vector_size]: the glvalue designates a lane, which no reference
    is bound to */

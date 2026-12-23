@@ -115,10 +115,12 @@ struct LogicalExpression : ExpressionNode {
    as its right operand" */
 struct CommaResult : ExpressionNode {
     template <class At>
-    CommaResult(At at, Expression left, Expression right)
-        : ExpressionNode(
-              at, right.type(), right.category(), ExpressionKind::Comma,
-              {.sequenced = {.left = left.index(), .right = right.index()}})
+    CommaResult(At at, Expression left, Expression right, bool of_size = false)
+        : ExpressionNode(at, right.type(), right.category(),
+                         ExpressionKind::Comma,
+                         {.sequenced = {.left = left.index(),
+                                        .right = right.index(),
+                                        .of_size = of_size}})
     {
     }
 };
@@ -160,9 +162,10 @@ struct ConditionalChoice : ExpressionNode {
 /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `result` */
 struct UnaryExpression : ExpressionNode {
     template <class At>
-    UnaryExpression(At at, UnaryOperator op, Expression operand, Type result)
+    UnaryExpression(At at, UnaryOperator op, Expression operand, Type result,
+                    ValueCategory category = ValueCategory::Prvalue)
         : ExpressionNode(
-              at, result, ValueCategory::Prvalue, ExpressionKind::Unary,
+              at, result, category, ExpressionKind::Unary,
               {.unary_operation = {.operand = operand.index(), .op = op}})
     {
     }
@@ -228,12 +231,14 @@ struct StringLiteralExpression : ExpressionNode {
 struct TypeTraitExpression : ExpressionNode {
     template <class At>
     TypeTraitExpression(At at, Type result, uint32_t value, TypeTraitKind trait,
-                        CheckedSpan<const Type> arguments)
+                        CheckedSpan<const Type> arguments,
+                        Optional<Expression> operand = none_value)
         : ExpressionNode(at, result, ValueCategory::Prvalue,
                          ExpressionKind::TypeTrait,
                          {.type_trait = {.value = value}})
     {
-        record.payload.type_trait.record = made_in().asked(trait, arguments);
+        record.payload.type_trait.record =
+            made_in().asked(trait, arguments, operand);
     }
 };
 
@@ -388,6 +393,61 @@ struct ArrayValue : ExpressionNode {
     }
 };
 
+/* [class.copy.ctor]/14.1: the element of `array`, an array glvalue, at the
+   index of the elementwise loop `up` loops around this one */
+struct ArrayElementNode : ExpressionNode {
+    ArrayElementNode(Expression array, uint32_t up)
+        : ExpressionNode(array.where(), array.type().as_array()->element(),
+                         array.category(), ExpressionKind::ArrayElement,
+                         {.element = {.array = array.index(), .up = up}})
+    {
+    }
+};
+
+/* the dimensions of an array type, and so the elementwise loops a copy or
+   assignment of one takes */
+inline uint32_t dimensions_of(Type type)
+{
+    uint32_t count = 0;
+    while (auto array = type.as_array()) {
+        type = array->element();
+        count++;
+    }
+    return count;
+}
+
+/* the element of the array `glvalue` that `loops` elementwise loops, one a
+   dimension, index, after `level` of them */
+inline Expression element_at_depth(Context &context, Expression glvalue,
+                                   uint32_t level, uint32_t loops)
+{
+    for (uint32_t i = 0; i < level; i++)
+        glvalue = new (context) ArrayElementNode(glvalue, loops - 1 - i);
+    return glvalue;
+}
+
+/* [class.copy.assign]/12: `body` for each element of `array` in order */
+struct ElementwiseNode : ExpressionNode {
+    ElementwiseNode(Expression array, Expression body)
+        : ExpressionNode(
+              array.where(), Type::fundamental(FundamentalType::Void),
+              ValueCategory::Prvalue, ExpressionKind::Elementwise,
+              {.sequenced = {.left = array.index(), .right = body.index()}})
+    {
+    }
+};
+
+/* [class.inhctor.init]/1: the parameter `object` names, itself the
+   parameter it initializes */
+struct ForwardedNode : ExpressionNode {
+    explicit ForwardedNode(Expression object)
+        : ExpressionNode(object.where(), object.type().unqualified(),
+                         ValueCategory::Prvalue, ExpressionKind::Forwarded,
+                         {.unary = {.glvalue = object.index()}})
+    {
+    }
+};
+
 /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue; a cast's
    conversion is written at the cast only for a reinterpret_cast
    ([expr.const]/5.15's note points there; another's faults are its
@@ -479,14 +539,35 @@ struct CallExpression : ExpressionNode {
     template <class At>
     CallExpression(At at, Function function,
                    const ScratchFrame<Expression> &arguments,
-                   bool assignment = false)
+                   bool assignment = false, bool qualified = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::Call,
                          {.call = {.function = function.index()}})
     {
         returns(function.return_type());
+        /* (a static member's: named by a qualified-id) */
+        record.qualified_call = qualified;
         record.right_first = assignment;
         record.payload.call.arguments = made_in().listed(arguments.span());
+    }
+};
+
+/* [ext:microsoft_declspec]: `object`'s property, subscripted by
+   `indices` (PropertyRules in expression/property.cpp) */
+struct PropertyNode : ExpressionNode {
+    template <class At>
+    PropertyNode(At at, Property property, Expression object,
+                 const ScratchFrame<Expression> &indices)
+        : ExpressionNode(
+              at, property.type(), ValueCategory::Lvalue,
+              ExpressionKind::Property,
+              {.property = {.operands = {}, .property = property.index()}})
+    {
+        ScratchFrame<Expression> all(made_in().scratch);
+        all.append(object);
+        for (Expression index : indices)
+            all.append(index);
+        record.payload.property.operands = made_in().listed(all.span());
     }
 };
 
@@ -597,16 +678,44 @@ struct MemberPointerAccess : ExpressionNode {
 struct SizeOf : ExpressionNode {
     template <class At>
     SizeOf(At at, Type result, uint32_t value, bool alignof_,
-           Optional<Expression> operand, Type measured)
+           Optional<Expression> operand, Type measured, bool vendor = false)
         : ExpressionNode(
               at, result, ValueCategory::Prvalue, ExpressionKind::SizeOf,
               {.measured = {.value = value,
                             .of = {.type = measured.stored()},
                             .alignof_ = alignof_,
-                            .of_expression = static_cast<bool>(operand)}})
+                            .of_expression = static_cast<bool>(operand),
+                            .vendor = vendor}})
     {
         if (operand)
             record.payload.measured.of.operand = operand->index();
+    }
+};
+
+/* [ext:clang_vla] the bound `bound` of a variable length array, evaluated
+   where its type is written and kept for the sizes of it */
+struct VariableBoundNode : ExpressionNode {
+    template <class At>
+    VariableBoundNode(At at, Expression bound)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
+                         ValueCategory::Prvalue, ExpressionKind::VariableBound,
+                         {.unary = {.glvalue = bound.index()}})
+    {
+    }
+};
+
+/* [ext:clang_vla] sizeof of a variably sized `measured`, its bounds
+   evaluated before: the bytes of one at run time, of `result` */
+struct VariableSizeNode : ExpressionNode {
+    template <class At>
+    VariableSizeNode(At at, Type result, Type measured)
+        : ExpressionNode(at, result, ValueCategory::Prvalue,
+                         ExpressionKind::VariableSize,
+                         {.measured = {.value = 0,
+                                       .of = {.type = measured.stored()},
+                                       .alignof_ = false,
+                                       .of_expression = false}})
+    {
     }
 };
 
@@ -651,19 +760,22 @@ struct Construction : ExpressionNode {
 struct AggregateInitialization : ExpressionNode {
     template <class At>
     AggregateInitialization(At at, Class of,
-                            const ScratchFrame<Expression> &elements)
+                            const ScratchFrame<Expression> &elements,
+                            bool parenthesized = false)
         : ExpressionNode(at, Type::of_class(of), ValueCategory::Prvalue,
                          ExpressionKind::Aggregate,
                          {.call = {.function = of.index()}})
     {
         record.payload.call.arguments = made_in().listed(elements.span());
+        record.parenthesized_aggregate = parenthesized;
     }
     /* [dcl.init.aggr]/5: a union's, of the one member it initializes
        (declaration(), in place of the class) */
     template <class At>
     AggregateInitialization(At at, Class of, DataMember member,
-                            const ScratchFrame<Expression> &elements)
-        : AggregateInitialization(at, of, elements)
+                            const ScratchFrame<Expression> &elements,
+                            bool parenthesized = false)
+        : AggregateInitialization(at, of, elements, parenthesized)
     {
         record.payload.call.function = member.index();
     }
@@ -687,11 +799,13 @@ struct LambdaNode : ExpressionNode {
 struct ArrayInitialization : ExpressionNode {
     template <class At>
     ArrayInitialization(At at, Type array,
-                        const ScratchFrame<Expression> &elements)
+                        const ScratchFrame<Expression> &elements,
+                        bool parenthesized = false)
         : ExpressionNode(at, array, ValueCategory::Prvalue,
                          ExpressionKind::Aggregate, {.call = {}})
     {
         record.payload.call.arguments = made_in().listed(elements.span());
+        record.parenthesized_aggregate = parenthesized;
     }
 };
 
@@ -705,6 +819,20 @@ struct VectorInitialization : ExpressionNode {
                          ExpressionKind::Aggregate, {.call = {}})
     {
         record.payload.call.arguments = made_in().listed(lanes.span());
+    }
+};
+
+/* [ext:gnu_complex]: a complex value of `type` from `parts`, prvalues of
+   its parts' type: the real part, then the imaginary; a part not given is
+   zero */
+struct ComplexInitialization : ExpressionNode {
+    template <class At>
+    ComplexInitialization(At at, Type type,
+                          const ScratchFrame<Expression> &parts)
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::Aggregate, {.call = {}})
+    {
+        record.payload.call.arguments = made_in().listed(parts.span());
     }
 };
 
@@ -786,7 +914,9 @@ struct DesignatedNode : ExpressionNode {
 /* [class.derived]/2: the base class subobject of class `base` of the
    object the glvalue `derived` designates, of its category and cv */
 struct BaseSubobject : ExpressionNode {
-    BaseSubobject(Expression derived, Class base)
+    /* `direct`: the direct base of a class that has it as a virtual base
+       too */
+    BaseSubobject(Expression derived, Class base, bool direct = false)
         : ExpressionNode(
               derived.where(),
               Type::of_class(base).qualified(derived.type().qualifiers()),
@@ -795,6 +925,9 @@ struct BaseSubobject : ExpressionNode {
                               .conversion = ConversionKind::DerivedToBase,
                               .written = WrittenCast::Implicit}})
     {
+        if (direct)
+            record.payload.conversion.conversion =
+                ConversionKind::DerivedToDirectBase;
     }
 };
 
@@ -902,13 +1035,14 @@ struct UnresolvedNameNode : ExpressionNode {
        class it names, is not looked up by the arguments) */
     template <class At>
     UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
-                       WrittenQualifier written = {})
+                       WrittenQualifier written = {}, bool builtin = false)
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::UnresolvedName,
                          {.unresolved = {.name = name,
                                          .scope = scope.index(),
                                          .written = written,
-                                         .before = before}})
+                                         .before = before,
+                                         .builtin = builtin}})
     {
         typed(made_in().dependent_type());
     }
@@ -971,11 +1105,13 @@ struct DependentMemberNode : ExpressionNode {
    at instantiation (`named` a DependentName type) */
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
-    DependentScopeNameNode(At at, Type named, WrittenQualifier written)
-        : ExpressionNode(
-              at, Type::placeholder(), ValueCategory::Lvalue,
-              ExpressionKind::DependentScopeName,
-              {.scoped = {.named = named.stored(), .written = written}})
+    DependentScopeNameNode(At at, Type named, WrittenQualifier written,
+                           Name alias = Name(0))
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::DependentScopeName,
+                         {.scoped = {.named = named.stored(),
+                                     .written = written,
+                                     .alias = alias}})
     {
         typed(made_in().dependent_type());
     }
@@ -1025,8 +1161,19 @@ struct RequirementNode : ExpressionNode {
                                           .type = {},
                                           .kind = kind,
                                           .noexcept_ = false,
-                                          .constrained = false}})
+                                          .constrained = false,
+                                          .implied = false}})
     {
+    }
+    /* a type requirement no one wrote: what a constrained alias
+       template's use requires */
+    struct Implied {
+        Type type;
+    };
+    template <class At>
+    RequirementNode(At at, Implied use) : RequirementNode(at, use.type)
+    {
+        record.payload.requirement.implied = true;
     }
     /* a type requirement's type */
     template <class At>
@@ -1038,7 +1185,8 @@ struct RequirementNode : ExpressionNode {
                                           .type = type.stored(),
                                           .kind = RequirementKind::Type,
                                           .noexcept_ = false,
-                                          .constrained = false}})
+                                          .constrained = false,
+                                          .implied = false}})
     {
     }
     /* a compound one's */
@@ -1052,7 +1200,8 @@ struct RequirementNode : ExpressionNode {
                                           .type = {},
                                           .kind = RequirementKind::Compound,
                                           .noexcept_ = noexcept_,
-                                          .constrained = false}})
+                                          .constrained = false,
+                                          .implied = false}})
     {
         if (constraint) {
             record.payload.requirement.constraint = constraint->index();

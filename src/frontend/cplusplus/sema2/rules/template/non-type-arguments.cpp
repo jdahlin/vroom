@@ -191,6 +191,17 @@ static bool allowed_conversions(Expression converted, Expression value)
     return allowed;
 }
 
+/* [temp.dep.constexpr]/5: "the result of the evaluation refers to a
+   templated entity that is an object with static or thread storage
+   duration": a block's, each instantiation's its own */
+bool TemplateRules::designates_templated_local(ConstantAddress address) const
+{
+    if (address.base() != Base::Variable)
+        return false;
+    Scope in = context.declaration(address.declaration()).scope();
+    return in.is_block() && in.is_templated();
+}
+
 /* /3: "the reference or pointer value shall not refer to or be the address
    of (respectively): a temporary object ..., a string literal object ...,
    or a subobject ... of one of the above" */
@@ -214,16 +225,17 @@ Checked TemplateRules::designated(ConstantAddress address, Type type,
                                   what);
     case Base::Variable: {
         Variable v = *context.declaration(address.declaration()).as_variable();
-        ScopeKind region = v.scope().kind();
-        /* (its symbol numbers the function's variables of its name,
-           [abi:mangling-scope]) */
-        if (region != ScopeKind::Namespace && region != ScopeKind::Class &&
-            !v.specialization())
+        /* (a block's extern declaration: a namespace's entity, not met) */
+        if (v.scope().is_block() && !v.is_defined())
             return context.not_yet(at, "temp.arg.nontype",
                                    "a template argument that designates a "
-                                   "static variable of a function");
+                                   "variable declared in a block");
         break;
     }
+    case Base::TypeInfo:
+        return context.not_yet(at, "temp.arg.nontype",
+                               "a template argument that designates a "
+                               "type_info object");
     case Base::Label:
         return context.not_yet(at, "ext:gnu_labels_as_values",
                                "a template argument that designates a label");
@@ -408,6 +420,10 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
                     ConstantAddress::of_variable(object->index()).value()));
     }
     if (to.as_pointer() || to.as_reference())
+        if (designates_templated_local(
+                ConstantAddress::from_value((**result).low)))
+            return TemplateArgument::of_expression(type, value.index());
+    if (to.as_pointer() || to.as_reference())
         if (Checked checked =
                 designated(ConstantAddress::from_value((**result).low), to, at);
             !checked)
@@ -451,9 +467,10 @@ Expression TemplateRules::argument_expression(const TemplateArgument &argument,
         Expression name = new (context) FunctionName(at, *function);
         if (reference)
             return name;
-        Type pointer = context.pointer_to(name.type());
-        Expression decayed = new (context) ConversionExpression(
-            name, pointer, ConversionKind::FunctionToPointer);
+        /* ([impl.clang]: of a pointer parameter, &f, as a symbol writes
+           it) */
+        Expression decayed = new (context) AddressOf(at, name);
+        Type pointer = decayed.type();
         if (pointer == type)
             return decayed;
         return new (context) ConversionExpression(

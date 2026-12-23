@@ -72,8 +72,7 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
     if (type.is_dependent() || (operand && operand->is_type_dependent()))
         return new (context) TypeIdentity(at, result, type, operand, false);
     /* /4, /5: the referenced type, cv-unqualified */
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     if (!type.as_array())
         type = type.unqualified();
     else if (type.is_const() || type.is_volatile())
@@ -88,8 +87,7 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
     /* /2: the dynamic type of a glvalue of polymorphic class type */
     bool dynamic =
         operand && c && c->is_polymorphic() && !operand->is_prvalue();
-    if (!dynamic)
-        operand = none_value;
+    /* (kept when not: a symbol writes the operand, [abi:expressions]) */
     return new (context) TypeIdentity(at, result, type, operand, dynamic);
 }
 

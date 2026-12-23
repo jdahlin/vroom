@@ -664,7 +664,7 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
             floating = expression_node_make(TagToken, t.index(), 0, 0);
         return expression_node_make(
             TagLiteral + static_cast<uint32_t>(k.literal), v.value,
-            static_cast<uint32_t>(k.type), floating);
+            static_cast<uint32_t>(k.type()), floating);
     }
     return expression_node_make(
         TagToken,

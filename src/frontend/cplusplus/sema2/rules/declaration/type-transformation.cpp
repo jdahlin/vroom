@@ -144,10 +144,7 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
             return array->element();
         return operand;
     case TypeTransformation::RemoveAllExtents: {
-        Type element = operand;
-        while (auto array = element.as_array())
-            element = array->element();
-        return element;
+        return operand.element_type();
     }
     /* [meta.trans.ptr]: "If T names a referenceable type or a cv void
        type then the member typedef type names the same type as

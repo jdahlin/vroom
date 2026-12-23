@@ -41,6 +41,13 @@ Evaluated Evaluator::stated(Expression at, const char *note)
     return {};
 }
 
+Evaluated Evaluator::misallocated(Expression at, const char *note)
+{
+    (void)violated(Violation::Allocation, at);
+    failure.what = note;
+    return {};
+}
+
 Evaluated Evaluator::unsupported(Location at, const char *subclause,
                                  const char *what)
 {
@@ -57,8 +64,7 @@ Evaluated Evaluator::operated(Expression at, const OperationValue &result,
     if (result.fault == OperationFault::None) [[likely]]
         return valued(result.value);
     if (result.fault == OperationFault::NotModelled)
-        return unsupported(at, "an operation in a rounding mode a pragma may "
-                               "have set");
+        return unsupported(at, "an operation of an unmodelled result");
     /* [expr.pre]/4 (the value itself needs more than the 128 bits a note
        shows) */
     if (result.fault == OperationFault::Overflow &&
@@ -194,15 +200,27 @@ EvaluationResult Evaluator::evaluate(Expression e)
 /* [impl.clang] */
 EvaluationResult Evaluator::probe_operand(Expression prvalue)
 {
+    Restore<bool> speculative(probing, true);
+    Restore<Optional<uint64_t>> cast(address_cast, Optional<uint64_t>());
     Restore<bool> reads(reads_floating, true);
-    return evaluate(prvalue);
+    EvaluationResult result = evaluate(prvalue);
+    if (result.status != EvaluationStatus::Value)
+        return result;
+    Evaluated constant =
+        probed_constant(prvalue.where(), prvalue.type(), result.value.low);
+    if (!constant)
+        return failure;
+    if (!constant.value)
+        result.status = EvaluationStatus::NotConstant;
+    return result;
 }
 
 /* [meta.const.eval] */
 EvaluationResult Evaluator::evaluate_condition(Expression prvalue)
 {
     Restore<bool> dynamic(dynamic_initializer, true);
-    return probe_operand(prvalue);
+    Restore<bool> reads(reads_floating, true);
+    return evaluate(prvalue);
 }
 
 /* [dcl.constexpr] */
@@ -249,7 +267,8 @@ EvaluationResult Evaluator::evaluate_read(Expression name)
 EvaluationResult Evaluator::evaluate_result(Expression call)
 {
     if (!call.is_prvalue() ||
-        (!call.type().as_class() && !call.type().as_vector()))
+        (!call.type().as_class() && !call.type().as_vector() &&
+         !call.type().as_complex()))
         return evaluate(call);
     return outermost(false, [&] {
         Type type = call.type();
@@ -259,6 +278,37 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
             !end_full_expression(mark, call))
             return Evaluated{};
         return kept_value(object.address(), type, call, none_value);
+    });
+}
+
+EvaluationResult Evaluator::object_bytes(Expression pointer, uint64_t kind)
+{
+    return outermost(false, [&]() -> Evaluated {
+        return bytes_left(pointer, pointer, kind);
+    });
+}
+
+EvaluationResult Evaluator::static_object(Location at, Type type,
+                                          CheckedSpan<const MemberValue> values)
+{
+    return outermost(false, [&] {
+        Evaluated object = make(at, type);
+        if (!object)
+            return Evaluated{};
+        Optional<Expression> why;
+        for (const MemberValue &member : values)
+            if (member.string)
+                why = member.string;
+        for (const MemberValue &member : values) {
+            uint64_t held = member.number;
+            if (member.string)
+                held =
+                    ConstantAddress::of_string(member.string->index()).value();
+            if (!store(*why, member_place(object.address(), member.member),
+                       member.member.type(), ConstantValue::of(held)))
+                return Evaluated{};
+        }
+        return kept_value(object.address(), type, *why, none_value);
     });
 }
 

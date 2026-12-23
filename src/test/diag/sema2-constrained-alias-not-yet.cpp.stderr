@@ -1,0 +1,1 @@
+sema2-constrained-alias-not-yet.cpp:6:29: error: -fsema2 does not analyse a constrained alias template with dependent arguments here yet [temp.names]

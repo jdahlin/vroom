@@ -792,7 +792,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                             .offset = x64_vir_context.result_pointer_slot};
         x64_record_emit_memory(e, X64OpLd, 8, Rax, &at, false);
     }
-    x64_finish(e, sym);
+    x64_finish(e, sym, x64_vir_result_registers(f));
     e->vir_try = false;
     *why = nullptr;
     return true;

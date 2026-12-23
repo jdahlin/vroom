@@ -26,6 +26,9 @@ class SimpleTypeKeywords
     {
         return complexes != 0;
     }
+    /* [ext:clang_bit_int]: none, or signed or unsigned alone, as beside a
+       _BitInt */
+    bool signedness_only() const;
     /* Table 14: the type of the row the keywords are, if one is */
     Optional<FundamentalType> type() const;
 

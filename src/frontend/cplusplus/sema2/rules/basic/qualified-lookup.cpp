@@ -34,7 +34,7 @@ Optional<Declaration> QualifiedRegion::lookup(Name name) const
 
 /* [namespace.qual]/2, by NameLookup */
 Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
-                                                  Name name, SyntaxElement at,
+                                                  Name name, Location at,
                                                   LookupFor which)
 {
     NameLookup names(context, which);
@@ -64,7 +64,10 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             return LookupResult();
         return context.lookup_in(enumerator->scope(), name);
     }
-    return names.in_namespace(region.members(), name, context.location(at));
+    return NameLookup::resolved(
+        context,
+        names.in_namespace(region.members(), name, context.location(at)), name,
+        context.location(at));
 }
 
 /* the region a declaration found before a :: nominates */
@@ -179,6 +182,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
     WrittenQualifier before{.levels = 0, .global = parts.global};
+    Name alias{0};
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
     for (SyntaxElement component : names) {
@@ -249,6 +253,22 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 return checked.failure();
         if (!found && region)
             return not_found_in(context, id, *region, "member");
+        /* [ext:clang_builtin_templates]: __make_integer_seq<...>:: */
+        if (!found && template_id && context.is_reserved(name)) {
+            auto named = DeclarationRules(context).builtin_template_id(
+                SimpleTemplateId(component));
+            if (!named)
+                return named.failure();
+            if (named->is_dependent()) {
+                dependent = *named;
+                continue;
+            }
+            auto within = region_of_type(context, component, *named);
+            if (!within)
+                return within.failure();
+            region = *within;
+            continue;
+        }
         if (!found)
             return context.ill_formed(id, "basic.lookup.qual",
                                       "use of undeclared identifier '{}'",
@@ -308,6 +328,8 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             aliased && aliased->is_dependent()) {
             dependent = *aliased;
             before.levels = WrittenQualifier::Unnamed;
+            if (names.size() == 1 && !parts.global)
+                alias = context.name(component);
             continue;
         }
         /* [temp.names]: a template is named with its arguments.  [impl.sema2]:
@@ -360,8 +382,10 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                     return made.failure();
     }
     /* (a nested-name-specifier is :: or names one at least) */
-    return Qualifier{
-        .region = region, .dependent = dependent, .written = before};
+    return Qualifier{.region = region,
+                     .dependent = dependent,
+                     .written = before,
+                     .alias = alias};
 }
 
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,

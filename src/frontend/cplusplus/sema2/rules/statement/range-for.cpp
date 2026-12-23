@@ -77,6 +77,16 @@ Checked RangeForRules::begin(Expression initializer)
     return associated_ends(object);
 }
 
+/* [ext:clang_vla]: the bytes of an element of a variable length array */
+Expression RangeForRules::element_size(Location at, Type element)
+{
+    Type size = Type::fundamental(context.size_type());
+    if (element.is_variably_sized())
+        return {new (context) VariableSizeNode(at, size, element)};
+    return {new (context) LiteralExpression(
+        at, size, context.layout(element)->size, LiteralCategory::Integer)};
+}
+
 /* /1.3.1: "if the for-range-initializer is an expression of array type R,
    begin-expr and end-expr are range and range + N, respectively, where N
    is the array bound.  If R is an array of unknown bound or an array of
@@ -89,10 +99,21 @@ Checked RangeForRules::array_ends(Expression object, ArrayType array)
                                   "range",
                                   object.type());
     ExpressionRules expressions(context);
-    if (array.is_variable())
-        return context.not_yet(where, "ext:clang_vla",
-                               "a range-based for over a variable length "
-                               "array");
+    if (array.is_variable()) {
+        /* [ext:clang_vla]: N is the run-time count of elements */
+        Type size = Type::fundamental(context.size_type());
+        Expression whole =
+            new (context) VariableSizeNode(where, size, object.type());
+        Type element = array.element();
+        Expression each = element_size(where, element);
+        auto count = expressions.binary_values(where, BinaryOperator::Divide,
+                                               whole, each);
+        if (!count)
+            return count.failure();
+        return ends(object,
+                    expressions.binary_values(where, BinaryOperator::Add,
+                                              named(*range), *count));
+    }
     Expression bound = new (context)
         LiteralExpression(where, Type::fundamental(context.size_type()),
                           array.bound(), LiteralCategory::Integer);

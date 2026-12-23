@@ -4,7 +4,8 @@
  * src/scripts/fetch-testsuites.sh llvm) and src/test/cxx/sema.  Clang's answers are the recorded
  * src/test/cxx/sema/clang-oracle.tsv (the lines where clang reported an error); no clang runs.  A run
  * is an oracle line whose last -std= is C++20 (c++20, gnu++20, c++2a, gnu++2a, as cxx-sema --by-std
- * counts them), compiled with `v++ -std=MODE -fsyntax-only -fsema2 -funsigned-char` (as on
+ * counts them; and clang's builtin tests without one, recorded at C++20 in
+ * src/test/cxx/sema2/clang-builtins.tsv), compiled with `v++ -std=MODE -fsyntax-only -fsema2 -funsigned-char` (as on
  * arm64 Linux, the oracle's target) and the line's -D and -U options.  Its outcome:
  *
  *   agree      no refusal, and the error lines are clang's
@@ -401,20 +402,10 @@ void summary_print()
     tally_print("refusals by subclause", every, every_counts);
 }
 
-/* the oracle's C++20 runs; false when clang's tests are not here */
-bool runs_load(const Host &h)
+/* the C++20 runs of the record at `relative` */
+bool record_load(const Host &h, const char *relative)
 {
-    suite.root = text_dup(h.source_root);
-    suite.tests =
-        text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
-    struct stat st = {};
-    if (stat(suite.tests, &st)) {
-        fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
-                suite.tests);
-        return false;
-    }
-    char *oracle_path =
-        text_format("%s/src/test/cxx/sema/clang-oracle.tsv", h.source_root);
+    char *oracle_path = text_format("%s/%s", h.source_root, relative);
     size_t n = 0;
     char *oracle = file_text(oracle_path, &n);
     if (!oracle) {
@@ -465,6 +456,23 @@ bool runs_load(const Host &h)
         line = next + 1;
     }
     return true;
+}
+
+/* the oracle's C++20 runs; false when clang's tests are not here */
+bool runs_load(const Host &h)
+{
+    suite.root = text_dup(h.source_root);
+    suite.tests =
+        text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
+    struct stat st = {};
+    if (stat(suite.tests, &st)) {
+        fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
+                suite.tests);
+        return false;
+    }
+    /* the oracle's C++20 runs, then clang's builtin tests that have none */
+    return record_load(h, "src/test/cxx/sema/clang-oracle.tsv") &&
+           record_load(h, "src/test/cxx/sema2/clang-builtins.tsv");
 }
 
 int run_sema2(const Host &h, const Options &o)

@@ -215,6 +215,17 @@ static Checked overrides(Context &context, Function f, Class of, bool deleted)
         }
         if (Checked same = return_type_overrides(context, f, of, each); !same)
             return same;
+        /* [ext:gnu_attributes]: the calling convention is the type's */
+        if (f.parameters().declared().convention !=
+            each.parameters().declared().convention) {
+            Failed failed = context.ill_formed(
+                f.where(), "class.virtual",
+                "virtual function '{}' has different calling convention "
+                "attributes than the function it overrides",
+                f.name());
+            overridden_here(context, each);
+            return failed;
+        }
     }
     return done;
 }

@@ -135,6 +135,7 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *context,
                                            uint32_t value, int reg);
 VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
                                          const vir::Insn *i);
+VPRIV uint32_t x64_vir_result_registers(const vir::Function *f);
 VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
                                               int vector_size, bool ms,
                                               vir::TargetRegisters *regs);

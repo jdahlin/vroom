@@ -67,11 +67,12 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
         Variable variable = *parameter.as_variable();
         Type type = variable.type();
         Expression argument = new (context) VariableName(at, variable);
-        if (auto c = type.as_class(); c && c->has_nontrivial_copy())
-            return context.not_yet(at, "expr.prim.lambda.closure",
-                                   "a parameter of a class with a "
-                                   "non-trivial copy constructor of a "
-                                   "lambda converted to a pointer");
+        /* [expr.prim.lambda.closure]/7: the operator's parameter of class
+           type is the invoker's own object, not copied or moved */
+        if (type.as_class()) {
+            arguments.append(new (context) ForwardedNode(argument));
+            continue;
+        }
         if (auto reference = type.as_reference();
             reference && !reference->is_lvalue()) {
             auto moved = ExpressionRules(context).explicit_conversion(
@@ -160,8 +161,7 @@ LambdaRules::conversion_candidate(Location at, Class of, Type to)
         !closure.call_operator())
         return Optional<Function>();
     auto generic = closure.call_operator()->as_template();
-    if (auto reference = to.as_reference())
-        to = reference->referred();
+    to = to.without_reference();
     auto pointer = to.as_pointer();
     if (!generic || !pointer)
         return Optional<Function>();
@@ -193,10 +193,14 @@ Checked LambdaRules::define_conversion(Function made)
     if (auto specialization = made.specialization())
         call = specialization->declaration().as_function();
     Location at = call->where();
-    if (call->parameters().variadic())
-        return context.not_yet(at, "expr.prim.lambda.closure",
-                               "a variadic lambda converted to a pointer");
-    auto function = invoker(closure, *call);
+    /* (a static lambda's operator() needs no invoker) */
+    Analysed<Function> function = *call;
+    if (!call->is_static_member()) {
+        if (call->parameters().variadic())
+            return context.not_yet(at, "expr.prim.lambda.closure",
+                                   "a variadic lambda converted to a pointer");
+        function = invoker(closure, *call);
+    }
     if (!function)
         return function.failure();
     EnteredScope members(context, made.object_class()->members());

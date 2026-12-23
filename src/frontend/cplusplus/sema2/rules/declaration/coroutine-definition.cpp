@@ -249,9 +249,7 @@ void CoroutineRules::parameter_values(Function function,
             at, Type::of_class(*of).qualified(function.object_qualifiers()),
             ValueCategory::Lvalue));
     for (Parameter parameter : function.parameters()) {
-        Type type = parameter.type;
-        if (auto reference = type.as_reference())
-            type = reference->referred();
+        Type type = parameter.type.without_reference();
         out->append(new (context)
                         DeclaredValue(at, type, ValueCategory::Lvalue));
     }
@@ -379,8 +377,7 @@ bool CoroutineRules::nothrow_allocation_declared()
         if (!f || f->parameters().size() != 2)
             continue;
         Type second = (*++f->parameters().begin()).type;
-        if (auto reference = second.as_reference())
-            second = reference->referred();
+        second = second.without_reference();
         auto c = second.as_class();
         declared = declared || (c && Declaration(*c).name() == nothrow);
     }

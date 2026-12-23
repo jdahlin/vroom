@@ -1,5 +1,6 @@
 /* function-builder.cpp: VIR built directly from a front end's calls
    (include/codegen/gen.h; doc/PLAN-cxx-vir.md CV1) */
+#include "common/softfloat.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -789,7 +790,7 @@ Value FunctionBuilder::floating(vir::Type t, double value)
 {
     auto bits = std::bit_cast<uint64_t>(value);
     if (t == vir::Type::F32)
-        bits = std::bit_cast<uint32_t>(static_cast<float>(value));
+        bits = common::float_of_kept(bits);
     return {vir::constant_add(f, vir::Op::Fconst, t, 0,
                               static_cast<uint32_t>(bits),
                               static_cast<uint32_t>(bits >> 32)),

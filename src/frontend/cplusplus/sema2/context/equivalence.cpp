@@ -170,6 +170,10 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
     case ExpressionKind::TypeTrait: {
         if (a.trait() != b.trait() || a.trait_arity() != b.trait_arity())
             return Equivalence::Different;
+        if (a.trait_operand().has_value() != b.trait_operand().has_value())
+            return Equivalence::Different;
+        if (a.trait_operand())
+            types = equivalent(context, *a.trait_operand(), *b.trait_operand());
         for (uint32_t i = 0; i < a.trait_arity(); i++)
             types = both(types, equivalent(context, a.trait_argument(i),
                                            b.trait_argument(i)));
@@ -308,6 +312,14 @@ Equivalence equivalent(const Context &context, Type a, Type b)
             return Equivalence::Different;
         return equivalent(context, aa->value(), ab->value());
     }
+    if (a.is_dependent_bit_int()) {
+        if (!b.is_dependent_bit_int() ||
+            a.bit_int_expression_unsigned() != b.bit_int_expression_unsigned())
+            return Equivalence::Different;
+        return equivalent(context,
+                          context.expression(a.bit_int_width_expression()),
+                          context.expression(b.bit_int_width_expression()));
+    }
     if (auto va = a.as_vector()) {
         auto vb = b.as_vector();
         if (!vb || va->is_extended() != vb->is_extended() ||
@@ -321,9 +333,9 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return both(sizes, equivalent(context, va->element(), vb->element()));
     }
     /* (b of a form a is not) */
-    if (b.as_atomic() || b.as_vector() || b.as_pointer() ||
-        b.as_member_pointer() || b.as_reference() || b.as_array() ||
-        b.as_function_type() || a.as_template_parameter() ||
+    if (b.is_dependent_bit_int() || b.as_atomic() || b.as_vector() ||
+        b.as_pointer() || b.as_member_pointer() || b.as_reference() ||
+        b.as_array() || b.as_function_type() || a.as_template_parameter() ||
         b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */
@@ -354,6 +366,17 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return equivalent(context, *ea, *eb);
     if (ea || eb)
         return Equivalence::Different;
+    /* [ext:clang_pack_indexing]: the same element of the same pack */
+    auto ia = a.as_pack_indexed();
+    auto ib = b.as_pack_indexed();
+    if (ia && ib) {
+        Equivalence index =
+            equivalent(context, context.expression(a.pack_index()),
+                       context.expression(b.pack_index()));
+        if (index != Equivalence::Same)
+            return index;
+        return equivalent(context, *ia, *ib);
+    }
     auto da = a.as_dependent_decltype();
     auto db = b.as_dependent_decltype();
     if (da && db) {

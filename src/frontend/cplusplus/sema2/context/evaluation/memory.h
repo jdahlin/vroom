@@ -52,6 +52,8 @@ class ConstantMemory
         bool temporary = false;
         /* 1 more than its kept block, once it has one */
         uint32_t kept = 0;
+        /* [class.inhctor.init]: a parameter that is another's object */
+        Optional<ConstantAddress> alias;
     };
     /* where the stack is: what is above goes when an evaluation, a scope
        or a full-expression ends */
@@ -134,6 +136,12 @@ class ConstantMemory
         bool array = false;
         /* its destructor runs */
         bool deleting = false;
+        /* [allocator.members]: std::allocator's storage, `elements` objects
+           of `stride` bytes whose lifetimes begin one by one */
+        bool storage = false;
+        uint32_t elements = 0;
+        uint32_t stride = 0;
+        uint32_t lifetimes = 0;
     };
     /* a new one, its place as find() gives it (none: as push) */
     Optional<ConstantAddress> allocate(StoredType type, uint32_t size,
@@ -146,6 +154,29 @@ class ConstantMemory
     Allocation &allocation(uint32_t at)
     {
         return allocations[at & ~heap_bit];
+    }
+    /* the storage just allocated: none of its objects is alive */
+    void make_storage(uint32_t at, uint32_t elements, uint32_t stride)
+    {
+        Allocation &made = allocation(at);
+        made.storage = true;
+        made.elements = elements;
+        made.stride = stride;
+        memset(lifetimes.extend(elements), 0, elements);
+    }
+    /* the element of storage that byte `offset` is in, when the object at
+       `at` is one */
+    Optional<uint32_t> element_of(uint32_t at, uint32_t offset)
+    {
+        if (!allocated(at) || !allocation(at).storage ||
+            !allocation(at).stride ||
+            offset / allocation(at).stride >= allocation(at).elements)
+            return none_value;
+        return offset / allocation(at).stride;
+    }
+    uint8_t &lifetime(uint32_t at, uint32_t element)
+    {
+        return lifetimes[allocation(at).lifetimes + element];
     }
     uint32_t allocation_count() const
     {
@@ -182,6 +213,21 @@ class ConstantMemory
     ConstantView kept(uint32_t block)
     {
         return view(kept_bytes, kept_blocks[block]);
+    }
+
+    /* [expr.typeid]/1: the number of the type_info object of `type`, one of
+       each type for the translation unit's addresses of them */
+    uint32_t type_info_number(StoredType type)
+    {
+        for (uint32_t i = 0; i < type_infos.size(); i++)
+            if (type_infos[i] == type)
+                return i;
+        type_infos.append(type);
+        return type_infos.size() - 1;
+    }
+    StoredType type_info_of(uint32_t number) const
+    {
+        return type_infos[number];
     }
 
     /* [impl.clang] a pointer that is a number (static data's fold), by
@@ -247,6 +293,8 @@ class ConstantMemory
     OwnedArray<ConstantBlock> kept_blocks;
     OwnedArray<Optional<DeclarationIndex>> kept_owners;
     OwnedArray<uint64_t> numbers;
+    OwnedArray<uint8_t> lifetimes;
+    OwnedArray<StoredType> type_infos;
 };
 
 } // namespace cplusplus::sema2

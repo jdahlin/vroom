@@ -112,6 +112,13 @@ class InitializationRules
         : context(context), constants(context), entity(entity)
     {
     }
+    /* [ext:gnu_zero_length_array]: the initializer is the braced-init-list
+       of a variable of static or thread storage duration, of a class: the
+       one place a flexible array member is given elements */
+    void fills_flexible_array()
+    {
+        may_fill_flexible = true;
+    }
     /* [dcl.init]/15: "The initialization that occurs in the = form of a
        brace-or-equal-initializer or condition, as well as in argument
        passing, function return, ... is called copy-initialization":
@@ -129,9 +136,12 @@ class InitializationRules
     /* [dcl.constinit]/2: the same of a constinit one, whose specifier (or
        which, instantiated) is at `at` */
     Checked check_constinit(Location at, Variable variable,
-                            Expression initializer);
+                            Expression initializer,
+                            Optional<Location> reported = none_value);
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<ConstantValue>> constant_value(Expression prvalue);
+    /* ... of `value` made a prvalue, an enumeration promoted */
+    Analysed<Optional<ConstantValue>> promoted_value(Expression &value);
     /* [expr.const]/10: `value` as a converted constant expression of type
        `destination` (none: not a constant expression, the caller says
        so); a narrowing integral conversion or a floating-integral one is
@@ -171,6 +181,12 @@ class InitializationRules
        constructor chosen for these arguments ([over.match.ctor]), or a
        copy of an argument of the class */
     /* (`written` empty and `at` its place: an instantiation's) */
+    /* [class.copy.ctor]/14.1, [expr.prim.lambda.capture]/15,
+       [dcl.struct.bind]/1: the array of type `type` whose elements are each
+       direct-initialized with those of the glvalue `source`, of a class
+       with a constructor to call: one elementwise loop a dimension */
+    Analysed<Expression> array_copied(Location at, Type type,
+                                      Expression source);
     Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,
                                    bool list_arguments = false);
@@ -215,12 +231,12 @@ class InitializationRules
        shift count out of range, an overflow ([expr.pre]/4) */
     void check_full_expression(Expression full);
 
-    /* [expr.new]/22: the initializer of a new array of `element` given
-       `clauses`: an array of one more, the last, `rest`, for every element
-       after them (none: there is none, the last clause's again) */
-    Analysed<Expression> new_array_list(Type element,
-                                        CheckedSpan<const Expression> clauses,
-                                        Optional<Expression> rest, Location at);
+    /* [expr.new]/22: the initializer of a new array of `element`, of `bound`
+       elements when that is constant, from the clauses given: the elements
+       they initialize, then the one after them */
+    Analysed<Expression> new_array_list(Type element, Optional<uint32_t> bound,
+                                        const ScratchFrame<Expression> &clauses,
+                                        bool braced, Location at);
     /* [dcl.init]/16.1: an object initialized from a braced-init-list,
        [dcl.init.list] */
     Analysed<Expression> list_initialize(Type destination, BracedInitList list,
@@ -295,7 +311,13 @@ class InitializationRules
     Checked complete(Type type);
     Analysed<Expression> designated_clause(SyntaxElement designation,
                                            Expression clause);
+    Analysed<Expression> designated_part(SyntaxElement designation,
+                                         const syntax::DesignatorParts &one,
+                                         Expression clause);
     Analysed<uint32_t> designator_index(SyntaxElement written);
+    /* the element of type `type` the designated clause at `cursor`
+       designates, from it and the clauses it takes */
+    Analysed<Expression> designated_element(Type type, ListCursor &cursor);
     static bool designates(DataMember member, Name name);
     Analysed<uint32_t>
     designated_member(Class c, const ScratchFrame<Declaration> &elements,
@@ -355,6 +377,7 @@ class InitializationRules
     /* [dcl.init.list]/3.9: an object from a list's single element,
        narrowing checked */
     Analysed<Expression> list_element(Type destination, Expression value);
+    Analysed<Expression> complex_parts(Type destination, Expression list);
     /* ... an element from its initializer-clause, a braced-init-list too */
     Analysed<Expression> element_from(Type element, Expression clause);
     /* [dcl.init]/16.3, /17.6.3: a parenthesized expression-list */
@@ -366,10 +389,17 @@ class InitializationRules
     Analysed<Expression>
     parenthesized_aggregate(Class c, Location at,
                             const ScratchFrame<Expression> &values);
+    Analysed<Expression>
+    parenthesized_union(Class c, Location at,
+                        const ScratchFrame<Declaration> &elements,
+                        const ScratchFrame<Expression> &values);
     /* [dcl.init.aggr]/2: the elements of an aggregate class, and the type
        of one */
     static void class_elements(Class c, ScratchFrame<Declaration> *out);
     static Type element_type(Declaration element);
+    /* [ext:gnu_zero_length_array]: a flexible array member's value of no
+       elements */
+    Expression empty_array(Type element, Location at);
     Checked elements_destructible(const ScratchFrame<Declaration> &elements,
                                   Location at);
     /* [dcl.init.list]/7: a narrowing conversion of `source`, a prvalue,
@@ -386,9 +416,13 @@ class InitializationRules
     Analysed<Expression> prvalue(Expression e);
     /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
     Analysed<Expression> class_copy(Class c, Expression from);
+    Analysed<Expression> elements_copied(Location at, Type type,
+                                         Expression source, uint32_t level,
+                                         uint32_t loops);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Checked pointer_base_conversion(Expression value, Type destination);
+    Checked string_made_writable(Location at, Type to);
     /* [dcl.init]/17.9 of a pointer to member ([conv.mem]) */
     Analysed<Expression> member_pointer_conversion(Type declared,
                                                    Expression initializer);
@@ -418,8 +452,11 @@ class InitializationRules
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
     ConstantExpressionRules constants;
+    /* `value` gives the flexible array member of type `member` elements */
+    static bool fills_flexible(Type member, Expression value);
     /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */
     bool narrowed = false;
+    bool may_fill_flexible = false;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};
 };

@@ -69,6 +69,10 @@ struct DeclSpecifiers {
     SyntaxElement placeholder;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;
+    /* ... the type the specifiers name carries the type-constraint (not a
+       parameter's or a template-parameter's, whose invented parameter
+       introduces it) */
+    bool constrains = true;
     /* [dcl.spec.auto]/7: the type the first declarator deduced
        (each declarator is analysed through a const view of these) */
     mutable Optional<Type> first_deduced;
@@ -77,7 +81,7 @@ struct DeclSpecifiers {
        of each entity declared */
     AttributeEffects effects;
     /* ... aligned of the typedef-name the type is */
-    uint32_t alias_alignment = 0;
+    AliasAlignment alias;
     /* [class.union.anon]: a declaration that may be one of an anonymous
        union, and the class-specifier when it is */
     bool anonymous_allowed = false;

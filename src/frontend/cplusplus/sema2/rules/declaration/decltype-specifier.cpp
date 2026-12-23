@@ -29,7 +29,9 @@ static bool holds_lambda(Expression e)
     return holds;
 }
 
-Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
+Analysed<Type>
+DeclarationRules::decltype_specifier(DecltypeSpecifier written,
+                                     Optional<AliasAlignment &> alias)
 {
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     /* [dcl.type.decltype]/1: "The operand of the decltype specifier is an
@@ -46,6 +48,13 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
         return context.not_yet(operand, "temp.over.link",
                                "decltype of an expression with a "
                                "lambda-expression in a template");
+    /* (a lambda's return type or a redeclaration of such a type in a
+       template is not yet what clang makes it) */
+    if (context.scope().is_templated() &&
+        e->kind() == ExpressionKind::StatementExpression)
+        return context.not_yet(operand, "ext:gnu_statement_expressions",
+                               "decltype of a statement expression in a "
+                               "template");
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type."; in a signature, one of any
        operand that involves a template parameter is kept to be substituted,
@@ -65,6 +74,14 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
         e->vector_operator() == VectorOperator::Swizzle)
         return context.not_yet(operand, "ext:clang_ext_vector_type",
                                "decltype of several vector components");
+    if (alias) {
+        auto carried = expression_alias(context, *e);
+        if (!carried)
+            return context.not_yet(operand, "ext:gnu_attributes",
+                                   "decltype of an expression that may be "
+                                   "of a typedef-name of another alignment");
+        *alias = *carried;
+    }
     return decltype_of_operand(context, *e, e->parentheses() != 0);
 }
 

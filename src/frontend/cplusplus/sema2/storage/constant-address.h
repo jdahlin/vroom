@@ -33,6 +33,9 @@ class ConstantAddress
         VirtualTable,
         /* [ext:gnu_labels_as_values]: the block a label begins */
         Label,
+        /* [expr.typeid]: the std::type_info object of a type, by its
+           number (ConstantMemory::type_info_number) */
+        TypeInfo,
     };
     constexpr ConstantAddress() = default;
     static constexpr ConstantAddress from_value(uint64_t value)
@@ -71,6 +74,10 @@ class ConstantAddress
     {
         return {Base::Label, label.position()};
     }
+    static ConstantAddress of_type_info(uint32_t number)
+    {
+        return {Base::TypeInfo, number};
+    }
     static ConstantAddress of_virtual_table(DeclarationIndex most_derived,
                                             uint32_t offset)
     {
@@ -83,7 +90,7 @@ class ConstantAddress
     }
     constexpr Base base() const
     {
-        return static_cast<Base>(bits >> 61);
+        return static_cast<Base>(bits >> 60);
     }
     constexpr bool is_null() const
     {
@@ -111,7 +118,7 @@ class ConstantAddress
        ends at its offset, says of which array it is */
     constexpr bool is_past_end() const
     {
-        return (bits >> 60 & 1) != 0;
+        return (bits & past_end_bit) != 0;
     }
     /* an Object's serial, a Temporary's block */
     constexpr uint32_t number() const
@@ -162,7 +169,7 @@ class ConstantAddress
         return ((bits ^ other.bits) & ~(past_end_bit | path_mask)) == 0;
     }
     /* (serials and positions past this are not kept) */
-    static constexpr uint32_t index_mask = (1U << 28) - 1;
+    static constexpr uint32_t index_mask = (1U << 27) - 1;
     /* an object of more bytes has no addresses here */
     static constexpr uint32_t size_limit = 1U << 26;
 
@@ -170,9 +177,9 @@ class ConstantAddress
     static constexpr unsigned offset_bits = 27;
     static constexpr uint32_t offset_mask = (1U << offset_bits) - 1;
     static constexpr uint32_t path_mask = ~offset_mask;
-    static constexpr uint64_t past_end_bit = uint64_t{1} << 60;
+    static constexpr uint64_t past_end_bit = uint64_t{1} << 59;
     ConstantAddress(Base base, uint32_t index)
-        : bits(uint64_t{static_cast<uint8_t>(base)} << 61 | uint64_t{index}
+        : bits(uint64_t{static_cast<uint8_t>(base)} << 60 | uint64_t{index}
                                                                 << 32)
     {
         check_element(index <= index_mask);

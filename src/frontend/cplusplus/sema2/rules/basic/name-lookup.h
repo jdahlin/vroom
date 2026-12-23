@@ -30,6 +30,11 @@ enum class LookupFor : uint8_t {
 class NameLookup
 {
   public:
+    /* `found`, or the error of a use of an unresolved using-declaration */
+    static Analysed<LookupResult> resolved(Context &context,
+                                           Analysed<LookupResult> found,
+                                           Name name, Location at);
+
     explicit NameLookup(Context &context, LookupFor which = LookupFor::Any)
         : context(context), which(which)
     {
@@ -58,6 +63,10 @@ class NameLookup
     {
         horizon = limit;
     }
+    /* [namespace.def]/7: the namespaces of `region`'s inline namespace
+       set, itself among them, that declare `name` (a using-declaration
+       declares no member) */
+    void declaring(Scope region, Name name, ScratchFrame<Scope> &out);
     /* [namespace.def]/7: the declarations of this name in `region` and its
        inline namespace set */
     Analysed<LookupResult> in_scope(Scope region, Name name, Location at);

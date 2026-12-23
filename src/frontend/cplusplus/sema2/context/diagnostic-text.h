@@ -76,6 +76,15 @@ class DiagnosticText
        trailing zeros dropped, in scientific notation ("1.0E+10", "3.0E-5")
        when plain digits would need more than three zeros of padding */
     void append_floating(double value, unsigned precision);
+    /* text past the buffer was cut off */
+    bool truncated() const
+    {
+        return used + 1 == buffer.size();
+    }
+    size_t size() const
+    {
+        return used;
+    }
     bool empty() const
     {
         return used == 0;
@@ -84,13 +93,25 @@ class DiagnosticText
     {
         return buffer[0];
     }
+    /* (NUL of an empty text) */
+    char last() const
+    {
+        if (!used)
+            return '\0';
+        return buffer[used - 1];
+    }
+    void clear()
+    {
+        used = 0;
+        buffer[0] = '\0';
+    }
     const char *text() const
     {
         return buffer.data();
     }
 
   private:
-    std::array<char, 512> buffer{};
+    std::array<char, 1024> buffer{};
     uint32_t used = 0;
 };
 

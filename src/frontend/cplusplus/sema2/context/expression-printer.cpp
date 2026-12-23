@@ -68,6 +68,10 @@ const char *unary_spelling(UnaryOperator op)
         return "!";
     case UnaryOperator::Complement:
         return "~";
+    case UnaryOperator::Real:
+        return "__real__ ";
+    case UnaryOperator::Imag:
+        return "__imag__ ";
     }
     return "";
 }
@@ -258,9 +262,7 @@ void ExpressionPrinter::designator(Expression e)
         designator(e.operand());
         return;
     case ExpressionKind::Member: {
-        Expression object = e.object();
-        while (object.kind() == ExpressionKind::Conversion)
-            object = object.operand();
+        Expression object = e.object().without_conversions();
         designator(object);
         const char *separator = ".";
         if (object.kind() == ExpressionKind::Assigned)
@@ -290,12 +292,15 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::StringLiteral:
         string_literal(e);
         return;
-    case ExpressionKind::Name: {
-        size_t length = 0;
-        const char *name = context.spelling(e.named().name(), &length);
-        out.append(name, length);
+    case ExpressionKind::Property: {
+        print(e.operand(0));
+        out.append(".");
+        context.append_name(out, e.declaration()->name());
         return;
     }
+    case ExpressionKind::Name:
+        context.append_name(out, e.named().name());
+        return;
     /* clang's: the elements braced */
     case ExpressionKind::ValueInitialize:
         out.append("{}");
@@ -320,9 +325,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Construct:
     case ExpressionKind::IndirectCall: {
         if (e.kind() != ExpressionKind::IndirectCall) {
-            size_t length = 0;
-            const char *name = context.spelling(e.called().name(), &length);
-            out.append(name, length);
+            context.append_name(out, e.called().name());
         } else {
             print(e.callee());
         }
@@ -355,9 +358,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             print(object);
             out.append(".");
         }
-        size_t length = 0;
-        const char *name = context.spelling(e.called().name(), &length);
-        out.append(name, length);
+        context.append_name(out, e.called().name());
         out.append("(");
         bool first = true;
         for (Expression argument : e.arguments()) {
@@ -467,7 +468,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     /* [ext:clang_type_traits]: its keyword and types, as clang prints
        them */
     case ExpressionKind::TypeTrait: {
-        out.append(type_trait_keyword(e.trait()));
+        out.append(trait_row(e.trait()).name);
         out.append("(");
         const char *separator = "";
         for (Type argument : e.trait_arguments()) {
@@ -533,6 +534,12 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         context.format(out, "({})", e.measured_type());
         return;
     }
+    case ExpressionKind::VariableSize:
+        context.format(out, "sizeof({})", e.measured_type());
+        return;
+    case ExpressionKind::VariableBound:
+        print(e.operand(), allowed);
+        return;
     /* [expr.log.and], [expr.log.or]: && binds tighter than || (13 and
        14 of this scale, below | at 12) */
     case ExpressionKind::Logical: {
@@ -567,6 +574,14 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         return;
     }
     case ExpressionKind::Caught:
+        return;
+    /* (of the implicit definitions, never written) */
+    case ExpressionKind::ArrayElement:
+    case ExpressionKind::Forwarded:
+        print_written(e.operand(), allowed);
+        return;
+    case ExpressionKind::Elementwise:
+        print_written(e.right(), allowed);
         return;
     /* [expr.new], [expr.delete], [except.handle]: named by what they do,
        not printed as written */

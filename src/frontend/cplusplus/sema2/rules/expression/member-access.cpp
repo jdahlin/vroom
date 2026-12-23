@@ -15,6 +15,7 @@
 #include "../declaration/declarations.h"
 #include "../overload/user-conversion.h"
 #include "../template/templates.h"
+#include "../basic/name-lookup.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -57,8 +58,16 @@ ExpressionRules::object_qualifier(NestedNameSpecifier written,
             return member.failure();
         if (auto first = member->found.first()) {
             Optional<Class> named = first->as_class();
-            if (auto aliased = first->as_type_alias())
+            Optional<Enumeration> enumeration = first->as_enumeration();
+            if (auto aliased = first->as_type_alias()) {
                 named = aliased->as_class();
+                enumeration = aliased->as_enumeration();
+            }
+            if (enumeration)
+                return Qualifier{
+                    .region = QualifiedRegion::of_enumeration(*enumeration),
+                    .dependent = {},
+                    .written = {.levels = 1}};
             if (!named)
                 return context.not_yet(written, "class.qual",
                                        "a member of this qualifier");
@@ -67,14 +76,52 @@ ExpressionRules::object_qualifier(NestedNameSpecifier written,
                              .written = {.levels = 1}};
         }
     }
+    /* [basic.lookup.qual]: of a dependent object's class, a name that no
+       unqualified lookup finds is looked up there, in each instantiation */
+    if (type.is_dependent() && names.size() == 1 && !parts.global &&
+        names[0].is_identifier()) {
+        Name name = context.name(names[0]);
+        auto found = NameLookup(context).unqualified(name, names[0]);
+        if (!found)
+            return found.failure();
+        if (found->empty())
+            return Qualifier{.region = {},
+                             .dependent = context.dependent_name_type(
+                                 Type::placeholder(), name),
+                             .written = {.levels = 1}};
+    }
     auto named = qualifier(context, written);
     if (!named)
         return named.failure();
     if (!named->dependent &&
-        named->region->kind() != QualifiedRegion::Kind::Class)
+        named->region->kind() != QualifiedRegion::Kind::Class &&
+        named->region->kind() != QualifiedRegion::Kind::Enumeration)
         return context.not_yet(written, "class.qual",
                                "a member of this qualifier");
     return *named;
+}
+
+/* [expr.ref]/7.5: E1.E::e: the enumerator of an unscoped member
+   enumeration is a member of its class ([class.mem]/4), the class that
+   names it; of another enumeration it is none (clang's words) */
+Analysed<Class> ExpressionRules::enumerator_class(Enumeration e,
+                                                  QualifiedRegion region,
+                                                  Expression object,
+                                                  SyntaxElement id)
+{
+    Name name = context.name(id);
+    auto owner = Declaration(e).scope().owner();
+    if (!region.lookup(name))
+        return not_found_in(context, id, region, "member");
+    if (e.is_scoped() || !owner || !owner->as_class()) {
+        Type type = object.type();
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        return context.ill_formed(id, "class.qual",
+                                  "'{}::{}' is not a member of class '{}'",
+                                  Declaration(e), name, type.unqualified());
+    }
+    return *owner->as_class();
 }
 
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
@@ -124,7 +171,12 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         levels = named->written;
         if (named->dependent)
             dependent_qualifier = *named->dependent;
-        else
+        else if (auto e = named->region->owner()->as_enumeration()) {
+            auto of = enumerator_class(*e, *named->region, *object, id);
+            if (!of)
+                return of.failure();
+            naming = *of;
+        } else
             naming = *named->region->owner()->as_class();
     }
     Optional<Type> converts_to;
@@ -435,6 +487,13 @@ ExpressionRules::member_expression(const MemberLookup &member)
     }
     if (member.object.type().as_vector())
         return vector_component(member.place, member.object, member.name);
+    if (auto property = member.found.first()->as_property()) {
+        if (Checked checked = AccessRules(context).accessible(
+                member.place, *property, *member.object.type().as_class());
+            !checked)
+            return checked.failure();
+        return property_node(member.place, *property, member.object);
+    }
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(
@@ -685,6 +744,7 @@ Analysed<Optional<Expression>>
 ExpressionRules::implied_object(Location at, const LookupResult &functions)
 {
     Optional<Declaration> non_static;
+    bool static_too = false;
     for (Declaration d : functions) {
         Optional<Function> f = d.as_function();
         /* [temp.mem]/1: a member function template, by its pattern */
@@ -693,9 +753,16 @@ ExpressionRules::implied_object(Location at, const LookupResult &functions)
                 f = pattern->as_function();
         if (f && f->object_class())
             non_static = d;
+        else
+            static_too = true;
     }
     if (!non_static || !implies_object(*non_static))
         return Optional<Expression>();
+    /* [expr.prim.lambda.capture]/8: a lambda-expression captures the object
+       only once a non-static member is chosen (member_function_call) */
+    Restore<uint32_t> unused(context.unevaluated);
+    if (static_too && context.active_lambda())
+        context.unevaluated++;
     auto object = implicit_object(at, *non_static);
     if (!object)
         return object.failure();

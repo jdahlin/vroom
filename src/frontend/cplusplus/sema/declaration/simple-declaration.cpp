@@ -368,6 +368,13 @@ AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
                 at, "ext.gnu", "a typedef alignment below the type's own");
         if (asked > natural)
             alignment = static_cast<uint32_t>(asked);
+        /* (a vector's lower one is its data members': <amxintrin.h>'s
+           __tile1024i) */
+        if (asked < natural &&
+            is_vector_kind(type_table[type.unqualified()].kind)) {
+            alignment = static_cast<uint32_t>(asked);
+            return array_element_alignment(at, type, alignment);
+        }
     }
     common::keep_max(alignment, inherited);
     return array_element_alignment(at, type, alignment);
@@ -1759,8 +1766,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* [ext:gnu_attributes] an object of a typedef-name's type declared
        with aligned */
     uint32_t object_alignment = 0;
-    if (!s.typedef_ && !is_function_type)
+    if (!s.typedef_ && !is_function_type) {
         object_alignment = typedef_alignment_of(s, type);
+        /* (an object of a lower one is as aligned as its type) */
+        if (object_alignment && object_alignment < alignment_of_type(type))
+            object_alignment = 0;
+    }
     if (!is_function_type) {
         VTRY(checked, array_element_alignment(declaration, type,
                                               typedef_alignment_of(s, type)));
