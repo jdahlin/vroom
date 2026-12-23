@@ -178,7 +178,15 @@ Checked DeclarationRules::instantiated_assertion(uint32_t written,
     auto held = InitializationRules(context).constant_value(condition);
     if (!held)
         return held.failure();
-    if (!*held || **held == ConstantValue{})
+    bool holds = *held && !(**held == ConstantValue{});
+    /* [dcl.typedef]/6 (ImpliedChecks::take_redeclared) */
+    if (!holds && condition.kind() == ExpressionKind::TypeTrait)
+        return context.ill_formed(at, "dcl.typedef",
+                                  "typedef redefinition with different types "
+                                  "('{}' vs '{}')",
+                                  condition.trait_argument(0),
+                                  condition.trait_argument(1));
+    if (!holds)
         return context.ill_formed(at, "temp.names",
                                   "constraints not satisfied for an alias "
                                   "template named here");

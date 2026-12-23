@@ -16,18 +16,31 @@ class CoroutineRules
   public:
     /* `written`: the co_await, co_yield or co_return */
     CoroutineRules(Context &context, SyntaxElement written)
-        : context(context), written(written), at(context.location(written))
+        : context(context), at(context.location(written))
+    {
+    }
+    /* ... instantiated from a template's at `at` */
+    CoroutineRules(Context &context, Location at) : context(context), at(at)
     {
     }
     Analysed<Expression> await(AwaitExpression expression);
     Analysed<Expression> yield(YieldExpression expression);
     Analysed<Statement> returned(CoroutineReturnStatement statement);
+    /* [temp.res]/8: the keyword's operand (none of `co_return;`) in an
+       instantiation: a co_return's is the operand of its ReturnNode */
+    Analysed<Expression> instantiated(CoroutineKeyword which,
+                                      Optional<Expression> operand);
     /* what no coroutine's body has, once it is analysed */
     static Checked finish(Context &context, Function function);
 
   private:
     /* the keyword at `written`, as clang's messages quote it */
     const char *keyword = "co_await";
+    /* the keyword's operand in a template, made again by each instantiation */
+    Expression suspend(CoroutineKeyword which, Optional<Expression> operand);
+    Analysed<Expression> await_value(Expression operand);
+    Analysed<Expression> yield_value(Expression value);
+    Analysed<Expression> return_value(Optional<Expression> operand);
     /* [expr.await]/2 */
     Checked suspension_context();
     /* [dcl.fct.def.coroutine]: the function made a coroutine by its first
@@ -65,7 +78,6 @@ class CoroutineRules
     Analysed<Expression> awaited(Expression a);
 
     Context &context;
-    SyntaxElement written;
     Location at;
 };
 

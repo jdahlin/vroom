@@ -56,8 +56,7 @@ NodeIndex Parser::typename_specifier()
         names.lookup_qualified(scope, tokens.identifier(name_first), region);
     if (!arguments && at(PreprocessingOpOrPunc::Less)) {
         if (!known)
-            return violates("template before a dependent template-name",
-                            "temp.names", name_first);
+            return template_keyword_missing(name_first);
         arguments = is_template_kind(
             names.lookup_qualified(scope, tokens.identifier(name_first)));
     }

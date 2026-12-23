@@ -1957,6 +1957,7 @@ struct DeductionGuideParts {
     SyntaxElement attributes, explicit_, name;
     ParametersAndQualifiers parameters;
     SimpleTemplateId id;
+    RequiresClause requires_clause;
 };
 inline DeductionGuideParts deduction_guide_parts(DeductionGuide written)
 {
@@ -1971,6 +1972,8 @@ inline DeductionGuideParts deduction_guide_parts(DeductionGuide written)
             parts.parameters = ParametersAndQualifiers(e);
         else if (e.is_node() && SimpleTemplateId::accepts(e.kind()))
             parts.id = SimpleTemplateId(e);
+        else if (e.is_node() && RequiresClause::accepts(e.kind()))
+            parts.requires_clause = RequiresClause(e);
         else if (e.is_node())
             parts.attributes = e;
     }
@@ -2291,6 +2294,19 @@ inline SyntaxElement nested_requirement_expression(NestedRequirement d)
 }
 /* [temp.concept]/1: a concept-definition's constraint-expression, the
    element after `=` (a token when it is one) */
+/* [ext:clang_later_edition_features]: the attributes after its name */
+inline SyntaxElement concept_attributes(ConceptDefinition d)
+{
+    bool named = false;
+    for (SyntaxElement e : d.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Equal))
+            break;
+        if (named)
+            return e;
+        named = e.is_identifier();
+    }
+    return {};
+}
 inline SyntaxElement concept_constraint(ConceptDefinition d)
 {
     bool equal = false;

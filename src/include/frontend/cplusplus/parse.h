@@ -1485,6 +1485,8 @@ class Parser
     /* the tokens are the grammar but break a rule on its form (quoted, of
        subclause), at token at; returns 0 */
     NodeIndex violates(const char *rule, const char *subclause, TokenIndex at);
+    /* the name before a '<' is dependent and not written template */
+    NodeIndex template_keyword_missing(TokenIndex name);
     /* violates, for a rule on the tokens alone: no reading of the names
        before them makes the tokens well-formed (failure.whatever_the_names) */
     NodeIndex violates_whatever_the_names(const char *rule,

@@ -102,7 +102,7 @@ Analysed<Expression> CoroutineRules::awaited(Expression a)
        functions for an argument a ([over.match.oper]), and choosing the best
        one through overload resolution"; none viable: a */
     auto chosen = expressions.overloaded_operator(
-        written, PreprocessingOpOrPunc::Count, a, none_value);
+        at, PreprocessingOpOrPunc::Count, a, none_value);
     if (!chosen)
         return chosen.failure();
     Expression o = chosen->value_or(a);
@@ -174,17 +174,58 @@ Analysed<Expression> CoroutineRules::await(AwaitExpression expression)
         syntax::awaited_operand(expression));
     if (!operand)
         return operand.failure();
+    if (context.coroutine.templated)
+        return suspend(CoroutineKeyword::Await, *operand);
+    return await_value(*operand);
+}
+
+Expression CoroutineRules::suspend(CoroutineKeyword which,
+                                   Optional<Expression> operand)
+{
+    ScratchFrame<Expression> operands(context.scratch);
+    if (operand)
+        operands.append(*operand);
+    return new (context) DependentOperationNode(at, DependentForm::Suspend,
+                                                static_cast<uint8_t>(which),
+                                                operands.span(), none_value);
+}
+
+Analysed<Expression> CoroutineRules::instantiated(CoroutineKeyword which,
+                                                  Optional<Expression> operand)
+{
+    if (which == CoroutineKeyword::Yield)
+        keyword = "co_yield";
+    else if (which == CoroutineKeyword::Return)
+        keyword = "co_return";
+    if (Checked started = start(); !started)
+        return started.failure();
+    /* (a generic lambda's body, substituted for the template around it) */
+    if (context.coroutine.templated)
+        return suspend(which, operand);
+    switch (which) {
+    case CoroutineKeyword::Await:
+        return await_value(*operand);
+    case CoroutineKeyword::Yield:
+        return yield_value(*operand);
+    case CoroutineKeyword::Return:
+        break;
+    }
+    return return_value(operand);
+}
+
+Analysed<Expression> CoroutineRules::await_value(Expression operand)
+{
     /* /3: "the unqualified-id await_transform is looked up within the scope
        of P by class member access lookup ([basic.lookup.classref]), and if
        this lookup finds at least one declaration, then a is
        p.await_transform(cast-expression)" */
     ScratchFrame<Expression> arguments(context.scratch);
-    arguments.append(*operand);
+    arguments.append(operand);
     auto transformed =
         member_call(promise_object(), "await_transform", arguments);
     if (!transformed)
         return transformed.failure();
-    return awaited(transformed->value_or(*operand));
+    return awaited(transformed->value_or(operand));
 }
 
 /* [expr.yield]/1: "Let e be the operand of the yield-expression and p be an
@@ -202,8 +243,15 @@ Analysed<Expression> CoroutineRules::yield(YieldExpression expression)
         syntax::yielded_operand(expression));
     if (!value)
         return value.failure();
+    if (context.coroutine.templated)
+        return suspend(CoroutineKeyword::Yield, *value);
+    return yield_value(*value);
+}
+
+Analysed<Expression> CoroutineRules::yield_value(Expression value)
+{
     ScratchFrame<Expression> arguments(context.scratch);
-    arguments.append(*value);
+    arguments.append(value);
     auto yielded =
         required_call(promise_object(), "yield_value", arguments, "expr.yield");
     if (!yielded)

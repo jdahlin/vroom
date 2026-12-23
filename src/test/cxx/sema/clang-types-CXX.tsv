@@ -4,7 +4,7 @@
 # TAB TYPE [TAB VALUE] (the expression BEGIN-END, ROW:COL-ROW:COL: -ast-dump=json's category, libclang's
 # canonical type, the constant it evaluates to: a decimal, fHEX for a float, ? it does not evaluate); a place with
 # no declaration or expression in clang's AST is `-`; !libclang and !json: no answer for the run
-# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest --snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 @	CXX/basic/basic.def.odr/p1-var.cpp	-std=gnu++17
@@ -1387,6 +1387,21 @@ E	260:22-260:30	prvalue	bool
 E	260:23-260:29	prvalue	bool
 E	266:14-266:22	prvalue	bool
 E	266:15-266:21	prvalue	bool
+@	CXX/class/class.compare/class.compare.default/p2.cpp	-std=c++2a
+E	33:3-33:15	prvalue	void
+E	33:8-33:14	prvalue	bool
+E	34:3-34:15	prvalue	void
+E	34:8-34:14	prvalue	bool
+E	35:3-35:16	prvalue	void
+E	35:8-35:15	prvalue	int
+E	36:3-36:14	prvalue	void
+E	36:8-36:13	prvalue	bool
+E	37:3-37:15	prvalue	void
+E	37:8-37:14	prvalue	bool
+E	38:3-38:14	prvalue	void
+E	38:8-38:13	prvalue	bool
+E	39:3-39:15	prvalue	void
+E	39:8-39:14	prvalue	bool
 @	CXX/class/class.compare/class.compare.default/p4.cpp	-std=c++2a -Wunused-function
 D	123:6	bool
 D	130:8	bool
@@ -1609,8 +1624,6 @@ E	57:19-57:20	prvalue	int	1
 E	58:19-58:20	prvalue	int	2
 E	59:19-59:20	prvalue	int	1
 E	60:19-60:20	prvalue	int	2
-E	61:19-61:20	prvalue	int	0
-E	62:19-62:20	prvalue	int	1
 E	63:19-63:20	prvalue	int	2
 E	64:19-64:20	prvalue	int	1
 @	CXX/class/class.friend/p1-ambiguous.cpp	-std=gnu++17
@@ -1769,12 +1782,6 @@ D	30:18	const int
 D	31:18	const int
 D	35:14	const int
 D	53:15	const int
-E	51:15-51:24	lvalue	const int
-E	51:15-51:29	prvalue	bool	1
-E	51:28-51:29	prvalue	int	0
-E	53:27-53:44	prvalue	int	0
-E	53:28-53:43	prvalue	int	0
-E	53:42-53:43	prvalue	int	0
 @	CXX/class/class.static/class.static.data/p3.cpp	-std=c++1z
 D	9:24	const int
 D	10:24	const int
@@ -1794,12 +1801,6 @@ D	30:18	const int
 D	31:18	const int
 D	35:14	const int
 D	53:15	const int
-E	51:15-51:24	lvalue	const int
-E	51:15-51:29	prvalue	bool	1
-E	51:28-51:29	prvalue	int	0
-E	53:27-53:44	prvalue	int	0
-E	53:28-53:43	prvalue	int	0
-E	53:42-53:43	prvalue	int	0
 @	CXX/class/class.static/class.static.data/p4.cpp	-std=gnu++17
 D	3:20	const int
 D	5:35	const int
@@ -5233,10 +5234,6 @@ D	6:12	int
 E	16:17-16:21	-
 @	CXX/dcl.decl/dcl.decl.general/p4-20.cpp	-std=c++20
 D	47:6	void ()
-E	55:3-55:7	prvalue	void
-E	55:5-55:6	prvalue	int	1
-E	56:3-56:7	prvalue	void
-E	56:5-56:6	prvalue	int	1
 @	CXX/dcl.decl/dcl.decomp/p2.cpp	-std=c++1z -Wpedantic
 D	8:5	int ()
 D	9:14	int[3]
@@ -5500,7 +5497,6 @@ E	162:24-162:26	prvalue	int	42
 D	2:5	int[3]
 D	3:6	void ()
 D	4:7	int[3]
-D	18:5	int[0]
 E	2:14-2:15	prvalue	int
 E	2:17-2:18	prvalue	int
 E	2:20-2:21	prvalue	int
@@ -5578,7 +5574,6 @@ D	4:8	int &
 @	CXX/dcl.decl/dcl.init/dcl.init.list/p3.cpp	-std=c++11
 D	6:33	unsigned long
 D	27:10	double[2]
-D	28:7	int[2]
 D	72:7	int
 D	73:7	int
 D	85:14	const int &
@@ -5627,7 +5622,6 @@ E	126:11-126:12	prvalue	int	1
 @	CXX/dcl.decl/dcl.init/dcl.init.list/p3.cpp	-std=c++14
 D	6:33	unsigned long
 D	27:10	double[2]
-D	28:7	int[2]
 D	72:7	int
 D	73:7	int
 D	85:14	const int &
@@ -5676,7 +5670,6 @@ E	126:11-126:12	prvalue	int	1
 @	CXX/dcl.decl/dcl.init/dcl.init.list/p3.cpp	-std=c++1z
 D	6:33	unsigned long
 D	27:10	double[2]
-D	28:7	int[2]
 D	72:7	int
 D	73:7	int
 D	85:14	const int &
@@ -6017,10 +6010,6 @@ E	182:33-182:34	prvalue	int	3
 E	189:17-189:18	lvalue	int
 E	190:41-190:42	lvalue	const int
 E	192:34-192:35	lvalue	const int
-E	204:26-204:37	-
-E	204:49-204:63	-
-E	205:13-205:39	lvalue	int
-E	206:15-206:38	lvalue	float
 @	CXX/dcl.decl/dcl.init/dcl.init.list/p7-cxx11-nowarn.cpp	-std=c++11 -Wno-error=narrowing
 D	7:6	void ()
 D	8:7	int
@@ -6185,10 +6174,6 @@ E	182:33-182:34	prvalue	int	3
 E	189:17-189:18	lvalue	int
 E	190:41-190:42	lvalue	const int
 E	192:34-192:35	lvalue	const int
-E	204:26-204:37	-
-E	204:49-204:63	-
-E	205:13-205:39	lvalue	int
-E	206:15-206:38	lvalue	float
 @	CXX/dcl.decl/dcl.init/dcl.init.ref/basic.cpp	-std=gnu++17
 D	17:6	void ()
 @	CXX/dcl.decl/dcl.init/dcl.init.ref/p1.cpp	-std=c++11
@@ -20885,6 +20870,7 @@ E	179:3-179:18	prvalue	void
 E	180:3-180:20	prvalue	void
 E	184:24-184:25	lvalue	<dependent type>
 @	CXX/drs/cwg24xx.cpp	-std=c++23 -pedantic-errors
+D	84:6	void ()
 D	144:8	void (int *)
 D	145:9	int
 D	146:9	int
@@ -20892,6 +20878,10 @@ D	177:6	void ()
 D	183:8	void (*)()
 D	184:8	void (*)() noexcept
 D	192:8	void (*)() noexcept
+E	85:1-85:9	prvalue	void
+E	85:4-85:5	-
+E	86:1-86:13	prvalue	void
+E	86:8-86:9	-
 E	98:3-98:4	-
 E	116:43-116:51	prvalue	bool
 E	131:43-131:51	prvalue	bool
@@ -20911,6 +20901,7 @@ E	179:3-179:18	prvalue	void
 E	180:3-180:20	prvalue	void
 E	184:24-184:25	lvalue	<dependent type>
 @	CXX/drs/cwg24xx.cpp	-std=c++2c -pedantic-errors
+D	84:6	void ()
 D	144:8	void (int *)
 D	145:9	int
 D	146:9	int
@@ -20918,6 +20909,10 @@ D	177:6	void ()
 D	183:8	void (*)()
 D	184:8	void (*)() noexcept
 D	192:8	void (*)() noexcept
+E	85:1-85:9	prvalue	void
+E	85:4-85:5	-
+E	86:1-86:13	prvalue	void
+E	86:8-86:9	-
 E	98:3-98:4	-
 E	116:43-116:51	prvalue	bool
 E	131:43-131:51	prvalue	bool
@@ -22052,6 +22047,11 @@ D	262:6	void (void *)
 E	22:25-22:34	prvalue	unsigned long	4
 E	22:31-22:34	prvalue	int	0
 E	22:32-22:33	prvalue	int	0
+E	65:8-65:9	prvalue	int	1
+E	65:11-65:12	prvalue	int	2
+E	67:8-67:9	prvalue	int	3
+E	67:11-67:12	prvalue	int	4
+E	67:14-67:15	prvalue	int	5
 E	94:14-94:15	-
 E	99:12-99:13	-
 E	101:40-101:95	prvalue	bool
@@ -22177,6 +22177,11 @@ D	294:6	void ()
 E	22:25-22:34	prvalue	unsigned long	4
 E	22:31-22:34	prvalue	int	0
 E	22:32-22:33	prvalue	int	0
+E	65:8-65:9	prvalue	int	1
+E	65:11-65:12	prvalue	int	2
+E	67:8-67:9	prvalue	int	3
+E	67:11-67:12	prvalue	int	4
+E	67:14-67:15	prvalue	int	5
 E	94:14-94:15	-
 E	99:12-99:13	-
 E	101:40-101:95	prvalue	bool
@@ -22306,6 +22311,11 @@ D	294:6	void ()
 E	22:25-22:34	prvalue	unsigned long	4
 E	22:31-22:34	prvalue	int	0
 E	22:32-22:33	prvalue	int	0
+E	65:8-65:9	prvalue	int	1
+E	65:11-65:12	prvalue	int	2
+E	67:8-67:9	prvalue	int	3
+E	67:11-67:12	prvalue	int	4
+E	67:14-67:15	prvalue	int	5
 E	94:14-94:15	-
 E	99:12-99:13	-
 E	101:40-101:95	prvalue	bool
@@ -40611,7 +40621,6 @@ E	8:21-8:24	prvalue	int (*)(int)
 E	8:22-8:24	lvalue	int (int)
 E	9:25-9:28	prvalue	float (*)(float)
 E	9:26-9:28	lvalue	float (float)
-E	18:21-18:23	lvalue	<dependent type>
 E	19:25-19:27	lvalue	float (float)
 @	CXX/special/class.copy/implicit-move-def.cpp	-std=c++11
 D	27:6	void ()
@@ -45120,18 +45129,3 @@ E	10:16-10:17	prvalue	int	0
 E	11:3-11:19	prvalue	void
 E	11:5-11:10	-
 E	11:17-11:18	prvalue	int	0
-@	CXX/class/class.compare/class.compare.default/p2.cpp	-std=c++2a
-E	33:3-33:15	prvalue	void
-E	33:8-33:14	prvalue	bool
-E	34:3-34:15	prvalue	void
-E	34:8-34:14	prvalue	bool
-E	35:3-35:16	prvalue	void
-E	35:8-35:15	prvalue	int
-E	36:3-36:14	prvalue	void
-E	36:8-36:13	prvalue	bool
-E	37:3-37:15	prvalue	void
-E	37:8-37:14	prvalue	bool
-E	38:3-38:14	prvalue	void
-E	38:8-38:13	prvalue	bool
-E	39:3-39:15	prvalue	void
-E	39:8-39:14	prvalue	bool

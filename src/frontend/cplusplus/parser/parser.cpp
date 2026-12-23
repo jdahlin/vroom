@@ -248,6 +248,16 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
     return violates(rule, subclause, at);
 }
 
+/* [temp.names]/4: a dependent name before a '<' that names a template only
+   with the keyword; Microsoft's compatibility mode supplies it */
+NodeIndex Parser::template_keyword_missing(TokenIndex name)
+{
+    const char *rule = "template before a dependent template-name";
+    if (tokens.files.behavior.microsoft_compatibility)
+        return violates(rule, "temp.names", name);
+    return violates_whatever_the_names(rule, "temp.names", name);
+}
+
 /*
  * [basic.lookup.unqual]/1: unqualified lookup of name finds no declaration,
  * and the parser knows every declaration lookup could find: no declaration

@@ -56,6 +56,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
                                 context.scope().is_templated());
         ImpliedChecks checks(context, context.saved_checks);
         auto analysed = statement(s);
+        checks.take_redeclared(context.location(s), statements);
         if (!checks.empty()) {
             Location at = context.location(s);
             Expression held = checks.requires_expression(at);

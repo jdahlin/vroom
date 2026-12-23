@@ -1980,6 +1980,10 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
         }
         return initialization.copy_initialize(type.unqualified(), argument);
     }
+    if (type.is_void())
+        return context.ill_formed(place, "expr.call",
+                                  "cannot pass expression of type 'void' to "
+                                  "variadic function");
     if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
         !type.as_function_type() && !type.as_enumeration() &&
         !type.as_vector() && !type.as_member_pointer() && !type.as_complex() &&

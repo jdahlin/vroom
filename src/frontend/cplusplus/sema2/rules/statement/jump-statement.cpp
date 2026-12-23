@@ -46,7 +46,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
                                   "block of a constructor is illegal");
     /* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
        statement ([stmt.return])." */
-    if (context.coroutine.promise)
+    if (context.coroutine.promise || context.coroutine.templated)
         return context.ill_formed(written, "stmt.return.coroutine",
                                   "return statement not allowed in "
                                   "coroutine; did you mean 'co_return'?");

@@ -644,6 +644,47 @@ DeclarationRules::dependent_arguments(SyntaxElement list, Optional<Template> of)
 
 /* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
    known yet, of no template perhaps), added to `out`, the ones before it */
+/* [ext:clang_later_edition_features] CWG2450: a braced-init-list initializes
+   a non-type template-parameter of a type known here */
+Checked DeclarationRules::braced_template_argument(
+    Optional<Template> of, uint32_t i, BracedInitList argument, bool unknown,
+    ScratchFrame<TemplateArgument> &out)
+{
+    TemplateRules templates(context);
+    Location where = context.location(argument);
+    if (unknown)
+        return context.not_yet(argument, "temp.arg.nontype",
+                               "a braced-init-list as the argument of an "
+                               "unknown template");
+    Optional<uint32_t> element;
+    if (of->parameter(i).pack)
+        element = out.size() - i;
+    auto type = templates.parameter_type(*of, i, out.span(), where, element);
+    if (!type)
+        return type.failure();
+    if (!*type)
+        return context.ill_formed(argument, "temp.arg.nontype",
+                                  "a non-type template parameter's type "
+                                  "invalid with the arguments before it");
+    Type to = **type;
+    if (to.is_dependent() || to.has_placeholder() || to.as_deduced_class())
+        return context.not_yet(argument, "temp.arg.nontype",
+                               "a braced-init-list as the argument of a "
+                               "parameter of this type");
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Temporary, .written = argument});
+    auto value = initialization.of_type(
+        initialization.list_initialize(to, argument, false), to);
+    if (!value)
+        return value.failure();
+    auto made = templates.non_type_argument(to, *value, where);
+    if (!made)
+        return made.failure();
+    out.append(*made);
+    return done;
+}
+
 Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                                             SyntaxElement argument,
                                             bool unknown,
@@ -720,6 +761,9 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                                       "template argument for non-type "
                                       "template parameter must be an "
                                       "expression");
+        if (argument.is(SyntaxKind::BracedInitList))
+            return braced_template_argument(of, i, BracedInitList(argument),
+                                            unknown, out);
         /* ([over.over]/1.8: "a non-type template-parameter" is a target) */
         auto value = ExpressionRules(context).operand_of_target(argument);
         if (!value)

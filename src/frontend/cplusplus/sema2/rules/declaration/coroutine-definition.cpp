@@ -4,8 +4,8 @@
  * a coroutine, and what its replaced body (/5) calls on the promise.
  *
  * The body itself is not rebuilt: a function marked a coroutine keeps the
- * statements written, and lowering refuses it.  A coroutine in a template
- * is refused: its promise is looked up in each instantiation.
+ * statements written, and lowering refuses it.  A template's coroutine has
+ * no promise: each instantiation looks its own up.
  */
 #include "coroutine-definition.h"
 
@@ -27,7 +27,7 @@ namespace cplusplus::sema2
 Checked CoroutineRules::start()
 {
     Context::Coroutine &coroutine = context.coroutine;
-    if (coroutine.promise)
+    if (coroutine.promise || coroutine.templated)
         return done;
     if (coroutine.failed)
         return *coroutine.failed;
@@ -95,7 +95,7 @@ CoroutineRules::library_declaration(const char *name)
         return Optional<Declaration>();
     auto found = QualifiedNameRules(context).lookup(
         QualifiedRegion::of_namespace(*library->as_namespace()),
-        context.name_of(name), written);
+        context.name_of(name), at);
     if (!found)
         return found.failure();
     return found->first();
@@ -128,8 +128,9 @@ Analysed<Class> CoroutineRules::promise_type(Function function)
         return traits.failure();
     if (!*traits)
         return context.ill_formed(at, "dcl.fct.def.coroutine",
-                                  "you need to include <coroutine> before "
-                                  "defining a coroutine");
+                                  "std::coroutine_traits type was not found; "
+                                  "include <coroutine> before defining a "
+                                  "coroutine");
     /* (kept outside the scratch: an instantiation reads them) */
     OwnedArray<TemplateArgument> arguments;
     arguments.append(TemplateArgument::of_type(function.return_type()));
@@ -484,7 +485,20 @@ Checked CoroutineRules::allocation(Class promise)
 Checked CoroutineRules::final_suspend_throws(Function function,
                                              Expression awaited)
 {
-    if (!potentially_throwing(awaited))
+    /* ([impl.clang]: the arguments of the calls aside) */
+    bool throws = false;
+    uint32_t part = 0;
+    for (Expression e : awaited.operands()) {
+        Optional<Function> suspends;
+        if (part++ == 2 && (e.kind() == ExpressionKind::Call ||
+                            e.kind() == ExpressionKind::MemberCall))
+            suspends = e.called();
+        if (suspends)
+            throws = throws || !suspends->parameters().non_throwing();
+        else
+            throws = throws || potentially_throwing(e);
+    }
+    if (!throws)
         return done;
     return context.ill_formed(function.where(), "dcl.fct.def.coroutine",
                               "the expression 'co_await "
@@ -494,9 +508,6 @@ Checked CoroutineRules::final_suspend_throws(Function function,
 
 Checked CoroutineRules::make(Function function)
 {
-    if (context.in_template())
-        return context.not_yet(at, "dcl.fct.def.coroutine",
-                               "a coroutine in a template");
     if (Checked checked = allowed(function); !checked)
         return checked;
     /* [stmt.return.coroutine]/1 */
@@ -508,6 +519,11 @@ Checked CoroutineRules::make(Function function)
         context.note(at, "function is a coroutine due to use of '{}' here",
                      keyword);
         return failed;
+    }
+    /* [temp.res]/8 */
+    if (function.is_templated()) {
+        context.coroutine.templated = true;
+        return done;
     }
     auto promise = promise_type(function);
     if (!promise)

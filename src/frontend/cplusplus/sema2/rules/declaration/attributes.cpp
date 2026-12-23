@@ -177,6 +177,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("may_alias"),
     hint("noescape"),
     hint("assume_aligned"),
+    hint("align_value"),
+    /* (a static or thread variable is destroyed at exit in any case) */
+    hint("always_destroy"),
     hint("restrict"),
     hint("noalias"),
     hint("allocator"),
@@ -1037,12 +1040,6 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
            statement are inlined, an optimization vcc does not take */
         if (subject == AttributeSubject::Statement &&
             (token.names("noinline") || token.names("forceinline")))
-            return done;
-        /* [ext:gnu_attributes] align_value, a hint about the alignment a
-           pointer's value has, which vcc does not use: passed over in a
-           system header (<movdirintrin.h>), whose operand clang allows */
-        if (token.names("align_value") &&
-            context.in_system_header(context.location(a.name)))
             return done;
         DiagnosticText what;
         context.format(what, "the attribute '{}'", named.text());

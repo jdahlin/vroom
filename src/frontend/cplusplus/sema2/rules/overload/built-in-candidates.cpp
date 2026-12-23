@@ -285,8 +285,14 @@ void BuiltInCandidates::same_type(const Operand &l, const Operand &r)
         add_once(types, t);
     for (Type t : r.enumerations)
         add_once(types, t);
-    for (Type t : types)
+    /* [impl.clang]: pointers to functions have no built-in <=> */
+    bool three_way = op == PreprocessingOpOrPunc::Spaceship;
+    for (Type t : types) {
+        auto pointer = t.as_pointer();
+        if (three_way && pointer && pointer->pointee().as_function_type())
+            continue;
         add(t, t);
+    }
 }
 
 /* /13, /19: a pointer to an object and an integer; /14: two pointers */

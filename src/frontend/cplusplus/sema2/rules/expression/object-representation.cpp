@@ -43,10 +43,10 @@ Analysed<Expression> ExpressionRules::bit_cast(Location at, Type to,
 {
     if (to.is_dependent() || operand.is_type_dependent())
         return Expression(new (context) BitCastNode(at, to, operand));
-    if (to.as_reference() || to.as_array() || to.as_function_type())
-        return context.not_yet(at, "ext:clang_bit_cast",
-                               "__builtin_bit_cast to a reference, array or "
-                               "function type");
+    if (to.as_reference())
+        return context.ill_formed(at, "bit.cast",
+                                  "'__builtin_bit_cast' destination type must "
+                                  "be trivially copyable");
     to = context.unqualified(to);
     if (Checked made = TemplateRules(context).complete(to); !made)
         return made.failure();
@@ -61,6 +61,18 @@ Analysed<Expression> ExpressionRules::bit_cast(Location at, Type to,
         operand = *value;
     }
     Type from = context.unqualified(operand.type());
+    if (Checked made = TemplateRules(context).complete(from); !made)
+        return made.failure();
+    if (!from.is_complete())
+        return context.ill_formed(at, "bit.cast",
+                                  "incomplete type '{}' where a complete type "
+                                  "is required",
+                                  from);
+    if (to.as_function_type())
+        return context.ill_formed(at, "bit.cast",
+                                  "size of '__builtin_bit_cast' source type "
+                                  "'{}' does not match destination type '{}'",
+                                  from, to);
     auto from_layout = context.layout(from);
     auto to_layout = context.layout(to);
     if (!from_layout || !to_layout)

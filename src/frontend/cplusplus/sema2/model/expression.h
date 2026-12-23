@@ -331,7 +331,12 @@ enum class DependentForm : uint8_t {
                       the expression's type */
     PackIndex,     /* [ext:clang_pack_indexing]: operands[0]...[operands[1]],
                       operands[0] naming the pack */
+    Suspend,       /* [expr.await], [expr.yield], [stmt.return.coroutine]:
+                      the operand of the CoroutineKeyword `op`, none of a
+                      co_return without one */
 };
+
+enum class CoroutineKeyword : uint8_t { Await, Yield, Return };
 
 /* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,
    and whether the fold is a left one ((... op pattern)) */

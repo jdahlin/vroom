@@ -1243,6 +1243,9 @@ class DeclarationRules
     /* [temp.param] */
     /* [temp.arg]: one template-argument, for `of`'s parameter `i`; `as`,
        the kind to read it as, whatever `of` and `unknown` say */
+    Checked braced_template_argument(Optional<Template> of, uint32_t i,
+                                     BracedInitList argument, bool unknown,
+                                     ScratchFrame<TemplateArgument> &out);
     Checked template_argument(Optional<Template> of, uint32_t i,
                               SyntaxElement argument, bool unknown,
                               ScratchFrame<TemplateArgument> &out,

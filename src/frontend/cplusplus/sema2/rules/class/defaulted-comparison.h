@@ -76,6 +76,7 @@ class ComparisonRules
     Statement unless_equal(Compared &so_far);
     Analysed<Optional<Statement>> elements(Expression x, Expression y,
                                            uint64_t bound, Compared &so_far);
+    bool undeduced(Expression x);
     Analysed<Optional<Statement>> three_way_step(Expression x, Expression y,
                                                  Compared &so_far);
     Analysed<Optional<Expression>> synthesized(Expression x, Expression y,

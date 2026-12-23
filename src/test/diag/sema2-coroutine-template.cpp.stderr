@@ -1,0 +1,9 @@
+sema2-coroutine-template.cpp:61:5: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
+sema2-coroutine-template.cpp:73:45: error: no matching function for call [over.match.viable]
+sema2-coroutine-template.cpp:75:5: note: in instantiation of function template specialization '(lambda at sema2-coroutine-template.cpp:73:20)::operator()' requested here
+sema2-coroutine-template.cpp:51:5: error: member reference base type 'int' is not a structure or union [expr.await]
+sema2-coroutine-template.cpp:71:5: note: in instantiation of function template specialization 'awaits' requested here
+sema2-coroutine-template.cpp:54:29: error: the expression 'co_await __promise.final_suspend()' is required to be non-throwing [dcl.fct.def.coroutine]
+sema2-coroutine-template.cpp:72:5: note: in instantiation of function template specialization 'suspends' requested here
+sema2-coroutine-template.cpp:7:11: error: a member typedef's type invalid with the template's arguments [temp.inst]
+sema2-coroutine-template.cpp:76:5: note: in instantiation of function template specialization 'none' requested here

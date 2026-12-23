@@ -4,7 +4,7 @@
 # TAB TYPE [TAB VALUE] (the expression BEGIN-END, ROW:COL-ROW:COL: -ast-dump=json's category, libclang's
 # canonical type, the constant it evaluates to: a decimal, fHEX for a float, ? it does not evaluate); a place with
 # no declaration or expression in clang's AST is `-`; !libclang and !json: no answer for the run
-# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest --snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 @	SemaTemplate/GH161657.cpp	-std=c++20
@@ -70,6 +70,8 @@ E	121:7-121:8	-
 E	121:10-121:15	lvalue	int[1][8]
 @	SemaTemplate/GH183075.cpp	-std=gnu++17
 D	3:5	int
+@	SemaTemplate/GH188759.cpp	-std=c++26
+E	12:26-12:27	-
 @	SemaTemplate/GH53049.cpp	-std=c++17
 D	53:6	void ()
 E	55:3-55:41	prvalue	void
@@ -216,32 +218,12 @@ E	10:11-10:14	prvalue	double	f0x1.8000000000000p+1
 E	10:16-10:19	prvalue	double	f0x1.0000000000000p+2
 E	13:8-13:11	prvalue	double	f0x1.8000000000000p+1
 E	13:13-13:16	prvalue	double	f0x1.0000000000000p+2
-E	51:11-51:12	prvalue	int	1
-E	51:14-51:15	prvalue	int	2
-E	52:11-52:12	prvalue	int	1
-E	52:14-52:15	prvalue	int	2
-E	52:17-52:18	prvalue	int	3
 E	53:12-53:14	prvalue	unsigned int	1
 E	53:16-53:18	prvalue	unsigned int	2
 E	53:21-53:22	prvalue	int	3
-E	55:8-55:9	prvalue	int	1
-E	55:11-55:12	prvalue	int	2
-E	56:8-56:9	prvalue	int	1
-E	56:11-56:12	prvalue	int	2
-E	56:14-56:15	prvalue	int	3
-E	57:9-57:11	prvalue	unsigned int	1
-E	57:13-57:15	prvalue	unsigned int	2
-E	57:18-57:19	prvalue	int	3
-E	59:11-59:12	prvalue	int	1
-E	59:14-59:15	prvalue	int	2
 E	60:11-60:12	prvalue	int	1
 E	60:14-60:15	prvalue	int	2
 E	60:17-60:18	prvalue	int	3
-E	62:8-62:9	prvalue	int	1
-E	62:11-62:12	prvalue	int	2
-E	64:8-64:9	prvalue	int	1
-E	64:11-64:12	prvalue	int	2
-E	64:14-64:15	prvalue	int	3
 E	108:11-108:12	prvalue	int	1
 E	108:14-108:15	prvalue	int	2
 E	110:8-110:9	prvalue	int	1
@@ -302,7 +284,6 @@ D	128:12	void *
 D	133:12	char *
 D	142:23	void *
 D	166:7	void
-E	103:15-103:40	prvalue	bool	?
 E	109:15-109:42	prvalue	unsigned long	6
 E	109:15-109:60	prvalue	bool	1
 E	109:39-109:41	prvalue	int	42
@@ -713,10 +694,10 @@ D	174:6	void ()
 D	364:6	void ()
 D	402:8	void ()
 D	422:8	void ()
+D	445:8	void ()
 D	584:14	int
 D	595:14	int
 D	612:6	void ()
-D	445:8	void ()
 E	504:5-504:6	prvalue	int	1
 E	546:16-546:17	-
 E	548:32-548:33	-
@@ -2514,8 +2495,6 @@ D	5:27	short
 D	11:7	int
 E	5:12-5:25	-
 E	5:18-5:24	-
-E	11:11-11:22	prvalue	int
-E	11:20-11:21	prvalue	int	0
 @	SemaTemplate/extern-templates.cpp	-std=gnu++17 -DMS
 D	79:7	int[3]
 E	33:3-33:7	prvalue	<bound member function type>
@@ -5117,6 +5096,12 @@ E	43:26-43:27	lvalue	void ()
 E	44:25-44:26	lvalue	void ()
 E	45:26-45:27	lvalue	void ()
 E	54:18-54:26	-
+E	59:18-59:38	-
+E	59:18-59:44	-
+E	59:39-59:43	-
+E	59:64-59:67	-
+E	59:87-59:90	-
+E	59:93-59:94	-
 E	68:12-68:22	-
 E	69:13-69:23	-
 E	116:36-116:37	prvalue	int	0
@@ -5264,6 +5249,10 @@ E	649:22-649:23	-
 E	649:33-649:34	prvalue	int	1
 E	662:17-662:18	-
 @	SemaTemplate/temp_arg_nontype_cxx2c.cpp	-std=c++2c -Wconversion
+D	37:6	void ()
+D	45:9	int
+D	82:6	void ()
+D	100:6	void ()
 D	128:7	int (int)
 @	SemaTemplate/temp_arg_nontype_ref.cpp	-std=c++11
 D	20:8	bool

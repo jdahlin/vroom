@@ -46,14 +46,23 @@ BinaryOperator operator_named(Name name)
    non-constexpr; with `Called::Comparisons`, but for the conversions of its
    operands */
 enum class Called : uint8_t { All, Comparisons };
+
+/* ([impl.clang]: nor is a category's comparison with 0, which only the
+   definition [class.spaceship]/3 gives has) */
+bool is_operand_function(Function f)
+{
+    return f.name() == Name::conversion_function() ||
+           f.name() ==
+               Name::operator_of(PreprocessingOpOrPunc::ExclamationEqual);
+}
+
 bool calls_constexpr(Expression e, Called which)
 {
     switch (e.kind()) {
     case ExpressionKind::MemberCall:
     case ExpressionKind::Call: {
         if (e.called().constexpr_kind() == ConstexprKind::None &&
-            (which == Called::All ||
-             !(e.called().name() == Name::conversion_function())))
+            (which == Called::All || !is_operand_function(e.called())))
             return false;
         bool all = e.kind() != ExpressionKind::MemberCall ||
                    calls_constexpr(e.object_pointer(), which);
@@ -241,7 +250,8 @@ Checked ComparisonRules::declared(Function function, Class of,
                                   "'bool', not '{}'",
                                   kind, returns);
     /* [class.spaceship]/2: "If R is auto", no other placeholder */
-    if (three_way && returns.has_placeholder() && !returns.is_placeholder())
+    if (three_way && returns.has_placeholder() &&
+        !(returns == Type::placeholder()))
         return context.ill_formed(where, "class.spaceship",
                                   "deduced return type for defaulted {} must "
                                   "be 'auto', not '{}'",
@@ -867,6 +877,40 @@ Analysed<Optional<Statement>> ComparisonRules::elements(Expression x,
     return Optional<Statement>(new (context) CompoundNode(at, both));
 }
 
+/* [class.spaceship]/2: the return type is deduced of the types of the
+   subobjects' comparisons: whether the function that compares `x`,
+   which is then reported, has none yet */
+bool ComparisonRules::undeduced(Expression x)
+{
+    auto c = x.type().as_class();
+    if (!c)
+        return false;
+    Optional<Function> by;
+    for (Declaration d : c->members())
+        if (auto f = d.as_function();
+            f && f->has_undeduced_return() &&
+            f->name() == Name::operator_of(PreprocessingOpOrPunc::Spaceship))
+            by = f;
+    if (!by)
+        return false;
+    DiagnosticText what;
+    bool member = x.kind() == ExpressionKind::Member;
+    if (member)
+        context.format(what, "member '{}'", x.declaration()->name());
+    else
+        context.format(what, "base class '{}'", x.type().unqualified());
+    (void)context.ill_formed(at, "class.spaceship",
+                             "return type of defaulted 'operator<=>' cannot be "
+                             "deduced because three-way comparison for {} has "
+                             "a deduced return type and is not yet defined",
+                             what.text());
+    if (member)
+        context.note(x.declaration()->where(), "{} declared here", what.text());
+    context.note(by->where(), "selected 'operator<=>' for {} declared here",
+                 what.text());
+    return true;
+}
+
 /* [class.spaceship]/3, of one subobject:
 
        R c = xi <=> yi;
@@ -893,6 +937,10 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
         Optional<ComparisonCategory> category;
         if (value)
             category = categories.of(value->type());
+        if (!category && undeduced(x)) {
+            so_far.is_deleted = true;
+            return Optional<Statement>();
+        }
         if (!category)
             so_far.is_deleted = true;
         else if (*category < *so_far.common)

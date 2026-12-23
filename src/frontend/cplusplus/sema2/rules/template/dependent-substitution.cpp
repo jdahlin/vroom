@@ -13,6 +13,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/member-lookup.h"
+#include "../declaration/coroutine-definition.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -209,6 +210,15 @@ Substitution::dependent(Expression pattern,
         if (!member)
             return member.failure();
         return expressions.member_expression(*member);
+    }
+    if (pattern.dependent_form() == DependentForm::Suspend) {
+        Optional<Expression> operand;
+        if (!operands.empty())
+            operand = operands[0];
+        return CoroutineRules(context, at)
+            .instantiated(
+                static_cast<CoroutineKeyword>(pattern.dependent_operator()),
+                operand);
     }
     auto kept = still_dependent(pattern, operands);
     if (!kept)

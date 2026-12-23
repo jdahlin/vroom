@@ -212,6 +212,13 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         if (!operand)
             return operand.failure();
         if (pattern.kind() == StatementKind::Return) {
+            /* [stmt.return.coroutine]: S, made already */
+            if (auto returned = pattern.operand();
+                returned && returned->kind() == ExpressionKind::Dependent &&
+                returned->dependent_form() == DependentForm::Suspend &&
+                returned->dependent_operator() ==
+                    static_cast<uint8_t>(CoroutineKeyword::Return))
+                return Statement(new (context) ReturnNode(at, *operand));
             Analysed<Statement> made =
                 Statement(new (context) ReturnNode(at, *operand));
             /* [stmt.return]/2: without an operand, or with one of type

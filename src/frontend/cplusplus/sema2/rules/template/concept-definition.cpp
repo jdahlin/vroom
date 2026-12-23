@@ -52,6 +52,10 @@ void DeclarationRules::concept_definition(
     if (!declared)
         return;
     declared->mark_concept(context);
+    if (SyntaxElement list = syntax::concept_attributes(written))
+        if (AttributeEffects asked;
+            attributes(context, list, AttributeSubject::Variable, asked))
+            Declaration(*declared).add_symbol_attributes(context, asked.symbol);
     if (!valid)
         return;
     Variable pattern = context.declare_hidden_variable(

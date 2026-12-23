@@ -342,11 +342,16 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
        the name of any type declared in that scope to refer to a different
        type" */
     if (!(*earlier == type)) {
-        /* ([temp.res]/8: valid with some arguments) */
-        if (earlier->is_dependent() && type.is_dependent())
-            return context.not_yet(id, "dcl.typedef",
-                                   "a typedef-name redeclared as another "
-                                   "dependent type");
+        /* ([temp.res]/8: valid with some arguments; [class.mem]/5: "A
+           member shall not be declared twice in the member-specification") */
+        if (earlier->is_dependent() || type.is_dependent()) {
+            if (context.scope().kind() == ScopeKind::Class)
+                return context.ill_formed(id, "class.mem",
+                                          "redefinition of '{}'", name);
+            context.saved_checks.append(
+                {.type = type, .default_of = {}, .redeclares = *earlier});
+            return done;
+        }
         return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }

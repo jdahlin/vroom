@@ -415,6 +415,8 @@ class Context : public Diagnostics
         /* its promise type and h's std::coroutine_handle<P>, once a
            co_await, co_yield or co_return is met */
         Optional<Class> promise, handle;
+        /* a template's coroutine: its promise is each instantiation's */
+        bool templated = false;
         /* why it can be no coroutine: reported once */
         Optional<Failed> failed;
         /* its first return statement and variable length array, which a
@@ -727,6 +729,9 @@ class Context : public Diagnostics
     struct Obliged {
         Type type;
         Optional<uint32_t> default_of;
+        /* [dcl.typedef]/6: the type an earlier declaration gave the
+           typedef-name declared as `type` */
+        Optional<Type> redeclares = none_value;
     };
     OwnedArray<Obliged> obligations;
     /* [temp.names]/7: in a class template's member declaration or a

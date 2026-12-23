@@ -305,7 +305,8 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Dependent:
         /* (Initialize is a statement's) */
         if (e.dependent_form() == DependentForm::Initialize ||
-            e.dependent_form() == DependentForm::VaArg)
+            e.dependent_form() == DependentForm::VaArg ||
+            e.dependent_form() == DependentForm::Suspend)
             return false;
         /* (C++23's several subscripts: clang's encoding not taken yet) */
         if (e.dependent_form() == DependentForm::Subscript &&

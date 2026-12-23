@@ -622,8 +622,12 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
     }
     if (of_objects && of_objects == candidates.size() && !address_of_member)
         return non_static_named(at);
-    if (candidates.empty())
+    if (candidates.empty()) {
+        if (written && found.empty())
+            return undeclared(
+                at, context.name(syntax::unqualified_name(*written).name));
         return context.not_yet(at, "temp.names", "a template-id");
+    }
     Expression set = new (context) OverloadSetNode(
         address_of_member.value_or(context.location(at)), candidates.span(),
         arguments, address_of_member.has_value(), dependent);

@@ -112,6 +112,22 @@ void DeclarationRules::deduction_guide(
     auto list = parameters_and_qualifiers(parts.parameters, false, none_value);
     if (!list)
         return;
+    /* [ext:clang_later_edition_features] CWG2707 */
+    TemplateConstraints constrained = constraints;
+    if (parts.requires_clause) {
+        DeclaratorScope in(
+            context,
+            context.parameter_list(*list).declarator_scope().value_or(
+                context.scope()),
+            none_value);
+        auto trailing = clause_expression(
+            syntax::requires_clause_expression(parts.requires_clause));
+        if (!trailing || !conjoin(constrained, *trailing)) {
+            context.drop_parameters(*list);
+            return;
+        }
+        constrained.trailing = *trailing;
+    }
     Analysed<Type> returns = [&] {
         DeclaratorScope in(
             context,
@@ -150,7 +166,7 @@ void DeclarationRules::deduction_guide(
         parameters);
     context.set_obligations(declared);
     declared.set_pattern(context, guide);
-    declared.constrain(context, constraints);
+    declared.constrain(context, constrained);
     /* /3: "Two deduction guide declarations in the same translation unit for
        the same class template shall not have equivalent
        parameter-declaration-clauses." */

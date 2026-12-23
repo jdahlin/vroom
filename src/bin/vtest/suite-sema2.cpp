@@ -5,8 +5,8 @@
  * src/test/cxx/sema/clang-oracle.tsv (the lines where clang reported an error); no clang runs.  A run
  * is an oracle line whose last -std= is C++20 (c++20, gnu++20, c++2a, gnu++2a, as cxx-sema --by-std
  * counts them; and clang's builtin tests without one, recorded at C++20 in
- * src/test/cxx/sema2/clang-builtins.tsv), compiled with `v++ -std=MODE -fsyntax-only -fsema2 -funsigned-char` (as on
- * arm64 Linux, the oracle's target) and the line's -D and -U options.  Its outcome:
+ * src/test/cxx/sema2/clang-builtins.tsv), compiled with `v++ -std=MODE -fsyntax-only -fsema2`, for
+ * arm64 Linux and with clang's resource headers alone where the oracle is (the builtins: for x86-64), and the line's -D and -U options.  Its outcome:
  *
  *   agree      no refusal, and the error lines are clang's
  *   not-yet    sema2 refused something (has no rule yet): the first refused subclause is recorded
@@ -15,7 +15,8 @@
  *   wrong      no refusal, and the error lines differ from clang's: always a failure
  *   crash      v++ ended by a signal: always a failure
  *
- * src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
+ * A line of src/test/cxx/sema/known-differences.txt (a mistake of clang 23's, with the reason) may
+ * differ.  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
  * a run that agrees now and did not there asks for `vtest sema2 --bless` in the commit that made
  * the fix.  The summary counts the outcomes and the subclauses most refused: what to write next.
  */
@@ -54,6 +55,7 @@ struct Run {
     char *path = nullptr;     /* the test's file */
     char *standard = nullptr; /* -std=c++20 or -std=gnu++20 */
     char *defines = nullptr;  /* its -D and -U options, space-separated */
+    bool arm64 = false;       /* recorded for arm64 Linux */
     Array<int> errors;        /* clang's error lines */
     Array<int>
         syntax; /* ... of those its parser reports: an error of ours there is right */
@@ -64,13 +66,24 @@ struct Run {
 };
 
 struct Sema2Suite {
-    char *tests = nullptr; /* clang/test */
-    char *root = nullptr;  /* the checkout */
+    char *tests = nullptr;    /* clang/test */
+    char *root = nullptr;     /* the checkout */
+    char *resource = nullptr; /* clang's include directory */
+    /* known-differences.txt: a "TEST:LINE" a line, where clang 23 departs
+       from the standard or from its own test, and why */
+    char *differences = nullptr;
     Array<Run> runs;
     char *expectation = nullptr; /* the expectation file's text, "\n" first */
 };
 
 Sema2Suite suite;
+
+/* clang's verdict on the line is a documented mistake */
+bool differs(const Run &r, int line)
+{
+    char *entry = text_format("\n%s:%d ", r.test, line);
+    return suite.differences && strstr(suite.differences, entry);
+}
 
 /* [N,N,...] -> numbers */
 void numbers_read(const char *field, Array<int> *out)
@@ -196,9 +209,16 @@ static bool next_line_instantiation(const char *line)
 void run_one(Run &r)
 {
     Array<char *> args = run_options(r);
-    for (const char *option : {"-funsigned-char", "-fsyntax-only", "-fsema2",
-                               "-fno-color-diagnostics"})
+    for (const char *option :
+         {"-fsyntax-only", "-fsema2", "-fno-color-diagnostics"})
         args.add() = text_dup(option);
+    if (r.arm64) {
+        args.add() = text_dup("--target=aarch64-linux-gnu");
+        if (suite.resource) {
+            args.add() = text_dup("-isystem");
+            args.add() = suite.resource;
+        }
+    }
     args.add() = r.path;
     char *diagnostics = nullptr;
     char *directory = run_directory(r);
@@ -308,11 +328,19 @@ void run_one(Run &r)
     }
     int counted = 0;
     for (int i = 0; i < lines.n; i++)
-        if (contains(r.errors, lines.v[i]) || !contains(r.syntax, lines.v[i]))
+        if (contains(r.errors, lines.v[i]) ||
+            (!contains(r.syntax, lines.v[i]) && !differs(r, lines.v[i])))
             counted++;
-    bool same = counted == r.errors.n;
-    for (int i = 0; same && i < r.errors.n; i++)
-        same = contains(lines, r.errors.v[i]);
+    bool same = true;
+    for (int i = 0; i < r.errors.n; i++) {
+        bool ours = contains(lines, r.errors.v[i]);
+        /* (clang's own mistake, which sema2 need not make) */
+        if (!ours && differs(r, r.errors.v[i]))
+            counted++;
+        else
+            same = same && ours;
+    }
+    same = same && counted == r.errors.n;
     if (same) {
         r.outcome = Outcome::Agree;
         return;
@@ -426,8 +454,8 @@ void summary_print()
     tally_print("refusals by subclause", every, every_counts);
 }
 
-/* the C++20 runs of the record at `relative` */
-bool record_load(const Host &h, const char *relative)
+/* the C++20 runs of the record at `relative`, taken for arm64 Linux or for x86-64 */
+bool record_load(const Host &h, const char *relative, bool arm64)
 {
     char *oracle_path = text_format("%s/%s", h.source_root, relative);
     size_t n = 0;
@@ -470,6 +498,7 @@ bool record_load(const Host &h, const char *relative)
             else
                 r.path = text_format("%s/%s", suite.tests, f[0]);
             r.standard = standard;
+            r.arm64 = arm64;
             r.defines = defines_of(f[1]);
             numbers_read(f[2] + 4, &r.errors);
             if (f[3] && !strncmp(f[3], "syn=", 4))
@@ -491,6 +520,13 @@ bool runs_load(const Host &h)
     suite.root = text_dup(h.source_root);
     suite.tests =
         text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
+    suite.resource = clang_resource_find();
+    size_t length = 0;
+    if (char *known =
+            file_text(text_format("%s/src/test/cxx/sema/known-differences.txt",
+                                  h.source_root),
+                      &length))
+        suite.differences = text_format("\n%s", known);
     struct stat st = {};
     if (stat(suite.tests, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
@@ -498,8 +534,8 @@ bool runs_load(const Host &h)
         return false;
     }
     /* the oracle's C++20 runs, then clang's builtin tests that have none */
-    return record_load(h, "src/test/cxx/sema/clang-oracle.tsv") &&
-           record_load(h, "src/test/cxx/sema2/clang-builtins.tsv");
+    return record_load(h, "src/test/cxx/sema/clang-oracle.tsv", true) &&
+           record_load(h, "src/test/cxx/sema2/clang-builtins.tsv", false);
 }
 
 int run_sema2(const Host &h, const Options &o)

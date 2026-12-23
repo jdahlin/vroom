@@ -54,7 +54,8 @@ Type InitializationRules::element_type(Declaration element)
    ([basic.fundamental]), char8_t array, char16_t array, char32_t array,
    or wchar_t array can be initialized by an ordinary string literal,
    UTF-8 string literal, UTF-16 string literal, UTF-32 string literal, or
-   wide string literal, respectively" */
+   wide string literal, respectively"; P2513R4, a defect report against
+   C++20: an array of char or unsigned char by a UTF-8 string literal too */
 bool InitializationRules::initializes_from_string(Type destination,
                                                   Expression initializer)
 {
@@ -67,6 +68,9 @@ bool InitializationRules::initializes_from_string(Type destination,
         return false;
     FundamentalType from = unit.unqualified().fundamental_type();
     FundamentalType to = element.unqualified().fundamental_type();
+    if (from == FundamentalType::Char8T &&
+        (to == FundamentalType::Char || to == FundamentalType::UnsignedChar))
+        return true;
     if (from != FundamentalType::Char)
         return from == to;
     return to == FundamentalType::Char || to == FundamentalType::SignedChar ||

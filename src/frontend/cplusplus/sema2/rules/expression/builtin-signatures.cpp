@@ -6,6 +6,7 @@
 #include <bit>
 #include "builtin-signatures.h"
 #include "constant-expression.h"
+#include "../overload/user-conversion.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -52,11 +53,24 @@ Analysed<Type> BuiltinSignatures::integer(uint32_t i, bool is_unsigned)
     Type type = passed(i);
     if (auto e = type.as_enumeration(); e && !e->is_scoped() && !is_unsigned)
         return type;
-    /* (clang converts a class by its conversion function) */
-    if (type.as_class())
-        return not_yet("this builtin of an object of class type");
     if (!type.is_integral())
         return wrong(i, "an integer");
+    if (is_unsigned && context.is_signed(type.representation()))
+        return wrong(i, "an unsigned integer");
+    return type;
+}
+
+Analysed<Type> BuiltinSignatures::converted_integer(uint32_t i,
+                                                    bool is_unsigned)
+{
+    if (!passed(i).as_class())
+        return integer(i, is_unsigned);
+    auto found = UserConversionRules(context, false).to_integral(arguments[i]);
+    if (!found)
+        return found.failure();
+    if (!found->value)
+        return wrong(i, "an integer");
+    Type type = found->value->type().without_reference().unqualified();
     if (is_unsigned && context.is_signed(type.representation()))
         return wrong(i, "an unsigned integer");
     return type;
@@ -141,7 +155,13 @@ Analysed<Type> BuiltinSignatures::bit_function()
 {
     bool any =
         builtin.id == BuiltinId::Bswapg || builtin.id == BuiltinId::Bitreverseg;
-    auto of = integer(0, !any);
+    bool rotates = builtin.id == BuiltinId::StdcRotateLeft ||
+                   builtin.id == BuiltinId::StdcRotateRight;
+    Analysed<Type> of = Type::placeholder();
+    if (rotates)
+        of = converted_integer(0, true);
+    else
+        of = integer(0, !any);
     if (!of)
         return of.failure();
     /* (bswapg and bitreverseg take a bool or an unscoped enumeration as
@@ -165,7 +185,7 @@ Analysed<Type> BuiltinSignatures::bit_function()
     switch (builtin.id) {
     case BuiltinId::StdcRotateLeft:
     case BuiltinId::StdcRotateRight: {
-        auto count = integer(1, false);
+        auto count = converted_integer(1, false);
         if (!count)
             return count.failure();
         parameters.append(*count);

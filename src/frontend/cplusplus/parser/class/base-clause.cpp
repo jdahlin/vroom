@@ -224,8 +224,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
     if (at(PreprocessingOpOrPunc::Less) &&
         (template_keyword || is_template_kind(kind) || (qualifier && !known))) {
         if (dependent_qualifier && !template_keyword)
-            return violates("template before a dependent template-name",
-                            "temp.names", id_first);
+            return template_keyword_missing(id_first);
         template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
         if (failed())
             return 0;

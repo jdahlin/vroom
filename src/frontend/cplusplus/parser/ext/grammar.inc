@@ -352,6 +352,14 @@ PRODUCTION(clang_later_edition_features, "attribute-argument-clause", "( conditi
    template's specialization */
 PRODUCTION(clang_later_edition_features, "elaborated-enum-specifier",
            "enum nested-name-specifier_opt simple-template-id")
+/* CWG2428: attributes of a concept */
+PRODUCTION(clang_later_edition_features, "concept-definition",
+           "concept concept-name attribute-specifier-seq = constraint-expression ;")
+/* CWG2707: a deduction guide's constraint */
+PRODUCTION(clang_later_edition_features, "deduction-guide",
+           "attribute-specifier-seq_opt explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id requires-clause ;")
+/* CWG2450 */
+PRODUCTION(clang_later_edition_features, "template-argument", "braced-init-list")
 
 #undef PRODUCTION
 #undef TERMINALS
