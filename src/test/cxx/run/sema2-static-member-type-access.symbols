@@ -1,0 +1,4 @@
+_ZN6BinaryI3AddE15representationsE weak comdat
+_ZN6BinaryI3AddE4moreILi2EEE weak comdat
+_ZN6BinaryI3AddE6insideE weak comdat
+main global

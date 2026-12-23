@@ -682,9 +682,11 @@ class TemplateRules
     Checked initialize_instance(Variable made, Variable pattern,
                                 Substitution &substitution, Location at);
     Checked define_specialization(Variable used);
-    /* [temp.inst]/3, [temp.friend] */
+    /* [temp.inst]/3, [temp.friend]: the friends declared elsewhere, or those
+       a friend declaration of the class first declares */
+    enum class Friends : uint8_t { Elsewhere, DeclaredHere };
     Checked instantiate_friends(Substitution &substitution, Class pattern,
-                                Class made);
+                                Class made, Friends which);
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);

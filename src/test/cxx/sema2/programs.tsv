@@ -2551,6 +2551,7 @@ sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
+sema2-friend-taking-member-class	compiles
 sema2-friend-template-abi-tag	compiles
 sema2-friend-template-constrained	compiles
 sema2-friend-template-heads	compiles
@@ -2733,6 +2734,7 @@ sema2-static-cast-reference-conversion	compiles
 sema2-static-local-main	compiles
 sema2-static-member-initialized-in-parentheses	compiles
 sema2-static-member-odr-use	compiles
+sema2-static-member-type-access	compiles
 sema2-static-members-where-needed	compiles
 sema2-static-members	compiles
 sema2-storage	compiles

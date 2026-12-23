@@ -458,6 +458,8 @@ Analysed<Variable> TemplateRules::instantiate_variable(
         type = found->type;
         converted = found->initializer;
     } else {
+        /* [class.access]/6: of a member template, the member's to use */
+        EnteredScope around(context, of.scope());
         auto type_substituted = substitution.type(pattern.type());
         if (!type_substituted)
             return type_substituted.failure();
@@ -505,6 +507,7 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
                                            Substitution &substitution,
                                            Location at)
 {
+    EnteredScope around(context, made.scope());
     Diagnostics::Reported outside_immediate_context(context);
     Restore<uint32_t> evaluated(context.unevaluated, 0);
     if (made.is_defined())

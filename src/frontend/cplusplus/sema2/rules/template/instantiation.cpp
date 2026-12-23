@@ -569,6 +569,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (!in || !enclose(*in, substitution))
         return context.not_yet(at, "temp.inst",
                                "this static data member's definition");
+    /* [class.access]/6: its type's names are the member's to use */
+    EnteredScope members(context, in->members());
     /* (its bound may be the definition's alone, [dcl.array]/3) */
     auto type_substituted = substitution.type(pattern.type());
     if (!type_substituted)
@@ -594,7 +596,6 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     /* (one initialized in its class has its value from there) */
     if (used.initializer())
         return done;
-    EnteredScope members(context, in->members());
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     if (!initializer) {
@@ -1604,7 +1605,8 @@ Checked TemplateRules::complete(Class c)
    here first declared (hidden) is made with the class's arguments, its
    body where it is used */
 Checked TemplateRules::instantiate_friends(Substitution &substitution,
-                                           Class pattern, Class made)
+                                           Class pattern, Class made,
+                                           Friends which)
 {
     /* (each friend's errors are its own) */
     Failures failed;
@@ -1612,13 +1614,20 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
         Declaration friend_ = context.next_friend(f);
         auto t = friend_.as_template();
         /* (one of a non-template class around it is what it is) */
-        if (t && t->pattern() && t->templated() == DeclarationKind::Function &&
-            t->depth() != 0) {
+        bool made_template = t && t->pattern() &&
+                             t->templated() == DeclarationKind::Function &&
+                             t->depth() != 0;
+        auto function = friend_.as_function();
+        bool declared_here =
+            made_template ||
+            (function && friend_.is_hidden() && !function->specialization());
+        if (declared_here != (which == Friends::DeclaredHere))
+            continue;
+        if (made_template) {
             failed.add(instantiate_friend_template(substitution, *t, made));
             continue;
         }
-        auto function = friend_.as_function();
-        if (!function || !friend_.is_hidden() || function->specialization()) {
+        if (!declared_here) {
             /* (a member of a class around it: the specialization's) */
             context.befriend(
                 made, substitution.declaration(friend_).value_or(friend_));
@@ -1966,7 +1975,8 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     /* [class.pre]/2: a specialization of a final class template is final */
     if (pattern.is_final())
         context.make_final(made);
-    if (Checked befriended = instantiate_friends(substitution, pattern, made);
+    if (Checked befriended = instantiate_friends(substitution, pattern, made,
+                                                 Friends::Elsewhere);
         !befriended)
         return befriended;
     /* [class.derived]/2: the bases, substituted, in the order written
@@ -2074,6 +2084,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             !used)
             return used.failure();
     }
+    /* (their types may name the class's members) */
+    if (Checked befriended = instantiate_friends(substitution, pattern, made,
+                                                 Friends::DeclaredHere);
+        !befriended)
+        return befriended;
     if (pattern.destructor())
         if (Checked selected =
                 destructor_selected(substitution, pattern, made, named_at);
