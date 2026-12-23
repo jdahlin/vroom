@@ -1152,9 +1152,10 @@ class Context : public Diagnostics
        of it (an expression of the type may carry it) */
     bool has_realigned(Type type) const;
     /* [ext:gnu_attributes] how an expression may carry a typedef-name of
-       another alignment on: as a function's result, or through a pointer
-       or a reference ([impl.clang]: its types keep the typedef-name) */
-    enum class Carried : uint8_t { Result, Pointee };
+       another alignment on: as a function's result, through a pointer or a
+       reference, or as what a cast names ([impl.clang]: its types keep the
+       typedef-name) */
+    enum class Carried : uint8_t { Result, Pointee, Cast };
     void carry_alignment(Type type, Carried by);
     bool carries_alignment(Type type, Carried by) const;
     /* how often a typedef-name of another alignment has been named */

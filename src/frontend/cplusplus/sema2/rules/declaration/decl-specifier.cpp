@@ -823,12 +823,14 @@ Checked DeclarationRules::aligned_element(SyntaxElement at, Type element,
         ModelInteger{.value = alignment});
 }
 
-Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
+Analysed<Type>
+DeclarationRules::simple_type_specifier(SyntaxElement written,
+                                        Optional<AliasAlignment &> alias)
 {
     if (written.is_identifier())
-        return type_name(written);
+        return type_name(written, alias);
     if (written.is_node() && SimpleTypeName::accepts(written.kind()))
-        return qualified_type_name(SimpleTypeName(written));
+        return qualified_type_name(SimpleTypeName(written), alias);
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
     if (written.is(SyntaxKind::ClangAtomicTypeSpecifier))
@@ -840,7 +842,7 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
     if (written.is(SyntaxKind::ClangBitIntTypeSpecifier))
         return bit_int_specifier(ClangBitIntTypeSpecifier(written), false);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
-        return template_id_type(SimpleTemplateId(written));
+        return template_id_type(SimpleTemplateId(written), alias);
     if (written.is_node() && TypenameSpecifier::accepts(written.kind()))
         return typename_specifier(TypenameSpecifier(written));
     if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))
@@ -924,7 +926,15 @@ Analysed<Type> DeclarationRules::template_as_type(SyntaxElement identifier,
 Analysed<Type> DeclarationRules::converted_type(SyntaxElement written)
 {
     Restore<bool> deduces(deduces_class, true);
-    return simple_type_specifier(written);
+    AliasAlignment named;
+    auto type = simple_type_specifier(written, named);
+    /* (a decltype-specifier, typename-specifier, ... may be of one) */
+    bool may_name = named || !(written.is_token() ||
+                               SimpleTypeName::accepts(written.kind()) ||
+                               SimpleTemplateId::accepts(written.kind()));
+    if (type && may_name)
+        context.carry_alignment(*type, Context::Carried::Cast);
+    return type;
 }
 
 Checked DeclarationRules::no_deduced_class(SyntaxElement at, Type specified,
@@ -1574,8 +1584,12 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
     case ExpressionKind::Binary:
         return common_alias(context, e.left(), e.right());
     case ExpressionKind::Conversion:
-        if (e.is_explicit())
-            return none_value;
+        /* (of the type the cast names, whatever its operand's is) */
+        if (e.is_explicit()) {
+            if (context.carries_alignment(e.type(), Context::Carried::Cast))
+                return none_value;
+            return AliasAlignment{};
+        }
         if (e.operand().type().unqualified() == e.type().unqualified())
             return expression_alias(context, e.operand());
         return AliasAlignment{};

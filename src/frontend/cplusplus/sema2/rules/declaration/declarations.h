@@ -435,7 +435,9 @@ class DeclarationRules
                                     Optional<AliasAlignment &> alias = {});
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
-    Analysed<Type> simple_type_specifier(SyntaxElement written);
+    Analysed<Type>
+    simple_type_specifier(SyntaxElement written,
+                          Optional<AliasAlignment &> alias = none_value);
     /* [ext:clang_atomic]: _Atomic(`value`), or its error at `written` */
     Analysed<Type> atomic_type(SyntaxElement written, Type value);
     Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
