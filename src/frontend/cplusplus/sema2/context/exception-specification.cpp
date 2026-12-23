@@ -127,8 +127,7 @@ bool non_throwing(Function f)
    throw) and its variables' destructors */
 static OperandEffects object_destruction(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     if (auto c = type.as_class())
         return destruction_effects(*c);
     return {};
@@ -352,9 +351,7 @@ OperandEffects operand_effects(Expression e)
             found.add(call_effects(e.deallocation_function()));
         if (form.usual.destroying && !form.virtual_)
             return found;
-        Type object = pointer->pointee();
-        while (auto array = object.as_array())
-            object = array->element();
+        Type object = pointer->pointee().element_type();
         if (auto c = object.as_class(); c && object.is_complete())
             found.add(destruction_effects(*c));
         return found;

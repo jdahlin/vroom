@@ -161,8 +161,7 @@ LambdaRules::conversion_candidate(Location at, Class of, Type to)
         !closure.call_operator())
         return Optional<Function>();
     auto generic = closure.call_operator()->as_template();
-    if (auto reference = to.as_reference())
-        to = reference->referred();
+    to = to.without_reference();
     auto pointer = to.as_pointer();
     if (!generic || !pointer)
         return Optional<Function>();

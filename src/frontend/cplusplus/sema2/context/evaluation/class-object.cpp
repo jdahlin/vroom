@@ -212,9 +212,7 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
             /* [class.temporary]/6: how long a temporary lives that such
                an initializer binds: one with a destructor, or of an
                aggregate that is no variable's */
-            Expression bound = element->initializer;
-            while (bound.kind() == ExpressionKind::Conversion)
-                bound = bound.operand();
+            Expression bound = element->initializer.without_conversions();
             auto object = bound.type().as_class();
             if (element->member->type().as_reference() &&
                 bound.kind() == ExpressionKind::Materialize &&

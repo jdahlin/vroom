@@ -240,8 +240,7 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
    of only such members ([expr.const]/5.9: a copy of it reads nothing) */
 static bool holds_value(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     if (!c || c->is_polymorphic())
         return true;
@@ -258,8 +257,7 @@ static bool holds_value(Type type)
 /* [expr.const] */
 static bool has_mutable(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     if (!c)
         return false;
@@ -319,8 +317,7 @@ bool reads_mutable(const Context &context, Type root, uint32_t offset,
 /* [dcl.init] */
 bool zero_initializes(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     if (auto pointer = type.as_member_pointer())
         return pointer->to_function();
     auto c = type.as_class();

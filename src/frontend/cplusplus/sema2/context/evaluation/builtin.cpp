@@ -253,12 +253,7 @@ Evaluated Evaluator::extremum(Expression call, bool maximum, bool numbers)
 /* [impl.clang]: __builtin_nanf128, a NaN of the string-literal's payload */
 Evaluated Evaluator::nan_of(Expression call)
 {
-    Expression text = *call.arguments().begin();
-    while (text.kind() == ExpressionKind::Conversion)
-        text = text.operand();
-    Optional<uint64_t> payload;
-    if (text.kind() == ExpressionKind::StringLiteral)
-        payload = context.nan_payload(text.string_units());
+    auto payload = context.nan_payload(*call.arguments().begin());
     if (!payload)
         return violated(Violation::None, call);
     common::UInt128 bits =

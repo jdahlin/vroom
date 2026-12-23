@@ -467,8 +467,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
 Checked DeclarationRules::alias_not_kept(Location at, Type deduced,
                                          Expression initial)
 {
-    if (auto reference = deduced.as_reference())
-        deduced = reference->referred();
+    deduced = deduced.without_reference();
     if (!context.has_realigned(deduced))
         return done;
     auto alias = expression_alias(context, initial);
@@ -487,9 +486,7 @@ Checked DeclarationRules::deduced_alias(Variable variable)
     Expression source = *initializer;
     while (source.kind() == ExpressionKind::LvalueToRvalue)
         source = source.operand();
-    Type type = variable.type();
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    Type type = variable.type().without_reference();
     auto pointer = type.as_pointer();
     if (pointer)
         type = pointer->pointee();
@@ -585,9 +582,7 @@ Checked DeclarationRules::variable_effects(Variable variable,
         }
     }
     if (asked.init_priority) {
-        Type object = variable.type();
-        while (auto array = object.as_array())
-            object = array->element();
+        Type object = variable.type().element_type();
         /* ([temp.dep]: a specialization's is checked there) */
         bool file_scope = !variable.scope().is_block();
         if (!file_scope || variable.is_thread_local() ||
@@ -1242,10 +1237,7 @@ Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
 {
     if (!type.is_const() || type.is_dependent())
         return done;
-    Type element = type;
-    while (auto array = element.as_array())
-        element = array->element();
-    auto class_ = element.as_class();
+    auto class_ = type.element_type().as_class();
     /* (clang names the missing constructor for a class object, not for an
        array of them) */
     if (class_ && type.as_class() && !class_->is_const_default_constructible())
@@ -1279,9 +1271,7 @@ Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
        before, is a literal type) */
     /* (an object of class type is initialized by its default constructor,
        [dcl.init]/7) */
-    Type element = type;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = type.element_type();
     if (constexpr_.kind == ConstexprKind::Constexpr && !initialized &&
         !element.as_class() && !type.is_dependent()) {
         return context.ill_formed(
@@ -1709,9 +1699,7 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
            rest have their value from its zero-initialization, which it is
            given in static storage and no member is without in automatic) */
         Optional<Expression> value = *made;
-        Type element = type;
-        while (auto array = element.as_array())
-            element = array->element();
+        Type element = type.element_type();
         if (!value && element.as_class() &&
             (defined->is_constexpr() || defined->is_constinit()))
             value = Expression(new (context) ValueInitialized(id, type));
@@ -1780,9 +1768,7 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
 Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
                                                Variable defined)
 {
-    Type element = defined.type();
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = defined.type().element_type();
     /* [ext:gnu_thread_local] (clang's words) */
     if (auto c = element.as_class();
         c && c->has_nontrivial_destructor() &&

@@ -26,13 +26,10 @@ using codegen::gen::Value;
 
 bool Lowering::trivially_destructible(Type type)
 {
-    while (auto array = type.as_array()) {
-        /* [ext:gnu_zero_length_array]: no element to destroy */
-        if (array->has_bound() && !array->bound())
-            return true;
-        type = array->element();
-    }
-    auto c = type.as_class();
+    /* [ext:gnu_zero_length_array]: no element to destroy */
+    if (type.has_no_elements())
+        return true;
+    auto c = type.element_type().as_class();
     if (!c || !c->has_nontrivial_destructor())
         return true;
     /* [impl.clang]: a constexpr destructor with an empty body, of a class
@@ -293,14 +290,6 @@ Value Lowering::materialize(Expression e, bool extended, FunctionBuilder &b)
     return object;
 }
 
-/* the type of the elements of an array of arrays */
-static Type innermost(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    return type;
-}
-
 /* [ext:clang_vla]: each element of the variably sized array `type` at `at`,
    from `each` (the initializer of the arrays around it) or by
    default-initialization */
@@ -318,7 +307,7 @@ void Lowering::construct_elements(Location where, Type type,
         }
         each = *each->arguments().begin();
     }
-    Type element = innermost(type);
+    Type element = type.element_type();
     uint64_t size = context.layout(element)->size;
     Value bytes = object_bytes(where, type, b);
     uint32_t mark = live.size();
@@ -348,7 +337,7 @@ void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
         return;
     }
     if (type.is_variably_sized()) {
-        construct_elements(innermost(type).as_class()->where(), type,
+        construct_elements(type.element_type().as_class()->where(), type,
                            none_value, at, b);
         return;
     }
@@ -374,7 +363,7 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
         return;
     }
     ArrayType array = *type.as_array();
-    Type element = innermost(type);
+    Type element = type.element_type();
     /* [ext:clang_vla]: of its elements, the bytes known at run time */
     if (type.is_variably_sized()) {
         uint64_t each = context.layout(element)->size;
@@ -416,8 +405,7 @@ Optional<Value> Lowering::guard_elements(Type element, Value at,
 {
     if (!back_end.exceptions() || trivially_destructible(element))
         return none_value;
-    while (auto inner = element.as_array())
-        element = inner->element();
+    element = element.element_type();
     Value extent = b.slot(8, 8);
     b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8}, at);
     live.append({.of = element,
@@ -439,8 +427,7 @@ void Lowering::elements_made(Optional<Value> extent, Value element,
 
 static bool holds_reference(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     if (type.as_reference())
         return true;
     auto c = type.as_class();
@@ -639,9 +626,7 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
     if (!member.bit_width()) {
         /* (a packed __int128's or long double's value, or an array's of
            them, is made apart and copied in) */
-        Type element = member.type();
-        while (auto array = element.as_array())
-            element = array->element();
+        Type element = member.type().element_type();
         if (is_wide(element)) {
             ObjectLayout layout = *context.layout(member.type());
             uint32_t align = alignment_in(member, layout.alignment);

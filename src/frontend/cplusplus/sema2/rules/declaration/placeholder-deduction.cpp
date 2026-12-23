@@ -650,9 +650,7 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
     /* [ext:gnu_attributes]: what calls it may then be of the returned
        expression's typedef-name */
     if (operand) {
-        Type returned = completed;
-        if (auto reference = returned.as_reference())
-            returned = reference->referred();
+        Type returned = completed.without_reference();
         if (auto pointer = returned.as_pointer()) {
             if (context.has_realigned(pointer->pointee()))
                 context.carry_alignment(pointer->pointee(),

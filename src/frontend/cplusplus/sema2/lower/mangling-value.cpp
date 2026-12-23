@@ -104,9 +104,7 @@ Mangler::Referent Mangler::referent(ConstantAddress address,
         return {.type = referent,
                 .same_type = referent.as_function_type()->is_noexcept() ==
                              function->parameters().non_throwing()};
-    Type declared = named.as_variable()->type();
-    if (auto reference = declared.as_reference())
-        declared = reference->referred();
+    Type declared = named.as_variable()->type().without_reference();
     auto array = declared.as_array();
     auto wanted = referent.as_array();
     bool whole = array && wanted;

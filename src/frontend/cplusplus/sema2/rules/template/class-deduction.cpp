@@ -239,8 +239,7 @@ bool ClassDeduction::takes_list(Function guide) const
     if (parameters.empty() || parameters.required() > 1)
         return false;
     Type taken = (*parameters.begin()).type;
-    if (auto reference = taken.as_reference())
-        taken = reference->referred();
+    taken = taken.without_reference();
     if (taken.as_array())
         return false;
     InitializationRules initialization(context);

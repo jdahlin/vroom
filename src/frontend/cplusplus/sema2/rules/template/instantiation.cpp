@@ -399,9 +399,7 @@ bool TemplateRules::of_class_with_packs(Function used)
     Scope region = used.specialization()->of().scope();
     for (Optional<Class> in = region.owner()->as_class(); in;) {
         Declaration declared(*in);
-        Scope outer = declared.scope();
-        while (outer.is_template_parameters())
-            outer = *outer.enclosing();
+        Scope outer = declared.scope().outside_template_parameters();
         for (Declaration d : context.lookup_in(outer, declared.name()))
             if (auto t = d.as_template())
                 for (TemplateParameter parameter : t->parameters())
@@ -1429,10 +1427,7 @@ Analysed<Class> TemplateRules::class_specialization(
 
 Checked TemplateRules::complete(Type type)
 {
-    Type named = type;
-    while (auto array = named.as_array())
-        named = array->element();
-    auto c = named.as_class();
+    auto c = type.element_type().as_class();
     if (!c)
         return done;
     return complete(*c);
@@ -2694,9 +2689,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         /* [temp.inst]/3: a static data member's definition is instantiated
            where it is used: here an inline one's initialization that its
            class's constructor is to do, the class not complete yet */
-        Type element = *type;
-        while (auto array = element.as_array())
-            element = array->element();
+        Type element = type->element_type();
         bool later = !variable->initializer() && element.as_class();
         /* [temp.inst]/3: a definition's initializer is instantiated with
            it, where it is needed; [impl.clang]: but not one a

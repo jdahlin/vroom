@@ -226,10 +226,7 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
     auto c = source.as_class();
     if (!c || !c->is_pattern())
         return false;
-    Type to = destination;
-    if (auto reference = to.as_reference())
-        to = reference->referred();
-    auto target = to.as_class();
+    auto target = destination.without_reference().as_class();
     return !target || (!(*target == *c) && !c->derives_from(*target));
 }
 
@@ -294,9 +291,7 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
    associated entities are the specialization's */
 static bool associates_current_instantiation(Type type)
 {
-    Type t = type;
-    if (auto reference = t.as_reference())
-        t = reference->referred();
+    Type t = type.without_reference();
     if (auto pointer = t.as_pointer())
         t = pointer->pointee();
     return ExpressionRules::of_current_instantiation(t);

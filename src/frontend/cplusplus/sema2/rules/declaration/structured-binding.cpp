@@ -242,10 +242,8 @@ DeclarationRules::array_binding_object(Location at, Type declared,
     Variable from = unnamed_variable(at, reference, specifics);
     context.initialize_variable(from, *bound);
     Type element = context.qualified(array.element(), declared.qualifiers());
-    Type innermost = element;
-    while (auto inner = innermost.as_array())
-        innermost = inner->element();
-    if (auto c = innermost.as_class(); c && c->has_nontrivial_copy()) {
+    if (auto c = element.element_type().as_class();
+        c && c->has_nontrivial_copy()) {
         Type whole = context.array_of(element, array.bound());
         auto copied = initialization.array_copied(
             at, whole, new (context) VariableName(at, from));

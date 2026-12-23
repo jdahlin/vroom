@@ -201,9 +201,10 @@ class SourceReader
        little-endian as the targets are */
     void write_units(StringUnits units, uint32_t count, uint32_t size,
                      uint8_t *bytes) const;
-    /* the payload __builtin_nan's string gives, an integer as strtoull
-       reads it; none: another string, the C library's to read */
-    Optional<uint64_t> nan_payload(StringUnits units) const;
+    /* the payload the string of `argument`, __builtin_nan's, gives, an
+       integer as strtoull reads it; none: another string, the C library's
+       to read, or no string-literal */
+    Optional<uint64_t> nan_payload(Expression argument) const;
     /* an ordinary string-literal's characters as a name (an asm label's,
        a section's); none for another literal, or one with a null
        character or longer than a symbol may be here */

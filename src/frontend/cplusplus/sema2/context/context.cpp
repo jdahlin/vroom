@@ -1701,9 +1701,7 @@ uint32_t Context::unit_number_in_function(Declaration unnamed) const
 
 static Type ultimate_element(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
-    return type.unqualified();
+    return type.element_type().unqualified();
 }
 
 uint32_t Context::weakest_alignment(Type type, uint32_t natural) const
@@ -2178,8 +2176,7 @@ void Context::define_class(Class defined)
         record.union_objects = std::min(
             record.union_objects + union_objects(type).value_or(unkept_unions),
             unkept_unions);
-        while (auto array = type.as_array())
-            type = array->element();
+        type = type.element_type();
         auto inner = type.as_class();
         /* (a member's class with no default constructor at all has no
            trivial one either) */
@@ -2379,11 +2376,9 @@ Context::microsoft_member_pointer_layout(MemberPointerType member) const
 
 Optional<ObjectLayout> Context::member_object_layout(Type type) const
 {
-    auto array = type.as_array();
-    if (!array || array->has_bound() || array->is_variable() ||
-        array->has_dependent_bound())
+    if (!type.is_array_of_unknown_bound())
         return layout(type);
-    auto element = layout(array->element());
+    auto element = layout(type.as_array()->element());
     if (!element)
         return none_value;
     return ObjectLayout{.size = 0, .alignment = element->alignment};

@@ -705,6 +705,11 @@ class Expression : public Handle<ExpressionIndex>
        or a Unary; [expr.unary.noexcept]: noexcept's; [conv.rval]: the
        prvalue a Materialize makes an object of */
     Expression operand() const;
+    /* what is written in the Conversions around it */
+    Expression without_conversions() const;
+    /* [ext:clang_musttail]: a returned expression without what converts
+       its value: the tail call */
+    Expression returned_call() const;
     /* [expr.call]: a call, of whatever callee (a function named, a member
        function for an object, a pointer's): the view of consumers that
        need no more than the call (arguments(), its result) */

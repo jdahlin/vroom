@@ -121,10 +121,7 @@ static bool calls_virtual_functions(Class of, Statement body)
                    inner.operand();
     for (Declaration d : of.members())
         if (auto member = d.as_data_member()) {
-            Type type = member->type();
-            while (auto array = type.as_array())
-                type = array->element();
-            auto inner = type.as_class();
+            auto inner = member->type().element_type().as_class();
             runs = runs || (inner && inner->has_nontrivial_destructor());
         }
     return runs;
@@ -1483,9 +1480,7 @@ Value Lowering::object_bytes(Location at, Type type, FunctionBuilder &b)
 void Lowering::variable_length_array(Variable v, FunctionBuilder &b)
 {
     using codegen::gen::Binary;
-    Type element = v.type();
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = v.type().element_type();
     auto layout = context.layout(element);
     if (!layout) {
         refuse(v.where(), "ext:clang_vla",

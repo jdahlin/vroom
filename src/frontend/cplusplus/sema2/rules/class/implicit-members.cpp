@@ -20,13 +20,6 @@
 namespace cplusplus::sema2
 {
 
-static Type element_type(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    return type;
-}
-
 static bool is_atomic_class(Type element)
 {
     return element.as_atomic() && element.atomic_value().as_class();
@@ -99,8 +92,7 @@ Optional<CopyMember> copy_member(Function f, Class c)
 static CvQualifiers source_qualifiers(Function f)
 {
     Type type = (*f.parameters().begin()).type;
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     return type.qualifiers();
 }
 
@@ -127,7 +119,7 @@ bool SpecialMemberRules::is_plain(Class c)
         auto member = d.as_data_member();
         if (!member || !plain)
             continue;
-        Type element = element_type(member->type());
+        Type element = member->element_type();
         auto inner = element.as_class();
         plain = !element.as_reference() && !element.is_const() &&
                 !is_atomic_class(element) && (!inner || is_plain(*inner));
@@ -283,7 +275,7 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
                                        .subobject = s};
             continue;
         }
-        Type element = element_type(member->type());
+        Type element = member->element_type();
         CvQualifiers cv = element.qualifiers();
         CvQualifiers source = from;
         source.const_ = cv.const_ || (from.const_ && !member->is_mutable());
@@ -371,7 +363,7 @@ bool SpecialMemberRules::copies_from_const(Class of, CopyMember kind)
         classes.append(base.base);
     for (Declaration d : of.members())
         if (auto member = d.as_data_member())
-            if (auto inner = element_type(member->type()).as_class())
+            if (auto inner = member->element_type().as_class())
                 classes.append(*inner);
     bool all = true;
     for (Class inner : classes) {
@@ -676,7 +668,7 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
         Type type = member->type();
         Expression source =
             expressions.data_member_access(at, from, *member, false);
-        if (is_atomic_class(element_type(type))) {
+        if (is_atomic_class(type.element_type())) {
             failed.add(atomic_member_copied(at, *member, source));
             continue;
         }
@@ -685,7 +677,7 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
                       .written = {},
                       .place = at});
         if (type.as_array()) {
-            Type element = element_type(type);
+            Type element = type.element_type();
             auto inner = element.as_class();
             if (inner && !selected(c, *inner, kind, element.qualifiers(),
                                    source.type().qualifiers(), false)
@@ -703,7 +695,7 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
             if (inner && copies_atomic_class(*inner, kind)) {
                 ScratchFrame<Expression> one(context.scratch);
                 one.append(new (context) DeclaredValue(
-                    at, element_type(source.type()), source.category()));
+                    at, source.type().element_type(), source.category()));
                 if (auto made = initialization.construct(SyntaxElement(), at,
                                                          *inner, one);
                     !made) {
@@ -809,7 +801,7 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
             expressions.data_member_access(at, from, *member, false);
         Analysed<Expression> assigned = left;
         if (member->type().as_array()) {
-            Type element = element_type(member->type());
+            Type element = member->element_type();
             auto inner = element.as_class();
             if (inner && !selected(c, *inner, kind, element.qualifiers(),
                                    right.type().qualifiers(), false)
@@ -852,7 +844,7 @@ bool SpecialMemberRules::default_constructs_constant(Class c)
         auto member = d.as_data_member();
         if (!member || member->has_variant_initializer())
             continue;
-        if (auto inner = element_type(member->type()).as_class())
+        if (auto inner = member->element_type().as_class())
             all = all && default_constructs_constant(*inner);
     }
     return all;

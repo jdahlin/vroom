@@ -21,9 +21,7 @@ namespace cplusplus::sema2
 
 Type UserConversionRules::yielded(Context &context, Function f)
 {
-    Type type = f.return_type();
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    Type type = f.return_type().without_reference();
     return context.unqualified(type);
 }
 

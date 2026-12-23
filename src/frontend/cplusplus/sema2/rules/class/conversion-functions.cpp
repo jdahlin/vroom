@@ -50,9 +50,7 @@ Analysed<Type>
 DeclarationRules::conversion_function(ConversionFunctionId written, Type type,
                                       FunctionParameters parameters)
 {
-    Scope around = context.scope();
-    while (around.is_template_parameters())
-        around = *around.enclosing();
+    Scope around = context.scope().outside_template_parameters();
     auto owner = around.owner();
     if (!owner || !owner->as_class())
         return context.ill_formed(written, "class.conv.fct",

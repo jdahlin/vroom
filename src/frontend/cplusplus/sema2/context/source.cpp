@@ -634,8 +634,12 @@ ObjectLayout SourceReader::pointer_layout() const
 
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is
    signed is the implementation's; /8: wchar_t's underlying type */
-Optional<uint64_t> SourceReader::nan_payload(StringUnits units) const
+Optional<uint64_t> SourceReader::nan_payload(Expression argument) const
 {
+    Expression text = argument.without_conversions();
+    if (text.kind() != ExpressionKind::StringLiteral)
+        return none_value;
+    StringUnits units = text.string_units();
     uint64_t base = 10;
     uint64_t value = 0;
     uint32_t digits = 0;

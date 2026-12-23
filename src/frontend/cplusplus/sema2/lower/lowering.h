@@ -77,8 +77,7 @@ inline uint32_t scalar_bytes(codegen::gen::Scalar s)
    is trivial */
 inline bool trivially_default_constructible(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     return !c || c->has_trivial_default_constructor();
 }

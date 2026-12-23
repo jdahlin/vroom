@@ -186,9 +186,7 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
         return new (context)
             SizeOf(written, Type::fundamental(context.size_type()), 0, alignof_,
                    measured, operand, vendor);
-    Type type = operand;
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    Type type = operand.without_reference();
     /* [expr.alignof]/3: "When alignof is applied to an array type, the
        result is the alignment of the element type." */
     while (alignof_ && type.as_array())
@@ -209,9 +207,7 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
         return Expression(new (context) VariableSizeNode(
             written, Type::fundamental(context.size_type()), type));
     auto layout = context.layout(type);
-    Type element = type;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = type.element_type();
     /* [impl.sema2]: a refused member left the class without a layout */
     if (auto c = element.as_class();
         !layout && c && context.member_was_refused(*c))

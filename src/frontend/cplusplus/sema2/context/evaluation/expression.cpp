@@ -675,9 +675,7 @@ Evaluated Evaluator::node(Expression e)
             return condition;
         /* [impl.clang]: `__builtin_constant_p(e) ? e : other` folds e as
            the probe did */
-        Expression chooses = e.condition();
-        while (chooses.kind() == ExpressionKind::Conversion)
-            chooses = chooses.operand();
+        Expression chooses = e.condition().without_conversions();
         Restore<bool> reads(
             reads_floating,
             reads_floating || chooses.kind() == ExpressionKind::ConstantProbe);

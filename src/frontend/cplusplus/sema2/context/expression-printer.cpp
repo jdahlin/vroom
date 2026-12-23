@@ -262,9 +262,7 @@ void ExpressionPrinter::designator(Expression e)
         designator(e.operand());
         return;
     case ExpressionKind::Member: {
-        Expression object = e.object();
-        while (object.kind() == ExpressionKind::Conversion)
-            object = object.operand();
+        Expression object = e.object().without_conversions();
         designator(object);
         const char *separator = ".";
         if (object.kind() == ExpressionKind::Assigned)

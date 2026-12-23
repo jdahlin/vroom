@@ -50,9 +50,7 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
                                      ParameterList parameters, bool static_,
                                      SyntaxElement inline_)
 {
-    Scope scope = context.scope();
-    while (scope.is_template_parameters())
-        scope = *scope.enclosing();
+    Scope scope = context.scope().outside_template_parameters();
     auto owner = scope.owner();
     auto of = Optional<Class>();
     if (owner)
@@ -345,8 +343,7 @@ void AllocationRules::completed_class_deallocation(Class c)
 
 bool AllocationRules::array_cookie(Type element)
 {
-    while (auto array = element.as_array())
-        element = array->element();
+    element = element.element_type();
     auto c = element.as_class();
     if (!c)
         return false;

@@ -36,9 +36,7 @@ static bool of_enumeration_operand(Function f,
         if (i == operands.size())
             break;
         Type operand = operands[i++].type();
-        Type type = parameter.type;
-        if (auto reference = type.as_reference())
-            type = reference->referred();
+        Type type = parameter.type.without_reference();
         /* (neither unqualified before it is one: an array's needs the
            context) */
         if (operand.is_enumeration() && type.is_enumeration() &&
@@ -312,17 +310,11 @@ bool ExpressionRules::beyond_built_in(Expression operand)
     OwnedArray<Declaration> found;
     if (!UserConversionRules(context, false).visible(*c, found))
         return false;
-    for (Declaration d : found) {
-        auto f = d.as_function();
-        if (!f)
-            continue;
-        Type result = f->return_type();
-        if (auto reference = result.as_reference())
-            result = reference->referred();
-        if (result.as_vector())
-            return true;
-    }
-    return false;
+    bool vector = false;
+    for (Declaration d : found)
+        if (auto f = d.as_function())
+            vector = vector || f->return_type().without_reference().as_vector();
+    return vector;
 }
 
 Checked ExpressionRules::built_in_converted(Location at,

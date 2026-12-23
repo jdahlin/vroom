@@ -114,8 +114,7 @@ bool SpecialMemberRules::is_inherited_specialization(Function f)
 static bool taken_as(Function constructor, Class c)
 {
     Type first = (*constructor.parameters().begin()).type;
-    if (auto reference = first.as_reference())
-        first = reference->referred();
+    first = first.without_reference();
     auto class_ = first.as_class();
     return class_ && Declaration(*class_) == Declaration(c);
 }

@@ -288,8 +288,7 @@ Analysed<Expression> InitializationRules::parenthesized_union(
 
 Checked InitializationRules::complete(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     return TemplateRules(context).complete(type);
 }
 
@@ -355,15 +354,9 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (auto array = destination.as_array()) {
         /* [ext:gnu_zero_length_array]: of a flexible array member, no
            element */
-        if (!array->has_bound()) {
-            ScratchFrame<Expression> none(context.scratch);
-            Type empty =
-                context.array_of(array->element(), Optional<uint32_t>(0u));
-            return new (context) ArrayInitialization(at, empty, none);
-        }
-        Type innermost = array->element();
-        while (auto inner = innermost.as_array())
-            innermost = inner->element();
+        if (!array->has_bound())
+            return empty_array(array->element(), at);
+        Type innermost = array->element().element_type();
         if (!innermost.as_class())
             return new (context) ValueInitialized(at, destination);
         auto element = value_initialize(array->element(), at);

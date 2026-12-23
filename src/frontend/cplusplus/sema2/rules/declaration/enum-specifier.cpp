@@ -230,9 +230,7 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
                                    "defined through the enclosing one");
     }
     /* [dcl.meaning]/1: in a namespace enclosing the one declaring it */
-    Scope here = context.scope();
-    while (here.kind() == ScopeKind::TemplateParameters)
-        here = *here.enclosing();
+    Scope here = context.scope().outside_template_parameters();
     if (here.kind() != ScopeKind::Namespace || !here.encloses(members))
         return context.ill_formed(qualified.identifier(), "dcl.enum",
                                   "cannot define enumeration '{}' here: its "

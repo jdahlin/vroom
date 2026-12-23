@@ -17,9 +17,7 @@ namespace cplusplus::sema2
 
 Optional<FunctionType> OverloadedAddress::function_of(Type target)
 {
-    Type t = target;
-    if (auto reference = t.as_reference())
-        t = reference->referred();
+    Type t = target.without_reference();
     if (auto pointer = t.as_pointer())
         t = pointer->pointee();
     if (auto pointer = t.as_member_pointer())
@@ -213,9 +211,7 @@ Analysed<Expression> OverloadedAddress::resolved(Expression set, Type target)
     if (*found)
         return **found;
     /* (clang names the pointee, or the type itself of no function) */
-    Type wanted = target;
-    if (auto reference = wanted.as_reference())
-        wanted = reference->referred();
+    Type wanted = target.without_reference();
     if (auto pointer = wanted.as_pointer())
         wanted = pointer->pointee();
     if (auto pointer = wanted.as_member_pointer())

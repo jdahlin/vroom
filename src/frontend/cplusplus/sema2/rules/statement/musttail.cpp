@@ -17,24 +17,6 @@ namespace cplusplus::sema2
 namespace
 {
 
-/* the returned expression without what converts its value */
-Expression returned_call(Expression e)
-{
-    while (e.kind() == ExpressionKind::Conversion ||
-           e.kind() == ExpressionKind::LvalueToRvalue ||
-           e.kind() == ExpressionKind::Materialize)
-        e = e.operand();
-    return e;
-}
-
-bool destroyed_nontrivially(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    auto class_ = type.as_class();
-    return class_ && class_->has_nontrivial_destructor();
-}
-
 /* what a tail call's two functions are, of one signature */
 struct Side {
     FunctionType type;
@@ -221,11 +203,11 @@ Checked compatible_signatures(TailCall &tail, const Side &caller,
 Checked trivially_destroyed(TailCall &tail, const Side &caller,
                             const Side &callee)
 {
-    bool nontrivial = destroyed_nontrivially(caller.type.return_type());
+    bool nontrivial = caller.type.return_type().is_destroyed_nontrivially();
     for (Type parameter : caller.type.parameter_types())
-        nontrivial = nontrivial || destroyed_nontrivially(parameter);
+        nontrivial = nontrivial || parameter.is_destroyed_nontrivially();
     for (Type parameter : callee.type.parameter_types())
-        nontrivial = nontrivial || destroyed_nontrivially(parameter);
+        nontrivial = nontrivial || parameter.is_destroyed_nontrivially();
     if (!nontrivial)
         return done;
     return tail.because("tail call requires that the return value, all "
@@ -253,7 +235,8 @@ Checked StatementRules::nothing_left(Location at)
                 left.append({.at = v->where(),
                              .what = "jump exits scope of variable with "
                                      "__attribute__((cleanup))"});
-            if (!v->type().is_dependent() && destroyed_nontrivially(v->type()))
+            if (!v->type().is_dependent() &&
+                v->type().is_destroyed_nontrivially())
                 left.append({.at = v->where(),
                              .what = "jump exits scope of variable with "
                                      "non-trivial destructor"});
@@ -289,7 +272,7 @@ Analysed<Statement> StatementRules::tail_return(Statement made)
     if (!f || f->is_templated() || made.operand()->is_type_dependent() ||
         made.operand()->is_value_dependent())
         return marked;
-    Expression call = returned_call(*made.operand());
+    Expression call = made.operand()->returned_call();
     if (!call.is_call())
         return tail.because(no_call);
     auto own = context.type_of(*f).as_function_type();

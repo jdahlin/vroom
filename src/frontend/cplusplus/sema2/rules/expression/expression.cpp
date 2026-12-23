@@ -950,10 +950,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
     /* [temp.res]/6: of a pointer, - and ~ are invalid whatever it points
        to ([expr.unary.op]/8, /10): diagnosed at the definition, as clang
        does, though the pointee is dependent */
-    Type operand_type = operand->type();
-    if (auto reference = operand_type.as_reference())
-        operand_type = reference->referred();
-    if (operand_type.as_pointer() &&
+    if (operand->type().without_reference().as_pointer() &&
         (op == UnaryOperator::Minus || op == UnaryOperator::Complement))
         return invalid_argument(
             context.location(syntax::unary_operator(written)), *operand);

@@ -506,10 +506,7 @@ Checked InitializationRules::default_initialize_subobjects(
                 return used;
             continue;
         }
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        if (auto inner = type.as_class())
+        if (auto inner = member->type().element_type().as_class())
             made.append(*inner);
     }
     for (Class c : made)

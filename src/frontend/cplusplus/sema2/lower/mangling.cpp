@@ -290,9 +290,7 @@ Optional<Closure> Mangler::local_closure(Declaration entity)
             if (context && context->as_function())
                 return closure;
         }
-        Scope region = at->scope();
-        while (region.is_template_parameters())
-            region = *region.enclosing();
+        Scope region = at->scope().outside_template_parameters();
         at = region.owner();
     }
     return none_value;

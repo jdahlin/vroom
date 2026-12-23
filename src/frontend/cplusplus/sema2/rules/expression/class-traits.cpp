@@ -21,13 +21,6 @@ bool has_trivial_default(Class c)
            (c.default_constructor() || c.default_constructor_is_implicit());
 }
 
-Type element_of(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    return type;
-}
-
 bool ExpressionRules::is_class_query(TypeTraitKind trait)
 {
     switch (trait) {
@@ -58,7 +51,7 @@ bool ExpressionRules::is_class_query(TypeTraitKind trait)
 Analysed<bool> ExpressionRules::is_pod(Location at, Type type)
 {
     (void)at;
-    Type element = element_of(type);
+    Type element = type.element_type();
     if (auto c = element.as_class())
         return c->is_standard_layout() && has_trivial_default(*c) &&
                SpecialMemberRules(context).is_trivially_copyable(*c);
@@ -195,7 +188,7 @@ Analysed<bool> ExpressionRules::gnu_member_trait(Location at,
 Analysed<bool> ExpressionRules::unique_representation(Location at, Type type,
                                                       bool check_copyable)
 {
-    type = element_of(type).unqualified();
+    type = type.element_type().unqualified();
     if (type.is_enumeration() || type.as_pointer() || type.as_member_pointer())
         return true;
     /* (a reference member's is a pointer's) */
@@ -338,7 +331,7 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
    What clang answers by rules not followed here is refused */
 Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26)
 {
-    type = element_of(type).unqualified();
+    type = type.element_type().unqualified();
     if (type.as_reference() || type.as_function_type() || type.is_void())
         return false;
     auto refused = [&] {
@@ -458,7 +451,7 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
                                             Type type)
 {
     bool array = type.as_array().has_value();
-    Type element = element_of(type);
+    Type element = type.element_type();
     bool constant = element.is_const();
     element = element.unqualified();
     Optional<Class> c = element.as_class();

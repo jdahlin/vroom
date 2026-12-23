@@ -37,9 +37,7 @@ void InitializationRules::class_elements(Class c,
 
 bool InitializationRules::fills_flexible(Type member, Expression value)
 {
-    auto array = member.as_array();
-    if (!array || array->has_bound() || array->is_variable() ||
-        array->has_dependent_bound())
+    if (!member.is_array_of_unknown_bound())
         return false;
     auto made = value.type().as_array();
     return made && made->has_bound() && made->bound() != 0;
@@ -229,6 +227,13 @@ Analysed<Expression> InitializationRules::designated_element(Type type,
     return value;
 }
 
+Expression InitializationRules::empty_array(Type element, Location at)
+{
+    ScratchFrame<Expression> none(context.scratch);
+    Type empty = context.array_of(element, Optional<uint32_t>(0u));
+    return new (context) ArrayInitialization(at, empty, none);
+}
+
 /* /5: "For a non-union aggregate, each element that is not an explicitly
    initialized element is initialized as follows: If the element has a
    default member initializer ([class.mem]), the element is initialized
@@ -242,12 +247,8 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
     if (auto member = element.as_data_member()) {
         /* [ext:gnu_zero_length_array]: a flexible array member no clause
            reaches has no element */
-        if (auto array = type.as_array(); array && !array->has_bound()) {
-            ScratchFrame<Expression> none(context.scratch);
-            Type empty =
-                context.array_of(array->element(), Optional<uint32_t>(0u));
-            return new (context) ArrayInitialization(at, empty, none);
-        }
+        if (auto array = type.as_array(); array && !array->has_bound())
+            return empty_array(array->element(), at);
         if (Checked made = TemplateRules(context).member_initializer(*member);
             !made)
             return made.failure();
@@ -513,9 +514,7 @@ Checked InitializationRules::elements_destructible(
     const ScratchFrame<Declaration> &elements, Location at)
 {
     for (Declaration element : elements) {
-        Type type = element_type(element);
-        while (auto array = type.as_array())
-            type = array->element();
+        Type type = element_type(element).element_type();
         auto what = AccessRules::Destroyed::Base;
         if (element.as_data_member())
             what = AccessRules::Destroyed::Field;

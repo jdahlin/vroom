@@ -68,8 +68,7 @@ static OperatorForm operator_form(PreprocessingOpOrPunc op)
    become one: each specialization is checked) */
 static bool class_or_enumeration(Type type)
 {
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     return type.as_class() || type.as_enumeration() || type.is_dependent();
 }
 

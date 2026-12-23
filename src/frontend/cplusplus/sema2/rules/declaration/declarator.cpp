@@ -108,9 +108,7 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     if (!region)
         return region.failure();
     /* (in a templated definition, the parameters' scope is around it) */
-    Scope here = context.scope();
-    while (here.kind() == ScopeKind::TemplateParameters)
-        here = *here.enclosing();
+    Scope here = context.scope().outside_template_parameters();
     /* [temp.inst]/2: a specialization's member named needs it complete */
     if (region->kind() == QualifiedRegion::Kind::Class)
         if (Checked made = TemplateRules(context).complete(
@@ -677,9 +675,7 @@ Checked DeclarationRules::array_element(SyntaxElement bracket, Type element)
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
-    if (auto inner = element.as_array(); inner && !inner->has_bound() &&
-                                         !inner->has_dependent_bound() &&
-                                         !inner->is_variable())
+    if (element.is_array_of_unknown_bound())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
     return done;
@@ -1038,9 +1034,7 @@ SyntaxElement DeclarationRules::extra_qualification(QualifiedId written)
 {
     if (!context.microsoft_extensions() || !context.scope().owner())
         return {};
-    Scope here = context.scope();
-    while (here.kind() == ScopeKind::TemplateParameters)
-        here = *here.enclosing();
+    Scope here = context.scope().outside_template_parameters();
     if (here.kind() != ScopeKind::Class)
         return {};
     SyntaxElement identifier = written.identifier();

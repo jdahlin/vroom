@@ -395,6 +395,9 @@ class InitializationRules
        of one */
     static void class_elements(Class c, ScratchFrame<Declaration> *out);
     static Type element_type(Declaration element);
+    /* [ext:gnu_zero_length_array]: a flexible array member's value of no
+       elements */
+    Expression empty_array(Type element, Location at);
     Checked elements_destructible(const ScratchFrame<Declaration> &elements,
                                   Location at);
     /* [dcl.init.list]/7: a narrowing conversion of `source`, a prvalue,

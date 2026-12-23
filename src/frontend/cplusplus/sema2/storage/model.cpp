@@ -45,6 +45,24 @@ Declaration Expression::named() const
     return {*home, record.of(ExpressionKind::Name).name.declaration};
 }
 
+Expression Expression::without_conversions() const
+{
+    Expression e = *this;
+    while (e.kind() == ExpressionKind::Conversion)
+        e = e.operand();
+    return e;
+}
+
+Expression Expression::returned_call() const
+{
+    Expression e = *this;
+    while (e.kind() == ExpressionKind::Conversion ||
+           e.kind() == ExpressionKind::LvalueToRvalue ||
+           e.kind() == ExpressionKind::Materialize)
+        e = e.operand();
+    return e;
+}
+
 Expression Expression::operand() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
@@ -2022,6 +2040,14 @@ uint16_t Scope::template_levels() const
     return home->scopes[slot].template_levels;
 }
 
+Scope Scope::outside_template_parameters() const
+{
+    Scope scope = *this;
+    while (scope.is_template_parameters())
+        scope = *scope.enclosing();
+    return scope;
+}
+
 bool Scope::is_template_parameters() const
 {
     return kind() == ScopeKind::TemplateParameters;
@@ -3162,10 +3188,7 @@ bool Class::is_const_default_constructible() const
         auto member = d.as_data_member();
         if (!member || member->default_initializer())
             continue;
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        auto inner = type.as_class();
+        auto inner = member->type().element_type().as_class();
         failing += static_cast<uint32_t>(
             !inner || !inner->is_const_default_constructible());
     }
@@ -3400,10 +3423,7 @@ bool DataMember::has_variant_initializer() const
 
 Type DataMember::element_type() const
 {
-    Type element = type();
-    while (auto array = element.as_array())
-        element = array->element();
-    return element;
+    return type().element_type();
 }
 
 bool DataMember::is_overlapping() const
@@ -4134,6 +4154,45 @@ Type Type::loaded_type() const
     if (as_array())
         return *this;
     return unqualified();
+}
+
+Type Type::element_type() const
+{
+    Type element = *this;
+    while (auto array = element.as_array())
+        element = array->element();
+    return element;
+}
+
+bool Type::has_no_elements() const
+{
+    Type type = *this;
+    while (auto array = type.as_array()) {
+        if (array->has_bound() && !array->bound())
+            return true;
+        type = array->element();
+    }
+    return false;
+}
+
+bool Type::is_array_of_unknown_bound() const
+{
+    auto array = as_array();
+    return array && !array->has_bound() && !array->has_dependent_bound() &&
+           !array->is_variable();
+}
+
+bool Type::is_destroyed_nontrivially() const
+{
+    auto class_ = element_type().as_class();
+    return class_ && class_->has_nontrivial_destructor();
+}
+
+Type Type::without_reference() const
+{
+    if (auto reference = as_reference())
+        return reference->referred();
+    return *this;
 }
 
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,

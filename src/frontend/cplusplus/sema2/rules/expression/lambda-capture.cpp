@@ -68,8 +68,7 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
     Type type = declared;
     if (auto pattern = type.as_pack_expansion())
         type = *pattern;
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     if (type.as_function_type())
         return by_reference(at, value, in_template);
     /* (converted in each instantiation) */
@@ -91,10 +90,8 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
         /* /15: "(For array members, the array elements are
            direct-initialized in increasing subscript order.)": the object's
            bytes copied */
-        Type element = array->element();
-        while (auto inner = element.as_array())
-            element = inner->element();
-        if (auto c = element.as_class(); c && c->has_nontrivial_copy()) {
+        if (auto c = array->element().element_type().as_class();
+            c && c->has_nontrivial_copy()) {
             InitializationRules copying(
                 context,
                 {.kind = InitializedEntity::Kind::Variable, .place = at});

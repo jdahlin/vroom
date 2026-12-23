@@ -609,8 +609,7 @@ Failed OverloadResolution::deleted_chosen(
     if (chosen.is_defaulted() && chosen.object_class() &&
         ComparisonRules::is_comparison(chosen.name())) {
         Type compared = (*chosen.parameters().begin()).type;
-        if (auto reference = compared.as_reference())
-            compared = reference->referred();
+        compared = compared.without_reference();
         Failed failed = context.ill_formed(
             at, "class.compare.default",
             "object of type '{}' cannot be compared because its '{}' is "

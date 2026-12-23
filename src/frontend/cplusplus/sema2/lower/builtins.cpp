@@ -603,12 +603,7 @@ Value Lowering::nan(Expression e, Value text, FunctionBuilder &b)
 {
     Scalar type = *scalar_of(e.type());
     bool signaling = e.called().builtin() == BuiltinId::SignalingNan;
-    Expression written = *e.arguments().begin();
-    while (written.kind() == ExpressionKind::Conversion)
-        written = written.operand();
-    Optional<uint64_t> payload;
-    if (written.kind() == ExpressionKind::StringLiteral)
-        payload = context.nan_payload(written.string_units());
+    auto payload = context.nan_payload(*e.arguments().begin());
     FloatingFormat format = floating_format(type);
     if (payload && signaling) {
         /* (one of no payload would be an infinity: clang sets the next
@@ -820,9 +815,7 @@ Value Lowering::arm_builtin(Expression e, FunctionBuilder &b)
         return none;
     }
     /* (the register a string literal names, as clang's llvm.read_register) */
-    Expression text = *argument;
-    while (text.kind() == ExpressionKind::Conversion)
-        text = text.operand();
+    Expression text = argument->without_conversions();
     std::array<char, 80> written = {"mrs %0, "};
     size_t size = strlen(written.data());
     bool named = text.kind() == ExpressionKind::StringLiteral;
@@ -875,9 +868,7 @@ Value Lowering::cpu_builtin(Expression e, FunctionBuilder &b)
         return none;
     }
     bool is = id == BuiltinId::CpuIs;
-    Expression text = *e.arguments().begin();
-    while (text.kind() == ExpressionKind::Conversion)
-        text = text.operand();
+    Expression text = (*e.arguments().begin()).without_conversions();
     if (text.kind() != ExpressionKind::StringLiteral) {
         refuse(e.where(), "expr.call", "a CPU builtin's name");
         return none;

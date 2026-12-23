@@ -27,8 +27,7 @@ Optional<Variable> Lowering::returned_variable(Expression operand) const
         source = operand.operand();
     }
     /* (/3: a move of the variable first) */
-    while (source.kind() == ExpressionKind::Conversion)
-        source = source.operand();
+    source = source.without_conversions();
     if (source.kind() != ExpressionKind::Name)
         return none_value;
     auto v = source.declaration()->as_variable();

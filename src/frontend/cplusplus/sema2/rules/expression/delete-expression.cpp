@@ -115,9 +115,7 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
         if (Checked made = TemplateRules(context).complete(pointee); !made)
             return made.failure();
     bool complete = !pointee.is_void() && pointee.is_complete();
-    Type object = pointee;
-    while (auto elements = object.as_array())
-        object = elements->element();
+    Type object = pointee.element_type();
     auto c = object.as_class();
     if (c && !complete) {
         context.warning(at, "delete-incomplete",

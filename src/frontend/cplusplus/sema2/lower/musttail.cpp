@@ -34,11 +34,7 @@ bool Lowering::nothing_to_destroy() const
 
 void Lowering::tail_return(Statement s, FunctionBuilder &b)
 {
-    Expression returned_value = *s.operand();
-    while (returned_value.kind() == ExpressionKind::Conversion ||
-           returned_value.kind() == ExpressionKind::LvalueToRvalue ||
-           returned_value.kind() == ExpressionKind::Materialize)
-        returned_value = returned_value.operand();
+    Expression returned_value = s.operand()->returned_call();
     if (!returned_value.is_call()) {
         refuse_tail(s.where(), "a musttail call of this form");
         return;

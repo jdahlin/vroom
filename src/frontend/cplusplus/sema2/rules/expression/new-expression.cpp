@@ -390,9 +390,7 @@ ExpressionRules::new_values(NewParts parts,
     if (!allocated.is_complete() || allocated.is_void())
         return context.ill_formed(
             at, "expr.new", "allocation of incomplete type '{}'", allocated);
-    Type object = allocated;
-    while (auto array = object.as_array())
-        object = array->element();
+    Type object = allocated.element_type();
     auto c = object.as_class();
     if (c) {
         const std::array asked = {Type::of_class(*c)};
@@ -554,9 +552,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
                                  const ScratchFrame<Expression> &clauses)
 {
     Location at = parts.at;
-    Type object = parts.allocated;
-    while (auto array = object.as_array())
-        object = array->element();
+    Type object = parts.allocated.element_type();
     auto c = object.as_class();
     bool array = parts.count || parts.allocated.as_array();
     InitializationRules initialization(
@@ -660,9 +656,7 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
                                 ScratchFrame<Expression> *converted)
 {
     Location at = parts.at;
-    Type object = parts.allocated;
-    while (auto array = object.as_array())
-        object = array->element();
+    Type object = parts.allocated.element_type();
     Optional<Class> c = object.as_class();
     if (parts.global)
         c = none_value;
@@ -768,9 +762,7 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
                                         Function allocation)
 {
     Location at = parts.at;
-    Type object = parts.allocated;
-    while (auto array = object.as_array())
-        object = array->element();
+    Type object = parts.allocated.element_type();
     Optional<Class> c = object.as_class();
     if (parts.global)
         c = none_value;

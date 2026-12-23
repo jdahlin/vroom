@@ -15,8 +15,7 @@ namespace cplusplus::sema2
    reference type." */
 bool Evaluator::castable(Expression at, Type type, bool from)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     bool union_ = c && c->key() == ClassKey::Union;
     if (type.as_member_pointer()) {

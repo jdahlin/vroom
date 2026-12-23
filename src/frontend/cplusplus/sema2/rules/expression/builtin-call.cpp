@@ -180,16 +180,6 @@ Analysed<Expression> ExpressionRules::constant_probe(Location place,
         place, Type::fundamental(FundamentalType::Int), operand, constant));
 }
 
-/* the string-literal a NaN's payload is written in, or none */
-static Optional<uint64_t> nan_payload(const Context &context, Expression text)
-{
-    while (text.kind() == ExpressionKind::Conversion)
-        text = text.operand();
-    if (text.kind() != ExpressionKind::StringLiteral)
-        return none_value;
-    return context.nan_payload(text.string_units());
-}
-
 /* an infinity, or a NaN of `payload`, of a type whose values are
    kept in binary128's form: the payload at the bottom of its format's
    fraction */
@@ -253,7 +243,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     Optional<uint64_t> nan;
     switch (builtin.id) {
     case BuiltinId::QuietNan: {
-        auto payload = nan_payload(context, arguments[0]);
+        auto payload = context.nan_payload(arguments[0]);
         if (!payload)
             return none;
         /* (a float's 22 bits at the top of a double's 51) */
@@ -271,7 +261,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     /* (of a double or a float, the lowering's: a signaling NaN is quieted
        where a constant is converted) */
     case BuiltinId::SignalingNan: {
-        auto payload = nan_payload(context, arguments[0]);
+        auto payload = context.nan_payload(arguments[0]);
         /* (a _Float16's is its two bytes, which keep it signaling; a
            payload of none is the bit below the quiet one) */
         if (payload && type.fundamental_type() == FundamentalType::Float16) {
@@ -488,9 +478,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     case BuiltinId::CpuIs:
     case BuiltinId::CpuSupports:
     case BuiltinId::ArmRsr64: {
-        Expression text = arguments[0];
-        while (text.kind() == ExpressionKind::Conversion)
-            text = text.operand();
+        Expression text = arguments[0].without_conversions();
         if (!arguments[0].is_value_dependent() &&
             text.kind() != ExpressionKind::StringLiteral)
             return context.ill_formed(place, "expr.call",

@@ -379,8 +379,7 @@ Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
 /* (a class type, or an array of one: its class) */
 static Optional<Class> destroyed_class(Type type)
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     return type.as_class();
 }
 
@@ -500,18 +499,6 @@ static Checked constexpr_subobjects(Context &context, Function destructor)
     return done;
 }
 
-/* [ext:gnu_zero_length_array]: an array of no elements, of which nothing
-   is destroyed */
-static bool no_elements(Type type)
-{
-    while (auto array = type.as_array()) {
-        if (array->has_bound() && !array->bound())
-            return true;
-        type = array->element();
-    }
-    return false;
-}
-
 /* [class.dtor]/15: the destructors a destructor of `c` invokes are
    accessible */
 static Checked subobject_destructors(Context &context, Class c)
@@ -520,7 +507,7 @@ static Checked subobject_destructors(Context &context, Class c)
     for (Declaration d : c.members())
         if (auto member = d.as_data_member(); member &&
                                               !member->is_anonymous_union() &&
-                                              !no_elements(member->type()))
+                                              !member->type().has_no_elements())
             if (auto inner = destroyed_class(member->type()))
                 if (Checked checked = access.destructor_accessible(
                         member->where(), *inner, AccessRules::Destroyed::Field);
@@ -694,9 +681,7 @@ static Analysed<Function> defaulted_comparison(Context &context,
 {
     Optional<Class> of = function.object_class();
     for (Parameter parameter : function.parameters()) {
-        Type type = parameter.type;
-        if (auto reference = type.as_reference())
-            type = reference->referred();
+        Type type = parameter.type.without_reference();
         if (!of)
             of = type.as_class();
     }

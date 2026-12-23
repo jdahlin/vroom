@@ -773,8 +773,7 @@ DeclarationRules::trailing_type_id(SyntaxRef written,
    function or other type made of it drops it */
 AliasAlignment kept_alias(Type specified, Type declared, AliasAlignment asked)
 {
-    if (auto reference = declared.as_reference())
-        declared = reference->referred();
+    declared = declared.without_reference();
     while (!(declared == specified)) {
         auto array = declared.as_array();
         if (!array) {
@@ -794,14 +793,11 @@ AliasAlignment kept_alias(Type specified, Type declared, AliasAlignment asked)
 Checked DeclarationRules::aligned_elements(SyntaxElement at, Type declared,
                                            AliasAlignment alias)
 {
-    if (auto reference = declared.as_reference())
-        declared = reference->referred();
+    declared = declared.without_reference();
     auto array = declared.as_array();
     if (!array || !alias.bytes || declared.is_dependent())
         return done;
-    Type element = array->element();
-    while (auto inner = element.as_array())
-        element = inner->element();
+    Type element = array->element().element_type();
     auto layout = context.layout(element);
     if (!layout || layout->size % alias.bytes == 0)
         return done;
@@ -1436,8 +1432,7 @@ void DeclarationRules::carry_alias(Type declared, AliasAlignment alias,
     }
     if (function)
         context.carry_alignment(declared, Context::Carried::Result);
-    while (auto array = declared.as_array())
-        declared = array->element();
+    declared = declared.element_type();
     if (auto reference = declared.as_reference())
         context.carry_alignment(reference->referred(),
                                 Context::Carried::Pointee);
@@ -1474,9 +1469,7 @@ Checked DeclarationRules::take_alias(DeclaratorMeaning &meaning, Type specified,
        is kept for alignof and for what is reached through it) */
     if (!object || meaning.type.as_reference())
         return done;
-    Type element = meaning.type;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = meaning.type.element_type();
     if (!element.is_dependent())
         if (auto natural = context.layout(element);
             natural && kept.bytes > natural->alignment)

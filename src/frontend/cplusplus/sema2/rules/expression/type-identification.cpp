@@ -72,8 +72,7 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
     if (type.is_dependent() || (operand && operand->is_type_dependent()))
         return new (context) TypeIdentity(at, result, type, operand, false);
     /* /4, /5: the referenced type, cv-unqualified */
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     if (!type.as_array())
         type = type.unqualified();
     else if (type.is_const() || type.is_volatile())

@@ -642,6 +642,18 @@ class Type
     /* [conv.lval]/1: the type of a prvalue read from an object of this
        type: cv-unqualified, and T of an _Atomic(T) that is no class */
     Type loaded_type() const;
+    /* the type of an array's elements that are no arrays, or this type */
+    Type element_type() const;
+    /* [ext:gnu_zero_length_array]: an array of no elements, one of its
+       bounds 0 */
+    bool has_no_elements() const;
+    /* [dcl.array]/4: an array whose bound is neither written nor left to
+       an instantiation or the run time */
+    bool is_array_of_unknown_bound() const;
+    /* its elements' class, or it, has a non-trivial destructor */
+    bool is_destroyed_nontrivially() const;
+    /* [expr.type]/1: the type a reference refers to, or this type */
+    Type without_reference() const;
     /* [dcl.fct]: the function type's view, for a function type */
     inline Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as

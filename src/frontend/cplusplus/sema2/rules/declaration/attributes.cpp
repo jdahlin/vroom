@@ -1303,8 +1303,7 @@ Checked strict_enough(Context &context, Location at,
 {
     if (!asked.alignas_ || !asked.alignment || type.is_dependent())
         return done;
-    if (auto reference = type.as_reference())
-        type = reference->referred();
+    type = type.without_reference();
     auto natural = context.layout(type);
     if (!natural || asked.alignment >= natural->alignment)
         return done;

@@ -113,8 +113,7 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
    modified during its lifetime": an object with one is not read-only */
 bool Lowering::has_mutable_member(Type type) const
 {
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto c = type.as_class();
     if (!c)
         return false;

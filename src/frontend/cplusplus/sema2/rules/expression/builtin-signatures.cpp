@@ -325,9 +325,7 @@ Analysed<Type> BuiltinSignatures::object_pointer()
         return wrong(0, wanted);
     /* [ptr.launder]/2: "T is neither a function type nor cv void", and
        clang asks for a complete one */
-    Type element = *object;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = object->element_type();
     if (auto of = element.as_class()) {
         auto completed = TemplateRules(context).complete(*of);
         if (!completed)
@@ -369,9 +367,7 @@ Analysed<Type> BuiltinSignatures::relocation()
         return wrong(0, "a pointer to a non-const object");
     if (!(to->unqualified() == from->unqualified()))
         return wrong(1, "a pointer to the first's type");
-    Type element = *to;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = to->element_type();
     if (auto of = element.as_class()) {
         auto completed = TemplateRules(context).complete(*of);
         if (!completed)

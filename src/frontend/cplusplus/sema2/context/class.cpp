@@ -96,10 +96,7 @@ void Context::mark_constructed(Class c, Location at, bool destroyed)
         auto member = d.as_data_member();
         if (!member)
             continue;
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        if (auto inner = type.as_class())
+        if (auto inner = member->type().element_type().as_class())
             mark_constructed(*inner, Declaration(c).where());
     }
 }

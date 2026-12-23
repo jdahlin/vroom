@@ -250,16 +250,10 @@ Checked DeclarationRules::flexible_array_members(Class defined)
         }
         last = *member;
         Type type = member->type();
-        auto array = type.as_array();
-        if (array && !array->has_bound() && !array->has_dependent_bound() &&
-            !array->is_variable()) {
+        if (type.is_array_of_unknown_bound()) {
             flexible = *member;
             ends = true;
-            Type element = array->element();
-            while (auto inner = element.as_array())
-                element = inner->element();
-            if (auto c = element.as_class();
-                c && c->has_nontrivial_destructor())
+            if (type.is_destroyed_nontrivially())
                 failed.add(context.ill_formed(
                     member->where(), "ext:gnu_zero_length_array",
                     "flexible array member '{}' of type '{}' with non-trivial "
@@ -1589,8 +1583,7 @@ void DeclarationRules::property_member(
     if (!no_effects(context, meaning.effects))
         return;
     /* `T x[]`: x[i] is get(i) */
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     Optional<Name> get, put;
     if (accessors.get)
         get = context.name(accessors.get);
@@ -1829,8 +1822,7 @@ static Checked default_member_initializer(Context &context,
         of = *holder->scope().owner()->as_class();
     }
     EnteredScope in(context, of.members());
-    if (auto array = deferred.member.type().as_array();
-        array && !array->has_bound() && !array->has_dependent_bound())
+    if (deferred.member.type().is_array_of_unknown_bound())
         return context.ill_formed(deferred.initializer, "dcl.array",
                                   "array bound cannot be deduced from a "
                                   "default member initializer");
@@ -2334,17 +2326,14 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
        (GCC and clang take it, [ext:gnu_zero_length_array]; its place in the
        class: flexible_array_members) */
     Type object = type;
-    if (auto array = type.as_array();
-        array && !array->has_bound() && !array->has_dependent_bound())
-        object = array->element();
+    if (type.is_array_of_unknown_bound())
+        object = type.as_array()->element();
     /* (a dependent type is complete or not in each specialization) */
     if (Checked made = TemplateRules(context).complete(object); !made)
         return made.failure();
     /* (a member class's member of the class template around it, whose
        specialization is complete where the member class's is) */
-    Type element = type;
-    while (auto array = element.as_array())
-        element = array->element();
+    Type element = type.element_type();
     bool around = false;
     if (auto c = element.as_class())
         around = Declaration(*c).scope().is_template_parameters() &&

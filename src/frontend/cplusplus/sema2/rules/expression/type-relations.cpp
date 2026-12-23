@@ -353,8 +353,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
                                               CheckedSpan<const Type> types)
 {
     auto complete = [&](Type t) -> Checked {
-        while (auto array = t.as_array())
-            t = array->element();
+        t = t.element_type();
         auto c = t.unqualified().as_class();
         if (!c)
             return done;
@@ -470,8 +469,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     if (trait == TypeTraitKind::IsConvertible ||
         trait == TypeTraitKind::IsNothrowConvertible)
         object = types[1];
-    while (auto array = object.as_array())
-        object = array->element();
+    object = object.element_type();
     auto c = object.as_class();
     if (!c)
         return true;
@@ -577,8 +575,7 @@ Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
     for (Parameter parameter : parameters)
         last = parameter.type;
     bool by_value = !last.as_reference();
-    if (auto referred = last.as_reference())
-        last = referred->referred();
+    last = last.without_reference();
     if (last.unqualified() != Type::of_class(c) ||
         (by_value && !SpecialMemberRules(context).is_trivially_copyable(c)))
         return false;
@@ -589,8 +586,7 @@ Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
         if (auto member = d.as_data_member())
             subobjects.append(member->type());
     for (Type type : subobjects) {
-        while (auto array = type.as_array())
-            type = array->element();
+        type = type.element_type();
         type = type.unqualified();
         if (type.as_reference())
             return false;

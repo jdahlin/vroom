@@ -181,8 +181,7 @@ const char *bypassed(Variable v)
         return "";
     if (auto array = type.as_array(); array && array->is_variable())
         return "jump bypasses initialization of variable length array";
-    while (auto array = type.as_array())
-        type = array->element();
+    type = type.element_type();
     auto class_ = type.as_class();
     /* (default-initialized: no initializer, or a class's constructor
        called with no arguments) */
@@ -287,11 +286,7 @@ void collect_destroyed(Scope s, Optional<DeclarationIndex> after,
             out.append({.at = v->where(),
                         .what = "jump exits scope of variable with "
                                 "__attribute__((cleanup))"});
-        Type type = v->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        if (auto class_ = type.as_class();
-            class_ && class_->has_nontrivial_destructor())
+        if (v->type().is_destroyed_nontrivially())
             out.append({.at = v->where(),
                         .what = "jump exits scope of variable with "
                                 "non-trivial destructor"});

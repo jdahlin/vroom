@@ -13,14 +13,6 @@
 namespace cplusplus::sema2
 {
 
-/* the type of an element of an array of `type`, or `type` */
-static Type element_type(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    return type;
-}
-
 static Declaration declaration_of(const Subobject &s)
 {
     if (s.base)
@@ -52,7 +44,7 @@ SpecialMemberRules::default_initialization(Class of, Type type, bool base)
     using Reason = UninitializedSubobject::Reason;
     if (type.as_reference())
         return Reason::Reference;
-    Type element = element_type(type);
+    Type element = type.element_type();
     auto inner = element.as_class();
     if (element.is_const() &&
         !(inner && inner->is_const_default_constructible()))
@@ -157,7 +149,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
         auto member = d.as_data_member();
         Optional<Class> inner;
         if (member)
-            inner = element_type(member->type()).as_class();
+            inner = member->element_type().as_class();
         if (!inner)
             continue;
         if (member->is_anonymous_union() &&
@@ -227,16 +219,6 @@ bool SpecialMemberRules::default_constructible(Class c)
     return !uninitialized_subobject(c, {}, true);
 }
 
-static bool of_no_elements(Type type)
-{
-    while (auto array = type.as_array()) {
-        if (array->has_bound() && !array->bound())
-            return true;
-        type = array->element();
-    }
-    return false;
-}
-
 /* [class.base.init]/9: "if the entity is an anonymous union or a variant
    member ([class.union.anon]), no initialization is performed"; of the
    implicit constructor of a union, /2.5: "X is a union and all of its
@@ -279,12 +261,12 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
         if (union_) {
             variants++;
             const_variants +=
-                static_cast<uint32_t>(element_type(member->type()).is_const());
+                static_cast<uint32_t>(member->element_type().is_const());
             if (!first)
                 first = member;
             initialized_variant =
                 initialized_variant || member->has_variant_initializer();
-            auto inner = element_type(member->type()).as_class();
+            auto inner = member->element_type().as_class();
             if (inner && !unusable)
                 if (auto reason = default_initialization(
                         of, Type::of_class(*inner), false))
@@ -310,7 +292,7 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
         /* [ext:gnu_zero_length_array] [impl.clang]: a constructor written
            constructs none of no elements, which an implicit one is deleted
            for all the same */
-        if (!implicit && of_no_elements(member->type()))
+        if (!implicit && member->type().has_no_elements())
             continue;
         if (named || member->has_default_initializer())
             continue;
@@ -318,7 +300,7 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
             return UninitializedSubobject{
                 .reason = *reason,
                 .subobject = {.member = member},
-                .class_ = element_type(member->type()).as_class()};
+                .class_ = member->element_type().as_class()};
     }
     /* [class.default.ctor]/2.1: "X is a union that has a variant member with
        a non-trivial default constructor and no variant member of X has a
@@ -329,7 +311,7 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
         return UninitializedSubobject{
             .reason = UninitializedSubobject::Reason::Variant,
             .subobject = {.member = nontrivial},
-            .class_ = element_type(nontrivial->type()).as_class()};
+            .class_ = nontrivial->element_type().as_class()};
     if (implicit && union_ && variants && variants == const_variants)
         return UninitializedSubobject{.reason =
                                           UninitializedSubobject::Reason::Const,

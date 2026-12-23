@@ -14,7 +14,4 @@ namespace cplusplus::sema2
    deleted one too) */
 bool has_trivial_default(Class c);
 
-/* a type with its array extents taken off */
-Type element_of(Type type);
-
 } // namespace cplusplus::sema2

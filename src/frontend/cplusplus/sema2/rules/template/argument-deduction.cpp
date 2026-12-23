@@ -644,9 +644,7 @@ Analysed<Optional<Function>> TemplateRules::addressed_specialization(
 bool TemplateRules::deduce_from_list(Type parameter, Expression list,
                                      ScratchFrame<Deduced> &deduced)
 {
-    Type p = parameter;
-    if (auto reference = p.as_reference())
-        p = reference->referred();
+    Type p = parameter.without_reference();
     Optional<Type> element;
     if (auto array = p.as_array()) {
         element = array->element();
@@ -889,8 +887,7 @@ TemplateRules::agrees_with_specified(Expression p, TemplateArgument a,
 {
     if (a.kind != TemplateArgumentKind::Value)
         return none_value;
-    while (p.kind() == ExpressionKind::Conversion)
-        p = p.operand();
+    p = p.without_conversions();
     if (p.kind() != ExpressionKind::TemplateParameterValue ||
         p.template_parameter().depth != depth)
         return none_value;
