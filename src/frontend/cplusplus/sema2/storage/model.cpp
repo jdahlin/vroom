@@ -635,7 +635,7 @@ bool Expression::is_value_dependent() const
     /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
        type */
     case ExpressionKind::TypeTrait: {
-        bool dependent = false;
+        bool dependent = trait_operand().has_value();
         for (uint32_t i = 0; i < trait_arity(); i++)
             dependent =
                 dependent || trait_argument(i).is_instantiation_dependent();
@@ -1851,6 +1851,14 @@ Type Expression::trait_argument(uint32_t i) const
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
     Run<StoredType> run = home->type_traits[v.type_trait.record].arguments;
     return Type::bound(*home, home->trait_arguments[run.first.after(i)]);
+}
+
+Optional<Expression> Expression::trait_operand() const
+{
+    const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
+    if (auto operand = home->type_traits[v.type_trait.record].operand)
+        return Expression(*home, *operand);
+    return none_value;
 }
 
 /* the declaration a name in a scope stands for: a using-declaration's,

@@ -448,7 +448,11 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append("(");
         spell(d, out, made->operand, DiagnosticText());
         out.append(")");
-    } else if (auto class_ = type.as_class()) {
+    } else if (auto class_ = type.as_class(); class_ && d.naming) {
+        d.naming->append(out, *class_);
+    } else if (auto named = type.as_enumeration(); named && d.naming) {
+        d.naming->append(out, *named);
+    } else if (class_) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())
             spell_arguments(d, out, *s);

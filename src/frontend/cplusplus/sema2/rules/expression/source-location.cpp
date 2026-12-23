@@ -47,6 +47,16 @@ SourceLocationRules::written(ClangSourceLocationExpression e)
                            "this source location builtin");
 }
 
+Analysed<Expression> SourceLocationRules::predefined(SourceLocationKind which,
+                                                     SyntaxElement token)
+{
+    Location at = context.location(token);
+    Optional<DeclarationIndex> in;
+    if (auto function = context.enclosing_function())
+        in = function->index();
+    return make(which, at, at, in);
+}
+
 Optional<SourceLocationUse>
 SourceLocationRules::use_of(ExpressionIndex node) const
 {
@@ -95,8 +105,13 @@ Analysed<Expression> SourceLocationRules::used_at(Expression e, Location at)
 Analysed<Expression> SourceLocationRules::rebound(Expression e, Location at,
                                                   Optional<DeclarationIndex> in)
 {
-    if (auto use = use_of(e.index()))
+    if (auto use = use_of(e.index())) {
+        /* (a predefined name is that of where it is written) */
+        if (use->which == SourceLocationKind::Func ||
+            use->which == SourceLocationKind::PrettyFunction)
+            return e;
         return make(use->which, use->written, at, in);
+    }
     /* an immediate invocation: made of the call again, its value this
        place's */
     if (e.kind() == ExpressionKind::Constant)
@@ -190,6 +205,10 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
     case SourceLocationKind::Object:
         made = object(written, p, in);
         break;
+    case SourceLocationKind::Func:
+    case SourceLocationKind::PrettyFunction:
+        made = named_array(which, written, in);
+        break;
     }
     if (!made)
         return made;
@@ -199,6 +218,48 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
                                          .at = at,
                                          .in = in});
     return made;
+}
+
+/* the array a predefined name is in the function `in`: outside a function
+   __func__ is empty and __PRETTY_FUNCTION__ "top level" ([impl.clang]).
+   The signature of a template's pattern differs from its
+   specializations': its array's bound is value-dependent */
+Analysed<Expression>
+SourceLocationRules::named_array(SourceLocationKind which, Location written,
+                                 Optional<DeclarationIndex> in)
+{
+    DiagnosticText name;
+    bool pattern = false;
+    if (which == SourceLocationKind::Func) {
+        if (in)
+            append_function_name(context, name, context.declaration(*in));
+    } else if (!in) {
+        name.append("top level");
+    } else {
+        Declaration function = context.declaration(*in);
+        auto f = function.as_function();
+        pattern = f && f->is_templated();
+        if (!pattern && !append_pretty_function_name(context, name, function))
+            return context.not_yet(written, "ext:clang_predefined_names",
+                                   "the name of this function");
+    }
+    StringUnits units = context.synthesized_units(name.text(), name.size());
+    Type element =
+        Type::fundamental(FundamentalType::Char).qualified({.const_ = true});
+    Type array = context.array_of(element, Optional<uint32_t>(units.count + 1));
+    if (pattern) {
+        std::array<Expression, 1> length{
+            Expression(new (context) LiteralExpression(
+                written, Type::fundamental(context.size_type()),
+                uint64_t{units.count + 1}, LiteralCategory::Integer))};
+        Expression bound = new (context)
+            DependentOperationNode(written, DependentForm::Initialize, 0,
+                                   {length.data(), length.size()},
+                                   Type::fundamental(context.size_type()));
+        array = context.dependent_array_of(element, bound);
+    }
+    return Expression(new (context)
+                          StringLiteralExpression(written, array, units));
 }
 
 /* a string of `length` characters, as a string-literal's value */
@@ -258,6 +319,22 @@ Analysed<Expression> SourceLocationRules::object(Location written,
     auto implementation = implementation_class(written);
     if (!implementation)
         return implementation.failure();
+    /* (a template's pattern: the value is each specialization's, made
+       again by it) */
+    if (in) {
+        auto f = context.declaration(*in).as_function();
+        if (f && f->is_templated()) {
+            std::array<Expression, 1> line{
+                Expression(new (context) LiteralExpression(
+                    written, Type::fundamental(FundamentalType::UnsignedInt),
+                    uint64_t{position.line}, LiteralCategory::Integer))};
+            return Expression(new (context) DependentOperationNode(
+                written, DependentForm::Initialize, 0,
+                {line.data(), line.size()},
+                context.pointer_to(Type::of_class(*implementation)
+                                       .qualified({.const_ = true}))));
+        }
+    }
     DiagnosticText function;
     if (in && (!append_pretty_function_name(context, function,
                                             context.declaration(*in)) ||

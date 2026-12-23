@@ -148,7 +148,7 @@ asm-labels	compiles
 asm-symbol-address-constexpr-pointer	compiles
 asm-symbolic-address-constraint	compiles
 asm-tied-narrower-input	compiles
-assign-base-nonconst-operator	not-yet	ext:clang_type_traits
+assign-base-nonconst-operator	compiles
 assign-braced-beside-template	compiles
 assign-braced-empty-defaulted-move	compiles
 assign-braced-empty-template	compiles
@@ -286,7 +286,7 @@ builtin-bits-and-classes	compiles
 builtin-body-calls	compiles
 builtin-c23-va-start-result-address	not-yet	lex.name
 builtin-char-memchr-result	compiles
-builtin-common-type	not-yet	dcl.pre
+builtin-common-type	compiles
 builtin-constant-p-enumeration	compiles
 builtin-elementwise-abs	compiles
 builtin-expression-in-parentheses	compiles
@@ -1155,10 +1155,10 @@ expr.const-inherited-member-operator	compiles
 expr.const-inherited-size	compiles
 expr.const-lambda-to-pointer	compiles
 expr.const-member-call-on-local-member	compiles
-expr.const-member-pointer	not-yet	dcl.pre
+expr.const-member-pointer	compiles
 expr.const-mutable-member	compiles
 expr.const-nested-members-returned	compiles
-expr.const-predefined-function-name	not-yet	expr.prim
+expr.const-predefined-function-name	compiles
 expr.const-preincrement-through-pointer	compiles
 expr.const-range-for-capture	compiles
 expr.const-reference-result-of-call	compiles
@@ -1242,7 +1242,7 @@ ext.clang-atomic-class	compiles
 ext.clang-builtin-invoke-reference-wrapper	compiles
 ext.clang-builtin-invoke-smart-pointer	compiles
 ext.clang-class-nullable	compiles
-ext.clang-cpp-relocatable-defaulted	not-yet	ext:clang_type_traits
+ext.clang-cpp-relocatable-defaulted	compiles
 ext.clang-enable-if-parameters	compiles
 ext.clang-enable-if-template-parameter	compiles
 ext.clang-ext-vector-swizzle-several-elements	compiles
@@ -1250,13 +1250,13 @@ ext.clang-internal-linkage	not-yet	dcl.attr.grammar
 ext.clang-pack-dynamic-class	not-yet	cpp.pragma
 ext.clang-pack-indexing	not-yet	ext.clang
 ext.clang-pragma-attribute-target	compiles
-ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	ext:clang_type_traits
-ext.clang-trivially-equality-comparable-class	not-yet	ext:clang_type_traits
+ext.clang-trivially-equality-comparable-captureless-lambda-member	compiles
+ext.clang-trivially-equality-comparable-class	compiles
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	compiles
 ext.clang.intrinsic-headers	not-yet	ext:gnu_complex
-ext.clang.relocatable-constructor-template	not-yet	ext:clang_type_traits
+ext.clang.relocatable-constructor-template	compiles
 ext.clang.source-location-object	compiles
 ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
 ext.gnu-attribute-uninitialized	compiles
@@ -1404,7 +1404,7 @@ gnu-builtin-prefetch-alloca	compiles
 gnu-builtin-shufflevector	compiles
 gnu-builtin-trivially-constructible	compiles
 gnu-builtin-vector	compiles
-gnu-builtin-virtual-base	not-yet	ext:clang_type_traits
+gnu-builtin-virtual-base	compiles
 gnu-cleanup	not-yet	dcl.attr.grammar
 gnu-code-align	compiles
 gnu-complex-arithmetic	not-yet	expr.unary
@@ -1594,7 +1594,7 @@ lookup-past-horizon-goes-outward	compiles
 loop-bound-reload-fold	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
-make-signedness	not-yet	dcl.pre
+make-signedness	compiles
 mangle-alias-decltype-bindings	compiles
 mangle-alias-expansion	compiles
 mangle-alias-ladder	compiles
@@ -2236,12 +2236,12 @@ pointer-to-member-incomplete-class	compiles
 postponed-bodies-grow	compiles
 pragma-pack-labels	compiles
 pragma-pack-layout	compiles
-predefined-func-name	not-yet	expr.prim
-predefined-name-unnamed-template-parameter	not-yet	expr.prim
-predefined-pretty-function-clang	not-yet	expr.prim
+predefined-func-name	compiles
+predefined-name-unnamed-template-parameter	compiles
+predefined-pretty-function-clang	compiles
 preserve-most-fallback	not-yet	dcl.attr.grammar
-pretty-function-generic-lambda	not-yet	expr.prim
-pretty-function-lambda-trailing-return	not-yet	expr.prim
+pretty-function-generic-lambda	compiles
+pretty-function-lambda-trailing-return	compiles
 primary-base-nonfirst	compiles
 primary-virtual-base-layout	compiles
 primary-virtual-base-lost	compiles
@@ -3127,12 +3127,12 @@ trivially-constructible-constructor-template	compiles
 trivially-copyable-constructor-template	compiles
 trivially-copyable-mutable-member	compiles
 trivially-copyable-template-assignment	compiles
-trivially-equality-comparable-user-operator	not-yet	ext:clang_type_traits
+trivially-equality-comparable-user-operator	compiles
 two-function-parameter-packs	compiles
 type-constraint-trailing-pack	compiles
 type-pack-element	compiles
-type-traits-class-properties	not-yet	ext:clang_type_traits
-type-traits-relocatable	not-yet	ext:clang_type_traits
+type-traits-class-properties	compiles
+type-traits-relocatable	compiles
 typedef-aligned-below-scalar	not-yet	ext:gnu_attributes
 typedef-aligned-class-name	not-yet	ext:gnu_attributes
 typedef-aligned	not-yet	ext:gnu_attributes
@@ -3373,7 +3373,7 @@ vir-direct-unnamed-trivial-abi-parameter	compiles
 vir-direct-unsigned-to-float	compiles
 vir-direct-varargs	compiles
 vir-direct-variadic-definition	compiles
-vir-direct-variadic-strings	not-yet	expr.prim
+vir-direct-variadic-strings	compiles
 vir-direct-vector-minmax	not-yet	lex.name
 vir-direct-vector-operators	compiles
 vir-direct-vector-shuffle	compiles

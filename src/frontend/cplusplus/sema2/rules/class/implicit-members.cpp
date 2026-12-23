@@ -69,7 +69,7 @@ static Name assignment_name()
    constructor of an lvalue reference, a move constructor of an rvalue
    reference; [class.copy.assign]/1, /3: an operator= of one parameter, the
    class or a reference to it */
-static Optional<CopyMember> copy_member(Function f, Class c)
+Optional<CopyMember> copy_member(Function f, Class c)
 {
     bool constructor = f.is_constructor();
     ParameterList parameters = f.parameters();

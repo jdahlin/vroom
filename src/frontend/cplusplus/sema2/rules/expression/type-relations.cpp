@@ -381,6 +381,21 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     case TypeTraitKind::ReferenceConstructsFromTemporary:
     case TypeTraitKind::ReferenceConvertsFromTemporary:
         return binds_temporary(at, types[0], types[1]);
+    case TypeTraitKind::IsVirtualBaseOf: {
+        auto base = unqualified(types[0]).as_class();
+        auto derived = unqualified(types[1]).as_class();
+        if (!base || !derived || base->key() == ClassKey::Union ||
+            derived->key() == ClassKey::Union)
+            return false;
+        if (Checked made = complete(types[1]); !made)
+            return made.failure();
+        return derived->virtual_base(*base).has_value();
+    }
+    case TypeTraitKind::LtSynthesizesFromSpaceship:
+    case TypeTraitKind::LeSynthesizesFromSpaceship:
+    case TypeTraitKind::GtSynthesizesFromSpaceship:
+    case TypeTraitKind::GeSynthesizesFromSpaceship:
+        return synthesizes_from_spaceship(at, trait, types[0], types[1]);
     default:
         break;
     }
@@ -459,6 +474,172 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         return exception_unknown(at, *ended.unknown);
     return ended.accessible() && (!nothrow || ended.nothrow) &&
            (!trivially || !c->has_nontrivial_destructor());
+}
+
+/* `e` or a part of it is a call of an operator<=> */
+static bool calls_three_way(Expression e)
+{
+    if ((e.kind() == ExpressionKind::Call ||
+         e.kind() == ExpressionKind::MemberCall) &&
+        e.called().name() ==
+            Name::operator_of(PreprocessingOpOrPunc::Spaceship))
+        return true;
+    bool found = false;
+    for (Expression operand : e.operands())
+        found = found || calls_three_way(operand);
+    return found;
+}
+
+/* [ext:clang_type_traits] __builtin_lt_synthesizes_from_spaceship(T, U)
+   (and le, gt, ge): whether declval<T>() < declval<U>() chooses a candidate
+   rewritten from an operator<=> ([over.match.oper]/3.4, /8) */
+Analysed<bool> ExpressionRules::synthesizes_from_spaceship(Location at,
+                                                           TypeTraitKind trait,
+                                                           Type left,
+                                                           Type right)
+{
+    PreprocessingOpOrPunc op = PreprocessingOpOrPunc::Less;
+    if (trait == TypeTraitKind::LeSynthesizesFromSpaceship)
+        op = PreprocessingOpOrPunc::LessEqual;
+    if (trait == TypeTraitKind::GtSynthesizesFromSpaceship)
+        op = PreprocessingOpOrPunc::Greater;
+    if (trait == TypeTraitKind::GeSynthesizesFromSpaceship)
+        op = PreprocessingOpOrPunc::GreaterEqual;
+    if (left.is_void() || right.is_void())
+        return false;
+    Expression first = declared_value(context, at, left);
+    Expression second = declared_value(context, at, right);
+    auto made = unrelated(context, [&]() -> Analysed<Expression> {
+        auto called = overloaded_operator(at, op, first, second);
+        if (!called)
+            return called.failure();
+        if (!*called)
+            return first;
+        return **called;
+    });
+    if (!made)
+        return made.failure();
+    return *made && calls_three_way(**made);
+}
+
+/* [impl.clang] HasNonDeletedDefaultedEqualityComparison: no union; a
+   lambda without captures; the operator== that const C& == const C&
+   selects is defaulted and takes C (by value only if C is trivially
+   copyable); each base passes, and each member (array element) is no
+   reference, an enumeration that is trivially equality comparable, or a
+   class that passes */
+Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
+{
+    if (Checked made = TemplateRules(context).complete(c); !made)
+        return made.failure();
+    if (c.key() == ClassKey::Union)
+        return false;
+    if (c.is_closure())
+        return c.is_empty();
+    Type object = context.qualified(Type::of_class(c), {.const_ = true});
+    Type reference = context.reference_to(object, true);
+    Expression first = declared_value(context, at, reference);
+    Expression second = declared_value(context, at, reference);
+    auto made = unrelated(context, [&]() -> Analysed<Expression> {
+        auto called = overloaded_operator(at, PreprocessingOpOrPunc::EqualEqual,
+                                          first, second);
+        if (!called)
+            return called.failure();
+        if (!*called)
+            return first;
+        return **called;
+    });
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return false;
+    Expression chosen = **made;
+    while (chosen.kind() != ExpressionKind::Call &&
+           chosen.kind() != ExpressionKind::MemberCall) {
+        Optional<Expression> inner;
+        for (Expression operand : chosen.operands())
+            inner = operand;
+        if (!inner)
+            return false;
+        chosen = *inner;
+    }
+    Function f = chosen.called();
+    ParameterList parameters = f.parameters();
+    if (!f.is_defaulted() || f.is_deleted() || parameters.empty())
+        return false;
+    Type last = (*parameters.begin()).type;
+    for (Parameter parameter : parameters)
+        last = parameter.type;
+    bool by_value = !last.as_reference();
+    if (auto referred = last.as_reference())
+        last = referred->referred();
+    if (last.unqualified() != Type::of_class(c) ||
+        (by_value && !SpecialMemberRules(context).is_trivially_copyable(c)))
+        return false;
+    OwnedArray<Type> subobjects;
+    for (BaseClass base : c.bases())
+        subobjects.append(Type::of_class(base.base));
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            subobjects.append(member->type());
+    for (Type type : subobjects) {
+        while (auto array = type.as_array())
+            type = array->element();
+        type = type.unqualified();
+        if (type.as_reference())
+            return false;
+        if (type.is_enumeration()) {
+            auto enumeration = equality_comparable(at, type);
+            if (!enumeration || !*enumeration)
+                return enumeration;
+        }
+        auto inner = type.as_class();
+        if (!inner)
+            continue;
+        /* (a captureless lambda's closure compares as nothing) */
+        if (inner->is_closure() && !inner->closure()->has_lambda_capture())
+            continue;
+        auto passes = equality_of_subobjects(at, *inner);
+        if (!passes || !*passes)
+            return passes;
+    }
+    return true;
+}
+
+/* __is_trivially_equality_comparable: equality is that of the object
+   representations */
+Analysed<bool> ExpressionRules::equality_comparable(Location at, Type type)
+{
+    if (auto c = type.as_class()) {
+        auto compares = equality_of_subobjects(at, *c);
+        if (!compares || !*compares)
+            return compares;
+        return unique_representation(at, type, false);
+    }
+    /* (an enumeration's is the built-in comparison, unless an operator==
+       takes it) */
+    if (type.is_enumeration()) {
+        Type reference = context.reference_to(
+            context.qualified(type, {.const_ = true}), true);
+        Expression first = declared_value(context, at, reference);
+        Expression second = declared_value(context, at, reference);
+        auto made = unrelated(context, [&]() -> Analysed<Expression> {
+            auto called = overloaded_operator(
+                at, PreprocessingOpOrPunc::EqualEqual, first, second);
+            if (!called)
+                return called.failure();
+            if (!*called)
+                return first;
+            return **called;
+        });
+        if (!made)
+            return made.failure();
+        return !*made || ((*made)->kind() != ExpressionKind::Call &&
+                          (*made)->kind() != ExpressionKind::MemberCall);
+    }
+    if (type.as_function_type() || type.as_reference() || type.is_void())
+        return false;
+    return unique_representation(at, type, false);
 }
 
 } // namespace cplusplus::sema2

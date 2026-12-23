@@ -228,12 +228,14 @@ struct StringLiteralExpression : ExpressionNode {
 struct TypeTraitExpression : ExpressionNode {
     template <class At>
     TypeTraitExpression(At at, Type result, uint32_t value, TypeTraitKind trait,
-                        CheckedSpan<const Type> arguments)
+                        CheckedSpan<const Type> arguments,
+                        Optional<Expression> operand = none_value)
         : ExpressionNode(at, result, ValueCategory::Prvalue,
                          ExpressionKind::TypeTrait,
                          {.type_trait = {.value = value}})
     {
-        record.payload.type_trait.record = made_in().asked(trait, arguments);
+        record.payload.type_trait.record =
+            made_in().asked(trait, arguments, operand);
     }
 };
 

@@ -509,6 +509,16 @@ class ExpressionRules
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
+    Analysed<Expression> value_category_trait(
+        ClangTypeTraitExpression written, SyntaxElement keyword, bool lvalue,
+        const ScratchFrame<SyntaxElement> &argument, uint32_t arguments);
+    /* __array_extent(T, N), N a converted or value-dependent integer */
+    Analysed<Expression> extent_value(Location at, Type type,
+                                      Expression dimension);
+    Analysed<Expression>
+    array_extent(ClangTypeTraitExpression written, SyntaxElement keyword,
+                 const ScratchFrame<SyntaxElement> &argument,
+                 uint32_t arguments);
     /* [ext:clang_bit_cast], [ext:gnu_offsetof] (object-representation.cpp) */
     Analysed<Expression> bit_cast(ClangBitCastExpression written);
     Analysed<Expression> bit_cast(Location at, Type to, Expression operand);
@@ -714,6 +724,26 @@ class ExpressionRules
                                  CheckedSpan<const Type> types);
     Analysed<Optional<Expression>>
     direct_initialization(Location at, CheckedSpan<const Type> types);
+    /* [ext:clang_type_traits] the traits of a class's declarations
+       (class-traits.cpp) */
+    static bool is_class_query(TypeTraitKind trait);
+    Analysed<bool> class_query(Location at, TypeTraitKind trait, Type type);
+    Analysed<bool> gnu_member_trait(Location at, TypeTraitKind trait, Class c);
+    Analysed<bool> relocatable(Location at, Type type, bool cpp26);
+    Analysed<bool> unique_representation(Location at, Type type,
+                                         bool check_copyable);
+    struct UniqueExtent {
+        bool unique = false;
+        uint64_t bits = 0;
+    };
+    Analysed<UniqueExtent> unique_extent(Location at, Class c,
+                                         bool check_copyable);
+    Analysed<bool> is_pod(Location at, Type type);
+    /* (type-relations.cpp: by overload resolution) */
+    Analysed<bool> equality_comparable(Location at, Type type);
+    Analysed<bool> equality_of_subobjects(Location at, Class c);
+    Analysed<bool> synthesizes_from_spaceship(Location at, TypeTraitKind trait,
+                                              Type left, Type right);
     Analysed<bool> binds_temporary(Location at, Type to, Type from);
     Analysed<Optional<Expression>> assignment_of(Location at, Type to,
                                                  Type from);

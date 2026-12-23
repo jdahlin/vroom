@@ -70,6 +70,10 @@ struct DeletedBecause {
 
 Class variant_class(Class c);
 
+/* [class.copy.ctor]/1, /2, [class.copy.assign]/1, /3: the copy or move
+   member of `c` that `f`, a member of it, is; none of another function */
+Optional<CopyMember> copy_member(Function f, Class c);
+
 class SpecialMemberRules
 {
   public:

@@ -67,6 +67,18 @@ struct MemberName {
     Declaration of;
 };
 
+/* [impl.clang] how a class or enumeration is named where the diagnostics'
+   spelling is not the one wanted (__PRETTY_FUNCTION__'s): the type at the
+   bottom of a declarator */
+class TypeNaming
+{
+  public:
+    virtual void append(DiagnosticText &out, Declaration named) const = 0;
+
+  protected:
+    ~TypeNaming() = default;
+};
+
 /* (a SourceReader: a diagnostic is at a place in the source) */
 class Diagnostics : public SourceReader
 {
@@ -134,6 +146,8 @@ class Diagnostics : public SourceReader
     /* [impl.clang] the type as clang prints it in a diagnostic: `int *`,
        `const int *const`, `int[3]`, `int (*)(int)` */
     void append_type(DiagnosticText &out, Type type) const;
+    /* ... its classes and enumerations named by it (none: as here) */
+    Optional<const TypeNaming &> naming;
     /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
        `operator`; of another declaration nothing */
     void append_conversion_type(DiagnosticText &out, Declaration d) const;

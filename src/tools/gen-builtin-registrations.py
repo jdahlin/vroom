@@ -250,6 +250,8 @@ SEMA2_BUILTINS = (
      {'NoThrow'}, None),
     ('StrCmp', 'StrCmp', '__builtin_strcmp', 'int(char const*, char const*)',
      {'NoThrow', 'Constexpr'}, None),
+    ('StrNCmp', 'StrNCmp', '__builtin_strncmp',
+     'int(char const*, char const*, size_t)', {'NoThrow', 'Constexpr'}, None),
     ('StrLen', 'StrLen', '__builtin_strlen', 'size_t(char const*)',
      {'NoThrow', 'Constexpr'}, None),
     ('Popcountg', 'Popcountg', '__builtin_popcountg', 'int(...)',
@@ -289,9 +291,10 @@ SEMA2_ALIASES = {
 }
 # the builtins that are calls of the C library's function of the same name
 SEMA2_ALIASES |= dict.fromkeys(
-    ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen'), 'string.h')
+    ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen', 'strncmp'),
+    'string.h')
 SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
-                 'strlen', 'abs', 'labs', 'llabs')
+                 'strlen', 'strncmp', 'abs', 'labs', 'llabs')
 # the library functions' builtin forms that clang computes itself, of their
 # own prototypes
 SEMA2_OPERATIONS = {'Copysign': 'CopySign', 'PowI': 'Powi'}

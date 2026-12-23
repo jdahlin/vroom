@@ -299,6 +299,8 @@ void unexpanded_packs(const Context &context, Expression pattern,
     case ExpressionKind::TypeTrait:
         for (Type argument : pattern.trait_arguments())
             unexpanded_packs(context, argument, packs);
+        if (auto operand = pattern.trait_operand())
+            unexpanded_packs(context, *operand, packs);
         return;
     case ExpressionKind::VariableTemplateId:
         in_template_id(context, pattern.written_variable(), packs);

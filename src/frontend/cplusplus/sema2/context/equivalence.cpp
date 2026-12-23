@@ -170,6 +170,10 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
     case ExpressionKind::TypeTrait: {
         if (a.trait() != b.trait() || a.trait_arity() != b.trait_arity())
             return Equivalence::Different;
+        if (a.trait_operand().has_value() != b.trait_operand().has_value())
+            return Equivalence::Different;
+        if (a.trait_operand())
+            types = equivalent(context, *a.trait_operand(), *b.trait_operand());
         for (uint32_t i = 0; i < a.trait_arity(); i++)
             types = both(types, equivalent(context, a.trait_argument(i),
                                            b.trait_argument(i)));

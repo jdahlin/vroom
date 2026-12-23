@@ -61,7 +61,25 @@ enum class TypeTraitKind : uint8_t {
        has_unique_object_representations */
     HasTrivialConstructor,
     HasTrivialDestructor,
+    HasTrivialCopy,
+    HasTrivialAssign,
+    HasTrivialMoveConstructor,
+    HasTrivialMoveAssign,
+    HasNothrowConstructor,
+    HasNothrowCopy,
+    HasNothrowAssign,
+    HasNothrowMoveAssign,
     HasUniqueObjectRepresentations,
+    /* [ext:clang_type_traits]: of relocation, comparison and lifetime */
+    IsTriviallyRelocatable,
+    IsCppTriviallyRelocatable,
+    IsTriviallyEqualityComparable,
+    IsCompleteType,
+    IsImplicitLifetime,
+    IsBitwiseCloneable,
+    CanPassInRegs,
+    /* (its value-dependent form: the others are literals) */
+    ArrayExtent,
     /* [meta.unary.prop]: of an initialization or assignment */
     IsConstructible,
     IsTriviallyConstructible,
@@ -77,6 +95,11 @@ enum class TypeTraitKind : uint8_t {
     IsNothrowConvertible,
     IsLayoutCompatible,
     IsPointerInterconvertibleBaseOf,
+    IsVirtualBaseOf,
+    LtSynthesizesFromSpaceship,
+    LeSynthesizesFromSpaceship,
+    GtSynthesizesFromSpaceship,
+    GeSynthesizesFromSpaceship,
     IsSame,
     /* [meta.const.eval]: __builtin_is_constant_evaluated, of no type */
     IsConstantEvaluated,
@@ -106,6 +129,11 @@ constexpr TraitShape trait_shape(TypeTraitKind trait)
     case TypeTraitKind::IsPointerInterconvertibleBaseOf:
     case TypeTraitKind::ReferenceConstructsFromTemporary:
     case TypeTraitKind::ReferenceConvertsFromTemporary:
+    case TypeTraitKind::IsVirtualBaseOf:
+    case TypeTraitKind::LtSynthesizesFromSpaceship:
+    case TypeTraitKind::LeSynthesizesFromSpaceship:
+    case TypeTraitKind::GtSynthesizesFromSpaceship:
+    case TypeTraitKind::GeSynthesizesFromSpaceship:
         return {.arity = 2, .related = true};
     case TypeTraitKind::IsSame:
         return {.arity = 2};
@@ -221,6 +249,51 @@ inline constexpr std::array type_trait_names = {
                   .trait = TypeTraitKind::IsConvertible},
     TraitSpelling{.name = "__is_same", .trait = TypeTraitKind::IsSame},
     TraitSpelling{.name = "__is_same_as", .trait = TypeTraitKind::IsSame},
+    TraitSpelling{.name = "__has_trivial_copy",
+                  .trait = TypeTraitKind::HasTrivialCopy},
+    TraitSpelling{.name = "__has_trivial_assign",
+                  .trait = TypeTraitKind::HasTrivialAssign},
+    TraitSpelling{.name = "__has_trivial_move_constructor",
+                  .trait = TypeTraitKind::HasTrivialMoveConstructor},
+    TraitSpelling{.name = "__has_trivial_move_assign",
+                  .trait = TypeTraitKind::HasTrivialMoveAssign},
+    TraitSpelling{.name = "__has_nothrow_constructor",
+                  .trait = TypeTraitKind::HasNothrowConstructor},
+    TraitSpelling{.name = "__has_nothrow_copy",
+                  .trait = TypeTraitKind::HasNothrowCopy},
+    TraitSpelling{.name = "__has_nothrow_assign",
+                  .trait = TypeTraitKind::HasNothrowAssign},
+    TraitSpelling{.name = "__has_nothrow_move_assign",
+                  .trait = TypeTraitKind::HasNothrowMoveAssign},
+    TraitSpelling{.name = "__is_trivially_relocatable",
+                  .trait = TypeTraitKind::IsTriviallyRelocatable},
+    TraitSpelling{.name = "__builtin_is_cpp_trivially_relocatable",
+                  .trait = TypeTraitKind::IsCppTriviallyRelocatable},
+    TraitSpelling{.name = "__is_trivially_equality_comparable",
+                  .trait = TypeTraitKind::IsTriviallyEqualityComparable},
+    TraitSpelling{.name = "__is_complete_type",
+                  .trait = TypeTraitKind::IsCompleteType},
+    TraitSpelling{.name = "__builtin_is_implicit_lifetime",
+                  .trait = TypeTraitKind::IsImplicitLifetime},
+    TraitSpelling{.name = "__is_bitwise_cloneable",
+                  .trait = TypeTraitKind::IsBitwiseCloneable},
+    TraitSpelling{.name = "__can_pass_in_regs",
+                  .trait = TypeTraitKind::CanPassInRegs},
+    TraitSpelling{.name = "__builtin_is_virtual_base_of",
+                  .trait = TypeTraitKind::IsVirtualBaseOf},
+    TraitSpelling{.name = "__builtin_lt_synthesizes_from_spaceship",
+                  .trait = TypeTraitKind::LtSynthesizesFromSpaceship},
+    TraitSpelling{.name = "__builtin_le_synthesizes_from_spaceship",
+                  .trait = TypeTraitKind::LeSynthesizesFromSpaceship},
+    TraitSpelling{.name = "__builtin_gt_synthesizes_from_spaceship",
+                  .trait = TypeTraitKind::GtSynthesizesFromSpaceship},
+    TraitSpelling{.name = "__builtin_ge_synthesizes_from_spaceship",
+                  .trait = TypeTraitKind::GeSynthesizesFromSpaceship},
+    TraitSpelling{.name = "__reference_binds_to_temporary",
+                  .trait = TypeTraitKind::ReferenceConstructsFromTemporary},
+    TraitSpelling{.name = "__is_sealed", .trait = TypeTraitKind::IsFinal},
+    TraitSpelling{.name = "__array_extent",
+                  .trait = TypeTraitKind::ArrayExtent},
 };
 
 /* clang's spelling of a trait, the one its printer gives */

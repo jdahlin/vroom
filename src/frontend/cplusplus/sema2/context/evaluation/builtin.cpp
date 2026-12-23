@@ -41,8 +41,9 @@ Evaluated Evaluator::byte(Expression at, ConstantAddress from, uint64_t i,
     return value(element.value >> (i % size * 8) & 0xff);
 }
 
-/* [impl.clang] */
-Evaluated Evaluator::compared_bytes(Expression call, bool strings)
+/* [impl.clang]: `strings` end at a NUL, `bounded` comparisons at their
+   count too */
+Evaluated Evaluator::compared_bytes(Expression call, bool strings, bool bounded)
 {
     Expression::Arguments arguments = call.arguments();
     auto next = arguments.begin();
@@ -55,7 +56,7 @@ Evaluated Evaluator::compared_bytes(Expression call, bool strings)
     if (!right)
         return right;
     uint64_t count = UINT64_MAX;
-    if (!strings) {
+    if (bounded) {
         Evaluated given = prvalue(*++next);
         if (!given)
             return given;
@@ -436,9 +437,11 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         return value(0);
     case BuiltinId::MemCmp:
     case BuiltinId::StrCmp:
+    case BuiltinId::StrNCmp:
         if (folding())
             break;
-        return compared_bytes(call, builtin == BuiltinId::StrCmp);
+        return compared_bytes(call, builtin != BuiltinId::MemCmp,
+                              builtin != BuiltinId::StrCmp);
     case BuiltinId::StrLen:
         return searched_bytes(call, true);
     case BuiltinId::MemChr:

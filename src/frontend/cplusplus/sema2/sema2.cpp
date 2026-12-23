@@ -64,6 +64,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
     State &s = *state;
     SyntaxScope views(s.syntax);
     Measurement analysis(s.statistics);
+    s.context.translation_unit = SyntaxRef(s.tree.root);
     s.declarations.translation_unit(
         syntax::TranslationUnit(SyntaxRef(s.tree.root)));
     for (TokenIndex unread : s.parser.unread_attributes)

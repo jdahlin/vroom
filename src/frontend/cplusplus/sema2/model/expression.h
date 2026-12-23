@@ -634,6 +634,8 @@ class Expression : public Handle<ExpressionIndex>
     TypeTraitKind trait() const;
     uint32_t trait_arity() const;
     Type trait_argument(uint32_t i) const;
+    /* __array_extent's dimension, where it is value-dependent */
+    Optional<Expression> trait_operand() const;
     /* [lex.literal]: a Literal's kind */
     LiteralCategory literal_category() const;
     /* [lex.string]: a StringLiteral's code units */

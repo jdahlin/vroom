@@ -78,13 +78,18 @@ Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
 }
 
 TypeTraitIndex Context::asked(TypeTraitKind trait,
-                              CheckedSpan<const Type> arguments)
+                              CheckedSpan<const Type> arguments,
+                              Optional<Expression> operand)
 {
     Run<StoredType> run{.first = storage.trait_arguments.next(),
                         .count = arguments.size()};
     for (Type argument : arguments)
         storage.trait_arguments.append(argument.stored());
-    return storage.type_traits.append({.arguments = run, .trait = trait});
+    Optional<ExpressionIndex> held;
+    if (operand)
+        held = operand->index();
+    return storage.type_traits.append(
+        {.arguments = run, .trait = trait, .operand = held});
 }
 
 void *StagedNode::operator new(size_t size, Context &context)
@@ -1945,9 +1950,13 @@ void Context::define_class(Class defined)
         while (auto array = type.as_array())
             type = array->element();
         auto inner = type.as_class();
+        /* (a member's class with no default constructor at all has no
+           trivial one either) */
         record.nontrivial_default_constructor =
             record.nontrivial_default_constructor ||
-            (inner && !inner->has_trivial_default_constructor());
+            (inner && (!inner->has_trivial_default_constructor() ||
+                       !(inner->default_constructor() ||
+                         inner->default_constructor_is_implicit())));
         /* [class.copy.ctor]/11.3, [class.dtor]/8.3: a member's (a copy
        constructor "selected" is the declared one or the implicit one) */
         record.nontrivial_copy =

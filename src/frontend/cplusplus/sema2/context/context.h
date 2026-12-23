@@ -143,8 +143,8 @@ class Context : public Diagnostics
     Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
     Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
     Run<DeclarationIndex> listed(CheckedSpan<const Declaration> declarations);
-    TypeTraitIndex asked(TypeTraitKind trait,
-                         CheckedSpan<const Type> arguments);
+    TypeTraitIndex asked(TypeTraitKind trait, CheckedSpan<const Type> arguments,
+                         Optional<Expression> operand);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
     /* the type a record holds, of this translation unit */
@@ -1122,6 +1122,8 @@ class Context : public Diagnostics
         return return_type;
     }
     /* ... the function itself, when the body is a declared one's */
+    /* the translation-unit's syntax (written_signature reads it) */
+    SyntaxRef translation_unit;
     Optional<Function> enclosing_function() const
     {
         return function_;

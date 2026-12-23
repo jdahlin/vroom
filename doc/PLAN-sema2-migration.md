@@ -251,7 +251,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | | package | what | programs | compile after it |
 |---|---|---|---|---|
 | R1 | Source locations | `__builtin_LINE`, `FILE`, `FILE_NAME`, `FUNCTION`, `FUNCSIG`, `COLUMN`, `source_location`: as default arguments and member initializers they take the caller's place; a default argument used before it is analysed | 10 | 10 |
-| R2 | Predefined names and type traits | `__func__`, `__FUNCTION__`, `__PRETTY_FUNCTION__` everywhere; every type trait sema1 has; `static_assert` of a class or pointer value; `__builtin_common_type` | 19 | |
+| R2 | Predefined names and type traits | `__func__`, `__FUNCTION__`, `__PRETTY_FUNCTION__` everywhere; every type trait sema1 has; `static_assert` of a class or pointer value; `__builtin_common_type` | 19 | 19 |
 | R3 | Attributes of declarations | `pass_object_size`, `pass_dynamic_object_size`, `diagnose_if`, `internal_linkage`, `init_priority`, `no_destroy`, `annotate`, visibility, attributes of class templates, forward declarations, deduction-guides and explicit specializations | 21 | |
 | R4 | Attributes that change code | `cleanup`, `musttail`, `preserve_most`, `forceinline` and `noinline` statements | 14 | |
 | R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | |
@@ -414,13 +414,16 @@ Their programs:
 
 Left by the packages (refused):
 
-- R1: `__builtin_FUNCSIG`; the printed name of a specialization, template,
-  lambda, local class or inline namespace's function, and of one whose types
-  may be written otherwise than as declared (R2's printer,
-  `rules/basic/function-name.cpp`); a member whose default constructor, called
-  for one subobject, takes a source location and is used for another; a
-  temporary a default member initializer binds that must be destroyed in a
-  constant expression.
+- R1: `__builtin_FUNCSIG` and `__FUNCSIG__` (MSVC targets'); a member whose
+  default constructor, called for one subobject, takes a source location and
+  is used for another; a temporary a default member initializer binds that
+  must be destroyed in a constant expression.
+- R2: the printed signature of a function with a parameter of function type,
+  a return type written around the name, a trailing return type in a
+  template, or an inherited constructor's; a value category trait of a
+  dependent expression; the trivial relocatability of some unions; the errors
+  clang adds where it explains an unsatisfied `__is_assignable` (3 runs of
+  `type-traits-unsatisfied-diags-std.cpp` are `wrong` by those two lines).
 
 ## Conditional operator and composite types
 

@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "../../context/context.h"
+#include "../../context/written-signature.h"
 
 namespace cplusplus::sema2
 {
@@ -13,8 +13,7 @@ namespace cplusplus::sema2
 /* (of an implicit constructor: `in` is its class) */
 void append_function_name(Context &context, DiagnosticText &out,
                           Declaration in);
-/* false: a spelling which is not analysed yet (a template's, a lambda's, a
-   local class's or an inline namespace's member's) */
+/* false: a spelling which is not analysed yet, or one too long to keep */
 bool append_pretty_function_name(Context &context, DiagnosticText &out,
                                  Declaration in);
 

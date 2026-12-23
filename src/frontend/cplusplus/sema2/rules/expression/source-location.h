@@ -17,6 +17,9 @@ class SourceLocationRules
     }
     /* the builtin where it is written */
     Analysed<Expression> written(ClangSourceLocationExpression e);
+    /* __func__ and its like, a primary-expression at `token` */
+    Analysed<Expression> predefined(SourceLocationKind which,
+                                    SyntaxElement token);
     /* a value of `e` comes from a builtin, which a use of a default
        argument or default member initializer makes again */
     bool names_place(Expression e) const;
@@ -40,6 +43,8 @@ class SourceLocationRules
                                  Optional<DeclarationIndex> in);
     Analysed<Expression> string(Location written, const char *text,
                                 size_t length);
+    Analysed<Expression> named_array(SourceLocationKind which, Location written,
+                                     Optional<DeclarationIndex> in);
     Analysed<Expression> object(Location written,
                                 const SourcePosition &position,
                                 Optional<DeclarationIndex> in);

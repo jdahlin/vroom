@@ -93,13 +93,25 @@ class DiagnosticText
     {
         return buffer[0];
     }
+    /* (NUL of an empty text) */
+    char last() const
+    {
+        if (!used)
+            return '\0';
+        return buffer[used - 1];
+    }
+    void clear()
+    {
+        used = 0;
+        buffer[0] = '\0';
+    }
     const char *text() const
     {
         return buffer.data();
     }
 
   private:
-    std::array<char, 512> buffer{};
+    std::array<char, 1024> buffer{};
     uint32_t used = 0;
 };
 

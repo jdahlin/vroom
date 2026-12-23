@@ -15,11 +15,16 @@
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
 #include "expressions.h"
+#include "class-traits.h"
 #include "literal-type.h"
 #include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
+#include "../initialization/initialization.h"
+#include "../../context/restore.h"
+
+#include <string_view>
 
 namespace cplusplus::sema2
 {
@@ -63,15 +68,6 @@ enum class Completeness : uint8_t {
     BoundedElement,
     Itself,
 };
-
-/* [class.prop]/2: a trivial class "has one or more eligible default
-   constructors ..., all of which are trivial" ([ext:clang_type_traits] a
-   deleted one too) */
-static bool has_trivial_default(Class c)
-{
-    return c.has_trivial_default_constructor() &&
-           (c.default_constructor() || c.default_constructor_is_implicit());
-}
 
 /* [dcl.constexpr]/3, [class.dtor]/9: a constexpr destructor, or an implicit
    one whose subobjects' are */
@@ -175,6 +171,18 @@ static Completeness completeness(TypeTraitKind trait)
     case TypeTraitKind::HasTrivialConstructor:
     case TypeTraitKind::HasTrivialDestructor:
     case TypeTraitKind::HasUniqueObjectRepresentations:
+    case TypeTraitKind::HasTrivialCopy:
+    case TypeTraitKind::HasTrivialAssign:
+    case TypeTraitKind::HasTrivialMoveConstructor:
+    case TypeTraitKind::HasTrivialMoveAssign:
+    case TypeTraitKind::HasNothrowConstructor:
+    case TypeTraitKind::HasNothrowCopy:
+    case TypeTraitKind::HasNothrowAssign:
+    case TypeTraitKind::HasNothrowMoveAssign:
+    case TypeTraitKind::IsTriviallyRelocatable:
+    case TypeTraitKind::IsCppTriviallyRelocatable:
+    case TypeTraitKind::IsTriviallyEqualityComparable:
+    case TypeTraitKind::IsBitwiseCloneable:
         return Completeness::Element;
     case TypeTraitKind::IsTriviallyDestructible:
     case TypeTraitKind::IsDestructible:
@@ -185,6 +193,8 @@ static Completeness completeness(TypeTraitKind trait)
     case TypeTraitKind::IsPolymorphic:
     case TypeTraitKind::IsAbstract:
     case TypeTraitKind::IsFinal:
+    case TypeTraitKind::IsImplicitLifetime:
+    case TypeTraitKind::CanPassInRegs:
         return Completeness::Itself;
     case TypeTraitKind::IsVoid:
     case TypeTraitKind::IsIntegral:
@@ -227,6 +237,13 @@ static Completeness completeness(TypeTraitKind trait)
     case TypeTraitKind::IsPointerInterconvertibleBaseOf:
     case TypeTraitKind::IsSame:
     case TypeTraitKind::IsConstantEvaluated:
+    case TypeTraitKind::ArrayExtent:
+    case TypeTraitKind::IsCompleteType:
+    case TypeTraitKind::IsVirtualBaseOf:
+    case TypeTraitKind::LtSynthesizesFromSpaceship:
+    case TypeTraitKind::LeSynthesizesFromSpaceship:
+    case TypeTraitKind::GtSynthesizesFromSpaceship:
+    case TypeTraitKind::GeSynthesizesFromSpaceship:
     case TypeTraitKind::ReferenceConstructsFromTemporary:
     case TypeTraitKind::ReferenceConvertsFromTemporary:
         return Completeness::None;
@@ -505,11 +522,23 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         if (auto element = e.as_class())
             return !element->has_nontrivial_destructor();
         return !function && !is_void;
-    /* [meta.unary.prop] has_unique_object_representations, of a scalar or
-       an array of one (a class is refused before) */
+    /* (class_query) */
     case TypeTraitKind::HasUniqueObjectRepresentations:
-        return !atomic && (e.is_integral() || e.is_enumeration() ||
-                           e.as_pointer().has_value());
+    case TypeTraitKind::HasTrivialCopy:
+    case TypeTraitKind::HasTrivialAssign:
+    case TypeTraitKind::HasTrivialMoveConstructor:
+    case TypeTraitKind::HasTrivialMoveAssign:
+    case TypeTraitKind::HasNothrowConstructor:
+    case TypeTraitKind::HasNothrowCopy:
+    case TypeTraitKind::HasNothrowAssign:
+    case TypeTraitKind::HasNothrowMoveAssign:
+    case TypeTraitKind::IsTriviallyRelocatable:
+    case TypeTraitKind::IsCppTriviallyRelocatable:
+    case TypeTraitKind::IsTriviallyEqualityComparable:
+    case TypeTraitKind::IsCompleteType:
+    case TypeTraitKind::IsImplicitLifetime:
+    case TypeTraitKind::IsBitwiseCloneable:
+    case TypeTraitKind::CanPassInRegs:
     case TypeTraitKind::IsConstructible:
     case TypeTraitKind::IsTriviallyConstructible:
     case TypeTraitKind::IsNothrowConstructible:
@@ -523,8 +552,14 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsPointerInterconvertibleBaseOf:
     case TypeTraitKind::ReferenceConstructsFromTemporary:
     case TypeTraitKind::ReferenceConvertsFromTemporary:
+    case TypeTraitKind::IsVirtualBaseOf:
+    case TypeTraitKind::LtSynthesizesFromSpaceship:
+    case TypeTraitKind::LeSynthesizesFromSpaceship:
+    case TypeTraitKind::GtSynthesizesFromSpaceship:
+    case TypeTraitKind::GeSynthesizesFromSpaceship:
     case TypeTraitKind::IsSame:
     case TypeTraitKind::IsConstantEvaluated:
+    case TypeTraitKind::ArrayExtent:
         break;
     }
     return false;
@@ -543,6 +578,12 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     Optional<TypeTraitKind> trait;
     if (!spelled.failed)
         trait = trait_named(spelled.p, length);
+    std::string_view name(spelled.p, length);
+    if (name == "__is_lvalue_expr" || name == "__is_rvalue_expr")
+        return value_category_trait(
+            written, keyword, name == "__is_lvalue_expr", argument, arguments);
+    if (name == "__array_extent")
+        return array_extent(written, keyword, argument, arguments);
     if (!trait)
         return context.not_yet(written, "ext:clang_type_traits",
                                "this type trait");
@@ -623,10 +664,6 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
                                   "type trait requires {} arguments; have {}",
                                   common::Int128{shape.arity},
                                   common::Int128{types.size()});
-    if (which == TypeTraitKind::HasUniqueObjectRepresentations &&
-        without_extents(types[0]).element.as_class())
-        return context.not_yet(at, "ext:clang_type_traits",
-                               "the unique object representations of a class");
     if (which == TypeTraitKind::IsSame)
         return new (context)
             TypeTraitExpression(at, result, types[0] == types[1], which, types);
@@ -652,9 +689,119 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         if (auto c = without_extents(types[0]).element.unqualified().as_class())
             if (auto unknown = destruction(context, *c).unknown)
                 return exception_unknown(at, *unknown);
+    if (is_class_query(which)) {
+        auto held = class_query(at, which, types[0]);
+        if (!held)
+            return held.failure();
+        return new (context) TypeTraitExpression(
+            at, result, static_cast<uint32_t>(*held), which, types);
+    }
     return new (context) TypeTraitExpression(
         at, result, static_cast<uint32_t>(answer(context, which, types[0])),
         which, types);
+}
+
+/* [ext:clang_type_traits] __is_lvalue_expr(expression) and
+   __is_rvalue_expr(expression): the expression's value category
+   ([basic.lval]); clang's rvalue is a prvalue, so an xvalue is neither */
+Analysed<Expression> ExpressionRules::value_category_trait(
+    ClangTypeTraitExpression written, SyntaxElement keyword, bool lvalue,
+    const ScratchFrame<SyntaxElement> &argument, uint32_t arguments)
+{
+    if (arguments != 1 || syntax::trait_argument_type_id(argument[0]))
+        return context.not_yet(written, "ext:clang_type_traits",
+                               "this form of the value category traits");
+    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    auto operand = expression(argument[0]);
+    if (!operand)
+        return operand.failure();
+    if (operand->is_type_dependent() || operand->is_value_dependent())
+        return context.not_yet(written, "temp.dep.constexpr",
+                               "a value category trait of a dependent "
+                               "expression");
+    bool answer = operand->category() == ValueCategory::Prvalue;
+    if (lvalue)
+        answer = operand->category() == ValueCategory::Lvalue;
+    return Expression(new (context) LiteralExpression(
+        context.location(keyword), Type::fundamental(FundamentalType::Bool),
+        uint64_t{answer}, LiteralCategory::Integer));
+}
+
+/* [meta.unary.prop.query] extent: __array_extent(T, N), the number of
+   elements of the Nth dimension of the array type T (0: none, a dimension
+   of unknown bound or no array), a std::size_t */
+Analysed<Expression> ExpressionRules::array_extent(
+    ClangTypeTraitExpression written, SyntaxElement keyword,
+    const ScratchFrame<SyntaxElement> &argument, uint32_t arguments)
+{
+    SyntaxElement id;
+    if (arguments == 2)
+        id = syntax::trait_argument_type_id(argument[0]);
+    if (!id || syntax::trait_argument_type_id(argument[1]))
+        return context.not_yet(written, "ext:clang_type_traits",
+                               "this form of __array_extent");
+    auto type = DeclarationRules(context).type_id(id);
+    if (!type)
+        return type.failure();
+    auto operand = expression(argument[1]);
+    if (!operand)
+        return operand.failure();
+    if (operand->is_type_dependent())
+        return context.not_yet(written, "temp.dep.constexpr",
+                               "__array_extent with a type-dependent "
+                               "dimension");
+    return extent_value(context.location(keyword), *type, *operand);
+}
+
+Analysed<Expression> ExpressionRules::extent_value(Location at, Type type,
+                                                   Expression dimension)
+{
+    Type size = Type::fundamental(context.size_type());
+    bool dependent =
+        type.is_instantiation_dependent() || dimension.is_value_dependent();
+    Expression written = dimension;
+    if (!dependent) {
+        InitializationRules initialization(context);
+        auto prvalue = initialization.pointer_value(dimension);
+        if (!prvalue)
+            return prvalue.failure();
+        written = *prvalue;
+    }
+    if (!written.type().is_integral())
+        return context.not_yet(at, "ext:clang_type_traits",
+                               "__array_extent with a dimension that is not "
+                               "an integer");
+    if (dependent) {
+        std::array<Type, 1> types{type};
+        return Expression(new (context) TypeTraitExpression(
+            at, size, 0, TypeTraitKind::ArrayExtent,
+            {types.data(), types.size()}, written));
+    }
+    auto value = InitializationRules(context).constant_value(written);
+    if (!value)
+        return value.failure();
+    if (!*value)
+        return context.not_yet(at, "ext:clang_type_traits",
+                               "__array_extent with a dimension that is not "
+                               "constant");
+    common::Int128 index =
+        context.integer_of(**value, written.type().representation());
+    if (index < 0)
+        return context.not_yet(at, "ext:clang_type_traits",
+                               "__array_extent with a negative dimension");
+    uint64_t extent = 0;
+    Type of = type;
+    for (common::Int128 i = 0; of.as_array(); i++) {
+        auto array = *of.as_array();
+        if (i == index) {
+            if (array.has_bound())
+                extent = array.bound();
+            break;
+        }
+        of = array.element();
+    }
+    return Expression(new (context) LiteralExpression(
+        at, size, extent, LiteralCategory::Integer));
 }
 
 /* clang: "type trait requires N argument(s); have M argument(s)" */

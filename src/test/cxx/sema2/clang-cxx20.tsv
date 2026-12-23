@@ -60,7 +60,7 @@ CXX/drs/cwg15xx.cpp	not-yet	ext:gnu_typeof
 CXX/drs/cwg16xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
-CXX/drs/cwg177x.cpp	not-yet	expr.prim
+CXX/drs/cwg177x.cpp	agree
 CXX/drs/cwg17xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg1807.cpp	agree
 CXX/drs/cwg1818.cpp	agree
@@ -72,7 +72,7 @@ CXX/drs/cwg19xx.cpp	not-yet	temp.friend
 CXX/drs/cwg1xx.cpp	not-yet	expr.ref
 CXX/drs/cwg201.cpp	agree
 CXX/drs/cwg2026.cpp	not-yet	dcl.attr.grammar
-CXX/drs/cwg20xx.cpp	not-yet	ext:clang_type_traits
+CXX/drs/cwg20xx.cpp	not-yet	dcl.init.list
 CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
 CXX/drs/cwg21xx.cpp	not-yet	temp.arg.nontype
@@ -129,7 +129,7 @@ CXX/drs/cwg9xx.cpp	not-yet	dcl.meaning
 CXX/except/except.spec/p11-2a.cpp	not-yet	class.compare.default
 CXX/except/except.spec/p11-2a.cpp#2	not-yet	class.compare.default
 CXX/expr/expr.arith.conv/p2.cpp	agree
-CXX/expr/expr.const/p2-0x.cpp	not-yet	dcl.pre
+CXX/expr/expr.const/p2-0x.cpp	not-yet	stmt.pre
 CXX/expr/expr.const/p6-2a.cpp	not-yet	expr.const
 CXX/expr/expr.const/p8-2a.cpp	agree
 CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	not-yet	dcl.type.simple
@@ -239,7 +239,7 @@ SemaCXX/addr-label-in-coroutines.cpp	agree
 SemaCXX/aggregate-default-member-initializers.cpp	not-yet	class.temporary
 SemaCXX/aggregate-initialization.cpp	agree
 SemaCXX/anonymous-struct.cpp	not-yet	class.union.anon
-SemaCXX/array-type-trait-with-template.cpp	not-yet	ext:clang_type_traits
+SemaCXX/array-type-trait-with-template.cpp	agree
 SemaCXX/atomic-auto.cpp	not-yet	ext:clang_atomic
 SemaCXX/atomic-constexpr.cpp	agree
 SemaCXX/attr-annotate-ast.cpp	agree
@@ -428,7 +428,7 @@ SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	expr.const
 SemaCXX/gh53815.cpp	agree
 SemaCXX/gh65522.cpp	agree
 SemaCXX/gnu-constexpr-computed-goto.cpp	agree
-SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	ext:clang_type_traits
+SemaCXX/has_unique_object_reps_no_unique_addr.cpp	agree
 SemaCXX/identical-type-primary-partial-specialization.cpp	agree
 SemaCXX/implicit-special-member-deprecated.cpp	agree
 SemaCXX/inline-namespace-redeclarations.cpp	not-yet	dcl.enum
@@ -490,10 +490,10 @@ SemaCXX/thread-safety-coro.cpp	agree
 SemaCXX/try-print-as-string-literal-type-check.cpp	agree
 SemaCXX/type-trait-common-type.cpp	not-yet	dcl.attr.grammar
 SemaCXX/type-trait-synthesizes-from-spaceship.cpp	not-yet	ext:clang_type_traits
-SemaCXX/type-traits-nonobject.cpp	not-yet	ext:clang_type_traits
-SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	ext:clang_type_traits
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	not-yet	ext:clang_type_traits
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	not-yet	ext:clang_type_traits
+SemaCXX/type-traits-nonobject.cpp	agree
+SemaCXX/type-traits-unsatisfied-diags-std.cpp	wrong
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	wrong
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	wrong
 SemaCXX/type-traits-unsatisfied-diags.cpp	not-yet	ext:clang_type_traits
 SemaCXX/type-traits.cpp	not-yet	ext:gnu_zero_length_array
 SemaCXX/typeid-requires-typeinfo.cpp	agree
@@ -681,28 +681,28 @@ src/test/cxx/sema/gram/basic.scope.redeclaration-ill-formed-keeps-function.cpp	n
 src/test/cxx/sema/gram/basic.stc.dynamic.allocation.ill-formed-held.cpp	agree
 src/test/cxx/sema/gram/basic.stc.dynamic.deallocation-destroying.cpp	agree
 src/test/cxx/sema/gram/clang-aggregate-bases.cpp	agree
-src/test/cxx/sema/gram/clang-array-extent.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-array-extent.cpp	agree
 src/test/cxx/sema/gram/clang-assignable-traits.cpp	agree
 src/test/cxx/sema/gram/clang-base-of.cpp	agree
 src/test/cxx/sema/gram/clang-builtin-align.cpp	agree
 src/test/cxx/sema/gram/clang-builtin-get-vtable-pointer.cpp	agree
 src/test/cxx/sema/gram/clang-class-traits.cpp	agree
-src/test/cxx/sema/gram/clang-complete-type.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-complete-type.cpp	agree
 src/test/cxx/sema/gram/clang-constructible-traits.cpp	not-yet	dcl.init
-src/test/cxx/sema/gram/clang-expression-traits.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-expression-traits.cpp	agree
 src/test/cxx/sema/gram/clang-ext-vector-typedef.cpp	agree
-src/test/cxx/sema/gram/clang-gnu-traits.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-gnu-traits.cpp	agree
 src/test/cxx/sema/gram/clang-is-convertible-abstract.cpp	agree
 src/test/cxx/sema/gram/clang-layout-compatible.cpp	agree
 src/test/cxx/sema/gram/clang-literal-union.cpp	agree
 src/test/cxx/sema/gram/clang-nothrow-convertible.cpp	agree
 src/test/cxx/sema/gram/clang-pointer-interconvertible.cpp	agree
-src/test/cxx/sema/gram/clang-reference-temporary.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-reference-temporary.cpp	not-yet	dcl.init.ref
 src/test/cxx/sema/gram/clang-standard-layout-bitfields.cpp	agree
 src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp	agree
 src/test/cxx/sema/gram/clang-trivially-constructible-copy.cpp	agree
-src/test/cxx/sema/gram/clang-unique-representation-bitfields.cpp	not-yet	ext:clang_type_traits
-src/test/cxx/sema/gram/clang-unique-representation-types.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-unique-representation-bitfields.cpp	agree
+src/test/cxx/sema/gram/clang-unique-representation-types.cpp	agree
 src/test/cxx/sema/gram/clang-vector-scalar-splat.cpp	agree
 src/test/cxx/sema/gram/class.access.base-virtual-nested-friend.cpp	agree
 src/test/cxx/sema/gram/class.access.base-virtual.cpp	agree
@@ -987,8 +987,8 @@ SemaCXX/builtin-classify-type.cpp	not-yet	ext:clang_blocks
 SemaCXX/builtin-clear-padding.cpp	not-yet	expr.call
 SemaCXX/builtin-exception-spec.cpp	agree
 SemaCXX/builtin-invoke.cpp	agree
-SemaCXX/builtin-is-bitwise-cloneable-fsanitize.cpp	not-yet	ext:clang_type_traits
-SemaCXX/builtin-is-bitwise-cloneable.cpp	not-yet	ext:clang_type_traits
+SemaCXX/builtin-is-bitwise-cloneable-fsanitize.cpp	agree
+SemaCXX/builtin-is-bitwise-cloneable.cpp	not-yet	dcl.pre
 SemaCXX/builtin-metafunctions.cpp	agree
 SemaCXX/builtin-operator-new-delete.cpp	not-yet	lex.name
 SemaCXX/builtin-ptrtomember-ambig.cpp	agree

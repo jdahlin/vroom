@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "source-location.h"
+#include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
@@ -997,6 +998,13 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 {
     if (token.is_identifier())
         return id_expression(token);
+    if (context.spells(token, "__func__") ||
+        context.spells(token, "__FUNCTION__"))
+        return SourceLocationRules(context).predefined(SourceLocationKind::Func,
+                                                       token);
+    if (context.spells(token, "__PRETTY_FUNCTION__"))
+        return SourceLocationRules(context).predefined(
+            SourceLocationKind::PrettyFunction, token);
     switch (token.keyword()) {
     case StandardKeyword::This:
         return this_expression(context.location(token));

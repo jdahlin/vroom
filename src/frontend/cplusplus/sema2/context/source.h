@@ -160,6 +160,9 @@ class SourceReader
        node which the parser left out of the tree (it changes nothing vcc
        generates) */
     Optional<AttributeToken> dropped_attribute_after(SyntaxRef written);
+    /* [ext:clang_predefined_names]: the names the preferred_name attributes
+       of the translation unit give */
+    CheckedSpan<const Name> preferred_names();
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a
@@ -296,6 +299,8 @@ class SourceReader
 
   private:
     TokenStream &tokens;
+    OwnedArray<Name> preferred;
+    bool preferred_found = false;
     Optional<DiagnosticConsumer &> severities;
 };
 

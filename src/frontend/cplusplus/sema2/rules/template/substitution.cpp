@@ -1007,6 +1007,14 @@ Analysed<Expression> Substitution::type_trait(Expression pattern)
                                    "a type trait of a type invalid with "
                                    "the template's arguments");
     }
+    if (auto written = pattern.trait_operand()) {
+        Restore<uint32_t> unevaluated(context.unevaluated,
+                                      context.unevaluated + 1);
+        auto dimension = expression(*written);
+        if (!dimension)
+            return dimension.failure();
+        return ExpressionRules(context).extent_value(at, types[0], *dimension);
+    }
     return ExpressionRules(context).trait_value(at, pattern.trait(),
                                                 {types.data(), types.size()});
 }

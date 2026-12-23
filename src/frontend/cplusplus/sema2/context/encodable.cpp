@@ -159,7 +159,7 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Noexcept:
         return encodable(context, e.operand());
     case ExpressionKind::TypeTrait: {
-        bool all = true;
+        bool all = !e.trait_operand();
         for (Type argument : e.trait_arguments())
             all = all && encodable(context, argument);
         return all;

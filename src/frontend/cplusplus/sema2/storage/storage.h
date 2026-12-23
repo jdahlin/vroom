@@ -1180,6 +1180,8 @@ struct Storage {
     struct TypeTraitRecord {
         Run<StoredType> arguments;
         TypeTraitKind trait{};
+        /* __array_extent's dimension, where it is value-dependent */
+        Optional<ExpressionIndex> operand;
     };
     Table<TypeTraitIndex, TypeTraitRecord> type_traits;
     List<StoredType> trait_arguments;

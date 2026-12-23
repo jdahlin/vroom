@@ -487,7 +487,7 @@ class Evaluator
     Evaluated builtin_call(Expression call, BuiltinId builtin);
     /* the byte `i` of the integers of `type` at `from` */
     Evaluated byte(Expression at, ConstantAddress from, uint64_t i, Type type);
-    Evaluated compared_bytes(Expression call, bool strings);
+    Evaluated compared_bytes(Expression call, bool strings, bool bounded);
     Evaluated searched_bytes(Expression call, bool length);
     Evaluated copied_bytes(Expression call, bool overlapping);
     Evaluated overflowing(Expression call, BuiltinId id);

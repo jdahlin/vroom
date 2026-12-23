@@ -17,6 +17,11 @@ enum class SourceLocationKind : uint8_t {
     Line,
     Column,
     Object, /* __builtin_source_location() */
+    /* [dcl.fct.def.general]/8 __func__ (and clang's __FUNCTION__) and
+       [ext:clang_predefined_names] __PRETTY_FUNCTION__: an array that names
+       the place it is written at */
+    Func,
+    PrettyFunction,
 };
 
 /* an expression the rules made as a builtin's value: a use of the default
