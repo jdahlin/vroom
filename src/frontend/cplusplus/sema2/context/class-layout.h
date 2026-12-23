@@ -126,6 +126,14 @@ class ClassLayout
        padding, which others may use but sizeof(C) covers */
     uint64_t padded_size = 0;
     uint32_t alignment = 1;
+    /* ... without the class's own alignment-specifiers */
+    uint32_t natural_alignment = 1;
+    /* a subobject is aligned to `needed` */
+    void align_to(uint32_t needed)
+    {
+        alignment = std::max(alignment, needed);
+        natural_alignment = std::max(natural_alignment, needed);
+    }
     /* nvsize(C) and nvalign(C), once the virtual bases are next */
     uint64_t nonvirtual_size = 0;
     uint32_t nonvirtual_alignment = 1;

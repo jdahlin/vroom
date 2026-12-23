@@ -3197,6 +3197,11 @@ uint64_t Class::nonvirtual_size() const
     return record().nonvirtual_size;
 }
 
+uint32_t Class::natural_alignment() const
+{
+    return uint32_t{1} << record().natural_alignment;
+}
+
 uint32_t Class::nonvirtual_alignment() const
 {
     return record().nonvirtual_alignment;

@@ -220,7 +220,14 @@ class Lowering
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
-    bool atomic_class_passed_as(Type type, bool result, Passed &out) const;
+    /* the target's rules for the function being lowered, which its vector
+       registers are part of */
+    codegen::gen::PassingRules passing_rules() const
+    {
+        return {.target = back_end.target(),
+                .microsoft = back_end.windows(),
+                .vector_bytes = vectors.bytes};
+    }
     bool passed_as(Type type, bool result, Passed &out) const;
     /* [abi:calls]: what a function takes, by the language: its result, the
        object pointer of a member function ([class.this]/1), the VTT of a
@@ -391,9 +398,6 @@ class Lowering
     /* (constants.cpp) */
     /* (wide.cpp: the values held as 16-byte objects) */
     WideKind wide_kind(Type type) const;
-    Type sole_member(Type type) const;
-    bool quad_union(const OwnedArray<codegen::gen::Field> &fields,
-                    uint64_t size, codegen::gen::Passing &out) const;
     bool is_wide(Type type) const
     {
         return wide_kind(type) != WideKind::None;
