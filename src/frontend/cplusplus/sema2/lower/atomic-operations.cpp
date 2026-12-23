@@ -32,6 +32,93 @@ struct AtomicArgument {
     codegen::gen::Value value;
 };
 
+/* The alignment an atomic builtin's pointer argument is known to have
+   beyond its pointee type's, as clang reads it from the expression
+   ([impl.clang]): of the object whose address it is, a declared variable or
+   a member at its offset, through subscripts and qualification
+   conversions.  0 where only the type says: a pointer's or reference's
+   value, a cast, a conditional or comma, which is never more than clang
+   assumes */
+static uint32_t pointer_alignment(Context &context, Expression e);
+
+static uint32_t at_offset(uint32_t alignment, uint64_t offset)
+{
+    if (!offset)
+        return alignment;
+    return static_cast<uint32_t>(
+        std::min<uint64_t>(alignment, offset & (~offset + 1)));
+}
+
+/* ... of the object a glvalue designates */
+static uint32_t object_alignment(Context &context, Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Name: {
+        auto variable = e.named().as_variable();
+        if (!variable || variable->type().as_reference() || variable->binding())
+            return 0;
+        auto layout = context.layout(variable->type());
+        if (!layout)
+            return 0;
+        return std::max(layout->alignment,
+                        variable->symbol_attributes().alignment);
+    }
+    case ExpressionKind::Member: {
+        DataMember member = e.accessed_member();
+        if (member.type().as_reference())
+            return 0;
+        uint32_t of = object_alignment(context, e.object());
+        if (!of) {
+            auto layout = context.layout(e.object().type());
+            if (!layout)
+                return 0;
+            of = layout->alignment;
+        }
+        return at_offset(of, member.offset());
+    }
+    case ExpressionKind::Indirection:
+        return pointer_alignment(context, e.operand());
+    default:
+        return 0;
+    }
+}
+
+static uint32_t pointer_alignment(Context &context, Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::AddressOf:
+        return object_alignment(context, e.operand());
+    case ExpressionKind::Conversion: {
+        if (e.conversion() == ConversionKind::ArrayToPointer)
+            return object_alignment(context, e.operand());
+        auto to = e.type().as_pointer();
+        auto from = e.operand().type().as_pointer();
+        if (e.is_explicit() || !to || !from ||
+            to->pointee().unqualified() != from->pointee().unqualified())
+            return 0;
+        return pointer_alignment(context, e.operand());
+    }
+    case ExpressionKind::Binary: {
+        BinaryOperator op = e.binary_operator();
+        if (op != BinaryOperator::Add && op != BinaryOperator::Subtract)
+            return 0;
+        Expression base = e.left();
+        if (!base.type().as_pointer())
+            base = e.right();
+        auto pointer = base.type().as_pointer();
+        if (!pointer)
+            return 0;
+        uint32_t known = pointer_alignment(context, base);
+        auto element = context.layout(pointer->pointee());
+        if (!known || !element)
+            return 0;
+        return at_offset(known, element->size);
+    }
+    default:
+        return 0;
+    }
+}
+
 static Optional<AtomicOperation> atomic_operation_of(BuiltinId id)
 {
     using Kind = AtomicOperation::Kind;
@@ -550,6 +637,11 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
     Type value = object.atomic_value();
     AtomicAccess access = atomic_access(object, operands[0].value);
     access.sized = true;
+    if (uint32_t known = pointer_alignment(context, operands[0].written)) {
+        access.align = known;
+        access.lock_free = std::has_single_bit(access.size) &&
+                           access.size <= 8 && known >= access.size;
+    }
     if (Optional<AtomicOperation> operation = atomic_operation_of(id))
         return atomic_fetch(
             *operation, access, value, operands[1].value,
