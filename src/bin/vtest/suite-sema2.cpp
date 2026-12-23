@@ -493,20 +493,20 @@ int run_sema2(const Host &h, const Options &o)
     if (o.list)
         return status;
     /* (a selection's other runs have no outcome to count) */
-    if (!o.filters.n)
+    bool partial =
+        o.filters.n || o.nodes.n || o.markers || o.failed_only || o.replay;
+    if (!partial)
         summary_print();
     if (o.inventory) {
         Array<const InventoryUnit *> units;
         for (const Run &r : suite.runs)
             units.add() = &r.unit;
-        bool partial =
-            o.filters.n || o.nodes.n || o.markers || o.failed_only || o.replay;
         if (inventory_write(o.inventory, "sema2", units, partial))
             return 1;
     }
     if (!o.bless)
         return status;
-    if (o.filters.n) {
+    if (partial) {
         fprintf(stderr, "sema2: --bless needs every run\n");
         return 1;
     }
