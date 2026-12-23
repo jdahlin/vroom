@@ -1114,22 +1114,22 @@ ExpressionRules::function_call(PostfixOperationCall written)
                             context.location(identifier), *found, arguments);
                     !captured)
                     return captured.failure();
-                if (region->kind() == QualifiedRegion::Kind::Class)
+                if (region->kind() == QualifiedRegion::Kind::Class) {
+                    Type of = Type::of_class(*region->owner()->as_class());
                     return dependent_call(
                         written.node,
                         new (context) DependentScopeNameNode(
-                            identifier,
-                            context.dependent_name_type(
-                                Type::of_class(*region->owner()->as_class()),
-                                name),
-                            written_before),
+                            identifier, context.dependent_name_type(of, name),
+                            written_before, found->only_function()),
                         arguments);
+                }
                 Expression unresolved = new (context) UnresolvedNameNode(
                     identifier, name, region->members(),
                     context.next_declaration(), written_before,
                     found->empty() &&
                         region->kind() == QualifiedRegion::Kind::Global &&
-                        is_builtin_function(context, name));
+                        is_builtin_function(context, name),
+                    found->only_function());
                 return dependent_call(written.node, unresolved, arguments);
             }
             /* [class.mfct.non-static]/3: (*this).X::f(), the object as one

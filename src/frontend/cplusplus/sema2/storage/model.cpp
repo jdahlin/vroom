@@ -503,6 +503,15 @@ DeclarationIndex Expression::unresolved_before() const
         .unresolved.before;
 }
 
+Optional<Function> Expression::only_function() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::DependentScopeName)
+        return handle<Function>(*home, record.payload.scoped.only);
+    return handle<Function>(
+        *home, record.of(ExpressionKind::UnresolvedName).unresolved.only);
+}
+
 NewForm Expression::new_form() const
 {
     return home->expressions[slot].of(ExpressionKind::New).allocating.form;
@@ -1420,6 +1429,11 @@ Optional<Expression> Function::trailing_requires_clause() const
     return Expression(*home, *declared.record().trailing_requires_clause);
 }
 
+bool Function::is_inline_out_of_class() const
+{
+    return record().inline_out_of_class;
+}
+
 bool Function::is_ineligible() const
 {
     return record().ineligible;
@@ -2135,6 +2149,19 @@ bool LookupResult::all_functions() const
     for (Declaration d : *this)
         all = all && (d.as_function() || d.as_template());
     return all;
+}
+
+Optional<Function> LookupResult::only_function() const
+{
+    Optional<Function> only;
+    for (Declaration d : *this) {
+        auto function = d.as_function();
+        if (!function || function->object_class() || function->is_templated() ||
+            (only && *only != *function))
+            return none_value;
+        only = function;
+    }
+    return only;
 }
 
 bool LookupResult::has_non_static_member_function() const

@@ -137,25 +137,6 @@ void Mangler::destroy_operation(Expression e)
     writer.write(itanium::Terminal::EEnd);
 }
 
-/* the one function, no template, that qualified lookup of `name` finds in
-   `region` as of `before`, a static one of a class */
-static Optional<Function> one_function(const Context &context, Scope region,
-                                       Name name,
-                                       Optional<DeclarationIndex> before)
-{
-    LookupResult visible = context.lookup_in(region, name);
-    if (before)
-        visible = visible.declared_before(*before);
-    Optional<Function> found;
-    for (Declaration d : visible) {
-        auto function = d.as_function();
-        if (!function || found || function->object_class())
-            return none_value;
-        found = function;
-    }
-    return found;
-}
-
 /* [impl.clang]: a call of a built-in function names it as an external
    function of C language linkage, L _Z <source-name> E */
 bool Mangler::builtin_reference(Expression unresolved)
@@ -171,37 +152,12 @@ bool Mangler::builtin_reference(Expression unresolved)
 
 /* [impl.clang]: a qualified name of one function is that function, however
    dependent the arguments */
-bool Mangler::single_function_reference(Expression unresolved)
+bool Mangler::single_function_reference(Expression named)
 {
-    WrittenQualifier written = unresolved.written_qualifier();
-    if (written.levels == WrittenQualifier::Unnamed ||
-        (written.levels == 0 && !written.global) ||
-        unresolved.type().dependent_name_arguments() ||
-        unresolved.type().as_dependent_specialization())
+    auto only = named.only_function();
+    if (!only)
         return false;
-    auto found = one_function(context, unresolved.unresolved_scope(),
-                              unresolved.unresolved_name(),
-                              unresolved.unresolved_before());
-    if (!found)
-        return false;
-    entity_reference(*found);
-    return true;
-}
-
-/* ... and a static member function of a class that depends on nothing */
-bool Mangler::single_function_member(Expression scoped)
-{
-    auto class_ = scoped.scoped_qualifier().as_class();
-    if (!class_ || scoped.scoped_qualifier().is_dependent())
-        return false;
-    Type named = scoped.dependent_named();
-    if (named.dependent_name_arguments())
-        return false;
-    auto found = one_function(context, class_->members(),
-                              named.as_dependent_name()->name, none_value);
-    if (!found)
-        return false;
-    entity_reference(*found);
+    entity_reference(*only);
     return true;
 }
 

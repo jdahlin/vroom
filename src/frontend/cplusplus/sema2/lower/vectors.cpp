@@ -1715,13 +1715,4 @@ bool Lowering::vector_passed_as(VectorType vector, bool result,
     return true;
 }
 
-/* what the target's features say of the function `symbol` being built */
-void Lowering::function_features(Symbol symbol)
-{
-    building = symbol;
-    parameters_as_written = false;
-    popcount_instruction = back_end.has_popcount(symbol);
-    vectors = back_end.vector_registers(symbol);
-}
-
 } // namespace cplusplus::sema2

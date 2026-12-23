@@ -2568,6 +2568,7 @@ sema2-friends	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
+sema2-generated-function-features	compiles
 sema2-generic-lambda-static-locals	compiles
 sema2-gnu-abi-tag	compiles
 sema2-gnu-null	compiles
@@ -2581,6 +2582,7 @@ sema2-half-vectors	compiles
 sema2-half	compiles
 sema2-has-coro-noop	compiles
 sema2-hidden-friend-substitution	compiles
+sema2-hidden-parameters	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles
@@ -2605,6 +2607,7 @@ sema2-int128-vectors	compiles
 sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
+sema2-key-function-inline-later	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-target-pragma	compiles
 sema2-list-initialization	compiles
@@ -2715,6 +2718,7 @@ sema2-protected-member-of-this	compiles
 sema2-protected-of-dependent-base	compiles
 sema2-protected-through-object	compiles
 sema2-qualified-names	compiles
+sema2-qualified-single-function	compiles
 sema2-qualified-template-id	compiles
 sema2-qualified-through-dependent-base	compiles
 sema2-range-for-current-instantiation	compiles

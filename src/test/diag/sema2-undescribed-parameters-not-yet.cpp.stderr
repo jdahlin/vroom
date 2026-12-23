@@ -1,0 +1,2 @@
+sema2-undescribed-parameters-not-yet.cpp:14:5: error: -fsema2 does not analyse lowering a function of these parameter types yet [abi:calls]
+sema2-undescribed-parameters-not-yet.cpp:15:5: error: -fsema2 does not analyse lowering a function of these parameter types yet [abi:calls]
