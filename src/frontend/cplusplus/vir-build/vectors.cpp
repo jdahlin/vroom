@@ -208,7 +208,7 @@ static Optional<Compare> lane_comparison(PreprocessingOpOrPunc op)
 
 ::codegen::gen::LaneOperations Emitter::lane_operations() const
 {
-    return {*b, r.vector_bytes, r.integer_vector_bytes};
+    return {*b, r.unit, r.vector_bytes, r.integer_vector_bytes};
 }
 
 /* x = first op second in whole registers; false, with nothing built: not
@@ -1025,29 +1025,21 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
             (builtin == 8 && operations.magnitude(out, s, count, l)))
             return true;
     }
+    if (!builtin &&
+        lanes <= ::codegen::gen::LaneOperations::SHUFFLE_LANES_MAX) {
+        std::array<int32_t, ::codegen::gen::LaneOperations::SHUFFLE_LANES_MAX>
+            from{};
+        for (uint32_t i = 0; i < lanes; i++)
+            from[i] = static_cast<int32_t>(
+                static_cast<int64_t>(node(indices[i]).value));
+        if (lane_operations().shuffle(
+                lane_operand(x), static_cast<uint32_t>(step),
+                static_cast<uint32_t>(lanes), from.data(), lane_operand(first),
+                lane_operand(second), of_first * step))
+            return true;
+    }
     /* (x may be an operand's object: built apart) */
     Address made = temporary_object(t);
-    if (!builtin && r.target == vir::Target::X8664linux &&
-        a.size_of_type(t) == 16 &&
-        a.size_of_type(node(vector_node.left()).type) == 16 &&
-        of_first == lanes) {
-        std::array<int, 16> bytes{};
-        int size = static_cast<int>(step);
-        for (int i = 0; i < 16; i++) {
-            auto index = static_cast<int64_t>(
-                node(indices[static_cast<uint32_t>(i / size)]).value);
-            bytes[static_cast<size_t>(i)] = -1;
-            if (index >= 0)
-                bytes[static_cast<size_t>(i)] =
-                    static_cast<int>(index) * size + i % size;
-        }
-        ::codegen::X86Shuffle shuffle;
-        if (r.integer_vector_bytes &&
-            ::codegen::x64_shuffle_of(bytes.data(), &shuffle)) {
-            shuffled(x, shuffle, first, second);
-            return true;
-        }
-    }
     for (uint32_t i = 0; i < lanes; i++) {
         Value v;
         if (builtin) {

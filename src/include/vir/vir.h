@@ -306,7 +306,8 @@ enum {
     VirInsnFlagDotMaskBlendPs = 4,
     VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
-    VirInsnFlagVol = 0x100, /* load store atomics: volatile */
+    VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
+    VirInsnFlagVol = 0x100,     /* load store atomics: volatile */
     VirInsnFlagCallNoreturn = 1,
     VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,

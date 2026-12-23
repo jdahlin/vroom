@@ -295,6 +295,9 @@ Major directories have a `README.md`; update it when what it says changes.
     also the Windows frame and its `.seh_*`), calls by System V's rules
     (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
     Both CPUs go through the walker and VIR.
+    `arch/x64/codegen/lane-operations.cpp` and `lane-shuffles.cpp` (`include/codegen/lane-operations.h`):
+    the operators, conversions and shuffles of vector types of any width in whole registers, for the front
+    ends that build VIR through `gen.h`; what they plan no instruction for the caller does lane by lane.
     Every walker function is a template over its target (`walk/target.h`: the
     VIR builder), compiled once;
   - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:

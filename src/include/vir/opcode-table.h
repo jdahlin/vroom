@@ -327,7 +327,7 @@ inline constexpr std::array opcode_rows{
                    vir::VirInsnFlagDotFma | vir::VirInsnFlagDotBlend |
                        vir::VirInsnFlagDotMaskBlendPs |
                        vir::VirInsnFlagDotMaskBlendD |
-                       vir::VirInsnFlagDotPermi2pd,
+                       vir::VirInsnFlagDotPermi2pd | vir::VirInsnFlagDotPermi2d,
                    vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Vreduce, "vreduce", vir::VirFormStd,
                    vir::VirTypeMaskI, Vred, None, None, 0, vir::VirEffectP),

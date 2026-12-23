@@ -14,6 +14,7 @@
 #include <cstdint>
 
 #include "codegen/gen.h"
+#include "codegen/x86-stencil.h"
 
 namespace codegen::gen
 {
@@ -25,14 +26,27 @@ struct LaneOperand {
     Value every; /* id 0: none, the object at address */
 };
 
+/* where the constant vectors of an operation go: the unit's read-only data */
+class LaneTables
+{
+  protected:
+    ~LaneTables() = default;
+
+  public:
+    /* the reference of a private constant holding these words, 64-byte
+       aligned; equal ones share it */
+    virtual uint32_t constant_words(const uint32_t *words, uint32_t count) = 0;
+};
+
 class LaneOperations
 {
   public:
     /* bytes: the function's widest vector register; integer_bytes: the
        widest its integer instructions work on; 0: no vectors */
-    LaneOperations(FunctionBuilder &builder, uint32_t bytes,
+    LaneOperations(FunctionBuilder &builder, LaneTables &tables, uint32_t bytes,
                    uint32_t integer_bytes)
-        : b(builder), float_bytes(bytes), integer_bytes(integer_bytes)
+        : b(builder), tables(tables), float_bytes(bytes),
+          integer_bytes(integer_bytes)
     {
     }
 
@@ -61,6 +75,13 @@ class LaneOperations
     /* each lane of x, a from, converted to a to */
     bool convert(const LaneOperand &out, Scalar to, uint64_t count,
                  const LaneOperand &x, Scalar from);
+    static constexpr uint32_t SHUFFLE_LANES_MAX = 64;
+    /* out's count lanes of lane_bytes each, lane k the lane from[k] of x and
+       y one after the other, which are operand_bytes each; negative: any.
+       All is read before any is written: out may be x's or y's object */
+    bool shuffle(const LaneOperand &out, uint32_t lane_bytes, uint32_t count,
+                 const int32_t *from, const LaneOperand &x,
+                 const LaneOperand &y, uint64_t operand_bytes);
 
   private:
     /* how a pair of registers becomes the result */
@@ -91,6 +112,38 @@ class LaneOperations
         uint32_t bytes = 0; /* of the value the steps so far make */
     };
 
+    /* a shuffle: where each byte of the result comes from (x's then y's
+       bytes, negative: any), in parts of one register */
+    struct ShufflePart {
+        enum class Kind : uint8_t {
+            Any,     /* nothing reads it */
+            Run,     /* bytes in a row: a load */
+            InLane,  /* the same shuffle in each 128-bit half */
+            Permute, /* one or two registers' dwords by a table */
+        };
+        Kind kind = Kind::Any;
+        /* where the two registers it reads begin */
+        std::array<uint64_t, 2> at = {};
+        uint32_t registers = 1;
+        X86Shuffle in_lane;
+        std::array<uint32_t, 16> table = {};
+    };
+    struct ShuffleSource {
+        std::array<int32_t, 8 * SHUFFLE_LANES_MAX> bytes = {};
+        uint64_t size = 0, operand_bytes = 0;
+    };
+    static bool plan_run(const ShuffleSource &s, uint64_t at, uint32_t bytes,
+                         ShufflePart &part);
+    static bool plan_in_lane(const ShuffleSource &s, uint64_t at,
+                             uint32_t bytes, ShufflePart &part);
+    static bool plan_permute(const ShuffleSource &s, uint64_t at,
+                             uint32_t bytes, ShufflePart &part);
+    using ShuffleParts = std::array<ShufflePart, 8 * SHUFFLE_LANES_MAX / 16>;
+    static uint32_t plan_parts(const ShuffleSource &s, uint32_t bytes,
+                               ShufflePart::Kind most, ShuffleParts &parts);
+    Value shuffled(const ShufflePart &part, const LaneOperand &x,
+                   const LaneOperand &y, uint64_t operand_bytes,
+                   uint32_t bytes);
     uint32_t part_bytes(uint64_t size, uint32_t widest) const;
     bool apply(const LaneOperand &out, Scalar s, uint64_t count,
                const LaneOperand &x, const LaneOperand &y, uint32_t bytes,
@@ -117,6 +170,7 @@ class LaneOperations
     Value pattern_lanes(uint64_t pattern, uint32_t bytes);
 
     FunctionBuilder &b;
+    LaneTables &tables;
     uint32_t float_bytes, integer_bytes;
 };
 

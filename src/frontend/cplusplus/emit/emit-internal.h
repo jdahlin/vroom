@@ -378,6 +378,13 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         uint32_t symbol;
     };
     OwnedArray<CpuSymbol> cpu_symbols;
+    uint32_t constant_words(const uint32_t *words, uint32_t count) override;
+    struct ConstantWords {
+        std::array<uint32_t, 16> words;
+        uint32_t count;
+        uint32_t symbol;
+    };
+    OwnedArray<ConstantWords> constant_vectors;
     codegen::SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) override;
     codegen::SymbolIndex base_symbol_of(sema::Function e) override;
     codegen::SymbolIndex vtt_symbol_of(sema::Class k) override;

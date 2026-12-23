@@ -92,30 +92,6 @@ void Emitter::vector_operator(const Address &x, vir::Type type, uint32_t code,
     b->store_vector(x.at, b->x86(type, l, m, code), x.align);
 }
 
-void Emitter::shuffled(const Address &x, const ::codegen::X86Shuffle &s,
-                       const Address &first, const Address &second)
-{
-    std::array<Value, 2> v;
-    for (size_t i = 0; i < 2; i++) {
-        int from = s.first;
-        if (i)
-            from = s.second;
-        if (from < 0) {
-            v[1] = v[0];
-            break;
-        }
-        const Address *at = &first;
-        if (from)
-            at = &second;
-        v[i] = b->load_vector(at->at, vir::Type::I64x2, at->align);
-        for (int k = 0; k < s.steps; k++)
-            v[i] = b->x86(vir::Type::I64x2, v[i], v[i],
-                          s.before[i][static_cast<size_t>(k)]);
-    }
-    b->store_vector(x.at, b->x86(vir::Type::I64x2, v[0], v[1], s.code),
-                    x.align);
-}
-
 /* a builtin of three operands (X86Operator::Kind::Dot) */
 Value Emitter::dot_call(const SemanticNode &n, const ::codegen::X86Operator &op,
                         Optional<const Address &> into)

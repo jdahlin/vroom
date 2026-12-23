@@ -17,6 +17,7 @@
 
 #include "codegen/x86-stencil.h"
 #include "codegen/gen.h"
+#include "codegen/lane-operations.h"
 #include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -144,7 +145,7 @@ struct Synthesis {
 /* What the unit's owner answers while a function is built: the symbols of
    the entities it refers to, and what the lowering of the body made.  The
    direct builder calls it; CEmitter implements it today. */
-class UnitServices
+class UnitServices : public ::codegen::gen::LaneTables
 {
   protected:
     /* (never deleted through the interface: no operator delete to link) */

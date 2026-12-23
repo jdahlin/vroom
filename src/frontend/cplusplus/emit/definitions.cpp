@@ -4,6 +4,7 @@
 
 #include "codegen/x86-stencil.h"
 #include "emit-internal.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus::emission
 {
@@ -456,6 +457,38 @@ codegen::SymbolIndex CEmitter::cpu_symbol(const char *name, uint32_t words)
     cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
     l->cpu_symbols.append({.name = name, .symbol = s});
     return {.index = s};
+}
+
+uint32_t CEmitter::constant_words(const uint32_t *words, uint32_t count)
+{
+    ConstantWords made = {.words = {}, .count = count, .symbol = 0};
+    std::copy_n(words, count, made.words.begin());
+    for (const ConstantWords &v : constant_vectors)
+        if (v.count == count && v.words == made.words)
+            return v.symbol;
+    cc::AstQualifiedType t = cc::ast_builder_type_array(
+        c,
+        cc::ast_builder_type_qualified(
+            c, cc::ast_builder_type_basic(cc::AstTypeUnsignedInt),
+            cc::AstQualifierConst),
+        count, true);
+    OwnedBuffer name;
+    print(name.get(), ".L__vector.", ++generated_suffix);
+    made.symbol =
+        cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
+                               name.size(), t, cc::AstStorageStatic, 0, 0);
+    std::array<uint8_t, sizeof made.words> bytes = {};
+    for (uint32_t i = 0; i < count * 4; i++)
+        bytes[i] = static_cast<uint8_t>(words[i / 4] >> (8 * (i % 4)));
+    cc::ast_builder_toplevel(c, made.symbol);
+    cc::ast_builder_symbol_align(c, made.symbol, 64);
+    cc::ast_builder_symbol_raw_data(c, made.symbol, bytes.data(), count * 4);
+    cc::ast_builder_symbol_flags_add(c, made.symbol,
+                                     cc::AstSymbolFlagDefined |
+                                         cc::AstSymbolFlagUsed |
+                                         cc::AstSymbolFlagAddressTaken);
+    constant_vectors.append(made);
+    return made.symbol;
 }
 
 uint32_t CEmitter::label_reference(uint32_t identifier)

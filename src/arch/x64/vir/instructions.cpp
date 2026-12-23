@@ -2459,6 +2459,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         char reg = 'z';
         if (i->flags & vir::VirInsnFlagDotPermi2pd) {
             accumulate = "vpermi2pd";
+        } else if (i->flags & vir::VirInsnFlagDotPermi2d) {
+            accumulate = "vpermi2d";
         } else if (i->flags & vir::VirInsnFlagDotFma) {
             accumulate = "vfmadd231ps";
             if (i->type == vir::Type::I64x4)

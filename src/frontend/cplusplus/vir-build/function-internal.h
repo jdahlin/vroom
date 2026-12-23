@@ -880,8 +880,6 @@ class Emitter
                    Optional<const Address &> into);
     Value operator_call(const SemanticNode &n, const ::codegen::X86Operator &op,
                         Optional<const Address &> into);
-    void shuffled(const Address &x, const ::codegen::X86Shuffle &s,
-                  const Address &first, const Address &second);
     /* x = the operator code of the vectors at first and second */
     void vector_operator(const Address &x, vir::Type type, uint32_t code,
                          const Address &first, const Address &second);

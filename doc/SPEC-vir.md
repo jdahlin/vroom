@@ -482,6 +482,8 @@ have an `i16x8` result: a word instruction on 16-bit lanes (`psubusw`, the
 vectorizer's unsigned saturating difference, `m >= w ? m - w : 0`).  `x86dot a, b, c`
 (`i64x8`, AVX-512 VNNI) is `vpdpbusd`: each dword of `a` plus the four
 products of the unsigned bytes of `b` and the signed bytes of `c`.
+Its flag 32 is `vpermi2d`: each dword of the result is the dword of `b` and
+`c`, one after the other, that the low 5 bits of `a`'s name.
 `prefetch a, b` (x86-64) prefetches the line at `a`; `b` is 0 to 3 for
 `prefetchnta`, `t2`, `t1`, `t0`, 4 for `prefetchw`.  It writes nothing and
 is never removed.
