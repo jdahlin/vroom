@@ -81,12 +81,8 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
         return r;
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     FunctionTemplate record =
         new_template(name, outer, n, index, first, parameters.size());

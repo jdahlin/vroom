@@ -120,12 +120,8 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
         return r;
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     FunctionTemplate record =
         new_template(tokens.identifier(guide_parts_of(n).name), outer, t, index,
@@ -390,12 +386,8 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     VTRY(typed, function(ctor.parameters(), type));
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     FunctionTemplate record = new_template(class_name, outer, c.declaration,
                                            index, first, parameters.size());

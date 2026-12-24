@@ -188,6 +188,9 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             record.declaration = n;
             record.declarator = declaration;
             record.first_parameter = first;
+            set_template_of_parameters(
+                entity_table[record.entity].template_record, first,
+                record.parameter_count);
         }
         record.definition = declaration;
         entity_table[record.entity].defined = true;
@@ -235,6 +238,9 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             record.declaration = n;
             record.declarator = declaration;
             record.first_parameter = first;
+            set_template_of_parameters(
+                entity_table[record.entity].template_record, first,
+                record.parameter_count);
             record.definition = declaration;
             entity_table[record.entity].defined = true;
             return AnalysisResult::WellFormed;

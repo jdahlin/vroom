@@ -1136,12 +1136,20 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
     if (template_templates.empty())
         return AnalysisResult::WellFormed;
     index = function_templates.size();
-    for (size_t i = 0; i < parameters.size(); i++) {
-        Optional<sema::Declared> e = template_parameter_entities[first + i];
-        if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-            entity_table[e].template_record = TemplateRef::at(index);
-    }
+    set_template_of_parameters(TemplateRef::at(index), first,
+                               parameters.size());
     return AnalysisResult::WellFormed;
+}
+
+/* the count template parameters from first on are template t's: those of a
+   new template, or of a later declaration whose parameters take the place
+   of the first's (template_parameter_scope gave them the next record) */
+void SemanticAnalysis::set_template_of_parameters(TemplateRef t, uint32_t first,
+                                                  uint32_t count)
+{
+    for (auto &parameter : template_parameter_entities.run(first, count))
+        if (entity_table[parameter].kind != Entity::Kind::TemplateEntity)
+            entity_table[parameter].template_record = t;
 }
 
 /* the usable function template (member: member function template) whose
@@ -2781,11 +2789,7 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
        with it the parameters, go at the end */
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter : template_parameter_entities.run(first, count)) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first, count);
     }
     sema::Declared t = new_entity(Entity::Kind::TemplateEntity, name, outer);
     entity_table[t].template_record = TemplateRef::at(index);
