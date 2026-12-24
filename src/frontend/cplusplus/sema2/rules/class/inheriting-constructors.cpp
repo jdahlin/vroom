@@ -192,8 +192,8 @@ Analysed<Function> SpecialMemberRules::inherited_ellipsis(
         if (parameters.count < copied.size())
             type = copied[parameters.count].type;
         context.add_parameter(parameters, {.type = type.unqualified(),
-                                           .name = context.name_of(""),
-                                           .where = f.where()});
+                                           .where = f.where(),
+                                           .name = context.name_of("")});
     }
     for (const auto &earlier : context.ellipsis_constructors)
         if (earlier.inherited == f &&

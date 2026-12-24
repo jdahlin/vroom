@@ -177,18 +177,17 @@ bool Parser::at_ignored_attribute_specifier()
     return any;
 }
 
-/* [ext:gnu_attributes]: whether some target has `name`: the tables answer for
-   this one, dllimport and dllexport are Windows' (and what follows its
-   object model), which analysis reads, and it has rules for GCC's own that
-   clang does not know (noipa) */
+/* [ext:gnu_attributes]: whether analysis is to see the attribute `name`:
+   clang's of this target, also where __has_attribute answers no here
+   (musttail, preserve_most); dllimport and dllexport, which are Windows' and
+   what follows its object model; GCC's noipa, which has a rule */
 static bool
-gnu_attribute_of_any_target(const ImplementationDefinedBehavior &behavior,
-                            const char *name, size_t length)
+gnu_attribute_analysed(const ImplementationDefinedBehavior &behavior,
+                       const char *name, size_t length)
 {
     std::string_view given(name, length);
-    return given == "dllimport" || given == "dllexport" ||
-           has_gnu_attribute(behavior, name, length) ||
-           gnu_attribute_has_rule(name, length);
+    return given == "dllimport" || given == "dllexport" || given == "noipa" ||
+           gnu_attribute_known_to_clang(behavior, name, length);
 }
 
 /* [ext:gnu_attributes] the same for __attribute__ ( ( ... ) ):
@@ -210,7 +209,7 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         if (at_annotation(i, {name, length}) ||
             at_named_lock(i, {name, length}) ||
             (!parser_ignores(name, length) &&
-             gnu_attribute_of_any_target(tokens.files.behavior, name, length)))
+             gnu_attribute_analysed(tokens.files.behavior, name, length)))
             return false;
         any = true;
         i++;

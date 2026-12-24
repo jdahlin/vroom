@@ -213,6 +213,10 @@ VPRIV void string_literal_of(const char *s, common::Buffer *out);
 /* [ext.clang]: clang's __has_feature (extension false) and __has_extension */
 VPRIV bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
                        size_t length, bool extension);
+/* ... whether clang has the GNU attribute, also where __has_attribute's
+   answer is no because vcc lacks it on the target */
+VPRIV bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
+                                        const char *name, size_t length);
 VPRIV int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                                 const char *name, size_t length);
 VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,

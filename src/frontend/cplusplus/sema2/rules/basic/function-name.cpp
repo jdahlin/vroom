@@ -269,6 +269,7 @@ static const char *class_key(ClassKey key)
     case ClassKey::Union:
         return "union ";
     }
+    return "";
 }
 
 void PrettyNames::append(DiagnosticText &out, Declaration named) const

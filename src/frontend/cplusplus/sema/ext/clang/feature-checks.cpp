@@ -167,6 +167,12 @@ static bool convention_not_had(const ImplementationDefinedBehavior &b,
     return length == 12 && !memcmp(name, "preserve_all", 12);
 }
 
+bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
+                                  const char *name, size_t length)
+{
+    return answer(b, CheckKind::Attribute, name, length) != 0;
+}
+
 int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                           const char *name, size_t length)
 {

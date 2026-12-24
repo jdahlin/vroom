@@ -387,7 +387,13 @@ Analysed<Optional<Function>> TemplateRules::conversion_candidate(Template of,
     Restore<uint16_t> of_template(depth, of.depth());
     if (!deduce_type(p, a, deduced))
         return Optional<Function>();
-    return deduced_specialization(of, deduced);
+    auto made = deduced_specialization(of, deduced);
+    /* [impl.clang]: one whose explicit instantiation had errors is no
+       candidate */
+    if (made && *made && (*made)->has_failed_body() &&
+        (*made)->explicitly() == Explicitly::Instantiated)
+        return Optional<Function>();
+    return made;
 }
 
 bool TemplateRules::conversion_as_specialized(Template a, Template b)

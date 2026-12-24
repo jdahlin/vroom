@@ -222,8 +222,7 @@ UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
                                 {.function = second.function});
         }
     };
-    Order order{
-        .context = context, .candidates = candidates, .direct = direct};
+    Order order{.context = context, .candidates = candidates, .direct = direct};
     auto choice = best_choice(order, candidates.size());
     if (!choice)
         return choice.failure();

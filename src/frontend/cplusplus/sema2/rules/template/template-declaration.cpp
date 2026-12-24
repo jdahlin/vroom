@@ -1147,11 +1147,13 @@ Checked DeclarationRules::explicitly_instantiated_function(
     published.explicitly(*chosen, Explicitly::Instantiated);
     uint32_t errors = context.errors();
     Checked defined = templates.define(*chosen);
-    if (!defined || context.errors() != errors)
+    if (!defined || context.errors() != errors) {
+        Function(*chosen).body_failed(context);
         context.note(context.location(id),
                      "in instantiation of function template "
                      "specialization '{}' requested here",
                      Declaration(*chosen));
+    }
     if (!defined)
         return defined;
     /* /7: "the definition of a function template ... or a member function

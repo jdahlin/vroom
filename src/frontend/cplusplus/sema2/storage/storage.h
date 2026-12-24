@@ -1204,7 +1204,8 @@ struct Storage {
            template, each specialization's defined memberwise, or a
            comparison */
         bool defaulted_later : 1 = false;
-        /* (its definition was looked at and failed: it has no body) */
+        /* (its definition was looked at and had errors: it has no body, or
+           a specialization's is what was left of it) */
         bool body_failed : 1 = false;
         bool non_literal_variable : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the

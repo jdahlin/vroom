@@ -196,7 +196,7 @@ CXX/temp/temp.decls/temp.fct/temp.func.order/p2.cpp	agree
 CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp	agree
 CXX/temp/temp.decls/temp.friend/p5.cpp	agree
 CXX/temp/temp.decls/temp.mem/p1.cpp	agree
-CXX/temp/temp.decls/temp.mem/p5.cpp	wrong
+CXX/temp/temp.decls/temp.mem/p5.cpp	agree
 CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	agree
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-parsed
 CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
@@ -420,7 +420,7 @@ SemaCXX/friend-default-parameters.cpp	agree
 SemaCXX/gh113468.cpp	agree
 SemaCXX/gh134265.cpp	agree
 SemaCXX/gh135694.cpp	agree
-SemaCXX/gh138098.cpp	wrong
+SemaCXX/gh138098.cpp	agree
 SemaCXX/gh138775.cpp	agree
 SemaCXX/gh138775.cpp#2	agree
 SemaCXX/gh183887.cpp	agree

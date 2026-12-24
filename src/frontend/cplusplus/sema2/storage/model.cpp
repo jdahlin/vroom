@@ -2391,8 +2391,9 @@ uint16_t Template::depth_without_parameters() const
     const Storage::TemplateRecord &t = template_record(*home, slot);
     if (!t.partial)
         return 0;
-    return Specialization(*home, *Type::bound(*home, t.partial_of)
-                                      .as_dependent_specialization())
+    return Specialization(
+               *home,
+               *Type::bound(*home, t.partial_of).as_dependent_specialization())
         .of()
         .depth();
 }

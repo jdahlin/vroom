@@ -688,17 +688,27 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
             return undeclared(
                 at, context.name(syntax::unqualified_name(*written).name));
         /* [impl.clang]: (its words, whatever the class) */
-        if (Declaration first = *found.first(); first.as_function()) {
+        if (Declaration first = *found.first();
+            auto function = first.as_function()) {
             Failed failed = context.ill_formed(
                 at, "temp.names",
                 "explicit qualification required to use member '{}' from "
                 "dependent base class",
                 first.name());
             context.note(first.where(), "member is declared here");
-            /* (it goes on as the member without its arguments) */
-            if (!context.is_trapping())
-                return overload_set(at, found, none_value, address_of_member);
-            return failed;
+            if (context.is_trapping())
+                return failed;
+            /* (it goes on as the member without its arguments; of a member
+               of the current instantiation whose return type is deduced, at
+               the instantiation: [temp.dep.expr]/3) */
+            if (function->has_undeduced_return() && function->is_templated() &&
+                !address_of_member) {
+                candidates.append(first);
+                return Expression(new (context) OverloadSetNode(
+                    context.location(at), candidates.span(), none_value, false,
+                    true));
+            }
+            return overload_set(at, found, none_value, address_of_member);
         }
         return context.not_yet(at, "temp.names", "a template-id");
     }
