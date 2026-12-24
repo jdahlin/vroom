@@ -51,24 +51,43 @@ bool same_virtual_signature(Function a, Function b)
            (!a.name().is_conversion() || a.return_type() == b.return_type());
 }
 
-Optional<Function> same_virtual_function(Class c, Function f)
+static bool differs_by_ref_qualifier(Function a, Function b)
+{
+    ParameterList mine = a.parameters();
+    ParameterList theirs = b.parameters();
+    bool unqualified = mine.object_qualifiers().ref == RefQualifier::None;
+    return unqualified !=
+               (theirs.object_qualifiers().ref == RefQualifier::None) &&
+           theirs.same_types(mine);
+}
+
+VirtualNamesakes virtual_namesakes(Class c, Function f)
 {
     if (f.name().is_destructor()) {
         auto destructor = c.destructor();
         if (destructor && destructor->is_virtual())
-            return destructor;
-        return none_value;
+            return {.same = destructor, .hidden = none_value};
+        return {};
     }
+    VirtualNamesakes found;
     LookupResult named = LookupResult::in(c.members(), f.name());
     for (auto at = named.begin(); at != named.end(); ++at) {
         if (at.entry().is_using())
             continue;
         auto candidate = (*at).as_function();
-        if (candidate && candidate->is_virtual() &&
-            same_virtual_signature(*candidate, f))
-            return candidate;
+        if (!candidate || !candidate->is_virtual())
+            continue;
+        if (same_virtual_signature(*candidate, f))
+            return {.same = candidate, .hidden = none_value};
+        if (!found.hidden && differs_by_ref_qualifier(*candidate, f))
+            found.hidden = candidate;
     }
-    return none_value;
+    return found;
+}
+
+Optional<Function> same_virtual_function(Class c, Function f)
+{
+    return virtual_namesakes(c, f).same;
 }
 
 /* the class a return type points or refers to */

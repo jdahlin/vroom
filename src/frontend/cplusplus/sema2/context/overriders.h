@@ -65,6 +65,15 @@ bool same_virtual_signature(Function a, Function b);
 /* the virtual function `c` itself declares that has the signature of `f`,
    found by its name */
 Optional<Function> same_virtual_function(Class c, Function f);
+/* the virtual functions of `c` with `f`'s name that matter to it, by one
+   lookup: the one with its signature (then alone), or the one it differs
+   from in having a ref-qualifier, or in having none, alone
+   ([over.load]/2.3) */
+struct VirtualNamesakes {
+    Optional<Function> same;
+    Optional<Function> hidden;
+};
+VirtualNamesakes virtual_namesakes(Class c, Function f);
 
 /* [class.virtual]/8: how the result of the overrider `f` becomes that of
    the function `overridden`: a pointer or reference to a class, to one of
