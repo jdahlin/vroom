@@ -22,10 +22,11 @@ Off by default: nothing of vcc links it, and CI does not build it.  Exit status 
 when a change is refuted; 2 when a dump holds no function, a unit does not
 parse or a checker fails.
 
-`src/test/virprove/wrong/` holds wrong changes, of which none may be proved
-(`--never-proved`), `right/` changes that must be (`--all-proved`): the tests
-`virprove-wrong` and `virprove-right`, there when `VCC_ALIVE2` is set.  A hole
-found in the translation gets its pair in `wrong/` before the fix.
+`src/test/virprove/wrong/` holds wrong changes and `right/` right ones.  Each
+file starts with the verdict it must get (`; expect refuted`, `; expect assumed:
+REASON`), which `--expect` checks, so a pair that only runs out of time fails.
+The tests are `virprove-wrong` and `virprove-right`, there when `VCC_ALIVE2` is
+set.  A hole found in the translation gets its pair in `wrong/` with the fix.
 
 ## Verdicts
 
@@ -46,16 +47,22 @@ What even "proved" does not say:
 - The translation itself (`src/bin/virprove/translate.cpp`) and Alive2 are trusted.
 - The builder, the register allocator and the lowerings are not covered.
 
-What an "assumed" proof rests on, printed with it:
+What an "assumed" proof rests on, all of it printed:
 
 - *the alias tags the pass set are right*: tags are not translated.  A pass that
   uses one has no proof to find (unknown or refuted), but one that sets a wrong
-  tag looks as if it changed nothing.
+  tag looks as if it changed nothing.  Not printed where the source has only that
+  tag on the accesses of the same operation, type and width, or on those at the
+  same address.
 - *slots that share bytes are apart*: slots with overlapping hints are separate
   objects to Alive2.
-- *outside memory is below 2^63*: Alive2 puts slots above and everything else
-  below, once a function has a slot, and one of the two reads the top bit of an address.
-- *no pointer is read where part of one was overwritten* by a narrower store.
+- *outside memory is below 2^63*: Alive2 puts a slot of its own above and
+  everything else below.  Printed wherever a function that has such a slot
+  turns an address into a number, or a number into an address; most of these
+  proofs do not need it.
+- *no part of a pointer is written or read as a number*: a pointer in memory is
+  no number to Alive2 unless the pair is translated so (next section).
+- *loops are bounded*: also only for the rounds unrolled.
 
 ## VIR in Alive2's terms
 
@@ -68,9 +75,10 @@ VIR has no undef or poison (SPEC-vir.md R1), Alive2's IR has both.
 | Load | Each byte frozen, so an unwritten byte is one value (6.1); whole words when every access has one width |
 | Pointers (6.3-6.7) | A parameter, a call's result and `i2p` are raw addresses into any exposed object; `slotaddr` and `symaddr` point into theirs |
 | A pointer in memory | Its address, when either function has an `i2p` or mixes pointer and word accesses |
-| Alignment flag | A promise: a misaligned access is undefined.  Assumed of the address where the access is made; no symbol is taken to be aligned |
+| Alignment flag | A promise: a misaligned access is undefined.  A symbol has the alignment that the source function claims on every path before anything that may not return; a larger claim is assumed of the address where the access is made |
+| An integer of at most 4 bytes in a register | Its low half: the upper is unspecified (9), in arguments and results |
 | Volatile, atomic, `barrier` | Calls that both functions make in the same order with the same arguments; they may not return, so none can be left out |
-| An exposed slot, in a function with a call or one of those | A named object of outside memory, by the id the dump gives the slot: the call may change it, and must find the same bytes in it.  Alive2 by itself lets no call touch a slot |
+| An exposed slot or argument in memory, in a function with a call or one of those | A named object of outside memory, by the id the dump gives the slot or the argument's number: the call may change it, and must find the same bytes in it.  Alive2 by itself lets no call touch a slot, and does not compare the function's own argument |
 | An argument in memory | Its bytes |
 | `memcpy`, `memmove`, `memset`, `memcmp`, `strlen` calls | What they do |
 | Other calls | Unknown functions of their arguments and the exposed memory |
@@ -92,36 +100,38 @@ more time decides a few more.
 
 | Corpus | Functions | Changes | Proved | Bounded | Assumed | Vacuous | Refuted | Unknown | Unsupported |
 |---|---|---|---|---|---|---|---|---|---|
-| vir-shape | 168 | 728 | 318 | 99 | 26 | 4 | 0 | 269 | 12 |
-| C suites, sample | 224 | 857 | 378 | 50 | 53 | 2 | 0 | 339 | 35 |
+| vir-shape | 168 | 747 | 319 | 101 | 35 | 5 | 0 | 271 | 16 |
+| C suites, sample | 224 | 882 | 388 | 31 | 64 | 2 | 0 | 361 | 36 |
 
-Proved or bounded: 57% and 50%; another 4% and 6% rest on an assumption, 42 of the C sample's 53 on slots
-that share bytes.  What is unknown is nearly all Z3's time, not missing translation.  (The first version of
-`virprove` called wrong changes proved; its 62% and 56% are not to be compared with.)
+Proved or bounded: 56% and 48%; another 5% and 7% rest on an assumption, 45 of the C sample's 64 on slots
+that share bytes.  What is unknown is nearly all Z3's time, not missing translation, so the numbers move by a
+few percent with the machine's load.
 
 By pass, both corpora, passes with at least 10 changes (checked is proved + bounded + assumed):
 
 | Pass | Changes | Checked | of them assumed | Vacuous | Unknown | Unsupported |
 |---|---|---|---|---|---|---|
-| `overwritten-stores-early` | 13 | 12 (92%) | 6 | 0 | 1 | 0 |
 | `delete-loops` | 21 | 18 (86%) | 0 | 0 | 3 | 0 |
-| `if-conversion` | 34 | 27 (79%) | 0 | 0 | 7 | 0 |
-| `redundant-extensions` | 13 | 10 (77%) | 0 | 0 | 3 | 0 |
-| `simplify-unrolled` | 13 | 10 (77%) | 0 | 0 | 3 | 0 |
-| `join-blocks` | 72 | 52 (72%) | 0 | 0 | 19 | 1 |
-| `join-blocks-inlined` | 342 | 242 (71%) | 12 | 0 | 94 | 6 |
+| `overwritten-stores-early` | 14 | 12 (86%) | 6 | 0 | 2 | 0 |
+| `if-conversion` | 33 | 27 (82%) | 0 | 0 | 6 | 0 |
+| `join-blocks` | 70 | 51 (73%) | 0 | 0 | 18 | 1 |
+| `demanded-bytes` | 18 | 13 (72%) | 0 | 0 | 5 | 0 |
+| `redundant-extensions` | 14 | 10 (71%) | 0 | 0 | 4 | 0 |
+| `join-blocks-inlined` | 342 | 244 (71%) | 11 | 0 | 92 | 6 |
 | `narrow-parameters` | 12 | 8 (67%) | 0 | 0 | 4 | 0 |
-| `promote-again` | 42 | 27 (64%) | 11 | 0 | 13 | 2 |
 | `dead-params` | 33 | 21 (64%) | 0 | 0 | 11 | 1 |
-| `promote` | 374 | 234 (63%) | 32 | 2 | 128 | 10 |
+| `promote` | 374 | 235 (63%) | 43 | 3 | 126 | 10 |
+| `promote-again` | 42 | 26 (62%) | 7 | 0 | 14 | 2 |
 | `simplify-again` | 29 | 17 (59%) | 0 | 0 | 11 | 1 |
-| `simplify` | 271 | 136 (50%) | 8 | 3 | 124 | 8 |
-| `slot-forwarding-joined` | 10 | 5 (50%) | 0 | 0 | 4 | 1 |
-| `slot-forwarding` | 56 | 27 (48%) | 6 | 0 | 24 | 5 |
-| `vectorize` | 15 | 3 (20%) | 0 | 0 | 11 | 1 |
-| `induction-offsets` | 20 | 3 (15%) | 0 | 0 | 16 | 1 |
+| `simplify` | 272 | 142 (52%) | 21 | 3 | 119 | 8 |
+| `slot-forwarding` | 57 | 28 (49%) | 6 | 0 | 24 | 5 |
+| `slot-forwarding-joined` | 10 | 4 (40%) | 0 | 0 | 5 | 1 |
+| `load-sink` | 18 | 6 (33%) | 0 | 0 | 12 | 0 |
+| `vectorize` | 16 | 4 (25%) | 0 | 0 | 11 | 1 |
 | `increment-sink` | 10 | 1 (10%) | 0 | 0 | 9 | 0 |
-| `x86-operators` | 18 | 0 (0%) | 0 | 0 | 18 | 0 |
+| `induction-offsets` | 20 | 2 (10%) | 0 | 0 | 17 | 1 |
+| `unroll` | 10 | 1 (10%) | 0 | 0 | 8 | 1 |
+| `x86-operators` | 17 | 0 (0%) | 0 | 0 | 17 | 0 |
 
 ## Found
 
@@ -154,3 +164,4 @@ up at every bound tried (1, 2 and 4 rounds, up to 250 s).
 | A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | open |
 | A4 | Generated single-instruction units for each rule in `simplify/rules.cpp`, as Alive2 is used on InstCombine: the only way here to cover a rule for all constants | open |
 | A5 | A `vtest` suite, run where `virprove` was built: wrong changes never proved, right ones proved | done (2026-12-24) |
+| A6 | Settle in SPEC-vir.md whether a plain load may be moved over an `aload`: 7.3 lets other threads change memory between any two instructions, 10.3 does not count `aload` as a possible write.  `virprove` follows 10.3: `load @a; aload @b; load @a` with both loads made one is proved | open |
