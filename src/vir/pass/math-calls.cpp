@@ -1,0 +1,235 @@
+/*
+ * math-calls: calls of the C library's sqrt, fmin, fmax and fabs are computed in place.
+ *
+ *     v1:f32 = call @sqrtf(v0)           v2:i32 = fcmp.oge v0, 0
+ *                                =>      brif v2, b1, b2 likely
+ *                                      b1: v3:f32 = fsqrt v0; br b3(v3)
+ *                                      b2: v1:f32 = call @sqrtf(v0); br b3(v1)
+ *                                      b3(v4:f32):
+ *
+ *     v2:f32 = call @fmaxf(v0, v1) =>  v3:f32 = select (v1 ogt v0), v1, v0
+ *                                      v2:f32 = select (v0 une v0), v1, v3
+ *
+ * A negative argument of sqrt sets errno (C11 7.12.7.5), so the call stays for it (and a NaN), on a cold path;
+ * with -fno-math-errno there is only the instruction, and at -O0 only the call, as clang.  A NaN
+ * argument of fmin and fmax gives the other one (C11 F.10.9.2).
+ *
+ * The callee is the library's by the compiler's answer (SimplifyHost: a sqrt not defined here, not
+ * -fno-builtin), in virtest by its name.  An invoke is left alone: these throw nothing, and a call
+ * that the front end does not know that of is not the library's.
+ */
+#include <array>
+#include <cstring>
+
+#include "../vir-internal.h"
+#include "vir/edit.h"
+#include "vir/pass.h"
+
+namespace vir
+{
+
+namespace
+{
+
+using Operation = vir::MathFunction::Operation;
+
+constexpr auto math_functions =
+    std::to_array<vir::MathFunction>({{.name = "sqrt",
+                                       .function = vir::LibraryFunction::Sqrt,
+                                       .operation = Operation::SquareRoot,
+                                       .type = vir::Type::F64,
+                                       .arguments = 1},
+                                      {.name = "sqrtf",
+                                       .function = vir::LibraryFunction::Sqrtf,
+                                       .operation = Operation::SquareRoot,
+                                       .type = vir::Type::F32,
+                                       .arguments = 1},
+                                      {.name = "fmin",
+                                       .function = vir::LibraryFunction::Fmin,
+                                       .operation = Operation::Minimum,
+                                       .type = vir::Type::F64,
+                                       .arguments = 2},
+                                      {.name = "fminf",
+                                       .function = vir::LibraryFunction::Fminf,
+                                       .operation = Operation::Minimum,
+                                       .type = vir::Type::F32,
+                                       .arguments = 2},
+                                      {.name = "fmax",
+                                       .function = vir::LibraryFunction::Fmax,
+                                       .operation = Operation::Maximum,
+                                       .type = vir::Type::F64,
+                                       .arguments = 2},
+                                      {.name = "fmaxf",
+                                       .function = vir::LibraryFunction::Fmaxf,
+                                       .operation = Operation::Maximum,
+                                       .type = vir::Type::F32,
+                                       .arguments = 2},
+                                      {.name = "fabs",
+                                       .function = vir::LibraryFunction::Fabs,
+                                       .operation = Operation::Magnitude,
+                                       .type = vir::Type::F64,
+                                       .arguments = 1},
+                                      {.name = "fabsf",
+                                       .function = vir::LibraryFunction::Fabsf,
+                                       .operation = Operation::Magnitude,
+                                       .type = vir::Type::F32,
+                                       .arguments = 1}});
+
+/* fcmp's conditions */
+constexpr uint16_t UNE = 1, OLT = 2, OGT = 4, OGE = 5;
+
+struct Rewriter {
+    vir::Editor *ed = nullptr;
+    bool is_sqrt_checked = false; /* errno is set for a negative argument */
+
+    uint32_t insn(vir::Op op, vir::Type type, uint16_t flags, uint32_t a,
+                  uint32_t b, uint32_t c, uint32_t at) const
+    {
+        return ed->insert(
+            {.op = op, .type = type, .flags = flags, .a = a, .b = b, .c = c},
+            at);
+    }
+    void jump(uint32_t block, uint32_t value, uint32_t at) const
+    {
+        insn(vir::Op::Br, vir::Type::Void, 0, block, 0,
+             vir::extra_add(ed->f, &value, 1), at);
+    }
+    void square_root(uint32_t call, uint32_t x) const;
+    void rewrite(uint32_t call, Operation operation) const;
+};
+
+/* the open block ends in the test; what follows the call goes on in the block of the result */
+void Rewriter::square_root(uint32_t call, uint32_t x) const
+{
+    const vir::Type type = ed->f->insns[call].type;
+    if (!is_sqrt_checked) {
+        ed->replace(call, insn(vir::Op::Fsqrt, type, 0, x, 0, 0, call));
+        return;
+    }
+    const uint32_t block_count = ed->f->block_count;
+    const uint32_t zero = insn(vir::Op::Fconst, type, 0, 0, 0, 0, call);
+    const uint32_t has_root =
+        insn(vir::Op::Fcmp, vir::Type::I32, OGE, x, zero, 0, call);
+    insn(vir::Op::Brif, vir::Type::Void, vir::VirInsnFlagLikely, has_root,
+         block_count, block_count + 1, call);
+    ed->block_add(0);
+    jump(block_count + 2, insn(vir::Op::Fsqrt, type, 0, x, 0, 0, call), call);
+    ed->block_add(vir::VirBlockFlagCold);
+    jump(block_count + 2, ed->copy(call), call);
+    ed->block_add(0);
+    ed->replace(call, insn(vir::Op::Bparam, type, 0, 0, 0, 0, call));
+}
+
+void Rewriter::rewrite(uint32_t call, Operation operation) const
+{
+    const vir::Insn in = ed->f->insns[call];
+    const uint32_t x = ed->resolve(ed->f->extra[in.c + 1]);
+    if (operation == Operation::SquareRoot) {
+        square_root(call, x);
+        return;
+    }
+    if (operation == Operation::Magnitude) {
+        ed->replace(call, insn(vir::Op::Fabs, in.type, 0, x, 0, 0, call));
+        return;
+    }
+    const uint32_t y = ed->resolve(ed->f->extra[in.c + 2]);
+    uint16_t better = OLT;
+    if (operation == Operation::Maximum)
+        better = OGT;
+    const uint32_t is_better =
+        insn(vir::Op::Fcmp, vir::Type::I32, better, y, x, 0, call);
+    const uint32_t pick =
+        insn(vir::Op::Select, in.type, 0, is_better, y, x, call);
+    const uint32_t is_nan =
+        insn(vir::Op::Fcmp, vir::Type::I32, UNE, x, x, 0, call);
+    ed->replace(call, insn(vir::Op::Select, in.type, 0, is_nan, y, pick, call));
+}
+
+/* the function of the library that call q is, NULL: none of these */
+const vir::MathFunction *called(const vir::Function *f,
+                                const vir::PassContext *ctx, uint32_t q)
+{
+    const vir::Insn &in = f->insns[q];
+    if (in.op != vir::Op::Call || in.flags & vir::VirInsnFlagCallMusttail)
+        return nullptr;
+    const vir::Insn &callee = f->insns[in.a];
+    if (callee.op != vir::Op::Symaddr || callee.b || callee.c)
+        return nullptr;
+    const vir::MathFunction *made = nullptr;
+    if (ctx->unit) {
+        const char *name = ctx->unit->symbols[callee.a].name;
+        made = vir::math_function_find(name, strlen(name));
+    } else if (ctx->simplify_host) {
+        const vir::LibraryFunction function =
+            ctx->simplify_host->library_function(ctx->simplify_host->host,
+                                                 &callee);
+        for (const vir::MathFunction &m : math_functions)
+            if (m.function == function)
+                made = &m;
+    }
+    if (!made || !vir::math_call_fits(f, in, *made) ||
+        (made->operation == Operation::SquareRoot && ctx->calls_sqrt))
+        return nullptr;
+    return made;
+}
+
+} // namespace
+
+const vir::MathFunction *math_function_find(const char *name, size_t length)
+{
+    /* (a VIR dump tells two symbols of one name apart by .N) */
+    if (const void *dot = memchr(name, '.', length))
+        length = static_cast<size_t>(static_cast<const char *>(dot) - name);
+    for (const vir::MathFunction &m : math_functions)
+        if (strlen(m.name) == length && !memcmp(m.name, name, length))
+            return &m;
+    return nullptr;
+}
+
+bool math_call_fits(const vir::Function *f, const vir::Insn &call,
+                    const vir::MathFunction &m)
+{
+    if (call.type != m.type || f->extra[call.c] != m.arguments)
+        return false;
+    for (uint32_t i = 1; i <= m.arguments; i++)
+        if (f->insns[f->extra[call.c + i]].type != m.type)
+            return false;
+    return true;
+}
+
+bool math_calls_run(vir::Function *f, vir::PassContext *ctx)
+{
+    if (ctx->no_vectors)
+        return false;
+    uint32_t q = f->constant_count;
+    while (q < f->insn_count && !called(f, ctx, q))
+        q++;
+    if (q == f->insn_count)
+        return false;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+    const Rewriter rewriter = {.ed = &ed,
+                               .is_sqrt_checked = !ctx->no_math_errno};
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        const uint32_t end = old.first + old.insn_count;
+        uint32_t i = old.first;
+        while (i < end && !called(f, ctx, i))
+            i++;
+        if (i == end)
+            continue;
+        ed.block_restart(b);
+        for (i = old.first; i < end; i++) {
+            const vir::MathFunction *m = called(f, ctx, i);
+            if (!m) {
+                ed.copy(i);
+                continue;
+            }
+            rewriter.rewrite(i, m->operation);
+            ctx->changes++;
+        }
+    }
+    return ed.finish();
+}
+
+} // namespace vir

@@ -1151,8 +1151,9 @@ void print_function_unit(common::Buffer *b, vir::Target target,
         len = strlen(t.data());
         nm = static_cast<char *>(vir::unit_alloc(&u, len + 16));
         memcpy(nm, t.data(), len + 1);
-        /* names must be distinct: a suffix until no earlier name is this one */
-        for (uint32_t suffix = i, k = 0; k < i;) {
+        /* names must be distinct: a suffix until no earlier name is this one (the reference, so
+           that it is the same after a pass that dropped another symbol) */
+        for (uint32_t suffix = y.references[i], k = 0; k < i;) {
             if (strcmp(u.symbols[k].name, nm)) {
                 k++;
                 continue;

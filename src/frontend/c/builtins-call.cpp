@@ -661,15 +661,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             b->id == cc::CcBuiltinNan || b->id == cc::CcBuiltinNanf ||
             b->id == cc::CcBuiltinNans) {
             /* a call to the library function the builtin names */
-            uint32_t n =
-                cc::builtin_library_call_build(c, b, ft, rt, &args, loc);
-            if (b->id == cc::CcBuiltinLibrary) {
-                uint32_t computed = cc::builtin_math_inline_build(
-                    c, b->name + 10, strlen(b->name + 10), n, loc);
-                if (computed)
-                    return computed;
-            }
-            return n;
+            return cc::builtin_library_call_build(c, b, ft, rt, &args, loc);
         }
         return cc::builtin_node_new(c, b->id, rt, loc, &args);
     }

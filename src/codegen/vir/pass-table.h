@@ -37,6 +37,8 @@ enum {
     VirbuildPassFlagFromO1 =
         2048, /* also runs at -O1 (not at -O0): the passes that make SSA values of the walker's
                  slots and clean them up, as clang's and GCC's -O1 do */
+    VirbuildPassFlagEveryLevel =
+        8192, /* runs at -O0 and -O1 too; not required: -fvir-passes=-NAME leaves it out */
 };
 
 struct VirbuildPass {

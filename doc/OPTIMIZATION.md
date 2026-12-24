@@ -186,6 +186,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    each lane and a load that waits for them all.  Four numbers read side by side from memory, in
    any order and with no write between, are one load and a shuffle; any four floats are joined two
    by two; a scalar stored over one lane of a stored vector is inserted.
+   `math-calls` (`vir/pass/math-calls.cpp`, every level) computes the C library's `sqrt`,
+   `fmin`, `fmax`, `fabs` and their `f` forms in place, for C and C++ alike: `sqrt` by its
+   instruction, with the call kept on a cold path for an argument that may set `errno` (none with
+   `-fno-math-errno`; at `-O0` the call alone).  Not with `-fno-builtin`, a function defined in the
+   unit, or `-mgeneral-regs-only`.
    `merge-stores` (`vir/pass/merge-stores.cpp`, from `-O1`) makes one store of constants stored
    side by side, or of one value stored again and again (`v & 255` times `0x01010101`, then a
    splat), up to 16 bytes; `merge-slot-stores` is the same for private slots alone and earlier,

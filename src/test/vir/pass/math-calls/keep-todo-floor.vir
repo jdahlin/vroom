@@ -1,0 +1,19 @@
+; FORMAT: diff
+-; PASSES: canon,math-calls
+-; CHANGES: no
+-; EQUIV: @f 4
+-; floorf: roundss with SSE4.1, frintm on arm64
+vir 1
+target arm64-linux
+extern @floorf
+-sig %s = (f32) -> f32
+-func @f %s {
++sig %s0 = (f32) -> f32
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+-  v1:f32 = call @floorf %s (v0)
++  v1:f32 = call @floorf %s0 (v0)
+  ret v1
+}

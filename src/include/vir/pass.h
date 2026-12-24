@@ -32,8 +32,29 @@ enum class LibraryFunction : uint8_t {
     Memcmp,
     Strcmp,
     Malloc,
-    Memcpy
+    Memcpy,
+    Sqrt,
+    Sqrtf,
+    Fmin,
+    Fminf,
+    Fmax,
+    Fmaxf,
+    Fabs,
+    Fabsf
 };
+/* a function of the C library that math-calls computes: its arguments and result have one type */
+struct MathFunction {
+    enum class Operation : uint8_t { SquareRoot, Minimum, Maximum, Magnitude };
+    const char *name;
+    vir::LibraryFunction function;
+    Operation operation;
+    vir::Type type;
+    uint32_t arguments;
+};
+/* the one named name[0..length), NULL if none; whether call has m's arguments and result */
+const vir::MathFunction *math_function_find(const char *name, size_t length);
+bool math_call_fits(const vir::Function *f, const vir::Insn &call,
+                    const vir::MathFunction &m);
 struct SimplifyHost {
     const void *host;
     /* the C library function a symaddr callee is (memcmp only when its declaration has the
@@ -70,6 +91,9 @@ struct PassContext {
     /* vectorize's options (on unless turned off: virtest runs both) */
     bool no_vectorize;            /* -fno-vectorize */
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
+    bool
+        no_math_errno; /* -fno-math-errno: sqrt of a negative number is a NaN and no more */
+    bool calls_sqrt; /* -O0: a sqrt that may set errno stays a call */
     /* what a pass that makes one access of several may not make */
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
     bool
@@ -192,6 +216,8 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
 /* a load of bytes stored in pieces, or inside something wider, is made of the values stored
    (vir/pass/pair-loads.cpp) */
 bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* sqrt, fmin, fmax and fabs of the C library computed in place (vir/pass/math-calls.cpp) */
+bool math_calls_run(vir::Function *f, vir::PassContext *ctx);
 /* stores side by side of constants or of one value are one store; the second: of private slots
    alone (vir/pass/merge-stores.cpp) */
 bool merge_stores_run(vir::Function *f, vir::PassContext *ctx);

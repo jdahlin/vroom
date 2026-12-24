@@ -40,6 +40,7 @@ template <typename T> T *interpret_checked(void *p)
 }
 } // namespace
 #include "vir/interpret.h"
+#include "vir/pass.h"
 
 namespace vir
 {
@@ -1038,6 +1039,29 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
     }
 }
 
+/* the library's function of x and y (sqrt, fabs: of x), as math-calls computes it */
+template <class F>
+F math_value(vir::MathFunction::Operation operation, F x, F y)
+{
+    if (operation == vir::MathFunction::Operation::SquareRoot)
+        return square_root(x);
+    if (operation == vir::MathFunction::Operation::Magnitude)
+        return magnitude(x);
+    if (x != x ||
+        (operation == vir::MathFunction::Operation::Maximum && y > x) ||
+        (operation == vir::MathFunction::Operation::Minimum && y < x))
+        return y;
+    return x;
+}
+Value math_result(const vir::MathFunction &m, Value x, Value y)
+{
+    if (m.type == vir::Type::F32)
+        return {.lo = from_f32(
+                    math_value(m.operation, as_f32(x.lo), as_f32(y.lo)))};
+    return {.lo =
+                from_f64(math_value(m.operation, as_f64(x.lo), as_f64(y.lo)))};
+}
+
 bool Machine::floating(const vir::Insn *in, Value a, Value b, Value c, Value *r)
 {
     if (in->type == vir::Type::F32)
@@ -1253,6 +1277,17 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         const uint64_t to = values_[args[0]].lo;
         values_[id] = {.lo = to};
         return copy_bytes(to, values_[args[1]].lo, values_[args[2]].lo);
+    }
+    /* (nor these: math-calls computes them) */
+    if (direct) {
+        const char *name = symbol_name(named);
+        const vir::MathFunction *m =
+            vir::math_function_find(name, strlen(name));
+        if (m && vir::math_call_fits(f_, *in, *m)) {
+            values_[id] =
+                math_result(*m, values_[args[0]], values_[args[n - 1]]);
+            return true;
+        }
     }
     for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
         if (symbol_address(s, 0) == values_[in->a].lo) {

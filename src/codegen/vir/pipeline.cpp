@@ -141,7 +141,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
 
         /* (-O1 runs the required rows alone, whatever -fvir-passes asks: verify or time at -O1
            checks -O1's pipeline) */
-        uint32_t below = VirbuildPassFlagRequired | VirbuildPassFlagBelowO2;
+        uint32_t below = VirbuildPassFlagRequired | VirbuildPassFlagBelowO2 |
+                         VirbuildPassFlagEveryLevel;
 
         if (e->unit->options->opt == 1)
             below |= VirbuildPassFlagFromO1;

@@ -157,6 +157,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)}, /* vir/pass/trivial-parameters.cpp */
+    /* sqrt, fmin, fmax and fabs computed in place (vir/pass/math-calls.cpp) */
+    {.name = "math-calls",
+     .run = nullptr,
+     .flags = VirbuildPassFlagEveryLevel,
+     .vir = vir::pass_find("math-calls", 10)},
     /* required: a load of a slot's bytes the last store wrote is that store's value
        (vir/alias.cpp's rules; the builder's store table answered them during the walk) */
     {.name = "slot-forwarding",
@@ -795,6 +800,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     }
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.no_vectors = e->unit->options->general_regs_only;
+    ctx.no_math_errno = e->unit->options->no_math_errno;
+    ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */

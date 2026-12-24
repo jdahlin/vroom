@@ -10,8 +10,44 @@
 namespace codegen
 {
 
+/* symbol index may be the C library's function of its name: not static, no asm label, no
+   -fno-builtin */
+static bool virbuild_symbol_is_library(const CodegenUnit *unit,
+                                       const cc::Context *c, uint32_t index)
+{
+    const SymbolInfo y = SymbolInfo::of(c, index, false);
+
+    uint64_t disabled = 0;
+    for (auto disabled_builtin : unit->options->disabled_builtins)
+        disabled |= disabled_builtin;
+    return y.kind == cc::AstSymbolFunction && y.name_id &&
+           y.storage != cc::AstStorageStatic &&
+           (y.flags & cc::AstSymbolFlagGlobal) &&
+           !codegen_symbol_attributes(c, index)->asmname &&
+           !unit->options->no_builtin && !disabled;
+}
+
+/* the function that math-calls computes for a call of symbol index, NULL if none.  The name means
+   the library's also where the unit defines it, as clang, but for sqrt */
+VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
+                                                     const cc::Context *c,
+                                                     uint32_t index)
+{
+    const SymbolInfo y = SymbolInfo::of(c, index, false);
+    if (!y.name_id)
+        return nullptr;
+    const common::Vident &spelled = common::intern_ents[y.name_id];
+    const vir::MathFunction *m =
+        vir::math_function_find(spelled.s, spelled.len);
+    if (!m || !virbuild_symbol_is_library(unit, c, index) ||
+        (m->operation == vir::MathFunction::Operation::SquareRoot &&
+         ((y.flags & cc::AstSymbolFlagDefined) || y.body)))
+        return nullptr;
+    return m;
+}
+
 /* the C library function a call's callee names, NULL if it may be the
- * program's own (defined here, static, an asm label, -fno-builtin) */
+ * program's own (static, an asm label, -fno-builtin, mostly also defined here) */
 static const char *virbuild_library_callee(CodegenContext *e,
                                            const vir::Insn *fn)
 {
@@ -34,16 +70,12 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return nullptr;
     SymbolInfo y = SymbolInfo::of(c, index, false);
 
+    if (const vir::MathFunction *m = codegen_math_function(e->unit, c, index))
+        return m->name;
     /* (a definition in this unit is what runs after inlining, as clang) */
     if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
-        y.kind != cc::AstSymbolFunction || y.storage == cc::AstStorageStatic ||
-        !(y.flags & cc::AstSymbolFlagGlobal) ||
-        codegen_symbol_attributes(c, index)->asmname ||
-        e->unit->options->no_builtin)
+        !virbuild_symbol_is_library(e->unit, c, index))
         return nullptr;
-    for (auto disabled_builtin : e->unit->options->disabled_builtins)
-        if (disabled_builtin)
-            return nullptr;
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "strlen"))
         return "strlen";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcpy"))
@@ -117,6 +149,12 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
         return vir::LibraryFunction::Malloc;
     if (name && !strcmp(name, "memcpy"))
         return vir::LibraryFunction::Memcpy;
+    if (name) {
+        const vir::MathFunction *m =
+            vir::math_function_find(name, strlen(name));
+        if (m)
+            return m->function;
+    }
     return vir::LibraryFunction::None;
 }
 

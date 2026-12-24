@@ -1374,6 +1374,7 @@ VPRIV void a64_canary_check_emit(CodegenContext *e);
 namespace vir
 {
 struct Function;
+struct MathFunction;
 struct TargetRegisters;
 } // namespace vir
 namespace codegen
@@ -1756,6 +1757,9 @@ VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
                                                 uint32_t call);
 VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const AstAsmStatement *a);
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir);
+VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
+                                                     const cc::Context *c,
+                                                     uint32_t index);
 VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Context *c,
                                        uint32_t s);
 /* bytes of a callee's own locals: a larger frame stays a call */
