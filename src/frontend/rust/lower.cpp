@@ -423,7 +423,47 @@ bool CrateLowering::run()
         pending.resize(pending.size() - 1);
         make(definition, checker);
     }
+    if (!unit.errors)
+        check_unused();
     return !unit.errors;
+}
+
+/* the generic functions nothing has made an instance of, and what a trait
+   gives: they are checked as what they are for any type */
+void CrateLowering::check_unused()
+{
+    const Unit &unit = program.unit;
+    for (Function *f : unit.functions)
+        check_unused(*f);
+    for (const Impl *i : unit.impls)
+        for (Function *f : i->functions)
+            check_unused(*f);
+    for (const Trait *t : unit.traits)
+        for (Function *f : t->functions)
+            check_unused(*f);
+}
+
+void CrateLowering::check_unused(Function &f)
+{
+    if (f.module->in_core || f.checked_for)
+        return;
+    OwnedArray<Type *> arguments;
+    if (f.trait) {
+        arguments.append(program.types.unit_type);
+        for (const Generic &g : f.trait->generics)
+            arguments.append(program.some_argument(g));
+    } else if (f.impl) {
+        for (const Generic &g : f.impl->generics)
+            arguments.append(program.some_argument(g));
+    }
+    for (const Generic &g : f.generics)
+        arguments.append(program.some_argument(g));
+    Type *any = program.types.definition(&f, program.unit.pool.list(arguments));
+    if (f.body)
+        checker.check_function(any);
+    else
+        program.signature_of(program.with_parameters(any));
+    program.scope = nullptr;
 }
 
 /* those of the function that `with` has checked */

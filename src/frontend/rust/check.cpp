@@ -490,11 +490,15 @@ void Checker::check_impl(Impl &i)
         check_coherence(i);
     if (!i.generics.empty())
         return;
-    for (const Path *super : i.trait->supertraits) {
-        TraitRef wanted = program.super_ref(in.trait, *super);
-        if (wanted && program.satisfies(wanted, false) == Match::None)
-            unsatisfied(i.at, {.trait = wanted});
-    }
+    const Environment of{.outer = i.trait->generics,
+                         .arguments = {.items = in.trait.arguments.items + 1,
+                                       .count = in.trait.arguments.count - 1},
+                         .self = in.self,
+                         .trait = in.trait};
+    Unmet missing;
+    for (const Path *super : i.trait->supertraits)
+        if (!program.bound_holds(*super, in.self, of, missing))
+            unsatisfied(i.at, missing);
 }
 
 /* ---- once the types are known ---- */

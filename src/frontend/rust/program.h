@@ -134,6 +134,7 @@ class Program
     Type *associated_type(const TraitRef &from, Name name);
     /* the trait that s, Self or a bounded generic, takes ::name from; none: it
        may be any */
+    void ambiguous_type(const PathSegment &s, Name name);
     TraitRef trait_declaring(const PathSegment &s, Name name,
                              const Environment &in);
     /* the types given to the generics `of` at s, or unknown ones */

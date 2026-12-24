@@ -522,16 +522,32 @@ void Program::add_declaring(TraitRef &found, const TraitRef &own,
                        types.resolve(own.arguments[i], false);
 }
 
+void Program::ambiguous_type(const PathSegment &s, Name name)
+{
+    unit.error(s.at, "E0221",
+               "ambiguous associated type `%.*s` in bounds of `%.*s`",
+               unit.length_of(name), unit.text_of(name), unit.length_of(s.name),
+               unit.text_of(s.name));
+}
+
 TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                                   const Environment &in)
 {
-    if (unit.is_named(s.name, "Self"))
-        return declaring(in.trait, name);
+    TraitRef found;
+    bool is_ambiguous = false;
+    if (unit.is_named(s.name, "Self")) {
+        if (!in.trait || declares_type(*in.trait.trait, name))
+            return in.trait;
+        for (const Path *super : in.trait.trait->supertraits)
+            add_declaring(found, declaring(super_ref(in.trait, *super), name),
+                          is_ambiguous);
+        if (is_ambiguous)
+            ambiguous_type(s, name);
+        return found;
+    }
     Type *of = type_of_segment(s, in);
     if (!of)
         return {};
-    TraitRef found;
-    bool is_ambiguous = false;
     for (const Generics *generics : {&in.inner, &in.outer}) {
         bool is_here = false;
         for (const Generic &g : *generics) {
@@ -560,10 +576,7 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                     is_ambiguous);
         }
     if (is_ambiguous)
-        unit.error(s.at, "E0221",
-                   "ambiguous associated type `%.*s` in bounds of `%.*s`",
-                   unit.length_of(name), unit.text_of(name),
-                   unit.length_of(s.name), unit.text_of(s.name));
+        ambiguous_type(s, name);
     return found;
 }
 

@@ -1,0 +1,4 @@
+vtest-expect exit=0
+All(Point { x: 0, y: 0, type: false }, Middle, (0, false), None) Nothing
+4 1
+1.5 0 false

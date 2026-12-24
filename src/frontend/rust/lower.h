@@ -136,6 +136,8 @@ class CrateLowering
     void lower_main();
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);
+    void check_unused();
+    void check_unused(Function &f);
     void make_closures(Checker &with);
     void make_closure(Type *closure);
     /* an instance's function, a closure's, one of the Fn traits' for what has

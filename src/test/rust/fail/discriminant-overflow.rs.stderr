@@ -1,0 +1,3 @@
+discriminant-overflow.rs:2:6: error: enum discriminant overflowed [E0370]
+    2 | enum B { X = 255, Y }
+      |      ^

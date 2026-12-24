@@ -1003,6 +1003,16 @@ static constexpr std::string_view traits = R"rust(
 
 impl<T: __CloneParts> Clone for T { fn clone(&self) -> T { __clone_parts(self) } }
 impl Default for &str { fn default() -> &str { "" } }
+macro_rules! __default_tuples {
+    () => {};
+    ($first:ident $($rest:ident)*) => {
+        impl<$first: Default, $($rest: Default),*> Default for ($first, $($rest,)*) {
+            fn default() -> Self { ($first::default(), $($rest::default(),)*) }
+        }
+        __default_tuples!($($rest)*);
+    };
+}
+__default_tuples!(A B C D E F G H I J K L);
 impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
 impl<T: __TotalParts> Eq for T {}
 impl<T: __CompareParts> PartialOrd for T {
