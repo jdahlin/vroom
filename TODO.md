@@ -1708,3 +1708,15 @@ Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against cla
   using-directive written after a call is seen by it.
 - sema2: valid pack expansions refused with "unexpanded parameter pack": `requires(Of<T>... x)`,
   `val<void (*)(Of<T>...)>()`, `g(Of<T>{}...)`, `__type_pack_element<0, Of<T>...>`.
+
+## Immediate functions in sema2 (review of #1593)
+
+- Nested immediate invocations: `ap(give())`, where give() returns an immediate function's address.
+- Pointers to consteval members are "not analysed yet".
+- A captureless lambda whose call operator is immediate, converted to a pointer, is accepted by
+  `-fsyntax-only`.
+- C++23: `static constexpr int v = cap(one);` in a class template is accepted, and so is
+  `constexpr int i = f();` with `int f(P p = one)`; clang 23 refuses both, [expr.const] does not.
+- `ConstantExpressionRules::immediate_subobject()` walks a class's subobjects at each default
+  construction; an answer kept per class would do.
+

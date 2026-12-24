@@ -121,6 +121,7 @@ class ExpressionRules
   public:
     /* a call of `f` is its argument (library-identity.cpp) */
     static bool is_library_identity(Context &context, Function f);
+    static Failed library_identity_addressed(Context &context, Location at);
     /* &C::m, a pointer to the member */
     Expression pointer_to(Location at, Declaration member);
     /* [expr.prim.id]/4 */

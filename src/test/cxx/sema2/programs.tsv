@@ -1159,6 +1159,7 @@ expr.cond-constant-operands-condition-symbols	compiles
 expr.cond-converting-constructor-template	compiles
 expr.cond-noexcept-function-lvalues	compiles
 expr.const-addr-specialization-lambda	compiles
+expr.const-address-of-immediate-function	compiles
 expr.const-address-offset-const-variable	compiles
 expr.const-atomic-member-initializer	compiles
 expr.const-call-through-pointer	compiles
@@ -1169,6 +1170,7 @@ expr.const-ellipsis-call	compiles
 expr.const-empty-local-object-in-constant-call	compiles
 expr.const-generic-lambda	compiles
 expr.const-immediate-constructor-nontrivial	compiles
+expr.const-immediate-default-construction	compiles
 expr.const-immediate-invocation-of-class-type	compiles
 expr.const-indirect-base-operator	compiles
 expr.const-inherited-constructor-member-of-template	compiles

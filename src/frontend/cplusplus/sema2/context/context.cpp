@@ -256,6 +256,30 @@ void Context::invocations_of_argument(uint32_t first, Expression value)
             pending_invocations[i].argument = value.index();
 }
 
+bool Context::invocations_in_progress() const
+{
+    if (pending_invocations.empty())
+        return false;
+    const PendingInvocation &last =
+        pending_invocations[pending_invocations.size() - 1];
+    return !last.member && !last.argument;
+}
+
+void Context::invocation_taken(Expression name)
+{
+    /* (those in progress are the last ones) */
+    uint32_t count = pending_invocations.size();
+    uint32_t first = count;
+    while (first > 0 && !pending_invocations[first - 1].member &&
+           !pending_invocations[first - 1].argument)
+        first--;
+    uint32_t kept = first;
+    for (uint32_t i = first; i < count; i++)
+        if (pending_invocations[i].call != name.index())
+            pending_invocations[kept++] = pending_invocations[i];
+    pending_invocations.truncate(kept);
+}
+
 void Context::enter_function(Type returns, ParameterList parameters,
                              ParameterList names, Optional<Function> function)
 {

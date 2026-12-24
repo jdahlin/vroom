@@ -1936,6 +1936,7 @@ Analysed<Optional<int64_t>> DeclarationRules::width_value(Location at,
     if (prvalue.is_value_dependent())
         return Optional<int64_t>();
     InitializationRules initialization(context);
+    ConstantExpressionRules(context).constant_evaluated(prvalue);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
         return constant.failure();
