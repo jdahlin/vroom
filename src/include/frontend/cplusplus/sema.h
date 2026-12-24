@@ -270,6 +270,11 @@ struct Type {
     uint32_t first_parameter = 0, parameter_count = 0;
 };
 
+/* the builtin of a VectorShuffle node that is c ? a : b with a vector
+   condition, its operands the node's list (the builtins' are
+   SemanticAnalysis::vector_builtin_kind's) */
+inline constexpr uint8_t vector_select_kind = 27;
+
 /* a GNU or an extended vector, whose operators work lane by lane */
 inline bool is_vector_kind(Type::Kind kind)
 {

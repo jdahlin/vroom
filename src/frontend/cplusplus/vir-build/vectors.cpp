@@ -898,6 +898,85 @@ bool Emitter::elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
     return *mnemonic && ::codegen::x64_operator_named(mnemonic, -1, &code);
 }
 
+/* x = the lanes of first where mask's, as `lane`s, are `chosen` to zero, else
+   second's, in whole registers: by the bits, y ^ ((x ^ y) & m); false, with
+   nothing built: not with the function's instructions */
+bool Emitter::vector_select_registers(const Address &x, const Address &mask,
+                                      QualifiedType mask_type, Compare chosen,
+                                      Scalar lane, const Address &first,
+                                      const Address &second)
+{
+    uint64_t size = a.size_of_type(mask_type);
+    if (r.target != vir::Target::X8664linux || size < 8 || size % 4 != 0)
+        return false;
+    auto operations = lane_operations();
+    Address bits = temporary_object(mask_type);
+    ::codegen::gen::LaneOperand zero;
+    zero.every = constant(lane, 0);
+    if (!operations.compare(lane_operand(bits), chosen, lane,
+                            record(mask_type).bound, lane_operand(mask), zero))
+        return false;
+    Address differ = temporary_object(mask_type);
+    uint64_t words = size / 4;
+    return operations.binary(lane_operand(differ), Binary::Xor, Scalar::I32,
+                             words, lane_operand(first),
+                             lane_operand(second)) &&
+           operations.binary(lane_operand(differ), Binary::And, Scalar::I32,
+                             words, lane_operand(differ), lane_operand(bits)) &&
+           operations.binary(lane_operand(x), Binary::Xor, Scalar::I32, words,
+                             lane_operand(second), lane_operand(differ));
+}
+
+/* [ext:gnu_vector_size] c ? a : b lane by lane.  [impl.clang]: a lane of an
+   extended vector chooses by its sign bit, of a GNU vector by being not zero */
+bool Emitter::vector_select(const Address &x, QualifiedType t,
+                            const SemanticNode &n)
+{
+    auto vector_node = n.as<SemanticNode::Kind::VectorShuffle>();
+    NodeList items = a.semantics.nodes(vector_node.lanes_first());
+    QualifiedType mask_type = node(items[0]).type;
+    std::array<Address, 3> from;
+    for (uint32_t k = 0; k < 3; k++)
+        if (!vector_operand(items[k], from[k]))
+            return false;
+    uint64_t size = a.size_of_type(t);
+    bool by_sign = record(mask_type).kind == Type::Kind::ExtVector;
+    Compare chosen = Compare::Ne;
+    if (by_sign)
+        chosen = Compare::Lt;
+    /* (packed bits: each byte is its lanes' mask) */
+    bool packed = bool_vector(mask_type);
+    uint64_t step = 1;
+    if (!packed)
+        step = a.size_of_type(record(mask_type).operand);
+    if (step > 8)
+        return refuse("a conditional on a vector of __int128");
+    Scalar lane = Scalar::I64;
+    if (step == 1)
+        lane = Scalar::I8;
+    else if (step == 2)
+        lane = Scalar::I16;
+    else if (step == 4)
+        lane = Scalar::I32;
+    if (!packed && vector_select_registers(x, from[0], mask_type, chosen, lane,
+                                           from[1], from[2]))
+        return true;
+    for (uint64_t i = 0; i * step < size; i++) {
+        Value mask = load_lane(from[0], lane, i);
+        if (!packed)
+            mask = lane_mask(
+                b->compare(chosen, mask, constant(lane, 0), by_sign), lane);
+        Value first = load_lane(from[1], lane, i);
+        Value second = load_lane(from[2], lane, i);
+        b->store({.address = b->offset(x.at, static_cast<int64_t>(i * step)),
+                  .scalar = lane,
+                  .align = align_at(x.align, i * step)},
+                 op(Binary::Xor, second,
+                    op(Binary::And, op(Binary::Xor, first, second), mask)));
+    }
+    return true;
+}
+
 /* ... and with a vector result: __builtin_shufflevector (kind 0) and the
    elementwise ones */
 bool Emitter::vector_builtin(const Address &x, QualifiedType t,
@@ -905,6 +984,8 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
 {
     auto vector_node = n.as<SemanticNode::Kind::VectorShuffle>();
     const uint8_t builtin = vector_node.builtin();
+    if (builtin == vector_select_kind)
+        return vector_select(x, t, n);
     Scalar s = Scalar::I64;
     Stencil stencil;
     if (builtin >= 15 && r.unit.generic_stencil(n, &stencil)) {

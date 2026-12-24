@@ -3561,6 +3561,7 @@ vector-choice-wide	compiles
 vector-choice	compiles
 vector-comparison-char-lanes	compiles
 vector-conditional-different-types	compiles
+vector-conditional-lanes	compiles
 vector-constants	compiles
 vector-convert-lanes	compiles
 vector-deduction	compiles
