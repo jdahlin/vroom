@@ -741,8 +741,8 @@ constexpr std::array<uint8_t, 10> exchanged_condition = {0, 1, 4, 5, 2,
 /* what the branches into a block say: each dominator entered from a single predecessor's brif, the
    nearest first (a bounded walk: those hold the facts that matter) */
 struct DominatingBranches {
-    const State *state;
-    uint32_t block; /* the one whose entry is asked next */
+    const State *state = nullptr;
+    uint32_t block = 0; /* the one whose entry is asked next */
     int left = 16;
     uint32_t condition = 0; /* the value branched on */
     bool holds = false;     /* it was not zero */
@@ -897,6 +897,88 @@ bool compare_negate(State *state, uint32_t q, const vir::Insn &in)
     return true;
 }
 
+/* v is the exact quotient of *dividend, by *divisor > 0 or, as the shift it is for a power of
+   two, by 2^*shift (*divisor then): what the difference of two pointers is */
+static bool exact_quotient(const State *state, uint32_t v, uint32_t *dividend,
+                           int64_t *divisor)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[state->resolve(v)];
+    int64_t k = 0;
+
+    if ((in.op != vir::Op::Sdiv && in.op != vir::Op::Ashr) ||
+        !(in.flags & vir::VirInsnFlagExact) || vir::type_is_vector(in.type) ||
+        !value_integer_constant(state, state->resolve(in.b), &k) || k <= 0)
+        return false;
+    if (in.op == vir::Op::Ashr) {
+        if (k >= 8 * vir::type_size(in.type) - 1)
+            return false;
+        k = int64_t{1} << k;
+    }
+    *dividend = state->resolve(in.a);
+    *divisor = k;
+    return true;
+}
+
+/* q, a product (or shift) by k: of an exact quotient by k, the dividend; of one's negation, the
+   dividend's (a vector's `end - size` when it moves its elements) */
+static bool product_of_quotient(State *state, uint32_t q, int64_t k,
+                                uint32_t *r)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const uint32_t x = state->resolve(in.a);
+    uint32_t dividend = 0;
+    int64_t divisor = 0;
+
+    if (exact_quotient(state, x, &dividend, &divisor) && divisor == k) {
+        *r = dividend;
+        return false;
+    }
+    if (f->insns[x].op != vir::Op::Neg ||
+        !exact_quotient(state, f->insns[x].a, &dividend, &divisor) ||
+        divisor != k)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, dividend);
+    f->insns[q] = vir::Insn{.op = vir::Op::Neg,
+                            .type = in.type,
+                            .flags = 0,
+                            .a = dividend,
+                            .b = 0,
+                            .c = 0};
+    return true;
+}
+
+/* exact quotients by one divisor compare as their dividends, signed or not (the quotients of
+   negative dividends are negative too), and one compares with 0 as its dividend, signed or for
+   equality */
+static bool quotients_compare(State *state, uint32_t q, const vir::Insn &in,
+                              uint32_t cc)
+{
+    vir::Function *f = state->f;
+    uint32_t left = 0, right = 0;
+    int64_t by = 0, by_right = 0, k = 0;
+
+    if (cc > 9 || !exact_quotient(state, in.a, &left, &by))
+        return false;
+    if (value_integer_constant(state, in.b, &k)) {
+        if (k || cc >= 6)
+            return false;
+        use_count_decrement(state, in.a);
+        use_count_increment(state, left);
+        f->insns[q].a = left;
+        return true;
+    }
+    if (!exact_quotient(state, in.b, &right, &by_right) || by != by_right)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, left), use_count_increment(state, right);
+    f->insns[q].a = left;
+    f->insns[q].b = right;
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -920,6 +1002,8 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
             static_cast<uint16_t>((in.flags & ~15u) | exchanged_condition[cc]);
         return true;
     }
+    if (in.type == vir::Type::I32 && quotients_compare(state, q, in, cc))
+        return true;
     /* a value compared with itself: equal (an integer has no NaN) */
     if (in.type == vir::Type::I32 &&
         state->resolve(in.a) == state->resolve(in.b)) {
@@ -1581,25 +1665,6 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             return false;
         }
     }
-    /* the quotient of a small dividend by a constant, as the multiplication walker made it:
-       (x * M) >> (64 + s) is 0 when the dividend stays below the divisor (Treesort's
-       `temp / 100000` of a 16-bit random number) */
-    if (in.op == vir::Op::Ashr && in.type == vir::Type::I64 &&
-        value_integer_constant(state, in.b, &k) && k >= 0 && k < 64) {
-        const vir::Insn &m = f->insns[state->resolve(in.a)];
-        int64_t magic = 0;
-        uint64_t below = 0;
-
-        if (m.op == vir::Op::Smulhi &&
-            value_integer_constant(state, m.b, &magic) && magic > 0 &&
-            value_below(state, m.a, 4, &below) && below > 0 &&
-            common::UInt128{below - 1} *
-                    common::UInt128{static_cast<uint64_t>(magic)} <
-                common::UInt128{1} << (64 + k)) {
-            *r = constant_integer(state, in.type, 0);
-            return false;
-        }
-    }
     switch (in.op) {
     case vir::Op::I2p:
     case vir::Op::
@@ -1754,7 +1819,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             break;
         if (shifted_unchanged(state, in, false))
             *r = in.a;
-        else
+        else if (in.op == vir::Op::Shl &&
+                 value_integer_constant(state, in.b, &k) && k > 0 && k < 63)
+            rewritten = product_of_quotient(state, q, int64_t{1} << k, r);
+        if (!rewritten && *r == q)
             rewritten = shift_simplify(state, q, r);
         if (!rewritten && *r == q && in.op == vir::Op::Shl)
             rewritten = mul_add_distribute(state, q, in);
@@ -1769,7 +1837,9 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             *r = in.a;
         else if (value_integer_constant(state, in.b, &k) && !k)
             *r = in.b; /* (a 128-bit product's zero high halves) */
-        else
+        else if (k)
+            rewritten = product_of_quotient(state, q, k, r);
+        if (!rewritten && *r == q)
             rewritten = mul_add_distribute(state, q, in);
         break;
     case vir::Op::And: {

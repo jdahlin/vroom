@@ -501,6 +501,9 @@ class FunctionBuilder
        integer arithmetic (C++'s undefined overflow) */
     Value binary(Binary op, Value a, Value b, bool is_signed,
                  bool no_signed_wrap);
+    /* a over b, signed, of which it is a multiple: the bytes between two pointers and an
+       element's */
+    Value exact_quotient(Value a, Value b);
     Value negate(Value a);
     /* the square root of a float (f32 or f64) */
     Value square_root(Value a);

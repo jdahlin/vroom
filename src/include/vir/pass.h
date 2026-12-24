@@ -174,6 +174,9 @@ bool value_removable(const vir::Function *f, uint32_t v);
  * rewrites operands in place.  Uses f->scratch and the context's auxiliary array.  Returns the
  * number of instructions dropped (0 also when canon failed). */
 uint32_t dead_values_remove(vir::Function *f);
+/* in is a division or a remainder by a constant that is not 0: it cannot fail, and may be reused
+   or left out as a pure instruction */
+bool division_is_pure(const vir::Function *f, const vir::Insn &in);
 
 /* Known bits (known-bits.cpp, DESIGN-vir-optimizer.md 6): out[v] = z | s << 8 for every value of f,
  * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits
@@ -219,6 +222,8 @@ bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
 bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* a division by a constant is a product (vir/pass/constant-division.cpp) */
+bool constant_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a division of 16-bit lanes is a product, or lane by lane (vir/pass/lane-division.cpp) */
 bool lane_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a vector of the lanes of others is a shuffle (vir/pass/lane-moves.cpp; x86-64) */

@@ -424,6 +424,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a division by a constant is a product, behind the simplifiers, whose rules are for the
+       division, and in front of what hoists a loop's constants */
+    {.name = "constant-division",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagPassesLast,
+     .vir = vir::pass_find("constant-division",
+                           17)}, /* vir/pass/constant-division.cpp */
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
     {.name = "vectorize",

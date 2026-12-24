@@ -710,11 +710,12 @@ Step insn_number(State *state, uint32_t q)
             if (v && load_from_store_rewrite(state, q, state->resolve(v)))
                 return Step::Again;
         }
-    } else if ((eff &
-                static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
-                   vir::VirEffectP &&
-               op != vir::Op::Bparam && op != vir::Op::Param &&
-               op != vir::Op::Proj) {
+    } else if (((eff & static_cast<uint32_t>(
+                           ~(vir::VirEffectUf | vir::VirEffectF))) ==
+                    vir::VirEffectP &&
+                op != vir::Op::Bparam && op != vir::Op::Param &&
+                op != vir::Op::Proj) ||
+               vir::division_is_pure(f, f->insns[q])) {
         key = pure_key(state, q);
     } else {
         return Step::Next;

@@ -2871,7 +2871,8 @@ Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
     Value scale = object_bytes(e.where(), pointee, b);
     if (e.right().type().as_pointer()) {
         Value bytes = b.difference(left, right);
-        return b.binary(Binary::Div, bytes, scale, true, false);
+        /* [expr.add]/5.1: both point into one array */
+        return b.exact_quotient(bytes, scale);
     }
     Value bytes = b.binary(Binary::Mul, right, scale, true, true);
     if (op == BinaryOperator::Subtract)

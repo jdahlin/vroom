@@ -63,9 +63,8 @@ The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
 - **Front end**: constant folding across a function body
   (`frontend/c/function-body-fold.c`), library calls known by their arguments
   (`builtin-library-call.c`).
-- **Walker** (`codegen/walk/`, `codegen/opt/`): multiplication and division by
-  constants as shifts and multiplies (`mulconst.c`, `udivconst.c`,
-  `sdivconst.c`, `divpow2.c`), comparisons against zero and known bounds
+- **Walker** (`codegen/walk/`, `codegen/opt/`): multiplication by constants
+  and division by powers of two as shifts (`mulconst.c`, `divpow2.c`), comparisons against zero and known bounds
   (`cmpzero.c`, `cmpbounds.c`), repeated subexpressions (`repeated.c`),
   `~x ^ y` and double unary operators, unused initializers (`unusedinit.c`),
   values a sibling call can pass on (`sibling-values.c`); `switch` as a jump
@@ -304,6 +303,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the answer of the same compare from a branch above.  x86-64 returns where the block ends when
    there is nothing to restore, and makes a float equality that is a value from `cmpss`'s mask (a
    select of integers reads the flags with two conditional moves).
+8a3. **Constant division** (`constant-division`, `vir/pass/constant-division.cpp`, on VIR, from `-O1`,
+   in front of the vectorizer): an integer division or remainder by a constant is a product
+   (`include/vir/integer-division.h` has the numbers).  The difference of two pointers is an exact
+   division (`sdiv exact`, `ashr exact`; [expr.add]/5), one shift and one product, and the simplifier
+   knows more of it: times its divisor it is the bytes, two of them compare as their bytes, and a
+   division by a constant that nothing reads goes (`std::vector`'s `size()`, moves and asserts).
 8a2. **Stepped counters** (`step-compare`, `vir/pass/step-compare.cpp`, on VIR, from `-O1`): a
    compare of a counter with a constant, or a branch on it, beside the counter's step and its
    last use, asks the stepped value: `n-- > 0` is `n1 >= 0`, `n--` is `n1 != -1`.  An order needs

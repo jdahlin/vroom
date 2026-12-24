@@ -1792,21 +1792,6 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
                 return walker_divide_signed_power_of_two<Target>(e, t, a,
                                                                  &recipe);
         }
-        if ((op == lex::LexTokenSlash || op == lex::LexTokenPercent) &&
-            e->unit->options->opt && !e->unit->cleanups_disabled) {
-            EmUdivconstRecipe recipe;
-            EmSdivconstRecipe signed_recipe;
-            /* Bound the extra live temporaries; pressure retains native divide. */
-            if (em_udivconst(c, t, op, b.integer, &recipe) &&
-                walker_divide_unsigned_constant_check<Target>(e, a, &recipe))
-                return walker_divide_unsigned_constant<Target>(e, t, a,
-                                                               &recipe);
-            if (em_sdivconst(c, t, op, b.integer, &signed_recipe) &&
-                walker_divide_signed_constant_check<Target>(e, a,
-                                                            &signed_recipe))
-                return walker_divide_signed_constant<Target>(e, t, a,
-                                                             &signed_recipe);
-        }
         em_divpow2(c, t, &op, &b.integer);
     }
     if (a.kind == CodegenValueAddress && b.kind == CodegenValueConstant &&

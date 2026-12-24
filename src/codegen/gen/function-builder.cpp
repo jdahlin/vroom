@@ -1201,6 +1201,22 @@ Value FunctionBuilder::divide_by_power_of_two(vir::Op o, Value a, Value b)
     return emit<vir::Op::Sub>(a.type, 0, a, whole);
 }
 
+Value FunctionBuilder::exact_quotient(Value a, Value b)
+{
+    const vir::Insn k = f->insns[b.id];
+    const uint64_t divisor = static_cast<uint64_t>(k.c) << 32 | k.b;
+    vir::Op o = vir::Op::Sdiv;
+    if (k.op == vir::Op::Iconst && k.type == vir::Type::I64 &&
+        std::has_single_bit(divisor)) {
+        if (divisor == 1)
+            return a;
+        o = vir::Op::Ashr;
+        b = integer(a.type, std::countr_zero(divisor));
+    }
+    const uint16_t flags = vir::VirInsnFlagExact;
+    return emit_of<vir::Op::Sdiv, vir::Op::Ashr>(o, a.type, flags, a, b);
+}
+
 Value FunctionBuilder::negate(Value a)
 {
     vir::Op o = vir::Op::Neg;

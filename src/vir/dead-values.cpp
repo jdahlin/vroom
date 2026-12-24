@@ -6,6 +6,16 @@
 namespace vir
 {
 
+bool division_is_pure(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.op != vir::Op::Sdiv && in.op != vir::Op::Udiv &&
+        in.op != vir::Op::Srem && in.op != vir::Op::Urem)
+        return false;
+    const vir::Insn &by = f->insns[in.b];
+    return by.op == vir::Op::Iconst &&
+           (by.b || (by.type == vir::Type::I64 && by.c));
+}
+
 /* v may go when nothing uses it: a pure instruction (a non-volatile load too), not a parameter
    and, in a function that reads the floating-point environment, not one that may raise
    (SPEC 10.2) */
@@ -20,6 +30,8 @@ bool value_removable(const vir::Function *f, uint32_t v)
         return false;
     if (op == vir::Op::Load)
         return !(f->insns[v].flags & vir::VirInsnFlagVol);
+    if (vir::division_is_pure(f, f->insns[v]))
+        return true;
     return (effects &
             static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
            vir::VirEffectP;
