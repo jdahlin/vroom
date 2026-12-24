@@ -1593,6 +1593,9 @@ void Parser::known_item(const Attributes &given)
         f->is_constant = is_constant;
         f->is_c = is_c;
         f->keeps_name = given.keeps_name;
+        /* (its own body only calls itself: the compiler makes it) */
+        if (given.lang && unit.is_named(given.lang, "drop_in_place"))
+            f->intrinsic = Intrinsic::DropInPlace;
         if (f->has_self)
             unit.error(f->at, nullptr,
                        "`self` parameter is only allowed in associated "

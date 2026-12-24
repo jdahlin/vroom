@@ -261,6 +261,7 @@ class FunctionLowering
     /* ---- patterns (lower-patterns.cpp) ---- */
     /* binds p's variables to what is at address, of type t, or goes to no */
     void drop_locals(size_t first);
+    void drop_at(Type *t, codegen::gen::Value address, Location at);
     Value evaluate_owned(Expression *e, Value into);
     void match_slice(Pattern *p, Type *t, Value address, Label no);
     void match_pattern(Pattern *p, Type *t, Value address, Label no);

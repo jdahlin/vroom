@@ -283,6 +283,7 @@ class Program
     bool has_destructor(Type *t);
     bool is_manually_dropped(const Type &t) const;
     bool needs_drop(Type *t);
+    bool parts_need_drop(Type *t);
 
     Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,
           *order_trait = nullptr, *compare_trait = nullptr,

@@ -458,6 +458,8 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
     if (!operator_compares(e->op)) {
         Value left = evaluate(e->left);
         Value right = evaluate(e->right);
+        if (b.is_terminated())
+            return anything(e->type, into);
         return arithmetic(e->op, t, left, right, used_type(e->right), e->at);
     }
     /* (what == is given it borrows) */
@@ -474,6 +476,8 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         left = evaluate(e->left);
         right = evaluate(e->right);
     }
+    if (b.is_terminated())
+        return anything(e->type, into);
     if (e->op == Operator::Equal || e->op == Operator::NotEqual)
         return equals(t, left, right, e->op == Operator::NotEqual);
     return compares(e->op, t, left, right);

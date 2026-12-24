@@ -58,16 +58,57 @@ Type *Checker::use_constant(Expression *e, Type *definition)
 
 /* e is v of the struct or enum `of`: its value, or the function of its
    fields that is called */
-Type *Checker::use_variant(Expression *e, Variant *v, Type *of, bool is_called)
+Type *Checker::use_variant(Expression *e, Variant *v, Type *of)
 {
     e->variant = v;
     if (v->shape == Variant::Shape::Named)
         unit.error(e->at, "E0533",
                    "expected value, found struct variant `%.*s`",
                    unit.length_of(v->name), unit.text_of(v->name));
-    else if (v->shape == Variant::Shape::Tuple && !is_called)
-        unit.unsupported(e->at, "a constructor as a function value");
     return of;
+}
+
+/* e names a constructor and is not called: it becomes the closure |a, b| e(a,
+   b), which has what a function has but its name */
+void Checker::make_constructor(Expression *e)
+{
+    auto *called = unit.pool.make<Expression>();
+    called->kind = Expression::Kind::Path;
+    called->at = e->at;
+    called->path = e->path;
+    auto *call = unit.pool.make<Expression>();
+    call->kind = Expression::Kind::Call;
+    call->at = e->at;
+    call->left = called;
+    OwnedArray<Parameter> parameters;
+    OwnedArray<Expression *> given;
+    for (uint32_t i = 0; i < e->variant->fields.count; i++) {
+        std::array<char, 24> name{};
+        const int length = snprintf(name.data(), name.size(), "field#%u", i);
+        const List<char> kept =
+            unit.pool.list(name.data(), static_cast<uint32_t>(length));
+        const Name of = unit.intern(kept.items, kept.count);
+        auto *p = unit.pool.make<Pattern>();
+        p->kind = Pattern::Kind::Binding;
+        p->at = p->name_at = e->at;
+        p->name = of;
+        parameters.append({.pattern = p});
+        auto *path = unit.pool.make<Path>();
+        path->at = e->at;
+        path->scope = e->path->scope;
+        PathSegment s{.name = of, .at = e->at};
+        path->segments = unit.pool.list(&s, 1);
+        auto *argument = unit.pool.make<Expression>();
+        argument->kind = Expression::Kind::Path;
+        argument->at = e->at;
+        argument->path = path;
+        given.append(argument);
+    }
+    call->items = unit.pool.list(given);
+    e->kind = Expression::Kind::Closure;
+    e->variant = nullptr;
+    e->parameters = unit.pool.list(parameters);
+    e->left = call;
 }
 
 static SelfMode mode_of(const Function &f)
@@ -200,7 +241,7 @@ Type *Checker::check_trait_item(Expression *e, const TraitRef &from)
 }
 
 /* A::b: a variant, a number such as u8::MAX, or a function */
-Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
+Type *Checker::check_associated(Expression *e, Type *expected)
 {
     const Path &path = *e->path;
     const PathSegment &last = path.last();
@@ -250,7 +291,7 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
                 size_t mark = types.mark();
                 if (expected && !types.unify(of, expected))
                     types.undo(mark);
-                return use_variant(e, &v, of, is_called);
+                return use_variant(e, &v, of);
             }
     AssociatedConstant constant;
     if (program.associated_constant(written, last, environment, constant)) {
@@ -279,7 +320,7 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
     return types.unknown();
 }
 
-Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
+Type *Checker::check_path(Expression *e, Type *expected)
 {
     const Path &path = *e->path;
     uint32_t segments = path.segments.count;
@@ -304,7 +345,7 @@ Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
     bool is_item = r.found && r.next == segments;
     if (!is_item && (segments > 1 || path.of) &&
         !(r.in && r.next + 1 == segments))
-        return check_associated(e, is_called, expected);
+        return check_associated(e, expected);
     if (is_item && r.found->function)
         return instance_of(r.found->function, {}, s);
     if (is_item && r.found->constant) {
@@ -320,7 +361,7 @@ Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
         size_t mark = types.mark();
         if (expected && !types.unify(of, expected))
             types.undo(mark);
-        return use_variant(e, v, of, is_called);
+        return use_variant(e, v, of);
     }
     const char *code = "E0425";
     if (unit.is_named(s.name, "self"))
@@ -345,21 +386,19 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
                    "this function takes %u arguments but %u were supplied",
                    wanted, e->items.count);
     /* (what a closure takes may be known by the other arguments) */
-    bool has_closure = false;
+    OwnedArray<uint32_t> later;
     for (uint32_t i = 0; i < e->items.count; i++) {
         if (e->items[i]->kind == Expression::Kind::Closure)
-            has_closure = true;
+            later.append(i);
         else if (i < wanted)
             demand(e->items[i], parameters[first + i]);
         else
             check(e->items[i], nullptr);
     }
-    if (!has_closure)
+    if (later.empty())
         return;
     settle();
-    for (uint32_t i = 0; i < e->items.count; i++) {
-        if (e->items[i]->kind != Expression::Kind::Closure)
-            continue;
+    for (uint32_t i : later) {
         if (i < wanted)
             demand(e->items[i], parameters[first + i]);
         else
@@ -401,7 +440,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
         callee->constant = nullptr;
         callee->variant = nullptr;
         callee->is_known = false;
-        callee->type = check_path(callee, true, nullptr);
+        callee->type = check_path(callee, nullptr);
         if (callee->variant)
             return check_variant_call(e, expected);
     } else {

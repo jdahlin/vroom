@@ -1003,8 +1003,15 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     case Expression::Kind::CString:
         unit.unsupported(e->at, "a C string literal");
         return types.unknown();
-    case Expression::Kind::Path:
-        return check_path(e, false, expected);
+    case Expression::Kind::Path: {
+        const size_t mark = types.mark();
+        Type *t = check_path(e, expected);
+        if (!e->variant || e->variant->shape != Variant::Shape::Tuple)
+            return t;
+        types.undo(mark);
+        make_constructor(e);
+        return check_closure(e, expected);
+    }
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
         e->left->is_negated = e->kind == Expression::Kind::Negate;

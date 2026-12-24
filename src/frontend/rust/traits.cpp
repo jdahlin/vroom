@@ -141,7 +141,13 @@ bool Program::needs_drop(Type *t)
     if (t->needs_drop)
         return *t->needs_drop;
     t->needs_drop = false;
-    bool found = has_destructor(t);
+    t->needs_drop = has_destructor(t) || parts_need_drop(t);
+    return *t->needs_drop;
+}
+
+bool Program::parts_need_drop(Type *t)
+{
+    bool found = false;
     if (t->is(Type::Kind::Tuple))
         for (Type *element : t->arguments)
             found = found || needs_drop(element);
@@ -154,7 +160,6 @@ bool Program::needs_drop(Type *t)
         for (const Variant &v : t->adt->variants)
             for (uint32_t i = 0; i < v.fields.count && !found; i++)
                 found = needs_drop(field_type(t, v, i));
-    t->needs_drop = found;
     return found;
 }
 

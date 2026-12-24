@@ -1,0 +1,13 @@
+vtest-expect exit=0
+Ok(7.0)
+Ok(8.5)
+Ok(-10.0)
+Err("syntax")
+Err("bad character")
+Err("left over")
+Err("syntax")
+54 primes
+5 ["fig", "pear", "Apple", "banana", "Äpfel"]
+5 ["Apple", "banana", "fig", "pear", "Äpfel"]
+3 [("a", Some(1)), ("b", Some(22)), ("c", None)]
+1933853516739740477 None

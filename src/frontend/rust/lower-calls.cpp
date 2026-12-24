@@ -412,6 +412,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return size_constant(layout.size);
         return size_constant(std::max(layout.align, 1u));
     }
+    case Intrinsic::DropInPlace:
+        drop_at(t, arguments[0], definition->function->at);
+        return {};
     case Intrinsic::NeedsDrop:
         return b.integer(vir::Type::I32,
                          static_cast<int64_t>(program.needs_drop(t)));

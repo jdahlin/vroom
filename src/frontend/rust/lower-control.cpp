@@ -12,11 +12,21 @@ void FunctionLowering::drop_locals(size_t first)
 {
     for (size_t i = dropped.size(); i-- > first && !b.is_terminated();) {
         Local *local = dropped[i];
-        const Value at = local_slot(local);
-        call_function(
-            program.method_named(*program.drop_trait, "drop", local->type), &at,
-            {});
+        drop_at(local->type, local_slot(local), {});
     }
+}
+
+/* the destructor of the t at address runs; `at` is where to refuse one with
+   parts that have their own, which only a program's own unsafe code makes */
+void FunctionLowering::drop_at(Type *t, Value address, Location at)
+{
+    if (!program.needs_drop(t))
+        return;
+    if (program.parts_need_drop(t))
+        unit.unsupported(at, "dropping a value whose parts have destructors");
+    else
+        call_function(program.method_named(*program.drop_trait, "drop", t),
+                      &address, {});
 }
 
 /* a value with a destructor is made only as a variable's first one or as what
@@ -44,7 +54,8 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             !s.pattern->binds_reference) {
             Value slot = local_slot(s.pattern->local);
             store(t, slot, evaluate_owned(s.value, slot));
-            if (program.needs_drop(t))
+            /* (one whose parts alone have one was refused above) */
+            if (program.has_destructor(t))
                 dropped.append(s.pattern->local);
             continue;
         }

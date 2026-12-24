@@ -148,6 +148,27 @@ Template:
 - **Class**: new: an attribute accepted without an effect.
 - **Structure**: what is parsed and has no effect is refused.
 
+### 2026-12-24 Rust: destructors that never ran
+- **Symptom**: with `--sysroot`, `impl Drop` compiled without a word and `drop` was never
+  called.  Core's `sort_unstable`, whose `CopyOnDrop` puts the last element back in its
+  destructor, lost elements; `ptr::drop_in_place` called itself until the stack ran out.
+- **Reduced**:
+  ```
+  struct D; impl Drop for D { fn drop(&mut self) { println!("d"); } }
+  fn main() { let _d = D; }             // printed nothing
+  ```
+- **Root cause**: the stand-in library has no `Drop`, so the plan listed it as refused.
+  Core's own `drop.rs` defines the trait, and nothing told the compiler that it means more
+  than any other.  `drop_in_place`'s own body only calls itself; rustc replaces it.
+- **Why nothing caught it**: the refusal was a missing name, not a check, and was tried
+  without `--sysroot` only.
+- **Fix and test**: variables that never move are dropped, any other value with a destructor
+  is an error; `rust/run/destructors.rs`, `core-slices.rs`, `core-drop-in-place.rs`,
+  `rust/fail/unsupported-moves.rs`.
+- **Class**: A (nothing recorded that the trait has a meaning the compiler does not give it).
+- **Structure**: a `#[lang]` item of core that the compiler does not know is refused where it
+  is used; not done yet.
+
 ### 2026-12-24 Rust: closures that call closures, and `ref mut` through `Deref`
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `let f = move || consume(s); || f()` as a function's result read a dead
@@ -163,6 +184,7 @@ Template:
   `rust/fail` tests of the same names fail without the fixes.  What another closure
   captures is now found when the walk meets a value of its type.
 - **Class**: A (an empty list of captures and one not found yet looked the same).
+- **Structure**: `ClosureType::has_captures` says which; a reader that has to ask is not done.
 
 ### 2026-12-24 Rust: an error, an order and an end that are dropped
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.

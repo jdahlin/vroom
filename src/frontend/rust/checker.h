@@ -161,9 +161,10 @@ class Checker
     Type *joined(Join &j);
 
     /* ---- paths and calls (check-calls.cpp) ---- */
-    Type *check_path(Expression *e, bool is_called, Type *expected);
-    Type *check_associated(Expression *e, bool is_called, Type *expected);
-    Type *use_variant(Expression *e, Variant *v, Type *of, bool is_called);
+    Type *check_path(Expression *e, Type *expected);
+    Type *check_associated(Expression *e, Type *expected);
+    void make_constructor(Expression *e);
+    Type *use_variant(Expression *e, Variant *v, Type *of);
     Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
     Type *instance(Type *definition);
     Type *check_trait_item(Expression *e, const TraitRef &from);
