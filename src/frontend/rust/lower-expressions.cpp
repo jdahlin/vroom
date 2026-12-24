@@ -60,8 +60,18 @@ Reached FunctionLowering::reach_index(Expression *e)
         from = evaluate(range.left);
     if (range.right)
         to = evaluate(range.right);
-    if (range.is_inclusive)
+    if (range.is_inclusive) {
+        /* (usize::MAX + 1 would wrap to a range that is there) */
+        Label fits = b.label(), wraps = b.label();
+        b.branch_if(
+            b.compare(Compare::Ne, to, size_constant(UINT64_MAX), false), fits,
+            wraps);
+        b.place(wraps);
+        std::array<Value, 4> past = {from, to, whole.length, place_text(e->at)};
+        call_prelude("__range_out_of_bounds", past.data());
+        b.place(fits);
         to = b.binary(Binary::Add, to, size_constant(1), false, false);
+    }
     Label ordered = b.label(), good = b.label(), bad = b.label();
     b.branch_if(b.compare(Compare::Le, from, to, false), ordered, bad);
     b.place(ordered);
@@ -206,6 +216,12 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
 {
     if (!t->adt->is_enum)
         return;
+    const Layout &layout = program.layout_of(t);
+    if (layout.is_tagless) {
+        if (v.index != layout.pointer_variant)
+            store_scalar(Scalar::Ptr, address, b.integer(vir::Type::Ptr, 0));
+        return;
+    }
     Scalar tag = t->adt->tag;
     store_scalar(tag, address,
                  b.integer(codegen::gen::scalar_type(tag), v.value));
@@ -241,8 +257,6 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
     const Variant &v = *e->variant;
     if (!into.id)
         into = slot_of(t);
-    if (e->left)
-        store(t, into, evaluate(e->left, into));
     set_tag(t, v, into);
     const List<FieldLayout> &fields = program.layout_of(t).variants[v.index];
     for (const FieldValue &f : e->fields)
@@ -252,6 +266,22 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
             Value at = b.offset(into, static_cast<int64_t>(fields[i].offset));
             store(used_type(f.value), at, evaluate(f.value, at));
         }
+    if (!e->left)
+        return load(t, into);
+    /* the base is evaluated last, for the fields that are not given */
+    Value base = reach(e->left).address;
+    if (b.is_terminated())
+        return anything(t, into);
+    for (uint32_t i = 0; i < v.fields.count; i++) {
+        bool is_given = false;
+        for (const FieldValue &f : e->fields)
+            is_given = is_given || f.name == v.fields[i].name;
+        if (is_given)
+            continue;
+        auto offset = static_cast<int64_t>(fields[i].offset);
+        store(fields[i].type, b.offset(into, offset),
+              load(fields[i].type, b.offset(base, offset)));
+    }
     return load(t, into);
 }
 

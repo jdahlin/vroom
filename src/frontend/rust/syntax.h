@@ -371,6 +371,9 @@ struct Pattern {
     Expression *first = nullptr, *last = nullptr;
     List<FieldPattern> fields;
     List<Pattern *> alternatives;
+    /* lowering: the one alternative an arm with a guard tries now */
+    static constexpr uint32_t every = UINT32_MAX;
+    uint32_t tried = every;
     /* result: the type of what it is matched against, the references read
        through before (default binding modes), and what it stands for */
     Type *type = nullptr;
@@ -634,6 +637,7 @@ struct Adt {
     Module *module = nullptr;
     Visibility visibility;
     bool is_enum = false;
+    bool is_c = false; /* #[repr(C)] */
     uint32_t derives = 0;
     List<Generic> generics;
     List<Variant> variants; /* a struct has one, of its own name */

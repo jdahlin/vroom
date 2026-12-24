@@ -111,6 +111,7 @@ class Checker
     Type *check_associated(Expression *e, bool is_called, Type *expected);
     Type *use_variant(Expression *e, Variant *v, Type *of, bool is_called);
     Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
+    bool is_in_scope(const Trait &t);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
@@ -129,7 +130,6 @@ class Checker
     Variant *variant_of_path(const Path &path, Type *&type);
     /* what a lone name is a pattern of, if not a new variable */
     bool names_value(Name name) const;
-    bool is_in_scope(const Trait &t);
     /* reports a name that is not visible here */
     void require_visible(Location at, const char *code, const char *what,
                          Name name, Visibility visibility);
@@ -162,6 +162,7 @@ class Checker
     bool in_unsafe = false;
     /* control does not come here */
     bool ended = false;
+    static constexpr uint32_t deepest_nesting = 1000;
     uint32_t depth = 0;
 };
 

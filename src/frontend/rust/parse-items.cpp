@@ -159,8 +159,9 @@ void Parser::attribute(Attributes &given)
         given.path = current.text;
         expect(TokenKind::String);
     } else if (unit.is_named(name, "repr")) {
-        /* (every struct is laid out as C's: layout_of) */
+        /* (every struct is laid out as C's: layout.cpp) */
         expect(TokenKind::LeftParenthesis);
+        given.is_c = at_word("C");
         if (!at_word("C") && !at_word("transparent")) {
             unsupported("this representation");
             return;
@@ -674,6 +675,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->visibility = visible;
     a->derives = given.derives;
     a->is_enum = true;
+    a->is_c = given.is_c;
     a->at = current.at;
     a->name = identifier();
     a->generics = generics();

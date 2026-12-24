@@ -103,15 +103,21 @@ void Checker::check_condition(Expression *e)
         demand(e, types.boolean);
         return;
     }
+    if (depth > deepest_nesting) {
+        unit.unsupported(e->at, "a condition of this many parts");
+        return;
+    }
     expressions.append(e);
     e->adjustment = Adjustment::None;
     e->adjusted = nullptr;
     e->type = types.boolean;
     if (e->kind == Expression::Kind::LogicalAnd) {
+        depth++;
         check_condition(e->left);
         bool before = ended;
         check_condition(e->right);
         ended = before;
+        depth--;
         return;
     }
     Type *t = check(e->left, nullptr);
