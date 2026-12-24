@@ -771,22 +771,28 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
     const ClosureType &c = *instance->closure;
     OwnedArray<Value> received;
     receive(signature, received);
+    captured = &c.captures;
     plan_moves(c.expression->left, nullptr);
     uint32_t first = 0;
     if (!c.captures.empty()) {
-        /* the captured variables are in the closure, or where that says */
+        /* the captured places are in the closure, or where that says */
         const Layout &layout = program.layout_of(instance);
         Value from = load_scalar(Scalar::Ptr, received[0]);
         for (uint32_t i = 0; i < c.captures.count; i++) {
             Value at = b.offset(
                 from, static_cast<int64_t>(layout.variants[0][i].offset));
-            if (c.captures[i].is_reference)
-                at = load_scalar(Scalar::Ptr, at);
-            c.captures[i].local->slot = at;
-            c.captures[i].local->slot_of = self;
+            Local &held = *c.captures[i].held;
+            Reached place{.address = at};
+            if (c.captures[i].is_reference && program.unsized_tail(held.type))
+                place = open_fat(load(c.captures[i].type, at));
+            else if (c.captures[i].is_reference)
+                place.address = load_scalar(Scalar::Ptr, at);
+            held.slot = place.address;
+            held.length = place.length;
+            held.slot_of = self;
             /* (one that is called once has them; what calls it knows) */
             if (c.use == Use::Move && !c.captures[i].is_reference)
-                own_local(c.captures[i].local, true);
+                own_local(&held, true);
         }
         first = 1;
     }

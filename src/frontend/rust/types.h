@@ -53,10 +53,26 @@ struct TraitRef {
 
 struct Environment;
 
+/* from a place to a field of it, or to what it points to */
+struct PlaceStep {
+    bool is_dereference = false;
+    uint32_t field = 0;
+    Type *type = nullptr; /* of the place it leads to */
+
+    bool leads_as(const PlaceStep &other) const
+    {
+        return is_dereference == other.is_dereference && field == other.field;
+    }
+};
+
 struct Capture {
+    /* the place: a variable, or what the steps lead to from there */
     Local *local = nullptr;
+    List<PlaceStep> steps;
+    /* the place in the closure's body: the variable, if it is captured whole */
+    Local *held = nullptr;
     Use use = Use::Read;
-    /* the variable's type, or a reference to it */
+    /* the place's type, or a reference to it */
     Type *type = nullptr;
     bool is_reference = false;
 };

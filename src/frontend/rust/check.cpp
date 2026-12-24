@@ -985,8 +985,10 @@ void Checker::erase_closures()
         for (Type *&parameter : c.parameters)
             parameter = types.erase(parameter);
         c.result = types.erase(c.result);
-        for (Capture &capture : c.captures)
+        for (Capture &capture : c.captures) {
             capture.type = types.erase(capture.type);
+            capture.held->type = types.erase(capture.held->type);
+        }
     }
 }
 

@@ -18,8 +18,8 @@ namespace rust
 
 /* ---- places that own a value ---- */
 
-static Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
-                        uint32_t index)
+Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
+                 uint32_t index)
 {
     for (Owned *part = whole.first; part; part = part->next)
         if (part->kind == kind && part->variant == variant &&
@@ -81,6 +81,8 @@ Owned *FunctionLowering::owned_place(const Expression *e, bool make)
         return nullptr;
     if (e->kind == Expression::Kind::Path && e->local)
         return owned_local(e->local, make);
+    if (Local *held = held_place(*e, 0))
+        return owned_local(held, make);
     const bool is_content = e->kind == Expression::Kind::Dereference &&
                             !e->callee && !e->peeled &&
                             program.is_box(*e->left->type);
@@ -242,7 +244,7 @@ void FunctionLowering::plan_moves(Expression *e, const Block *block)
             plan_move(place, moved->at);
     }
     for (const MovedPlaces::Captured &c : found.captured)
-        if (Owned *place = owned_local(c.local, true))
+        if (Owned *place = owned_capture(*c.capture, true))
             plan_move(place, c.at);
     for (const Expression *base : found.bases)
         for (uint32_t i = 0; i < base->variant->fields.count; i++) {

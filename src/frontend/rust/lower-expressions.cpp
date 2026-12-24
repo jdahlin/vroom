@@ -20,10 +20,17 @@ Reached FunctionLowering::reach_through(Expression *e, uint32_t peeled,
             at.length = size_constant(t->length);
         return at;
     }
-    Value v = evaluate(e);
+    Value v;
+    uint32_t read = peeled;
+    /* (a closure may have the place itself) */
+    while (read > 1 && !(v = held_reference(*e, read)).id)
+        read--;
+    if (read == 1)
+        v = evaluate(e);
     for (uint32_t i = 1; i < peeled; i++) {
         t = t->element;
-        v = load(t, v);
+        if (i >= read)
+            v = load(t, v);
     }
     t = t->element;
     if (program.unsized_tail(t))
@@ -139,11 +146,14 @@ Value FunctionLowering::evaluate_box(Expression *e, Value into)
 
 Reached FunctionLowering::reach_place(Expression *e)
 {
+    if (const Local *held = held_place(*e, 0))
+        return held_at(*held);
     switch (e->kind) {
     case Expression::Kind::Path:
         if (e->local) {
             VCHECK(e->local->is_late || e->local->slot_of == self);
-            return {.address = local_slot(e->local)};
+            return {.address = local_slot(e->local),
+                    .length = e->local->length};
         }
         if (e->constant && e->constant->is_static)
             return {.address =
@@ -359,6 +369,9 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
 Value FunctionLowering::moved(Expression *e, Value into)
 {
     Type *t = e->type;
+    if (t->is(Type::Kind::Reference))
+        if (const Value held = held_reference(*e, 1); held.id)
+            return held;
     const Reached at = reach_place(e);
     Value v;
     /* (*self of a Box<F: ?Sized>, for FnOnce: where it is) */

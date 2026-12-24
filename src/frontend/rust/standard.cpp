@@ -22,6 +22,8 @@ pub mod prelude {
     pub use core::prelude::*;
     pub use core::prelude::v1::*;
     pub use ::alloc::prelude::v1::*;
+    /* (the 2021 edition's) */
+    pub use core::convert::{TryFrom, TryInto};
 }
 pub mod alloc { pub use core::alloc::*; pub use ::alloc::alloc::*; }
 

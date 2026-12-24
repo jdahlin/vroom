@@ -413,6 +413,8 @@ struct Local {
     const Type *closure = nullptr;
     /* its memory in the function made last that has it */
     codegen::gen::Value slot;
+    /* (how long it is there, if it is a place without a size) */
+    codegen::gen::Value length;
     uint32_t slot_of = 0;
     /* ... and its destructor there (lower-drops.cpp) */
     Owned *owned = nullptr;

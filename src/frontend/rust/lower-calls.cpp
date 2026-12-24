@@ -218,7 +218,7 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     return call_function(called, arguments.data(), into);
 }
 
-/* the variables it captures, or where they are */
+/* the places it captures, or where they are */
 Value FunctionLowering::evaluate_closure(Expression *e, Value into)
 {
     Type *t = e->type;
@@ -233,15 +233,111 @@ Value FunctionLowering::evaluate_closure(Expression *e, Value into)
         const Capture &capture = c.captures[i];
         Value at =
             b.offset(into, static_cast<int64_t>(layout.variants[0][i].offset));
-        Value from = local_slot(capture.local);
+        const Reached from = reach_captured(capture);
         if (capture.is_reference)
-            store_scalar(Scalar::Ptr, at, from);
+            store(capture.type, at, reference_to(from, {}));
         else
-            store(capture.type, at, load(capture.type, from));
+            store(capture.type, at, load(capture.type, from.address));
         if (!capture.is_reference && program.needs_drop(capture.type))
-            moved_from(owned_local(capture.local, false));
+            moved_from(owned_capture(capture, false));
     }
     return into;
+}
+
+const Capture *FunctionLowering::capture_of(const Local *local,
+                                            const PlaceStep *steps,
+                                            size_t count, uint32_t &used) const
+{
+    if (!captured)
+        return nullptr;
+    for (const Capture &c : *captured) {
+        used = 0;
+        while (c.local == local && used < c.steps.count && used < count &&
+               c.steps[used].leads_as(steps[used]))
+            used++;
+        if (c.local == local && used == c.steps.count)
+            return &c;
+    }
+    return nullptr;
+}
+
+Local *FunctionLowering::held_place(const Expression &e, uint32_t peeled)
+{
+    if (!captured)
+        return nullptr;
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, e, peeled, steps);
+    uint32_t used = 0;
+    if (!local || steps.empty())
+        return nullptr;
+    const Capture *c = capture_of(local, steps.data(), steps.size(), used);
+    if (!c || used != steps.size())
+        return nullptr;
+    return c->held;
+}
+
+Value FunctionLowering::held_reference(const Expression &e, uint32_t peeled)
+{
+    if (const Local *held = held_place(e, peeled))
+        return reference_to(held_at(*held), {});
+    return {};
+}
+
+Reached FunctionLowering::reach_captured(const Capture &c)
+{
+    uint32_t at = 0;
+    Type *t = c.local->type;
+    Reached place;
+    if (const Capture *own =
+            capture_of(c.local, c.steps.items, c.steps.count, at)) {
+        t = own->held->type;
+        place = held_at(*own->held);
+    } else {
+        at = 0;
+        place.address = local_slot(c.local);
+    }
+    for (; at < c.steps.count; at++) {
+        const PlaceStep &step = c.steps[at];
+        Type *to = nullptr;
+        if (!step.is_dereference) {
+            to = program.layout_of(t).variants[0][step.field].type;
+            place = field_of(t, place, step.field);
+        } else {
+            Value v;
+            if (program.is_box(*t)) {
+                to = t->arguments[0];
+                v = box_pointer(t, place.address);
+            } else {
+                to = t->element;
+                v = load(t, place.address);
+            }
+            place = {.address = v};
+            if (program.unsized_tail(to))
+                place = open_fat(v);
+        }
+        t = to;
+    }
+    return place;
+}
+
+Owned *FunctionLowering::owned_capture(const Capture &c, bool make)
+{
+    uint32_t at = 0;
+    Owned *place = nullptr;
+    if (const Capture *own =
+            capture_of(c.local, c.steps.items, c.steps.count, at)) {
+        place = owned_local(own->held, make);
+    } else {
+        at = 0;
+        place = owned_local(c.local, make);
+    }
+    for (; place && at < c.steps.count; at++) {
+        if (make)
+            place = make_part(*place, Owned::Kind::Field, 0, c.steps[at].field);
+        else
+            place = find_part(*place, Owned::Kind::Field, 0, c.steps[at].field);
+    }
+    return place;
 }
 
 Value FunctionLowering::evaluate_call(Expression *e, Value into)

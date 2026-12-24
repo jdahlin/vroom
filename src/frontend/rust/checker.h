@@ -56,9 +56,9 @@ struct MovedPlaces {
         const Pattern *pattern = nullptr;
     };
     OwnedArray<Matched> matched;
-    /* a closure takes the variable */
+    /* a closure takes the place */
     struct Captured {
-        Local *local = nullptr;
+        const Capture *capture = nullptr;
         Location at;
     };
     OwnedArray<Captured> captured;
@@ -66,6 +66,10 @@ struct MovedPlaces {
 /* those of a checked body, either one */
 void find_moves(Program &program, Expression *e, const Block *block,
                 MovedPlaces &out);
+/* the variable that e, dereferenced `peeled` times more, is a part of, and the
+   steps from there; null: it is no such place */
+Local *place_of(Program &program, const Expression &e, uint32_t peeled,
+                OwnedArray<PlaceStep> &steps);
 
 /* how a method takes its receiver */
 /* (rustc's limit is its recursion_limit too) */

@@ -11,6 +11,11 @@ void FunctionLowering::lower_let(const Statement &s)
 {
     const size_t first = scheduled.size();
     Type *t = used_type(s.value);
+    OwnedArray<PlaceStep> steps;
+    /* (a closure need not have what this does not use) */
+    if (s.pattern->kind == Pattern::Kind::Wildcard && s.value->is_whole() &&
+        place_of(program, *s.value, 0, steps))
+        return;
     extend(s.value);
     if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
         !s.pattern->binds_reference) {

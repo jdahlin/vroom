@@ -195,6 +195,10 @@ struct Owned {
     Value gone;
 };
 
+/* null: nothing moves out of that part alone */
+Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
+                 uint32_t index);
+
 struct Scheduled {
     Owned *value = nullptr; /* null: it has another owner now */
     bool is_operand = false;
@@ -389,6 +393,24 @@ class FunctionLowering
     Reached matched_at(Expression *e);
     void bind(Pattern *p, Type *t, Value address);
     Value local_slot(Local *local);
+    /* ---- what a closure has captured ---- */
+
+    /* what the closure has of the place that is `steps` from local, and with
+       how many of them; null: nothing */
+    const Capture *capture_of(const Local *local, const PlaceStep *steps,
+                              size_t count, uint32_t &used) const;
+    /* ... if it is e, dereferenced `peeled` times */
+    Local *held_place(const Expression &e, uint32_t peeled);
+    static Reached held_at(const Local &held)
+    {
+        return {.address = held.slot, .length = held.length};
+    }
+    /* e's value, if what it refers to is captured */
+    Value held_reference(const Expression &e, uint32_t peeled);
+    Reached reach_captured(const Capture &c);
+    Owned *owned_capture(const Capture &c, bool make);
+    /* in a closure's body: what it has */
+    const List<Capture> *captured = nullptr;
     void test(Value condition, Label no);
     /* the variant of the enum at address */
     Value discriminant(Type *t, Value address);
