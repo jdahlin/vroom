@@ -350,29 +350,13 @@ void readers_rename(const BlockCopy &copy, const BlockCopy &parameter,
     }
 }
 
-/* the way that terminator t goes to the meeting passes its values too, as `from` has them (m itself:
-   none).  A branch passes nothing: a block of its own does */
-bool meeting_values_pass(vir::Editor &ed, const Meeting &meeting,
-                         uint32_t parameters, uint32_t t, const BlockCopy *from)
+/* the jump t to the meeting passes these too, as m has them */
+void meeting_arguments_add(vir::Function *f, const Meeting &meeting,
+                           uint32_t parameters, uint32_t t,
+                           const BlockCopy *from)
 {
-    vir::Function *f = ed.f;
     std::array<uint32_t, size_t{2} * BLOCK_COPY_MAX> argument = {};
 
-    if (f->insns[t].op == vir::Op::Brif) {
-        const uint32_t edge = f->block_count;
-
-        if (ed.block_add(0) != edge)
-            return false;
-        const uint32_t jump = ed.insert(vir::Insn{.op = vir::Op::Br,
-                                                  .type = vir::Type::Void,
-                                                  .a = meeting.block},
-                                        t);
-        if (f->insns[t].b == meeting.block)
-            f->insns[t].b = edge;
-        else
-            f->insns[t].c = edge;
-        t = jump;
-    }
     for (uint32_t i = 0; i < parameters; i++)
         argument[i] = f->extra[f->insns[t].c + i];
     for (uint32_t i = 0; i < meeting.count; i++) {
@@ -382,6 +366,27 @@ bool meeting_values_pass(vir::Editor &ed, const Meeting &meeting,
     }
     f->insns[t].c =
         vir::extra_add(f, argument.data(), parameters + meeting.count);
+}
+
+/* the branch t goes to the meeting through a block of its own, which passes the values as `from` has
+   them (m itself: none) */
+bool meeting_edge_make(vir::Editor &ed, const Meeting &meeting, uint32_t t,
+                       const BlockCopy *from)
+{
+    vir::Function *f = ed.f;
+    const uint32_t edge = f->block_count;
+
+    if (ed.block_add(0) != edge)
+        return false;
+    const uint32_t jump = ed.insert(vir::Insn{.op = vir::Op::Br,
+                                              .type = vir::Type::Void,
+                                              .a = meeting.block},
+                                    t);
+    if (f->insns[t].b == meeting.block)
+        f->insns[t].b = edge;
+    else
+        f->insns[t].c = edge;
+    meeting_arguments_add(f, meeting, 0, jump, from);
     return true;
 }
 
@@ -412,6 +417,21 @@ bool copy_thread(vir::Editor &ed, const Thread &way)
             parameter.value[v - parameter.old.first] = ed.insert(
                 vir::Insn{.op = vir::Op::Bparam, .type = f->insns[v].type}, v);
         }
+        /* The jumps there, before anything is renamed: how long a jump's list is, its target's
+           parameters say, and the rename below would go on into the list behind it.  It also
+           gives a jump behind the copy the copy's values. */
+        for (uint32_t i = 0; i < met.predecessor_count; i++) {
+            const uint32_t from =
+                vir::block_terminator(f, f->extra[met.predecessor_first + i]);
+            /* (m itself may go only the other way now) */
+            if (f->insns[from].op == vir::Op::Br &&
+                f->insns[from].a == meeting.block)
+                meeting_arguments_add(f, meeting, met.parameter_count, from,
+                                      nullptr);
+        }
+        if (way.side == meeting.block)
+            meeting_arguments_add(f, meeting, met.parameter_count, copy_jump,
+                                  &copy);
     }
     for (uint32_t b = 0; b < blocks; b++) {
         if (b == m || !vir::block_dominates(f, m, b))
@@ -426,20 +446,18 @@ bool copy_thread(vir::Editor &ed, const Thread &way)
     for (uint32_t v = met.first + met.parameter_count;
          v < met.first + met.insn_count; v++)
         ed.copy(v);
-    /* the ways in: the copy, m, and what lies behind either's side */
-    bool passed =
-        way.side != meeting.block ||
-        meeting_values_pass(ed, meeting, met.parameter_count, copy_jump, &copy);
+    /* the branches there, m's and those behind either side */
+    bool passed = true;
     for (uint32_t i = 0; i < met.predecessor_count && passed; i++) {
         const uint32_t p = f->extra[met.predecessor_first + i];
-        const BlockCopy *from = nullptr;
+        const uint32_t from = vir::block_terminator(f, p);
+        const BlockCopy *values = nullptr;
 
-        if (p == m && way.side == meeting.block && !way.of(Known::No))
-            continue; /* (the copy goes there, m no more) */
+        if (f->insns[from].op != vir::Op::Brif)
+            continue;
         if (p != m && is_behind(f, way.side, p))
-            from = &copy;
-        passed = meeting_values_pass(ed, meeting, met.parameter_count,
-                                     vir::block_terminator(f, p), from);
+            values = &copy;
+        passed = meeting_edge_make(ed, meeting, from, values);
     }
     return passed;
 }

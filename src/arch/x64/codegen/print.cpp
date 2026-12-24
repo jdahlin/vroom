@@ -1605,10 +1605,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 common::vtext_string_append(b, ", %rsp");
                 if (context->stack_pointer_frame) {
                     context->stack_pointer_delta += i->immediate;
+                    /* (the offset itself, not .cfi_adjust_cfa_offset: that one counts from the
+                       last offset written, which .cfi_restore_state does not bring back) */
                     if (cfi)
                         common::vtext_format_append(
-                            b, "\n\t.cfi_adjust_cfa_offset %lld",
-                            static_cast<long long>(-i->immediate));
+                            b, "\n\t.cfi_def_cfa_offset %lld",
+                            static_cast<long long>(
+                                context->frame_size + 8 -
+                                context->stack_pointer_delta));
                 }
                 break;
             }

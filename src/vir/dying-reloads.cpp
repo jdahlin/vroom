@@ -91,12 +91,20 @@ uint32_t edits_walk(Walk *walk, uint32_t e, uint32_t end, uint32_t i)
         if (edit.kind == vir::VirEditStore || edit.kind == vir::VirEditSwap)
             continue;
         walk->write(edit.dst);
-        if (edit.kind != vir::VirEditReload)
-            continue;
+        if (edit.kind != vir::VirEditReload || edit.dst >= 128)
+            continue; /* (128: a reload is to a register) */
         walk->reloaded[edit.dst] = {.edit = e, .pos = i};
         walk->open.add(edit.dst);
     }
     return e;
+}
+
+/* `op` may be lowered to nothing when its result is in its operand's register: the result's
+   readers then read what was reloaded */
+bool may_be_no_instruction(vir::Op op)
+{
+    return op == vir::Op::Trunc || op == vir::Op::Ext ||
+           op == vir::Op::Bitcast || op == vir::Op::P2i || op == vir::Op::I2p;
 }
 
 void block_walk(Walk *walk, uint32_t b)
@@ -126,11 +134,20 @@ void block_walk(Walk *walk, uint32_t b)
             if (f->insns[*p].type == vir::Type::Multi)
                 continue; /* (a call's results are in registers of their own) */
             const uint8_t r = out->operand_registers[at++];
-            if (in.op != vir::Op::Br) /* (the edge's moves read those) */
+            /* (a switch reads its selector once per case, or again behind a branch) */
+            if (in.op == vir::Op::Switch)
+                walk->read(r, VIR_BLOCK_NONE);
+            else if (in.op != vir::Op::Br) /* (the edge's moves read those) */
                 walk->read(r, i);
         }
-        if (in.type != vir::Type::Void && in.type != vir::Type::Multi)
-            walk->write(out->operand_registers[at++]);
+        if (in.type != vir::Type::Void && in.type != vir::Type::Multi) {
+            const uint8_t r = out->operand_registers[at++];
+
+            if (may_be_no_instruction(in.op) && r < 128 &&
+                walk->open.holds(r) && walk->reloaded[r].pos == i)
+                walk->open.drop(r);
+            walk->write(r);
+        }
     }
 }
 

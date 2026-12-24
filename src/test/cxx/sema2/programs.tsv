@@ -1108,6 +1108,7 @@ except.spec-inheriting-constructor	compiles
 except.spec-nested-copy-nsdmi	compiles
 except.spec-noexcept-nested-function-type-keeps-parameters	compiles
 except.spec.implicit-move-ctor	compiles
+except.throw-behind-early-epilogue	compiles
 except.throw-catchable-rules	compiles
 except.throw-pointer-and-dynamic	compiles
 except.throw-unwind	compiles
@@ -3077,6 +3078,7 @@ subscript-function-substitution-failure	compiles
 subscript-through-constrained-conversion-template	compiles
 sum-compared-signed	compiles
 surrogate-call-several-conversions	compiles
+switch-on-spilled-value	compiles
 switch-u64-cases	compiles
 switch-values	compiles
 sync-min-max	compiles
