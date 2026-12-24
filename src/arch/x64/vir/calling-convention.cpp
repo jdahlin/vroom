@@ -469,6 +469,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             vir::register_class(i->type))
             x->flags |= vir::VirConstraintFlagTied;
         break;
+    case vir::Op::Vextract: /* (a float that is the low lane is in place) */
+        if (!i->b && vir::register_class(i->type))
+            x->flags |= vir::VirConstraintFlagTied;
+        break;
     case vir::Op::Vshuffle:
         /* (pshufd and its kin have a destination of their own) */
         if (x64_vir_shuffle_in_place(f, *i))

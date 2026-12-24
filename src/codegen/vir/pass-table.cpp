@@ -528,6 +528,17 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-scalars", 14)},
+    /* (an x and a y are often the smaller and the larger of some) */
+    {.name = "float-extremes-early",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("float-extremes", 14)},
+    /* two floats computed alike and stored side by side are two lanes (vir/pass/float-pairs.cpp);
+       pair-stores then stores two such pairs at once */
+    {.name = "float-pairs",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("float-pairs", 11)},
     /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
     {.name = "merge-stores",
      .run = nullptr,

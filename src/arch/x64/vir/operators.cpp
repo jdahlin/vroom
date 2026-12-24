@@ -629,6 +629,14 @@ bool floats_join(Operators &operators, uint32_t q)
     return true;
 }
 
+/* an operation of one or two vectors whose upper lanes come from their upper lanes alone, and which
+   no number there can stop */
+bool is_lanewise(vir::Op op)
+{
+    return op == vir::Op::Fadd || op == vir::Op::Fsub || op == vir::Op::Fmul ||
+           op == vir::Op::Fmin || op == vir::Op::Fmax;
+}
+
 /* 8 bytes copied to both halves of a vector of which only the low half is read (a lane of two
    floats that travel as one f64): there they are already.  high: per value, whether its high half
    may be read */
@@ -653,6 +661,12 @@ uint32_t splats_low(vir::Function *f, uint32_t *high)
                 continue; /* (the high half is the one replaced) */
             if (in.op == vir::Op::Bitcast && vir::type_is_vector(in.type)) {
                 high[in.a] |= high[i];
+                continue;
+            }
+            if (is_lanewise(in.op) && vir::type_size(in.type) == 16 &&
+                !(f->flags & vir::VirFunctionFlagFenv)) {
+                high[in.a] |= high[i];
+                high[in.b] |= high[i];
                 continue;
             }
             vir::OperandIterator it{};
