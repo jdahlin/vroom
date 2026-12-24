@@ -482,6 +482,7 @@ QualifierNames::template_component(const Component &c, Declaration found,
             "'{}' cannot be used prior to '::' because it has no "
             "members",
             *named);
+    /* [temp.inst]/2: its members are looked up */
     if (Checked made = completed_qualifier(context, *named->as_class(), c.id);
         !made)
         return made;
