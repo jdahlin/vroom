@@ -2039,7 +2039,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             /* a class with a default constructor that does something is
                default-initialized below, and its evaluation must be a
                constant ([dcl.constexpr]/10) */
-            bool by_constructor = c.details().first_constructor &&
+            bool by_constructor = class_of(element).has_constructors() &&
                                   !class_of(element).constructs_nothing();
             /* [dcl.constexpr]/10: "In any constexpr variable declaration,
                the full-expression of the initialization shall be a
@@ -2050,7 +2050,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                const-default-constructible ([dcl.init]/7) */
             if (!by_constructor &&
                 !entity_table[record.entity].details().dynamic &&
-                !c.details().first_constructor && c.member_count &&
+                !class_of(element).has_constructors() && c.member_count &&
                 !const_default_constructible(class_of(element)))
                 return ill_formed_at_token(m.id,
                                            "a constexpr object shall be "
@@ -2061,7 +2061,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             if (!by_constructor &&
                 (entity_table[record.entity].details().dynamic ||
                  c.member_count ||
-                 (c.details().first_constructor &&
+                 (class_of(element).has_constructors() &&
                   !class_of(element).constructs_nothing())))
                 return not_supported_because(
                     declaration, "dcl.init",

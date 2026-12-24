@@ -1887,8 +1887,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
             as_class(type)) {
             const sema::Class c = *as_class(type);
             require_complete(c);
-            if (entity_table[c].details().first_constructor &&
-                !is_aggregate(c)) {
+            if (c.has_constructors() && !is_aggregate(c)) {
                 OwnedArray<ExpressionMeaning> arguments;
                 OwnedArray<SyntaxElement> written;
                 VTRY(r,
@@ -2219,7 +2218,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
            value-initialized"; [dcl.init]/8.1: "if T is a (possibly
            cv-qualified) class type with ... a user-provided ... default
            constructor, then the object is default-initialized" */
-        if (clauses.empty() && entity_table[c].details().first_constructor &&
+        if (clauses.empty() && c.has_constructors() &&
             empty_list_uses_constructors(c))
             return constructor_list_initialization(list, clauses, type, direct,
                                                    result);
@@ -2228,14 +2227,8 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             AnalysisResult r = construct(list, type, none, {}, result);
             if (r == AnalysisResult::WellFormed)
                 result.node = mark_value_initialization(result.node);
-            if (r == AnalysisResult::WellFormed && !direct &&
-                explicit_default_constructor(c))
-                /* [over.match.list]/1 */
-                return ill_formed(list,
-                                  "In copy-list-initialization, if an explicit "
-                                  "constructor is chosen, the initialization "
-                                  "is ill-formed",
-                                  "over.match.list");
+            if (r == AnalysisResult::WellFormed && !direct)
+                return copied_from_empty_list(list, c, result, false);
             return r;
         }
         return constructor_list_initialization(list, clauses, type, direct,
@@ -2685,9 +2678,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
                          Type::Kind::ClassType &&
                      entity_table[type_table[element.unqualified()].entity]
                              .kind == Entity::Kind::ClassType &&
-                     (entity_table[type_table[element.unqualified()].entity]
-                          .details()
-                          .first_constructor ||
+                     (class_of(element).has_constructors() ||
                       destroys(class_of(element)))) &&
                    !empty_list_runs_code(element)) {
             /* the rest of an array: zero, as the lowering fills it */
@@ -3074,6 +3065,8 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     if (entity_table[t.entity].details().dynamic ||
         entity_table[t.entity].details().destructor)
         return true;
+    if (x.details().constructor_templates)
+        return true;
     for (sema::Function k : constructors_of(x))
         if (!entity_table[k].implicit)
             return true;
@@ -3087,6 +3080,73 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
         if (empty_list_runs_code(entity_table[k].type))
             return true;
     return false;
+}
+
+/* [impl.clang]: whether `c`, declared at `at`, is one of the containers a
+   standard library gave an explicit default constructor (libstdc++ 4.6 in
+   debug mode, STLport), in std or a namespace of it: one initializes an
+   element no clause does, with a warning (clang asks for the library's version
+   too: later ones have none) */
+bool SemanticAnalysis::library_container(sema::Class c, TokenIndex at) const
+{
+    static constexpr std::array containers{"basic_string",
+                                           "deque",
+                                           "forward_list",
+                                           "list",
+                                           "map",
+                                           "multimap",
+                                           "multiset",
+                                           "priority_queue",
+                                           "queue",
+                                           "set",
+                                           "stack",
+                                           "unordered_map",
+                                           "unordered_set",
+                                           "unordered_multimap",
+                                           "unordered_multiset",
+                                           "vector"};
+    if (!in_system_header(at))
+        return false;
+    bool library = false;
+    sema::Scope scope = declaring_scope(c);
+    while (!scope.is_global() && !library) {
+        library = scope.std_namespace();
+        scope = entity_table[scope].enclosing;
+    }
+    bool container = false;
+    for (const char *name : containers)
+        container = container || named(declared_of(c), name);
+    return library && container;
+}
+
+/* [over.match.list]/1: "In copy-list-initialization, if an explicit
+   constructor is chosen, the initialization is ill-formed": the one `made`,
+   of the class `c`, calls (a specialization of a constructor template's too),
+   or its trivial one */
+AnalysisResult SemanticAnalysis::copied_from_empty_list(
+    SyntaxRef list, sema::Class c, const InitializedValue &made, bool omitted)
+{
+    OwnedArray<sema::Function> members;
+    special_members(c, ImplicitMember::DefaultConstructor, members);
+    EntityIndex chosen;
+    if (!members.empty())
+        chosen = members[0];
+    if (made.node && semantics[made.node].kind == SemanticNode::Kind::Construct)
+        chosen = semantics[made.node]
+                     .as<SemanticNode::Kind::Construct>()
+                     .constructor();
+    if (!chosen || !entity_table[chosen].explicit_)
+        return AnalysisResult::WellFormed;
+    DeclarationIndex declared = entity_table[chosen].first_declaration;
+    if (omitted && declared &&
+        library_container(
+            c, entity_table.declaration(declared).node.first_token()))
+        return AnalysisResult::WellFormed;
+    return ill_formed(list,
+                      "In copy-list-initialization, if an explicit "
+                      "constructor is chosen, the initialization is "
+                      "ill-formed",
+                      "over.match.list");
 }
 
 /* the value of an element no clause initializes ([dcl.init.aggr]/5) */
@@ -3131,8 +3191,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
                        .as<SemanticNode::Kind::DefaultMemberInitializer>()
                        .initializer();
         if (member_class &&
-            (entity_table[*member_class].details().first_constructor ||
-             destroys(*member_class)) &&
+            (member_class->has_constructors() || destroys(*member_class)) &&
             !aggregate_value_stored(*member_class, made) &&
             !aggregate_built_in_place(made) &&
             (!made || semantics[made].kind != SemanticNode::Kind::Construct) &&
@@ -3174,7 +3233,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
     }
     if (of_element.kind == Type::Kind::ClassType &&
         entity_table[of_element.entity].kind == Entity::Kind::ClassType &&
-        entity_table[of_element.entity].details().first_constructor) {
+        class_of(element).has_constructors()) {
         /* [dcl.init.list]/3.6: an initializer_list without a default
            constructor (not the library's) has a backing array of no
            elements, which is not made */
@@ -3196,10 +3255,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
         }
-        AnalysisResult r = construct(list, element, none, {}, one);
-        if (r == AnalysisResult::WellFormed)
-            one.node = mark_value_initialization(one.node);
-        return r;
+        VTRY(r, construct(list, element, none, {}, one));
+        one.node = mark_value_initialization(one.node);
+        return copied_from_empty_list(list, class_of(element), one, true);
     }
     ExpressionMeaning zero;
     zero.type = QualifiedType::make(element.unqualified(), cv_none);

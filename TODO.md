@@ -1788,3 +1788,19 @@ Each is validated by a test in `src/test/diag` or `src/test/pp` against clang.
 - A test that an assembler error quotes no source line.
 - `#pragma/**/push_macro` and a spliced `pragma` keyword are not recognized.
 - C++ front end: "constexpr function never produces a constant expression" for a body that bit_casts an uninitialized object (`int v; return __builtin_bit_cast(unsigned, v);`, clang's -Winvalid-constexpr): the potential-constant evaluation reads the object as unknown.  Validated by `SemaCXX/constexpr-vectors-access-elements.cpp:69` leaving clang-accepted.txt.
+
+## Constructor templates, overriding and lookup (reviews of #1581, #1591 and #1592)
+
+Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against clang.
+
+- Old analysis: `template <class A = int, class... B> W(A = 0, B...)`: `W x;` is refused.
+- Old analysis: overriding with another ref-qualifier, or a final destructor, is accepted.
+- sema2: `override` in an instantiated class template's member that overrides nothing is accepted.
+- sema2: `union M { X x; int y = 0; };` with X's constructor private counts as constructible.
+- sema2: a deleted implicit move assignment that overrides is accepted, and a base's `operator=`
+  with a ref-qualifier is not checked against the implicit one.
+- sema2, wrong function without a message: in a generic lambda a block's function declared after
+  the call is found (`int k(long); auto l = [](auto x) { return k(x); }; int k(int);`), and a
+  using-directive written after a call is seen by it.
+- sema2: valid pack expansions refused with "unexpanded parameter pack": `requires(Of<T>... x)`,
+  `val<void (*)(Of<T>...)>()`, `g(Of<T>{}...)`, `__type_pack_element<0, Of<T>...>`.

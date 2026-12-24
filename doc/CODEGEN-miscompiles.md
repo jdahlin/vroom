@@ -66,6 +66,21 @@ Template:
 - **Class**: B (each form that makes an object decides by itself whether there is a constructor).
 - **Structure**: one function that says what default-initialization of a type does.
 
+### 2026-12-24 An element without an initializer does not call a constructor template
+- **Symptom**: none in a project; found in the review of #1592.  Every level and target.
+- **Reduced**: `struct T { int a = 1; template <class U = int> T() {} }; struct M { T t; int q; };`:
+  `M x{}` left `x.t.a` 0; `T y[2] = {}`, `new M{}`, a base T and `m{}` in a mem-initializer too.
+  With `-fsema2`, `struct K { V v; K() {} }` where V has only `template <class... A> V(A...)`
+  did not construct `v`.
+- **Root cause**: as the entry above: the initializer asked for a declared constructor, which a
+  template is not.  sema2 counted a parameter pack as an argument the constructor needs.
+- **Why nothing caught it**: the entry above was fixed where it was seen, without asking which
+  other forms make an object.
+- **Fix and test**: `cxx/run/dcl.init.aggr-default-constructor-template.cpp` (without the fix:
+  exit 1, and 12 with `-fsema2`).
+- **Class**: B.
+- **Structure**: `Class::has_constructors()` is the question; no form reads `first_constructor`.
+
 ### 2026-12-24 An implicit assignment operator that overrides is not in the virtual table (sema2)
 - **Symptom**: none in a project; found in the review of #1581.  With `-fsema2` alone.
 - **Reduced**: `struct S; struct A { virtual A &operator=(const S &); }; struct S : A {};`:
