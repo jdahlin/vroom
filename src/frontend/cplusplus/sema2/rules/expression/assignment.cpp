@@ -368,6 +368,10 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
+    /* P0847R7: the object is its first argument, as an operand of a
+       non-member function */
+    if (best->has_explicit_object())
+        return operator_call(at, *best, operands, attempt.sequences, false);
     AccessRules access(context);
     if (!base_of || !access.subobject_member_usable(*base_of, *best, true))
         if (Checked checked = access.accessible(at, *best); !checked)
