@@ -100,12 +100,16 @@ struct LambdaSpecifiers {
     SyntaxElement mutable_, constexpr_, consteval_, static_;
     /* a dynamic-exception-specification */
     SyntaxElement throws;
+    /* the parenthesis that opens its parameter list */
+    SyntaxElement parameters;
 };
 
 inline void lambda_specifiers(SyntaxRef written, LambdaSpecifiers *out)
 {
     for (SyntaxElement e : written.elements()) {
-        if (e.is(StandardKeyword::Mutable))
+        if (e.is(PreprocessingOpOrPunc::LeftParenthesis))
+            out->parameters = e;
+        else if (e.is(StandardKeyword::Mutable))
             out->mutable_ = e;
         else if (e.is(StandardKeyword::Constexpr))
             out->constexpr_ = e;

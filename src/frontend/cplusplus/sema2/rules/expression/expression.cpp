@@ -430,11 +430,18 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
             implicit_object(context.location(identifier), *data_member);
         if (!object)
             return object.failure();
-        if (auto naming = object->type().as_class(); unqualified && naming)
-            if (Checked checked = AccessRules(context).accessible(
+        /* (with no `this`, in the class the name is found in) */
+        Checked checked = done;
+        if (auto naming = object->type().as_class(); unqualified && naming) {
+            if (implies_object(*data_member))
+                checked = AccessRules(context).accessible(
                     identifier, *data_member, *naming);
-                !checked)
-                return checked.failure();
+            else
+                checked =
+                    AccessRules(context).accessible_found(identifier, found);
+        }
+        if (!checked)
+            return checked.failure();
         return data_member_access(context.location(identifier), *object,
                                   *data_member, false);
     }

@@ -173,7 +173,7 @@ class SourceReader
        allow, and
        its attribute-namespace: none, gnu (also GNU's __attribute__),
        clang (also _Clang), or another */
-    enum class AttributeNamespace : uint8_t { None, Gnu, Clang, Other };
+    enum class AttributeNamespace : uint8_t { None, Gnu, Clang, Gsl, Other };
     struct AttributeToken {
         std::array<char, 64> identifier{};
         size_t length = 0;

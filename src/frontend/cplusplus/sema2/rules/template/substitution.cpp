@@ -432,6 +432,19 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
     return ExpressionRules(context).typeid_value(at, **identified, none_value);
 }
 
+/* `variable` for the name `pattern`, const where a lambda-expression's copy of
+   the pattern's variable made it so ([expr.prim.id.unqual]/2) */
+static Expression renamed_variable(Context &context, Expression pattern,
+                                   Variable variable)
+{
+    Type type = VariableName::referred(variable.type());
+    if (auto from = pattern.named().as_variable();
+        from && pattern.type().is_const() &&
+        !VariableName::referred(from->type()).is_const())
+        type = type.qualified(CvQualifiers{.const_ = true});
+    return new (context) VariableName(pattern.where(), variable, type);
+}
+
 /* the variable `pattern` names in the instantiation (none: its operands, of
    which it has none, say what it is) */
 Analysed<Optional<Expression>> Substitution::named(Expression pattern)
@@ -448,14 +461,15 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                renamed_variable(context, pattern, *variable));
         }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
-            return Optional<Expression>(new (context) VariableName(at, *made));
+            return Optional<Expression>(
+                renamed_variable(context, pattern, *made));
     /* (one the pattern failed to capture, which its instantiations report
        again as clang's do) */
     if (auto local = from.as_variable();
@@ -516,8 +530,8 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                renamed_variable(context, pattern, *variable));
         }
     return Optional<Expression>();
 }

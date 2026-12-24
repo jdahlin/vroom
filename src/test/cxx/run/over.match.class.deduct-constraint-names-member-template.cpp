@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 */
-/* cxx-run-xfail: TODO.md R24-86, the old analysis has no deduction of this class from this constructor */
 /* [over.match.class.deduct]/1: a constructor template's constraint that calls a member function
    template of its class, which has a parameter pack: the member is that of the class the guide's
    arguments make, and is evaluated (libstdc++'s std::tuple(1, 2)) */

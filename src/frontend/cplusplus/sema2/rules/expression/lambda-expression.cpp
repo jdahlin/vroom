@@ -365,6 +365,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     /* (a recovery point: the body is analysed all the same) */
     Checked trailing = done;
     if (declared) {
+        Restore<Optional<LambdaBody &>> head(context.const_lambda_head,
+                                             none_value);
+        if (!specifiers.parameters && !specifiers.mutable_)
+            context.const_lambda_head = lambda;
         auto clause = declarations.lambda_parameters(declared, list);
         if (!clause)
             return clause.failure();

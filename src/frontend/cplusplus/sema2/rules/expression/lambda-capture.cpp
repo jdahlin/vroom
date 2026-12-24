@@ -265,18 +265,22 @@ bool LambdaRules::usable_in_constants(Variable variable, Location at)
    expression naming the non-static data member that would be declared for
    such a capture in the closure object of the innermost such intervening
    lambda-expression", one that captures `entity` by copy, is const */
-bool LambdaRules::const_copy(Declaration entity, LambdaBody &innermost)
+bool LambdaRules::const_copy(Declaration entity, LambdaBody &innermost,
+                             bool head)
 {
     for (Optional<LambdaBody &> lambda = innermost; lambda;
          lambda = lambda->outer) {
         Declaration closure = lambda->closure;
-        if (closure.index().precedes(entity.index()) || !lambda->call)
+        if (closure.index().precedes(entity.index()))
+            return false;
+        if (!lambda->call && !head)
             return false;
         bool copied = lambda->capture_default == CaptureDefault::Copy;
         if (auto earlier = find(*lambda->closure.closure(), entity))
             copied = earlier->kind.by_copy;
         if (copied)
-            return lambda->call->object_qualifiers().const_;
+            return head || lambda->call->object_qualifiers().const_;
+        head = false;
     }
     return false;
 }
@@ -307,10 +311,19 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         (variable &&
          (variable->storage_duration() != StorageDuration::Automatic ||
           Declaration(lambda->closure).index().precedes(entity.index())));
+    /* (in a lambda-expression's head that has the closure's members) */
+    Optional<LambdaBody &> innermost;
+    if (!own)
+        innermost = lambda;
+    const bool in_const_head =
+        context.const_lambda_head && variable &&
+        variable->storage_duration() == StorageDuration::Automatic;
+    if (in_const_head)
+        innermost = context.const_lambda_head;
     /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
        operand" alone captures the entity */
-    if (variable && !own && context.within.unevaluated > 0 &&
-        const_copy(entity, *lambda))
+    if (variable && innermost && context.within.unevaluated > 0 &&
+        const_copy(entity, *innermost, in_const_head))
         return new (context)
             VariableName(at, *variable,
                          VariableName::referred(variable->type())
