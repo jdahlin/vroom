@@ -1,0 +1,90 @@
+macro-calls.rs:19:35: error: no rules of `pick!` expected the token `c`
+   19 | fn no_rule() { pick!(a); pick!(1; c); }
+      |                                   ^
+macro-calls.rs:20:26: error: unexpected end of macro invocation: no rule of `pick!` ends here
+   20 | fn too_short() { pick!(1;); }
+      |                          ^
+macro-calls.rs:21:20: error: unexpected end of macro invocation: no rule of `pick!` ends here
+   21 | fn empty() { pick!(); }
+      |                    ^
+macro-calls.rs:4:30: error: macro expansion ignores `2` and any tokens following
+    4 | macro_rules! two { () => { 1 2 }; }
+      |                              ^
+macro-calls.rs:22:25: note: in a call of `two!`
+   22 | fn leftover() { let x = two!(); }
+      |                         ^
+macro-calls.rs:5:41: error: recursion limit reached while expanding `forever!`
+    5 | macro_rules! forever { ($($t:tt)*) => { forever!($($t)* x) }; }
+      |                                         ^
+macro-calls.rs:23:18: note: in a call of `forever!` that this one led to
+   23 | fn recursion() { forever!(); }
+      |                  ^
+macro-calls.rs:24:27: error: local ambiguity: more than one way to match this macro call
+   24 | fn ambiguous() { unclear!(x y); }
+      |                           ^
+macro-calls.rs:25:52: error: local ambiguity: more than one way to match this macro call
+   25 | fn many_ways() { ways!(b b b b b b b b b b b b b b b b b b b b b b b b b b b b); }
+      |                                                    ^
+macro-calls.rs:26:34: error: expected `an expression`, found `;`
+   26 | fn fatal() { first_is_final!(x + ;); }
+      |                                  ^
+macro-calls.rs:27:22: error: expected `an item`, found `an integer`
+   27 | fn item() { an_item!(3); }
+      |                      ^
+macro-calls.rs:11:64: error: meta-variable `a` repeats 2 times, but `b` repeats 1 times
+   11 | macro_rules! pairs { ($($a:expr),*; $($b:expr),*) => { [$($a + $b),*] }; }
+      |                                                                ^
+macro-calls.rs:28:16: note: in a call of `pairs!`
+   28 | fn lengths() { pairs!(1, 2; 3); }
+      |                ^
+macro-calls.rs:12:45: error: attempted to repeat an expression containing no syntax variables matched as repeating at this depth
+   12 | macro_rules! not_repeated { ($a:expr) => { [$($a),*] }; }
+      |                                             ^
+macro-calls.rs:29:14: note: in a call of `not_repeated!`
+   29 | fn depth() { not_repeated!(1); }
+      |              ^
+macro-calls.rs:13:51: error: variable `a` is still repeating at this depth
+   13 | macro_rules! still_repeated { ($($a:expr),*) => { $a }; }
+      |                                                   ^
+macro-calls.rs:30:15: note: in a call of `still_repeated!`
+   30 | fn deeper() { still_repeated!(1, 2); }
+      |               ^
+macro-calls.rs:14:39: error: expected `an expression`, found `$`
+   14 | macro_rules! no_such { ($a:expr) => { $b }; }
+      |                                       ^
+macro-calls.rs:31:18: note: in a call of `no_such!`
+   31 | fn parameter() { no_such!(1); }
+      |                  ^
+macro-calls.rs:15:38: error: no way + 1
+   15 | macro_rules! says { ($($t:tt)*) => { compile_error!(concat!("no ", stringify!($($t)*))) }; }
+      |                                      ^
+macro-calls.rs:32:16: note: in a call of `says!`
+   32 | fn message() { says!(way + 1); }
+      |                ^
+macro-calls.rs:33:19: error: cannot find macro `nothing` in this scope
+   33 | fn undeclared() { nothing!(); }
+      |                   ^
+macro-calls.rs:34:21: error: cannot find macro `hidden` in this scope
+   34 | fn out_of_scope() { hidden!(); }
+      |                     ^
+macro-calls.rs:35:16: error: cannot find macro `hidden` in this scope
+   35 | fn by_path() { inner::hidden!(); }
+      |                ^
+macro-calls.rs:36:22: error: the macro `vec!` is not supported here yet
+   36 | fn later() { let v = vec![1, 2]; }
+      |                      ^
+macro-calls.rs:37:38: error: format argument must be a string literal
+   37 | fn no_format() { let s = 1; println!(s); }
+      |                                      ^
+macro-calls.rs:38:40: error: expected a literal
+   38 | fn literal() { let s = 1; concat!("a", s); }
+      |                                        ^
+macro-calls.rs:39:23: error: the macro `println!` is not supported here yet
+   39 | fn in_type() { let x: println!() = 1; }
+      |                       ^
+macro-calls.rs:6:41: error: a crate whose macros write this much is not supported yet
+    6 | macro_rules! doubles { ($($t:tt)*) => { doubles!($($t)* $($t)*) }; }
+      |                                         ^
+macro-calls.rs:40:13: note: in a call of `doubles!` that this one led to
+   40 | fn main() { doubles!(1); }
+      |             ^

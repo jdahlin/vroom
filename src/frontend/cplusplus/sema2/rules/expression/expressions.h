@@ -874,6 +874,7 @@ class ExpressionRules
     /* [expr.prim.this] */
     Analysed<Expression> this_expression(Location at);
     bool names_class_template(SyntaxElement id);
+    Checked names_member_template(SyntaxElement id, Class c);
     bool this_in_default_argument() const;
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */

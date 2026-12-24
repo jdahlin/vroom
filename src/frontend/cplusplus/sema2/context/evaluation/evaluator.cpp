@@ -352,7 +352,7 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
         frame.returns_reference =
             static_cast<bool>(f.return_type().as_reference());
         frame.function = f;
-        Restore<uint32_t> deeper(depth, depth + 1);
+        Deeper deeper(depth);
         /* (no call: where one would be) */
         Expression at = new (context) LiteralExpression(
             body.where(), Type::fundamental(FundamentalType::Int), 0,

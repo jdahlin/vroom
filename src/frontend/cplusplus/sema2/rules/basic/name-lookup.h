@@ -88,8 +88,8 @@ class NameLookup
         return unqualified(name, at);
     }
     /* [temp.dep.candidate]/1: the lookup as it was at a template's
-       definition: a namespace's declarations made from `limit` on are not
-       found, and it goes on outward */
+       definition: a namespace's or block's declarations made from `limit`
+       on are not found, and it goes on outward */
     void before(DeclarationIndex limit)
     {
         horizon = limit;

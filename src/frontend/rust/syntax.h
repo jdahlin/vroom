@@ -1,0 +1,790 @@
+/*
+ * syntax.h: a Rust crate's tokens and syntax tree.
+ *
+ * Every node lives in the unit's Pool until the crate is compiled.  An
+ * expression, a pattern and a local also hold what the checker found out
+ * about them (their `result` fields): a function's body is checked and then
+ * lowered once per instance, and each check overwrites the one before
+ * (check.cpp).
+ */
+#ifndef VCC_FRONTEND_RUST_SYNTAX_H
+#define VCC_FRONTEND_RUST_SYNTAX_H
+
+#include <stdint.h>
+#include <string.h>
+
+#include "codegen/gen.h"
+#include "frontend/cplusplus/owned.h"
+
+namespace rust
+{
+
+using cplusplus::OwnedArray;
+
+/* an interned identifier; 0: none */
+struct Name {
+    uint32_t id = 0;
+    explicit operator bool() const
+    {
+        return id != 0;
+    }
+    bool operator==(const Name &) const = default;
+};
+
+/* a byte of one of the crate's texts (Unit) */
+struct Location {
+    uint32_t at = 0;
+    /* the macro call whose macro wrote it there (Unit::expansions); 0: none */
+    uint32_t expansion = 0;
+};
+
+/* a fixed run of elements in the pool */
+template <class T> struct List {
+    T *items = nullptr;
+    uint32_t count = 0;
+    T *begin() const
+    {
+        return items;
+    }
+    T *end() const
+    {
+        return items + count;
+    }
+    T &operator[](uint32_t i) const
+    {
+        return items[i];
+    }
+    bool empty() const
+    {
+        return count == 0;
+    }
+};
+
+/* memory for the nodes, given back all at once */
+class Pool
+{
+  public:
+    Pool() = default;
+    Pool(const Pool &) = delete;
+    Pool &operator=(const Pool &) = delete;
+    ~Pool();
+    template <class T> T *make()
+    {
+        T *made = static_cast<T *>(take(sizeof(T)));
+        *made = T{};
+        return made;
+    }
+    template <class T> List<T> list(const T *from, uint32_t count)
+    {
+        List<T> made;
+        if (!count)
+            return made;
+        made.items = static_cast<T *>(take(sizeof(T) * count));
+        made.count = count;
+        for (uint32_t i = 0; i < count; i++)
+            made.items[i] = from[i];
+        return made;
+    }
+    template <class T> List<T> list(const OwnedArray<T> &from)
+    {
+        return list(from.data(), static_cast<uint32_t>(from.size()));
+    }
+    /* a, b and c in one, ended by a NUL */
+    const char *text(const char *a, size_t a_length, const char *b,
+                     size_t b_length, const char *c);
+    void *take(size_t bytes);
+
+  private:
+    struct Chunk {
+        Chunk *before;
+    };
+    Chunk *last = nullptr;
+    size_t used = 0, room = 0;
+};
+
+/* ---- tokens ---- */
+
+enum class TokenKind : uint8_t {
+    End,
+    Identifier,
+    Lifetime,
+    Integer,
+    Float,
+    String,
+    ByteString,
+    CString,
+    Character,
+    Byte,
+    /* around what a macro's fragment matched (macros.h) */
+    OpenGroup,
+    CloseGroup,
+    /* $crate */
+    DollarCrate,
+    /* punctuation, in the order of token_spelling()'s table */
+    LeftParenthesis,
+    RightParenthesis,
+    LeftBrace,
+    RightBrace,
+    LeftBracket,
+    RightBracket,
+    Comma,
+    Semicolon,
+    Colon,
+    PathSeparator,
+    Dot,
+    DotDot,
+    DotDotDot,
+    DotDotEqual,
+    Arrow,
+    FatArrow,
+    Hash,
+    Dollar,
+    Question,
+    At,
+    Not,
+    Equal,
+    EqualEqual,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    Caret,
+    And,
+    Or,
+    AndAnd,
+    OrOr,
+    ShiftLeft,
+    ShiftRight,
+    PlusEqual,
+    MinusEqual,
+    StarEqual,
+    SlashEqual,
+    PercentEqual,
+    CaretEqual,
+    AndEqual,
+    OrEqual,
+    ShiftLeftEqual,
+    ShiftRightEqual,
+    /* keywords */
+    As,
+    Break,
+    Const,
+    Continue,
+    Crate,
+    Else,
+    Enum,
+    Extern,
+    False,
+    Fn,
+    For,
+    If,
+    Impl,
+    In,
+    Let,
+    Loop,
+    Match,
+    Mod,
+    Move,
+    Mut,
+    Pub,
+    Ref,
+    Return,
+    SelfValue,
+    SelfType,
+    Static,
+    Struct,
+    Super,
+    Trait,
+    True,
+    Type,
+    Unsafe,
+    Use,
+    Where,
+    While,
+    Async,
+    Await,
+    Dyn,
+    Count,
+};
+/* a punctuation's or keyword's text, or what a token of the kind is called */
+const char *token_spelling(TokenKind kind);
+
+enum class Fragment : uint8_t;
+struct Token {
+    TokenKind kind = TokenKind::End;
+    Fragment fragment{}; /* a group's */
+    Location at;
+    uint32_t length = 0;
+    Name name;          /* an identifier's or lifetime's */
+    Name suffix;        /* a number's: u8, f32 */
+    uint64_t value = 0; /* an integer's or character's */
+    double floating = 0;
+    List<uint8_t> text; /* a string's bytes */
+};
+
+/* ---- syntax ---- */
+
+struct Type;
+struct Expression;
+struct Pattern;
+struct Path;
+struct Block;
+struct Adt;
+struct Variant;
+struct Function;
+struct Constant;
+struct Impl;
+struct Trait;
+struct Definitions;
+
+/* reference.visibility: where an item or field may be named: anywhere, or in
+   the module `in` and those inside it */
+struct Module;
+struct Visibility {
+    Module *in = nullptr;
+    bool is_public() const
+    {
+        return !in;
+    }
+};
+
+/* a module, or a block, whose items hide those around it
+   (reference.items.mod, .names.scopes.items) */
+struct Module {
+    Name name;
+    Location at;
+    Module *parent = nullptr; /* null: a crate's root */
+    Visibility visibility;
+    /* its names (names.cpp), by Definitions::next_in_module */
+    Definitions *first = nullptr, *last = nullptr;
+    bool in_core = false;
+    bool is_block = false;
+    /* a block's with items: how its items' symbols differ from others' */
+    uint32_t number = 0;
+
+    /* the module itself, for a block the one it is written in */
+    Module *nearest()
+    {
+        Module *m = this;
+        while (m->is_block)
+            m = m->parent;
+        return m;
+    }
+    Module *root()
+    {
+        Module *m = this;
+        while (m->parent)
+            m = m->parent;
+        return m;
+    }
+};
+
+struct TypeSyntax {
+    enum class Kind : uint8_t {
+        Path,
+        Reference,
+        Pointer,
+        Array,
+        Slice,
+        Tuple,
+        Never,
+        Function,
+        Inferred,
+    };
+    Kind kind = Kind::Inferred;
+    bool is_mutable = false;
+    Location at;
+    Path *path = nullptr;
+    TypeSyntax *element = nullptr; /* pointee, element; a function's result */
+    Expression *length = nullptr;  /* an array's */
+    List<TypeSyntax *> elements;   /* a tuple's, a function's parameters */
+};
+
+/* Iterator<Item = T>, and the result of Fn(A) -> T as its Output */
+struct TypeBinding {
+    Name name;
+    Location at;
+    TypeSyntax *type = nullptr;
+};
+
+struct PathSegment {
+    Name name;
+    Location at;
+    bool has_arguments = false;
+    List<TypeSyntax *> arguments;
+    List<TypeBinding> bindings;
+};
+
+struct Path {
+    Location at;
+    /* where it is written */
+    Module *scope = nullptr;
+    bool is_global = false; /* ::std::fmt */
+    /* what a first segment `crate` is, if it was $crate: the macro's crate */
+    Module *macro_crate = nullptr;
+    /* <T>::f: the segments follow this type */
+    TypeSyntax *of = nullptr;
+    /* <T as Trait>::f */
+    Path *as_trait = nullptr;
+    List<PathSegment> segments;
+    const PathSegment &last() const
+    {
+        return segments[segments.count - 1];
+    }
+    Module *crate() const
+    {
+        if (macro_crate)
+            return macro_crate;
+        return scope->root();
+    }
+};
+
+/* T: A + B = Default */
+struct Generic {
+    Name name;
+    Location at;
+    List<Path *> bounds;
+    TypeSyntax *standard = nullptr;
+    bool may_be_unsized = false; /* ?Sized */
+};
+
+/* where Vec<T>: A + B; a parameter's own are in its Generic */
+struct Predicate {
+    TypeSyntax *type = nullptr;
+    List<Path *> bounds;
+};
+
+struct Generics : List<Generic> {
+    List<Predicate> predicates;
+};
+
+struct MacroRules;
+
+/* a variable of one instance of a function */
+struct Local {
+    Name name;
+    Location at;
+    /* where its name is written: only a name of the same expansion is it */
+    uint32_t expansion = 0;
+    /* no variable, but where a macro is defined among them: what that writes
+       may name those before (reference.macros-by-example.hygiene) */
+    const MacroRules *macro = nullptr;
+    bool is_mutable = false;
+    Type *type = nullptr;
+    /* its memory in the function made last that has it */
+    codegen::gen::Value slot;
+    uint32_t slot_of = 0;
+};
+
+struct FieldPattern {
+    Name name; /* a tuple's position when there is none */
+    uint32_t position = 0;
+    /* after `..`: counted from the last field, which is 1 */
+    uint32_t from_end = 0;
+    Location at;
+    Pattern *pattern = nullptr;
+};
+
+struct Pattern {
+    enum class Kind : uint8_t {
+        Wildcard,
+        Binding, /* name, name @ element */
+        Literal, /* first */
+        Range,   /* first ..= last, either may be missing */
+        Reference,
+        Tuple,
+        Path,        /* a constant, a unit variant or struct */
+        TupleStruct, /* path(fields) */
+        Struct,      /* path { fields } */
+        Or,
+    };
+    Kind kind = Kind::Wildcard;
+    bool is_mutable = false; /* mut x */
+    bool by_reference = false;
+    bool reference_mutable = false; /* ref mut x */
+    bool has_rest = false;          /* a `..` among the fields */
+    bool excludes_last = false;     /* a..b */
+    Location at, name_at;
+    Name name;
+    Path *path = nullptr;
+    Pattern *element = nullptr;
+    Expression *first = nullptr, *last = nullptr;
+    List<FieldPattern> fields;
+    List<Pattern *> alternatives;
+    /* lowering: the one alternative an arm with a guard tries now */
+    static constexpr uint32_t every = UINT32_MAX;
+    uint32_t tried = every;
+    /* result: the type of what it is matched against, the references read
+       through before (default binding modes), and what it stands for */
+    Type *type = nullptr;
+    uint32_t peeled = 0;
+    bool binds_reference = false;
+    Local *local = nullptr;
+    Variant *variant = nullptr;
+    Constant *constant = nullptr;
+    /* a literal's, constant's or range's first and last value: an integer's,
+       bool's or char's bits */
+    uint64_t low = 0, high = 0;
+};
+
+enum class Operator : uint8_t {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    And,
+    Or,
+    Xor,
+    ShiftLeft,
+    ShiftRight,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+};
+const char *operator_spelling(Operator op);
+bool operator_compares(Operator op);
+bool operator_shifts(Operator op);
+
+struct FieldValue {
+    Name name;
+    Location at;
+    Expression *value = nullptr;
+};
+
+struct Arm {
+    Pattern *pattern = nullptr;
+    Expression *guard = nullptr;
+    Expression *body = nullptr;
+};
+
+/* a piece of a format string: text, or an argument and how to write it */
+struct FormatPiece {
+    List<uint8_t> text;
+    bool is_argument = false;
+    uint32_t argument = 0;
+    bool debug = false;
+    Location at;
+    /* the flags as the prelude's __Format takes them (prelude.cpp) */
+    char fill = ' ';
+    char align = 0; /* '<', '^', '>' */
+    char base = 'd';
+    bool plus = false, alternate = false, zero = false;
+    uint32_t width = 0;
+    int32_t precision = -1;
+};
+
+enum class Macro : uint8_t {
+    Print,
+    PrintLine,
+    ErrorPrint,
+    ErrorPrintLine,
+    Panic,
+    Assert,
+    AssertEqual,
+    AssertNotEqual,
+    Write, /* to the formatter `left` */
+    WriteLine,
+};
+
+/* what a `for` goes through */
+enum class LoopSource : uint8_t {
+    Range,    /* a..b, a..=b and a.. written there */
+    Elements, /* an array's, each a copy */
+    References,
+    Iterator, /* a type with an impl of Iterator: callee is its next */
+};
+
+/* a use of a value as another type (reference.coercions) */
+enum class Adjustment : uint8_t {
+    None,
+    Read,          /* through `adjusted_count` references */
+    Unsize,        /* &[T; N] as &[T] */
+    FunctionValue, /* a function's name as a fn pointer */
+    Diverges,      /* an expression of type ! as any type */
+};
+
+struct Expression {
+    enum class Kind : uint8_t {
+        Integer,
+        Float,
+        Bool,
+        Character,
+        String,
+        ByteString,
+        CString,
+        Path,
+        Negate,
+        Not,
+        Dereference,
+        Borrow,
+        Binary,
+        LogicalAnd,
+        LogicalOr,
+        Assign,
+        CompoundAssign,
+        Cast,
+        Call,
+        MethodCall,
+        Field,
+        Index,
+        Range,
+        Tuple,
+        Array,
+        Repeat,
+        Struct,
+        Block,
+        If,
+        Let, /* a condition: let pattern = left */
+        While,
+        Loop,
+        For,
+        Match,
+        Return,
+        Break,
+        Continue,
+        Try,
+        Macro,
+    };
+    Kind kind = Kind::Tuple;
+    Operator op = Operator::Add;
+    Macro macro = Macro::Print;
+    bool is_mutable = false; /* &mut */
+    bool is_unsafe = false;  /* unsafe { } */
+    bool is_inclusive = false;
+    bool is_parenthesized = false;
+    Location at, name_at;
+    Expression *left = nullptr, *right = nullptr, *third = nullptr;
+    List<Expression *> items;
+    Name name;   /* a field or method, a loop's label */
+    Name suffix; /* a literal's */
+    uint64_t value = 0;
+    double floating = 0;
+    List<uint8_t> text;
+    Path *path = nullptr;
+    PathSegment *method = nullptr;
+    TypeSyntax *annotation = nullptr;
+    Pattern *pattern = nullptr;
+    Block *block = nullptr;
+    List<Arm> arms;
+    List<FieldValue> fields;
+    List<FormatPiece> format;
+
+    /* result */
+    Type *type = nullptr;
+    Adjustment adjustment = Adjustment::None;
+    uint32_t adjusted_count = 0;
+    Type *adjusted = nullptr;
+    Local *local = nullptr;
+    Constant *constant = nullptr;
+    Variant *variant = nullptr;
+    /* the function a call calls, a Type of kind Definition */
+    Type *callee = nullptr;
+    /* a field's index, and the references read through to reach it (a
+       method's receiver, an indexed value too) */
+    uint32_t field = 0;
+    uint32_t peeled = 0;
+    /* a method's receiver is borrowed for it, as a slice if unsized */
+    bool borrows = false, borrows_mutable = false, unsizes = false;
+    /* of a loop: a break leaves it */
+    bool broken = false;
+    /* a break's or continue's loop */
+    Expression *loop = nullptr;
+    LoopSource source = LoopSource::Range;
+    /* a path to a number of the language's own, u8::MAX: it is in value or
+       floating */
+    /* a number after a minus sign */
+    bool is_negated = false;
+    bool is_known = false;
+};
+
+struct Statement {
+    Pattern *pattern = nullptr; /* a let's; null: an expression */
+    TypeSyntax *annotation = nullptr;
+    Expression *value = nullptr;
+    Block *otherwise = nullptr; /* let ... else { } */
+    /* no code: from here on macro_rules! has defined this */
+    const MacroRules *defines = nullptr;
+    bool has_semicolon = false;
+    Location at;
+};
+
+struct Block {
+    Location at;
+    /* of a function of core: what in it is not supported yet, an error only
+       where the function is used */
+    const char *refused = nullptr;
+    Module *scope = nullptr;
+    List<Statement> statements;
+    Expression *tail = nullptr;
+};
+
+/* ---- items ---- */
+
+struct Parameter {
+    Pattern *pattern = nullptr;
+    TypeSyntax *type = nullptr;
+};
+
+enum class Intrinsic : uint8_t;
+
+struct Function {
+    Name name;
+    Location at;
+    Generics generics;
+    List<Parameter> parameters;
+    TypeSyntax *result = nullptr; /* null: () */
+    Block *body = nullptr;
+    bool is_unsafe = false;
+    bool is_c = false; /* extern "C" */
+    bool is_variadic = false;
+    bool keeps_name = false; /* #[no_mangle] */
+    bool has_self = false;
+    Module *module = nullptr;
+    Visibility visibility; /* a trait's or its impl's: public */
+    Intrinsic intrinsic{};
+    Impl *impl = nullptr;
+    Trait *trait = nullptr; /* declared in this trait */
+    /* the associated constant this is the value of (Constant::function) */
+    Constant *constant = nullptr;
+    /* the next method or associated function of the same name */
+    Function *same_name = nullptr;
+};
+
+struct FieldSyntax {
+    Name name;
+    Location at;
+    Visibility visibility; /* a variant's: public */
+    TypeSyntax *type = nullptr;
+};
+
+struct Variant {
+    enum class Shape : uint8_t { Unit, Tuple, Named };
+    Name name;
+    Location at;
+    Shape shape = Shape::Unit;
+    List<FieldSyntax> fields;
+    Expression *discriminant = nullptr;
+    int64_t value = 0;
+    uint32_t index = 0;
+    Adt *adt = nullptr;
+};
+
+namespace derive
+{
+inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8,
+                          Eq = 16;
+} // namespace derive
+
+struct Adt {
+    Name name;
+    Location at;
+    Module *module = nullptr;
+    Visibility visibility;
+    bool is_enum = false;
+    bool is_c = false; /* #[repr(C)] */
+    uint32_t derives = 0;
+    Generics generics;
+    List<Variant> variants; /* a struct has one, of its own name */
+    /* an enum's discriminants: how they are kept, once numbered */
+    bool is_numbered = false;
+    codegen::gen::Scalar tag = codegen::gen::Scalar::U8;
+};
+
+/* An associated constant's value may differ by its impl's arguments: it is a
+   function without parameters that returns it.  One of an impl without
+   arguments is also checked and used as any other constant is */
+struct Constant {
+    Name name;
+    Location at;
+    bool is_static = false, is_mutable = false, is_external = false;
+    bool keeps_name = false;
+    Module *module = nullptr;
+    Visibility visibility;
+    TypeSyntax *annotation = nullptr;
+    Expression *value = nullptr;
+    enum class State : uint8_t { Unchecked, Checking, Checked };
+    State state = State::Unchecked;
+    bool is_lowering = false; /* its value is */
+    Type *type = nullptr;
+    uint32_t symbol = 0;
+    Function *function = nullptr;
+    /* the next associated constant of the same name */
+    Constant *same_name = nullptr;
+};
+
+/* (also an impl's `type Name = T;`, and without its type a trait's) */
+struct Alias {
+    Name name;
+    Location at;
+    Module *module = nullptr;
+    Visibility visibility;
+    Generics generics;
+    TypeSyntax *type = nullptr;
+    List<Path *> bounds; /* of a trait's: type Name: A + B */
+    bool converting = false;
+};
+
+/* a trait of core the compiler itself says who implements (program.cpp) */
+enum class Marker : uint8_t {
+    None,
+    Always, /* Send, Sync, an auto trait */
+    Sized,
+    Copy,
+    Callable, /* Fn, FnMut, FnOnce */
+    Integer,
+    Signed,
+    Unsigned,
+    Float,
+    Primitive, /* a number, bool, char, pointer or function */
+    /* whose impl is made from its parts: a tuple, an array, a derive */
+    EqualParts,
+    TotalParts, /* Eq */
+    CloneParts,
+    DebugParts,
+};
+
+struct Trait {
+    Name name;
+    Location at;
+    Module *module = nullptr;
+    Visibility visibility;
+    Generics generics;
+    List<Path *> supertraits;
+    List<Function *> functions;
+    List<Alias *> types;
+    List<Constant *> constants;
+    Impl *first_impl = nullptr;
+    Marker marker = Marker::None;
+    enum class State : uint8_t { Unchecked, Checking, Checked };
+    State state = State::Unchecked; /* no supertrait of itself */
+};
+
+struct Impl {
+    Location at;
+    Generics generics;
+    TypeSyntax *self_type = nullptr;
+    Path *trait_path = nullptr;
+    Trait *trait = nullptr;
+    List<Function *> functions;
+    List<Alias *> types;
+    List<Constant *> constants;
+    Module *module = nullptr;
+    Impl *next_of_trait = nullptr;
+    /* the type and the trait's arguments, once converted, if there are no
+       generics (TraitRef) */
+    Type *type = nullptr;
+    List<Type *> trait_arguments;
+};
+
+} // namespace rust
+#endif

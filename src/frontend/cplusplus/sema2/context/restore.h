@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <cstdint>
+
 namespace cplusplus::sema2
 {
 
@@ -26,12 +28,29 @@ template <class T> class Restore
     {
         place = saved;
     }
+    /* what it had, before the end; the end puts it back again */
+    void end()
+    {
+        place = saved;
+    }
     Restore(const Restore &) = delete;
     Restore &operator=(const Restore &) = delete;
 
   private:
     T &place;
     T saved;
+};
+
+/* a depth, one more while it lives */
+class Deeper
+{
+  public:
+    explicit Deeper(uint32_t &depth) : depth(depth, depth + 1)
+    {
+    }
+
+  private:
+    Restore<uint32_t> depth;
 };
 
 } // namespace cplusplus::sema2
