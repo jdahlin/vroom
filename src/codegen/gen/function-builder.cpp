@@ -1229,6 +1229,8 @@ static uint32_t access_alignment(uint32_t align)
 void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
                            uint32_t src_align, uint64_t size)
 {
+    if (!size) /* (an empty class) */
+        return;
     uint32_t flags =
         access_alignment(dst_align) << 4 | access_alignment(src_align) << 8;
     Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
@@ -1238,6 +1240,8 @@ void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
 void FunctionBuilder::fill(Value dst, uint32_t align, uint8_t byte,
                            uint64_t size)
 {
+    if (!size) /* (an empty class) */
+        return;
     uint32_t flags = access_alignment(align) << 4;
     Value b = integer(vir::Type::I32, byte);
     Value n = integer(vir::Type::I64, static_cast<int64_t>(size));

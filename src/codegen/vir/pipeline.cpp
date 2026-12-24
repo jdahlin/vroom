@@ -176,7 +176,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
               (VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagPassesLast |
                VirbuildPassFlagTargetX64)) ||
             (p->flags & VirbuildPassFlagTargetAsked))
-            last = changed;
+            last =
+                changed || ((p->flags & VirbuildPassFlagWithPrevious) && last);
         if (measures) /* (the function comes again, to be compiled) */
             continue;
         if (w->dump_after == i + 1 ||

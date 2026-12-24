@@ -20,7 +20,8 @@
  *     store.8 $s, v
  *
  * (a class's constructor, then the copy assigned over it: the slot then has one width, and is
- * promoted).  A copy of a constant length reads one place and overwrites another.
+ * promoted).  A copy of a constant length reads one place and overwrites another; a zero fill of
+ * one is a store of its bytes.
  *
  * An instruction ends the pending stores when it reads memory, calls, is atomic, traps, or is
  * a target instruction; pure ones and other stores do not.  A volatile store is never dropped.
@@ -71,6 +72,25 @@ uint32_t read(std::array<Pending, OVERWRITTEN_MAX> &pending, uint32_t count,
             continue;
         if (!held.size && range.size)
             continue; /* (and no other address reaches it) */
+        pending[j] = pending[--count];
+        j--;
+    }
+    return count;
+}
+
+/* the pending stores to a private slot that a write of all of range's bytes makes dead go */
+uint32_t overwritten(vir::Function *f,
+                     std::array<Pending, OVERWRITTEN_MAX> &pending,
+                     uint32_t count, const vir::alias::SlotRange &range,
+                     uint32_t *removed)
+{
+    for (uint32_t j = 0; j < count && range.size; j++) {
+        if (!pending[j].range.size ||
+            !vir::alias::covers(range, pending[j].range))
+            continue;
+        f->insns[pending[j].insn] =
+            vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+        ++*removed;
         pending[j] = pending[--count];
         j--;
     }
@@ -158,18 +178,21 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                 /* a load of what it copies and a store over the rest */
                 count = read(pending, count,
                              copied_range(f, in.b, length, escaped));
-                const vir::alias::SlotRange range =
-                    copied_range(f, in.a, length, escaped);
-                for (uint32_t j = 0; j < count; j++) {
-                    if (!range.size || !pending[j].range.size ||
-                        !vir::alias::covers(range, pending[j].range))
-                        continue;
-                    f->insns[pending[j].insn] =
-                        vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
-                    removed++;
-                    pending[j] = pending[--count];
-                    j--;
-                }
+                count = overwritten(f, pending, count,
+                                    copied_range(f, in.a, length, escaped),
+                                    &removed);
+                continue;
+            }
+            /* zeros over a private slot: a store of that many bytes */
+            const vir::alias::SlotRange zeroed = private_range(f, in, escaped);
+            if (zeroed.size) {
+                count = overwritten(f, pending, count, zeroed, &removed);
+                if (count < OVERWRITTEN_MAX)
+                    pending[count++] = {.insn = i,
+                                        .address = in.a,
+                                        .width =
+                                            static_cast<uint32_t>(zeroed.size),
+                                        .range = zeroed};
                 continue;
             }
             uint32_t eff = vir::opcode_info(in.op).effects &

@@ -284,27 +284,34 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("slot-address-loads",
                            18)}, /* vir/pass/slot-address-loads.cpp */
-    /* the copies whose addresses the simplifier found to be slots (a constructor's `this`) */
-    {.name = "slot-copies-again",
+    /* the stores that the blocks joined since bring to their loads (a pointer kept in a
+       std::initializer_list, behind its size's assertion) */
+    {.name = "slot-forwarding-joined",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("slot-copies", 11)},
+     .vir = vir::pass_find("slot-forwarding", 15)},
+    /* and the slots those loads were the only readers of: an address kept there escapes no
+       more, so the rows below see what the slot it is of holds */
+    {.name = "dead-stores-joined",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("dead-stores", 11)},
     /* a constructor's stores that the copy assigned over the object overwrites: the slot has
        one width then (vir/pass/overwritten-stores.cpp) */
     {.name = "overwritten-stores-early",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("overwritten-stores", 18)},
+    /* the copies whose addresses the simplifier found to be slots (a constructor's `this`) */
+    {.name = "slot-copies-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("slot-copies", 11)},
     /* a slot filled in pieces and read whole (vir/pass/merge-stores.cpp) */
     {.name = "merge-slot-stores",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("merge-slot-stores", 17)},
-    /* (the slots that the copies above made followable) */
-    {.name = "vector-constants-again",
-     .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("vector-constants", 16)},
     /* a vector put together of others' lanes is a shuffle of them (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves",
      .run = nullptr,
@@ -314,20 +321,20 @@ static const VirbuildPass virbuild_passes[] = {
        (vir/pass/pair-loads.cpp) */
     {.name = "pair-loads",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("pair-loads", 10)},
     /* ... and where the two are a loop or a branch apart, the slot gets one width, for
        promote-again */
     {.name = "slot-halves",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("slot-halves", 11)}, /* vir/pass/slot-halves.cpp */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
        integer comes back as i2p(p2i $slot)), and aggregate-copy, vector-elements and
        slot-address-loads make slots promotable: promote again, on VIR; its row then drops the slots it emptied */
     {.name = "promote-again",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("promote", 7)}, /* vir/pass/slot-promotion.cpp */
     /* after promote-again changed something (the last row before this that is not one of the
        mechanical ones): a block parameter whose operands are all one value is that value,
@@ -340,6 +347,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* (the lanes that promotion and the copies above made constants) */
+    {.name = "vector-constants-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("vector-constants", 16)},
     /* a copy into a slot that the folds above left unread goes, and the slot with it
        (a string a loop read by constants; a vector lane-moves read out of its stores, which no
        promotion took: a store of one lane overlaps the whole) */

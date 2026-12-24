@@ -39,6 +39,9 @@ enum {
                  slots and clean them up, as clang's and GCC's -O1 do */
     VirbuildPassFlagEveryLevel =
         8192, /* runs at -O0 and -O1 too; not required: -fvir-passes=-NAME leaves it out */
+    VirbuildPassFlagWithPrevious =
+        16384, /* the next conditional row asks whether this row or the one before it changed
+                  something: rows that clean up for one simplifier */
 };
 
 struct VirbuildPass {

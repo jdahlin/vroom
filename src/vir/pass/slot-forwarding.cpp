@@ -21,7 +21,8 @@
  *   - a load (not volatile) of exactly an entry's bytes becomes the entry's value: in place, as
  *     itself when the types agree, as a trunc or ext when the load narrows or extends it, a
  *     bitcast between an integer and a float of its size, a p2i of a stored pointer (the pointer
- *     itself when the load is only a call's argument word, as a call takes either).
+ *     itself when the load is only a call's argument word, as a call takes either),
+ *     the pointer of a stored p2i (a class with a pointer in it, copied as integers).
  *
  * A p2i whose value is only call arguments is its pointer too: the walker's call words are i64,
  * and promotion reads a stored pointer back as one.
@@ -123,6 +124,14 @@ bool bitcast_pair(vir::Type from, vir::Type to)
            (from == vir::Type::I32 && to == vir::Type::F32) ||
            (from == vir::Type::F64 && to == vir::Type::I64) ||
            (from == vir::Type::I64 && to == vir::Type::F64);
+}
+
+/* what load reads where x was stored: the pointer when x is its p2i */
+uint32_t pointer_stored(const vir::Function *f, uint32_t load, uint32_t x)
+{
+    if (f->insns[load].type == vir::Type::Ptr && f->insns[x].op == vir::Op::P2i)
+        return resolve(f->insns[x].a);
+    return x;
 }
 
 /* the instruction load becomes, given the value x stored to its bytes: x itself (returns true
@@ -452,7 +461,8 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 }
                 if (!e)
                     continue;
-                uint32_t x = vir::slot_forwarding::resolve(e->value);
+                uint32_t x = vir::slot_forwarding::pointer_stored(
+                    f, i, vir::slot_forwarding::resolve(e->value));
 
                 if (!vir::slot_forwarding::load_rewrite(f, i, x, &same))
                     continue;

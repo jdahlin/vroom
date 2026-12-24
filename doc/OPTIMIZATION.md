@@ -164,13 +164,18 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    load of narrower stores is not forwarded and stalls);
    before them, x86-64, `vector-constants` (`vir/pass/vector-constants.cpp`) makes a vector
    stored or inserted piece by piece from constants (a shuffle table, a literal) one `vconst`,
-   loaded whole from read-only data, and again after the slot copies;
+   loaded whole from read-only data, and again after the second promotion;
    `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
    through a choice of slot addresses (a select or block parameter: an
    inlined function returning a reference to an argument) into a choice of
    the loaded values, so that the slots can be promoted;
+   `slot-forwarding` again (`slot-forwarding-joined`), for the stores that joining the blocks
+   brought to their loads, a stored `p2i` read back as its pointer (the address and length of a
+   `std::initializer_list`), and `dead-stores` behind it, which drops the `p2i` that only a dead
+   store read, so that the slot whose address it was no longer escapes;
    `overwritten-stores-early` (`vir/pass/overwritten-stores.cpp`) drops a constructor's stores
-   to a slot that the object assigned over it covers, by a store or a copy of a constant length,
+   and zero fills of a slot that the object assigned over it covers, by a store, a zero fill or a
+   copy of a constant length, before `slot-copies` runs again (the slot has one width then),
    and `pair-loads`
    (`vir/pass/pair-loads.cpp`) makes a load of bytes stored in pieces, or inside a wider store, of
    the values stored (two floats are one `unpcklps`, the two halves of an inlined call's
