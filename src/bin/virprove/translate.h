@@ -69,6 +69,8 @@ struct Interface {
         parameters; /* by group and piece, those that are read */
     std::vector<vir::Type> results;
     bool has_results = false;
+    unsigned result_bits =
+        0; /* of one i64, what the caller may read; 0: another result */
     std::vector<GlobalSymbol> globals;
     unsigned width = 0;    /* the last access's, in bytes */
     bool one_width = true; /* every access of both functions has it */

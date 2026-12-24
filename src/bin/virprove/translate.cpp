@@ -185,6 +185,16 @@ Group signature_group(const vir::Function &f, uint32_t signature,
     return {.word0 = f.extra[at], .word1 = f.extra[at + 1]};
 }
 
+/* an integer of at most 4 bytes in a register, which leaves the upper half unspecified (9) */
+bool is_word(const Group &group)
+{
+    const uint32_t size = VIR_GROUP_SIZE(group.word1);
+    return VIR_GROUP_KIND(group.word0) == vir::VirGroupReg &&
+           VIR_GROUP_PIECE_COUNT(group.word0) == 1 &&
+           VIR_GROUP_CLASS(group.word0, 0) == vir::VirClassInt && size &&
+           size <= 4;
+}
+
 /* ---- a function ---- */
 
 class Translator
@@ -276,6 +286,7 @@ class Translator
     void slots_make();
     void insn_translate(uint32_t v);
     Value &exposed(Value &value, const vir::Insn &in);
+    Value &parameter(const vir::Insn &in);
     Value *value_translate(const vir::Insn &in, uint32_t v);
     Value *vector_translate(const vir::Insn &in);
     Value &division(const vir::Insn &in, BinOp::Op op);
@@ -642,7 +653,9 @@ void Translator::interface_make()
             add(g, p, type_of(type), {});
         }
     }
-    if (interface_.results.size() == 1) {
+    if (interface_.results.size() == 1 && interface_.result_bits) {
+        out_.setType(int_type(interface_.result_bits));
+    } else if (interface_.results.size() == 1) {
         out_.setType(type_of(interface_.results[0]));
     } else if (interface_.results.size() > 1) {
         std::vector<IR::Type *> members;
@@ -918,6 +931,11 @@ void Translator::function_call(const vir::Insn &in, uint32_t v)
                                        ParamAttrs());
             }
             at++;
+            continue;
+        }
+        if (is_word(group)) {
+            arguments.emplace_back(&resize(use(f_.extra[at++]), 32, false),
+                                   ParamAttrs());
             continue;
         }
         for (uint32_t p = 0; p < VIR_GROUP_PIECE_COUNT(group.word0); p++)
@@ -1220,12 +1238,31 @@ Value &Translator::exposed(Value &value, const vir::Insn &in)
                    pointer_type(), ConversionOp::Int2Ptr);
 }
 
+/* The caller extended a narrow one to 32 bits, where the flags say so. */
+Value &Translator::parameter(const vir::Insn &in)
+{
+    Value &value = exposed(*params_.at({in.a, in.b}), in);
+    unsigned bits = 0;
+    if (in.flags & vir::VirInsnFlagNarrowByte)
+        bits = 8;
+    else if (in.flags & vir::VirInsnFlagNarrowHalf)
+        bits = 16;
+    if (bits && value.getType().isIntType()) {
+        Value &word = resize(value, 32, false);
+        Value &extended = resize(resize(word, bits, false), 32,
+                                 (in.flags & vir::VirInsnFlagMs) != 0);
+        effect<IR::Assume>(compare(IR::ICmp::EQ, word, extended),
+                           IR::Assume::AndNonPoison);
+    }
+    return value;
+}
+
 Value *Translator::value_translate(const vir::Insn &in, uint32_t v)
 {
     const bool is_vector = vir::type_is_vector(in.type);
     switch (in.op) {
     case vir::Op::Param:
-        return &exposed(*params_.at({in.a, in.b}), in);
+        return &parameter(in);
     case vir::Op::Proj:
         return &exposed(*pieces_.at({in.a, in.b}), in);
     case vir::Op::Add:
@@ -1490,6 +1527,8 @@ void Translator::ret(const vir::Insn &in)
     for (uint32_t k = 0; k < count; k++)
         members.push_back(&use(f_.extra[in.c + 1 + k]));
     if (count == 1) {
+        if (interface_.result_bits)
+            members[0] = &resize(*members[0], interface_.result_bits, false);
         effect<IR::Return>(members[0]->getType(), *members[0]);
         return;
     }
@@ -1720,6 +1759,18 @@ uint32_t sure_alignment(const vir::Function &f, uint32_t symbol)
     return align;
 }
 
+/* How much of the one integer returned the caller may read. */
+unsigned bits_returned(const vir::Function &f, const vir::Insn &in)
+{
+    if (in.flags & vir::VirInsnFlagNarrowByte)
+        return 8;
+    if (in.flags & vir::VirInsnFlagNarrowHalf)
+        return 16;
+    if (is_word(signature_group(f, f.signature, VIR_GROUP_RESULT)))
+        return 32;
+    return 64;
+}
+
 /* p == 0 and p != 0 */
 bool is_null_test(const vir::Function &f, const vir::Insn &in)
 {
@@ -1852,6 +1903,8 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
             else if (results != types)
                 throw Unsupported("result of two types");
             has_results = true;
+            if (is_source && types.size() == 1 && types[0] == vir::Type::I64)
+                result_bits = std::max(result_bits, bits_returned(f, in));
         }
         if (in.op == vir::Op::Memcpy || in.op == vir::Op::Memset)
             one_width = false;
