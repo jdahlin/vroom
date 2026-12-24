@@ -49,7 +49,8 @@ constexpr auto gnu_without_effect = std::to_array<const char *>(
  * gnu::NAME: nodebug, unused, deprecated, returns_nonnull, alloc_size,
  * alloc_align, nonnull, pure, const; clang's, as clang::NAME (also _Clang::NAME):
  * preferred_name, no_specializations, lifetimebound, availability,
- * require_explicit_initialization, suppress, annotate (the names clang 23
+ * require_explicit_initialization, suppress, noescape,
+ * preferred_type, annotate (the names clang 23
  * knows in each namespace; another is an unknown attribute to clang).
  */
 bool attribute_without_effect(const char *ns, size_t ns_length,
@@ -80,6 +81,9 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
          "require_explicit_initialization",
          /* silences clang's static analyzer (WebKit's BCRASH) */
          "suppress",
+         /* a promise about a pointer or callable parameter, and the type a
+            debugger shows a bit-field's bits as */
+         "noescape", "preferred_type",
          /* a string for a tool to read in the object file's metadata
             (googletest's GTEST_INTERNAL_DEPRECATE_AND_INLINE) */
          "annotate"});
