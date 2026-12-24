@@ -584,6 +584,30 @@ bool is_linux_gnu_triple(const char *target)
 }
 #endif
 
+/* vcc generates code for the target.  The preprocessor and the analysis take
+   others (clang's tests name them), as the nearest target there is */
+bool target_has_code(const char *triple)
+{
+    static constexpr std::array x64{"x86_64", "amd64"};
+    static constexpr std::array arm64{"aarch64", "arm64"};
+    size_t length = strcspn(triple, "-");
+    const char *system = triple + length;
+    bool windows = strstr(system, "mingw32") || strstr(system, "windows") ||
+                   strstr(system, "win32");
+    bool darwin = strstr(system, "darwin") || strstr(system, "apple");
+
+    /* (the ABIs with 32-bit pointers) */
+    if (strstr(system, "gnux32") || strstr(system, "ilp32"))
+        return false;
+    for (const char *name : x64)
+        if (strlen(name) == length && !strncmp(triple, name, length))
+            return !darwin;
+    for (const char *name : arm64)
+        if (strlen(name) == length && !strncmp(triple, name, length))
+            return !windows;
+    return false;
+}
+
 bool handle_target(Job *job, const char *, const char *triple)
 {
     if (!triple) {
@@ -598,7 +622,9 @@ bool handle_target(Job *job, const char *, const char *triple)
         return false;
     }
     job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
-    job->target_x64 = !job->darwin && strstr(triple, "x86_64");
+    job->target_x64 = !job->darwin && (strstr(triple, "x86_64") ||
+                                       !strncmp(triple, "amd64-", 6));
+    job->target_without_code = !driver::target_has_code(triple);
     job->target_win64 = job->target_x64 &&
                         (strstr(triple, "mingw32") ||
                          strstr(triple, "windows") || strstr(triple, "win32"));
@@ -762,8 +788,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_str(OptionGroup::Modes, "-o", "PATH", "Write output to PATH.",
             ArgKind::Separate, &Job::output_file),
     opt_fn(OptionGroup::Modes, "-x", "LANG",
-           "Treat subsequent input files as language LANG.", ArgKind::Separate,
-           handle_language_x),
+           "Treat subsequent input files as language LANG.",
+           ArgKind::JoinedOrSeparate, handle_language_x),
     opt_flag(OptionGroup::Modes, "-v",
              "Show version and target information (when no input is given).",
              &Job::verbose, 1),
@@ -1570,14 +1596,15 @@ bool handle_warning_option(Job *job, const char *a, int argc)
     return true;
 }
 
-void parse_input_file(Job *job, const char *a)
+/* true: the argument is an input, and now the main file */
+bool parse_input_file(Job *job, const char *a)
 {
     if (!strcmp(a, "-")) {
         job->main_file = a;
-        return;
+        return true;
     }
     if (a[0] == '-' || !a[0] || (!job->language_given && !input_is_source(a)))
-        return;
+        return false;
 
     size_t l = strlen(a);
     job->main_file = a;
@@ -1588,6 +1615,7 @@ void parse_input_file(Job *job, const char *a)
         job->raw_assembler = 1;
     if (!job->language_given && has_cxx_suffix(a) && !(job->cxx > 0))
         job->cxx = -1;
+    return true;
 }
 
 void resolve_cxx_default_standard(Job *job)
@@ -1793,6 +1821,11 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
     }
     argv = unwrapped;
     argc = unwrapped_count;
+    if (job->input_words) {
+        memcpy(job->input_words->words, argv,
+               static_cast<size_t>(argc) * sizeof(*argv));
+        job->input_words->count = argc;
+    }
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -1840,18 +1873,26 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             continue;
 
         /* 3. Prefix / =VALUE / JoinedOrSeparate options from the same table. */
+        int first = i;
         int pm = match_prefix_option(job, a, i, argc, argv);
         if (pm < 0)
             return 1;
-        if (pm > 0)
+        if (pm > 0) {
+            if (job->input_words && !strncmp(a, "-x", 2))
+                for (int k = first; k <= i; k++)
+                    job->input_words->kinds[k] = InputWordKind::Language;
             continue;
+        }
 
         /* 4. VIR / optimization -f* flags (optimization.cpp). */
         if (driver::optimization_option(job, a))
             continue;
 
         /* 5. Input file path or '-'. */
-        parse_input_file(job, a);
+        if (parse_input_file(job, a) && job->input_words) {
+            job->input_words->kinds[i] = InputWordKind::Input;
+            job->input_words->inputs++;
+        }
     }
 
     resolve_cxx_default_standard(job);

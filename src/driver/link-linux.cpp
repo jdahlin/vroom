@@ -97,47 +97,17 @@ bool called_as_cxx(const char *argv0)
 
 bool linux_link_wanted(int argc, char **argv)
 {
+    const char *triple = nullptr;
+
+    if (!driver::link_requested(argc, argv, &triple))
+        return false;
+    if (triple)
+        return linux_triple(triple);
 #if defined(__linux__) && defined(__x86_64__)
-    bool target_linux = true;
+    return true;
 #else
-    bool target_linux = false;
+    return false;
 #endif
-    bool inputs = false;
-
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-
-        if (!strncmp(a, "--target=", 9))
-            target_linux = linux_triple(a + 9);
-        else if ((!strcmp(a, "-target") || !strcmp(a, "--target")) &&
-                 i + 1 < argc)
-            target_linux = linux_triple(argv[++i]);
-        else if (!strcmp(a, "-c") || !strcmp(a, "-S") || !strcmp(a, "-E") ||
-                 !strcmp(a, "-fsyntax-only") || !strcmp(a, "-M") ||
-                 !strcmp(a, "-MM") || !strcmp(a, "--cmp") ||
-                 !strncmp(a, "--vcc-", 6) || !strncmp(a, "--explain", 9) ||
-                 !strcmp(a, "--fix") || !strncmp(a, "-print-", 7) ||
-                 !strcmp(a, "-dumpmachine") || !strcmp(a, "-###") ||
-                 !strcmp(a, "--batch") || !strncmp(a, "-fcxx-dump", 10) ||
-                 !strcmp(a, "--lint") || !strcmp(a, "-emit-pch"))
-            return false;
-        else if (a[0] == '-' && a[1]) {
-            if (!strncmp(a, "-x",
-                         2)) { /* a header is precompiled, not linked */
-                const char *language = a + 2;
-
-                if (!a[2] && i + 1 < argc)
-                    language = argv[i + 1];
-                size_t n = strlen(language);
-                if (n >= 7 && !strcmp(language + n - 7, "-header"))
-                    return false;
-            }
-            if (driver::link_option_takes_value(a))
-                i++;
-        } else
-            inputs = true;
-    }
-    return target_linux && inputs;
 }
 
 int linux_link_run(int argc, char **argv, const driver::Environment *env,

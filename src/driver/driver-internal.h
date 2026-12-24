@@ -47,6 +47,18 @@ extern port::JobRegionPool buffer_pool;
 extern thread_local port::JobRegion
     *buffer_region; /* this job's (driver_job_run) */
 
+/* what each argument is, for a command line with several inputs (job_run) */
+enum class InputWordKind : uint8_t {
+    Option,
+    Input,
+    Language, /* -x with its value, one word or two: for the inputs after it */
+};
+struct InputWords {
+    char **words; /* the arguments without -Xclang */
+    InputWordKind *kinds;
+    int count, inputs;
+};
+
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as
    locals before it was cut by job (Q-drv-02). */
 struct Job {
@@ -106,7 +118,9 @@ struct Job {
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int version; /* --version: the same banner on stdout, whatever else is given */
     int linker_version; /* -Wl,--version: with no input, the linker's banner */
-    const char *target_name; /* --target=T as given */
+    const char *target_name;  /* --target=T as given */
+    bool target_without_code; /* ... and vcc generates no code for it */
+    InputWords *input_words;  /* filled when the inputs are counted */
     char sysroot_directories
         [4]
         [4200]; /* Windows: the system directories under it and -resource-dir's include (searchpath.c) */

@@ -1,0 +1,187 @@
+/*
+ * command-lines-test.cpp: command lines whose result was wrong without a message: several inputs, a target
+ * vcc has no code for, and a program for a target v++ cannot link for.  Runs the driver in this process, for
+ * the directory it is given.
+ */
+#include <array>
+#include <atomic>
+#include <stdio.h>
+#include <string.h>
+
+#include "driver/driver.h"
+#include "port/fd.h"
+#include "port/path.h"
+#include "../common/check.h"
+
+namespace
+{
+
+const char *directory;
+
+FILE *open_here(const char *name, const char *mode)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    return fopen(path.data(), mode);
+}
+
+int create_here(const char *name)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    return port::file_create(path.data());
+}
+
+void remove_here(const char *name)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    port::path_remove(path.data());
+}
+
+/* the ELF header's machine, 0 when there is no such object */
+int object_machine(const char *path)
+{
+    std::array<unsigned char, 20> header{};
+    FILE *f = open_here(path, "rb");
+
+    if (!f)
+        return 0;
+    size_t n = fread(header.data(), 1, header.size(), f);
+    fclose(f);
+    if (n != header.size() || memcmp(header.data(), "\177ELF", 4) != 0)
+        return 0;
+    return header[18] | header[19] << 8;
+}
+
+bool contains(const char *path, const char *text)
+{
+    static std::array<char, 1 << 20> contents;
+    size_t length = strlen(text);
+    FILE *f = open_here(path, "rb");
+
+    if (!f)
+        return false;
+    size_t n = fread(contents.data(), 1, contents.size(), f);
+    fclose(f);
+    for (size_t i = 0; i + length <= n; i++)
+        if (!memcmp(contents.data() + i, text, length))
+            return true;
+    return false;
+}
+
+void write_text(const char *path, const char *text)
+{
+    FILE *f = open_here(path, "wb");
+
+    if (!f) {
+        CHECK(!"the test's directory can be written");
+        return;
+    }
+    fputs(text, f);
+    fclose(f);
+}
+
+/* the driver on WORDS; its output and its messages are in "out" and "messages" */
+template <size_t N> int run(const char *const (&words)[N])
+{
+    std::array<char *, N + 2> argv{};
+    std::array<char, 5> name{"v++"};
+
+    for (const char *old : {"a.o", "b.o", "x.o", "out", "messages"})
+        remove_here(old);
+    argv[0] = name.data();
+    for (size_t i = 0; i < N; i++)
+        argv[i + 1] = const_cast<char *>(
+            words[i]); // const_cast: the driver only reads its arguments
+    driver::Environment environment = {.cwd = directory,
+                                       .outfd = create_here("out"),
+                                       .errfd = create_here("messages")};
+    int status =
+        driver::job_run(static_cast<int>(N) + 1, argv.data(), &environment);
+    port::file_close(environment.outfd);
+    port::file_close(environment.errfd);
+    return status;
+}
+
+constexpr int machine_x64 = 62, machine_arm64 = 183;
+#define LINUX "--target=x86_64-linux-gnu"
+
+void several_inputs()
+{
+    CHECK(run({LINUX, "-c", "a.c", "b.c"}) == 0);
+    CHECK(contains("a.o", "in_a"));
+    CHECK(contains("b.o", "in_b"));
+
+    /* an error in one does not stop the others, and is not forgotten */
+    CHECK(run({LINUX, "-c", "wrong.c", "b.c"}) != 0);
+    CHECK(object_machine("b.o") == machine_x64);
+    CHECK(run({LINUX, "-c", "b.c", "wrong.c"}) != 0);
+    CHECK(run({LINUX, "-fsyntax-only", "wrong.c", "b.c"}) != 0);
+
+    CHECK(run({LINUX, "-c", "a.c", "b.c", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "cannot specify -o when generating multiple"));
+    CHECK(object_machine("x.o") == 0);
+    CHECK(run({LINUX, "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
+
+    /* -x is for the inputs after it */
+    CHECK(run({LINUX, "-c", "-x", "c++", "a.c", "-x", "c", "b.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+    CHECK(object_machine("b.o") == machine_x64 && !contains("b.o", "_Z4in_bv"));
+    CHECK(run({LINUX, "-c", "-x", "c++", "a.c", "-x", "none", "b.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+    CHECK(object_machine("b.o") == machine_x64 && !contains("b.o", "_Z4in_bv"));
+
+    CHECK(run({LINUX, "-c", "-xc++", "a.c", "-xc", "b.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+    CHECK(object_machine("b.o") == machine_x64 && !contains("b.o", "_Z4in_bv"));
+    CHECK(run({LINUX, "-c", "-xc++", "a.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+
+    CHECK(run({LINUX, "-E", "a.c", "b.c"}) == 0);
+    CHECK(contains("out", "in_a") && contains("out", "in_b"));
+
+    /* an object is no input of a compile, and an option's value is none */
+    CHECK(run({LINUX, "-c", "a.c", "other.o"}) == 0);
+    CHECK(object_machine("a.o") == machine_x64);
+    CHECK(run({LINUX, "-c", "-include", "b.c", "a.c", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "in_a") && contains("x.o", "in_b"));
+}
+
+void targets()
+{
+    CHECK(run({"--target=amd64-linux-gnu", "-c", "a.c"}) == 0);
+    CHECK(object_machine("a.o") == machine_x64);
+    CHECK(run({"--target=aarch64-linux-gnu", "-c", "a.c"}) == 0);
+    CHECK(object_machine("a.o") == machine_arm64);
+    for (const char *target :
+         {"--target=riscv64-linux-gnu", "--target=i386-linux-gnu",
+          "--target=x86_64-apple-macos", "--target=x86_64-linux-gnux32",
+          "--target=aarch64_be-linux-gnu", "--target=aarch64-w64-mingw32"}) {
+        CHECK(run({target, "-c", "a.c"}) != 0);
+        CHECK(contains("messages", "unsupported target"));
+        CHECK(object_machine("a.o") == 0);
+        CHECK(run({target, "-S", "a.c", "-o", "x.o"}) != 0);
+        CHECK(run({target, "-fsyntax-only", "a.c"}) == 0);
+    }
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    if (argc != 2) {
+        fprintf(stderr, "usage: command-lines-test DIRECTORY\n");
+        return 2;
+    }
+    directory = argv[1];
+    write_text("a.c", "int in_a(void) { return 1; }\n");
+    write_text("b.c", "int in_b(void) { return 2; }\n");
+    write_text("wrong.c", "int wrong( {\n");
+    several_inputs();
+    targets();
+    return check_failures != 0;
+}

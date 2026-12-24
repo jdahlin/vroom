@@ -1,0 +1,127 @@
+/*
+ * link-request.cpp: does a command line ask for a program, and for which target: what the link steps
+ * (link-linux.cpp, link-mingw.cpp) and v++ decide by, before the options are parsed.
+ */
+#include "driver-internal.h"
+
+#include <array>
+
+namespace driver
+{
+
+/* compile options whose value is the next argument */
+bool link_option_takes_value(const char *a)
+{
+    static const auto v = std::to_array<const char *const>({
+        "-o",
+        "-I",
+        "-D",
+        "-U",
+        "-include",
+        "-imacros",
+        "-isystem",
+        "-idirafter",
+        "-iquote",
+        "-iprefix",
+        "-iwithprefix",
+        "-isysroot",
+        "-MF",
+        "-MT",
+        "-MQ",
+        "-x",
+        "-Xclang",
+        "-Xassembler",
+        "-Xpreprocessor",
+        "-mllvm",
+        "--param",
+        "-arch",
+        "-target",
+        "-resource-dir",
+        "-include-pch",
+        "--sysroot",
+        "-L",
+        "-l",
+        "-Xlinker",
+        "-e",
+        "-u",
+    });
+
+    bool found = false;
+    for (const auto *entry : v)
+        found = found || !strcmp(a, entry);
+    return found;
+}
+
+bool link_is_source(const char *a)
+{
+    static constexpr std::array extensions{".c",   ".S",   ".s",  ".i",
+                                           ".ii",  ".cc",  ".cp", ".cpp",
+                                           ".cxx", ".c++", ".C",  ".sx"};
+
+    if (!strcmp(a, "-"))
+        return true;
+    const char *dot = strrchr(a, '.');
+    if (!dot)
+        return false;
+    bool found = false;
+    for (const char *extension : extensions)
+        found = found || !strcmp(dot, extension);
+    return found;
+}
+
+/* no link: the option names another result than a program */
+static bool stops_before_link(const char *a)
+{
+    static constexpr std::array exact{
+        "-c",      "-S",     "-E",       "-fsyntax-only", "-M",
+        "-MM",     "--cmp",  "--fix",    "-###",          "-dumpmachine",
+        "--batch", "--lint", "-emit-pch"};
+    static constexpr std::array prefixes{"--vcc-", "--explain", "-print-",
+                                         "-fcxx-dump"};
+
+    bool found = false;
+    for (const char *option : exact)
+        found = found || !strcmp(a, option);
+    for (const char *prefix : prefixes)
+        found = found || !strncmp(a, prefix, strlen(prefix));
+    return found;
+}
+
+/* the arguments ask for a program (or a shared object) of at least one input;
+   *TRIPLE is the target named last, null for the host */
+bool link_requested(int argc, char **argv, const char **triple)
+{
+    bool inputs = false;
+
+    *triple = nullptr;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+
+        if (!strncmp(a, "--target=", 9)) {
+            *triple = a + 9;
+        } else if ((!strcmp(a, "-target") || !strcmp(a, "--target")) &&
+                   i + 1 < argc) {
+            *triple = argv[++i];
+        } else if (driver::stops_before_link(a)) {
+            return false;
+        } else if (a[0] == '-' && a[1]) {
+            if (!strncmp(a, "-x",
+                         2)) { /* a header is precompiled, not linked */
+                const char *language = a + 2;
+
+                if (!a[2] && i + 1 < argc)
+                    language = argv[i + 1];
+                size_t n = strlen(language);
+                if (n >= 7 && !strcmp(language + n - 7, "-header"))
+                    return false;
+            }
+            if (driver::link_option_takes_value(a))
+                i++;
+        } else {
+            inputs = true;
+        }
+    }
+    return inputs;
+}
+
+} // namespace driver
