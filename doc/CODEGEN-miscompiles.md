@@ -71,7 +71,7 @@ Template:
 - **Why nothing caught it**: the plan listed it as a difference in size.  There is no borrow
   checker, which in the 2018 edition refuses both programs.  Valgrind sees the first; it was
   not run on such a program.
-- **Fix and test**: 45f58c254e, captures are places (`Capture::steps`); `rust/run/core-captures.rs`.
+- **Fix and test**: the pull request that adds this entry; captures are places (`Capture::steps`); `rust/run/core-captures.rs`.
   Without the fix the first program above prints an empty line, and the second, called after
   its function has returned, crashes at `-O0`.
 - **Class**: a new one: a rule of the language left out with an argument that a later step made
@@ -88,7 +88,7 @@ Template:
   `Self` or one reference to it; any other was taken for `&self`.
 - **Why nothing caught it**: no test had such a receiver, and nothing refused one that was not
   understood.
-- **Fix and test**: ec91750d30, `rust/run/core-receivers.rs`.
+- **Fix and test**: the pull request that adds this entry; `rust/run/core-receivers.rs`.
 - **Class**: A (what the front end does not know of a receiver is recorded nowhere).
 - **Structure**: a receiver's type is compared with what the call passes, as every argument is.
 

@@ -235,6 +235,8 @@ Found by a review of the first version, not fixed yet:
 - An address 2^28 bytes or more into a static is refused in a constant.
 - In a constant, references to an array and to its element, or to a struct and
   to its field, are to separate copies, and so are those in `[&f(4); 3]`.
+- std's own files are read for Linux alone.  For Windows an error in its
+  `sys/windows` ends the compile, and macOS was not tried.
 - A panic in a thread ends the whole process.  There are no panic hooks and no
   backtraces, and nothing is dropped as a panic leaves a function.
 - Auto traits: a bound on `Send` or `Sync` always holds, so sending an `Rc` to
