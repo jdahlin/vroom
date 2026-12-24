@@ -12,6 +12,7 @@
 #include "statements.h"
 #include "../declaration/attributes.h"
 #include "../expression/expressions.h"
+#include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
 {
@@ -19,16 +20,15 @@ namespace cplusplus::sema2
 namespace
 {
 
-/* the attributes of a statement: fallthrough, as written first, assume,
+/* the attributes of a statement: fallthrough, as written first, each assume,
    and the first that is neither */
 struct StatementAttributes {
     Context &context;
+    ScratchFrame<syntax::SyntaxAttribute> &assumptions;
     SyntaxElement fallthrough;
     SyntaxElement other;
     SyntaxElement musttail;
     SyntaxElement ms_constexpr;
-    syntax::SyntaxAttribute assume{};
-    bool several_assumptions = false;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
@@ -43,8 +43,7 @@ struct StatementAttributes {
             return;
         }
         if (found && found->meaning == AttributeMeaning::Assume) {
-            several_assumptions = !!assume.name;
-            assume = a;
+            assumptions.append(a);
             return;
         }
         if (found && found->meaning == AttributeMeaning::MsConstexpr &&
@@ -96,11 +95,34 @@ Analysed<Statement> StatementRules::assume(Location at, Expression operand,
     return new (context) ExpressionStatementNode(at, none_value);
 }
 
+/* ... of the attribute `a` of the null statement at `at` */
+Analysed<Statement> StatementRules::assumption(Location at,
+                                               const syntax::SyntaxAttribute &a)
+{
+    if (!a.arguments)
+        return context.ill_formed(a.name, "ext:clang_later_edition_features",
+                                  "'assume' attribute takes one argument");
+    SyntaxElement only = syntax::attribute_only_argument(a.arguments);
+    /* (the parser keeps GNU's arguments as tokens) */
+    if (!only)
+        return context.not_yet(a.name, "ext:clang_later_edition_features",
+                               "this argument of 'assume'");
+    auto operand = ExpressionRules(context).expression(only);
+    if (!operand)
+        return operand.failure();
+    if (Checked whole =
+            expanded(context, *operand, operand->where(), "expression");
+        !whole)
+        return whole.failure();
+    return assume(at, *operand, a.gnu);
+}
+
 Analysed<Statement>
 StatementRules::attributed_statement(AttributedStatement written)
 {
     syntax::AttributedParts parts = syntax::attributed_parts(written);
-    StatementAttributes seen{.context = context};
+    ScratchFrame<syntax::SyntaxAttribute> assumptions(context.scratch);
+    StatementAttributes seen{.context = context, .assumptions = assumptions};
     syntax::each_attribute(parts.attributes, seen);
     /* [dcl.attr.likelihood] and the implementation's hints: checked as
        any attribute (fallthrough's rules are below) */
@@ -117,31 +139,30 @@ StatementRules::attributed_statement(AttributedStatement written)
     /* ([dcl.attr.likelihood]/1's likely with unlikely in one
        attribute-specifier-seq is the parser's to reject: they change
        nothing generated here) */
-    if (seen.assume.name) {
-        syntax::SyntaxAttribute assumed = seen.assume;
+    if (!assumptions.empty()) {
         if (!is_null_statement(parts.statement))
-            return context.ill_formed(assumed.name,
+            return context.ill_formed(assumptions[0].name,
                                       "ext:clang_later_edition_features",
                                       "'assume' attribute only applies to "
                                       "empty statements");
-        if (seen.several_assumptions || seen.fallthrough)
-            return context.not_yet(assumed.name,
+        if (seen.fallthrough)
+            return context.not_yet(assumptions[0].name,
                                    "ext:clang_later_edition_features",
-                                   "several assumptions of one statement");
-        if (!assumed.arguments)
-            return context.ill_formed(assumed.name,
-                                      "ext:clang_later_edition_features",
-                                      "'assume' attribute takes one argument");
-        SyntaxElement only = syntax::attribute_only_argument(assumed.arguments);
-        /* (the parser keeps GNU's arguments as tokens) */
-        if (!only)
-            return context.not_yet(assumed.name,
-                                   "ext:clang_later_edition_features",
-                                   "this argument of 'assume'");
-        auto operand = ExpressionRules(context).expression(only);
-        if (!operand)
-            return operand.failure();
-        return assume(context.location(written), *operand, assumed.gnu);
+                                   "an assumption of a fallthrough statement");
+        ScratchFrame<Statement> assumed(context.scratch);
+        Failures failed;
+        for (syntax::SyntaxAttribute a : assumptions) {
+            auto one = assumption(context.location(written), a);
+            if (one)
+                assumed.append(*one);
+            else
+                failed.add(one.failure());
+        }
+        if (failed)
+            return failed.failed();
+        if (assumed.size() == 1)
+            return assumed[0];
+        return new (context) CompoundNode(context.location(written), assumed);
     }
     if (seen.musttail) {
         auto made = statement(syntax::Statement(parts.statement));

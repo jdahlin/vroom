@@ -185,6 +185,9 @@ class SourceReader
         }
     };
     AttributeToken attribute_token(const syntax::SyntaxAttribute &a);
+    /* the attribute annotate, whose name is the token `name`, as clang
+       names it: with its attribute-namespace */
+    const char *annotation_name(SyntaxElement name);
     /* [ext:gnu_attributes]: the first attribute of a __attribute__ after a
        node which the parser left out of the tree (it changes nothing vcc
        generates) */

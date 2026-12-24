@@ -3,6 +3,7 @@
  */
 #include "source-location.h"
 #include "constant-expression.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 
 #include <bit>
@@ -422,10 +423,17 @@ bool ConstantExpressionRules::escalates(Optional<Function> enclosing)
     bool lambda = owner && owner->is_closure();
     if (!lambda && enclosing->constexpr_kind() != ConstexprKind::Constexpr)
         return false;
+    /* ([impl.clang]: no destructor is one) */
+    if (owner && owner->destructor() == Optional<Function>(*enclosing))
+        return false;
     /* (the template itself: its specializations are asked) */
     if (enclosing->scope().is_templated())
         return true;
-    if (!lambda && !enclosing->specialization() &&
+    /* "a defaulted special member function that is not declared with the
+       consteval specifier", and an inheriting constructor */
+    bool provided = enclosing->is_constructor() &&
+                    (enclosing->is_defaulted() || enclosing->inherited_from());
+    if (!lambda && !provided && !enclosing->specialization() &&
         !enclosing->instantiated_from())
         return false;
     Function escalated = *enclosing;
@@ -456,32 +464,26 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
     if (result.status == EvaluationStatus::Unsupported)
         return context.not_yet(result.unsupported_at.value_or(place),
                                result.subclause, result.what);
-    /* (after an error a callee without a body may be the ill-formed one:
-       its call is no more than that) */
-    bool ill_formed_callee =
-        result.violation == Violation::UndefinedFunction && context.errors();
-    if (!ill_formed_callee && escalates(context.enclosing_function()))
+    if (escalates(context.enclosing_function()))
         return call;
-    /* (in a default member initializer: where it is used) */
-    if (context.enclosing_initializer_class()) {
+    /* (in a default member initializer or a default argument: where it is
+       used) */
+    if (context.enclosing_initializer_class() ||
+        context.within.in_default_argument) {
         context.pending_invocations.append(
             {.call = call.index(), .member = {}});
         return call;
     }
-    /* (/13: of an immediate function's parameter it need not be one) */
-    if (context.within.in_default_argument)
-        return context.not_yet(place, "expr.const",
-                               "an immediate invocation in a default argument "
-                               "without a constant value");
     return not_constant(place, f, result);
 }
 
 Failed ConstantExpressionRules::not_constant(Location place, Function f,
-                                             const EvaluationResult &result)
+                                             const EvaluationResult &result,
+                                             const char *kind)
 {
     Failed never = context.ill_formed(
         place, "expr.const",
-        "call to consteval function '{}' is not a constant expression",
+        "call to {} function '{}' is not a constant expression", kind,
         f.name());
     note(result, none_value);
     return never;
@@ -509,6 +511,120 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
     return done;
 }
 
+Analysed<Expression> ConstantExpressionRules::used_again(Expression e,
+                                                         bool same)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::Construct: {
+        Function called = e.called();
+        if (same && called.constexpr_kind() == ConstexprKind::Consteval)
+            return immediate(e.where(), e, called);
+        await_definition(e, called);
+        return e;
+    }
+    case ExpressionKind::AddressOf:
+        if (Checked checked = addressed(e.operand().where(), e.operand());
+            !checked)
+            return checked.failure();
+        return e;
+    default:
+        return e;
+    }
+}
+
+void ConstantExpressionRules::await_definition(Expression use, Function called)
+{
+    if (called.constexpr_kind() != ConstexprKind::Constexpr || called.body() ||
+        context.within.unevaluated || context.within.constant_condition ||
+        context.within.in_default_argument ||
+        context.enclosing_initializer_class() || context.nesting.immediate ||
+        context.is_trapping() || use.is_value_dependent())
+        return;
+    if (!called.specialization() && !called.instantiated_from() &&
+        !called.inherited_from())
+        return;
+    context.awaited_immediates.append(
+        {.use = use,
+         .called = called,
+         .enclosing = context.enclosing_function()});
+}
+
+/* (one found immediate makes the function it is used in one: until no more
+   are) */
+void ConstantExpressionRules::check_awaited()
+{
+    uint32_t next = 0;
+    /* (evaluating one may instantiate functions, whose uses are added) */
+    while (next < context.awaited_immediates.size()) {
+        Context::AwaitedImmediate awaited = context.awaited_immediates[next];
+        if (awaited.checked ||
+            awaited.called.constexpr_kind() != ConstexprKind::Consteval) {
+            next++;
+            continue;
+        }
+        context.awaited_immediates[next].checked = true;
+        if (check_awaited(awaited))
+            next = 0;
+        else
+            next++;
+    }
+}
+
+/* whether that makes the function around `awaited` an immediate one */
+bool ConstantExpressionRules::check_awaited(Context::AwaitedImmediate awaited)
+{
+    auto in = awaited.enclosing;
+    if (in && in->constexpr_kind() == ConstexprKind::Consteval)
+        return false;
+    if (awaited.use.kind() == ExpressionKind::Name) {
+        if (escalates(in))
+            return true;
+        context.ill_formed(awaited.use.where(), "expr.const",
+                           "immediate function '{}' used before it is defined",
+                           Declaration(awaited.called));
+        return false;
+    }
+    failed = none_value;
+    EvaluationResult result = evaluator.evaluate_result(awaited.use);
+    if (result.status == EvaluationStatus::Value)
+        return false;
+    if (result.status == EvaluationStatus::Unsupported) {
+        context.not_yet(result.unsupported_at.value_or(awaited.use.where()),
+                        result.subclause, result.what);
+        return false;
+    }
+    if (escalates(in))
+        return true;
+    not_constant(awaited.use.where(), awaited.called, result, "immediate");
+    return false;
+}
+
+/* [dcl.fct.default]/9: "A default argument is evaluated each time the
+   function is called with no argument for the corresponding parameter." */
+Analysed<Expression>
+ConstantExpressionRules::default_argument_used(Expression value)
+{
+    if (context.within.unevaluated)
+        return value;
+    uint32_t count = context.pending_invocations.size();
+    for (uint32_t i = 0; i < count; i++) {
+        const Context::PendingInvocation &pending =
+            context.pending_invocations[i];
+        if (!pending.argument || *pending.argument != value.index())
+            continue;
+        Expression call = context.expression(pending.call);
+        auto made = immediate(call.where(), call, call.called());
+        if (!made)
+            return made.failure();
+        /* (it has a value now that its function is defined: made again) */
+        if (made->index() != call.index())
+            return Substitution(context, value.where()).initializer(value);
+    }
+    return value;
+}
+
 Analysed<bool> ConstantExpressionRules::variable(Variable variable,
                                                  Expression init)
 {
@@ -532,12 +648,40 @@ Analysed<Expression> ConstantExpressionRules::immediate_construction(
     return immediate(place, construction, f);
 }
 
+Checked ConstantExpressionRules::immediate_default(Location place, Class c)
+{
+    auto enclosing = context.enclosing_function();
+    if (context.nesting.immediate || context.within.unevaluated ||
+        (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
+        return done;
+    Expression made = new (context) ValueInitialized(place, Type::of_class(c));
+    failed = none_value;
+    EvaluationResult result = evaluator.evaluate_result(made);
+    if (result.status == EvaluationStatus::Unsupported)
+        return context.not_yet(result.unsupported_at.value_or(place),
+                               result.subclause, result.what);
+    if (result.status == EvaluationStatus::Value)
+        return context.not_yet(place, "class.default.ctor",
+                               "an implicitly-defined constructor that is an "
+                               "immediate function");
+    if (escalates(enclosing))
+        return done;
+    Failed never = context.ill_formed(
+        place, "expr.const",
+        "call to immediate function '{}::{}' is not a constant expression",
+        Declaration(c), Declaration(c).name());
+    note(result, none_value);
+    return never;
+}
+
 Checked ConstantExpressionRules::addressed(Location at, Expression named)
 {
     if (named.kind() != ExpressionKind::Name || context.within.unevaluated ||
         context.within.constant_condition)
         return done;
     auto f = named.named().as_function();
+    if (f)
+        await_definition(named, *f);
     if (!f || f->constexpr_kind() != ConstexprKind::Consteval)
         return done;
     auto enclosing = context.enclosing_function();

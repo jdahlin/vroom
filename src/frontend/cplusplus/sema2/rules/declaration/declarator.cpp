@@ -945,8 +945,10 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
     if (block) {
         /* [ext:clang_blocks] "a block pointer to function type" */
         if (!context.blocks_enabled())
-            return context.not_yet(written, "ext:clang_blocks",
-                                   "a block pointer without -fblocks");
+            return context.ill_formed(written, "ext:clang_blocks",
+                                      "blocks support disabled - compile with "
+                                      "-fblocks or pick a deployment target "
+                                      "that supports them");
         if (operand.is_dependent())
             return context.not_yet(written, "ext:clang_blocks",
                                    "a dependent block pointer");
@@ -1721,7 +1723,10 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                   .place = context.location(written)});
     /* (an initializer-clause: a braced-init-list too) */
     InitializerChecks checks(context);
+    uint32_t invoked = context.pending_invocations.size();
     auto value = initialization.clause(written);
+    if (value)
+        context.invocations_of_argument(invoked, *value);
     if (value)
         if (Checked checked =
                 expanded(context, *value, value->where(), "default argument");

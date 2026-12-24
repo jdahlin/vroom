@@ -48,3 +48,7 @@ SemaCXX/paren-list-agg-init.cpp:459 as line 456
 SemaCXX/paren-list-agg-init.cpp:467 u('a') of a union member: as line 444
 SemaCXX/paren-list-agg-init.cpp:477 m({{1}, {2}}) of a nested aggregate: as line 444
 SemaCXX/paren-list-agg-init.cpp:478 as line 477
+SemaCXX/cxx2b-consteval-propagate.cpp:356 the default initializer b = allocate() used in the constructor template member vector(), an immediate-escalating function ([expr.const]): the constructor becomes immediate and the error is at line 368; the test expects clang's second error here too
+SemaCXX/cxx2b-consteval-propagate.cpp:674 the test expects the error (GH183415); clang 23 gives none
+SemaCXX/cxx2b-consteval-propagate.cpp:690 as line 674
+SemaCXX/cxx2b-consteval-propagate.cpp:706 as line 674

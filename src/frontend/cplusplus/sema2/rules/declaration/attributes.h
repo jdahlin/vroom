@@ -287,6 +287,11 @@ struct AttributeRule {
 Optional<const AttributeRule &>
 attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
 
+/* [ext:gnu_attributes]: an argument of an annotate attribute of a template,
+   at `at` in the attribute `written`, with an instantiation's arguments */
+Checked instantiated_annotation(Context &context, SyntaxElement written,
+                                Expression argument, Location at);
+
 /* an attribute after a parameter's declarator that the parser left out of
    the tree */
 Checked dropped_attribute(Context &context, SyntaxElement declarator);

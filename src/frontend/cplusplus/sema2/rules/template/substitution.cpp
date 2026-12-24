@@ -549,9 +549,25 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
         at, *made, **named, !pattern.destroys_virtually());
 }
 
+/* (its rules' state is not on the stack of what nests: place()) */
+[[gnu::noinline]] static Analysed<Expression>
+used_again(Context &context, Expression made, bool same)
+{
+    return ConstantExpressionRules(context).used_again(made, same);
+}
+
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     auto made = place(pattern);
+    if (made && !made->is_value_dependent() &&
+        (made->kind() == ExpressionKind::Call ||
+         made->kind() == ExpressionKind::MemberCall ||
+         made->kind() == ExpressionKind::Construct ||
+         made->kind() == ExpressionKind::AddressOf)) {
+        made = used_again(context, *made, *made == pattern);
+        if (!made)
+            return made;
+    }
     /* [dcl.type.decltype]/1: a parenthesized id-expression or member access
        stays one, whatever it names with the arguments */
     if (made && pattern.parentheses() != 0 && made->parentheses() == 0 &&

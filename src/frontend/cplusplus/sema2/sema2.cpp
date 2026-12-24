@@ -84,9 +84,10 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
     s.declarations.translation_unit(
         syntax::TranslationUnit(SyntaxRef(s.tree.root)));
     for (TokenIndex unread : s.parser.unread_attributes)
-        s.context.not_yet(SyntaxElement::from_token(unread), "dcl.attr.grammar",
-                          "the arguments of an attribute the parser passes "
-                          "over");
+        s.context.ill_formed(SyntaxElement::from_token(unread),
+                             "ext:gnu_attributes",
+                             "'clang::unsafe_buffer_usage' attribute takes no "
+                             "arguments");
     analysis.stop();
     if (s.statistics)
         s.context.print_statistics(s.errfd, analysis);

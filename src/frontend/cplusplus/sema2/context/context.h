@@ -767,6 +767,15 @@ class Context : public Diagnostics
        constrained alias: the checks go to `saved_checks` */
     bool saves_checks = false;
     OwnedArray<Obliged> saved_checks;
+    /* [ext:gnu_attributes]: in a templated body's statement, the dependent
+       arguments of annotate attributes, each to be a constant expression
+       where the statement is instantiated (StaticAssertNode) */
+    struct StatementAssertion {
+        Expression condition;
+        uint32_t written = 0;
+        Location at;
+    };
+    OwnedArray<StatementAssertion> statement_assertions;
     /* ... those of an initializer, default argument or noexcept-specifier,
        which is instantiated apart from the declaration it is in: `held` is
        to be true where `initializer` is instantiated */
@@ -1604,8 +1613,23 @@ class Context : public Diagnostics
         /* (none until the initializer is `member`'s) */
         Optional<DeclarationIndex> member;
         bool reported = false;
+        /* [dcl.fct.default]: ... or in this default argument: ill-formed
+           where a call uses that */
+        Optional<ExpressionIndex> argument;
     };
     OwnedArray<PendingInvocation> pending_invocations;
+    /* [expr.const]/13: a call of a constexpr specialization, or its address
+       taken, in `enclosing` before its definition is made, which may make it
+       an immediate function */
+    struct AwaitedImmediate {
+        Expression use;
+        Function called;
+        Optional<Function> enclosing;
+        bool checked = false;
+    };
+    OwnedArray<AwaitedImmediate> awaited_immediates;
+    /* those from `first` on are of the default argument `value` */
+    void invocations_of_argument(uint32_t first, Expression value);
 
     /* [impl.clang]: the names of the library's functions that are builtins
        (library-identity.cpp), made at the first question */

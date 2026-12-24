@@ -427,6 +427,10 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
                 LiteralExpression(at, Type::fundamental(FundamentalType::Int),
                                   0, LiteralCategory::Integer),
             type, ConversionKind::Integral, WrittenCast::Static);
+    /* [dcl.init]/17.8's object, which no function is */
+    if (type.as_function_type())
+        return context.ill_formed(
+            at, "dcl.init", "cannot create object of function type '{}'", type);
     return context.not_yet(at, "dcl.init", "value-initialization of this type");
 }
 

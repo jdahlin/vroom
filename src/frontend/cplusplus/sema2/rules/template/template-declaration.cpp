@@ -1197,6 +1197,9 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     syntax::parameter_declaration_parts(d).default_argument;
                 if (!given)
                     return done;
+                /* (a constant expression: no immediate invocation of its own,
+                   and evaluated where it is used) */
+                Restore<bool> immediate(context.nesting.immediate, true);
                 auto value = ExpressionRules(context).expression(given);
                 if (!value)
                     return value.failure();

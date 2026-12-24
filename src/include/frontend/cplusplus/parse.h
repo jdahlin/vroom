@@ -1567,6 +1567,7 @@ class Parser
        (declaration/attribute-specifier.cpp) */
     bool at_ignored_attribute_specifier();
     bool at_ignored_gnu_attribute_specifier();
+    bool at_annotation(unsigned ahead);
     NodeIndex gnu_attribute();
     bool is_gnu_namespace(unsigned ahead);
     bool has_gnu_meaning(unsigned scope, unsigned name);

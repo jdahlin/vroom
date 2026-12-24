@@ -1609,8 +1609,10 @@ Analysed<Expression> ExpressionRules::resolved_call(
     }
     Expression call = call_made(
         context, new (context) CallExpression(place, *best, converted));
-    if (best->constexpr_kind() != ConstexprKind::Consteval)
+    if (best->constexpr_kind() != ConstexprKind::Consteval) {
+        ConstantExpressionRules(context).await_definition(call, *best);
         return call;
+    }
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
@@ -1745,8 +1747,10 @@ Analysed<Expression> ExpressionRules::member_function_call(
     Expression call =
         call_made(context, new (context) MemberCall(place, *best, pointer,
                                                     converted, qualified));
-    if (best->constexpr_kind() != ConstexprKind::Consteval)
+    if (best->constexpr_kind() != ConstexprKind::Consteval) {
+        ConstantExpressionRules(context).await_definition(call, *best);
         return call;
+    }
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
@@ -1944,6 +1948,14 @@ Analysed<bool> ExpressionRules::pass_arguments(
             if (!given) {
                 failures.add(given);
                 if (context.is_trapping() || given.diagnosed())
+                    return failures.failed();
+                continue;
+            }
+            given =
+                ConstantExpressionRules(context).default_argument_used(*given);
+            if (!given) {
+                failures.add(given);
+                if (context.is_trapping())
                     return failures.failed();
                 continue;
             }

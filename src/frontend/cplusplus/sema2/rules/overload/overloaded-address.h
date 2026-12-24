@@ -58,11 +58,11 @@ class OverloadedAddress
     /* [conv.fctptr]/1, [dcl.init.ref]/4: a function of type `from` is one
        of type `to`: the same, or but for `from`'s noexcept */
     bool compatible(Type from, Type to);
+    /* a set where no target chooses of it */
+    [[gnu::cold, gnu::noinline]] Failed unresolved(Expression set);
 
   private:
     Analysed<Expression> most_constrained(Expression set);
-    /* a set where no target chooses of it */
-    [[gnu::cold, gnu::noinline]] Failed unresolved(Expression set);
     /* the set's explicit arguments */
     void explicit_arguments(Expression set, OwnedArray<TemplateArgument> *out);
     /* the function chosen, named at the set's place */

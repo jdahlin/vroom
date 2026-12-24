@@ -317,13 +317,11 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         /* [temp.point]/1, /7: a specialization a non-template function
            names before the template's definition ([impl.clang]: clang 23
            instantiates it at the end of the translation unit alone, and
-           has the call undefined here; later versions do not) */
+           has the call undefined here) */
         if (frame.function && !frame.function->specialization() &&
             !frame.function->instantiated_from() &&
             SourceReader::precedes(call.where(), body->where()))
-            return unsupported(call.where(), "temp.point",
-                               "a specialization used before its template's "
-                               "definition");
+            return violated(Violation::UndefinedFunction, call, f);
     }
     if (depth == depth_limit)
         return violated(Violation::DepthExceeded, call);

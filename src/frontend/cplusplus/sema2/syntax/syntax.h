@@ -1526,6 +1526,12 @@ template <typename Out> void expression_list_items(SyntaxElement list, Out *out)
     });
 }
 
+/* the identifier of a GNU attribute with arguments */
+inline SyntaxElement gnu_attribute_name(SyntaxElement attribute)
+{
+    return attribute[0];
+}
+
 /* the elements between an attribute's argument parentheses, without the
    commas ({}: no arguments) */
 template <typename Out>

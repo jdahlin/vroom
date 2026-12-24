@@ -56,6 +56,30 @@ bool parser_ignores(const char *name, size_t length)
 
 } // namespace
 
+/* [impl.clang] an annotate attribute whose arguments have a rule to be asked:
+   its string alone or with literals, each a constant expression, has none
+   (the old analysis asks none) */
+bool Parser::at_annotation(unsigned ahead)
+{
+    if (!tokens.files.behavior.sema2)
+        return false;
+    OwnedBuffer spelling;
+    tokens.spelling(position + ahead, spelling.get());
+    const char *name = {};
+    size_t length = 0;
+    attribute_name(spelling, &name, &length);
+    if (!name_is(name, length, "annotate"))
+        return false;
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1))
+        return true;
+    unsigned after = group_end(ahead + 1);
+    bool literals = after > ahead + 3;
+    for (unsigned k = ahead + 2; k + 1 < after; k++)
+        literals = literals && (at(PreprocessingOpOrPunc::Comma, k) ||
+                                peek(k).kind == TokenKind::Literal);
+    return !literals;
+}
+
 /*
  * [impl.clang] Whether the standard-syntax attribute-specifier at the
  * position is of
@@ -103,7 +127,8 @@ bool Parser::at_ignored_attribute_specifier()
         bool vendor = ns_length && (name_is(ns, ns_length, "clang") ||
                                     name_is(ns, ns_length, "_Clang") ||
                                     name_is(ns, ns_length, "gnu"));
-        bool ignored = vendor && parser_ignores(name, length);
+        bool ignored =
+            vendor && parser_ignores(name, length) && !at_annotation(i);
         if (!ignored && ns_length && name_is(ns, ns_length, "gsl"))
             ignored = name_is(name, length, "Owner") ||
                       name_is(name, length, "Pointer");
@@ -119,15 +144,8 @@ bool Parser::at_ignored_attribute_specifier()
             unsigned after = group_end(i);
             if (after <= i + 1)
                 return false;
-            /* [impl.clang]: annotate's arguments after its string are
-               constant expressions (a literal is one); unsafe_buffer_usage
-               takes none */
-            bool literals = true;
-            for (unsigned k = i + 1; k + 1 < after; k++)
-                literals = literals && (at(PreprocessingOpOrPunc::Comma, k) ||
-                                        peek(k).kind == TokenKind::Literal);
-            unread = unread || name_is(name, length, "unsafe_buffer_usage") ||
-                     (name_is(name, length, "annotate") && !literals);
+            /* [impl.clang]: unsafe_buffer_usage takes no arguments */
+            unread = unread || name_is(name, length, "unsafe_buffer_usage");
             i = after;
         }
         if (!at(PreprocessingOpOrPunc::Comma, i))
@@ -170,8 +188,9 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         const char *name = {};
         size_t length = 0;
         attribute_name(spelling, &name, &length);
-        if (!parser_ignores(name, length) &&
-            gnu_attribute_of_any_target(tokens.files.behavior, name, length))
+        if (at_annotation(i) ||
+            (!parser_ignores(name, length) &&
+             gnu_attribute_of_any_target(tokens.files.behavior, name, length)))
             return false;
         any = true;
         i++;

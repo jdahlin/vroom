@@ -415,8 +415,12 @@ Analysed<Expression> InitializationRules::constructor_call(
             return used.failure();
     Expression construction =
         new (context) Construction(at, constructor, c, converted, converting);
-    if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried)
+    if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried) {
+        if (!tried)
+            ConstantExpressionRules(context).await_definition(construction,
+                                                              constructor);
         return construction;
+    }
     return ConstantExpressionRules(context).immediate_construction(
         at, construction, constructor);
 }
@@ -914,10 +918,13 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
          context.pending_invocations)
         if (pending.member &&
             context.declaration(*pending.member).scope().owner() ==
-                Declaration(c))
-            return context.not_yet(at, "class.default.ctor",
-                                   "an implicitly-defined constructor that is "
-                                   "an immediate function");
+                Declaration(c)) {
+            if (Checked constant =
+                    ConstantExpressionRules(context).immediate_default(at, c);
+                !constant)
+                return constant.failure();
+            break;
+        }
     /* [expr.const]/13: the call of a defaulted consteval one is an
        immediate invocation (/7 of [dcl.init]: a scalar it leaves without a
        value makes it no constant) */

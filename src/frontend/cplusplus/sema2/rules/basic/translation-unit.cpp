@@ -5,6 +5,7 @@
  *         declaration-seq_opt
  *         global-module-fragment_opt module-declaration declaration-seq_opt private-module-fragment_opt
  */
+#include "../expression/constant-expression.h"
 #include "linkage.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
@@ -37,6 +38,7 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
             declaration(d);
     }
     TemplateRules(context).define_used();
+    ConstantExpressionRules(context).check_awaited();
     LinkageRules(context).check_used();
 }
 

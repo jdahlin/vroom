@@ -55,7 +55,16 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
                             !context.collecting_obligations &&
                                 context.scope().is_templated());
         ImpliedChecks checks(context, context.saved_checks);
+        uint32_t asserted = context.statement_assertions.size();
         auto analysed = statement(s);
+        for (uint32_t i = asserted; i < context.statement_assertions.size();
+             i++) {
+            const Context::StatementAssertion &kept =
+                context.statement_assertions[i];
+            statements.append(new (context) StaticAssertNode(
+                kept.at, kept.condition, kept.written));
+        }
+        context.statement_assertions.truncate(asserted);
         checks.take_redeclared(context.location(s), statements);
         if (!checks.empty()) {
             Location at = context.location(s);

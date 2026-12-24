@@ -152,19 +152,23 @@ Checked LambdaRules::captures_not_shadowed(
     return done;
 }
 
-/* `e` uses a local variable of class type (which a default template
-   argument's copy would have to capture) */
-static bool uses_local_object(Expression e)
+/* the name in `e` of a local variable that a default template argument's value
+   would have to capture: one of class type, which is copied, or one whose
+   value is no constant */
+static Optional<Expression> captured_local(Expression e)
 {
     if (e.kind() == ExpressionKind::Name) {
         auto variable = e.named().as_variable();
-        return variable && variable->type().as_class() &&
-               variable->scope().kind() == ScopeKind::Block;
+        if (variable && variable->scope().is_block() &&
+            variable->storage_duration() == StorageDuration::Automatic &&
+            (variable->type().as_class() || !variable->type().is_const()))
+            return e;
+        return none_value;
     }
     for (uint32_t i = 0; i < e.operand_count(); i++)
-        if (uses_local_object(e.operand(i)))
-            return true;
-    return false;
+        if (auto name = captured_local(e.operand(i)))
+            return name;
+    return none_value;
 }
 
 /* [expr.prim.lambda]/2, [temp.constr.decl]/3: the default arguments and
@@ -182,12 +186,25 @@ Checked LambdaRules::operator_constraints(
         if (Checked checked = declarations.default_arguments(list, &parameters);
             !checked)
             return checked.failure();
-    for (TemplateParameter parameter : parameters)
-        if (parameter.default_value &&
-            uses_local_object(context.expression(*parameter.default_value)))
+    for (TemplateParameter parameter : parameters) {
+        if (!parameter.default_value)
+            continue;
+        auto name =
+            captured_local(context.expression(*parameter.default_value));
+        if (!name)
+            continue;
+        if (lambda.capture_default != CaptureDefault::None)
             return context.not_yet(written, "expr.prim.lambda.capture",
                                    "a lambda's default template argument "
-                                   "naming a local object");
+                                   "capturing a local object");
+        context.ill_formed(name->where(), "expr.prim.lambda.capture",
+                           "variable '{}' cannot be implicitly captured in a "
+                           "lambda with no capture-default specified",
+                           name->named().name());
+        context.note(name->named().where(), "'{}' declared here",
+                     name->named().name());
+        context.note(lambda.introducer, "lambda expression begins here");
+    }
     if (list)
         if (Checked checked = declarations.head_constraints(
                 list, written.requires_clause(), parameters, constraints);

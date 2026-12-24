@@ -276,6 +276,18 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
     return made;
 }
 
+const char *SourceReader::annotation_name(SyntaxElement name)
+{
+    TokenIndex at = name.token();
+    if (tokens[at - 1].op_or_punc != PreprocessingOpOrPunc::ColonColon)
+        return "annotate";
+    AttributeToken scope;
+    scope.length = unreserved_spelling(tokens, at - 2, scope.identifier);
+    if (scope.names("gnu"))
+        return "gnu::annotate";
+    return "clang::annotate";
+}
+
 Optional<SourceReader::AttributeToken>
 SourceReader::dropped_attribute_after(SyntaxRef written)
 {

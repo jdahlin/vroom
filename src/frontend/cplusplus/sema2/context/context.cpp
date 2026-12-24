@@ -245,8 +245,15 @@ void Context::default_member_initializer(DataMember member,
         get_record(enclosing).nontrivial_default_constructor = true;
     }
     for (PendingInvocation &pending : pending_invocations)
-        if (!pending.member)
+        if (!pending.member && !pending.argument)
             pending.member = member.index();
+}
+
+void Context::invocations_of_argument(uint32_t first, Expression value)
+{
+    for (uint32_t i = first; i < pending_invocations.size(); i++)
+        if (!pending_invocations[i].member && !pending_invocations[i].argument)
+            pending_invocations[i].argument = value.index();
 }
 
 void Context::enter_function(Type returns, ParameterList parameters,

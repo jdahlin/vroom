@@ -159,7 +159,8 @@ char *defines_of(const char *options)
            warnings are errors */
         joined = joined || (n == 16 && !memcmp(p, "-pedantic-errors", 16)) ||
                  (n > 5 && !memcmp(p, "-Wno-", 5)) ||
-                 (n > 8 && !memcmp(p, "-Werror=", 8));
+                 (n > 8 && !memcmp(p, "-Werror=", 8)) ||
+                 (n == 8 && !memcmp(p, "-fblocks", 8));
         if (include || joined)
             out = text_format("%s %.*s", out, static_cast<int>(n), p);
         p = end;

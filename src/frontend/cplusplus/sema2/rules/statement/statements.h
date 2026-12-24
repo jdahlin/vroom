@@ -79,6 +79,8 @@ class StatementRules
     Checked check_jumps(bool complete);
     /* [ext:clang_later_edition_features] (attributed-statement.cpp): [[assume(operand)]]; */
     Analysed<Statement> assume(Location at, Expression operand, bool gnu);
+    Analysed<Statement> assumption(Location at,
+                                   const syntax::SyntaxAttribute &a);
     /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `written`, the
        operands as written or substituted */
     Analysed<Statement> assembly(Location at, const AssemblyForm &form,

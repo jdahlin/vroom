@@ -9,6 +9,7 @@
  *         static_assert ( constant-expression , string-literal ) ;
  */
 #include "../template/unexpanded-packs.h"
+#include "attributes.h"
 #include "declarations.h"
 #include "../../context/expression-printer.h"
 #include "../expression/expressions.h"
@@ -195,9 +196,12 @@ Checked DeclarationRules::instantiated_assertion(uint32_t written,
                                                  Expression condition,
                                                  Location at)
 {
-    if (written)
-        return static_assert_holds(
-            StaticAssertDeclaration(SyntaxRef(NodeIndex(written))), condition);
+    if (written) {
+        SyntaxElement node = SyntaxRef(NodeIndex(written));
+        if (node.is(SyntaxKind::GnuAttribute))
+            return instantiated_annotation(context, node, condition, at);
+        return static_assert_holds(StaticAssertDeclaration(node), condition);
+    }
     /* (a requires-expression of no dependent argument: its value) */
     auto held = InitializationRules(context).constant_value(condition);
     if (!held)

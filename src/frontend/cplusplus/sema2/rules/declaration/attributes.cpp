@@ -461,25 +461,87 @@ Checked visibility(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [ext:gnu_attributes]: argument `i` of annotate, `name` in its attribute:
+   an array or a function as its pointer, any other as its value */
+Checked annotation_argument(Context &context, SyntaxElement name, uint32_t i,
+                            Expression argument)
+{
+    InitializationRules initialization(context);
+    Expression value = argument;
+    if (!argument.type().is_void()) {
+        auto prvalue = initialization.pointer_value(argument);
+        if (!prvalue)
+            return prvalue.failure();
+        value = *prvalue;
+    }
+    auto known = initialization.constant_value(value);
+    if (!known)
+        return known.failure();
+    if (*known)
+        return done;
+    Failed failed = context.ill_formed(
+        argument.where(), "ext:gnu_attributes",
+        "'{}' attribute requires parameter {} to be a constant expression",
+        context.annotation_name(name), i);
+    initialization.explain_not_constant(value, value.type());
+    return failed;
+}
+
 /* [ext:gnu_attributes]: annotate("note", arguments...): a note in LLVM's IR
-   that vcc has none of; the string is required, further arguments are not
-   analysed here */
+   that vcc has none of; the string is required, and each further argument
+   shall be a constant expression, one that depends on a template's
+   parameters where that is instantiated */
 Checked annotation(Context &context, const syntax::SyntaxAttribute &a)
 {
+    const char *written = context.annotation_name(a.name);
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (a.arguments)
         syntax::attribute_argument_items(a.arguments, &items);
     if (items.empty())
         return context.ill_formed(a.name, "ext:gnu_attributes",
-                                  "'annotate' attribute takes at least 1 "
-                                  "argument");
+                                  "'{}' attribute takes at least 1 argument",
+                                  written);
     if (!context.string_name(items[0]))
         return context.ill_formed(items[0], "ext:gnu_attributes",
                                   "expected string literal as argument of "
-                                  "'annotate' attribute");
-    if (items.size() != 1)
-        return context.not_yet(items[1], "ext:gnu_attributes",
-                               "further arguments of an annotate attribute");
+                                  "'{}' attribute",
+                                  written);
+    Failures failed;
+    for (uint32_t i = 1; i < items.size(); i++) {
+        auto analysed = ExpressionRules(context).expression(items[i]);
+        if (!analysed) {
+            failed.add(analysed.failure());
+            continue;
+        }
+        if (Checked whole =
+                expanded(context, *analysed, analysed->where(), "expression");
+            !whole) {
+            failed.add(whole.failure());
+            continue;
+        }
+        Location at = context.location(items[i]);
+        if (!analysed->is_type_dependent() && !analysed->is_value_dependent()) {
+            if (Checked held =
+                    annotation_argument(context, a.name, i, *analysed);
+                !held)
+                failed.add(held.failure());
+            continue;
+        }
+        MemberAssertion kept{.condition = *analysed,
+                             .written = SyntaxRef(a.arguments).index().index()};
+        if (context.scope().kind() == ScopeKind::Class)
+            context.keep_static_assert(at, kept);
+        else if (context.scope().is_block())
+            context.statement_assertions.append({.condition = kept.condition,
+                                                 .written = kept.written,
+                                                 .at = at});
+        else
+            failed.add(context.not_yet(items[i], "ext:gnu_attributes",
+                                       "a dependent argument of this "
+                                       "declaration's annotate attribute"));
+    }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -1309,6 +1371,18 @@ Optional<const AttributeRule &> attribute_rule(Context &context,
         if ((r.scopes & scope_bit(token.scope)) && token.names(r.identifier))
             return r;
     return none_value;
+}
+
+Checked instantiated_annotation(Context &context, SyntaxElement written,
+                                Expression argument, Location at)
+{
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(written, &items);
+    for (uint32_t i = 1; i < items.size(); i++)
+        if (context.location(items[i]) == at)
+            return annotation_argument(
+                context, syntax::gnu_attribute_name(written), i, argument);
+    return done;
 }
 
 Checked dropped_attribute(Context &context, SyntaxElement declarator)

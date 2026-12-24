@@ -6,6 +6,7 @@
  * by the base's constructor with its own parameters, and the rest as a
  * defaulted default constructor would.
  */
+#include "../expression/constant-expression.h"
 #include "../expression/source-location.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
@@ -241,6 +242,15 @@ Checked SpecialMemberRules::define_inherited(Function f)
             of, {initialized.data(), 1}, at);
         !rest)
         return rest;
+    /* (the members' default member initializers are in it: [expr.const]/13) */
+    if (!context.pending_invocations.empty())
+        for (Declaration d : of.members())
+            if (auto member = d.as_data_member())
+                if (Checked used =
+                        ConstantExpressionRules(context).default_initialized(
+                            *member, f);
+                    !used)
+                    return used;
     f.set_member_initializers(context, {initialized.data(), 1},
                               {values.data(), 1});
     if (Checked bound = SourceLocationRules(context).bind_constructor(f);

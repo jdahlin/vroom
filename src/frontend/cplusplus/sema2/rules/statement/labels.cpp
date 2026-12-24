@@ -63,15 +63,33 @@ void StatementRules::jumps_in_constexpr(Location at)
                                   "function is a C++23 extension");
 }
 
+/* [ext:clang_later_edition_features] C++23's [dcl.attr.assume]: a label is
+   no null statement ([impl.clang]: a declaration) */
+struct LabelAssumptions {
+    Context &context;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        auto rule = attribute_rule(context, a);
+        if (rule && rule->meaning == AttributeMeaning::Assume)
+            context.ill_formed(a.name, "ext:clang_later_edition_features",
+                               "'assume' attribute cannot be applied to a "
+                               "declaration");
+    }
+};
+
 Analysed<Statement>
 StatementRules::identifier_label(LabeledStatement written,
                                  const syntax::LabelKind &parts)
 {
-    if (parts.attributes)
+    if (parts.attributes) {
         if (Checked checked = attributes(context, parts.attributes,
                                          AttributeSubject::Statement);
             !checked)
             return checked.failure();
+        LabelAssumptions refused{.context = context};
+        syntax::each_attribute(parts.attributes, refused);
+    }
     Location at = context.location(parts.identifier);
     auto label = placed_label(context.name(parts.identifier), at);
     if (!label)

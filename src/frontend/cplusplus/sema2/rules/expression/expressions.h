@@ -918,6 +918,7 @@ class ExpressionRules
                            const ScratchFrame<SyntaxElement> &written);
     /* [impl.clang]: a call of the builtin `name` names, none when it names
        none; `callee` and `written` empty in an instantiation */
+    Checked trap_string(Location place, Expression string);
     [[gnu::cold]] Failed
     wrong_argument_count(const BuiltinDescriptor &builtin, uint32_t given,
                          const ScratchFrame<SyntaxElement> &written,

@@ -84,7 +84,7 @@ CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	agree
 CXX/drs/cwg2504.cpp	agree
 CXX/drs/cwg25xx.cpp	agree
-CXX/drs/cwg26xx.cpp	not-yet	expr.const
+CXX/drs/cwg26xx.cpp	not-parsed
 CXX/drs/cwg273.cpp	agree
 CXX/drs/cwg2771.cpp	agree
 CXX/drs/cwg27xx.cpp	agree
@@ -243,7 +243,7 @@ SemaCXX/array-type-trait-with-template.cpp	agree
 SemaCXX/atomic-auto.cpp	agree
 SemaCXX/atomic-constexpr.cpp	agree
 SemaCXX/attr-annotate-ast.cpp	agree
-SemaCXX/attr-annotate.cpp	not-yet	dcl.attr.grammar
+SemaCXX/attr-annotate.cpp	agree
 SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	agree
 SemaCXX/attr-malloc_span.cpp	agree
 SemaCXX/attribute-pack-expansion.cpp	not-yet	ext:clang_diagnose_if
@@ -289,7 +289,7 @@ SemaCXX/constexpr-default-init-value-crash.cpp	agree
 SemaCXX/constexpr-frame-describe.cpp	agree
 SemaCXX/constexpr-function-recovery-crash.cpp	agree
 SemaCXX/constexpr-if.cpp	agree
-SemaCXX/constexpr-late-instantiation.cpp	not-yet	temp.point
+SemaCXX/constexpr-late-instantiation.cpp	agree
 SemaCXX/constexpr-never-constant.cpp	agree
 SemaCXX/constexpr-single-element-array.cpp	agree
 SemaCXX/constexpr-string.cpp	not-yet	expr.const
@@ -366,17 +366,17 @@ SemaCXX/cxx20-lambda-decltype-this.cpp#2	agree
 SemaCXX/cxx20-p0388-unbound-ary.cpp	agree
 SemaCXX/cxx20-using-enum.cpp	agree
 SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	agree
-SemaCXX/cxx23-assume.cpp	not-yet	ext:clang_later_edition_features
+SemaCXX/cxx23-assume.cpp	agree
 SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
 SemaCXX/cxx2a-compat.cpp	agree
-SemaCXX/cxx2a-consteval-default-params.cpp	not-yet	expr.const
+SemaCXX/cxx2a-consteval-default-params.cpp	agree
 SemaCXX/cxx2a-consteval.cpp	not-yet	expr.const
 SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	agree
 SemaCXX/cxx2a-destroying-delete.cpp	agree
 SemaCXX/cxx2a-explicit-bool-deferred.cpp	agree
-SemaCXX/cxx2a-explicit-bool.cpp	not-yet	dcl.init
+SemaCXX/cxx2a-explicit-bool.cpp	not-parsed
 SemaCXX/cxx2a-initializer-aggregates.cpp	agree
 SemaCXX/cxx2a-initializer-aggregates.cpp#2	agree
 SemaCXX/cxx2a-initializer-aggregates.cpp#3	agree
@@ -391,11 +391,11 @@ SemaCXX/cxx2a-ms-no-unique-address.cpp#2	agree
 SemaCXX/cxx2a-no-unique-address.cpp	agree
 SemaCXX/cxx2a-nttp-printing.cpp	agree
 SemaCXX/cxx2a-pointer-to-const-ref-member.cpp	agree
-SemaCXX/cxx2a-template-lambdas.cpp	not-yet	expr.prim.lambda.capture
+SemaCXX/cxx2a-template-lambdas.cpp	agree
 SemaCXX/cxx2a-three-way-comparison.cpp	agree
 SemaCXX/cxx2a-user-defined-literals.cpp	agree
 SemaCXX/cxx2a-virtual-base-used.cpp	agree
-SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	expr.const
+SemaCXX/cxx2b-consteval-propagate.cpp	agree
 SemaCXX/cxx2b-deducing-this-compat.cpp	agree
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	agree
 SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-parsed
@@ -503,7 +503,7 @@ SemaCXX/uninitialized.cpp	agree
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	agree
 SemaCXX/using-if-exists.cpp	not-yet	namespace.udecl
 SemaCXX/vector.cpp	not-yet	ext:gnu_vector_size
-SemaCXX/verbose-trap.cpp	not-yet	ext:builtins
+SemaCXX/verbose-trap.cpp	agree
 SemaCXX/void-lambda-return-init.cpp	agree
 SemaCXX/vtable_pointer_authentication_attribute.cpp	not-yet	dcl.attr.grammar
 SemaCXX/warn-array-comparion.cpp	agree
@@ -551,8 +551,8 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-pre-increment.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-unevaluated-context.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fold-conditional.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-function-attr.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp	not-yet	dcl.attr.grammar
-SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp#2	not-yet	dcl.attr.grammar
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp	agree
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-in-container-span-construct.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-in-format-attr-call.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-in-format-attr-call.cpp#2	agree
@@ -983,7 +983,7 @@ SemaCXX/atomic-builtin-compound-assignment-overload.cpp	agree
 SemaCXX/builtin-assume-dereferenceable.cpp	agree
 SemaCXX/builtin-bitreverseg.cpp	agree
 SemaCXX/builtin-bswapg.cpp	agree
-SemaCXX/builtin-classify-type.cpp	not-yet	ext:clang_blocks
+SemaCXX/builtin-classify-type.cpp	agree
 SemaCXX/builtin-clear-padding.cpp	agree
 SemaCXX/builtin-exception-spec.cpp	agree
 SemaCXX/builtin-invoke.cpp	agree
