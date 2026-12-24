@@ -127,9 +127,14 @@ bool ItaniumMangler::encoding(sema::Declared e)
         return false;
     /* ([impl.clang] an explicit specialization of the member,
        template<> R C<A>::f(), declares no requires-clause: none) */
+    /* (a member of a member class: its class template is further out) */
+    EntityIndex specialization = x.enclosing;
+    while (analysis.entity_table[specialization].kind ==
+               Entity::Kind::ClassType &&
+           !analysis.entity_table[specialization].instantiation)
+        specialization = analysis.entity_table[specialization].enclosing;
     if (x.kind == Entity::Kind::Function && x.first_declaration &&
-        !x.enclosing.is_global() &&
-        analysis.entity_table[x.enclosing].instantiation &&
+        analysis.entity_table[specialization].instantiation &&
         x.details().explicitly_instantiated !=
             EntityDetails::InstantiationKind::Specialization) {
         SyntaxRef declaration =
@@ -141,13 +146,13 @@ bool ItaniumMangler::encoding(sema::Declared e)
             if (!clause)
                 continue;
             Optional<sema::Declared> pattern =
-                analysis.specialized_template(x.enclosing);
+                analysis.specialized_template(specialization);
             if (!pattern)
                 return false;
             enc.write(Terminal::QRequiresClause);
             /* (the class's members named in it) */
             ScopedValue<EntityIndex> members(constraint_members, x.enclosing);
-            ScopedValue<EntityIndex> in_partial(partial_class, x.enclosing);
+            ScopedValue<EntityIndex> in_partial(partial_class, specialization);
             return expression_of_constraint(pattern.value(),
                                             clause.constraint());
         }

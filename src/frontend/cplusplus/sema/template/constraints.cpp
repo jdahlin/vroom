@@ -799,8 +799,12 @@ Optional<sema::Declared> SemanticAnalysis::constraint_alias_parameter(
     /* (a member of a class template's specialization: the alias is one of
        its members, using B = V;) */
     Optional<sema::Declared> e = {};
-    if (members)
+    /* (or of the class it is a member of) */
+    while (members && !e) {
         e = members->scope().bound(tokens.identifier(i));
+        EntityIndex outer = entity_table[*members].enclosing;
+        members = as_class(outer);
+    }
     if (!e)
         e = constraint_name(declaring_scope(t), i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
