@@ -120,8 +120,7 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
         port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
-    Restore<uint32_t> deeper(context.constraint_depth,
-                             context.constraint_depth + 1);
+    Deeper deeper(context.constraint_depth);
     /* [class.access]/1: a member's requires-clause names what the class's
        members may, wherever its satisfaction is asked */
     EnteredScope member(context, made->members());
@@ -406,8 +405,7 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
                             Satisfaction::Unsatisfied);
         return Satisfaction::Unsatisfied;
     }
-    Restore<uint32_t> deeper(context.constraint_depth,
-                             context.constraint_depth + 1);
+    Deeper deeper(context.constraint_depth);
     context.active_constraints.append(
         {.of = of, .arguments = {asked.data(), asked.size()}});
     Substitution substitution(context, at, of.depth(), arguments);
@@ -706,8 +704,7 @@ Analysed<Satisfaction> Substitution::requirement(Expression pattern)
     }
     /* [expr.prim.req]/2: "Expressions appearing within a requirement-body
        are unevaluated operands" */
-    Restore<uint32_t> operand_of(context.within.unevaluated,
-                                 context.within.unevaluated + 1);
+    Deeper operand_of(context.within.unevaluated);
     Restore<uint32_t> destroys(context.within.requirement_unevaluated,
                                context.within.unevaluated);
     auto substituted = trapped(pattern.requirement_expression());

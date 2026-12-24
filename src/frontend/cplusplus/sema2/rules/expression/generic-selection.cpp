@@ -37,8 +37,7 @@ ExpressionRules::generic_selection(ClangGenericSelection written)
             return named.failure();
         control = *named;
     } else {
-        Restore<uint32_t> operand_of(context.within.unevaluated,
-                                     context.within.unevaluated + 1);
+        Deeper operand_of(context.within.unevaluated);
         auto e = expression(parts.control);
         if (!e)
             return e.failure();
