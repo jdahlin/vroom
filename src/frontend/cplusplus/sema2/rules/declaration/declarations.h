@@ -909,6 +909,19 @@ class DeclarationRules
     Analysed<Function> function_entity(const DeclaratorMeaning &meaning,
                                        Type returns,
                                        const DeclSpecifiers &specifiers);
+    /* ... its steps */
+    struct WrittenFunction;
+    Checked no_object_qualifiers(const DeclaratorMeaning &meaning,
+                                 Type returns);
+    Analysed<bool> declares_main(const WrittenFunction &written);
+    Analysed<Optional<Function>> same_function(const WrittenFunction &written,
+                                               Declaration previous,
+                                               LookupEntry entry);
+    Checked redeclared_function(const WrittenFunction &written,
+                                Function earlier);
+    Checked revealed_friend(const WrittenFunction &written, Function hidden);
+    Analysed<Function> first_declared_function(const WrittenFunction &written,
+                                               bool is_main);
     /* [dcl.pre]/11: the variable an object declaration defines */
     /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
        initialized, never consteval */
