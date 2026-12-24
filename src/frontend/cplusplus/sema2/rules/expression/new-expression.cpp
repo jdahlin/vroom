@@ -602,6 +602,25 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
     return ConversionRules(context).integral(*prvalue, context.size_type());
 }
 
+/* the elements `count` asks for, when it is a constant (of 16 bits) */
+Analysed<Optional<uint32_t>> ExpressionRules::constant_count(Expression count)
+{
+    Optional<uint32_t> bound;
+    if (count.is_value_dependent())
+        return bound;
+    auto constant = ConstantExpressionRules(context).evaluate_operand(
+        count, ConstantExpressionRules::Report::Refusals);
+    if (!constant)
+        return constant.failure();
+    if (*constant) {
+        common::Int128 elements =
+            context.integer_of(**constant, context.size_type());
+        if (elements >= 0 && elements <= UINT16_MAX)
+            bound = static_cast<uint32_t>(elements);
+    }
+    return bound;
+}
+
 /* /22: "If the new-initializer is omitted, the object is
    default-initialized ... Otherwise, the new-initializer is interpreted
    according to the initialization rules of [dcl.init] for
@@ -628,17 +647,32 @@ ExpressionRules::new_initializer(const NewParts &parts,
             return checked.failure();
     if (parts.form == NewInitializerForm::None) {
         /* [dcl.init]/7 */
+        Analysed<Optional<Expression>> made = Optional<Expression>();
         if (c) {
             Restore<Optional<Location>> constructed(
                 context.within.constructed_at, parts.type_at);
-            return initialization.default_initialize(parts.written, at, *c);
+            made = initialization.default_initialize(parts.written, at, *c);
+            if (!made)
+                return made;
         }
-        if (object.is_const())
-            return context.ill_formed(at, "dcl.init",
-                                      "default initialization of an object of "
-                                      "const type '{}'",
-                                      object);
-        return Optional<Expression>();
+        if (!object.is_const())
+            return made;
+        /* ([impl.clang]: said at the type) */
+        Location place = at;
+        if (parts.type_at)
+            place = *parts.type_at;
+        Type whole = parts.allocated;
+        if (parts.count) {
+            auto bound = constant_count(*parts.count);
+            if (!bound)
+                return bound.failure();
+            whole = context.array_of(whole, *bound);
+        }
+        if (Checked checked = DeclarationRules::const_initialized(
+                context, place, whole, ConstexprKind::None);
+            !checked)
+            return checked.failure();
+        return made;
     }
     Analysed<Expression> made = Failed{Failure::Diagnosed};
     if (array) {
@@ -662,19 +696,11 @@ ExpressionRules::new_initializer(const NewParts &parts,
             }
         } else {
             Optional<uint32_t> bound;
-            if (parts.count && !parts.count->is_value_dependent()) {
-                auto constant =
-                    ConstantExpressionRules(context).evaluate_operand(
-                        *parts.count,
-                        ConstantExpressionRules::Report::Refusals);
+            if (parts.count) {
+                auto constant = constant_count(*parts.count);
                 if (!constant)
                     return constant.failure();
-                if (*constant) {
-                    common::Int128 elements =
-                        context.integer_of(**constant, context.size_type());
-                    if (elements >= 0 && elements <= UINT16_MAX)
-                        bound = static_cast<uint32_t>(elements);
-                }
+                bound = *constant;
             }
             made = initialization.new_array_list(
                 parts.allocated, bound, clauses,

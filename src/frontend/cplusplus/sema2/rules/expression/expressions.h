@@ -669,6 +669,7 @@ class ExpressionRules
     Analysed<Expression> new_values(NewParts parts,
                                     const ScratchFrame<Expression> &placement,
                                     const ScratchFrame<Expression> &clauses);
+    Analysed<Optional<uint32_t>> constant_count(Expression count);
     Checked enumeration_complete(Location at, Type type);
     Analysed<uint32_t> new_array_bound(const NewParts &parts, ArrayType array,
                                        const ScratchFrame<Expression> &clauses);
