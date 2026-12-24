@@ -176,6 +176,14 @@ struct FunctionSignature {
     TemplateConstraints constraints;
 };
 
+/* [class.derived]/2: a base of an instantiated class, not added yet */
+struct InstantiatedBase {
+    Class base;
+    MemberAccess access;
+    Location where;
+    bool virtual_;
+};
+
 /* [dcl.fct.spec]/4: an instantiated explicit-specifier: `condition` when it
    depends on a template parameter still */
 struct InstantiatedExplicit {
@@ -701,6 +709,11 @@ class TemplateRules
   private:
     Checked instantiate_base(Substitution &substitution, Type pattern,
                              Location where, OwnedArray<Class> &bases);
+    Checked instantiate_bases(Substitution &substitution, Class pattern,
+                              Class made, OwnedArray<InstantiatedBase> &bases);
+    Checked instantiate_members(Substitution &substitution, Class pattern,
+                                Class made);
+    void keep_default_initializers(Class made);
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
