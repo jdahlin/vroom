@@ -13,6 +13,8 @@
 #include "../../cplusplus-internal.h"
 #include "attribute-names.h"
 
+#include <string_view>
+
 namespace cplusplus
 {
 namespace
@@ -140,8 +142,20 @@ bool Parser::at_ignored_attribute_specifier()
     return any;
 }
 
-/* the same for __attribute__ ( ( ... ) ): parser_ignores' names, and those
-   clang does not know */
+/* whether some target has the GNU attribute `name`: the tables answer for
+   this one, and dllimport and dllexport are Windows' (and what follows its
+   object model), which analysis reads */
+static bool
+gnu_attribute_of_any_target(const ImplementationDefinedBehavior &behavior,
+                            const char *name, size_t length)
+{
+    std::string_view given(name, length);
+    return given == "dllimport" || given == "dllexport" ||
+           has_gnu_attribute(behavior, name, length);
+}
+
+/* [ext:gnu_attributes] the same for __attribute__ ( ( ... ) ):
+   parser_ignores' names, and unknown ones */
 bool Parser::at_ignored_gnu_attribute_specifier()
 {
     if (extension_keyword_of(peek(0)) != ExtensionKeyword::Attribute ||
@@ -156,9 +170,8 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         const char *name = {};
         size_t length = 0;
         attribute_name(spelling, &name, &length);
-        /* (and those clang does not know) */
         if (!parser_ignores(name, length) &&
-            has_gnu_attribute(tokens.files.behavior, name, length))
+            gnu_attribute_of_any_target(tokens.files.behavior, name, length))
             return false;
         any = true;
         i++;
