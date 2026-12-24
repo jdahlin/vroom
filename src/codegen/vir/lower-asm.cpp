@@ -749,7 +749,8 @@ uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg)
     return VIR_ASM_STAND_IN | reg << 27;
 }
 
-bool asm_immediate_letter(vir::Target target, char letter, int64_t value)
+bool asm_immediate_letter(vir::Target target, char letter, int64_t value,
+                          uint64_t size)
 {
     AsmLetters letters = asm_letters(target == vir::Target::X8664linux);
 
@@ -757,9 +758,21 @@ bool asm_immediate_letter(vir::Target target, char letter, int64_t value)
         return false;
     if (letter == 'g')
         return true;
+    const int64_t printed = asm_constant_extended(value, size);
     if (target == vir::Target::X8664linux)
-        return x64_asm_immediate_check(letter, value);
-    return codegen_constraint_immediate_fits(letter, value);
+        return x64_asm_immediate_check(letter, value) ||
+               x64_asm_immediate_check(letter, printed);
+    return codegen_constraint_immediate_fits(letter, value) ||
+           codegen_constraint_immediate_fits(letter, printed);
+}
+
+int64_t asm_constant_extended(int64_t value, uint64_t size)
+{
+    if (size >= 8)
+        return value;
+    const uint64_t unused = 64 - 8 * size;
+    return static_cast<int64_t>(static_cast<uint64_t>(value) << unused) >>
+           unused;
 }
 
 } // namespace gen
@@ -1205,8 +1218,16 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             o->reg = vir::VirRegisterNone;
             continue;
         }
+        /* (a constraint takes the value of the type or the printed one) */
+        CodegenValue printed = v;
+        const uint64_t size = codegen_type_size(c, o->ast_type);
+        if (v.kind == CodegenValueConstant && size && size < 8)
+            printed.integer = ::codegen::gen::asm_constant_extended(
+                static_cast<int64_t>(v.integer), size);
         if ((v.kind == CodegenValueConstant || v.kind == CodegenValueAddress) &&
-            asm_immediate_fits(x64, cs, &v)) {
+            (asm_immediate_fits(x64, cs, &v) ||
+             asm_immediate_fits(x64, cs, &printed))) {
+            v = printed;
             o->kind = A64AsmOperandImmediate;
             vir::Type ty = vir::Type::I64;
             if (v.kind == CodegenValueAddress)

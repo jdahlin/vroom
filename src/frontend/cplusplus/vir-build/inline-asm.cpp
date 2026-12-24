@@ -42,6 +42,13 @@ bool Emitter::asm_constant(SemanticIndex index, int64_t &out) const
     return true;
 }
 
+/* asm_constant's value as the text has it */
+int64_t Emitter::asm_printed(SemanticIndex index, int64_t value) const
+{
+    return ::codegen::gen::asm_constant_extended(
+        value, a.size_of_type(node(index).type));
+}
+
 /* a pointer constant: the address of an object or function with static
    storage, [expr.const]/13 ("Ws", "i" of an address) */
 bool Emitter::asm_address_constant(SemanticIndex index) const
@@ -278,8 +285,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
                        o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
                        held)) {
             const char *letters = text.data();
+            const uint64_t size = a.size_of_type(
+                node(o.as<SemanticNode::Kind::GnuAsmOperand>().expression())
+                    .type);
             while (*letters && !::codegen::gen::asm_immediate_letter(
-                                   r.target, *letters, held))
+                                   r.target, *letters, held, size))
                 letters++;
             if (!x64 && !held && strchr(text.data(), 'Z'))
                 made.kind = AsmKind::Zero;
@@ -384,7 +394,9 @@ bool Emitter::asm_statement(const SemanticNode &n)
             if (asm_constant(
                     o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
                     held)) {
-                made.value = word(static_cast<uint64_t>(held));
+                made.value = word(static_cast<uint64_t>(asm_printed(
+                    o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
+                    held)));
             } else {
                 /* an address constant: the symbol's address */
                 made.value = value(

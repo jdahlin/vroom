@@ -47,10 +47,10 @@ static bool flag_condition(const char *text)
         "a",  "ae",  "b",  "be",  "c",  "e",   "g",  "ge",  "l",  "le",
         "o",  "p",   "s",  "z",   "na", "nae", "nb", "nbe", "nc", "ne",
         "ng", "nge", "nl", "nle", "no", "np",  "ns", "nz",  "pe", "po"};
+    bool known = false;
     for (const char *condition : conditions)
-        if (!strcmp(text, condition))
-            return true;
-    return false;
+        known = known || !strcmp(text, condition);
+    return known;
 }
 
 static Optional<Scalar> integer_of_size(uint64_t size)
@@ -235,8 +235,9 @@ bool AssemblyLowering::input_kind(const char *constraint,
         auto held = lowering.constant(made.expression);
         if (held) {
             const char *letter = constraint;
-            while (*letter &&
-                   !codegen::gen::asm_immediate_letter(target, *letter, *held))
+            while (*letter && !codegen::gen::asm_immediate_letter(
+                                  target, *letter, *held,
+                                  codegen::gen::scalar_size(*scalar)))
                 letter++;
             if (!x64 && !*held && strchr(constraint, 'Z'))
                 made.kind = Kind::Zero;
@@ -378,7 +379,10 @@ bool AssemblyLowering::immediate_operand(Operand &made)
     auto scalar = lowering.scalar_of(made.expression.type());
     if (scalar && *scalar != Scalar::Ptr) {
         auto held = lowering.constant(made.expression);
-        made.value = b.integer(vir::Type::I64, held.value_or(0));
+        made.value =
+            b.integer(vir::Type::I64, codegen::gen::asm_constant_extended(
+                                          held.value_or(0),
+                                          codegen::gen::scalar_size(*scalar)));
         return true;
     }
     made.value = lowering.expression(made.expression, b);
