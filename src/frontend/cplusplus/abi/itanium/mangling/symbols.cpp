@@ -103,6 +103,7 @@ bool ItaniumMangler::mangled_name(sema::Declared e)
 bool ItaniumMangler::encoding(sema::Declared e)
 {
     ScopedValue<EntityIndex> outer(derived_for);
+    ScopedValue<bool> outer_type(type_tagged);
     OwnedArray<TokenIndex> outer_tags = std::move(derived_tags);
     find_derived_tags(e);
     bool written = encoding_with_tags(e);
@@ -133,6 +134,7 @@ bool ItaniumMangler::encoding_with_tags(sema::Declared e)
         return false;
     if (x.kind == Entity::Kind::Variable)
         return true;
+    ScopedValue<bool> plain(plain_signature, plain_signature || type_tagged);
     if (!enable_if_qualifier(e))
         return false;
     if (!bare_function_type(x.type))
@@ -282,6 +284,7 @@ bool ItaniumMangler::encoding_of_specialization(sema::Declared e)
     /* a variable template's specialization: <data name> */
     if (table[e].kind == Entity::Kind::Variable)
         return true;
+    ScopedValue<bool> plain(plain_signature, plain_signature || type_tagged);
     if (!enable_if_qualifier(e))
         return false;
     QualifiedType pattern = table[pattern_of].type;

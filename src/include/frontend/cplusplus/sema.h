@@ -12157,7 +12157,6 @@ class SemanticAnalysis
        function */
     uint8_t
     default_argument_closure_context(Optional<sema::Function> function) const;
-    bool specialization_visible(sema::FunctionOrVariable e) const;
     bool unit_local(sema::Declared e) const;
     bool unit_local_uncached(sema::Declared e) const;
     /* unit_local's answers within one outermost query of it,
