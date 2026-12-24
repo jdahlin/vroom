@@ -2300,7 +2300,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "a weak declaration cannot have internal "
                               "linkage",
                               "ext.gnu");
-        if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
+        if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility |
+                          GnuFlag::ProtectedVisibility)) &&
             (x.automatic ||
              (x.abi_tag && g.abi_tag && !same_abi_tag(x.abi_tag, g.abi_tag)) ||
              (!m.qualifier.is_global() && g.abi_tag && !x.abi_tag)))

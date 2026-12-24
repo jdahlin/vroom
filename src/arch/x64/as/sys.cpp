@@ -687,7 +687,7 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                     return as::x64_raw(a, b, n);
                 }
                 if (port->kind == as::XkImm && port->hasv && !port->v.add &&
-                    !port->v.sub) {
+                    !port->v.sub && port->v.c >= -128 && port->v.c <= 255) {
                     b[static_cast<size_t>(n++)] = static_cast<uint8_t>(
                         (out ? 0xe6 : 0xe4) | (acc->size != 1));
                     b[static_cast<size_t>(n++)] =
@@ -763,7 +763,7 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         /* int $n */
         if (!strcmp(mn, "int") && nops == 1 && o[0].kind == as::XkImm &&
-            !o[0].v.add && !o[0].v.sub) {
+            !o[0].v.add && !o[0].v.sub && o[0].v.c >= -128 && o[0].v.c <= 255) {
             uint8_t b[2] = {0xcd, static_cast<uint8_t>(o[0].v.c)};
 
             if (o[0].v.c == 3) /* (MC: int $3 is int3) */

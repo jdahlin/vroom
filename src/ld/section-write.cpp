@@ -92,7 +92,7 @@ VPRIV void input_section_write(void *arg, size_t j)
                 v = 0;
             } else {
                 v = ld::global_symbol_address(ctx, g);
-                if (uint64_t plt = ld::a64_ifunc_plt_global(ctx, g))
+                if (uint64_t plt = ld::ifunc_plt_global(ctx, g))
                     v = plt; /* an ifunc: its address is its PLT entry */
             }
             ld::u64_store(dst + 8 * k, v);
@@ -128,7 +128,7 @@ VPRIV void input_section_write(void *arg, size_t j)
             } else {
                 v = ld::input_section_address(
                     ctx, o->first_input_section + y->st_shndx, y->st_value);
-                if (uint64_t plt = ld::a64_ifunc_plt_local(
+                if (uint64_t plt = ld::ifunc_plt_local(
                         ctx, o, ctx->output.got_locals.v[k].symbol_index))
                     v = plt;
             }

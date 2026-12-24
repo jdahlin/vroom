@@ -3246,6 +3246,21 @@ VPRIV CodegenValue virbuild_fconst(CodegenContext *e, uint64_t bits, int size)
                        .register_number = (uint8_t)r);
 }
 
+/* the source being lowered may fuse a * b + c: -ffp-contract, and #pragma STDC FP_CONTRACT in
+   the function it is from (the copy's, where the walker inlines) */
+static bool virbuild_contraction_is_allowed(const CodegenContext *e)
+{
+    uint32_t function = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        function = e->walk_state->inline_call->function;
+    uint8_t flags = codegen_body_flags(e->compile_context, function);
+
+    if (flags & cc::AstBodyFlagNoContraction)
+        return false;
+    return (flags & cc::AstBodyFlagContraction) ||
+           !e->compile_context->o->no_fp_contract;
+}
+
 /* a is the product an expression just made (in its name still), or that negated: the fmul, else 0.
  * *fl: VIR_INSN_FLAG_NEGP when negated. */
 static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
@@ -3256,7 +3271,7 @@ static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
 
     *fl = 0;
     /* (arm64 only: the one lowering with fmadd) */
-    if (e->compile_context->o->no_fp_contract ||
+    if (!virbuild_contraction_is_allowed(e) ||
         e->compile_context->o->target > pp::PpDarwin ||
         a->kind != CodegenValueRegister ||
         a->register_number < VIRBUILD_FLOAT_REGISTER_FIRST ||

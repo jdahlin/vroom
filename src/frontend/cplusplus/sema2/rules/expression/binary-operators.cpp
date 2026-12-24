@@ -103,18 +103,56 @@ static bool compares(BinaryOperator op)
     }
 }
 
+/* the parts of an operation of the form left-operand op right-operand */
+Optional<ExpressionRules::BinaryOperands>
+ExpressionRules::binary_operands(SyntaxElement written)
+{
+    using Result = Optional<BinaryOperands>;
+    if (written.is_token())
+        return none_value;
+    return syntax::Expression(written).visit(Overloaded{
+        [](syntax::Expression) -> Result { return none_value; },
+        [](MultiplicativeOperation e) -> Result { return operands_of(e); },
+        [](AdditiveOperation e) -> Result { return operands_of(e); },
+        [](ShiftOperation e) -> Result { return operands_of(e); },
+        [](ThreeWayComparison e) -> Result { return operands_of(e); },
+        [](RelationalOperation e) -> Result { return operands_of(e); },
+        [](EqualityOperation e) -> Result { return operands_of(e); },
+        [](AndOperation e) -> Result { return operands_of(e); },
+        [](ExclusiveOrOperation e) -> Result { return operands_of(e); },
+        [](InclusiveOrOperation e) -> Result { return operands_of(e); },
+    });
+}
+
 /* [expr.mul]/2, [expr.add]/1, [expr.shift]/1, [expr.rel]/2, [expr.eq]/2,
    [expr.bit.and]/1, [expr.xor]/1, [expr.or]/1: what an operand of
    arithmetic type may be: an integral or floating-point one here; a
    pointer (of +, -, the relational and equality operators) is not in the
-   model yet */
-Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
-                                                       BinaryOperands parts)
+   model yet.  a + b + c + ... groups to the left, as deep as it is long:
+   a loop, from the innermost operation out, not a recursion */
+Analysed<Expression> ExpressionRules::binary_operation(BinaryOperands parts)
+{
+    ScratchFrame<BinaryOperands> outer(context.scratch);
+    while (auto inner = binary_operands(parts.left)) {
+        outer.append(parts);
+        parts = *inner;
+    }
+    auto value = binary_operation(operand_of_target(parts.left), parts);
+    for (uint32_t i = outer.size(); i-- > 0;) {
+        if (value && value->kind() == ExpressionKind::Property)
+            value = property_read(*value);
+        value = binary_operation(value, outer[i]);
+    }
+    return value;
+}
+
+Analysed<Expression>
+ExpressionRules::binary_operation(Analysed<Expression> left,
+                                  BinaryOperands parts)
 {
     auto op = binary_operator(parts.op);
     if (!op)
-        return context.not_yet(written, "expr.compound", "this operator");
-    auto left = operand_of_target(parts.left);
+        return context.not_yet(parts.op, "expr.compound", "this operator");
     auto right = operand_of_target(parts.right);
     if (auto poison = poisoned(left, right))
         return *poison;

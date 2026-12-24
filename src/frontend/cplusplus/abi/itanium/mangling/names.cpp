@@ -4,6 +4,8 @@
  * [abi:mangling-special-ctor-dtor]'s names of operators, constructors and
  * destructors.
  */
+#include <string_view>
+
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -328,34 +330,10 @@ bool ItaniumMangler::enable_if_term_of(const EnableIfTerm &term)
        <abi-tags> ::= <abi-tag> [<abi-tags>]
        <abi-tag> ::= B <source-name>
 
-   after the name, from GNU's __attribute__((abi_tag("tag"))) (one tag:
-   the string literal's characters).  [impl.gnu] [impl.clang] A function or
-   variable also has the tag of the class its return type or its type
-   names, through pointers, references and arrays: S f() is _Z1fB1Tv for a
-   tagged S.  Tags are written sorted, once each. */
-/* the abi_tag of the class a type names through pointers, references and
-   arrays */
-TokenIndex ItaniumMangler::class_abi_tag(QualifiedType t)
-{
-    for (;;) {
-        const struct Type &r = record(t);
-        if (r.kind != Type::Kind::Pointer &&
-            r.kind != Type::Kind::LvalueReference &&
-            r.kind != Type::Kind::RvalueReference &&
-            r.kind != Type::Kind::Array)
-            break;
-        t = r.operand;
-    }
-    if (record(t).kind == Type::Kind::ClassType && record(t).entity) {
-        EntityIndex c = record(t).entity;
-        if (analysis.entity_table[c].abi_tag)
-            return analysis.entity_table[c].abi_tag;
-        return analysis.template_abi_tag(analysis.declared_of(c));
-    }
-    return TokenIndex{};
-}
-
-/* whether two abi_tag tokens are one spelling */
+   after the name, sorted, each once, from GNU's __attribute__((abi_tag("tag")))
+   (the string literal's characters).  [impl.gnu] [impl.clang] A function or
+   variable also has the tags of its return type or its type that its name does
+   not have already: S f() is _Z1fB1Tv for a tagged S. */
 bool ItaniumMangler::same_tag(TokenIndex a, TokenIndex b)
 {
     OwnedBuffer x;
@@ -365,80 +343,123 @@ bool ItaniumMangler::same_tag(TokenIndex a, TokenIndex b)
     return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
 }
 
-/* [impl.gnu] [impl.clang] a function's return-type tag is left out when the
-   mangled name has it already: the specialization of a function template
-   mangles its return type, and a tag of an enclosing name or of a parameter
-   type is written there */
-TokenIndex ItaniumMangler::implicit_abi_tag(sema::Declared e)
+/* whether tag is one of tags, from the from-th on */
+bool ItaniumMangler::has_tag(const OwnedArray<TokenIndex> &tags, TokenIndex tag,
+                             size_t from)
 {
-    const Entities &table = analysis.entity_table;
-    const Entity &x = table[e];
-    if (x.kind == Entity::Kind::Variable)
-        return class_abi_tag(x.type);
-    if (x.kind != Entity::Kind::Function ||
-        record(x.type).kind != Type::Kind::Function)
-        return TokenIndex{};
-    TokenIndex tag = class_abi_tag(record(x.type).operand);
-    if (!tag || x.instantiation)
-        return TokenIndex{};
-    for (sema::Scope s = analysis.scope_at(x.enclosing); !s.is_global();
-         s = s.parent())
-        if (table[s].abi_tag && same_tag(table[s].abi_tag, tag))
-            return TokenIndex{};
-    CheckedSpan<const QualifiedType> parameters =
-        analysis.type_table.parameters(x.type.unqualified());
-    for (uint32_t i = 0; i < record(x.type).parameter_count; i++) {
-        TokenIndex p = class_abi_tag(parameters[i]);
-        if (p && same_tag(p, tag))
-            return TokenIndex{};
-    }
-    return tag;
+    bool found = false;
+    for (size_t i = from; i < tags.size(); i++)
+        found = found || same_tag(tags[i], tag);
+    return found;
 }
 
+/* e's own abi_tag, or its template's */
+TokenIndex ItaniumMangler::own_abi_tag(sema::Declared e)
+{
+    if (analysis.entity_table[e].abi_tag)
+        return analysis.entity_table[e].abi_tag;
+    return analysis.template_abi_tag(e);
+}
+
+/* [impl.clang] derived_tags: those of the type of e, or of its return type,
+   that e's encoding does not write elsewhere.  As clang does, both are
+   written to see which tags they have, and taken back: what is a
+   substitution, or a template parameter in the signature of a
+   specialization, brings none */
+void ItaniumMangler::find_derived_tags(sema::Declared e)
+{
+    const Entity &x = analysis.entity_table[e];
+    derived_tags.clear();
+    derived_for = 0;
+    if (finding_tags)
+        return;
+    QualifiedType of = x.type;
+    if (x.kind == Entity::Kind::Function) {
+        if (record(x.type).kind != Type::Kind::Function)
+            return;
+        of = record(x.type).operand;
+    }
+    if (record(of).kind == Type::Kind::Fundamental)
+        return;
+    ScopedValue<bool> finding(finding_tags, true);
+    /* (what has no rule is refused when it is written) */
+    ScopedValue<const char *> no_refusal(refused);
+    ScopedValue<const char *> no_part(refused_in);
+    ScopedValue<uint64_t> parameters(template_params_written);
+    size_t used = written_tags.used.size();
+    size_t spelled = written_tags.spelled.size();
+    ItaniumEncoder::Mark start = enc.position();
+    OwnedArray<TokenIndex> of_type;
+    if (result_type(of))
+        for (size_t i = used; i < written_tags.used.size(); i++)
+            if (!has_tag(of_type, written_tags.used[i]))
+                of_type.append(written_tags.used[i]);
+    enc.rewind(start);
+    written_tags.truncate(used, spelled);
+    if (of_type.empty())
+        return;
+    (void)encoding_with_tags(e);
+    enc.rewind(start);
+    derived_tags.clear();
+    for (TokenIndex tag : of_type)
+        if (!has_tag(written_tags.used, tag, used))
+            derived_tags.append(tag);
+    written_tags.truncate(used, spelled);
+    derived_for = e.index();
+}
+
+/* a variable of the global namespace is mangled when it has tags */
 bool ItaniumMangler::has_abi_tag(sema::Declared e)
 {
-    return analysis.entity_table[e].abi_tag || implicit_abi_tag(e);
+    if (analysis.entity_table[e].abi_tag)
+        return true;
+    find_derived_tags(e);
+    bool any = !derived_tags.empty();
+    derived_for = 0;
+    return any;
 }
 
+/* (clang writes no tag for a namespace's own name) */
 void ItaniumMangler::abi_tags(sema::Declared e)
 {
-    TokenIndex own = analysis.entity_table[e].abi_tag;
-    if (!own)
-        own = analysis.template_abi_tag(e);
-    TokenIndex implicit = implicit_abi_tag(e);
-    if (!own) {
-        own = implicit;
-        implicit = TokenIndex{};
-    }
-    if (!own)
+    TokenIndex own = own_abi_tag(e);
+    if (own)
+        written_tags.used.append(own);
+    if (analysis.entity_table[e].kind == Entity::Kind::NamespaceEntity)
         return;
-    OwnedBuffer first;
-    analysis.token_spelling(own, first.get());
-    OwnedBuffer second;
-    const OwnedBuffer *low = &first;
-    const OwnedBuffer *high = &first;
-    bool two = false;
-    if (implicit) {
-        analysis.token_spelling(implicit, second.get());
-        size_t common = std::min(first.size(), second.size());
-        int order = memcmp(first.data(), second.data(), common);
-        if (!order)
-            order = first.size() > second.size();
-        two = order != 0 || first.size() != second.size();
-        if (order > 0) {
-            low = &second;
-            high = &first;
-        } else {
-            high = &second;
+    OwnedArray<TokenIndex> tags;
+    if (own)
+        tags.append(own);
+    if (derived_for == e.index()) {
+        for (TokenIndex tag : derived_tags) {
+            tags.append(tag);
+            written_tags.used.append(tag);
         }
+        derived_for = 0;
     }
-    /* (the spelling has its quotes) */
-    enc.write(Terminal::BAbiTag);
-    enc.source_name(low->data() + 1, low->size() - 2);
-    if (!two)
-        return;
-    enc.write(Terminal::BAbiTag);
-    enc.source_name(high->data() + 1, high->size() - 2);
+    for (TokenIndex tag : tags)
+        written_tags.spelled.append(tag);
+    OwnedBuffer last;
+    for (size_t written = 0; written < tags.size(); written++) {
+        /* the least tag above the last one (the spelling has its quotes) */
+        OwnedBuffer next;
+        for (TokenIndex tag : tags) {
+            OwnedBuffer spelled;
+            analysis.token_spelling(tag, spelled.get());
+            std::string_view text(spelled.data(), spelled.size());
+            if (written && text <= std::string_view(last.data(), last.size()))
+                continue;
+            if (!next.size() ||
+                text < std::string_view(next.data(), next.size())) {
+                next.clear();
+                common::buffer_append(next.get(), text.data(), text.size());
+            }
+        }
+        enc.write(Terminal::BAbiTag);
+        enc.source_name(next.data() + 1, next.size() - 2);
+        last.clear();
+        common::buffer_append(last.get(), next.data(), next.size());
+    }
 }
 
 bool ItaniumMangler::unqualified_name_without_tags(sema::Declared e,

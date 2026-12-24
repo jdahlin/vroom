@@ -50,6 +50,56 @@ Template:
 
 ## Entries
 
+### 2026-12-24 C ignores the FP_CONTRACT and FENV_ACCESS pragmas
+- **Symptom**: none in a project; found by the review of 2026-12-24.  C, every level: with
+  `#pragma STDC FP_CONTRACT OFF`, `a * b + c` is still one fused operation (arm64); with
+  `#pragma STDC FENV_ACCESS ON`, `1.0 / 3.0` is folded in the default rounding mode, and an
+  unused division raises no exception.
+- **Reduced**: `double f(double a, double b, double c) { _Pragma("STDC FP_CONTRACT OFF") return a * b + c; }`
+  with `f(1 + 0x1p-30, 1 - 0x1p-30, -1)`: `-0x1p-60` for 0.
+- **Root cause**: the C front end skipped every `STDC` pragma.  The back end had both properties
+  (a function's flags, for C++ and for `-ffp-contract=`), and nothing told it.
+- **Why nothing caught it**: the pragma's tests were C++ ones, and a skipped pragma has no
+  diagnostic.
+- **Fix and test**: the commit that adds this entry; `src/test/vcc/pragma-stdc.c` and
+  `src/test/asm-shape/a64-fp-contract-pragma.c` fail without it.
+- **Class**: new: a construct that is accepted and dropped.
+- **Structure**: a pragma that changes what a program means is to be handled or reported, not skipped.
+  C++ still skips FENV_ACCESS, in both analyses (TODO.md, R24-101).  The flags are a function's: OFF in
+  one block counts for all of it, ON only when it holds at every statement.
+
+### 2026-12-24 The tags of an inline namespace are missing from symbols
+- **Symptom**: none in a project; found by the review of 2026-12-24.  The default C++ analysis:
+  a function that returns `std::string`, or a variable of its type, has a symbol without
+  libstdc++'s `B5cxx11`, so it does not link with what another compiler built; and a static variable
+  of a template or inline function is another one than the other compiler's.
+- **Reduced**: `#include <string>` and `std::string f() { return {}; }`: `_Z1fv` for `_Z1fB5cxx11v`.
+- **Root cause**: a namespace's `abi_tag` was dropped, on the belief that clang never writes it.
+  It is not written after the namespace's name, but it is a tag of the classes in it, which a
+  name outside must have.
+- **Why nothing caught it**: the test of `abi_tag` had the belief as its expectation, for
+  functions of the namespace itself; the projects are built with libc++, which has no such tag.
+  The first fix then guessed which tags a name has already from the types of the function, where
+  the symbol of a specialization writes its template's (`Da`, `T_`): found by review before it
+  reached main.
+- **Fix and test**: the commit that adds this entry, and the one that finds the tags by writing the
+  name and taking it back, as clang does; `src/test/cxx/mangle/abi-tag.cpp` and
+  `cxx/run/abi-tag-written-names.cpp`, whose symbols are clang's.
+- **Class**: new: a rule of the ABI believed, not checked.
+- **Structure**: none known; an expectation of a symbol is to be another compiler's answer.
+
+### 2026-12-24 `__is_target_arch` and its like answer 0
+- **Symptom**: none in a project; found by the review of 2026-12-24.  C and C++, every target:
+  `#if __is_target_arch(x86_64)` is false, so the program takes the branch of another target.
+- **Reduced**: `int x = __is_target_os(linux);` is 0.
+- **Root cause**: the answers were taken from clang once, for a list of operands which had none
+  that is true, and an operand that is not in the table is 0.
+- **Why nothing caught it**: no test asked, and a query of an unknown operand is valid.
+- **Fix and test**: the commit that adds this entry; `driver-target-queries-*` in
+  `src/tests.cmake`, nine triples.
+- **Class**: new: a table's missing row is an answer.
+- **Structure**: what depends on the target is computed from the target, not looked up.
+
 ### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `u64::MAX > 5` was false, `!(5 > 3) as i32` was -2; and `const X: i32 = i32::MAX + 1`
@@ -73,6 +123,23 @@ Template:
 - **Class**: A (what the source said of a type was not recorded).
 - **Structure**: while an instance is checked, `T` is a type of its own that knows its bounds
   (it was not yet: see the next entry).
+
+### 2026-12-24 A gather's mask not evaluated (found in review)
+- **Symptom**: in C, `_mm512_mask_i32gather_epi32(src, (calls++, 0xffff), at, p, 4)` left
+  `calls` at 0, at every level.
+- **Reduced**: that call; the source, the index and the base were evaluated.
+- **Root cause**: a gather whose mask is known to be all ones becomes the plain gather, and
+  `X86Operator::drops` names the arguments that are then evaluated only for what they do.
+  For a gather it named the source, argument 0, and not the mask, argument 3: the other
+  operators' dropped arguments all follow their operands, a gather's surround them.
+- **Why nothing caught it**: the tests of gathers pass constants.  C++ was right by another
+  way: it takes only a mask that is a constant expression.
+- **Fix and test**: `drops` names both; `vcc/gather-mask-evaluated` counts each argument of
+  the ymm and zmm forms (without the fix: one 0 among nine 1s).
+- **Class**: B (which arguments an operator reads is said twice: by the lowering that reads
+  them and by `drops`).
+- **Structure**: one table of each builtin's arguments (operand, dropped, constant), from which
+  both are made.
 
 ### 2026-12-24 Rust: a generic body still sees what `T` stands for
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
@@ -115,6 +182,115 @@ Template:
   (`FunctionLowering::matched_at`), which `bind` copies whole; `rust/run/patterns.rs`.
 - **Class**: A (the length is dropped on the way, and the store cannot tell).
 - **Structure**: patterns could be given a `Reached`, as places are, in place of a bare `Value`.
+
+### 2026-12-24 The static of an explicitly instantiated function is one per object file
+- **Symptom**: none in a project; found by review.  The default C++ analysis: two translation units with
+  `template int &number<short>();` have one function, but each its own variable, and one guard for both.
+- **Reduced**: `template <class T> int &number() { static int n; return n; } template int &number<short>();`:
+  `number<short>()::n` is a local symbol.
+- **Root cause**: the variable was made weak when its function is `linkonce`; an explicitly instantiated
+  one is weak without that, as it is emitted used or not.
+- **Why nothing caught it**: the programs of `cxx/run` are one translation unit each.
+- **Fix and test**: the commit that adds this entry; `cxx/run/temp.explicit-static-local.cpp`.
+- **Class**: as the hidden static's guard: two symbols that belong together get their properties apart.
+- **Structure**: as there.
+
+### 2026-12-24 C drops x86-64's segment address spaces
+- **Symptom**: none in a project; found by review.  C, x86-64: `*(long __seg_fs *)0x28` reads address 0x28.
+- **Root cause**: an attribute that clang knows and vcc does not is skipped without a message, and
+  `address_space` was one.
+- **Why nothing caught it**: the only user known is the x86-64 kernel, which is not built.
+- **Fix and test**: refused for now (TODO.md, R24-107); `diag/address_space_x86.c`.
+- **Class**: a construct that is accepted and dropped.
+- **Structure**: an attribute that changes what a program means is to be handled or reported.
+
+### 2026-12-24 A hidden static's guard is shared between shared objects
+- **Symptom**: C++, both analyses: a static with hidden visibility is a variable of its own in each
+  shared object, but its guard variable was exported.  The second object finds the first one's
+  guard set and reads its own variable as 0.
+- **Reduced**: `inline int &counter() { static int n = make(); return n; }` under
+  `#pragma GCC visibility push(hidden)`, in a header of two shared objects.
+- **Root cause**: the guard is made from the variable's name and linkage; its visibility was not
+  passed on.  With the `visibility` attribute it was wrong before the pragma worked.
+- **Why nothing caught it**: the symbols of guards were compared with clang's only where all is of
+  default visibility.
+- **Fix and test**: the commit that adds this entry; `cxx/run/guard-visibility.cpp` (its symbols
+  are clang's) fails without the fix.
+- **Class**: a new one: two symbols that belong together get their properties apart.
+- **Structure**: a guard takes linkage, group and visibility from the variable's symbol as one
+  value.
+
+### 2026-12-24 The x86-64 assembler takes `%fs` for `%rsp`
+- **Symptom**: `push %fs` is encoded as `push %rsp`, and so are `%gs` and `pop`;
+  `movabsq 0x100000000, %rax` loads the address as a number, `movabsb %al, address` becomes an
+  immediate move, and `movq 0x123456789a, %rax` cuts the address.
+- **Reduced**: the lines above.
+- **Root cause**: the encoders took a register's number without its class, and `movabs` had the
+  form with an immediate alone.
+- **Why nothing caught it**: compilers do not write these; `vtest asm-random` neither.
+- **Fix and test**: the commit that adds this entry; `vas-obj/x86-absolute-moves.s` (clang's
+  object) and `x86-err-absolute-moves.s` fail without the fix.
+- **Class**: a new one: an operand's kind is not checked before its number is used.
+- **Structure**: a register operand gives its number only to who asks for its class.
+
+### 2026-12-24 C++ ignores the pragmas that name symbols
+- **Symptom**: C++, both analyses: `#pragma GCC visibility push(hidden)`, `#pragma weak` and
+  `#pragma redefine_extname` changed nothing.  A shared library exports what it hides, a weak
+  function clashes or fails to link, a renamed one calls the old name.
+- **Reduced**: `#pragma GCC visibility push(hidden)`, `void f() {}`: `f` has default visibility.
+- **Root cause**: the C++ preprocessor knew the pragmas, so that nothing warned about them, but no
+  phase after it was told.
+- **Why nothing caught it**: only the C files of `vtest pic` have the pragmas; no program's own
+  output shows a symbol's visibility.
+- **Fix and test**: the commit that adds this entry; `cxx/run/pragma-visibility-weak-extname.cpp`
+  (its symbols are clang's) and `diag/cxx-pragma-visibility-weak.cpp` fail without the fix.
+  `#pragma weak a = b` is refused, as the `alias` attribute is.
+- **Class**: a new one: the front end accepts a construct it does not implement.
+- **Structure**: a pragma is either acted on, refused, or in the list of those that are known to
+  mean nothing here; "known" alone silences the warning only.
+
+### 2026-12-24 A program with an ifunc prints garbage (x86-64)
+- **Symptom**: x86-64, `vlink`: a call of a function with the `ifunc` attribute, or its address,
+  is the resolver's.  glibc's own are not concerned in a dynamic program (`ld.so` resolves them);
+  a static one did not link.
+- **Reduced**: `int f(int) __attribute__((ifunc("choose")));` called from `main`.
+- **Root cause**: entries that the start-up code fills in (`R_*_IRELATIVE`) were written for arm64,
+  in arm64's directory; x86-64's relocation code took the symbol's value as an address.
+- **Why nothing caught it**: the test was named `ifunc.aarch64.c` and the static mode excluded on
+  x86-64, for this gap.  The gap was in `TODO.md`, the link did not say so.
+- **Fix and test**: the commit that adds this entry; the entries are the linker's for both CPUs
+  (`ld/ifunc.cpp`).  `vlink-dyn/ifunc.c` in every link mode, and the static mode of all the
+  suite's programs on x86-64.
+- **Class**: a new one: a symbol type the linker does not implement for a target is taken for a
+  function.
+- **Structure**: a linker's switch over symbol and relocation types with no default: what a target
+  lacks is an error.
+
+### 2026-12-24 The x86-64 assembler cuts what does not fit
+- **Symptom**: `addq $4294967296, %rax` adds 0; `movq 4294967296(%rbx), %rax` reads `(%rbx)`;
+  `pushw $1` pushes 8 bytes.  Assembler sources and inline assembly.
+- **Reduced**: the lines above.
+- **Root cause**: the encoder writes the low bytes of an immediate or displacement and never asked
+  whether the rest was its extension; `pushw` and `popw` lacked the operand-size prefix.
+- **Why nothing caught it**: the suites compare what compilers write, which always fits;
+  `vtest asm-random` takes values that fit.
+- **Fix and test**: the commit that adds this entry; `vas-obj/x86-immediate-range.s` (clang's
+  object) and `x86-err-immediate-range.s` (the lines clang rejects) fail without the fix.
+- **Class**: a new one: a narrowing without a check.
+- **Structure**: one function that writes a field takes the value whole and fails when it does not
+  fit, so that no form can leave the check out.
+
+### 2026-12-24 `#embed` cuts a long prefix or suffix
+- **Symptom**: C23: with a `prefix()`, `suffix()` or `if_empty()` of more than 256 tokens the array
+  is short; with a malformed parameter it lacks the file, and no error says so.
+- **Reduced**: `prefix(` and 300 numbers `)`: 128 of them are in the array.
+- **Root cause**: the tokens went into an array of 256 on the stack, and the loop stopped when it
+  was full; a parameter that did not parse returned as if there were no directive.
+- **Why nothing caught it**: the tests' lists have one or two elements.
+- **Fix and test**: the commit that adds this entry; `vcc/embed_long_parameters.c` and
+  `diag/embed_parameters.c` fail without the fix.
+- **Class**: a new one: a fixed-size buffer whose end is not an error.
+- **Structure**: `EmbedList` grows.  Elsewhere: an array with a bound reports when it is full.
 
 ### 2026-12-24 Rust: a macro takes the rule for a literal
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.

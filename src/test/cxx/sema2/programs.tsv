@@ -6,6 +6,7 @@ abi-mangle-requires-inline-ns	compiles
 abi-tag-class-template	compiles
 abi-tag-main	compiles
 abi-tag-spelling-and-siblings	compiles
+abi-tag-written-names	compiles
 abi.array-cookies-reserved-placement	compiles
 abi.class-types-primary-virtual-base-destructors	compiles
 abi.class-types-primary-virtual-base-member	compiles
@@ -1458,6 +1459,7 @@ gnu-vector-size	compiles
 gnu-vector-subscript	compiles
 gnu-vector-values	compiles
 goto-destroys	compiles
+guard-visibility	compiles
 guide-noexcept-and-lambda-requires	compiles
 harfbuzz-operators	compiles
 harfbuzz-shapes	compiles
@@ -2146,6 +2148,7 @@ over.match.class.deduct-copy-prvalue-in-specialization	compiles
 over.match.class.deduct-copy	compiles
 over.match.class.deduct-forwarded-specialization	compiles
 over.match.class.deduct-lambda-declaration	compiles
+over.match.class.deduct-member-template-constraint	compiles
 over.match.class.deduct-member-typedef-parameter	compiles
 over.match.class.deduct-user-defined-conversion	compiles
 over.match.class.deduct.overload-lambdas	compiles
@@ -2267,8 +2270,10 @@ placement-new-constructor-template-only	compiles
 pointer-to-member-incomplete-class	compiles
 postponed-bodies-grow	compiles
 pp-paste-literal-suffix	compiles
+pragma-extname-scopes	compiles
 pragma-pack-labels	compiles
 pragma-pack-layout	compiles
+pragma-visibility-weak-extname	compiles
 predefined-func-name	compiles
 predefined-name-unnamed-template-parameter	compiles
 predefined-pretty-function-clang	compiles
@@ -2343,6 +2348,7 @@ secondary-vtables	compiles
 sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
 sema2-abi-tag-components	compiles
+sema2-abi-tag-local	compiles
 sema2-access-paths	compiles
 sema2-address-numbers	compiles
 sema2-address-of-sized-overload	compiles
@@ -2429,6 +2435,7 @@ sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
 sema2-cleanup-pointer	compiles
 sema2-comma-temporary	compiles
+sema2-comparison-first-use	compiles
 sema2-comparison-returns	compiles
 sema2-complete-constructor-elsewhere	compiles
 sema2-completion-on-demand	compiles
@@ -2737,6 +2744,7 @@ sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
 sema2-object-arguments	compiles
 sema2-object-of-a-class-never-completed	compiles
+sema2-operator-chain	compiles
 sema2-operator-template-id-ends-in-two-angles	compiles
 sema2-ordering-and-friends	compiles
 sema2-out-of-line-dependent	compiles
@@ -3249,6 +3257,7 @@ temp.explicit-member-template	compiles
 temp.explicit-namespace-specialization	compiles
 temp.explicit-operator-member	compiles
 temp.explicit-qualified-definition	compiles
+temp.explicit-static-local	compiles
 temp.explicit.constructors-and-guards	compiles
 temp.explicit.extern-after-use	compiles
 temp.explicit.member-templates	compiles
@@ -3746,6 +3755,7 @@ virtual-operator	compiles
 virtual-override-less-cv-qualified-return	compiles
 virtual-thunks	compiles
 visibility-explicit-instantiation	compiles
+visibility-static-locals	compiles
 vla-parameter	compiles
 vla-type-ids	compiles
 void-t-detection	compiles

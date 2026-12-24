@@ -6,7 +6,7 @@
  * once), the image has no DT_TEXTREL and names libc.so.6 in DT_NEEDED.  On an arm64 target (a native arm64 host,
  * or VTEST_QEMU=1 on another CPU: the image runs under qemu-aarch64, not on arm64 hardware) the same files
  * run, and NAME.aarch64.expected[-MODE] replaces the expectation where the arm64 program prints something
- * else; NAME.aarch64.c files are arm64's alone (what vlink does for arm64 only: ifuncs).
+ * else; NAME.aarch64.c files are arm64's alone.
  */
 #include "check.h"
 #include "collector.h"
@@ -30,7 +30,7 @@ struct Mode {
     bool pie;
     std::array<const char *, 3> link;
     bool
-        static_link; /* -static against libc.a (arm64: ifuncs through IRELATIVE, TLS set up by libc) */
+        static_link; /* -static against libc.a (ifuncs through IRELATIVE, TLS set up by libc) */
 };
 
 const std::array<Mode, 7> modes = {{
@@ -290,17 +290,15 @@ int run_suite(const Host &h, const Options &o)
                          .parametrize("mode", mode_names.v, mode_names.n)
                          .uses({workspace});
         for (const Mode &m : modes) {
-            /* a static link is arm64's (vlink's x86-64 has no IRELATIVE); dlsym needs the loader */
+            /* dlsym needs the loader */
             if (m.static_link && strstr(program, "shared"))
                 test.exclude({{.axis = "mode", .value = m.name}},
                              "a static image has no dlsym");
             else if (m.static_link &&
-                     (strcmp(h.cpu, "aarch64") || !h.libc_a || !h.crtbegin_t ||
-                      !h.libgcc_eh || strstr(program, "canon") ||
-                      strstr(program, "rdynamic")))
-                test.exclude(
-                    {{.axis = "mode", .value = m.name}},
-                    "a static link is arm64 glibc's, and not of this program");
+                     (!h.libc_a || !h.crtbegin_t || !h.libgcc_eh ||
+                      strstr(program, "canon") || strstr(program, "rdynamic")))
+                test.exclude({{.axis = "mode", .value = m.name}},
+                             "no static glibc here, or not a static program");
         }
     }
     return collector_run("vlink-dyn", collector, judge, nullptr, o, true);

@@ -704,6 +704,22 @@ class TemplateRules
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
+    /* ... each kind of member */
+    Checked instantiate_property(Substitution &substitution, Property pattern);
+    Checked instantiate_data_member(Substitution &substitution, Class made,
+                                    DataMember pattern);
+    Checked instantiate_using(Substitution &substitution, Class made,
+                              Declaration member);
+    Checked instantiate_static_assert(Substitution &substitution,
+                                      Declaration member);
+    Checked instantiate_static_member(Substitution &substitution,
+                                      Variable pattern);
+    Checked
+    initialize_static_member(Substitution &substitution, Variable pattern,
+                             Variable declared, Type type,
+                             Optional<Expression> converted_initializer);
+    Checked instantiate_member_alias(Substitution &substitution,
+                                     Declaration member);
     Checked returnable(Location at, Type returns);
     Checked instantiate_member_function(Substitution &substitution, Class made,
                                         Declaration member);
@@ -1092,6 +1108,7 @@ class Substitution
     Optional<Outside> outside_of;
     bool within_outside(Declaration named) const;
     void instantiate_outside();
+    void known_outside(Declaration named);
     Substituted<Type> type_outside(Declaration named);
     /* the instance of the class or enumeration `pattern`: of a current
        instantiation, of its member at any depth ([temp.dep.type]/9.2), or

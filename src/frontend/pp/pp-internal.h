@@ -767,6 +767,9 @@ VPRIV void prefix_macro_used(pp::Context *p, uint32_t id);
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */
 extern size_t header_cache_memory_limit;
+/* clang's __is_target_*(operand): query a pp::PpBuiltinIsTarget* */
+VPRIV int target_query_answer(const pp::Opts *options, int query,
+                              const char *operand);
 VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
                                        uint32_t *psig);
 VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
@@ -825,7 +828,7 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t);
 VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e);
 VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
-                              uint64_t *v);
+                              uint64_t *v, bool *negative);
 /* include.c: pstrdup, used by embed.c; embed.c: #embed */
 VPRIV char *string_copy(pp::Context *p, const char *s, size_t n);
 VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,

@@ -117,7 +117,7 @@ struct Object {
         local_needs_tlsgd; /* local k is the target of a general-dynamic TLS access (shared objects) */
     uint32_t *local_tlsgd_index; /* its pair of .got slots, the first's index */
     std::atomic<uint8_t>
-        *local_ifunc; /* local k is an ifunc a relocation names (arm64) */
+        *local_ifunc; /* local k is an ifunc a relocation names (ifunc.cpp) */
     uint32_t *local_ifunc_index; /* its PLT entry */
     uint32_t index;
     /* symbol table output */
