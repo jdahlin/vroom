@@ -6,6 +6,7 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
  * TEXT: fill: vinsertf128
+ * NO-TEXT: fill: leaq\t16\(%rdi\)
  * TEXT: fill: %ymm0, 32\(%rdi\)
  * NO-TEXT: fill: %xmm0, 16\(%rdi\)
  * NO-TEXT: narrow: ymm

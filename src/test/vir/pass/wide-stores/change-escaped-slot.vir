@@ -1,6 +1,7 @@
 ; FORMAT: diff
 -; PASSES: canon,wide-stores
 -; CHANGES: yes
+-; EQUIV: @f 0 5 3 ; @f 0 -1 1
 -; a slot whose address is known elsewhere
 vir 1
 target x86_64-linux

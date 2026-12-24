@@ -68,10 +68,18 @@ uint64_t name_hash(const char *s)
     return mix(common::hash_bytes(s, strlen(s)));
 }
 
-/* a value: a scalar in lo (an i32 or f32 in its low half), a vector in lo (lanes 0..) and hi */
+/* a value: a scalar in lo (an i32 or f32 in its low half), a vector in lo (lanes 0..) and hi, the
+   upper half of one of 32 bytes in top */
 struct Value {
     uint64_t lo = 0, hi = 0;
+    std::array<uint64_t, 2> top = {};
 };
+
+/* what is modelled of vectors of 32 bytes: they are moved, joined and taken apart */
+bool moves_wide_vector(vir::Op op)
+{
+    return op == vir::Op::Load || op == vir::Op::Vjoin || op == vir::Op::Bparam;
+}
 
 struct Page {
     uint64_t base;
@@ -1480,7 +1488,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return values_[v];
     };
 
-    if (vir::type_is_vector(in->type) && lane_bits(in->type) == 0) {
+    if (vir::type_is_vector(in->type) && lane_bits(in->type) == 0 &&
+        (in->type != vir::Type::I64x4 || !moves_wide_vector(in->op))) {
         fail(vir::RunStatus::Unsupported, "%s of %s", oi.name,
              vir::type_name(in->type));
         return false;
@@ -1707,9 +1716,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Load:
     case vir::Op::Aload: {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
-        std::array<uint8_t, 16> bytes = {};
+        std::array<uint8_t, 32> bytes = {};
         if (vir::type_is_vector(in->type))
-            w = 16;
+            w = vir::type_size(in->type);
         if (!read(a.lo, w, bytes.data()))
             return false;
         if (in->type != vir::Type::Ptr) {
@@ -1723,6 +1732,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         }
         memcpy(&r.lo, bytes.data(), 8);
         memcpy(&r.hi, bytes.data() + 8, 8);
+        memcpy(r.top.data(), bytes.data() + 16, 16);
         if (w < 8) {
             r.lo &= (1ull << (8 * w)) - 1;
             if (in->flags & vir::VirInsnFlagMs)
@@ -1746,12 +1756,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Store:
     case vir::Op::Astore: {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
-        std::array<uint8_t, 16> bytes{};
+        std::array<uint8_t, 32> bytes{};
         vir::Type vt = f_->insns[in->b].type;
         if (vir::type_is_vector(vt))
-            w = 16;
+            w = vir::type_size(vt);
         memcpy(bytes.data(), &b.lo, 8);
         memcpy(bytes.data() + 8, &b.hi, 8);
+        memcpy(bytes.data() + 16, b.top.data(), 16);
         if (!write(a.lo, w, bytes.data()))
             return false;
         if (vt != vir::Type::Ptr) {
@@ -1876,6 +1887,14 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         }
         return true;
+    case vir::Op::Vjoin:
+        r = {.lo = a.lo, .hi = a.hi, .top = {b.lo, b.hi}};
+        break;
+    case vir::Op::Vhalf:
+        r = {.lo = a.lo, .hi = a.hi};
+        if (in->b)
+            r = {.lo = a.top[0], .hi = a.top[1]};
+        break;
     case vir::Op::Vshuffle:
     case vir::Op::Vconst:
     case vir::Op::Vsplat:
