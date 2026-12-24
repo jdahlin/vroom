@@ -236,7 +236,7 @@ uint32_t asm_x87_address(CodegenContext *e, uint32_t en)
             CodegenLvalue half = l;
             int r = virbuild_treg(e);
 
-            half.offset += 8 * k;
+            codegen_lvalue_advance(&half, static_cast<uint64_t>(8 * k));
             virbuild_register_write(
                 e, r,
                 virbuild_constant_integer(

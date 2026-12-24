@@ -627,13 +627,15 @@ static uint32_t key_hash(const void *he, unsigned ctr, uint32_t pack,
     return static_cast<uint32_t>(h >> 40) & (DR_NB - 1);
 }
 
-/* the #pragma pack state a region sees: its depth (lazy bodies) and the alignment in effect */
+/* the #pragma state a region sees: pack's depth (lazy bodies) and the alignment in effect,
+   ms_struct and STDC's */
 static uint32_t pack_key(const cc::Context *c)
 {
     return (c->npack
                 ? static_cast<uint32_t>(c->npack) << 24 | c->pack[c->npack - 1]
                 : 0) |
-           (static_cast<uint32_t>(c->ms_struct) << 23);
+           (static_cast<uint32_t>(c->ms_struct) << 23) |
+           (static_cast<uint32_t>(c->fp_state) << 20);
 }
 
 /*

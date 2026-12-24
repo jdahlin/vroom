@@ -533,6 +533,8 @@ struct RecoveryPoint {
     bool sw_default, has_pend, for_head;
     uint32_t
         again; /* the token of the last recovery: an error there again skips it */
+    uint8_t fp_state;
+    cc::OpenTag *open_tags;
 };
 CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r);
 CC_PRIVATE void recovery_skip_statement(cc::Context *c, bool top);
@@ -1024,7 +1026,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t);
 CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
                                   const cc::Declarator *d);
 CC_PRIVATE void
-lazy_body_replayed(common::VspanRange<const cc::LazyFunction> list);
+lazy_body_replayed(common::VspanRange<const cc::LazyFunction> lazy_function);
 CC_PRIVATE void lazy_body_closure(cc::Context *c);
 /* func.c */
 CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
