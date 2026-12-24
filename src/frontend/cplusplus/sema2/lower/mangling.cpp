@@ -800,7 +800,7 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
 void Mangler::template_name(Template of)
 {
     if (auto position = of.parameter_position()) {
-        template_parameter(*position);
+        template_parameter(*position, true);
         return;
     }
     if (substitution(of))
@@ -822,7 +822,8 @@ void Mangler::template_name(Template of)
 /* [abi:mangle.template-param]: "<template-param> ::= T_  # first template
    parameter", "::= T <parameter-2 non-negative number> _", a template
    template-parameter's a substitution candidate */
-void Mangler::template_parameter(TemplateParameterPosition position)
+void Mangler::template_parameter(TemplateParameterPosition position,
+                                 bool names_template)
 {
     TemplateParameterPosition encoded = encoded_position(position);
     /* [abi:mangling-compression]: a pack of an enclosing class template in
@@ -834,8 +835,14 @@ void Mangler::template_parameter(TemplateParameterPosition position)
     /* (no parameter written by its index) */
     if (enclosing)
         encoded = {.depth = UINT16_MAX, .index = position.index, .pack = true};
+    /* ([impl.clang]: the name of a member template's template
+       template-parameter is another in its constraint) */
+    bool leveled = names_template && signature_depth > 0 && in_constraint &&
+                   !in_specialized_head;
     for (uint32_t i = 0; i < candidates.size(); i++)
-        if (candidates[i].parameter == encoded) {
+        if (candidates[i].parameter == encoded &&
+            candidates[i].names_template == names_template &&
+            candidates[i].leveled == leveled) {
             writer.substitution(i);
             return;
         }
@@ -843,7 +850,9 @@ void Mangler::template_parameter(TemplateParameterPosition position)
         writer.write(itanium::Terminal::UnderscoreSUBSTPACKSubstitutedPack);
     else
         write_parameter(position);
-    candidates.append({.parameter = encoded});
+    candidates.append({.leveled = leveled,
+                       .parameter = encoded,
+                       .names_template = names_template});
 }
 
 /* the parameter's place in its own template-head alone, but in a
@@ -2375,7 +2384,7 @@ void Mangler::compound_type(Type written)
         Specialization s = context.specialization(*specialization);
         /* ("<template-template-param> <template-args>") */
         if (auto position = s.of().parameter_position()) {
-            template_parameter(*position);
+            template_parameter(*position, true);
             template_args(s);
             return;
         }

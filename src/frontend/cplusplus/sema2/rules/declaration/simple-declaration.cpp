@@ -880,6 +880,8 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
                                        const DeclSpecifiers &specifiers)
 {
     auto declared = function_entity(meaning, returns, specifiers);
+    if (declared && declared->member_of())
+        Function(*declared).mark_declared_outside(context);
     if (!declared || !specifiers.inline_)
         return declared;
     /* [dcl.inline]/5: "If a definition of a function or variable is

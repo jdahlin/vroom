@@ -388,8 +388,33 @@ Checked TemplateRules::may_nest(Location at)
                               context.template_depth());
 }
 
+/* `pattern`, a default argument of `used`, instantiated: its closure types are
+   the function's.  [impl.clang]: written in its class they are the default
+   argument's, else of the function, numbered when it is inline */
+static Analysed<Expression> argument_instance(Context &context, Function used,
+                                              uint32_t place, bool in_class,
+                                              Substitution &substitution,
+                                              Expression pattern)
+{
+    ClosureIndex closures = context.next_closure();
+    Restore<bool> instantiates(context.within.instantiates_argument, true);
+    Optional<DeclarationIndex> in;
+    if (auto function = context.enclosing_function())
+        in = function->index();
+    Restore<Optional<DeclarationIndex>> used_in(context.within.argument_used_in,
+                                                in);
+    auto value = substitution.initializer(pattern);
+    bool named = in_class || used.is_inline() ||
+                 used.constexpr_kind() != ConstexprKind::None;
+    if (!in_class)
+        place = 0;
+    context.closures_written_in(closures, used, place, !named);
+    return value;
+}
+
 Analysed<Expression>
-TemplateRules::function_default_argument(Function used, Expression pattern)
+TemplateRules::function_default_argument(Function used, uint32_t place,
+                                         Expression pattern)
 {
     /* (a default argument's call may use a default argument) */
     if (Checked room = may_nest(used.where()); !room)
@@ -410,8 +435,13 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
         Template of = specialization->of();
         Substitution substitution(context, used.where(), of.depth(),
                                   *specialization);
-        (void)enclose(of, substitution);
-        return substitution.initializer(pattern);
+        bool of_class = enclose(of, substitution);
+        auto written = of.definition().pattern();
+        bool in_class = used.member_of() &&
+                        (of_class || !written ||
+                         !written->as_function()->is_declared_outside());
+        return argument_instance(context, used, place, in_class, substitution,
+                                 pattern);
     }
     Optional<Class> made = used.friend_of_instance();
     if (!made)
@@ -422,7 +452,8 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
     Substitution substitution(context, used.where());
     if (!enclose(*made, substitution))
         return pattern;
-    return substitution.initializer(pattern);
+    return argument_instance(context, used, place, used.member_of().has_value(),
+                             substitution, pattern);
 }
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class

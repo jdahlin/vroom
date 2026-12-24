@@ -138,7 +138,8 @@ class Mangler
     void union_selectors(ConstantAddress address, Type type);
     /* a template template-argument's or -parameter's name */
     void template_name(Template of);
-    void template_parameter(TemplateParameterPosition position);
+    void template_parameter(TemplateParameterPosition position,
+                            bool names_template = false);
     void write_parameter(TemplateParameterPosition position);
     void non_type_parameter_type(const TemplateParameter &parameter);
     bool same_template_head(Closure a, Closure b) const;
@@ -303,8 +304,10 @@ class Mangler
         StoredType type;
         /* (written in a constraint, where parameters have levels) */
         bool leveled = false;
-        /* a template template-parameter's name */
+        /* a template-parameter, a template template-parameter if
+           `names_template`: never the same candidate as a type's */
         Optional<TemplateParameterPosition> parameter;
+        bool names_template = false;
         /* a dependent <template-prefix>, `type` its member's name */
         bool prefix = false;
     };

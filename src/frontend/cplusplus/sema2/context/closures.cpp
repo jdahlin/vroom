@@ -26,7 +26,7 @@ static ClosureIndex first_in_context(const Storage &storage, ClosureIndex at)
 bool Context::closure_numbered(Closure closure)
 {
     auto context = closure.context();
-    if (!context)
+    if (!context || closure.is_unit_local())
         return false;
     auto function = context->as_function();
     if (!function || (closure.default_argument_of() && function->member_of()))
@@ -153,13 +153,24 @@ void Context::capture_expands(CaptureIndex at)
     storage.captures[at].expansion = true;
 }
 
+Optional<Function> Context::closure_function() const
+{
+    auto function = enclosing_function();
+    Optional<DeclarationIndex> index;
+    if (function)
+        index = function->index();
+    if (within.instantiates_argument && index == within.argument_used_in)
+        return none_value;
+    return function;
+}
+
 ClosureIndex Context::next_closure() const
 {
     return storage.closures.next();
 }
 
 void Context::closures_written_in(ClosureIndex first, Declaration entity,
-                                  uint32_t parameter)
+                                  uint32_t parameter, bool unit_local)
 {
     Optional<ClosureIndex> previous;
     for (ClosureIndex at = first; at.precedes(storage.closures.next());
@@ -169,6 +180,7 @@ void Context::closures_written_in(ClosureIndex first, Declaration entity,
             continue;
         record.context = entity.index();
         record.default_argument_of = parameter;
+        record.unit_local = unit_local;
         record.previous = previous;
         if (previous)
             record.first_in_context = first_in_context(storage, *previous);

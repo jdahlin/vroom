@@ -2124,7 +2124,8 @@ ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
                     return used_default(
                         context, at, parameter,
                         TemplateRules(context).function_default_argument(
-                            called, *written.default_argument));
+                            called, called.parameters().size() - i,
+                            *written.default_argument));
         /* (its analysis failed, and was reported) */
         Optional<Class> of;
         if (auto owner = called.scope().owner())
@@ -2154,7 +2155,8 @@ ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
                                    "analysed");
         return used_default(context, at, parameter,
                             TemplateRules(context).function_default_argument(
-                                called, *parameter.default_argument));
+                                called, called.parameters().size() - i,
+                                *parameter.default_argument));
     }
     return context.not_yet(called.where(), "dcl.fct.default",
                            "this default argument");

@@ -289,7 +289,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         return checked.failure();
     Optional<LambdaBody &> outer = context.active_lambda();
     Class closure_class =
-        context.declare_closure(at, context.enclosing_function());
+        context.declare_closure(at, context.closure_function());
     Closure closure = *closure_class.closure();
     LambdaBody lambda{.closure = closure_class,
                       .call = none_value,

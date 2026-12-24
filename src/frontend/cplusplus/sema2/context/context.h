@@ -119,6 +119,10 @@ struct OperandState {
     bool constant_condition = false;
     /* [dcl.fct.default]: a default argument is being analysed */
     bool in_default_argument = false;
+    /* [dcl.fct.default]: the default argument of a template's function is
+       being instantiated, used in `argument_used_in` */
+    bool instantiates_argument = false;
+    Optional<DeclarationIndex> argument_used_in;
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;
@@ -1656,7 +1660,10 @@ class Context : public Diagnostics
        default argument of its parameter `parameter` places from the last */
     ClosureIndex next_closure() const;
     void closures_written_in(ClosureIndex first, Declaration entity,
-                             uint32_t parameter);
+                             uint32_t parameter, bool unit_local = false);
+    /* [abi:closure-types]: the function a closure type made here is in: none
+       in a default argument, which names it afterwards */
+    Optional<Function> closure_function() const;
     /* [abi:closure-types]: whether its name is by its place and signature
        (else it is unique to the translation unit) */
     static bool closure_numbered(Closure closure);

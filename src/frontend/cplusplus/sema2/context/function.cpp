@@ -58,6 +58,11 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_declared_outside(Context &context)
+{
+    mutable_record(context).declared_outside = true;
+}
+
 void Function::mark_inline_out_of_class(Context &context)
 {
     auto &record = mutable_record(context);

@@ -69,8 +69,7 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
                                                Substitution &substitution)
 {
     Optional<LambdaBody &> outer = context.active_lambda();
-    Class made_class =
-        context.declare_closure(at, context.enclosing_function());
+    Class made_class = context.declare_closure(at, context.closure_function());
     Closure closure = *made_class.closure();
     context.closure_pattern(closure, from, substitution.at_element());
     if (from.has_lambda_capture())

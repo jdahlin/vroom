@@ -2342,6 +2342,8 @@ void DeclarationRules::function_template_definition(
     if (!template_redeclared(context, meaning->id, *declared, pattern,
                              specifiers, first))
         return;
+    if (pattern.member_of())
+        pattern.mark_declared_outside(context);
     /* [dcl.inline]/2: and so each specialization */
     if (specifiers.inline_)
         pattern.mark_inline(context);

@@ -104,6 +104,11 @@ Optional<Closure> Closure::previous() const
     return handle<Closure>(*home, home->closures[at].previous);
 }
 
+bool Closure::is_unit_local() const
+{
+    return home->closures[at].unit_local;
+}
+
 Optional<uint32_t> Closure::element() const
 {
     return home->closures[at].element;

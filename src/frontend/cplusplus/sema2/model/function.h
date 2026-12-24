@@ -475,6 +475,7 @@ class Function : public Declaration
     /* a member function that is inline by a declaration after its class's
        definition alone ([dcl.inline]/5 allows it): not so at the class */
     bool is_inline_out_of_class() const;
+    bool is_declared_outside() const;
     /* [class.static.mfct]: a static member function, of no object */
     bool is_static_member() const;
     /* P0847R7 (C++23): its first parameter is its explicit object
@@ -512,6 +513,7 @@ class Function : public Declaration
     void mark_inline(Context &context);
     /* ... a member's, declared so outside its class */
     void mark_inline_out_of_class(Context &context);
+    void mark_declared_outside(Context &context);
     /* P2564R3: an immediate-escalating function found to be immediate */
     void mark_immediate(Context &context);
     /* [dcl.fct.spec]/3 */

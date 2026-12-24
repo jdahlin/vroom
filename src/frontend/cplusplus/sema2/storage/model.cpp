@@ -1494,6 +1494,11 @@ bool Function::is_inline_out_of_class() const
     return record().inline_out_of_class;
 }
 
+bool Function::is_declared_outside() const
+{
+    return record().declared_outside;
+}
+
 bool Function::is_ineligible() const
 {
     return record().ineligible;

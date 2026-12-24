@@ -264,6 +264,9 @@ struct ClosureRecord {
     CaptureDefault capture_default = CaptureDefault::None;
     Optional<DeclarationIndex> context;
     uint32_t default_argument_of = 0;
+    /* (one of a member template's instance that is numbered in this
+       translation unit alone) */
+    bool unit_local = false;
     Optional<ClosureIndex> previous, pattern;
     /* [temp.variadic]/7: one made of `pattern` for an element of the packs
        of an expansion around it: which */
@@ -1182,6 +1185,8 @@ struct Storage {
         bool inline_ : 1 = false;
         /* a member first declared inline after its class's definition */
         bool inline_out_of_class : 1 = false;
+        /* a member declared again after its class's definition */
+        bool declared_outside : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
         bool explicit_ : 1 = false;

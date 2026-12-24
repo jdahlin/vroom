@@ -439,7 +439,9 @@ class TemplateRules
     /* [temp.inst]/2: a default argument `pattern` of `used`, a
        specialization's or a class specialization's member's, substituted
        where a call uses it */
+    /* (`place`: the parameter's from the last, 1 the last) */
     Analysed<Expression> function_default_argument(Function used,
+                                                   uint32_t place,
                                                    Expression pattern);
     /* [temp.dep.type]/9: whether `of` with `arguments` is a dependent type:
        one of them is, or it is "a nested class or enumeration that is a
