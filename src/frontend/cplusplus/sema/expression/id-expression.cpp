@@ -1258,6 +1258,24 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
     return AnalysisResult::WellFormed;
 }
 
+void SemanticAnalysis::note_object_access(TokenIndex t, sema::Class object,
+                                          sema::Class base)
+{
+    EntityIndex refused = 0;
+    if (!accessible_named_in(object, base, Access::Public, 0))
+        refused = base.index();
+    if (refused || inaccessible_object(t))
+        inaccessible_objects.append({.at = t, .naming = refused});
+}
+
+bool SemanticAnalysis::inaccessible_object(TokenIndex t) const
+{
+    for (size_t i = inaccessible_objects.size(); i-- > 0;)
+        if (inaccessible_objects[i].at == t)
+            return !!inaccessible_objects[i].naming;
+    return false;
+}
+
 Optional<sema::Class> SemanticAnalysis::using_naming_class(TokenIndex t) const
 {
     for (size_t i = using_named_members.size(); i-- > 0;)
@@ -1334,6 +1352,13 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         return not_supported_because(
             n, "expr.prim.id.qual",
             "a qualified-id naming neither a function nor a variable");
+    /* a set whose first function is static: the call may choose another */
+    if (x.kind == Entity::Kind::Function && has_this_object()) {
+        const Optional<sema::Class> object = current_class();
+        bool ambiguous = false;
+        if (object && *object != naming && base_step(object, naming, ambiguous))
+            note_object_access(t, *object, naming);
+    }
     /* [class.access]/4, as named_entity */
     if (!overload_set_called(t, e)) {
         VTRY(allowed, member_access_allowed(

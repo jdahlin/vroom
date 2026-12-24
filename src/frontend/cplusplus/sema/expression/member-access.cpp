@@ -723,9 +723,8 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                 for (sema::Declared o : overloads_of(e))
                     any_static =
                         any_static || !entity_table[o].nonstatic_member;
-            if (!any_static &&
-                !accessible_named_in(written_class.value(), naming->to_class(),
-                                     Access::Public, 0))
+            note_object_access(at, written_class.value(), naming->to_class());
+            if (!any_static && inaccessible_object(at))
                 return ill_formed_at_token(
                     at,
                     "the object cannot be converted to the class the member "

@@ -6483,6 +6483,12 @@ class SemanticAnalysis
         EntityIndex naming = 0;
     };
     OwnedArray<UsingNamed> using_named_members;
+    /* [class.access.base]/6: a set with a static function named in a class
+       (*this) does not convert to here (naming; 0: it does): an error when
+       the call chooses a non-static one */
+    OwnedArray<UsingNamed> inaccessible_objects;
+    bool inaccessible_object(TokenIndex t) const;
+    void note_object_access(TokenIndex t, sema::Class object, sema::Class base);
     Optional<sema::Class> using_naming_class(TokenIndex t) const;
     /* C::operator T: the conversion function of C to T */
     AnalysisResult qualified_conversion_function(QualifiedId n,

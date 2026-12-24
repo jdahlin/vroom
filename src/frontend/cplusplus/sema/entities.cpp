@@ -462,6 +462,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     virt_pure = base.virt_pure;
     declared_virtuals.clone_from(base.declared_virtuals);
     using_named_members.clone_from(base.using_named_members);
+    inaccessible_objects.clone_from(base.inaccessible_objects);
     lambdas.clone_from(base.lambdas);
     lambda_captures.clone_from(base.lambda_captures);
     declared_view_used = base.declared_view_used;

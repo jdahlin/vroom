@@ -16,4 +16,7 @@ qualified-member-inaccessible-base.cpp:17:76: error: a private or protected memb
 qualified-member-inaccessible-base.cpp:18:95: error: the object cannot be converted to the class the member is named in, an inaccessible base class ([class.access.base])
    18 | struct H2:private G1{using G1::q;}; struct I2:H2{int g(){return H2::q+q;}int h(){return ::G1::q;}}; // h bad
       |                                                                                               ^
-6 errors generated.
+qualified-member-inaccessible-base.cpp:26:39: error: the object cannot be converted to the class the member is named in, an inaccessible base class ([class.access.base])
+   26 | struct J6:J2{int i(){return ::J1::m()+::J1::m(::J1::m());}}; // bad
+      |                                       ^
+7 errors generated.
