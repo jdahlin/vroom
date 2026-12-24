@@ -475,6 +475,7 @@ class.copy.elision-retarget-declared-temporary	compiles
 class.copy.elision-template-constructor	compiles
 class.copy.elision-thrown-variable-moved	compiles
 class.copy.elision.object-keeps-its-address	compiles
+class.default.ctor-access-of-constructor-template	compiles
 class.default.ctor-base-constructor-template-no-copy	compiles
 class.default.ctor-deleted-new-and-copy-only	compiles
 class.default.ctor-implicit-with-base	compiles

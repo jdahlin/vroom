@@ -53,9 +53,11 @@ SpecialMemberRules::default_initialization(Class of, Type type, bool base)
     if (!inner)
         return none_value;
     auto constructor = inner->default_constructor();
-    if (inner->has_several_default_constructors()) {
+    bool several = inner->has_several_default_constructors();
+    if (several ||
+        (!constructor && !inner->default_constructor_is_implicit())) {
         constructor = selected_default_constructor(*inner);
-        if (!constructor)
+        if (!constructor && several)
             return Reason::Ambiguous;
     }
     if (constructor && constructor->is_deleted())
@@ -204,7 +206,7 @@ void SpecialMemberRules::deleted_subobject_destructor(Class inner)
 /* [class.default.ctor]/1: a class's default constructor may be the
    specialization of a constructor template whose parameters have default
    arguments, or one of several: what overload resolution of no arguments
-   finds */
+   finds, whoever asks (it is kept): its access is the caller's to check */
 Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
 {
     if (!c.has_several_default_constructors()) {
@@ -219,11 +221,12 @@ Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
     ScratchFrame<Expression> none(context.scratch);
     Location at = Declaration(c).where();
     auto made = well_formed(context, [&] {
-        return InitializationRules(context,
-                                   {.kind = InitializedEntity::Kind::Base,
-                                    .written = {},
-                                    .place = at})
-            .construct(SyntaxElement(), at, c, none);
+        InitializationRules rules(context,
+                                  {.kind = InitializedEntity::Kind::Base,
+                                   .written = {},
+                                   .place = at});
+        rules.access_checked = true;
+        return rules.construct(SyntaxElement(), at, c, none);
     });
     if (!made || !*made || (*made)->kind() != ExpressionKind::Construct)
         return none_value;
