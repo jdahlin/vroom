@@ -616,6 +616,32 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
     }
 }
 
+/* clang's limit (ASTContext::getSizeType's 64 bits less the 3 a size in bits takes) */
+static bool array_is_too_large(cc::Context *c, cc::AstQualifiedType element,
+                               uint64_t count)
+{
+    U128 bytes = static_cast<U128>(count) * cc::type_size(c, element);
+
+    return bytes >> 61 != 0;
+}
+
+/* the digits of n in groups of three, as clang writes a count: 1'099'511'627'776 */
+static const char *grouped_digits(uint64_t n, std::array<char, 32> *text)
+{
+    size_t at = text->size() - 1;
+    int digits = 0;
+
+    (*text)[at] = 0;
+    do {
+        if (digits && digits % 3 == 0)
+            (*text)[--at] = '\'';
+        (*text)[--at] = static_cast<char>('0' + n % 10);
+        digits++;
+        n /= 10;
+    } while (n);
+    return text->data() + at;
+}
+
 CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                                  cc::AstQualifiedType t,
                                                  uint32_t first, uint32_t nops)
@@ -668,11 +694,21 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                         static_cast<I128>(static_cast<uint64_t>(o->a) |
                                           static_cast<uint64_t>(o->b) << 32),
                         c->t_size, o->np));
-            else
-                t = cc::type_array(c, t,
-                                   static_cast<uint64_t>(o->a) |
-                                       static_cast<uint64_t>(o->b) << 32,
-                                   o->fl);
+            else {
+                uint64_t count = static_cast<uint64_t>(o->a) |
+                                 static_cast<uint64_t>(o->b) << 32;
+
+                if (!(o->fl & cc::AstTypeFlagIncomplete) &&
+                    cc::array_is_too_large(c, t, count)) {
+                    std::array<char, 32> text{};
+
+                    cc::report_error(c, o->np,
+                                     "array is too large (%s elements)",
+                                     cc::grouped_digits(count, &text));
+                    count = 1;
+                }
+                t = cc::type_array(c, t, count, o->fl);
+            }
             break;
         case 2:
             if (cc::type_is_array(c, t) || cc::type_is_function(c, t))

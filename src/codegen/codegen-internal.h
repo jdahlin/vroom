@@ -1331,6 +1331,8 @@ inline bool symbol_defined_here(const SymbolInfo &y)
     return !codegen_symbol_is_inline_only(y);
 }
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
+/* cc::AstBodyFlag* of C function s: 0 without a body, and for C++, whose functions have no tree */
+VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s);
 /* how many symbols the unit has: the size of every per-symbol array of the
    back end.  The one place that reads the C context's count, so a unit's
    own symbol table replaces it in one step (doc/PLAN-cxx-emit.md U2c) */

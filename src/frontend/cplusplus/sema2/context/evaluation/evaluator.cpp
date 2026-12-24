@@ -241,12 +241,37 @@ EvaluationResult Evaluator::outermost(bool two_words, Run run)
 }
 
 /* [expr.const] */
+/* a + b + c + ... nests to the left as deep as it is long, and an evaluation
+   is a call deep for each operator.  What is not constant is marked so
+   (prvalue): from the innermost operator out, each asks one level */
+void Evaluator::mark_long_chain(Expression e)
+{
+    constexpr uint32_t long_chain = 64;
+    uint32_t length = 0;
+    for (Expression at = e;
+         at.kind() == ExpressionKind::Binary && !at.lowering_nonconstant();
+         at = at.left())
+        length++;
+    if (length < long_chain)
+        return;
+    ScratchFrame<Expression> outer(context.scratch);
+    for (Expression at = e; outer.size() < length; at = at.left())
+        outer.append(at);
+    for (uint32_t i = length; i-- > 1;) {
+        (void)evaluate(outer[i]);
+        if (!outer[i].lowering_nonconstant())
+            return;
+    }
+}
+
 EvaluationResult Evaluator::evaluate(Expression e)
 {
     if (folding() && e.lowering_nonconstant()) {
         ++visit_count;
         return {.status = EvaluationStatus::NotConstant};
     }
+    if (folding() && !in_initializer)
+        mark_long_chain(e);
     bool two_words = e.is_prvalue() &&
                      has_two_words(e.type().atomic_value().representation());
     return outermost(two_words, [&] {

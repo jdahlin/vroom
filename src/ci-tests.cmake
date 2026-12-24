@@ -138,6 +138,8 @@ ci_test(asan stress "" [=["$B/vtest" stress -j "$J" -k v++/]=])
 ci_test(asan vlink-bad "" [=[   "$B/vtest" vlink-bad]=])
 ci_test(asan vlink-pe-bad "" [=[ "$B/vtest" vlink-pe-bad]=])
 ci_test(tsan vtest-vcc "" [=[   VCC_TIMEOUT_SCALE=6 "$B/vtest" vcc -j "$J"]=])
+# C and C++ side by side in one process: what the front ends share
+ci_test(tsan asm-random "" [=[   VCC_TIMEOUT_SCALE=6 VTEST_PROGRAMS=12 "$B/vtest" asm-random -j "$J"]=])
 ci_test(tsan task-test "" [=[   "$B/task-test"]=])
 ci_test(gcc task-test "" [=["$BUILD/task-test"]=])
 ci_test(gcc virtest-selftest "" [=["$BUILD/virtest" --selftest]=])

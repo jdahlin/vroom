@@ -16,6 +16,23 @@ foreach(flag -c -S)
   vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
   vcc_test_properties(driver-preprocess-only${flag} PROPERTIES PASS_REGULAR_EXPRESSION "not c 7" LABELS fast)
 endforeach()
+# __is_target_arch and its like, answered from the triple
+foreach(row
+    "x86_64-unknown-linux-gnu|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-linux-gnu|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-pc-linux-musl|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 0 1 0 0 0\nenvironment 0 1 0 0 0\nvariant 0 0"
+    "aarch64-linux-gnu|arch 0 0 1 1 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-w64-mingw32|arch 1 1 0 0 0\nos 0 1 1 0 0 0\nvendor 0 0 1 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-pc-windows-msvc|arch 1 1 0 0 0\nos 0 1 1 0 0 0\nvendor 0 1 0 0 0\nenvironment 0 0 1 0 0\nvariant 0 0"
+    "arm64-apple-macos11|arch 0 0 1 1 0\nos 0 0 0 1 1 0\nvendor 0 0 0 1 0\nenvironment 0 0 0 1 0\nvariant 0 0"
+    "arm64-apple-darwin|arch 0 0 1 1 0\nos 0 0 0 1 1 0\nvendor 0 0 0 1 0\nenvironment 0 0 0 1 0\nvariant 0 0"
+    "x86_64-linux|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 0 0 0 1 0\nvariant 0 0")
+  string(REPLACE "|" ";" row "${row}")
+  list(GET row 0 triple)
+  list(GET row 1 answers)
+  vcc_add_test(NAME driver-target-queries-${triple} COMMAND ${OUT}/v++ --target=${triple} -xc -E -P ${SRC}/test/driver/target-queries.c)
+  vcc_test_properties(driver-target-queries-${triple} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "${answers}")
+endforeach()
 # C++ phases 1 to 4 as clang's (trigraphs, raw strings, separators, alternative tokens)
 vcc_add_test(NAME driver-preprocess-cxx COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
 vcc_test_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION

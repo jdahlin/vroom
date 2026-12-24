@@ -647,6 +647,10 @@ class Lowering
     uint64_t word_of(Type type, ConstantValue value) const;
     bool in_one_word(Type type, const EvaluationResult &result) const;
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value binary(Expression e,
+                               Optional<codegen::gen::Value> known_left,
+                               codegen::gen::FunctionBuilder &b);
+    bool continues_chain(Expression e);
     codegen::gen::Value three_way(Expression e,
                                   codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,

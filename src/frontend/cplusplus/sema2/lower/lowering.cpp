@@ -1,6 +1,7 @@
 /*
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
+#include "port/stack-guard.h"
 #include "../model/subobject-initializers.h"
 #include "inline-assembly.h"
 #include "lowering.h"
@@ -1536,6 +1537,11 @@ Value Lowering::initial_value(Type type, Expression initializer,
    read) */
 void Lowering::discarded(Expression e, FunctionBuilder &b)
 {
+    if (port::stack_guard_low()) {
+        refuse(e.where(), "implimits",
+               "lowering an expression nested deeper than the stack allows");
+        return;
+    }
     /* (evaluated already: a conditional's common operand) */
     if (common && common->operand == e)
         return;
@@ -2235,6 +2241,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
 
 Value Lowering::unextended(Expression e, FunctionBuilder &b)
 {
+    if (port::stack_guard_low()) {
+        refuse(e.where(), "implimits",
+               "lowering an expression nested deeper than the stack allows");
+        return b.integer(vir::Type::I32, 0);
+    }
     /* (an assignment's right operand, emitted before its object; one kept
        in float is made a value below) */
     if (assignment && assignment->operand == e && !assignment->right_float)
@@ -2898,7 +2909,43 @@ Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
     return b.offset(left, bytes);
 }
 
+/* e's left operand is one more operation of its chain: an arithmetic one
+   whose value is computed where it is used, and no constant */
+bool Lowering::continues_chain(Expression e)
+{
+    Expression left = e.left();
+    if (left.kind() != ExpressionKind::Binary ||
+        e.binary_operator() == BinaryOperator::ThreeWay)
+        return false;
+    if (e.right().type().as_complex() || e.right().type().as_pointer())
+        return false;
+    if (is_wide(left.type()) || !scalar_of(left.type()) ||
+        left.type().as_pointer() || padded_width(left.type()))
+        return false;
+    if ((assignment && assignment->operand == left) ||
+        (common && common->operand == left))
+        return false;
+    return !constant(left);
+}
+
+/* a + b + c + ... groups to the left, as deep as it is long: a loop, from
+   the innermost operation out, not a recursion */
 Value Lowering::binary(Expression e, FunctionBuilder &b)
+{
+    ScratchFrame<Expression> outer(context.scratch);
+    while (continues_chain(e)) {
+        outer.append(e);
+        e = e.left();
+    }
+    Value made = binary(e, none_value, b);
+    for (uint32_t i = outer.size(); i-- > 0;)
+        made = binary(outer[i], made, b);
+    return made;
+}
+
+/* the operation e, of the left operand's value when it is known */
+Value Lowering::binary(Expression e, Optional<Value> known_left,
+                       FunctionBuilder &b)
 {
     using codegen::gen::Binary;
     using codegen::gen::Compare;
@@ -2920,7 +2967,11 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
         return b.integer(vir::Type::I32, 0);
     }
     bool is_signed = context.is_signed(operands.representation());
-    Value left = expression(e.left(), b);
+    Value left = {};
+    if (known_left)
+        left = *known_left;
+    else
+        left = expression(e.left(), b);
     Value right = expression(e.right(), b);
     /* (a wide shift count: its low word) */
     if (!wide && count_is_wide)

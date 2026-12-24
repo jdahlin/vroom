@@ -468,9 +468,12 @@ class ItaniumMangler
     bool unqualified_name(sema::Declared e, bool as_type = false);
     bool unqualified_name_without_tags(sema::Declared e, bool as_type);
     void abi_tags(sema::Declared e);
-    TokenIndex implicit_abi_tag(sema::Declared e);
-    TokenIndex class_abi_tag(QualifiedType t);
+    void implicit_abi_tags(sema::Declared e, OwnedArray<TokenIndex> &tags);
+    void declared_abi_tags(sema::Declared e, OwnedArray<TokenIndex> &tags);
+    void type_abi_tags(QualifiedType t, OwnedArray<TokenIndex> &tags);
+    TokenIndex own_abi_tag(sema::Declared e);
     bool same_tag(TokenIndex a, TokenIndex b);
+    bool has_tag(const OwnedArray<TokenIndex> &tags, TokenIndex tag);
     bool has_abi_tag(sema::Declared e);
     bool source_name(uint32_t identifier);
     bool operator_name(const Entity &x);

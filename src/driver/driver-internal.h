@@ -236,6 +236,8 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
 /* cmdline.cpp: 0 to continue, 1 to end the job (job->status is set) */
 VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
+/* the target as written, or the default one's triple */
+VPRIV const char *selected_triple(const driver::Job &job);
 VPRIV int cmdline_check(driver::Job *job, int outfd);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);

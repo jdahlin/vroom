@@ -2735,6 +2735,7 @@ sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
 sema2-object-arguments	compiles
 sema2-object-of-a-class-never-completed	compiles
+sema2-operator-chain	compiles
 sema2-operator-template-id-ends-in-two-angles	compiles
 sema2-ordering-and-friends	compiles
 sema2-out-of-line-dependent	compiles

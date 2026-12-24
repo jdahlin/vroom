@@ -429,13 +429,15 @@ class ExpressionRules
         SyntaxElement left, op, right;
     };
     template <class Operation>
-    Analysed<Expression> binary_operation(Operation written)
+    static BinaryOperands operands_of(Operation written)
     {
         auto parts = written.binary();
-        return binary_operation(written,
-                                {parts.left(), parts.op(), parts.right()});
+        return {parts.left(), parts.op(), parts.right()};
     }
-    Analysed<Expression> binary_operation(SyntaxElement written,
+    static Optional<BinaryOperands> binary_operands(SyntaxElement written);
+    Analysed<Expression> binary_operation(BinaryOperands parts);
+    /* ... whose left operand is analysed already */
+    Analysed<Expression> binary_operation(Analysed<Expression> left,
                                           BinaryOperands parts);
     /* the operator `op`, written at `at`, of two analysed operands */
     Analysed<Expression> binary_values(Location at, BinaryOperator op,

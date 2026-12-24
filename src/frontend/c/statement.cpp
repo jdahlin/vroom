@@ -743,6 +743,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
                                              cc::AstQualifiedType *last)
 {
     uint32_t loc = cc::tok(c)->loc, n = 0, sedone = 0;
+    uint8_t fp_state = c->fp_state;
     cc::IdList items, locals;
 
     cc::id_list_init(&items);
@@ -782,6 +783,8 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
                 &sedone); /* (sedone: in memory across the longjmp) */
         CC_RECOVERY_POP(c, &r);
     }
+    /* (before the token behind the '}' and a #pragma STDC in front of that) */
+    c->fp_state = fp_state, c->fp_state_block = c->fp_state_seen;
     cc::next(c);
     if (last) {
         *last = cc::type_basic(cc::AstTypeVoid);

@@ -1,0 +1,25 @@
+array-too-large.c:2:17: error: array is too large (1'099'511'627'776 elements)
+    2 | typedef int big[1L<<40][1L<<40];
+      |                 ^
+array-too-large.c:5:18: error: array is too large (2'305'843'009'213'693'952 elements)
+    5 | extern char more[0x2000000000000000];
+      |                  ^
+array-too-large.c:6:27: error: array is too large (18'446'744'073'709'551'615 elements)
+    6 | extern int unsigned_bound[0xffffffffffffffff];
+      |                           ^
+array-too-large.c:7:19: error: array is too large (4'611'686'018'427'387'904 elements)
+    7 | struct G { char a[0x4000000000000000]; };
+      |                   ^
+array-too-large.c:9:19: error: array is too large (8 elements)
+    9 | extern struct H h[8];
+      |                   ^
+array-too-large.c:10:26: error: array is too large (4'611'686'018'427'387'904 elements)
+   10 | void f(int n) { int v[n][1L<<62]; int (*p)[1L<<62]; }
+      |                          ^
+array-too-large.c:10:44: error: array is too large (4'611'686'018'427'387'904 elements)
+   10 | void f(int n) { int v[n][1L<<62]; int (*p)[1L<<62]; }
+      |                                            ^
+array-too-large.c:11:31: error: array is too large (1'000 elements)
+   11 | unsigned long t = sizeof(char[1000][1L<<60]);
+      |                               ^
+8 errors generated.
