@@ -36,6 +36,8 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "__make_slice", .is = Intrinsic::MakeSlice},
     {.name = "__transmute", .is = Intrinsic::Transmute},
     {.name = "__offset", .is = Intrinsic::Offset},
+    {.name = "__read", .is = Intrinsic::Load},
+    {.name = "__write", .is = Intrinsic::Store},
     {.name = "__equal_parts", .is = Intrinsic::EqualParts},
     {.name = "__variant", .is = Intrinsic::Discriminant},
     {.name = "__compare_parts", .is = Intrinsic::CompareParts},

@@ -311,6 +311,13 @@ class Program
     bool has_destructor(Type *t);
     bool is_lang(const Type &t, const char *name) const;
     bool needs_drop(Type *t);
+    bool is_box(const Type &t) const
+    {
+        return box && t.adt == box;
+    }
+    /* core's Box, and what gives its memory back; null: alloc is not there */
+    const Adt *box = nullptr;
+    Function *box_free = nullptr;
     /* whether a shared reference to a t may change it */
     bool has_cell(Type *t);
     bool parts_need_drop(Type *t);

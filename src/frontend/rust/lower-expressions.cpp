@@ -147,7 +147,14 @@ Reached FunctionLowering::reach(Expression *e)
         if (at.address.id)
             return at;
     }
-    return {.address = spill(used_type(e), evaluate(e))};
+    Type *t = used_type(e);
+    const bool is_extended = e->is_extended;
+    Reached at{.address = spill(t, evaluate(e))};
+    if (!b.is_terminated())
+        at.owned = own(t, at.address);
+    if (at.owned)
+        scheduled[scheduled.size() - 1].is_extended = is_extended;
+    return at;
 }
 
 /* the data of e's value, which lives as long as the program: e is a constant
@@ -301,9 +308,20 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
     /* (there is no value to name: a parameter of a function never called) */
     if (t->is(Type::Kind::Never))
         b.trap();
-    if (form_of(t) == Form::Nothing)
+    if (form_of(t) == Form::Nothing && !program.needs_drop(t))
         return {};
+    return moved(e, into);
+}
+
+/* the value of a place, copied, or moved out of it */
+Value FunctionLowering::moved(Expression *e, Value into)
+{
+    Type *t = e->type;
     Value v = load(t, reach_place(e).address);
+    if (program.needs_drop(t) && !can_move(*e))
+        refuse_move(e->at);
+    if (program.needs_drop(t))
+        moved_from(owned_place(e));
     if (form_of(t) != Form::Memory)
         return v;
     if (!into.id)
@@ -336,21 +354,18 @@ Value FunctionLowering::evaluate_parts(Expression *e, Value into)
     Type *t = e->type;
     if (!into.id)
         into = slot_of(t);
-    const Layout &layout = program.layout_of(t);
     uint32_t variant = 0;
     if (e->variant) {
         variant = e->variant->index;
         set_tag(t, *e->variant, into);
     }
+    const size_t first = scheduled.size();
     for (uint32_t i = 0; i < e->items.count; i++) {
-        uint64_t offset = 0;
-        if (t->is(Type::Kind::Array))
-            offset = i * program.layout_of(t->element).size;
-        else
-            offset = layout.variants[variant][i].offset;
-        Value at = b.offset(into, static_cast<int64_t>(offset));
+        Value at = b.offset(into, offset_in(t, variant, i));
         store(used_type(e->items[i]), at, evaluate(e->items[i], at));
+        hold(used_type(e->items[i]), at);
     }
+    consume(first);
     return load(t, into);
 }
 
@@ -362,29 +377,48 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
         into = slot_of(t);
     set_tag(t, v, into);
     const List<FieldLayout> &fields = program.layout_of(t).variants[v.index];
+    const size_t first = scheduled.size();
     for (const FieldValue &f : e->fields)
         for (uint32_t i = 0; i < v.fields.count; i++) {
             if (v.fields[i].name != f.name)
                 continue;
             Value at = b.offset(into, static_cast<int64_t>(fields[i].offset));
             store(used_type(f.value), at, evaluate(f.value, at));
+            hold(used_type(f.value), at);
         }
-    if (!e->left)
+    if (!e->left) {
+        consume(first);
         return load(t, into);
+    }
     /* the base is evaluated last, for the fields that are not given */
-    Value base = reach(e->left).address;
+    Reached base = reach(e->left);
     if (b.is_terminated())
         return anything(t, into);
+    Owned *temporary = base.owned;
+    if (!base.owned)
+        base.owned = owned_place(e->left);
     for (uint32_t i = 0; i < v.fields.count; i++) {
-        bool is_given = false;
-        for (const FieldValue &f : e->fields)
-            is_given = is_given || f.name == v.fields[i].name;
-        if (is_given)
+        if (is_given(*e, i))
             continue;
         auto offset = static_cast<int64_t>(fields[i].offset);
         store(fields[i].type, b.offset(into, offset),
-              load(fields[i].type, b.offset(base, offset)));
+              load(fields[i].type, b.offset(base.address, offset)));
+        if (!program.needs_drop(fields[i].type))
+            continue;
+        if (!can_move(*e->left))
+            refuse_move(e->left->at);
+        const Owned *part = nullptr;
+        if (base.owned)
+            part = make_part(*base.owned, Owned::Kind::Field, 0, i);
+        if (temporary) {
+            /* (it is never there again) */
+            plan_move(&*temporary->first, e->left->at);
+            set_flags(*temporary->first, false);
+        } else {
+            moved_from(part);
+        }
     }
+    consume(first);
     return load(t, into);
 }
 
@@ -394,6 +428,8 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
     Type *t = e->type, *element = t->element;
     uint64_t size = program.layout_of(t).size;
     Value v = evaluate(e->left);
+    if (!t->length && program.needs_drop(element) && !b.is_terminated())
+        drop_at(element, spill(element, v));
     if (!size)
         return {};
     if (!into.id)
@@ -451,11 +487,31 @@ Value FunctionLowering::evaluate_range(Expression *e, Value into)
 Value FunctionLowering::evaluate_assign(Expression *e)
 {
     Type *t = used_type(e->right);
-    /* (not made in its place, which it may read) */
-    Value v = evaluate(e->right);
-    if (e->field || b.is_terminated())
+    /* _ = value */
+    if (e->field) {
+        reach(e->right);
         return {};
-    store(t, reach(e->left).address, v);
+    }
+    /* (not made in its place, which it may read) */
+    const size_t first = scheduled.size();
+    Value v = evaluate(e->right);
+    if (b.is_terminated())
+        return {};
+    hold(t, v);
+    const Value address = reach(e->left).address;
+    consume(first);
+    if (!program.needs_drop(t)) {
+        store(t, address, v);
+        return {};
+    }
+    Owned *place = owned_place(e->left);
+    if (place)
+        drop_owned(*place);
+    else
+        drop_at(t, address);
+    store(t, address, v);
+    if (place)
+        set_flags(*place, true);
     return {};
 }
 
@@ -489,8 +545,11 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
     }
     if (e->callee) {
         std::array<Value, 2> arguments;
+        const size_t first = scheduled.size();
         arguments[0] = evaluate(e->left);
+        hold(t, arguments[0]);
         arguments[1] = evaluate(e->right);
+        consume(first);
         return call_function(e->callee, arguments.data(), into);
     }
     if (!operator_compares(e->op)) {
@@ -580,16 +639,6 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
        the form its user expects */
     if (b.is_terminated())
         return anything(used_type(e), into);
-    const bool is_owned = owned == e;
-    owned = nullptr;
-    if (program.needs_drop(e->type) &&
-        (!is_owned || !program.has_destructor(e->type) ||
-         (e->kind != Expression::Kind::Struct &&
-          e->kind != Expression::Kind::Call &&
-          e->kind != Expression::Kind::MethodCall))) {
-        unit.unsupported(e->at, "moving a value that has a destructor");
-        return anything(used_type(e), into);
-    }
     switch (e->adjustment) {
     case Adjustment::None:
         return evaluate_kind(e, into);
@@ -652,15 +701,8 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
         return evaluate_path(e, into);
     case Expression::Kind::Dereference:
     case Expression::Kind::Field:
-    case Expression::Kind::Index: {
-        Value v = load(e->type, reach_place(e).address);
-        if (form_of(e->type) != Form::Memory)
-            return v;
-        if (!into.id)
-            into = slot_of(e->type);
-        store(e->type, into, v);
-        return into;
-    }
+    case Expression::Kind::Index:
+        return moved(e, into);
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
         return evaluate_unary(e, into);

@@ -172,10 +172,28 @@ class CaptureWalk
         : program(of), closure(closure_type)
     {
     }
+    /* not a closure: only for what moves in a body */
+    CaptureWalk(Program &of, MovedPlaces &out) : program(of), moves(&out)
+    {
+    }
     void run();
+    void run(Expression *e, const Block *body)
+    {
+        if (e)
+            value(e);
+        if (body)
+            block(body);
+    }
 
   private:
     void capture(Local *local, Use use);
+    /* e moves, if it is a place whose value has a destructor */
+    void note(const Expression *e)
+    {
+        if (moves && e->adjustment == Adjustment::None &&
+            program.needs_drop(e->type))
+            moves->moved.append(e);
+    }
     void value(Expression *e);
     void place(Expression *e, Use use);
     /* e, what `peeled` references of its type lead to used so */
@@ -194,7 +212,8 @@ class CaptureWalk
     static bool is_place(const Expression *e);
 
     Program &program;
-    Type *closure;
+    Type *closure = nullptr;
+    MovedPlaces *moves = nullptr;
     struct Used {
         Capture capture;
         bool is_written = false;
@@ -220,6 +239,8 @@ void CaptureWalk::find_first(Type *t)
 
 void CaptureWalk::capture(Local *local, Use use)
 {
+    if (moves)
+        return;
     for (const Type *t = local->closure; t; t = t->closure->outer)
         if (t == closure)
             return;
@@ -335,6 +356,8 @@ Use CaptureWalk::pattern_use(const Pattern *p)
 
 void CaptureWalk::condition_pattern(Expression *matched, const Pattern *p)
 {
+    if (moves)
+        moves->matched.append({.value = matched, .pattern = p});
     place(matched, pattern_use(p));
 }
 
@@ -357,6 +380,7 @@ void CaptureWalk::value(Expression *e)
 {
     in_field = false;
     if (is_place(e)) {
+        note(e);
         const Adjustment how = e->adjustment;
         e->adjustment = Adjustment::None;
         if (how != Adjustment::Read && e->is_reborrowed)
@@ -378,6 +402,8 @@ void CaptureWalk::value(Expression *e)
             else if (e->is_move)
                 use = Use::Read;
             capture(c.local, use);
+            if (moves && !c.is_reference && program.needs_drop(c.type))
+                moves->captured.append({.local = c.local, .at = e->at});
         }
         return;
     case Expression::Kind::Borrow:
@@ -413,6 +439,8 @@ void CaptureWalk::value(Expression *e)
             t = TypeTable::known(t->element);
             peeled++;
         }
+        if (e->calls_by == Use::Move && !peeled)
+            note(e->left);
         const Adjustment how = e->left->adjustment;
         e->left->adjustment = Adjustment::None;
         find_first(t);
@@ -443,6 +471,9 @@ void CaptureWalk::value(Expression *e)
     case Expression::Kind::Match: {
         Use use = Use::Read;
         for (const Arm &arm : e->arms) {
+            if (moves)
+                moves->matched.append(
+                    {.value = e->left, .pattern = arm.pattern});
             use = std::max(use, pattern_use(arm.pattern));
             if (arm.guard)
                 value(arm.guard);
@@ -451,6 +482,15 @@ void CaptureWalk::value(Expression *e)
         place(e->left, use);
         return;
     }
+    case Expression::Kind::Struct:
+        /* (the fields that are not given are what is used of the base) */
+        if (!moves || !e->left || !is_place(e->left))
+            break;
+        moves->bases.append(e);
+        place(e->left, Use::Move);
+        for (const FieldValue &f : e->fields)
+            value(f.value);
+        return;
     default:
         break;
     }
@@ -493,6 +533,12 @@ void CaptureWalk::run()
     }
     c.captures = program.unit.pool.list(captures);
     c.has_captures = true;
+}
+
+void find_moves(Program &program, Expression *e, const Block *block,
+                MovedPlaces &out)
+{
+    CaptureWalk(program, out).run(e, block);
 }
 
 void Checker::find_captures()

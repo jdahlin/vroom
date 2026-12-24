@@ -51,20 +51,20 @@ Value FunctionLowering::local_slot(Local *local)
     return local->slot;
 }
 
-Value FunctionLowering::matched_at(Expression *e)
+Reached FunctionLowering::matched_at(Expression *e)
 {
     Reached at = reach(e);
     if (used_type(e)->is_unsized())
-        return reference_to(at, {});
-    return at.address;
+        return {.address = reference_to(at, {})};
+    if (!at.owned)
+        at.owned = owned_place(e);
+    return at;
 }
 
 /* what p names, its value at address: a copy of it, or its address */
 void FunctionLowering::bind(Pattern *p, Type *t, Value address)
 {
     Value slot = local_slot(p->local);
-    if (!p->binds_reference && program.needs_drop(t))
-        unit.unsupported(p->at, "moving a value that has a destructor");
     if (p->binds_reference && t->is_unsized())
         store(p->local->type, slot, address);
     else if (p->binds_reference)

@@ -384,6 +384,8 @@ struct Generics : List<Generic> {
 struct MacroRules;
 
 /* a variable of one instance of a function */
+struct Owned;
+
 struct Local {
     Name name;
     Location at;
@@ -400,6 +402,9 @@ struct Local {
     /* its memory in the function made last that has it */
     codegen::gen::Value slot;
     uint32_t slot_of = 0;
+    /* ... and its destructor there (lower-drops.cpp) */
+    Owned *owned = nullptr;
+    uint32_t owned_of = 0;
 };
 
 struct FieldPattern {
@@ -572,7 +577,8 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
-    bool is_move = false; /* a closure's */
+    bool is_move = false;          /* a closure's */
+    bool is_labeled_block = false; /* a Loop that is one */
     Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
@@ -623,6 +629,8 @@ struct Expression {
     bool is_reborrowed = false;
     Use calls_by = Use::Read;   /* the callee of a call through a Fn trait */
     bool copies_callee = false; /* a call of a closure: of a copy of it */
+    /* a temporary that lives as long as the variable of the `let` around it */
+    bool is_extended = false;
     /* the types of a closure in each instance of its function */
     Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or

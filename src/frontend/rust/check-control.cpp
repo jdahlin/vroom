@@ -327,7 +327,6 @@ Type *Checker::check_for(Expression *e)
     return types.unit_type;
 }
 
-/* return, break, continue */
 /* whether a jump's label is the loop's, as find_local() says of variables */
 bool Checker::is_label(const Expression &jump, const Expression &loop) const
 {
@@ -346,6 +345,7 @@ bool Checker::is_label(const Expression &jump, const Expression &loop) const
     return expansion == loop.name_at.expansion;
 }
 
+/* return, break, continue */
 Type *Checker::check_jump(Expression *e)
 {
     if (e->kind == Expression::Kind::Return) {
@@ -376,6 +376,11 @@ Type *Checker::check_jump(Expression *e)
         return types.never;
     }
     e->loop = target->loop;
+    if (!e->name && e->loop->is_labeled_block)
+        unit.error(e->at, "E0695",
+                   "unlabeled `break` or `continue` inside of a labeled block");
+    else if (e->kind == Expression::Kind::Continue && e->loop->is_labeled_block)
+        unit.error(e->at, "E0696", "`continue` pointing to a labeled block");
     if (e->kind == Expression::Kind::Continue)
         return types.never;
     target->loop->broken = true;

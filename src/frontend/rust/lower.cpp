@@ -4,6 +4,8 @@
  */
 #include "lower.h"
 
+#include <stdio.h>
+
 #include "intrinsics.h"
 
 namespace rust
@@ -349,12 +351,19 @@ bool CrateLowering::run()
             static_symbol(*c);
     /* (a function made adds those it calls, the next ones made: a chain of
        instances without an end is found before all its branches are) */
-    while (!(pending.empty() && pending_closures.empty()) && !is_too_deep) {
+    while (!(pending.empty() && pending_closures.empty() &&
+             pending_drops.empty()) &&
+           !is_too_deep) {
         if (!pending_closures.empty()) {
             Type *c = pending_closures[pending_closures.size() - 1];
             pending_closures.resize(pending_closures.size() - 1);
-            lower_body(c, program.closure_signature(c),
-                       c->closure->expression->at);
+            make_closure(c);
+            continue;
+        }
+        if (!pending_drops.empty()) {
+            Type *of = pending_drops[pending_drops.size() - 1];
+            pending_drops.resize(pending_drops.size() - 1);
+            make_drop(of);
             continue;
         }
         Type *definition = pending[pending.size() - 1];
@@ -369,9 +378,15 @@ void CrateLowering::make_closures(Checker &with)
 {
     for (Type *closure : with.own_closures()) {
         closure_symbol(closure);
-        lower_body(closure, program.closure_signature(closure),
-                   closure->closure->expression->at);
+        make_closure(closure);
     }
+}
+
+void CrateLowering::make_closure(Type *closure)
+{
+    lower_body(closure, closure->symbol, Role::Closure,
+               program.closure_signature(closure),
+               closure->closure->expression->at);
 }
 
 void CrateLowering::make(Type *definition, Checker &with)
@@ -386,7 +401,8 @@ void CrateLowering::make(Type *definition, Checker &with)
         for (Type *t : types.parameters)
             program.layout_of(t);
         if (!program.has_infinite_type) {
-            lower_body(definition, types, f.at);
+            lower_body(definition, definition->symbol, Role::Function, types,
+                       f.at);
             /* (now: the next instance's types replace those in the tree) */
             make_closures(with);
         }
@@ -395,28 +411,49 @@ void CrateLowering::make(Type *definition, Checker &with)
     instance = outer;
 }
 
-void CrateLowering::lower_body(Type *of, const SignatureTypes &types,
-                               Location at)
+/* a function of the object's own */
+Symbol CrateLowering::private_function(const char *format)
+{
+    std::array<char, 32> text{};
+    snprintf(text.data(), text.size(), format, private_count++);
+    OwnedArray<char> name;
+    for (const char *c = text.data(); *c; c++)
+        name.append(*c);
+    return object.define_function(name, false);
+}
+
+void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
+                               const SignatureTypes &types, Location at)
 {
     Signature signature;
     add_result(signature, types.result);
     for (Type *t : types.parameters)
         add_parameter(signature, t, false);
     vir::Function built{};
-    FunctionBuilder b(&built, object.target(), of->symbol, signature,
+    FunctionBuilder b(&built, object.target(), symbol, signature,
                       object.is_windows());
-    FunctionLowering lowering(*this, of, of->symbol, b);
-    if (of->is(Type::Kind::Closure))
-        lowering.run_closure(types);
-    else
+    FunctionLowering lowering(*this, of, symbol, b);
+    switch (role) {
+    case Role::Function:
         lowering.run(types);
+        break;
+    case Role::Closure:
+        lowering.run_closure(types);
+        break;
+    case Role::Callable:
+        lowering.run_callable(of, types);
+        break;
+    case Role::Drop:
+        lowering.run_drop(of);
+        break;
+    }
     if (!b.finish()) {
         program.unit.unsupported(at, "a function this large");
         return;
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
-    object.function_body(of->symbol, built, named);
+    object.function_body(symbol, built, named);
 }
 
 /* ---- values in memory ---- */
@@ -607,12 +644,12 @@ void FunctionLowering::run(const SignatureTypes &signature)
     const Function &f = *instance->function;
     OwnedArray<Value> received;
     receive(signature, received);
+    plan_moves(nullptr, f.body);
     for (uint32_t i = 0; i < f.parameters.count; i++)
-        match_all(f.parameters[i].pattern, signature.parameters[i],
-                  received[i]);
-    Value into = result_address;
-    body = f.body;
-    Value v = evaluate_block(f.body, into);
+        bind_owned(f.parameters[i].pattern, signature.parameters[i],
+                   received[i]);
+    Value v = evaluate_block(f.body, result_address);
+    end_scope(0);
     if (!b.is_terminated())
         return_value(v);
 }
@@ -621,6 +658,11 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t)
 {
     Value into = b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
     Value v;
+    if (e) {
+        /* (what it refers to lives as long as the program) */
+        extend(e);
+        plan_moves(e, nullptr);
+    }
     if (e)
         v = evaluate(e, into);
     else
@@ -636,6 +678,7 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
     const ClosureType &c = *instance->closure;
     OwnedArray<Value> received;
     receive(signature, received);
+    plan_moves(c.expression->left, nullptr);
     uint32_t first = 0;
     if (!c.captures.empty()) {
         /* the captured variables are in the closure, or where that says */
@@ -648,13 +691,17 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
                 at = load_scalar(Scalar::Ptr, at);
             c.captures[i].local->slot = at;
             c.captures[i].local->slot_of = self;
+            /* (one that is called once has them; what calls it knows) */
+            if (c.use == Use::Move && !c.captures[i].is_reference)
+                own_local(c.captures[i].local, true);
         }
         first = 1;
     }
     for (uint32_t i = 0; i < c.parameters.count; i++)
-        match_all(c.expression->parameters[i].pattern, c.parameters[i],
-                  received[first + i]);
+        bind_owned(c.expression->parameters[i].pattern, c.parameters[i],
+                   received[first + i]);
     Value v = evaluate(c.expression->left, result_address);
+    end_scope(0);
     if (!b.is_terminated())
         return_value(v);
 }

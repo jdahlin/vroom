@@ -358,7 +358,28 @@ Expression *Parser::postfix(Expression *e)
                 advance();
             } else if (at(TokenKind::Float)) {
                 /* t.0.1: lexed as a number */
-                unsupported("`.0.1` without parentheses");
+                const std::string_view digits = unit.text_at(current);
+                Expression *inner = make(Expression::Kind::Field, current.at);
+                inner->left = e;
+                made->left = inner;
+                Expression *written = inner;
+                for (char c : digits) {
+                    if (c == '.') {
+                        written = made;
+                    } else if (c >= '0' && c <= '9') {
+                        written->value = written->value * 10 +
+                                         static_cast<unsigned char>(c - '0');
+                    } else {
+                        unsupported("this number of a field");
+                        break;
+                    }
+                }
+                advance();
+                /* (`t.0.` before a method) */
+                if (digits.back() == '.') {
+                    unsupported("`.0.name` without parentheses");
+                    return e;
+                }
             } else if (at(TokenKind::Await)) {
                 unsupported("`.await`");
             } else {
@@ -540,7 +561,21 @@ Expression *Parser::loop_expression(const Token &label)
         expect(TokenKind::In);
         e->left = expression_before_block();
     } else if (at(TokenKind::LeftBrace)) {
-        unsupported("a labeled block");
+        /* 'a: { v }, as 'a: loop { break 'a { v } } that only a jump which
+           names it leaves */
+        Expression *leaves = make(Expression::Kind::Break, current.at);
+        leaves->name = label.name;
+        leaves->name_at = label.at;
+        leaves->left = make(Expression::Kind::Block, current.at);
+        leaves->left->block = block();
+        e->is_labeled_block = true;
+        e->block = unit.pool.make<Block>();
+        e->block->at = e->at;
+        e->block->scope = leaves->left->block->scope;
+        e->block->tail = leaves;
+        e->name = label.name;
+        e->name_at = label.at;
+        return e;
     } else {
         expect(TokenKind::Loop);
     }

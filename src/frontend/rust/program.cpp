@@ -108,6 +108,9 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     dereference_trait = lang_trait("deref");
     dereference_mutable_trait = lang_trait("deref_mut");
     drop_trait = lang_trait("drop");
+    for (const LangItem &item : unit.lang_items)
+        if (item.adt && unit.is_named(item.name, "owned_box"))
+            box = item.adt;
     index_trait = lang_trait("index");
     index_mutable_trait = lang_trait("index_mut");
     discriminant_trait = lang_trait("discriminant_kind");

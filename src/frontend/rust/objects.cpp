@@ -304,6 +304,8 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     data.bytes.resize((first + functions.size() + supers.size()) * word);
     for (uint8_t &b : data.bytes)
         b = 0;
+    if (program.needs_drop(of))
+        write_address(data, 0, drop_symbol(of));
     write_bytes(data, word, layout.size, word);
     write_bytes(data, 2 * word, std::max(layout.align, 1u), word);
     for (uint32_t i = 0; i < functions.size(); i++) {
@@ -328,27 +330,9 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
 Symbol CrateLowering::callable_symbol(Type *of, Type *definition)
 {
     vir::ContextScope inner;
-    std::array<char, 32> number{};
-    snprintf(number.data(), number.size(), ".Lcall.%u", promoted_count++);
-    OwnedArray<char> name;
-    for (const char *c = number.data(); *c; c++)
-        name.append(*c);
-    const Symbol made = object.define_function(name, false);
-    const SignatureTypes called = program.lowered_signature(definition);
-    Signature signature;
-    add_result(signature, called.result);
-    for (Type *t : called.parameters)
-        add_parameter(signature, t, false);
-    vir::Function built{};
-    FunctionBuilder b(&built, object.target(), made, signature,
-                      object.is_windows());
-    FunctionLowering lowering(*this, nullptr, made, b);
-    lowering.run_callable(of, called);
-    if (!b.finish())
-        VBUG("the function of a table could not be built");
-    codegen::gen::NamedBlocks named;
-    b.take_named_blocks(named);
-    object.function_body(made, built, named);
+    const Symbol made = private_function(".Lcall.%u");
+    lower_body(of, made, Role::Callable, program.lowered_signature(definition),
+               definition->function->at);
     return made;
 }
 

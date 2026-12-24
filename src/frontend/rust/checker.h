@@ -46,6 +46,27 @@ struct OpenLoop {
     OpenLoop *outer = nullptr;
 };
 
+/* what a function moves values with destructors out of (check-closures.cpp) */
+struct MovedPlaces {
+    OwnedArray<const Expression *> moved;
+    /* S { a: 1, ..base }: base's other fields */
+    OwnedArray<const Expression *> bases;
+    struct Matched {
+        const Expression *value = nullptr;
+        const Pattern *pattern = nullptr;
+    };
+    OwnedArray<Matched> matched;
+    /* a closure takes the variable */
+    struct Captured {
+        Local *local = nullptr;
+        Location at;
+    };
+    OwnedArray<Captured> captured;
+};
+/* those of a checked body, either one */
+void find_moves(Program &program, Expression *e, const Block *block,
+                MovedPlaces &out);
+
 /* how a method takes its receiver */
 enum class SelfMode : uint8_t { Any, Value, Reference, MutableReference };
 

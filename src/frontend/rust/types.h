@@ -158,6 +158,7 @@ struct Type {
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
+    uint32_t drop_symbol = 0; /* of the function that drops one */
     /* an associated constant's value, once it is run (0: it has no bytes) */
     uint32_t value_symbol = 0;
     enum class Value : uint8_t { None, Running, Known };

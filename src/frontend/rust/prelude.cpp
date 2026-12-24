@@ -139,6 +139,8 @@ pub trait __CloneParts {}
 pub trait __DebugParts {}
 
 extern "intrinsic" {
+    pub safe fn __read<T>(from: *const T) -> T;
+    pub safe fn __write<T>(to: *mut T, value: T);
     pub safe fn __wrapping_add<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_sub<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_mul<T>(a: T, b: T) -> T;
@@ -776,14 +778,14 @@ impl<T, E> Result<T, E> {
 /* ---- mem, process ---- */
 
 pub fn replace<T>(to: &mut T, value: T) -> T {
-    let old = unsafe { *(to as *const T) };
-    *to = value;
+    let old = __read(to);
+    __write(to, value);
     old
 }
 pub fn swap<T>(a: &mut T, b: &mut T) {
-    let old = unsafe { *(a as *const T) };
-    *a = unsafe { *(b as *const T) };
-    *b = old;
+    let old = __read(a);
+    __write(a, __read(b));
+    __write(b, old);
 }
 pub fn take<T: Default>(from: &mut T) -> T { replace(from, T::default()) }
 #[rustc_promotable]
