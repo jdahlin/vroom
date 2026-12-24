@@ -176,6 +176,10 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    16-byte result the vector they came from, not a load that waits for two stores); then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
+   On x86-64 `lane-moves` (`vir/pass/lane-moves.cpp`), in front of `pair-loads` and again after
+   `join-blocks`, follows each byte of a private slot back to the vector it is from: a vector
+   put together of the lanes of one or two others is one shuffle (`vshuffle`), not a store of
+   each lane and a load that waits for them all.
    Late, after `join-blocks`, `pair-stores` (`vir/pass/pair-stores.cpp`) makes the two lanes of a
    vector stored side by side the vector's store.
    From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has

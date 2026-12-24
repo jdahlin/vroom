@@ -3,6 +3,7 @@
 #include <array>
 #include "lowering-internal.h"
 #include "common/fail.h"
+#include "vir/byte-shuffle.h"
 namespace codegen
 {
 
@@ -350,6 +351,109 @@ VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
         }
     }
     x64_vir_text_append(context, text.data());
+}
+
+/* `name $immediate, from, to` */
+static void shuffle_text(X64VirContext *context, const char *name,
+                         uint32_t immediate, int from, int to)
+{
+    std::array<char, 80> text = {};
+    snprintf(text.data(), text.size(), "\t%s\t$%u, %%xmm%d, %%xmm%d\n", name,
+             immediate, from, to);
+    x64_vir_text_append(context, text.data());
+}
+static void vector_immediate_text(X64VirContext *context, const char *name,
+                                  uint32_t immediate, int to)
+{
+    std::array<char, 80> text = {};
+    snprintf(text.data(), text.size(), "\t%s\t$%u, %%xmm%d\n", name, immediate,
+             to);
+    x64_vir_text_append(context, text.data());
+}
+static void vector_text(X64VirContext *context, const char *name, int from,
+                        int to)
+{
+    std::array<char, 80> text = {};
+    snprintf(text.data(), text.size(), "\t%s\t%%xmm%d, %%xmm%d\n", name, from,
+             to);
+    x64_vir_text_append(context, text.data());
+}
+static void vector_move(X64VirContext *context, int from, int to)
+{
+    if (from != to)
+        vector_text(context, "movaps", from, to);
+}
+
+VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
+                                 int d, int a, int b)
+{
+    /* (xmm14 and xmm15 are the lowering's own: neither holds a value) */
+    constexpr int LEFT = 14, RIGHT = 15;
+    vir::ByteShuffle from = {};
+    for (uint32_t k = 0; k < 16; k++)
+        from[k] = static_cast<uint8_t>(
+            context->function->extra[i->c + k / 4] >> (k % 4 * 8) & 0xff);
+    const vir::ByteShuffleForm form = vir::byte_shuffle_classify(from);
+    std::array<int, 3> places = {x64_vector_index(a), x64_vector_index(b),
+                                 RIGHT};
+    const int to = x64_vector_index(d);
+    /* where a two-operand instruction works: not over its second operand */
+    int work = to;
+
+    switch (form.kind) {
+    case vir::ByteShuffleKind::ShiftLeft:
+    case vir::ByteShuffleKind::ShiftRight:
+        vector_move(context, places[0], to);
+        if (form.kind == vir::ByteShuffleKind::ShiftLeft)
+            vector_immediate_text(context, "pslldq", form.amount, to);
+        else
+            vector_immediate_text(context, "psrldq", form.amount, to);
+        return;
+    case vir::ByteShuffleKind::Words:
+        shuffle_text(context, "pshufd", form.amount, places[0], to);
+        return;
+    case vir::ByteShuffleKind::Halves:
+        shuffle_text(context, "pshuflw", form.amount, places[0], to);
+        shuffle_text(context, "pshufhw", form.high, to, to);
+        return;
+    case vir::ByteShuffleKind::Join:
+        vector_move(context, places[1], RIGHT);
+        vector_immediate_text(context, "pslldq", 16u - form.amount, RIGHT);
+        vector_move(context, places[0], to);
+        vector_immediate_text(context, "psrldq", form.amount, to);
+        vector_text(context, "por", RIGHT, to);
+        return;
+    case vir::ByteShuffleKind::TwoWords:
+        if (to == places[1] && to != places[0])
+            work = LEFT;
+        vector_move(context, places[0], work);
+        shuffle_text(context, "shufps", form.amount, places[1], work);
+        vector_move(context, work, to);
+        return;
+    case vir::ByteShuffleKind::UnpackLow:
+    case vir::ByteShuffleKind::UnpackHigh: {
+        static constexpr std::array<const char *, 9> low = {
+            "", "punpcklbw", "punpcklwd", "",          "punpckldq",
+            "", "",          "",          "punpcklqdq"};
+        static constexpr std::array<const char *, 9> high = {
+            "", "punpckhbw", "punpckhwd", "",          "punpckhdq",
+            "", "",          "",          "punpckhqdq"};
+        const char *name = low[form.amount];
+        if (form.kind == vir::ByteShuffleKind::UnpackHigh)
+            name = high[form.amount];
+        if (form.first == 2 || form.second == 2)
+            vector_text(context, "pxor", RIGHT, RIGHT);
+        const int first = places[form.first], second = places[form.second];
+        if (to == second && to != first)
+            work = LEFT;
+        vector_move(context, first, work);
+        vector_text(context, name, second, work);
+        vector_move(context, work, to);
+        return;
+    }
+    case vir::ByteShuffleKind::None:
+        VBUG("vshuffle: not a form of the lowering's");
+    }
 }
 
 VPRIV void x64_vir_constant_vector_lower(X64VirContext *context,

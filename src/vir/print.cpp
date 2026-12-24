@@ -624,6 +624,17 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
         return;
+    case vir::VirFormVshuffle:
+        vir::print_append(p, "vshuffle ");
+        vir::print_operand_append(p, in, 0);
+        vir::print_append(p, ", ");
+        vir::print_operand_append(p, in, 1);
+        for (uint32_t k = 0;
+             k < 16 && uint64_t{in->c} + 4 <= p->function->extra_count; k++)
+            vir::print_append_format(
+                p, ", %u",
+                p->function->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff);
+        return;
     case vir::VirFormVconst: {
         const uint32_t n = vir::type_size(in->type) / 4;
         vir::print_append(p, "vconst");

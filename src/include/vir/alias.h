@@ -43,8 +43,13 @@ bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
 bool slot_access(const vir::Function *f, const vir::Insn *in,
                  vir::alias::SlotRange *range);
 /* escaped[s] = 1 for each slot whose address is used as anything but the address operand of a
-   load, a store or a zero memset (f->slot_count bytes, cleared first) */
-void slots_escaping(const vir::Function *f, uint8_t *escaped);
+   load, a store or a zero memset (f->slot_count bytes, cleared first); with copies_followed, for
+   a caller that follows them, nor of a memcpy of a constant length */
+void slots_escaping(const vir::Function *f, uint8_t *escaped,
+                    bool copies_followed = false);
+/* a memcpy of a constant, positive length that is not volatile: that length */
+bool memcpy_length(const vir::Function *f, const vir::Insn *in,
+                   int64_t *length);
 /* ... in the thread's own bytes, until its next call */
 const uint8_t *slots_escaping(const vir::Function *f);
 

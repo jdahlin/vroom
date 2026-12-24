@@ -1061,6 +1061,20 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         return false;
     }
     switch (in->op) {
+    case vir::Op::Vshuffle: {
+        const std::array<uint64_t, 5> bytes = {a.lo, a.hi, b.lo, b.hi, 0};
+        *r = {};
+        for (uint32_t k = 0; k < 16; k++) {
+            const uint32_t from =
+                f_->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff;
+            const uint64_t byte = bytes[from / 8] >> (from % 8 * 8) & 0xff;
+            if (k < 8)
+                r->lo |= byte << (8 * k);
+            else
+                r->hi |= byte << (8 * (k - 8));
+        }
+        return true;
+    }
     case vir::Op::Vconst: {
         const uint32_t *words = f_->extra + in->a;
         r->lo = words[0] | static_cast<uint64_t>(words[1]) << 32;
@@ -1751,6 +1765,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         }
         return true;
+    case vir::Op::Vshuffle:
     case vir::Op::Vconst:
     case vir::Op::Vsplat:
     case vir::Op::Vseries:

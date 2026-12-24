@@ -16,6 +16,7 @@
 #include "vir-internal.h"
 #include "common/span.h"
 #include "common/checked-arithmetic.h"
+#include "vir/byte-shuffle.h"
 
 namespace vir
 {
@@ -461,6 +462,13 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
             static_cast<uint64_t>(in->c) + 3 + f->extra[in->c] > ne;
+        break;
+    case vir::Op::Vshuffle: /* the choices */
+        vir_alloc_check_failure_add = in->c == 0 || uint64_t{in->c} + 4 > ne;
+        for (uint32_t k = 0; !vir_alloc_check_failure_add && k < 16; k++)
+            vir_alloc_check_failure_add =
+                (f->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff) >
+                vir::BYTE_SHUFFLE_ZERO;
         break;
     case vir::Op::Vconst: /* the vector's words */
         vir_alloc_check_failure_add =

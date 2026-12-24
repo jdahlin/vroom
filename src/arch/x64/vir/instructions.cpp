@@ -2589,6 +2589,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_mov(e, d, Xmm0 + 14);
         return;
     }
+    case vir::Op::Vshuffle:
+        x64_vir_shuffle_lower(context, i, d, a, c);
+        return;
     case vir::Op::Vconst:
         x64_vir_constant_vector_lower(context, i, d);
         return;

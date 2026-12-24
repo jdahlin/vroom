@@ -251,6 +251,9 @@ enum class Op : uint8_t {
         108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
     Vconst =
         110, /* x86-64: a constant vector: a is [its 32-bit words, low first] in extra */
+    Vshuffle =
+        111, /* x86-64: 16 bytes of a and b; c is [the 16 choices, 4 to a word] in extra:
+                0-31 a byte of a then b, 32 zero (include/vir/byte-shuffle.h) */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -793,6 +796,7 @@ enum { /* text forms, 11.4 */
        VirFormConst,
        VirFormBparam,
        VirFormTls,
+       VirFormVshuffle,   /* `vshuffle v1, v2, n0, n1, ...` */
        VirFormVconst,     /* `vconst w0, w1, ...` */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */

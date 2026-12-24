@@ -157,8 +157,11 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
         if ((p->flags & VirbuildPassFlagTargetX64) &&
-            !CODEGEN_IS_X64(e->compile_context))
+            !CODEGEN_IS_X64(e->compile_context)) {
+            if (p->flags & VirbuildPassFlagTargetAsked)
+                last = false;
             continue;
+        }
         if (w->skip.has(i))
             changed = false;
         else if (!w->active)
@@ -167,7 +170,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
             changed = virbuild_pass_step_instrumented(e, i);
         if (!(p->flags &
               (VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagPassesLast |
-               VirbuildPassFlagTargetX64)))
+               VirbuildPassFlagTargetX64)) ||
+            (p->flags & VirbuildPassFlagTargetAsked))
             last = changed;
         if (w->dump_after == i + 1 ||
             (w->dump_after_all && i + 1 >= w->dump_after &&

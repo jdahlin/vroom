@@ -78,7 +78,14 @@ bool slot_access(const vir::Function *f, const vir::Insn *in,
     return false;
 }
 
-void slots_escaping(const vir::Function *f, uint8_t *escaped)
+bool memcpy_length(const vir::Function *f, const vir::Insn *in, int64_t *length)
+{
+    return in->op == vir::Op::Memcpy && !(in->flags & vir::VirInsnFlagVol) &&
+           vir::alias::integer_constant(f, in->c, length) && *length > 0;
+}
+
+void slots_escaping(const vir::Function *f, uint8_t *escaped,
+                    bool copies_followed)
 {
     auto *g = const_cast<vir::Function *>(
         f); /* const_cast: the iterator only reads */
@@ -90,6 +97,8 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
         bool address_only = in->op == vir::Op::Load ||
                             in->op == vir::Op::Store ||
                             vir::alias::memset_zero_length(f, in, &length);
+        const bool copy =
+            copies_followed && vir::alias::memcpy_length(f, in, &length);
         vir::OperandIterator it;
         uint32_t slot = 0;
         int64_t offset = 0;
@@ -97,7 +106,7 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
         vir::operand_iterator_init(&it, g, in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
-            if (address_only && it.pos == 0)
+            if ((address_only && it.pos == 0) || (copy && it.pos <= 1))
                 continue;
             if (vir::alias::slot_address(f, *p, &slot, &offset) &&
                 slot < f->slot_count)

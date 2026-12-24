@@ -295,6 +295,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-constants", 16)},
+    /* a vector put together of others' lanes is a shuffle of them (vir/pass/lane-moves.cpp) */
+    {.name = "lane-moves",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("lane-moves", 10)},
     /* two floats stored and read back as one 8-byte value are joined in a register
        (vir/pass/pair-loads.cpp) */
     {.name = "pair-loads",
@@ -398,6 +403,21 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
+    /* the same once the lengths of the copies are known (an initializer list's memcpy) and the
+       function is in few blocks */
+    {.name = "lane-moves-late",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetAsked |
+              VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("lane-moves", 10)},
+    {.name = "simplify-moved",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
+    {.name = "dead-stores-moved",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("dead-stores", 11)},
     /* a vector stored by its two lanes is stored at once (vir/pass/pair-stores.cpp) */
     {.name = "pair-stores",
      .run = nullptr,
