@@ -3621,6 +3621,7 @@ vector-lane-operations	compiles
 vector-list-pack-expansion	compiles
 vector-logical-operators	compiles
 vector-logical-scalar-operand	compiles
+vector-low-lane	compiles
 vector-lowered-alignment	compiles
 vector-mask-and-width-v4	compiles
 vector-minmax-choice-wide	compiles

@@ -1409,6 +1409,12 @@ reloads, spills or writes a callee-saved register, or has an edge that does, nee
 too, so a function without calls gets a save point, and one whose S did not cover its
 spills a wider one.
 
+15.13 **Copies the target does not make.**  Before allocation a lowering may let the readers of
+a value that is another one's register read that one: arm64 for `i2p` and `p2i`, x86-64 from
+`-O1` for a `bitcast` between vectors and for lane 0 of a vector that `fadd`, `fsub`, `fmul` or
+`fdiv` reads.  The types no longer fit then, so an instruction whose lowering takes its width
+from an operand's type (a store, a compare) has to keep a scalar one.
+
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and
 slot holds (a forward dataflow over locations, meet by intersection, to a

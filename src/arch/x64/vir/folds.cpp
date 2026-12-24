@@ -3,6 +3,7 @@
 #include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
+#include "vir/pass.h"
 namespace codegen
 {
 
@@ -896,6 +897,83 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
         return false;
     }
 }
+namespace
+{
+
+/* the vector whose register holds v's bits: under casts between vectors of one size, and for a
+   float that is a vector's low lane, when `scalar` allows it; v itself when it is no copy */
+uint32_t copied_vector(const vir::Function *f, uint32_t v, bool scalar)
+{
+    for (;;) {
+        const vir::Insn &in = f->insns[v];
+        const bool cast = in.op == vir::Op::Bitcast &&
+                          vir::type_is_vector(in.type) &&
+                          vir::type_is_vector(f->insns[in.a].type);
+        const bool low = scalar && in.op == vir::Op::Vextract && !in.b &&
+                         vir::register_class(in.type);
+
+        if (!cast && !low)
+            return v;
+        v = in.a;
+    }
+}
+
+/* in reads the low lane of a register, whatever is above it, and its own type says how much (a
+   store and a compare take that from their operand's) */
+bool reads_low_lane(const vir::Insn &in)
+{
+    switch (in.op) {
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+        return !vir::type_is_vector(in.type);
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+/* A cast between vectors is no instruction, but its result is a value of its own to the allocator:
+   where both live on, a second register and a copy.  What reads the cast reads what it casts
+   (arm64 does so with i2p and p2i), a scalar operation the vector that its operand is the low lane
+   of; the types no longer fit after this, which only the lowering sees. */
+VPRIV void x64_vir_copies_bypass(vir::Function *f)
+{
+    bool changed = false;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::OperandIterator it{};
+        const bool scalar = reads_low_lane(f->insns[i]);
+
+        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));) {
+            const uint32_t v = copied_vector(f, *p, scalar);
+            changed |= v != *p;
+            *p = v;
+        }
+    }
+    if (!changed)
+        return;
+    /* (a variable that was a copy nothing reads now is in what it was a copy of) */
+    if (f->debug_value_count) {
+        memset(f->scratch, 0, size_t{f->insn_count} * 4);
+        for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+            vir::OperandIterator it{};
+
+            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
+                f->scratch[*p] = 1;
+        }
+    }
+    for (auto &record : common::vspan(f->debug_values, f->debug_value_count))
+        if (record.value && !f->scratch[record.value])
+            record.value = copied_vector(f, record.value, true);
+    vir::dead_values_remove(f);
+    vir::function_compact(f);
+}
+
 /* v, an i64 lshr by a constant k below 32 whose one use is the next instruction, an and
    with a constant below 2^(32-k): a 32-bit shift gives the bits the and keeps (and clears the
    rest); *k its count */
