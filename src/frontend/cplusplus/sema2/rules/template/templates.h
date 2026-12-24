@@ -179,7 +179,7 @@ struct FunctionSignature {
 /* [class.derived]/2: a base of an instantiated class, not added yet */
 struct InstantiatedBase {
     Class base;
-    MemberAccess access;
+    MemberAccess access = MemberAccess::Public;
     Location where;
     bool virtual_ = false;
 };
