@@ -126,6 +126,29 @@ template <class Work> static inline void hand_on(Work work)
     *to = c;
 }
 
+/* fields of four sizes, built on each path, handed on and returned in memory */
+struct Record {
+    const float *points;
+    long count;
+    float weight;
+    unsigned char verb;
+    bool closed;
+};
+template <class T> struct Maybe {
+    T value;
+    bool there;
+};
+[[gnu::noinline]] Maybe<Record> next_record(const float *p, long n, int verb)
+{
+    if (verb > 3)
+        return {{}, false};
+    Record r = {p + n, n, p[1], (unsigned char)verb, n > 2};
+    if (verb == 2)
+        r = {p, 1, p[0], 9, false};
+    Record again = r;
+    return {again, true};
+}
+
 void show(const char *name, Rect r)
 {
     printf("%s %g %g %g %g\n", name, r.left, r.top, r.right, r.bottom);
@@ -145,6 +168,16 @@ int main()
     }
     for (bool k : both)
         show("joined", as<Rect>(halves_joined(k, a, b)));
+    float points[] = {1.5f, 2.5f, 3.5f, 4.5f};
+    for (int verb = 1; verb < 5; verb++) {
+        Maybe<Record> m = next_record(points, verb, verb);
+        if (m.there)
+            printf("record %d %ld %g %d %d\n", (int)(m.value.points - points),
+                   m.value.count, (double)m.value.weight, m.value.verb,
+                   m.value.closed);
+        else
+            printf("none\n");
+    }
     int data[] = {3, 4, 5, 6}, sum = 0;
     Captured c;
     words_out(&c, data, 21, &sum);

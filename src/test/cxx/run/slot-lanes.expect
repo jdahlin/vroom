@@ -14,6 +14,10 @@ integers -22
 two 1210
 joined -4 -4 -4 -4
 joined 4 4 4 4
+record 1 1 2.5 1 0
+record 0 1 1.5 9 0
+record 3 3 2.5 3 1
+none
 captures 18 4 42 1
 loop 0 0 0 0
 loop 1 3 3 4

@@ -15,15 +15,19 @@
  *   - a whole number of vectors, at most PIECES_MAX: the slot tells the type, a load or a store
  *     of a vector at a slotaddr with all its bytes in the copied range and a whole number of
  *     vectors from its start.  A function that uses the type has it, so no target is asked;
- *   - 16 to 64 bytes of a slot accessed as doubles, whose address is only an access's or a copy's:
- *     that many doubles (a class returned in two vector registers; one memcpy is shorter when the
- *     slot stays in memory);
- *   - 16 to 64 bytes of such a slot accessed as words and pointers, eight bytes at a time: words
- *     (__int128, a pointer and a length, the variables a lambda captured).  A copy of them as a
- *     vector waits for the stores of the words to reach the cache, some 15 cycles.
+ *   - at most FIELD_BYTES of a slot whose address is only an access's or a copy's: a load and a
+ *     store of each field, the bytes one load or store reads or writes (a pointer, a length and a
+ *     flag; two doubles a class is returned in).  Fields that overlap have no such copy.  The
+ *     bytes no access names go eight, four, two or one at a time.  Of a copy between two such
+ *     slots both tell their fields.  One copy as a vector is shorter, but it waits for the stores
+ *     of the fields to reach the cache, some 15 cycles, and it keeps the slot in memory.
  *
  * A pinned slot's copy stays as the source wrote it (SPEC-vir.md 6.4a).
  */
+#include <string.h>
+
+#include <algorithm>
+#include <array>
 #include <bit>
 
 #include "../vir-internal.h"
@@ -38,18 +42,38 @@ namespace vir
 namespace
 {
 
-constexpr uint64_t PIECES_MAX = 4, WORDS_MAX = 8;
+constexpr uint64_t PIECES_MAX = 4, FIELDS_MAX = 8, FIELD_BYTES = 64;
 
 /* the widest access of a slot as a vector or a float (Void: none), at `offset` */
 struct SlotAccess {
     vir::Type type;
     uint8_t lane_log2;
     int64_t offset;
-    bool shared; /* the slot's address is used as another operand */
-    bool narrow; /* an access of fewer than 8 bytes */
+    bool
+        shared; /* the slot's address is used as another operand, or volatile */
+};
+
+/* the first FIELD_BYTES bytes of a slot, a bit a byte */
+struct SlotFields {
+    uint64_t starts;  /* an access starts here, or one ended before */
+    uint64_t insides; /* an access has this byte and the one before */
+    uint64_t accessed;
+    uint64_t floats; /* a float or a double starts here */
+};
+
+/* what a copy becomes: a load and a store each */
+struct Piece {
+    vir::Type type;
+    uint8_t lane_log2;
+    int64_t at;
+};
+struct Pieces {
+    uint32_t count;
+    std::array<Piece, FIELDS_MAX> piece;
 };
 
 thread_local SlotAccess *slot_accesses;
+thread_local SlotFields *slot_fields;
 
 uint64_t bytes_of(const SlotAccess &access)
 {
@@ -58,9 +82,34 @@ uint64_t bytes_of(const SlotAccess &access)
     return uint64_t{1} << access.lane_log2;
 }
 
-bool is_word(vir::Type type)
+uint64_t bits_below(uint64_t n)
 {
-    return type == vir::Type::I64 || type == vir::Type::Ptr;
+    if (n >= FIELD_BYTES)
+        return ~uint64_t{0};
+    return (uint64_t{1} << n) - 1;
+}
+
+/* the bits of `bits` from byte `from` on, at byte `to` */
+uint64_t bits_moved(uint64_t bits, uint64_t from, uint64_t to)
+{
+    if (from >= FIELD_BYTES || to >= FIELD_BYTES)
+        return 0;
+    return bits >> from << to;
+}
+
+void field_add(SlotFields &fields, vir::Type type, uint64_t from, uint64_t size)
+{
+    const uint64_t end = from + size;
+    if (from >= FIELD_BYTES)
+        return;
+    const uint64_t bytes = bits_below(end) & ~bits_below(from);
+    fields.accessed |= bytes;
+    fields.starts |= uint64_t{1} << from;
+    fields.insides |= bytes & ~(uint64_t{1} << from);
+    if (end < FIELD_BYTES)
+        fields.starts |= uint64_t{1} << end;
+    if (type == vir::Type::F32 || type == vir::Type::F64)
+        fields.floats |= uint64_t{1} << from;
 }
 
 /* marks the slots whose address instruction i uses for more than an access or a copy */
@@ -91,8 +140,8 @@ void slot_accesses_find(vir::Function *f)
         slot_accesses[s] = {.type = vir::Type::Void,
                             .lane_log2 = 0,
                             .offset = 0,
-                            .shared = false,
-                            .narrow = false};
+                            .shared = false};
+    memset(slot_fields, 0, f->slot_count * sizeof(SlotFields));
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn &in = f->insns[i];
         uses_find(f, i);
@@ -103,23 +152,21 @@ void slot_accesses_find(vir::Function *f)
             type = f->insns[in.b].type;
         else if (in.op != vir::Op::Load)
             continue;
-        if (in.flags & vir::VirInsnFlagVol ||
-            !vir::alias::slot_access(f, &in, &range) ||
+        if (!vir::alias::slot_access(f, &in, &range) ||
             range.slot >= f->slot_count ||
             f->slot[range.slot].flags & vir::VirSlotFlagPinned)
             continue;
         SlotAccess &known = slot_accesses[range.slot];
-        known.narrow = known.narrow || range.size < 8;
-        const bool word = is_word(type) && range.size == 8;
-        if (word)
-            type = vir::Type::I64;
-        else if (!vir::type_is_vector(type) && type != vir::Type::F32 &&
-                 type != vir::Type::F64)
+        if (in.flags & vir::VirInsnFlagVol) {
+            known.shared = true;
             continue;
-        /* (a word only where there is no float or vector) */
-        if (known.type != vir::Type::Void &&
-            (word ||
-             (known.type != vir::Type::I64 && bytes_of(known) >= range.size)))
+        }
+        field_add(slot_fields[range.slot], type,
+                  static_cast<uint64_t>(range.offset), range.size);
+        if (!vir::type_is_vector(type) && type != vir::Type::F32 &&
+            type != vir::Type::F64)
+            continue;
+        if (known.type != vir::Type::Void && bytes_of(known) >= range.size)
             continue;
         known.type = type;
         known.lane_log2 = static_cast<uint8_t>(in.flags & 3);
@@ -127,7 +174,8 @@ void slot_accesses_find(vir::Function *f)
     }
 }
 
-/* what the copy of `length` bytes at address v is made of, by the slot there */
+/* what the copy of `length` bytes at address v is made of, by the vector or the float of the
+   slot there */
 bool access_type(const vir::Function *f, uint32_t v, uint64_t length,
                  SlotAccess *out)
 {
@@ -139,21 +187,78 @@ bool access_type(const vir::Function *f, uint32_t v, uint64_t length,
         return false;
     *out = slot_accesses[slot];
     const uint64_t size = bytes_of(*out);
-    const bool words =
-        !out->shared && (out->type == vir::Type::F64 ||
-                         (out->type == vir::Type::I64 && !out->narrow));
-    if (!vir::type_is_vector(out->type) && size != length && !words)
+    if (!vir::type_is_vector(out->type) && size != length)
         return false;
-    uint64_t pieces = PIECES_MAX;
-    if (words)
-        pieces = WORDS_MAX;
     const vir::alias::SlotRange copied = {
         .slot = slot, .offset = offset, .size = length};
     const vir::alias::SlotRange access = {
         .slot = slot, .offset = out->offset, .size = size};
-    return length % size == 0 && length / size <= pieces &&
+    return length % size == 0 && length / size <= PIECES_MAX &&
            vir::alias::covers(copied, access) &&
            static_cast<uint64_t>(out->offset - offset) % size == 0;
+}
+
+/* adds the fields of the `length` bytes at address v, the first at byte 0 */
+void fields_add(const vir::Function *f, uint32_t v, uint64_t length,
+                SlotFields *out)
+{
+    uint32_t slot = 0;
+    int64_t offset = 0;
+
+    if (!vir::alias::slot_address(f, v, &slot, &offset) ||
+        slot >= f->slot_count || slot_accesses[slot].shared || offset < 0 ||
+        static_cast<uint64_t>(offset) + length > FIELD_BYTES)
+        return;
+    const SlotFields &fields = slot_fields[slot];
+    const auto from = static_cast<uint64_t>(offset);
+    const uint64_t copied = bits_below(length);
+    out->starts |= bits_moved(fields.starts, from, 0) & copied;
+    out->insides |= bits_moved(fields.insides, from, 0) & copied;
+    out->accessed |= bits_moved(fields.accessed, from, 0) & copied;
+    out->floats |= bits_moved(fields.floats, from, 0) & copied;
+    /* (an access across the end of the copy) */
+    if (from + length < FIELD_BYTES && fields.insides & uint64_t{1}
+                                                            << (from + length))
+        out->insides |= 1;
+}
+
+/* the copy of `length` bytes as its fields; false: they overlap, or are too many */
+bool fields_split(const SlotFields &fields, uint64_t length, Pieces *out)
+{
+    const uint64_t starts = fields.starts | 1;
+
+    out->count = 0;
+    if (!fields.accessed || starts & fields.insides)
+        return false;
+    for (uint64_t at = 0; at < length;) {
+        const uint64_t later = starts & ~bits_below(at + 1);
+        uint64_t size = length - at;
+        if (later)
+            size = std::min(
+                size, static_cast<uint64_t>(std::countr_zero(later)) - at);
+        const bool accessed = fields.accessed >> at & 1;
+        if (!accessed) {
+            size = std::min(std::bit_floor(size), uint64_t{8});
+            while (at % size)
+                size /= 2;
+        }
+        if (size > 8 || !std::has_single_bit(size) || out->count == FIELDS_MAX)
+            return false;
+        vir::Type type = vir::Type::I32;
+        const bool is_float = fields.floats >> at & 1;
+        if (is_float && size == 4)
+            type = vir::Type::F32;
+        else if (is_float)
+            type = vir::Type::F64;
+        else if (size == 8)
+            type = vir::Type::I64;
+        out->piece[out->count++] = {
+            .type = type,
+            .lane_log2 = static_cast<uint8_t>(std::countr_zero(size)),
+            .at = static_cast<int64_t>(at)};
+        at += size;
+    }
+    return true;
 }
 
 /* v's slot, if it is the address of one */
@@ -173,68 +278,86 @@ bool pinned(const vir::Slot *slot)
     return slot && slot->flags & vir::VirSlotFlagPinned;
 }
 
-/* the type the copy `in` goes through, and its length; false: it stays a memcpy */
-bool copy_type(const vir::Function *f, const vir::Insn &in, SlotAccess *out,
-               int64_t *length)
+/* the pieces the copy `in` goes through; false: it stays a memcpy */
+bool copy_pieces(const vir::Function *f, const vir::Insn &in, Pieces *out)
 {
+    int64_t length = 0;
+
     if (in.op != vir::Op::Memcpy ||
-        !vir::alias::integer_constant(f, in.c, length) || *length <= 0)
+        !vir::alias::integer_constant(f, in.c, &length) || length <= 0)
         return false;
     const vir::Slot *to = slot_of(f, in.a), *from = slot_of(f, in.b);
     if ((!to && !from) || pinned(to) || pinned(from))
         return false;
-    auto bytes = static_cast<uint64_t>(*length);
+    const auto bytes = static_cast<uint64_t>(length);
     /* (a slot used as a vector decides, whichever side it is) */
-    SlotAccess other = {};
-    const bool by_source = access_type(f, in.b, bytes, out);
+    SlotAccess access = {}, other = {};
+    bool whole = access_type(f, in.b, bytes, &access);
     if (access_type(f, in.a, bytes, &other) &&
-        (!by_source || vir::type_is_vector(other.type))) {
-        *out = other;
-        return true;
+        (!whole || vir::type_is_vector(other.type))) {
+        access = other;
+        whole = true;
     }
-    if (by_source)
-        return true;
-    if (bytes > 8 || !std::has_single_bit(bytes))
-        return false;
-    out->type = vir::Type::I32;
-    if (bytes == 8)
-        out->type = vir::Type::I64;
-    out->lane_log2 = static_cast<uint8_t>(std::countr_zero(bytes));
+    if (!whole) {
+        SlotFields fields = {};
+        if (bytes <= FIELD_BYTES) {
+            fields_add(f, in.a, bytes, &fields);
+            fields_add(f, in.b, bytes, &fields);
+        }
+        /* (a point of two floats is one register: slot-halves gives it one width) */
+        const bool point = bytes == 8 && fields.floats == 0x11;
+        if (!point && fields_split(fields, bytes, out))
+            return true;
+        if (bytes > 8 || !std::has_single_bit(bytes))
+            return false;
+        access.type = vir::Type::I32;
+        if (bytes == 8)
+            access.type = vir::Type::I64;
+        access.lane_log2 = static_cast<uint8_t>(std::countr_zero(bytes));
+    }
+    const uint64_t size = bytes_of(access);
+    out->count = static_cast<uint32_t>(bytes / size);
+    for (uint32_t k = 0; k < out->count; k++)
+        out->piece[k] = {.type = access.type,
+                         .lane_log2 = access.lane_log2,
+                         .at = static_cast<int64_t>(k * size)};
     return true;
 }
 
+/* the alignment a piece has in bytes aligned by `align` (log2 both) */
+uint32_t piece_align(uint32_t align, int64_t at)
+{
+    if (!at)
+        return align;
+    return std::min(align, static_cast<uint32_t>(
+                               std::countr_zero(static_cast<uint64_t>(at))));
+}
+
 /* (a memcpy's sides are the same bytes or apart: each piece is read before a write reaches it) */
-void copy_replace(vir::Editor &ed, uint32_t q, const SlotAccess &access,
-                  int64_t length)
+void copy_replace(vir::Editor &ed, uint32_t q, const Pieces &pieces)
 {
     const vir::Insn in = ed.f->insns[q];
-    const auto size = static_cast<int64_t>(bytes_of(access));
 
-    for (int64_t at = 0; at < length; at += size) {
-        /* (a piece past the first is aligned to its own size at most) */
-        auto to_align = static_cast<uint32_t>(in.flags >> 4 & 15);
-        auto from_align = static_cast<uint32_t>(in.flags >> 8 & 15);
-        if (at) {
-            auto most =
-                static_cast<uint32_t>(std::countr_zero(bytes_of(access)));
-            to_align = std::min(to_align, most);
-            from_align = std::min(from_align, most);
-        }
-        uint32_t from = vir::address_past(ed, ed.resolve(in.b), at, q);
+    for (uint32_t k = 0; k < pieces.count; k++) {
+        const Piece &piece = pieces.piece[k];
+        const uint32_t to_align = piece_align(in.flags >> 4 & 15, piece.at);
+        const uint32_t from_align = piece_align(in.flags >> 8 & 15, piece.at);
+        uint32_t from = vir::address_past(ed, ed.resolve(in.b), piece.at, q);
         uint32_t value =
             ed.insert(vir::Insn{.op = vir::Op::Load,
-                                .type = access.type,
-                                .flags = static_cast<uint16_t>(
-                                    access.lane_log2 | from_align << 4),
+                                .type = piece.type,
+                                .flags = static_cast<uint16_t>(piece.lane_log2 |
+                                                               from_align << 4),
                                 .a = from},
                       q);
-        ed.insert(vir::Insn{.op = vir::Op::Store,
-                            .type = vir::Type::Void,
-                            .flags = static_cast<uint16_t>(access.lane_log2 |
-                                                           to_align << 4),
-                            .a = vir::address_past(ed, ed.resolve(in.a), at, q),
-                            .b = value},
-                  q);
+        ed.insert(
+            vir::Insn{
+                .op = vir::Op::Store,
+                .type = vir::Type::Void,
+                .flags = static_cast<uint16_t>(piece.lane_log2 | to_align << 4),
+                .a = vir::address_past(ed, ed.resolve(in.a), piece.at, q),
+                .b = value},
+            q);
     }
 }
 
@@ -243,8 +366,7 @@ void copy_replace(vir::Editor &ed, uint32_t q, const SlotAccess &access,
 bool slot_copies_run(vir::Function *f, vir::PassContext *ctx)
 {
     bool copies = false;
-    SlotAccess access = {};
-    int64_t length = 0;
+    Pieces pieces = {};
 
     for (uint32_t i = f->constant_count; i < f->insn_count && !copies; i++)
         copies = f->insns[i].op == vir::Op::Memcpy;
@@ -254,6 +376,10 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx)
         slot_accesses = static_cast<SlotAccess *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_SLOT) * sizeof(SlotAccess),
             "vir: slot-copies"));
+    if (!slot_fields)
+        slot_fields = static_cast<SlotFields *>(port::vreserve(
+            static_cast<size_t>(VIR_MAX_SLOT) * sizeof(SlotFields),
+            "vir: slot-copies' fields"));
     slot_accesses_find(f);
 
     const uint32_t block_count = f->block_count;
@@ -266,13 +392,13 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx)
 
         for (uint32_t i = old.first; i < old.first + old.insn_count && !here;
              i++)
-            here = copy_type(f, f->insns[i], &access, &length);
+            here = copy_pieces(f, f->insns[i], &pieces);
         if (!here)
             continue;
         ed.block_restart(b);
         for (uint32_t i = old.first; i < old.first + old.insn_count; i++) {
-            if (copy_type(f, f->insns[i], &access, &length)) {
-                copy_replace(ed, i, access, length);
+            if (copy_pieces(f, f->insns[i], &pieces)) {
+                copy_replace(ed, i, pieces);
                 changed++;
             } else {
                 ed.copy(i);

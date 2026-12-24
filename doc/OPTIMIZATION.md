@@ -129,7 +129,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 4. **Promotion and slot memory** on VIR, in this order: `slot-copies`
    (`vir/pass/slot-copies.cpp`, from `-O1`, and twice more before the second promotion) makes a
    `memcpy` of one register's bytes into or out of a slot, or of up to four vectors of a type
-   the slot is accessed as, or of two doubles or words, loads and stores, which promotion takes; `promote`
+   the slot is accessed as, or of up to
+   64 bytes and eight fields, each the bytes one access of the slot reads or writes, loads and
+   stores, which promotion takes; `promote`
    (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
    values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
    bytes the value the last store wrote (at `-O2` also 0 for bytes a zero memset still
