@@ -802,6 +802,35 @@ int dominating_comparison(const State *state, uint32_t q, uint32_t x,
     return -1;
 }
 
+/* q, `xor c, 1` or `icmp eq c, 0` of a compare c, is the compare of the opposite condition, which
+   a branch on it reads directly (the compare only q reads).  Of the float conditions equal and
+   unequal are each other's; the opposite of `<`, true when unordered, is none of them. */
+bool compare_negate(State *state, uint32_t q, const vir::Insn &in)
+{
+    static constexpr std::array<uint8_t, 10> OPPOSITE = {1, 0, 5, 4, 3,
+                                                         2, 9, 8, 7, 6};
+    vir::Function *f = state->f;
+    const uint32_t from = state->resolve(in.a);
+
+    if (state->is_constant(from) || state->use_counts[from] != 1)
+        return false;
+    const vir::Insn cmp = f->insns[from];
+    const uint32_t condition = cmp.flags & 15;
+
+    if (cmp.op != vir::Op::Icmp && (cmp.op != vir::Op::Fcmp || condition > 1))
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, cmp.a), use_count_increment(state, cmp.b);
+    f->insns[q] = vir::Insn{.op = cmp.op,
+                            .type = vir::Type::I32,
+                            .flags = static_cast<uint16_t>((cmp.flags & ~15u) |
+                                                           OPPOSITE[condition]),
+                            .a = cmp.a,
+                            .b = cmp.b,
+                            .c = 0};
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -835,11 +864,15 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     }
     /* a value that is 0 or 1 is its own comparison with zero (an unordered float comparison's
        result too, as it is) */
-    if (cc == 1 /* ne */ && value_integer_constant(state, in.b, &k) && !k &&
-        f->insns[in.a].type == vir::Type::I32 &&
+    if (cc <= 1 && value_integer_constant(state, in.b, &k) &&
+        (k == 0 || k == 1) && f->insns[in.a].type == vir::Type::I32 &&
         value_is_boolean(state, in.a, 4)) {
-        *r = in.a;
-        return false;
+        if ((cc == 1 /* ne */) == !k) {
+            *r = in.a;
+            return false;
+        }
+        if (compare_negate(state, q, in))
+            return true;
     }
     if (in.type != vir::Type::I32 || !value_integer_constant(state, in.b, &k))
         return false;
@@ -1101,67 +1134,6 @@ bool bitwise_chain_simplify(State *state, uint32_t q, const vir::Insn &in)
     use_count_increment(state, inner.a), use_count_increment(state, constant);
     f->insns[q].a = inner.a;
     f->insns[q].b = constant;
-    return true;
-}
-
-/* `xor (icmp c a, b), 1` is the compare of the opposite condition: the negated integer
-   comparison, which a branch on it reads directly (the compare only this xor reads) */
-bool compare_negate(State *state, uint32_t q, const vir::Insn &in)
-{
-    vir::Function *f = state->f;
-    int64_t k = 0;
-
-    if (in.type != vir::Type::I32 || !value_integer_constant(state, in.b, &k) ||
-        k != 1 || state->is_constant(in.a) || state->use_counts[in.a] != 1)
-        return false;
-    vir::Insn cmp = f->insns[in.a];
-
-    if (cmp.op != vir::Op::Icmp)
-        return false;
-    vir::IntCondition negated = vir::IntCondition::Eq;
-
-    switch (vir::int_condition(&cmp)) {
-    case vir::IntCondition::Eq:
-        negated = vir::IntCondition::Ne;
-        break;
-    case vir::IntCondition::Ne:
-        negated = vir::IntCondition::Eq;
-        break;
-    case vir::IntCondition::Slt:
-        negated = vir::IntCondition::Sge;
-        break;
-    case vir::IntCondition::Sle:
-        negated = vir::IntCondition::Sgt;
-        break;
-    case vir::IntCondition::Sgt:
-        negated = vir::IntCondition::Sle;
-        break;
-    case vir::IntCondition::Sge:
-        negated = vir::IntCondition::Slt;
-        break;
-    case vir::IntCondition::Ult:
-        negated = vir::IntCondition::Uge;
-        break;
-    case vir::IntCondition::Ule:
-        negated = vir::IntCondition::Ugt;
-        break;
-    case vir::IntCondition::Ugt:
-        negated = vir::IntCondition::Ule;
-        break;
-    case vir::IntCondition::Uge:
-        negated = vir::IntCondition::Ult;
-        break;
-    }
-    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
-    use_count_increment(state, cmp.a), use_count_increment(state, cmp.b);
-    f->insns[q] =
-        vir::Insn{.op = vir::Op::Icmp,
-                  .type = vir::Type::I32,
-                  .flags = static_cast<uint16_t>(
-                      (cmp.flags & ~15u) | static_cast<uint16_t>(negated)),
-                  .a = cmp.a,
-                  .b = cmp.b,
-                  .c = 0};
     return true;
 }
 
@@ -1669,7 +1641,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = add_chain_simplify(state, q, in);
         else if (in.op == vir::Op::Or || in.op == vir::Op::Xor)
             rewritten = bitwise_chain_simplify(state, q, in);
-        if (!rewritten && in.op == vir::Op::Xor)
+        if (!rewritten && in.op == vir::Op::Xor && in.type == vir::Type::I32 &&
+            value_integer_constant(state, in.b, &k) && k == 1)
             rewritten = compare_negate(state, q, in);
         if (in.op == vir::Op::Sub && !rewritten && *r == q)
             sub_of_self_simplify(state, in, r);

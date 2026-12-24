@@ -18,6 +18,8 @@
  * whose list changed order or gained a ptradd are rebuilt from it, and the new constants go in
  * the entry block (canon moves them to the constant region).
  */
+#include <utility>
+
 #include "simplify/simplify-internal.h"
 #include "vir/edit.h"
 #include "common/scoped-cleanup.h"
@@ -880,6 +882,33 @@ void literal_memcmp_fold(State *state, uint32_t q)
     }
 }
 
+/* a branch on `icmp eq c, 0` of a compare c is one on c with its targets exchanged: what is left
+   where compare_negate has no opposite condition (`<` of floats) or c has another reader */
+void negated_branches_swap(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Brif)
+            continue;
+        const uint32_t condition = state->resolve(f->insns[t].a);
+        const vir::Insn &negated = f->insns[condition];
+        int64_t k = 0;
+        if (negated.op != vir::Op::Icmp || (negated.flags & 15) != 0 ||
+            !value_integer_constant(state, negated.b, &k) || k)
+            continue;
+        const uint32_t compare = state->resolve(negated.a);
+        if (f->insns[compare].op != vir::Op::Icmp &&
+            f->insns[compare].op != vir::Op::Fcmp)
+            continue;
+        use_count_decrement(state, condition);
+        use_count_increment(state, compare);
+        f->insns[t].a = compare;
+        std::swap(f->insns[t].b, f->insns[t].c);
+    }
+}
+
 /* the library and string rules (they ask the host) */
 void library_calls_fold(State *state, bool has_memcmp)
 {
@@ -1015,6 +1044,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     using vir::simplify::dead_remove;
     using vir::simplify::dominator_tree_walk;
     using vir::simplify::library_calls_fold;
+    using vir::simplify::negated_branches_swap;
     using vir::simplify::State;
     using vir::simplify::state_init;
     using vir::simplify::uses_count;
@@ -1034,6 +1064,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         dead_remove(&state, true);
     if (!constants_only) {
         address_offsets_fold(&state);
+        negated_branches_swap(&state);
         dead_remove(&state, false);
         library_calls_fold(&state, has_memcmp);
     }
