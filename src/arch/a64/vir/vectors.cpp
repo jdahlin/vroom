@@ -162,7 +162,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
             return false;
         uint32_t word = op[std::to_underlying(in->op)];
 
-        if (in->op == vir::Op::Add || in->op == vir::Op::Sub) {
+        if (in->op == vir::Op::Add || in->op == vir::Op::Sub ||
+            in->op == vir::Op::Mul) {
             word |= d_value;
             if (in->type == vir::Type::I16x8)
                 word ^= 0x00c00000u; /* .4s to .8h */
@@ -340,6 +341,16 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         }
         return true;
     }
+    case vir::Op::Vwiden:
+        A64_VIR_VECTOR_WORD2(0x2f08a400u,
+                             a64_vir_operand_float_register(context, 0),
+                             vd); /* ushll v.8h, v.8b, #0 */
+        return true;
+    case vir::Op::Vnarrow:
+        A64_VIR_VECTOR_WORD2(0x2e212800u,
+                             a64_vir_operand_float_register(context, 0),
+                             vd); /* sqxtun v.8b, v.8h */
+        return true;
     case vir::Op::Vf2s:
         A64_VIR_VECTOR_WORD2(0x4ea1b800u,
                              a64_vir_operand_float_register(context, 0),

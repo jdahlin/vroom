@@ -504,6 +504,7 @@ is never removed.
 (no target has a 64-bit lane multiply); `fadd fsub fmul fdiv fneg fabs fsqrt`
 on `f32x4` and `f64x2`, each lane as 7.4. No flag (`nsw`, `nuw`) is allowed to
 mean anything on a vector: lanes wrap.
+`mul` takes `i16x8` and `i32x4`.
 `shl`, `lshr` and `ashr` take an `i32x4`, every lane shifted by the one constant
 `b` (T2: a vector's count is a constant).
 7.5.3 There is no mask type. A mask is the integer vector of the same lane
@@ -520,6 +521,8 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 76 | `vbitsel` | V, or `i64x4`/`i64x8` where the target has them | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
 | 77 | `vs2f` | float V | I(V) | - | - | P,F | Signed lanes to float of the same width |
 | 117 | `vf2s` | i32x4 | f32x4 | - | - | U | Each lane as `f2s` to i32: truncation toward zero; a lane that is a NaN or out of range is immediate UB |
+| 118 | `vwiden` | i16x8 | f64 | - | - | P | The 8 bytes of `a`, the lowest first, each zero-extended to a lane |
+| 119 | `vnarrow` | f64 | i16x8 | - | - | P | The lanes as signed numbers clamped to 0..255, one byte each (`packuswb`, `sqxtun`) |
 | 78 | `vrev` | V | V | - | - | P | The lanes in reverse order |
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |

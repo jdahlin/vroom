@@ -2587,6 +2587,23 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                             X64RegisterNone);
         }
         return;
+    case vir::Op::
+        Vwiden: /* (each byte twice in its lane, the upper one kept) */
+    case vir::Op::Vnarrow: {
+        std::array<char, 64> text = {};
+        const char *format =
+            "\tpunpcklbw %%xmm%d, %%xmm%d\n\tpsrlw $8, %%xmm%d\n";
+
+        if (i->op == vir::Op::Vnarrow)
+            format = "\tpackuswb %%xmm%d, %%xmm%d\n";
+        if (d != a)
+            x64_record_emit_three_registers(e, X64OpMov, 16, d, a,
+                                            X64RegisterNone);
+        snprintf(text.data(), sizeof text, format, d - Xmm0, d - Xmm0,
+                 d - Xmm0);
+        x64_vir_text_append(context, text.data());
+        return;
+    }
     case vir::Op::Vf2s: {
         std::array<char, 48> text = {};
         snprintf(text.data(), sizeof text, "\tcvttps2dq %%xmm%d, %%xmm%d\n",

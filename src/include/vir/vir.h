@@ -265,7 +265,10 @@ enum class Op : uint8_t {
     Fmax = 115, /* x86-64: a > b ? a : b (b where equal or unordered) */
     Umulwide =
         116, /* x86-64: the unsigned 128-bit product of a and b: proj 0 its low half, 1 its high */
-    Vf2s = 117,        /* float lanes to signed i32 ones, toward zero */
+    Vf2s = 117,   /* float lanes to signed i32 ones, toward zero */
+    Vwiden = 118, /* the 8 bytes of an f64, each zero-extended to an i16 lane */
+    Vnarrow =
+        119, /* i16 lanes, signed, clamped to 0..255: the 8 bytes of an f64 */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -765,6 +768,7 @@ enum {                     /* operand kinds (a, b, c) */
        VirOperandKindX,   /* icmp: i32, i64 or ptr, both the same */
        VirOperandKindFp,  /* fcmp: f32 or f64, both the same */
        VirOperandKindVi, /* the integer vector with the result's lane width (a mask; vs2f's operand) */
+       VirOperandKindI16x8, /* the vector of eight i16 (vnarrow) */
        VirOperandKindVf, /* the float vector with the result's lane width (vfcmp) */
        VirOperandKindElem, /* a value of the result's lane type (vsplat) */
        VirOperandKindVred, /* the integer vector whose lanes have the result's type (vreduce) */

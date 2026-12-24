@@ -1090,7 +1090,8 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
     uint32_t n = lane_count(t), w = lane_bits(t);
     bool lanes_float = t == vir::Type::F32x4 || t == vir::Type::F64x2;
 
-    if (!n && in->op != vir::Op::Vreduce && in->op != vir::Op::Vextract) {
+    if (!n && in->op != vir::Op::Vreduce && in->op != vir::Op::Vextract &&
+        in->op != vir::Op::Vnarrow) {
         fail(vir::RunStatus::Unsupported, "vector type %s",
              vir::type_name_or_unknown(t));
         return false;
@@ -1177,6 +1178,17 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
                 return false;
             }
             lane_set(r, t, i, static_cast<uint32_t>(static_cast<int32_t>(x)));
+        }
+        return true;
+    case vir::Op::Vwiden:
+        for (uint32_t i = 0; i < n; i++)
+            lane_set(r, t, i, a.lo >> (8 * i) & 0xff);
+        return true;
+    case vir::Op::Vnarrow:
+        for (uint32_t i = 0; i < 8; i++) {
+            const int64_t x = sign_extend(lane_get(a, vir::Type::I16x8, i), 16);
+            r->lo |= static_cast<uint64_t>(std::clamp<int64_t>(x, 0, 255))
+                     << (8 * i);
         }
         return true;
     case vir::Op::Vs2f:
@@ -1873,6 +1885,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Vbitsel:
     case vir::Op::Vs2f:
     case vir::Op::Vf2s:
+    case vir::Op::Vwiden:
+    case vir::Op::Vnarrow:
     case vir::Op::Vrev:
     case vir::Op::Vreduce:
     case vir::Op::Vinsert:

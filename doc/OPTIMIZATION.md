@@ -380,9 +380,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
   the smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
   a search (a maximum and its index), and one whose elements at a stride cost more to put
-  together and take apart than its lanes save (two fields of a record filled with one value).  Loops over 2-byte elements become
-  eight lanes (`i16x8`) when the stored values need only add, subtract, and,
-  or and xor, at forward unit strides.  An index `off + i` of 32-bit
+  together and take apart than its lanes save (two fields of a record filled with one value).  Loops over 1- and
+  2-byte elements become eight lanes (`i16x8`) when the stored values need only
+  add, subtract, multiply, and, or and xor, at unit strides; a right shift by a
+  constant too where the value shifted down is known to fit 16 bits (`a * b + 128`
+  of two bytes).  An index `off + i` of 32-bit
   unsigned values counts as linear, behind a run-time test that it does not
   wrap in the vector iterations.
 - **Loop constants** (`codegen/vir/loop-constants.c`): in an innermost loop

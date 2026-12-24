@@ -117,6 +117,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::X86Dot:
     case vir::Op::Vs2f:
     case vir::Op::Vf2s:
+    case vir::Op::Vwiden:
+    case vir::Op::Vnarrow:
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
@@ -140,7 +142,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
         return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8) &&
                (i->flags & 15) < 10;
     case vir::Op::Mul:
-        return !vec || i->type == vir::Type::I32x4;
+        return !vec || i->type == vir::Type::I32x4 ||
+               i->type == vir::Type::I16x8;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
         return true;
@@ -310,6 +313,12 @@ VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in)
          .words = "psubw",
          .dwords = "psubd",
          .qwords = "psubq",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::Mul,
+         .words = "pmullw",
+         .dwords = "",
+         .qwords = "",
          .floats = "",
          .doubles = ""},
         {.op = vir::Op::Umulhi,

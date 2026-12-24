@@ -110,6 +110,8 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
         return ty == vir::Type::F32 || ty == vir::Type::F64;
     case vir::VirOperandKindVi:
         return vir::type_is_vector(rty) && ty == vir::type_vector_integer(rty);
+    case vir::VirOperandKindI16x8:
+        return ty == vir::Type::I16x8;
     case vir::VirOperandKindVf:
         return vir::type_is_vector(rty) && ty == vir::type_vector_float(rty);
     case vir::VirOperandKindVlanes:
