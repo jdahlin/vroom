@@ -409,6 +409,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
     case vir::Op::Vhalf: /* (the low half is in place) */
         x->flags |= vir::VirConstraintFlagTied;
         break;

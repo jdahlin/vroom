@@ -562,6 +562,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("increment-sink", 14),
      .option =
          &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
+    /* a float compare and the select of its operands: one minss or maxss (x86-64); behind the
+       vectorizer and if-conversion, which know the select */
+    {.name = "float-extremes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagEveryLevel | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("float-extremes",
+                           14)}, /* vir/pass/float-extremes.cpp */
     /* a load next to its one reader, which reads the memory itself: after the passes that move or
        share addresses and loads */
     {.name = "load-sink",

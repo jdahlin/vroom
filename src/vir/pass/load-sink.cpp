@@ -56,6 +56,8 @@ bool is_arithmetic(const vir::Insn &in)
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
         return true;
     case vir::Op::Add:
     case vir::Op::Sub:

@@ -261,6 +261,8 @@ enum class Op : uint8_t {
         112, /* x86-64: a vector of 32 or 64 bytes: a its low half, b its high one */
     Vhalf =
         113, /* x86-64: the low (b 0) or high (b 1) half of the wider vector a */
+    Fmin = 114,        /* x86-64: a < b ? a : b (b where equal or unordered) */
+    Fmax = 115,        /* x86-64: a > b ? a : b (b where equal or unordered) */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;

@@ -1024,6 +1024,14 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
         return a * b;
     case vir::Op::Fdiv:
         return a / b;
+    case vir::Op::Fmin:
+        if (a < b)
+            return a;
+        return b;
+    case vir::Op::Fmax:
+        if (a > b)
+            return a;
+        return b;
     case vir::Op::Fneg:
         return -a;
     case vir::Op::Fabs:
@@ -1543,6 +1551,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:

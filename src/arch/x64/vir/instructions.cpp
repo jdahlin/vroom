@@ -1000,31 +1000,19 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     if (context->vector_load &&
         (i->a == context->vector_load || i->b == context->vector_load) &&
         (i->type == vir::Type::F32 || i->type == vir::Type::F64) &&
-        (i->op == vir::Op::Fadd || i->op == vir::Op::Fsub ||
-         i->op == vir::Op::Fmul || i->op == vir::Op::Fdiv)) {
+        x64_vir_scalar_mnemonic(*i)) {
         /* the scalar float's operand is the load the lowering left in memory */
         int first = a;
-        std::array<char, 96> text = {};
-        const char *name = "add";
 
         if (i->b != context->vector_load)
             first = c; /* (they trade places) */
-        if (d != first)
-            x64_record_emit_three_registers(e, X64OpMov, 16, d, first,
-                                            X64RegisterNone);
-        if (i->op == vir::Op::Fsub)
-            name = "sub";
-        else if (i->op == vir::Op::Fmul)
-            name = "mul";
-        else if (i->op == vir::Op::Fdiv)
-            name = "div";
-        const char *suffix = "ss";
-        if (i->type == vir::Type::F64)
-            suffix = "sd";
-        snprintf(text.data(), sizeof text, "\t%s%s\t%s, %%xmm%d\n", name,
-                 suffix, context->vector_address, d - Xmm0);
-        x64_vir_text_append(context, text.data());
+        x64_vir_simd_memory_emit(context, x64_vir_scalar_mnemonic(*i), d, first,
+                                 context->vector_address);
         context->vector_load = 0;
+        return;
+    }
+    if (i->op == vir::Op::Fmin || i->op == vir::Op::Fmax) {
+        x64_vir_simd_emit(context, x64_vir_scalar_mnemonic(*i), d, a, c);
         return;
     }
     if (alu[std::to_underlying(i->op)]) {
@@ -2169,13 +2157,6 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Fcmp: {
         int cc = i->flags & 15;
-        const char *extremum = nullptr;
-        uint32_t extremum_dst = 0, extremum_src = 0;
-
-        /* (a select of its operands is maxss or minss: no compare of its own) */
-        if (x64_vir_float_extremum(context, b, v, &extremum, &extremum_dst,
-                                   &extremum_src))
-            return;
         /* (une x, x is uno x, x: only a NaN is unequal to itself, so jp, not jne and jp) */
         if (cc == 1 && i->a == i->b)
             cc = 6;
@@ -2228,19 +2209,6 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             }
             x64_record_emit_three_registers(e, X64OpCmov, sz, d, no, c)
                 ->condition = cc;
-            return;
-        }
-        const char *extremum = nullptr;
-        uint32_t extremum_dst = 0, extremum_src = 0;
-
-        if (x64_vir_float_extremum(context, b, i->a, &extremum, &extremum_dst,
-                                   &extremum_src) == v) {
-            int no_register = x64_vir_register_number(p[2]);
-            int dst = no_register, src = c;
-
-            if (extremum_dst == i->b)
-                dst = c, src = no_register;
-            x64_vir_simd_emit(context, extremum, d, dst, src);
             return;
         }
         int tmp = 0;

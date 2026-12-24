@@ -248,6 +248,10 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    a compare's lanes as a choice by their bits (`vbitsel`, one `vpternlogd`; the lanes
    may be tested by their sign alone, `vpmovd2m`'s bits), a broadcast of a constant as
    a constant vector.
+8b2. **Float extremes** (`float-extremes`, `vir/pass/float-extremes.cpp`, on VIR, x86-64, every
+   level): the select between two floats by a strict compare of the two is `fmin` or `fmax`,
+   minss and maxss, which give the second operand where the two are equal or unordered.  One
+   operation reads each value once, so that load sinking leaves the second in memory.
 8c. **Load sinking** (`load-sink`, `vir/pass/load-sink.cpp`, on VIR, x86-64, after the passes
    that move addresses): a load that one instruction reads moves to right in front of it, with
    the address and the broadcast between that only it needs, past nothing that may write its
