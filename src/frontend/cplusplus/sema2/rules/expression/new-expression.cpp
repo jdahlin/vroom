@@ -461,12 +461,14 @@ ExpressionRules::new_values(NewParts parts,
        terminates by throwing an exception and a suitable deallocation
        function can be found, the deallocation function is called" */
     Optional<Function> deallocation;
-    bool throws = c && default_construction_throws(*c);
+    bool throws = false;
     if (*initializer) {
         auto throwing = initialization_throws(**initializer);
         if (!throwing)
             return throwing.failure();
         throws = *throwing;
+    } else if (c) {
+        throws = default_construction_throws(*c);
     }
     /* ([class.access]: a class's own is checked, called or not) */
     bool declared = c && !parts.global &&

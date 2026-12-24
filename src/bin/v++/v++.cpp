@@ -439,6 +439,16 @@ int main(int argc, char **argv)
         return driver::mingw_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
     if (driver::linux_link_wanted(argc, argv))
         return driver::linux_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
+    const char *triple = nullptr;
+    if (driver::link_requested(argc, argv, &triple)) {
+        if (!triple)
+            triple = "this host";
+        fprintf(stderr,
+                "vcc: error: v++ cannot link for %s: compile with -c and use "
+                "a linker of that target\n",
+                triple);
+        return 1;
+    }
 
     /* one job, then the process ends: its C++ tables need not be freed
        one object at a time (as clang's -disable-free) */

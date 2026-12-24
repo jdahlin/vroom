@@ -24,6 +24,7 @@
 #include "common/attributes.h"
 #include "driver-internal.h"
 #include "frontend/cplusplus/compile.h"
+#include "frontend/cplusplus/owned.h"
 #include "frontend/pp/dircache.h"
 
 namespace driver
@@ -695,7 +696,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
     if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);
-    if (!job->status && job->emit_assembly && job->depfile) /* -S and -c */
+    if (!job->status && job->depfile &&
+        (job->emit_assembly || (job->syntax_only_given && !job->pch_build)))
         job->status = driver::depfile_write(
             p, env->cwd, job->depfile, job->depfile_target,
             job->depfile_omit_system, job->dependency_phony,
@@ -775,6 +777,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
 
 static VNOINLINE int job_run_one(int argc, char **argv,
                                  const driver::Environment *env);
+static void job_cleanup(driver::Job *job, port::JobRegion *br);
 
 /* (--explain apart: a call at the top of driver_job_run_one costs its token loop registers) */
 /* a unit of a precompiled header, here: the prefix path with the unit's
@@ -787,9 +790,132 @@ static void pch_boundary(void *context, driver::Files *files)
     files->delta_argv = given->delta_argv;
 }
 
+/* more than one job may be asked for: several arguments look like inputs (an
+   option's value may be among them), or an -x comes after one */
+static bool several_inputs_possible(int argc, char **argv)
+{
+    int count = 0;
+
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+
+        if (a[0] != '-' || !a[1])
+            count++;
+        else if (count && !strncmp(a, "-x", 2))
+            return true;
+        else if (driver::option_takes_value(a))
+            i++;
+    }
+    return count > 1;
+}
+
+/* a job for each input, as clang: the options are for all of them, an -x for
+   the inputs after it, and one that fails does not stop the others */
+static int job_run_inputs(InputWords *given, const driver::Environment *env)
+{
+    common::AutoFree arguments = static_cast<char **>(
+        calloc(static_cast<size_t>(given->count) + 1, sizeof(char *)));
+    int status = 0;
+
+    if (!arguments)
+        common::out_of_memory();
+    /* (only read where it is false: other threads may run jobs then) */
+    if (cplusplus::process_ends_after_job)
+        cplusplus::process_ends_after_job = false;
+    for (int input = 1; input < given->count; input++) {
+        int language = 0, n = 0;
+
+        if (given->kinds[input] != InputWordKind::Input)
+            continue;
+        for (int i = 1; i < input; i++)
+            if (given->kinds[i] == InputWordKind::Language &&
+                !strncmp(given->words[i], "-x", 2))
+                language = i; /* the last one before the input */
+        for (int i = 0; i < given->count; i++) {
+            bool kept = given->kinds[i] == InputWordKind::Option;
+
+            if (i == input || (language && i == language))
+                kept = true;
+            if (language && i == language + 1 && !given->words[language][2])
+                kept = true; /* (its value) */
+            if (kept)
+                arguments[n++] = given->words[i];
+        }
+        arguments[n] = nullptr;
+        int result = driver::job_run(n, arguments, env);
+        if (!status)
+            status = result;
+    }
+    return status;
+}
+
+/* a command line with several inputs: run, with *STATUS; false: one input, and
+   *STATUS is as it was */
+static bool job_run_several(int argc, char **argv,
+                            const driver::Environment *env, int *status)
+{
+    if (!several_inputs_possible(argc, argv))
+        return false;
+    /* only the parser knows what every option takes */
+    common::AutoFree words = static_cast<char **>(
+        calloc(static_cast<size_t>(argc) + 1, sizeof(char *)));
+    common::AutoFree kinds = static_cast<InputWordKind *>(
+        calloc(static_cast<size_t>(argc) + 1, sizeof(InputWordKind)));
+    if (!words || !kinds)
+        common::out_of_memory();
+    InputWords given = {
+        .words = words, .kinds = kinds, .count = 0, .inputs = 0};
+    port::JobRegion *regions = driver::buffer_region =
+        port::job_region_pool_take(&driver::buffer_pool);
+    driver::Job job;
+
+    driver::job_init(&job, regions, env);
+    job.input_words = &given;
+    driver::searchpath_alloc(&job, argc, env);
+    bool ended = driver::cmdline_parse(&job, argc, argv) != 0;
+    bool one_output =
+        job.output_file && (job.preprocess_explicit || !job.syntax_only_given);
+    int parse_status = job.status;
+    driver::job_cleanup(&job, regions);
+    if (ended) {
+        *status = parse_status;
+        return true;
+    }
+    int last = 0, unused = 0; /* the last input, and an -x after it */
+    for (int i = 1; i < given.count; i++) {
+        if (given.kinds[i] == InputWordKind::Input)
+            last = i;
+        else if (given.kinds[i] == InputWordKind::Language && last < i &&
+                 !strncmp(given.words[i], "-x", 2))
+            unused = i;
+    }
+    if (!last || (given.inputs < 2 && unused < last))
+        return false;
+    if (unused > last) {
+        const char *language = given.words[unused] + 2;
+
+        if (!*language)
+            language = given.words[unused + 1];
+        dprintf(env->errfd,
+                "vcc: warning: '-x %s' after last input file has no effect\n",
+                language);
+    }
+    if (given.inputs > 1 && one_output) {
+        dprintf(env->errfd, "vcc: error: cannot specify -o when generating "
+                            "multiple output files\n");
+        *status = 1;
+        return true;
+    }
+    *status = driver::job_run_inputs(&given, env);
+    return true;
+}
+
 int job_run(int argc, char **argv, const driver::Environment *env)
 {
     int x = driver::explain_run(argc, argv, env);
+
+    if (x < 0 && driver::job_run_several(argc, argv, env, &x))
+        return x;
 
     if (x < 0 && !env->cxx_boundary) {
         driver::PchPrefix prefix = {};
@@ -885,6 +1011,24 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         job->object_mode = 0;
         job->emit_assembly = 0;
         job->syntax_only = 1;
+    }
+    if (job->syntax_only_given) { /* (and -fsyntax-only over -c and -S) */
+        job->object_mode = 0;
+        job->emit_assembly = 0;
+        if (job->raw_assembler == 1) {
+            dprintf(job->errfd, "vcc: warning: %s: 'assembler' input unused\n",
+                    job->main_file);
+            return false;
+        }
+        if (job->asm_mode) /* a .S is preprocessed, as in clang */
+            job->syntax_only = 0;
+    }
+    if (job->target_without_code &&
+        (job->object_mode || job->emit_assembly == 1)) {
+        dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
+                job->target_name);
+        job->status = 1;
+        return false;
     }
     if (driver::input_read(job, env))
         return false;
