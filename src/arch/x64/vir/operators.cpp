@@ -19,6 +19,7 @@
  *     all-zero lanes with zero (_mm512_test_epi32_mask of a compare's result, then a masked
  *     blend: how Skia's stages choose): by that vector's bits, one vpternlogd; and such a
  *     compare whose result is lanes again: the vector it compares;
+ *   - an f64 copied to both halves where only the low one is read: itself (movq);
  *   - a broadcast of a constant: a constant vector; of a float's bits: of the float.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
@@ -310,8 +311,9 @@ bool floats_join(Operators &operators, uint32_t q)
         insert.c != 1 || operators.uses[v] != 1)
         return false;
     const vir::Insn &splat = f->insns[insert.a];
-    if (splat.op != vir::Op::Vsplat || splat.a < f->constant_count ||
-        insert.b < f->constant_count)
+    /* (two constants are one, which is loaded) */
+    if (splat.op != vir::Op::Vsplat ||
+        (splat.a < f->constant_count && insert.b < f->constant_count))
         return false;
     operators.uses[splat.a]++;
     operators.uses[insert.a]--;
@@ -321,6 +323,56 @@ bool floats_join(Operators &operators, uint32_t q)
               .b = insert.b,
               .c = x64_x86_operator_code("unpcklps")};
     return true;
+}
+
+/* 8 bytes copied to both halves of a vector of which only the low half is read (a lane of two
+   floats that travel as one f64): there they are already.  high: per value, whether its high half
+   may be read */
+uint32_t splats_low(vir::Function *f, uint32_t *high)
+{
+    uint32_t changed = 0;
+
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        high[v] = 0;
+    /* (backwards, so a conversion's readers are seen first; the operand of a branch, and of
+       anything that is no lane, is read whole) */
+    for (uint32_t b = f->block_count; b-- > 0;)
+        for (uint32_t i = f->blocks[b].first + f->blocks[b].insn_count;
+             i-- > f->blocks[b].first;) {
+            const vir::Insn &in = f->insns[i];
+            if (in.op == vir::Op::Vextract &&
+                (in.b + 1) * vir::type_size(in.type) <= 8)
+                continue;
+            if (in.op == vir::Op::Vinsert && in.c &&
+                vir::type_size(in.type) == 16 &&
+                vir::type_size(vir::type_element(in.type)) == 8)
+                continue; /* (the high half is the one replaced) */
+            if (in.op == vir::Op::Bitcast && vir::type_is_vector(in.type)) {
+                high[in.a] |= high[i];
+                continue;
+            }
+            vir::OperandIterator it{};
+            vir::Insn copy = in;
+            vir::operand_iterator_init(&it, f, &copy, false);
+            for (const uint32_t *p = nullptr;
+                 (p = vir::operand_iterator_next(&it));)
+                high[*p] = 1;
+        }
+    for (uint32_t b = 0; b < f->block_count; b++)
+        for (uint32_t i = f->blocks[b].first;
+             i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
+            vir::Insn &in = f->insns[i];
+            if (in.op != vir::Op::Vsplat || in.type != vir::Type::F64x2 ||
+                high[i] || in.a < f->constant_count)
+                continue;
+            in = {.op = vir::Op::X86,
+                  .type = in.type,
+                  .a = in.a,
+                  .b = in.a,
+                  .c = x64_x86_operator_code("movq")};
+            changed++;
+        }
+    return changed;
 }
 
 /* x86 instruction `in` is mnemonic `is`, its immediate (a compare's predicate) aside */
@@ -625,7 +677,7 @@ static uint32_t constants_broadcast(vir::Function *f)
 static bool operators_combine(vir::Function *f, uint64_t *changes)
 {
     Operators operators{.f = f, .uses = f->scratch};
-    uint32_t changed = 0;
+    uint32_t changed = splats_low(f, f->scratch);
 
     for (uint32_t v = 0; v < f->insn_count; v++)
         operators.uses[v] = 0;

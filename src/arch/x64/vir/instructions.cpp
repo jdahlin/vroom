@@ -2799,10 +2799,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             return;
         }
-        /* Save the scalar first: the result may share its register. Swap the
+        /* The scalar from its own register, unless the result shares that. Swap the
 		 * destination lane to lane zero, replace just that lane, then swap back. */
-        x64_record_emit_three_registers(e, X64OpMov, width, Xmm0 + 14, c,
-                                        X64RegisterNone);
+        int scalar = c;
+        if (c < Xmm0 || c == d) {
+            scalar = Xmm0 + 14;
+            x64_record_emit_three_registers(e, X64OpMov, width, scalar, c,
+                                            X64RegisterNone);
+        }
         const char *selected_22 = nullptr;
         if (width == 4) {
             selected_22 = "movss";
@@ -2810,26 +2814,30 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             selected_22 = "movsd";
         }
         if (width == 4 && i->c == 1) { /* the low half joined, then the high */
+            int made = d;
+            if (d == a)
+                made = Xmm0 + 15;
+            x64_mov(e, made, a);
             snprintf(text.data(), sizeof text,
-                     "\tmovaps %%xmm%d, %%xmm15\n\tunpcklps %%xmm14, "
-                     "%%xmm15\n\tshufps $228, %%xmm%d, %%xmm15\n"
-                     "\tmovaps %%xmm15, %%xmm%d\n",
-                     a - Xmm0, a - Xmm0, d - Xmm0);
+                     "\tunpcklps %%xmm%d, %%xmm%d\n"
+                     "\tshufps $228, %%xmm%d, %%xmm%d\n",
+                     scalar - Xmm0, made - Xmm0, a - Xmm0, made - Xmm0);
             x64_vir_text_append(context, text.data());
+            x64_mov(e, d, made);
             return;
         }
         if (!i->c) { /* the low lane: none to swap down */
-            snprintf(text.data(), sizeof text,
-                     "\tmovaps %%xmm%d, %%xmm15\n\t%s %%xmm14, "
-                     "%%xmm15\n\tmovaps %%xmm15, %%xmm%d\n",
-                     a - Xmm0, selected_22, d - Xmm0);
+            x64_mov(e, d, a);
+            snprintf(text.data(), sizeof text, "\t%s %%xmm%d, %%xmm%d\n",
+                     selected_22, scalar - Xmm0, d - Xmm0);
             x64_vir_text_append(context, text.data());
             return;
         }
         snprintf(text.data(), sizeof text,
-                 "\tpshufd $%u, %%xmm%d, %%xmm15\n\t%s %%xmm14, "
-                 "%%xmm15\n\tpshufd $%u, %%xmm15, %%xmm%d\n",
-                 perm, a - Xmm0, selected_22, perm, d - Xmm0);
+                 "\tpshufd $%u, %%xmm%d, %%xmm%d\n\t%s %%xmm%d, "
+                 "%%xmm%d\n\tpshufd $%u, %%xmm%d, %%xmm%d\n",
+                 perm, a - Xmm0, d - Xmm0, selected_22, scalar - Xmm0, d - Xmm0,
+                 perm, d - Xmm0, d - Xmm0);
         x64_vir_text_append(context, text.data());
         return;
     }

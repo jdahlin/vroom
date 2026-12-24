@@ -18,7 +18,24 @@
  * slot, or put together by inserts, whose 16 bytes are all known and of at most two vectors is
  * made by a shuffle when x86-64 has an instruction or two for it (vir/byte-shuffle.h), and is
  * that vector itself when no byte has moved.
+ *
+ * Bytes loaded through a pointer are followed too, until something may write memory: a vector of
+ * the 16 bytes that several loads read side by side, in any order, is one load and a shuffle.
+ *
+ *     v1:f32 = load.4 p                 v5:i32x4 = load.4 p
+ *     v2:f32 = load.4 p+4               v6:i64x2 = vshuffle v5, v5, 8, ..., 15, 0, ..., 7
+ *     ... p+8, p+12               =>    v7:f32x4 = bitcast v6
+ *     store.4 $s, v3;  store.4 $s+4, v4;  store.4 $s+8, v1;  store.4 $s+12, v2
+ *     v7:f32x4 = load.4 $s
+ *
+ * All 16 have to be read: no other byte is known to be there.
+ *
+ * A vector stored and read back with a scalar stored over one lane in between has that inserted.
+ *
+ * Four floats that are no bytes of a vector, inserted one after the other, are joined two by two
+ * and then as halves (unpcklps twice, movlhps): the SSE2 insert of one float is four instructions.
  */
+#include <algorithm>
 #include <array>
 
 #include "../vir-internal.h"
@@ -27,6 +44,7 @@
 #include "vir/byte-shuffle.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "halves.h"
 
 namespace vir
 {
@@ -36,9 +54,19 @@ namespace
 
 /* where a byte is from: byte `at` of vector `value`, zero, or not known */
 constexpr uint32_t FROM_UNKNOWN = UINT32_MAX, FROM_ZERO = UINT32_MAX - 1;
+/* ... or byte `at` of what a pointer that is read through points to: this and the number of the
+   block's MemoryBase */
+constexpr uint32_t FROM_MEMORY = 1u << 31;
+bool is_memory(uint32_t value)
+{
+    return value >= FROM_MEMORY && value < FROM_ZERO;
+}
+
 struct Origin {
     uint32_t value = FROM_UNKNOWN;
     uint32_t at = 0;
+    /* in a slot: the scalar of 4 or 8 bytes that a store put here, + 1, and which byte of it */
+    uint32_t scalar = 0, scalar_at = 0;
 };
 using Origins = std::array<Origin, 16>;
 
@@ -46,6 +74,15 @@ using Origins = std::array<Origin, 16>;
 struct SlotBytes {
     std::array<Origin, 64> bytes = {};
     uint32_t round = 0;
+};
+
+/* a pointer loads of the block went through, and the offset of the first of them, which is `at`
+   MIDDLE; good until something may write memory */
+struct MemoryBase {
+    static constexpr uint32_t MIDDLE = 1u << 16;
+    uint32_t pointer = 0, number = 0;
+    int64_t first = 0;
+    uint16_t width = 0; /* of the narrowest load, as in its flags */
 };
 
 /* the instructions of a block that are followed: those after them are not known */
@@ -58,6 +95,8 @@ struct Follower {
     SlotBytes *slots = nullptr; /* of the function's */
     vir::Block block = {};      /* as it was before the edit */
     uint32_t round = 0;
+    std::array<MemoryBase, 8> bases = {};
+    uint32_t base_count = 0, base_number = 0;
 
     static bool is_whole_vector(vir::Type type)
     {
@@ -158,6 +197,18 @@ struct Follower {
                 from[i].value = FROM_ZERO;
         } else if (range.size <= 16)
             from = of(in.b);
+        /* (a lane to insert: Insertion) */
+        const bool scalar = in.op == vir::Op::Store &&
+                            (range.size == 4 || range.size == 8) &&
+                            vir::type_size(f->insns[in.b].type) == range.size &&
+                            f->insns[in.b].type != vir::Type::Ptr;
+        for (uint32_t i = 0; i < 16; i++) {
+            from[i].scalar = 0;
+            if (scalar && i < range.size) {
+                from[i].scalar = in.b + 1;
+                from[i].scalar_at = i;
+            }
+        }
         const auto offset = static_cast<uint32_t>(range.offset);
         for (uint32_t i = 0; i < range.size && offset + i < 64; i++) {
             Origin byte = from[i % 16];
@@ -165,6 +216,56 @@ struct Follower {
                 byte = {};
             s.bytes[offset + i] = byte;
         }
+    }
+    /* another insert goes into vector i, a few instructions on (the lanes' loads are between) */
+    bool inserted_into(uint32_t i) const
+    {
+        const uint32_t end = block.first + block.insn_count;
+        for (uint32_t k = i + 1; k < end && k < i + 8; k++)
+            if (f->insns[k].op == vir::Op::Vinsert && f->insns[k].a == i)
+                return true;
+        return false;
+    }
+    /* the bytes of a scalar loaded through a pointer */
+    Origins read(const vir::Insn &in)
+    {
+        const uint16_t width = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+        const uint32_t size = vir::type_size(in.type);
+        Origins out;
+        uint64_t added = 0;
+        if ((in.flags & vir::VirInsnFlagVol) || vir::type_is_vector(in.type) ||
+            size != 1u << width || size < 4)
+            return out;
+        const uint32_t pointer = vir::alias::without_constants(f, in.a, &added);
+        const auto offset = static_cast<int64_t>(added);
+        uint32_t k = 0;
+        while (k < base_count && bases[k].pointer != pointer)
+            k++;
+        if (k == bases.size() || f->insns[pointer].type != vir::Type::Ptr)
+            return out;
+        if (k == base_count)
+            bases[base_count++] = {.pointer = pointer,
+                                   .number = base_number++,
+                                   .first = offset,
+                                   .width = width};
+        MemoryBase &base = bases[k];
+        const uint64_t at =
+            added - static_cast<uint64_t>(base.first) + MemoryBase::MIDDLE;
+        if (at >= uint64_t{2} * MemoryBase::MIDDLE)
+            return out;
+        base.width = std::min(base.width, width);
+        for (uint32_t i = 0; i < size; i++)
+            out[i] = {.value = FROM_MEMORY + base.number,
+                      .at = static_cast<uint32_t>(at) + i};
+        return out;
+    }
+    /* the base the bytes were loaded through, if nothing may have been written since */
+    const MemoryBase *base_of(uint32_t value) const
+    {
+        for (uint32_t k = 0; k < base_count; k++)
+            if (FROM_MEMORY + bases[k].number == value)
+                return &bases[k];
+        return nullptr;
     }
     /* a shift by a constant count of whole bytes; 16: it is none */
     uint32_t bytes_shifted(const vir::Insn &in) const
@@ -261,6 +362,9 @@ struct Follower {
                 element = of(in.a);
                 for (uint32_t k = 0; k < 16; k++)
                     out[k] = element[k % lane];
+                /* (one that no insert goes into is itself) */
+                if (is_memory(out[0].value) && !inserted_into(i))
+                    return itself(i);
             }
             break;
         }
@@ -280,12 +384,36 @@ struct Follower {
 struct Shuffle {
     std::array<uint32_t, 2> vectors = {FROM_UNKNOWN, FROM_UNKNOWN};
     ByteShuffle from = {};
+    MemoryBase memory = {}; /* with `load`: what vectors[0] is loaded through */
+    int64_t offset = 0;
+    bool load = false;
 
+    /* the 16 bytes behind a pointer, each once */
+    bool read_memory(const Follower &follower, const Origins &bytes)
+    {
+        const MemoryBase *base = follower.base_of(bytes[0].value);
+        uint32_t low = bytes[0].at, seen = 0;
+        if (!base)
+            return false;
+        for (const Origin &byte : bytes)
+            low = std::min(low, byte.at);
+        for (uint32_t i = 0; i < 16; i++) {
+            const uint32_t at = bytes[i].at - low;
+            if (bytes[i].value != bytes[0].value || at >= 16)
+                return false;
+            seen |= 1u << at;
+            from[i] = static_cast<uint8_t>(at);
+        }
+        memory = *base;
+        offset = base->first + int64_t{low} - int64_t{MemoryBase::MIDDLE};
+        load = true;
+        return seen == 0xffff;
+    }
     bool read(const Origins &bytes)
     {
         for (uint32_t i = 0; i < 16; i++) {
             const Origin &byte = bytes[i];
-            if (byte.value == FROM_UNKNOWN)
+            if (byte.value == FROM_UNKNOWN || is_memory(byte.value))
                 return false;
             from[i] = BYTE_SHUFFLE_ZERO;
             if (byte.value == FROM_ZERO)
@@ -317,7 +445,7 @@ struct Shuffle {
 
 /* whether instruction i gathers a vector: loads it from a followed slot, or puts the last lane
    in */
-bool gathers(const Follower &follower, uint32_t i, uint32_t end, bool from_slot)
+bool gathers(const Follower &follower, uint32_t i, bool from_slot)
 {
     const vir::Function *f = follower.f;
     const vir::Insn &in = f->insns[i];
@@ -325,10 +453,7 @@ bool gathers(const Follower &follower, uint32_t i, uint32_t end, bool from_slot)
         return false;
     if (in.op == vir::Op::Load)
         return from_slot && !(in.flags & vir::VirInsnFlagVol);
-    if (in.op != vir::Op::Vinsert)
-        return false;
-    return i + 1 == end || f->insns[i + 1].op != vir::Op::Vinsert ||
-           f->insns[i + 1].a != i;
+    return in.op == vir::Op::Vinsert && !follower.inserted_into(i);
 }
 
 /* the place of a shuffle's choices in extra: an equal one's of the last few, so that value
@@ -365,15 +490,98 @@ bool of_scalars(const vir::Function *f, const Shuffle &shuffle)
     return scalars;
 }
 
+/* a vector with one lane of 4 or 8 bytes replaced by a scalar, stored over it in the slot */
+struct Insertion {
+    uint32_t vector = FROM_UNKNOWN, scalar = 0, lane = 0;
+    uint32_t size = 0;
+
+    bool read(const vir::Function *f, const Origins &bytes)
+    {
+        for (uint32_t i = 0; i < 16; i++) {
+            const Origin &byte = bytes[i];
+            if (byte.value < FROM_MEMORY && byte.at == i &&
+                (vector == FROM_UNKNOWN || vector == byte.value))
+                vector = byte.value;
+            else if (byte.scalar) {
+                const uint32_t v = byte.scalar - 1;
+                if (!size) {
+                    scalar = v;
+                    size = vir::type_size(f->insns[v].type);
+                    lane = i / size;
+                }
+                if (v != scalar || i / size != lane ||
+                    i % size != byte.scalar_at)
+                    return false;
+            } else
+                return false;
+        }
+        return size && vector != FROM_UNKNOWN;
+    }
+    uint32_t make(vir::Editor *ed, vir::Type type, uint32_t at) const
+    {
+        const HalfBuilder builder{.ed = ed, .at = at};
+        const uint32_t value = ed->resolve(scalar);
+        vir::Type lanes = vir::Type::F64x2;
+        switch (ed->f->insns[value].type) {
+        case vir::Type::F32:
+            lanes = vir::Type::F32x4;
+            break;
+        case vir::Type::I32:
+            lanes = vir::Type::I32x4;
+            break;
+        case vir::Type::I64:
+            lanes = vir::Type::I64x2;
+            break;
+        default:
+            break;
+        }
+        const uint32_t v =
+            builder.insn(vir::Op::Vinsert, lanes,
+                         builder.as(ed->resolve(vector), lanes), value, lane);
+        return builder.as(v, type);
+    }
+};
+
+/* the vector the shuffle's bytes are loaded as */
+uint32_t memory_load(vir::Editor *ed, const Shuffle &shuffle, uint32_t at)
+{
+    uint32_t address = ed->resolve(shuffle.memory.pointer);
+    if (shuffle.offset) {
+        const auto bits = static_cast<uint64_t>(shuffle.offset);
+        const uint32_t offset =
+            ed->insert(vir::Insn{.op = vir::Op::Iconst,
+                                 .type = vir::Type::I64,
+                                 .b = static_cast<uint32_t>(bits),
+                                 .c = static_cast<uint32_t>(bits >> 32)},
+                       at);
+        address = ed->insert(vir::Insn{.op = vir::Op::Ptradd,
+                                       .type = vir::Type::Ptr,
+                                       .a = address,
+                                       .b = offset},
+                             at);
+    }
+    vir::Type type = vir::Type::I32x4;
+    if (shuffle.memory.width == 3)
+        type = vir::Type::I64x2;
+    return ed->insert(vir::Insn{.op = vir::Op::Load,
+                                .type = type,
+                                .flags = shuffle.memory.width,
+                                .a = address},
+                      at);
+}
+
 uint32_t shuffle_make(vir::Editor *ed, Choices *choices, const Shuffle &shuffle,
                       vir::Type type, uint32_t at)
 {
     std::array<uint32_t, 2> v = {};
     for (uint32_t k = 0; k < 2; k++) {
         v[k] = v[0];
-        if (shuffle.vectors[k] == FROM_UNKNOWN)
+        if (shuffle.vectors[k] == FROM_UNKNOWN && (k || !shuffle.load))
             continue;
-        v[k] = ed->resolve(shuffle.vectors[k]);
+        if (shuffle.load)
+            v[k] = memory_load(ed, shuffle, at);
+        else
+            v[k] = ed->resolve(shuffle.vectors[k]);
         vir::Type want = vir::Type::I64x2;
         if (shuffle.is_identity())
             want = type;
@@ -396,6 +604,53 @@ uint32_t shuffle_make(vir::Editor *ed, Choices *choices, const Shuffle &shuffle,
         vir::Insn{.op = vir::Op::Bitcast, .type = type, .a = made}, at);
 }
 
+/* the four floats that the inserts up to i put together: one at least no constant, two not 0 (one
+   over zeros is one movss) */
+bool floats_gathered(const Follower &follower, uint32_t i,
+                     std::array<uint32_t, 4> *lanes)
+{
+    const vir::Function *f = follower.f;
+    uint32_t known = 0, variables = 0, set = 0;
+
+    if (f->insns[i].type != vir::Type::F32x4)
+        return false;
+    *lanes = {};
+    while (f->insns[i].op == vir::Op::Vinsert && known != 0xf) {
+        const vir::Insn &in = f->insns[i];
+        if (!(known >> in.c & 1))
+            (*lanes)[in.c] = in.b;
+        known |= 1u << in.c;
+        i = in.a;
+    }
+    if (f->insns[i].op == vir::Op::Vsplat) {
+        for (uint32_t k = 0; k < 4; k++)
+            if (!(known >> k & 1))
+                (*lanes)[k] = f->insns[i].a;
+        known = 0xf;
+    }
+    if (known != 0xf)
+        return false;
+    for (const uint32_t lane : *lanes) {
+        variables += lane >= f->constant_count;
+        set += lane >= f->constant_count || f->insns[lane].b;
+    }
+    return variables && set >= 2;
+}
+
+uint32_t floats_join(vir::Editor *ed, const std::array<uint32_t, 4> &lanes,
+                     uint32_t at)
+{
+    const HalfBuilder make{.ed = ed, .at = at};
+    std::array<uint32_t, 4> v = {};
+    for (uint32_t k = 0; k < 4; k++)
+        v[k] = ed->resolve(lanes[k]);
+    const uint32_t low = make.pair(v[0], v[1], vir::Type::F64);
+    uint32_t high = low;
+    if (v[0] != v[2] || v[1] != v[3])
+        high = make.pair(v[2], v[3], vir::Type::F64);
+    return make.vector_pair(low, high, vir::Type::F32x4);
+}
+
 /* follows block b's instructions; with ed, writes the block again with its gathered vectors
    shuffled; how many there are */
 uint32_t block_moves(Follower *follower, const vir::Block &block,
@@ -407,6 +662,7 @@ uint32_t block_moves(Follower *follower, const vir::Block &block,
 
     follower->block = block;
     follower->round++;
+    follower->base_count = 0;
     for (uint32_t i = block.first; i < end; i++) {
         const vir::Insn in = f->insns[i];
         vir::alias::SlotRange range = {};
@@ -439,20 +695,38 @@ uint32_t block_moves(Follower *follower, const vir::Block &block,
             follower->stored(in, range);
         else if (followed)
             bytes = follower->loaded(in, range);
+        else if (in.op == vir::Op::Load && !vir::type_is_vector(in.type))
+            bytes = follower->read(in);
         else
             bytes = follower->computed(i);
+        if (!followed && !copy && vir::alias::may_write(in.op))
+            follower->base_count = 0;
         bool made = false;
-        if (gathers(*follower, i, end, followed)) {
+        if (gathers(*follower, i, followed)) {
             Shuffle shuffle;
             /* (one with a byte that is not known is its own source) */
-            made = shuffle.read(bytes) && shuffle.vectors[0] != i &&
-                   shuffle.is_possible() &&
-                   (in.op == vir::Op::Load || !of_scalars(f, shuffle));
+            if (is_memory(bytes[0].value))
+                made = shuffle.read_memory(*follower, bytes) &&
+                       shuffle.is_possible();
+            else
+                made = shuffle.read(bytes) && shuffle.vectors[0] != i &&
+                       shuffle.is_possible() &&
+                       (in.op == vir::Op::Load || !of_scalars(f, shuffle));
+            std::array<uint32_t, 4> lanes = {};
+            const bool floats = !made && floats_gathered(*follower, i, &lanes);
+            Insertion insertion;
+            const bool insert =
+                !made && in.op == vir::Op::Load && insertion.read(f, bytes);
             if (made && ed)
                 ed->replace(i, shuffle_make(ed, choices, shuffle, in.type, i));
+            else if (floats && ed)
+                ed->replace(i, floats_join(ed, lanes, i));
+            else if (insert && ed)
+                ed->replace(i, insertion.make(ed, in.type, i));
             /* (what is not the vector itself is one to take lanes of) */
-            if (!made || !shuffle.is_identity())
+            if (!made || shuffle.load || !shuffle.is_identity())
                 bytes = Follower::itself(i);
+            made |= floats || insert;
         }
         if (i - block.first < VALUES)
             follower->values[i - block.first] = bytes;

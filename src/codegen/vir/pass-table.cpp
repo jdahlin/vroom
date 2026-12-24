@@ -306,6 +306,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("pair-loads", 10)},
+    /* ... and where the two are a loop or a branch apart, the slot gets one width, for
+       promote-again */
+    {.name = "slot-halves",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("slot-halves", 11)}, /* vir/pass/slot-halves.cpp */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
        integer comes back as i2p(p2i $slot)), and aggregate-copy, vector-elements and
        slot-address-loads make slots promotable: promote again, on VIR; its row then drops the slots it emptied */
@@ -325,10 +331,11 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* a copy into a slot that the folds above left unread goes, and the slot with it
-       (a string a loop read by constants) */
+       (a string a loop read by constants; a vector lane-moves read out of its stores, which no
+       promotion took: a store of one lane overlaps the whole) */
     {.name = "dead-stores-again",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
     /* a 64-bit parameter of which only the low half is read is a 32-bit one (a counter made
        wide and narrow again each round), then the simplifier on what that leaves */
