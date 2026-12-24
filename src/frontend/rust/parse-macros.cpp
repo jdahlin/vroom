@@ -484,6 +484,7 @@ static TokenKind first_half(TokenKind kind)
 {
     switch (kind) {
     case TokenKind::ShiftRight:
+    case TokenKind::ShiftRightEqual:
     case TokenKind::GreaterEqual:
         return TokenKind::Greater;
     case TokenKind::ShiftLeft:

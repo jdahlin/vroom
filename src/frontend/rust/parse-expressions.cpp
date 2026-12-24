@@ -554,6 +554,23 @@ Expression *Parser::condition()
     return expression_before_block();
 }
 
+/* `if let p = v { a } else { b }` as `match v { p => a, _ => b }`: until 2024
+   v's temporaries live as long */
+void Parser::match_of_if(Expression &e)
+{
+    if (!e.right)
+        e.right = make(Expression::Kind::Tuple, e.at);
+    auto *any = unit.pool.make<Pattern>();
+    any->at = e.at;
+    OwnedArray<Arm> arms;
+    arms.append({.pattern = e.left->pattern, .body = e.third});
+    arms.append({.pattern = any, .body = e.right});
+    e.kind = Expression::Kind::Match;
+    e.arms = unit.pool.list(arms);
+    e.left = e.left->left;
+    e.third = e.right = nullptr;
+}
+
 Expression *Parser::if_expression()
 {
     Expression *e = make(Expression::Kind::If, current.at);
@@ -573,6 +590,9 @@ Expression *Parser::if_expression()
             e->right = block_expression();
     }
     depth--;
+    if (scope->edition < 2024 && e->left &&
+        e->left->kind == Expression::Kind::Let)
+        match_of_if(*e);
     return e;
 }
 
@@ -872,7 +892,7 @@ Block *Parser::block()
     b->scope->parent = scope;
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
-    b->scope->is_from_root = scope->is_from_root;
+    b->scope->edition = scope->edition;
     scope = b->scope;
     const MacroRules *outside = textual;
     bool saved = no_struct;

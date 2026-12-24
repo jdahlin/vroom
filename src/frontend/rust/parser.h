@@ -218,6 +218,7 @@ class Parser
     Expression *struct_literal(Path *of);
     Expression *parenthesized();
     Expression *array();
+    void match_of_if(Expression &e);
     Expression *if_expression();
     Expression *condition();
     Expression *loop_expression(const Token &label);

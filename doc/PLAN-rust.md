@@ -22,6 +22,11 @@ hobby project in the spirit of gccrs, not part of any release gate.
   their traits, so a program needs no sysroot.  An item of core that uses what
   is not supported yet, or names a type of a file that is not there, is left
   out without an error (`Parser::begin_item`, `Impl::names_missing`).
+- **Edition 2024 for a program**, as `cargo new` has it; `--edition=2015`,
+  `2018` or `2021` chooses another.  It decides how long the temporaries of a
+  block's tail and of an `if let` live, and for 2015 where paths begin; the
+  rest of the language is accepted in every edition.  The library's own crates
+  are always of theirs: 2018, `libc` 2015.
 - **Library version 1.49**, the one gccrs works against: later ones use more
   unstable language (const traits, `rustc_intrinsic`, more specialization).
   `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256
@@ -243,6 +248,13 @@ Found by a review of the first version, not fixed yet:
   a thread is accepted, and impls for `Box<dyn A>` and `Box<dyn A + Send>`
   conflict.
 - A receiver such as `self: u32` is accepted (E0307).
+- A branch's temporary with a destructor that outlives the branch is refused:
+  `let w = if c { &make(1) } else { &make(2) };`.  So is destructuring
+  assignment, `(x, y) = (y, x)`.
+- Each `return`, `?` or `break` has its own copy of the destructors it runs, so
+  the code and the compile time of a function are quadratic in its variables
+  with destructors, each followed by an exit: 800 take 1.3 s and 600 MB at
+  `-O0`.
 - `&S(1, [1, 2, 3])` where `&S<[u32]>` is expected is E0308; the array has to
   be a value of its own type first.  Derives on such a struct, and patterns
   that take it apart, are not supported.

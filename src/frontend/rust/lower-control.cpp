@@ -61,6 +61,7 @@ void FunctionLowering::lower_let(const Statement &s)
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
     const size_t outer = scheduled.size();
+    const uint32_t outer_scope = open_scope();
     for (const Statement &s : block->statements) {
         if (s.defines)
             continue;
@@ -83,9 +84,23 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         end_scope(first);
     }
     Value made;
+    const size_t last = scheduled.size();
+    /* (until 2024 the tail's temporaries are the statement's around the
+       block) */
+    const bool ends_first = block->scope->edition >= 2024;
+    if (!ends_first)
+        scope = outer_scope;
     if (block->tail)
         made = evaluate(block->tail, into);
-    end_scope(outer);
+    scope = outer_scope;
+    if (ends_first) {
+        end_scope(outer);
+    } else {
+        drop_scheduled(outer, last);
+        for (size_t i = last; i < scheduled.size(); i++)
+            scheduled[outer + i - last] = scheduled[i];
+        scheduled.resize(outer + scheduled.size() - last);
+    }
     return made;
 }
 
@@ -154,6 +169,7 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
     const size_t first = scheduled.size();
+    const uint32_t outer = open_scope();
     condition(e->left, yes, no);
     b.place(yes);
     store(t, into, evaluate(e->third, into));
@@ -163,6 +179,7 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     if (e->right)
         store(t, into, evaluate(e->right, into));
     end_branch(first, e->at);
+    scope = outer;
     b.place(end);
     if (t->is(Type::Kind::Never)) {
         b.trap();
@@ -308,6 +325,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
         into = slot_of(t);
     Label end = b.label();
     const size_t first = scheduled.size();
+    const uint32_t outer = open_scope();
     for (const Arm &arm : e->arms) {
         Label next = b.label();
         if (arm.guard) {
@@ -322,6 +340,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
         b.branch(end);
         b.place(next);
     }
+    scope = outer;
     /* (some arm matches: checked) */
     b.trap();
     b.place(end);
@@ -341,6 +360,7 @@ void FunctionLowering::open_loop(LoopTarget &target, const Expression *e)
     target.end = b.label();
     target.outer = loops;
     target.scheduled = scheduled.size();
+    target.scope = open_scope();
 }
 
 /* the body, then where `continue` goes */
@@ -350,6 +370,7 @@ void FunctionLowering::lower_body(LoopTarget &target, const Expression *e)
     evaluate_block(e->block, {});
     loops = target.outer;
     end_scope(target.scheduled);
+    scope = target.scope;
     b.place(target.next);
 }
 

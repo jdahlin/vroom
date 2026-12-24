@@ -138,9 +138,9 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     const bool is_moved =
         e->calls_by == Use::Move && !e->peeled && program.needs_drop(t);
     if (is_moved)
-        moved_from(owned_place(e->left));
+        move_out(e->left);
     const size_t first = scheduled.size();
-    if (is_moved && !at.owned)
+    if (is_moved)
         hold(t, at.address);
     evaluate_arguments(e->items, arguments);
     consume(first);
@@ -205,8 +205,8 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
         arguments[0] = load(t, at.address);
         if (program.needs_drop(t) && !can_move(*e->left))
             refuse_move(e->left->at);
-        if (Owned *place = owned_place(e->left); place && !e->peeled)
-            moved_from(place);
+        if (program.needs_drop(t) && !e->peeled)
+            move_out(e->left);
     }
     arguments[1] = load(tuple, given);
     const std::array<Type *, 2> of = {t, tuple};

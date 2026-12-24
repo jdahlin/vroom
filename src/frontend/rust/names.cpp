@@ -121,7 +121,7 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
             break;
     }
     const Module *around = scope;
-    while (scope->is_from_root && around->parent)
+    while (scope->edition == 2015 && around->parent)
         around = around->parent;
     /* (the crate's root, where paths may begin there) */
     for (const Module *m :
@@ -148,7 +148,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     const Name first = path.segments[0].name;
     if (path.is_global) {
         r.in = externs;
-        if (path.scope->is_from_root && !definitions(externs, first))
+        if (path.scope->edition == 2015 && !definitions(externs, first))
             r.in = path.scope->root();
     } else if (is_named(first, "crate")) {
         r = {.in = path.crate(), .next = 1};

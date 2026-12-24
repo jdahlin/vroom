@@ -270,8 +270,9 @@ struct Module {
     /* its names (names.cpp), by Definitions::next_in_module */
     Definitions *first = nullptr, *last = nullptr;
     bool in_core = false;
-    /* of the 2015 edition: a path may begin at the crate's root */
-    bool is_from_root = false;
+    /* its crate's: in 2015 a path may begin at the crate's root, and until 2024
+       a block's last temporaries outlive its variables */
+    uint32_t edition = 2024;
     bool is_block = false;
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;

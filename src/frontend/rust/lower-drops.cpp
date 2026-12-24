@@ -366,7 +366,7 @@ Owned *FunctionLowering::own(Type *t, Value address)
     auto *made = unit.pool.make<Owned>();
     made->type = t;
     made->address = address;
-    scheduled.append({.value = made});
+    schedule(made);
     return made;
 }
 
@@ -395,7 +395,7 @@ void FunctionLowering::own_local(Local *local, bool is_there)
     if (!is_there)
         place->is_moved = true;
     set_flags(*place, is_there);
-    scheduled.append({.value = place});
+    schedule(place);
 }
 
 /* p's variables, once it has matched */
@@ -438,12 +438,26 @@ bool FunctionLowering::has_scheduled(size_t first) const
     return false;
 }
 
-/* those from first to last are dropped, the last one first */
+/* those from first to last are dropped, the innermost scope's first, and in
+   it the last one.  (The temporaries of a block's tail may be of a scope around
+   the block's) */
 void FunctionLowering::drop_scheduled(size_t first, size_t last)
 {
-    while (last-- > first && !b.is_terminated())
-        if (scheduled[last].value)
-            drop_owned(*scheduled[last].value);
+    uint32_t dropped = UINT32_MAX;
+    bool is_left = first < last;
+    while (is_left) {
+        uint32_t innermost = 0;
+        for (size_t i = first; i < last; i++)
+            if (scheduled[i].scope < dropped)
+                innermost = std::max(innermost, scheduled[i].scope);
+        is_left = false;
+        for (size_t i = last; i-- > first && !b.is_terminated();) {
+            is_left = is_left || scheduled[i].scope < innermost;
+            if (scheduled[i].value && scheduled[i].scope == innermost)
+                drop_owned(*scheduled[i].value);
+        }
+        dropped = innermost;
+    }
 }
 
 /* ... and forgotten, but for the temporaries that live as long as the variable

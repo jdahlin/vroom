@@ -203,6 +203,7 @@ struct Scheduled {
     Owned *value = nullptr; /* null: it has another owner now */
     bool is_operand = false;
     bool is_extended = false;
+    uint32_t scope = 0; /* the later one begins inside the others */
 };
 
 /* memory: where it is, how many elements a slice or str there has, and, of a
@@ -226,6 +227,7 @@ struct LoopTarget {
     Value result;
     LoopTarget *outer = nullptr;
     size_t scheduled = 0; /* what was, outside it */
+    uint32_t scope = 0;   /* the one around it */
 };
 
 class FunctionLowering
@@ -435,6 +437,7 @@ class FunctionLowering
     bool can_move(const Expression &e) const;
     void refuse_move(Location at);
     void moved_from(const Owned *place);
+    void move_out(const Expression *e);
     void set_flags(Owned &place, bool is_there);
     void take(Pattern *p, Type *t, Value address, const Owned *place);
     Owned *own(Type *t, Value address);
@@ -444,6 +447,18 @@ class FunctionLowering
     void own_bindings(const Pattern *p);
     void bind_owned(Pattern *p, Type *t, Value address);
     bool has_scheduled(size_t first) const;
+    void schedule(Owned *value)
+    {
+        scheduled.append({.value = value, .scope = scope});
+    }
+    /* where what is scheduled now ends */
+    uint32_t scope = 0, scope_count = 0;
+    uint32_t open_scope()
+    {
+        const uint32_t outer = scope;
+        scope = ++scope_count;
+        return outer;
+    }
     void drop_scheduled(size_t first, size_t last);
     void end_scope(size_t first);
     void end_branch(size_t first, Location at);

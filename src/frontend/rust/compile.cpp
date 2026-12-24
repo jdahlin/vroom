@@ -26,11 +26,11 @@ struct Sources {
 struct Vendored {
     const char *name;
     std::string_view path;
-    bool is_of_2015 = false;
+    uint32_t edition = 2018;
 };
 static constexpr auto vendored = std::to_array<Vendored>({
     {.name = "cfg_if", .path = "vendor/cfg-if/src/lib.rs"},
-    {.name = "libc", .path = "vendor/libc/src/lib.rs", .is_of_2015 = true},
+    {.name = "libc", .path = "vendor/libc/src/lib.rs", .edition = 2015},
     {.name = "hashbrown", .path = "vendor/hashbrown/src/lib.rs"},
 });
 
@@ -62,6 +62,7 @@ static Module *library_crate(Unit &unit)
 {
     auto *root = unit.pool.make<Module>();
     root->in_core = true;
+    root->edition = 2018;
     return root;
 }
 
@@ -97,7 +98,7 @@ static bool read_library(Unit &unit, const CompileOptions &options,
     if (sources.has_standard)
         for (const Vendored &crate : vendored) {
             Module *root = library_crate(unit);
-            root->is_from_root = crate.is_of_2015;
+            root->edition = crate.edition;
             define_crate(unit, crate.name, root, unit.standard);
             if (!parse_file(unit, options, file_of(unit, sources, crate.path),
                             root, source))
@@ -117,6 +118,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     intern_keywords(unit);
     unit.core = library_crate(unit);
     unit.root = unit.pool.make<Module>();
+    unit.root->edition = options.edition;
     unit.externs = unit.pool.make<Module>();
     const Sources sources = find_library(unit, options);
     Module *standard = unit.core;

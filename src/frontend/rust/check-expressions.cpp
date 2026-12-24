@@ -921,7 +921,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             check(f.value, nullptr);
         return types.unknown();
     }
-    if (expected) {
+    if (expected && !program.unsized_tail(TypeTable::known(expected))) {
         size_t mark = types.mark();
         if (!types.unify(t, expected))
             types.undo(mark);

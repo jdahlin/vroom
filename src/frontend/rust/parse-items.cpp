@@ -1350,7 +1350,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->parent = scope;
     m->visibility = visible;
     m->in_core = scope->in_core;
-    m->is_from_root = scope->is_from_root;
+    m->edition = scope->edition;
     if (take(TokenKind::Semicolon)) {
         unit.modules.append(m);
         bool in_block = false;

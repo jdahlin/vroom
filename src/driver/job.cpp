@@ -523,6 +523,8 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.sysroot = job->sysroot;
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
+    if (job->rust_edition)
+        o.edition = static_cast<uint32_t>(job->rust_edition);
     int failed = rust::compile(o, p, &co);
     if (pp::error_count(p))
         failed = 1;

@@ -9,6 +9,7 @@
  * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
  * program with `rust-run-needs: core` runs only then, and one with
  * `rust-run-needs: std` only if the crates that std uses are there as well.
+ * `rust-run-edition: 2021` is passed as --edition.
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
  * diagnostics of NAME.rs.stderr.
@@ -44,6 +45,7 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         char *source = file_text(path, &length);
         const char *only = directive_text(source, "rust-run-level");
         const char *needs = directive_text(source, "rust-run-needs");
+        const char *edition = directive_text(source, "rust-run-edition");
         const bool needs_std = needs && strstr(needs, "std");
         free(source);
         const char *sysroot = nullptr;
@@ -71,6 +73,8 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         argv.add() = text_dup(o.level);
         for (int k = 0; k < o.vflags.n; k++)
             argv.add() = text_dup(o.vflags.v[k]);
+        if (edition)
+            argv.add() = text_format("--edition=%s", edition);
         argv.add() = path;
         collector.test(stem)
             .source(path)

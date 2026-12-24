@@ -365,6 +365,20 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
     return moved(e, into);
 }
 
+/* the value where e is has another owner now */
+void FunctionLowering::move_out(const Expression *e)
+{
+    Owned *place = owned_place(e);
+    if (b.is_terminated())
+        return;
+    if (place && !place->is_moved && is_temporary(*place)) {
+        /* (a temporary or a part of one, which was made just now) */
+        plan_move(place, e->at);
+        set_flags(*place, true);
+    }
+    moved_from(place);
+}
+
 /* the value of a place, copied, or moved out of it */
 Value FunctionLowering::moved(Expression *e, Value into)
 {
@@ -381,15 +395,8 @@ Value FunctionLowering::moved(Expression *e, Value into)
         v = load(t, at.address);
     if (program.needs_drop(t) && !can_move(*e))
         refuse_move(e->at);
-    if (program.needs_drop(t)) {
-        Owned *place = owned_place(e);
-        if (place && !place->is_moved && is_temporary(*place)) {
-            /* (a part of a temporary, which was made just now) */
-            plan_move(place, e->at);
-            set_flags(*place, true);
-        }
-        moved_from(place);
-    }
+    if (program.needs_drop(t))
+        move_out(e);
     if (form_of(t) != Form::Memory)
         return v;
     if (!into.id)

@@ -89,6 +89,10 @@ bool Parser::take_greater()
         split(TokenKind::Equal);
         return true;
     }
+    if (at(TokenKind::ShiftRightEqual)) {
+        split(TokenKind::GreaterEqual);
+        return true;
+    }
     return take(TokenKind::Greater);
 }
 
@@ -307,7 +311,8 @@ void Parser::generic_arguments(PathSegment &s)
         expect(TokenKind::Less);
     s.has_arguments = true;
     while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
-           !at(TokenKind::GreaterEqual) && !at(TokenKind::End)) {
+           !at(TokenKind::ShiftRightEqual) && !at(TokenKind::GreaterEqual) &&
+           !at(TokenKind::End)) {
         /* Add<Output = T> */
         if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
             TypeBinding binding{.name = current.name, .at = current.at};

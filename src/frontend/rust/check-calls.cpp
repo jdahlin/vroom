@@ -439,7 +439,7 @@ void Checker::check_argument(Expression *e, Type *parameter, Type *hint)
 {
     if (!hint || TypeTable::known(hint)->is_open()) {
         demand(e, parameter);
-    } else if (TypeTable::known(hint)->is_unsized()) {
+    } else if (program.unsized_tail(TypeTable::known(hint))) {
         check(e, hint);
         if (!coerce(e, parameter))
             mismatch(e->at, parameter, e->type);
@@ -495,7 +495,8 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
 {
     const Variant &v = *e->left->variant;
     Type *of = e->left->type;
-    if (expected) {
+    /* (a struct that ends in a type without a size is made as another one) */
+    if (expected && !program.unsized_tail(TypeTable::known(expected))) {
         size_t mark = types.mark();
         if (!types.unify(of, expected))
             types.undo(mark);
