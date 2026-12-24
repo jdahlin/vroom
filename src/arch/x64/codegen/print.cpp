@@ -1107,6 +1107,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         x64_frame_make_append(e, b, frame, a, cfi);
     else
         context->frame_size = 0;
+    /* (in the records: an object is made from them without this text) */
+    if (returns_at_jumps)
+        for (uint32_t k = 0; k < context->record_count; k++)
+            if (context->records[k].opcode == X64OpJmp &&
+                context->records[k].label == context->return_label) {
+                context->records[k].opcode = X64OpReturn;
+                context->records[k].condition = 1;
+            }
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
     bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
@@ -1490,10 +1498,6 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 4);
             break;
         case X64OpJmp:
-            if (returns_at_jumps && i->label == context->return_label) {
-                x64_return_append(e, b);
-                break;
-            }
             common::vtext_string_append(b, "\tjmp\t");
             x64_label_name_append(b, s, i->label);
             break;
