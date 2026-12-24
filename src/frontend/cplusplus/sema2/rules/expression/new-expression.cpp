@@ -281,7 +281,12 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         if (named->array)
             return context.ill_formed(named->placeholder, "expr.new",
                                       "cannot allocate array of 'auto'");
-        if (clauses.size() != 1)
+        if (clauses.size() > 1)
+            return context.ill_formed(clause_items[1], "dcl.type.auto.deduct",
+                                      "new expression for type '{}' contains "
+                                      "multiple constructor arguments",
+                                      parts.allocated);
+        if (clauses.empty())
             return context.ill_formed(
                 named->placeholder, "dcl.type.auto.deduct",
                 "new expression for type '{}' requires a constructor "
