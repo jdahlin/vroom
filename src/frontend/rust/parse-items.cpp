@@ -1126,6 +1126,24 @@ void Parser::trait(Visibility visible, const Attributes &given)
     if (take(TokenKind::Colon))
         bounds(t->supertraits, unused);
     where_clause(t->generics);
+    /* (where Self: A is trait B: A) */
+    OwnedArray<Path *> supertraits;
+    for (Path *super : t->supertraits)
+        supertraits.append(super);
+    OwnedArray<Predicate> others;
+    for (const Predicate &p : t->generics.predicates) {
+        const Path *path = p.type->path;
+        if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
+            path->segments.count != 1 ||
+            !unit.is_named(path->segments[0].name, "Self")) {
+            others.append(p);
+            continue;
+        }
+        for (Path *super : p.bounds)
+            supertraits.append(super);
+    }
+    t->supertraits = unit.pool.list(supertraits);
+    t->generics.predicates = unit.pool.list(others);
     expect(TokenKind::LeftBrace);
     Members members;
     trait_members(t, members);

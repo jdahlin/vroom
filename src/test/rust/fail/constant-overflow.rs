@@ -12,3 +12,13 @@ const NOT_REACHED: u32 = if 1 > 0 { 7 } else { 1 / 0 };
 const SHORT: bool = false && 1 / 0 > 1;
 #[no_mangle]
 pub fn reached() -> u32 { if SHORT { REACHED } else { NOT_REACHED } }
+
+const PANICS: u32 = if 1 > 0 { panic!("no") } else { 1 };
+const PASSES: u32 = {
+    if 1 > 2 {
+        panic!()
+    }
+    2
+};
+#[no_mangle]
+pub fn passes() -> u32 { PASSES }

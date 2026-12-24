@@ -241,6 +241,7 @@ void Checker::check_impl(Impl &i)
         for (const Constant *declared : i.trait->constants)
             if (own->name == declared->name)
                 check_impl_function(i, own->function, declared->function);
+    program.scope = nullptr;
     if (unit.errors == before)
         check_coherence(i);
     if (!i.generics.empty())
@@ -634,6 +635,8 @@ void Checker::erase()
         if (t->is(Type::Kind::Definition))
             e->callee = t;
     }
+    /* (nor do the bounds say anything of those types) */
+    program.scope = nullptr;
 }
 
 bool Checker::finish(uint32_t errors_before)

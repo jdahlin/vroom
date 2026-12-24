@@ -77,7 +77,18 @@ macro_rules! deep {
     ($x:expr; $first:tt $($rest:tt)*) => { { deep!($x + 1; $($rest)*) } };
 }
 
+/* a call without a `;` that ends what a call became */
+macro_rules! last_inner { () => { let x = 1; println!("{}", x); } }
+macro_rules! last_outer { () => { last_inner!() } }
+macro_rules! last_two { () => { last_outer!(); last_inner!() } }
+macro_rules! last_value { () => { 5 } }
+macro_rules! last_through { () => { last_value!() } }
+
 fn main() {
+    last_outer!();
+    last_two!();
+    let last = last_through!();
+    println!("{}", last);
     println!("{} {} {}", expression!(1 + 2), expression!(1), expression!(-1));
     println!("{} {} {}", literal!(1), name!(a), tokens!(a b));
     println!("{} {}", of_type!(Vec<i32>), of_type!([u8; 4]));

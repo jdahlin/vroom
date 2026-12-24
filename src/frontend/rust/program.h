@@ -59,6 +59,8 @@ struct Bound {
     const Path *path = nullptr;
     const Environment *in = nullptr;
     const Bound *by = nullptr;
+    /* a second one of the same trait: T: A, where T: A<Item = u8> */
+    const Bound *other = nullptr;
 };
 
 /* how many impls of a trait may be meant; a type not found yet may match
@@ -257,10 +259,10 @@ class Program
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);
     void collect_bounds(const Bound &from, const Trait &wanted,
-                        OwnedArray<const Bound *> &out);
+                        OwnedArray<Bound *> &out);
     void collect_bounds(const List<Path *> &paths, Type *self,
                         const Environment &in, const Trait &wanted,
-                        OwnedArray<const Bound *> &out);
+                        OwnedArray<Bound *> &out);
     /* the type of a bounded type's trait: what a bound says it is, or a
        parameter of its own */
     Type *bounded_type(const Bound &by, Name name);

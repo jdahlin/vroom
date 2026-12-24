@@ -10,3 +10,6 @@ constant-overflow.rs:4:20: error: evaluation of constant value failed [E0080]
 constant-overflow.rs:10:35: error: evaluation of constant value failed [E0080]
    10 | const REACHED: u32 = if 1 > 0 { 1 - 2 } else { 7 };
       |                                   ^
+constant-overflow.rs:16:32: error: evaluation of constant value failed [E0080]
+   16 | const PANICS: u32 = if 1 > 0 { panic!("no") } else { 1 };
+      |                                ^

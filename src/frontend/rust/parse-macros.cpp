@@ -861,9 +861,10 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
     advance();
     const bool braces = at(TokenKind::LeftBrace);
     const TokenKind after = tokens[closing(position) + 1].kind;
-    /* (m!() that ends a block is an expression) */
+    /* (m!() that ends a block is an expression; one that ends what a call
+       became is a statement, as that call was) */
     const bool is_statement =
-        after == TokenKind::Semicolon ||
+        after == TokenKind::Semicolon || after == TokenKind::End ||
         (braces && after != TokenKind::Dot && after != TokenKind::Question);
     const MacroRules *m = find_macro(unit, *name, textual);
     if (!is_statement || (!m && !braces)) {

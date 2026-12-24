@@ -247,7 +247,7 @@ Expression *Parser::binary(uint32_t least)
     for (;;) {
         Location where = current.at;
         if ((at(TokenKind::DotDot) || at(TokenKind::DotDotEqual)) &&
-            least <= precedence::Range) {
+            (least <= precedence::Range || !left)) {
             Expression *range = make(Expression::Kind::Range, where);
             range->is_inclusive = at(TokenKind::DotDotEqual);
             advance();

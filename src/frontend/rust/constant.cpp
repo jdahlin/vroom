@@ -321,6 +321,8 @@ const Expression *Program::overflowing(const Expression *e,
             found = overflowing(e->block->tail, in);
         break;
     }
+    if (e->kind == Expression::Kind::Macro && e->macro == Macro::Panic)
+        found = e;
     if (!found &&
         (e->kind == Expression::Kind::Binary ||
          e->kind == Expression::Kind::Negate) &&

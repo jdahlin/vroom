@@ -75,7 +75,80 @@ impl AddAssign<Metres> for i32 {
     }
 }
 
+/* ... nor another trait's, in a constant of a constant, a length, a pattern */
+trait Counted {
+    const N: u32;
+    const D: u32 = Self::N * 10;
+    const L: [u8; 3] = [Self::N as u8; 3];
+    const Z: i32;
+    const Y: i32 = Self::Z - 1;
+    const MAX: i32 = 5;
+    const V: i32 = Self::MAX - 1;
+}
+trait Decoy {
+    const N: u32 = 77;
+    const Z: i32 = 70;
+    const MAX: i32 = 71;
+}
+struct One;
+impl One {
+    const N: u32 = 99;
+}
+impl Counted for One {
+    const N: u32 = 1;
+    const Z: i32 = 8;
+}
+impl Counted for i32 {
+    const N: u32 = 2;
+    const Z: i32 = 9;
+}
+impl<T> Decoy for T {}
+struct Of<T>(T);
+impl<T: Counted> Of<T> {
+    const Q: u32 = T::N + 5;
+    const R: u32 = Self::Q + 1;
+    const X: i32 = T::MAX + T::V;
+    const A: usize = [0u8; 3].len();
+    fn m(x: u32) -> i32 {
+        if x == Self::Q {
+            1
+        } else if x == Self::R {
+            2
+        } else {
+            3
+        }
+    }
+}
+fn lengths() -> usize {
+    let a = [0u8; <One as Counted>::D as usize];
+    let b = [0u8; Of::<One>::Q as usize];
+    a.len() * 100 + b.len()
+}
+const BOTH: u32 = <One as Counted>::D + Of::<i32>::Q;
+static LAST: u32 = Of::<One>::R;
+fn constants() {
+    println!("{} {} {}", <One as Counted>::D, Of::<One>::Q, Of::<One>::R);
+    println!(
+        "{} {} {}",
+        <i32 as Counted>::V,
+        <i32 as Counted>::Y,
+        Of::<i32>::X
+    );
+    println!("{:?} {} {} {}", <One as Counted>::L, lengths(), BOTH, LAST);
+    println!(
+        "{} {} {}",
+        Of::<One>::m(6),
+        Of::<One>::m(7),
+        Of::<One>::m(104)
+    );
+    match 10u32 {
+        <One as Counted>::D => println!("ten"),
+        _ => println!("other"),
+    }
+}
+
 fn main() {
+    constants();
     println!("{} {:?} {}", <u8 as Bits>::MASK, masks::<u8>(), u8::BITS);
     println!("{} {}", <u8 as Bits>::own(), Pair::<u8, u8>::MASK);
     let row = [0u8; <u8 as Bits>::MASK as usize];
@@ -91,7 +164,12 @@ fn main() {
     println!("{} {}", (1, "a") != (1, "b"), [1, 2] != [1, 2]);
     println!("{} {}", 1.5 != 1.5, f64::NAN != f64::NAN);
 
-    println!("{}", depth(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(1)))))))))))))))))))))))))));
+    println!(
+        "{}",
+        depth(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(W(
+            W(W(W(W(W(1)))))
+        )))))))))))))))))))))
+    );
 
     let mut length = 1;
     length += Metres(4);

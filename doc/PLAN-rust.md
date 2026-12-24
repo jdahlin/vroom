@@ -134,7 +134,8 @@ everything on the heap (`String`, `Vec`, `Box`).
 Found by a review of the first version, not fixed yet:
 
 - Arithmetic that overflows in a constant is E0080 only where `constant.cpp`
-  can evaluate it: behind a call or in a `match`'s arm it wraps from `-O1` on.
+  can evaluate it: behind a call or in a `match`'s arm it wraps from `-O1` on,
+  and a division by zero there panics when the program runs.
 - A large literal without a suffix under a cast is typed `i32` in an array's
   length or a discriminant.
 - An or-pattern inside an or-pattern gives a wrong E0408.
