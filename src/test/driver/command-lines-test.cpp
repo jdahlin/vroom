@@ -91,7 +91,7 @@ template <size_t N> int run(const char *const (&words)[N])
     std::array<char *, N + 2> argv{};
     std::array<char, 5> name{"v++"};
 
-    for (const char *old : {"a.o", "b.o", "c.o", "x.o", "out", "messages"})
+    for (const char *old : {"a.o", "b.o", "c.o", "x.o", "x.d", "out", "messages"})
         remove_here(old);
     argv[0] = name.data();
     for (size_t i = 0; i < N; i++)
@@ -132,6 +132,13 @@ void several_inputs()
     CHECK(run({LINUX, "-c", "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
     CHECK(run({LINUX, "-S", "-fsyntax-only", "a.c", "-o", "x.o"}) == 0);
     CHECK(!contains("x.o", "in_"));
+    CHECK(run({LINUX, "-c", "-fsyntax-only", "-MD", "-MF", "x.d", "a.c"}) == 0);
+    CHECK(contains("x.d", "a.c"));
+    CHECK(run({LINUX, "-x", "c++", "-fsyntax-only", "-MD", "-MF", "x.d",
+               "a.c"}) == 0);
+    CHECK(contains("x.d", "a.c"));
+    CHECK(run({LINUX, "-c", "-fsyntax-only", "c.s"}) == 0);
+    CHECK(object_machine("c.o") == 0);
 
     /* -x is for the inputs after it */
     CHECK(run({LINUX, "-c", "-x", "c++", "a.c", "-x", "c", "b.c"}) == 0);

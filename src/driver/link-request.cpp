@@ -63,6 +63,8 @@ bool option_takes_value(const char *a)
                                         "-MJ",
                                         "-T",
                                         "-Xanalyzer",
+                                        "-Xarch_device",
+                                        "-Xarch_host",
                                         "-Xcuda-fatbinary",
                                         "-Xcuda-ptxas",
                                         "-Xoffload-linker",
@@ -77,12 +79,14 @@ bool option_takes_value(const char *a)
                                         "-current_version",
                                         "-cxx-isystem",
                                         "-darwin-target-variant",
+                                        "-darwin-target-variant-triple",
                                         "-dependency-dot",
                                         "-dependency-file",
                                         "-dumpdir",
                                         "-dylib_file",
                                         "-dylinker_install_name",
                                         "-exported_symbols_list",
+                                        "-fdebug-compilation-dir",
                                         "-filelist",
                                         "-force_load",
                                         "-framework",
@@ -137,6 +141,7 @@ bool option_takes_value(const char *a)
                                         "--library-directory",
                                         "--output",
                                         "--prefix",
+                                        "--std",
                                         "--undefine-macro"};
 
     bool found = driver::link_option_takes_value(a);

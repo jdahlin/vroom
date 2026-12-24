@@ -248,6 +248,7 @@ bool language_known(const char *lang)
                                       "c++-user-header",
                                       "c++-system-header",
                                       "c++-header-unit-header",
+                                      "c++-header-unit-cpp-output",
                                       "assembler",
                                       "assembler-with-cpp",
                                       "none",

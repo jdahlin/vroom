@@ -11,6 +11,13 @@ vcc_add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-l
 vcc_add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 vcc_test_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 vcc_test_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
+# ... with a linker script, before and after the source: -T takes a value, which the compile must not look for
+vcc_add_test(NAME driver-link-script COMMAND ${OUT}/v++ -T ${SRC}/test/driver/empty.ld -DSTATUS=0 ${SRC}/test/driver/link-script.c -o ${OUT}/link-script)
+vcc_add_test(NAME driver-link-script-last COMMAND ${OUT}/v++ -DSTATUS=0 ${SRC}/test/driver/link-script.c -T ${SRC}/test/driver/empty.ld -o ${OUT}/link-script-last)
+vcc_add_test(NAME driver-link-script-run COMMAND ${OUT}/link-script)
+vcc_test_properties(driver-link-script PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-script)
+vcc_test_properties(driver-link-script-last PROPERTIES LABELS "x86;fast")
+vcc_test_properties(driver-link-script-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-script)
 # C++ from standard input, through the shell for the redirection
 foreach(flag -c -S)
   vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)

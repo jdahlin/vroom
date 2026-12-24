@@ -189,6 +189,12 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             !strncmp(a, "--unwindlib=", 12) || !strcmp(a, "-static-libgcc") ||
             !strcmp(a, "-rdynamic") || !strcmp(a, "-v"))
             continue;
+        if (driver::option_takes_value(a) &&
+            !driver::link_option_takes_value(a)) {
+            /* (the compile job would take the next word for its value) */
+            i++;
+            continue;
+        }
         if (a[0] == '-' && a[1]) {
             cav[nc++] = VUNCONST(char *, a);
             if (driver::link_option_takes_value(a) && i + 1 < argc)

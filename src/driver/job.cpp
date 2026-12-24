@@ -694,7 +694,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
     if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);
-    if (!job->status && job->emit_assembly && job->depfile) /* -S and -c */
+    if (!job->status && job->depfile &&
+        (job->emit_assembly || (job->syntax_only_given && !job->pch_build)))
         job->status = driver::depfile_write(
             p, env->cwd, job->depfile, job->depfile_target,
             job->depfile_omit_system, job->dependency_phony,
@@ -1012,6 +1013,13 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
     if (job->syntax_only_given) { /* (and -fsyntax-only over -c and -S) */
         job->object_mode = 0;
         job->emit_assembly = 0;
+        if (job->raw_assembler == 1) {
+            dprintf(job->errfd, "vcc: warning: %s: 'assembler' input unused\n",
+                    job->main_file);
+            return false;
+        }
+        if (job->asm_mode) /* a .S is preprocessed, as in clang */
+            job->syntax_only = 0;
     }
     if (job->target_without_code &&
         (job->object_mode || job->emit_assembly == 1)) {

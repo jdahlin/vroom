@@ -256,6 +256,12 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
             !strcmp(a, "-static-libstdc++") || !strcmp(a, "-rdynamic") ||
             !strcmp(a, "-v"))
             continue;
+        if (driver::option_takes_value(a) &&
+            !driver::link_option_takes_value(a)) {
+            /* (the compile job would take the next word for its value) */
+            i++;
+            continue;
+        }
         if (a[0] == '-' && a[1]) {
             compile[nc++] = const_cast<char *>(
                 a); // const_cast: the compile job only reads its arguments
