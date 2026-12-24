@@ -53,8 +53,9 @@ ExpressionRules::delete_operand_of_class(Location at, Expression operand,
             continue;
         Type yields = UserConversionRules::yielded(context, *f);
         auto pointer = yields.as_pointer();
-        if (!pointer || pointer->pointee().as_function_type() ||
-            pointer->pointee().is_void())
+        /* (a pointer to void is GNU's to delete, and clang's to consider
+           [impl.clang]) */
+        if (!pointer || pointer->pointee().as_function_type())
             continue;
         yields = yields.unqualified();
         if (target && !(*target == yields))

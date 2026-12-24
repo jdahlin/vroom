@@ -22,6 +22,8 @@ class LinkageRules
     /* a function of a type without linkage, not declared static, was first
        declared */
     void declared(Function function);
+    /* [dcl.link]/5: `id` declares `earlier` again */
+    Checked redeclared(SyntaxElement id, Function earlier);
     /* `used` is odr-used at `at` */
     void use(Declaration used, Location at);
     /* [impl.clang] the linkage of `used`, a specialization, is asked: so is
@@ -35,6 +37,10 @@ class LinkageRules
 
   private:
     void undefined(Declaration entity, Location at, bool without_linkage);
+    static bool lacks_definition(Declaration entity);
+    static bool type_without_linkage(Declaration entity);
+    static bool of_unnamed_class(Declaration entity);
+    bool arguments_without_linkage(Declaration entity) const;
     Context &context;
 };
 

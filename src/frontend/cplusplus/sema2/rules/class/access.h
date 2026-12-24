@@ -161,7 +161,7 @@ class AccessRules
     /* R occurs in a member or friend of class `n`
        ([class.access.base]/4) */
     bool in_member_or_friend(const Site &r, Class n) const;
-    static bool within_member_or_friend(Optional<Scope> from, Class n);
+    bool within_member_or_friend(Optional<Scope> from, Class n) const;
     static Optional<Function> local_in(Scope s);
     static bool within_derived(Optional<Scope> from, Class n,
                                Optional<Class> object);

@@ -83,6 +83,16 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                     constructor.where());
             !used)
             return used;
+    if (judged)
+        if (Checked outlived = InitializationRules(context).subobjects_outlive(
+                of,
+                CheckedSpan<const Declaration>(initialized.data(),
+                                               initialized.size()),
+                CheckedSpan<const Expression>(initializers.data(),
+                                              initializers.size()),
+                constructor.where());
+            !outlived)
+            return outlived;
     /* (the members left to their default member initializers) */
     if (!context.pending_invocations.empty())
         for (Declaration d : of.members()) {

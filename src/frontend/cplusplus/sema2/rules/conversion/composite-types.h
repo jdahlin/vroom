@@ -16,6 +16,7 @@ namespace cplusplus::sema2
    are either the same or one is "array of N_i" and the other is "array of
    unknown bound of", and the types denoted by U are the same" */
 bool similar_types(Type a, Type b);
+bool same_bounds(Type a, Type b);
 
 /* [dcl.init.ref]/4: "cv1 T1" is reference-compatible with "cv2 T2" of
    similar (or function) types "if a prvalue of type "pointer to cv2 T2"

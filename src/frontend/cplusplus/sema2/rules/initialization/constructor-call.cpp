@@ -497,7 +497,16 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
             return done;
         if (Checked known = implicit_exception_known(c, at); !known)
             return known;
-        return default_initialize_subobjects(c, {}, at);
+        Checked made = default_initialize_subobjects(c, {}, at);
+        Location where = Declaration(c).where();
+        for (Declaration d : c.members())
+            if (auto f = d.as_function(); f && f->name().is_constructor() &&
+                                          f->is_defaulted() &&
+                                          f->parameters().empty())
+                where = f->where();
+        if (made)
+            defaults_outlive(c, where, at);
+        return made;
     }
     auto constructor =
         SpecialMemberRules(context).selected_default_constructor(c);
@@ -505,9 +514,11 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
         return done;
     if (Checked defined = use_constructor(*constructor); !defined)
         return defined;
-    if (constructor->is_defaulted())
+    if (constructor->is_defaulted()) {
         if (Checked made = default_initialize_subobjects(c, {}, at); !made)
             return made;
+        defaults_outlive(c, constructor->where(), at);
+    }
     ScratchFrame<Expression> none(context.scratch);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     InitializationRules initialization(context,
@@ -519,6 +530,165 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
         return call.failure();
     context.set_default_construction(c, *call);
     return done;
+}
+
+/* what a member is bound to a temporary by: its reference, or a
+   std::initializer_list its array */
+enum class BoundTemporary : uint8_t { None, Reference, BackingArray };
+
+/* whether the reference that `value` initializes is bound to a temporary
+   (or a subobject of one) of the full-expression */
+static bool binds_temporary(Expression value)
+{
+    while (true) {
+        switch (value.kind()) {
+        case ExpressionKind::Materialize:
+            return true;
+        case ExpressionKind::Conversion:
+            if (value.is_prvalue() || value.operand().is_prvalue())
+                return false;
+            value = value.operand();
+            break;
+        case ExpressionKind::Member:
+            value = value.object();
+            break;
+        case ExpressionKind::Comma:
+            value = value.right();
+            break;
+        case ExpressionKind::Conditional:
+            if (binds_temporary(value.if_true()))
+                return true;
+            value = value.if_false();
+            break;
+        default:
+            return false;
+        }
+    }
+}
+
+/* ... `value` the initializer of a `type`, its elements' too */
+static BoundTemporary bound_temporary(Type type, Expression value)
+{
+    if (type.as_reference()) {
+        if (binds_temporary(value))
+            return BoundTemporary::Reference;
+        return BoundTemporary::None;
+    }
+    auto of = type.as_class();
+    if (!of || value.kind() != ExpressionKind::Aggregate)
+        return BoundTemporary::None;
+    BoundTemporary found = BoundTemporary::None;
+    uint32_t place = of->bases().size();
+    for (Declaration d : of->members()) {
+        auto member = d.as_data_member();
+        if (!member || place >= value.argument_count())
+            continue;
+        Expression one = value.argument(place++);
+        if (one.kind() == ExpressionKind::Conversion &&
+            one.conversion() == ConversionKind::BackingArray)
+            found = BoundTemporary::BackingArray;
+        else if (found == BoundTemporary::None)
+            found = bound_temporary(member->type(), one);
+    }
+    return found;
+}
+
+static Failed dangling_member(Context &context, DataMember member, Location at,
+                              BoundTemporary bound)
+{
+    Declaration named(member);
+    if (bound == BoundTemporary::BackingArray)
+        return context.ill_formed(
+            at, "class.base.init",
+            "backing array for 'std::initializer_list' member '{}' is a "
+            "temporary object whose lifetime would be shorter than the "
+            "lifetime of the constructed object",
+            named.name());
+    const char *what = "member";
+    if (!member.type().as_reference())
+        what = "subobject of member";
+    return context.ill_formed(
+        at, "class.base.init",
+        "reference {} '{}' binds to a temporary object whose lifetime would "
+        "be shorter than the lifetime of the constructed object",
+        what, named.name());
+}
+
+/* [class.base.init]/8: "A temporary expression bound to a reference member
+   in a mem-initializer is ill-formed." (clang's words) */
+Checked InitializationRules::no_temporary_bound(DataMember member,
+                                                Expression value)
+{
+    BoundTemporary bound = bound_temporary(member.type(), value);
+    if (bound == BoundTemporary::None)
+        return done;
+    Failed failed = dangling_member(context, member, value.where(), bound);
+    Location where = Declaration(member).where();
+    if (bound == BoundTemporary::BackingArray)
+        context.note(where, "'std::initializer_list' member declared here");
+    else
+        context.note(where, "reference member declared here");
+    return failed;
+}
+
+/* /11: "A temporary expression bound to a reference member from a default
+   member initializer is ill-formed." */
+Checked InitializationRules::no_temporary_bound_by_default(DataMember member,
+                                                           Location at)
+{
+    auto value = member.default_initializer();
+    if (!value || context.scope().is_templated())
+        return done;
+    BoundTemporary bound = bound_temporary(member.type(), *value);
+    if (bound == BoundTemporary::None)
+        return done;
+    Failed failed = dangling_member(context, member, at, bound);
+    context.note(Declaration(member).where(),
+                 "initializing field '{}' with default member initializer",
+                 Declaration(member).name());
+    return failed;
+}
+
+Checked InitializationRules::subobjects_outlive(
+    Class of, CheckedSpan<const Declaration> initialized,
+    CheckedSpan<const Expression> values, Location at)
+{
+    Failures failed;
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        bool named = false;
+        for (auto [one, value] : std::views::zip(initialized, values)) {
+            if (!(one == d))
+                continue;
+            named = true;
+            failed.add(no_temporary_bound(*member, value));
+        }
+        if (!named)
+            failed.add(no_temporary_bound_by_default(*member, at));
+    }
+    if (failed)
+        return failed.failed();
+    return done;
+}
+
+/* the default member initializers of `of` that its default constructor, which
+   no constructor's definition checked, uses first at `use` */
+void InitializationRules::defaults_outlive(Class of, Location at, Location use)
+{
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member || no_temporary_bound_by_default(*member, at))
+            continue;
+        const char *how = "implicit";
+        if (!(at == Declaration(of).where()))
+            how = "defaulted";
+        context.note(use,
+                     "in {} default constructor for '{}' first required "
+                     "here",
+                     how, Declaration(of));
+    }
 }
 
 /* [class.base.init]/9: the bases and members of `of` that `initialized`

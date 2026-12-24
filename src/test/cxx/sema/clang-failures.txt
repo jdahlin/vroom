@@ -42,6 +42,7 @@ verdict CXX/temp/temp.decls/temp.class/temp.mem.enum/p1.cpp -std=c++11: ill-form
 verdict CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp -std=c++20: ill-formed for us, accepted by clang: line 47 (1 declarations)
 verdict CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p4.cpp -std=c++11: ill-formed for us, accepted by clang: line 99 (1 declarations)
 verdict CXX/temp/temp.param/p11-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 29 (1 declarations)
+verdict CXX/temp/temp.res/p4.cpp -std=c++20 -pedantic: ill-formed for us, accepted by clang: line 202 (1 declarations)
 verdict CXX/temp/temp.spec/temp.inst/p11.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++11 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 207 (4 declarations)
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++17 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 207 (4 declarations)

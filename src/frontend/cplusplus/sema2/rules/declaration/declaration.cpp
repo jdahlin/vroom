@@ -164,7 +164,7 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
     syntax::LinkageBody body = syntax::linkage_body(written);
     if (!body.contained)
         return;
-    LinkageSpecified specified(context, c, !body.braced);
+    LinkageSpecified specified(context, c, !body.braced, true);
     if (!body.braced) {
         declaration(syntax::Declaration(body.contained));
         return;

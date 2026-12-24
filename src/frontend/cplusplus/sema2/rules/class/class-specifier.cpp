@@ -422,6 +422,20 @@ Checked DeclarationRules::same_alignment(SyntaxElement at, Class of,
     return done;
 }
 
+/* whether what a lookup of `name` in `region` found is the region's own
+   member, or a using-declaration's */
+static bool declares_itself(Context &context, const QualifiedRegion &region,
+                            Name name, const LookupResult &found)
+{
+    if (region.kind() == QualifiedRegion::Kind::Class)
+        return !found.scope() || *found.scope() == region.members();
+    if (found.empty() || found.first_entry()->is_using())
+        return true;
+    ScratchFrame<Scope> declaring(context.scratch);
+    NameLookup(context).declaring(region.members(), name, declaring);
+    return !declaring.empty();
+}
+
 /* [class.nest]/3: "If class X is defined in a namespace scope, a nested
    class Y may be declared in class X and later defined in the definition of
    class X or be later defined in a namespace scope enclosing the definition
@@ -465,12 +479,37 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         access.collected();
         if (auto first = found->first())
             declared = first->as_class();
+        /* [class.friend]/11: one that a friend declaration declared is found
+           by no lookup, but it is a member of its namespace */
+        if (!declared && region->kind() != QualifiedRegion::Kind::Class)
+            declared = region->members().hidden_class(name);
+        /* [class.nest]/3, [namespace.memdef]/2: a member of the class or
+           namespace itself, not of a base class or a nominated namespace */
+        if (declared && !declares_itself(context, *region, name, *found))
+            return not_found_in(context, id, *region, class_key_spelling(key));
         if (declared)
             context.access_from = declared->scope();
     }
     if (!declared)
         return context.ill_formed(
             id, "class.pre", "no class named '{}' is declared there", name);
+    /* [class.nest]/3: "in a namespace scope enclosing the definition" */
+    bool encloses = context.scope().kind() != ScopeKind::Namespace;
+    for (Optional<Scope> s = declared->scope(); s; s = s->enclosing())
+        encloses = encloses || *s == context.scope();
+    Scope outer = declared->scope();
+    while (outer.kind() != ScopeKind::Namespace)
+        outer = *outer.enclosing();
+    if (declared->scope().kind() == ScopeKind::Class &&
+        context.scope() == declared->scope())
+        return context.ill_formed(id, "class.nest",
+                                  "extra qualification on member '{}'", name);
+    if (!encloses && outer.owner())
+        return context.ill_formed(
+            id, "class.nest",
+            "cannot define or redeclare '{}' here because namespace '{}' does "
+            "not enclose namespace '{}'",
+            name, *context.scope().owner(), *outer.owner());
     /* [class.nest]/3: a namespace's only "in a namespace scope enclosing the
        definition of class X"; [class.local]/3: a local class's "in the same
        scope as the definition of class X" (clang's words) */
@@ -626,6 +665,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         return laid_out.failure();
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
+    members_named_as_class(context, defined);
     SpecialMemberRules(context).inherit_constructors(defined);
     ClassCompletion(context).complete(defined);
     AllocationRules(context).completed_class_deallocation(defined);
@@ -681,6 +721,29 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     for (MemberFunctionBody deferred : bodies)
         member_body(deferred, context.scope());
     return defined;
+}
+
+/* [class.mem]/20: "every static data member of class T" shall have a name
+   different from T; /21: "In addition, if class T has a user-declared
+   constructor, every non-static data member of class T shall have a name
+   different from T." (clang's words, each a recovery point) */
+void DeclarationRules::members_named_as_class(Context &context, Class defined)
+{
+    Name name = Declaration(defined).name();
+    if (name == Name(0))
+        return;
+    bool constructor = false;
+    for (Declaration member : defined.members())
+        constructor =
+            constructor ||
+            (member.name().is_constructor() &&
+             !(member.as_function() && member.as_function()->is_implicit()));
+    for (Declaration member : defined.members())
+        if (member.name() == name &&
+            (member.as_variable() || (constructor && member.as_data_member())))
+            context.ill_formed(member.where(), "class.mem",
+                               "member '{}' has the same name as its class",
+                               name);
 }
 
 const char *class_key_spelling(ClassKey key)
@@ -857,10 +920,16 @@ Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
         if (looked_up->empty())
             return Optional<Type>();
         Declaration found = *looked_up->first();
+        /* (of a typedef-name in an inner region, which hides the class's
+           name: clang's words below) */
+        auto same_named = found.as_type_alias();
+        bool hides = same_named && same_named->as_class() &&
+                     found.scope().kind() == ScopeKind::Block &&
+                     !(same_named->as_class()->scope() == found.scope());
         if (found.as_class())
             named = Type::of_class(found);
         else if (auto aliased = found.as_type_alias();
-                 aliased && aliased->as_class() &&
+                 !hides && aliased && aliased->as_class() &&
                  aliased->as_class()->name() == name)
             /* ([dcl.typedef]/4: `typedef struct S S;`) */
             named = *aliased;
@@ -989,6 +1058,15 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
     if (definition && earlier->is_defined())
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a class");
+    /* [class.mem]/5: "A member shall not be declared twice in the
+       member-specification, except that a nested class ... can be declared
+       and then later defined" (clang: -Wredeclared-class-member) */
+    if (!definition && context.scope().kind() == ScopeKind::Class) {
+        context.extension_warning(context.location(id),
+                                  "redeclared-class-member",
+                                  "class member cannot be redeclared");
+        context.note(earlier->where(), "previous declaration is here");
+    }
     if (context.scope().is_block())
         context.declared_again(*earlier);
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
@@ -2257,6 +2335,11 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
        static member (even if not explicitly declared static)", and any
        deallocation function */
     static_ = static_ || context.name(id).is_allocation();
+    if (!meaning.names_constructor && names_class(id)) {
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(id, "class.ctor",
+                                  "constructor cannot have a return type");
+    }
     if (Checked checked = explicit_object_member(
             meaning, static_, static_cast<bool>(virtuals.virtual_));
         !checked) {

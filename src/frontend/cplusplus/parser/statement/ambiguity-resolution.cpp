@@ -194,8 +194,8 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
         bool befriended = false;
         for (uint32_t declared : friend_names)
             befriended = befriended || declared == name;
-        if (!befriended)
-            return false;
+        /* (a function's name, whatever its arguments) */
+        return befriended;
     }
     for (unsigned i = ahead + 2;; i += 2) {
         unsigned length = 0;

@@ -115,6 +115,7 @@ class SpecialMemberRules
     /* [class.dtor]/7: the destructor of `inner`, the class of a base or
        member of `of`, is neither deleted nor inaccessible from `of` */
     bool is_destructible(Class of, Class inner, bool base);
+    bool deletes_destructor(Class c);
     /* clang's notes on why `c`'s destructor is deleted */
     void deleted_destructor_because(Class c);
     /* ... [class.dtor]/7: no operator delete for its virtual one */

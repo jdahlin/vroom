@@ -505,11 +505,16 @@ static Checked subobject_destructors(Context &context, Class c)
                         member->where(), *inner, AccessRules::Destroyed::Field);
                     !checked)
                     return checked;
-    for (BaseClass base : c.bases())
+    /* [special]/7: a virtual base class of an abstract class is no
+       potentially constructed subobject */
+    for (BaseClass base : c.bases()) {
+        if (base.virtual_ && c.is_abstract())
+            continue;
         if (Checked checked = access.destructor_accessible(
                 base.where, base.base, AccessRules::Destroyed::Base);
             !checked)
             return checked;
+    }
     return done;
 }
 
@@ -748,6 +753,14 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
         return function;
     }
     bool destructor = function.name().is_destructor();
+    if (destructor && !pattern && special.deletes_destructor(of)) {
+        Failed failed =
+            context.ill_formed(*definition_at, "dcl.fct.def.default",
+                               "defaulting this destructor would delete it "
+                               "after its first declaration");
+        special.deleted_destructor_because(of);
+        return failed;
+    }
     if (destructor && !pattern)
         if (Checked checked = subobject_destructors(context, of); !checked)
             return checked.failure();

@@ -124,6 +124,19 @@ Checked DeclarationRules::no_reference_in_union(Class of, Location at,
                               type);
 }
 
+/* [impl.clang] (clang's words, -Wnested-anon-types) */
+static void nested_anonymous(Context &context, Location at, const char *what)
+{
+    if (std::string_view(what) == "union")
+        context.pedantic_extension(at, "nested-anon-types",
+                                   "anonymous types declared in an anonymous "
+                                   "union are an extension");
+    else
+        context.pedantic_extension(at, "nested-anon-types",
+                                   "anonymous types declared in an anonymous "
+                                   "struct are an extension");
+}
+
 /* /1: "Each member-declaration in the member-specification of an anonymous
    union shall either define a non-static data member or be a
    static_assert-declaration. ... Nested types, anonymous unions, and
@@ -134,6 +147,11 @@ static Checked anonymous_member(Context &context, Declaration member,
                                 const char *what)
 {
     if (auto data = member.as_data_member()) {
+        /* [impl.clang]: a class defined in it without a name */
+        auto inner = data->type().element_type().as_class();
+        if (inner && Declaration(*inner).name() == Name(0) &&
+            inner->scope() == member.scope())
+            nested_anonymous(context, Declaration(*inner).where(), what);
         const char *access = "private";
         if (member.member_access() == MemberAccess::Public)
             return done;

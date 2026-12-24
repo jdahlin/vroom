@@ -1095,6 +1095,12 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             if (missing)
                 return special.must_initialize(used.where(), of, *missing);
             if (!delegates)
+                if (Checked outlived =
+                        InitializationRules(context).subobjects_outlive(
+                            of, with_values, values.span(), used.where());
+                    !outlived)
+                    return outlived;
+            if (!delegates)
                 if (Checked called = InitializationRules(context)
                                          .default_initialize_subobjects(
                                              of, with_values, used.where());
@@ -2135,6 +2141,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         context.access_as = Declaration(made);
         context.access_from = made.members();
         Restore<bool> of_class(substitution.names_class, true);
+        Restore<Location> of_base(substitution.point, where);
         failed_bases.add(
             instantiate_base(substitution, pattern_type, where, of_specifier));
         for (Class base : of_specifier)
@@ -2182,6 +2189,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                 f && (f->inherited_from() || f->is_implicit()))
                 continue;
             Restore<bool> hard(substitution.diagnoses_access, true);
+            Restore<Location> of_member(substitution.point, member.where());
             failed.add(
                 instantiate_using_enums(pattern, previous, member.where()));
             previous = member.where();

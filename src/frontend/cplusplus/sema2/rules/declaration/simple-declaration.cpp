@@ -439,6 +439,13 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
     auto owner = context.scope().owner();
     if (owner && owner->as_class() && previous->as_type_alias())
         return context.ill_formed(id, "class.mem", "a member declared twice");
+    if (owner && owner->as_class() &&
+        !context.first_in_class({.of = owner->index(),
+                                 .name = context.name(id),
+                                 .qualifier = type,
+                                 .typename_ = true}))
+        return context.ill_formed(id, "class.mem", "redefinition of '{}'",
+                                  context.name(id));
     return done;
 }
 
@@ -1038,13 +1045,30 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
            [class.conv.fct]/1: another type, another conversion function */
         if (!same_parameter_list(context, function->parameters(), parameters) ||
             (name.is_conversion() &&
-             !(function->declared_return_type() == returns)))
+             !(function->declared_return_type() == returns))) {
+            /* [dcl.link]/6: one function has the name with C language
+               linkage */
+            if (context.c_linkage() && !static_ && !introduced &&
+                !meaning.effects.symbol.overloadable &&
+                !Declaration(*function).symbol_attributes().overloadable &&
+                function->has_c_language_linkage() &&
+                !Declaration(*function).has_internal_linkage()) {
+                Failed failed = context.ill_formed(
+                    id, "dcl.link", "conflicting types for '{}'", name);
+                context.note(function->where(), "previous declaration is here");
+                return failed;
+            }
             continue;
+        }
         auto same_constraints = same_constraint(*function, meaning);
         if (!same_constraints)
             return same_constraints.failure();
         if (!*same_constraints)
             continue;
+        if (!static_)
+            if (Checked same = LinkageRules(context).redeclared(id, *function);
+                !same)
+                return same.failure();
         /* [temp.over.link]/5: a return type written alike is the same one,
            whose dependent expressions are not the same nodes (a member of a
            class template, declared out of it) */
@@ -1112,6 +1136,22 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
        declared: this declaration introduces its name */
     if (auto hidden =
             context.hidden_friend(context.scope(), name, parameters)) {
+        if (Checked same = LinkageRules(context).redeclared(id, *hidden); !same)
+            return same.failure();
+        /* [dcl.fct.default]/4: "that declaration shall be a definition and
+           shall be the only declaration of the function ... in the
+           translation unit" (clang's words) */
+        bool defaulted = false;
+        for (Parameter parameter : hidden->parameters())
+            defaulted = defaulted || parameter.has_default;
+        if (defaulted && hidden->is_defined()) {
+            Failed failed = context.ill_formed(
+                id, "dcl.fct.default",
+                "friend declaration specifying a default argument must be the "
+                "only declaration");
+            context.note(hidden->where(), "previous declaration is here");
+            return failed;
+        }
         if (!(hidden->declared_return_type() == returns))
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "

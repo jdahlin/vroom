@@ -1818,7 +1818,9 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     if (!returns_substituted)
         return returns_substituted.failure();
     Optional<Type> returns = *returns_substituted;
-    if (!returns)
+    /* /8: "Attempting to create a function type in which ... the return type
+       is a function type or an array type" */
+    if (!returns || returns->as_array() || returns->as_function_type())
         return Optional<Function>();
     if (!parameters) {
         auto substituted = substitution.parameters(pattern);

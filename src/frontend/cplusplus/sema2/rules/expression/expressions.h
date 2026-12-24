@@ -247,6 +247,7 @@ class ExpressionRules
     static bool of_template_block(Type type);
     static bool of_current_instantiation(Type type);
     bool inside_dependent_bases();
+    bool in_class_of_function() const;
     /* `*this` is of a class derived from `base` */
     bool derives_from_this_class(Class base);
     /* [class.access]: the access to the name `found` in class `of` (a

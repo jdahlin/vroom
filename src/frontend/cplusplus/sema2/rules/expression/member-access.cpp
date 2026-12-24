@@ -674,6 +674,23 @@ bool ExpressionRules::this_in_default_argument() const
     return within && in_block;
 }
 
+/* a class defined in a member function's block is analysed, and none of its
+   members' declarators or initializers: the function's object is not its */
+bool ExpressionRules::in_class_of_function() const
+{
+    if (context.declarator_object() || context.enclosing_initializer_class())
+        return false;
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+        if (s->function())
+            return false;
+        auto owner = s->owner();
+        if (s->kind() == ScopeKind::Class && owner && owner->as_class())
+            return !owner->as_class()->is_closure() &&
+                   owner->as_class()->scope().function().has_value();
+    }
+    return false;
+}
+
 /* [expr.prim.this]/1: "The keyword this names a pointer to the object for
    which a non-static member function ([class.this]) is invoked"; /2: "If
    a declaration declares a member function or member function template of

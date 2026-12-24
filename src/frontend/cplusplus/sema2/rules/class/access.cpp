@@ -116,10 +116,16 @@ AccessRules::Site AccessRules::here() const
 }
 
 /* [temp.friend]/1: a friend template befriends its specializations */
-static bool befriends(Class n, Declaration d)
+static bool befriends(const Context &context, Class n, Declaration d)
 {
     if (n.is_friend(d))
         return true;
+    /* ([dcl.link]/6: one function with C language linkage, whichever of its
+       declarations is named) */
+    if (d.has_c_language_linkage() && d.as_function())
+        for (Optional<FriendIndex> f = n.first_friend(); f;)
+            if (NameLookup::same_entity(context.next_friend(f), d))
+                return true;
     Optional<Specialization> made;
     if (auto c = d.as_class())
         made = c->specialization();
@@ -137,7 +143,7 @@ static bool befriends(Class n, Declaration d)
    from the region of a class it befriends ([class.friend]/2) */
 bool AccessRules::in_member_or_friend(const Site &r, Class n) const
 {
-    if (r.template_ && befriends(n, *r.template_))
+    if (r.template_ && befriends(context, n, *r.template_))
         return true;
     /* (a constructor's deduction guide has the constructor's access) */
     if (r.template_ && within_member_or_friend(r.template_->scope(), n))
@@ -156,21 +162,22 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
        but the function is the specialization's) */
     return within_member_or_friend(r.scope, n) ||
            within_member_or_friend(r.instance, n) ||
-           (r.function && befriends(n, *r.function));
+           (r.function && befriends(context, n, *r.function));
 }
 
-bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n)
+bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n) const
 {
     Scope region = n.members();
     for (Optional<Scope> s = from; s; s = s->enclosing()) {
         if (*s == region)
             return true;
-        if (auto owner = s->owner(); owner && befriends(n, *owner))
+        if (auto owner = s->owner(); owner && befriends(context, n, *owner))
             return true;
         /* (an instantiation's local class is in its template's scope, but
            the function is the specialization's) */
         if (auto f = local_in(*s);
-            f && (befriends(n, *f) || within_member_or_friend(f->scope(), n)))
+            f && (befriends(context, n, *f) ||
+                  within_member_or_friend(f->scope(), n)))
             return true;
     }
     return false;
@@ -267,8 +274,11 @@ bool AccessRules::named_accessible(const Site &r, Declaration member,
     for (BaseClass edge : naming.bases()) {
         bool reaches = Declaration(edge.base) == Declaration(owner) ||
                        edge.base.derives_from(owner);
+        /* (a non-static member's object is asked on the way too: it is a
+           protected member of the class it is named in,
+           [class.protected]/1) */
         through += static_cast<uint32_t>(
-            reaches && granted(r, edge.access, naming, Optional<Class>()) &&
+            reaches && granted(r, edge.access, naming, object) &&
             named_accessible(r, member, edge.base, object));
     }
     return through != 0;

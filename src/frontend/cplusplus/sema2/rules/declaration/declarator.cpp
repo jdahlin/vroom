@@ -225,11 +225,6 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
         if (declaring.size() == 1)
             nominated = declaring[0];
     }
-    if (found->scope() && !(*found->scope() == nominated) &&
-        region->kind() == QualifiedRegion::Kind::Class)
-        return context.not_yet(identifier, "dcl.meaning",
-                               "a member of an inline namespace declared "
-                               "through the enclosing one");
     for (Optional<Scope> s = nominated; s; s = s->enclosing())
         if (*s == here)
             return nominated;

@@ -13,7 +13,7 @@ sema2-dependent-names-ill-formed.cpp:34:16: error: use of class template 'Holds:
 sema2-dependent-names-ill-formed.cpp:35:25: error: nested name specifier 'type-parameter-0-0' for declaration does not refer into a class, class template or class template partial specialization [temp.res]
 sema2-dependent-names-ill-formed.cpp:36:24: error: nested name specifier 'type-parameter-0-0' for declaration does not refer into a class, class template or class template partial specialization [temp.res]
 sema2-dependent-names-ill-formed.cpp:38:48: error: using-enum cannot name a dependent type [enum.udecl]
-sema2-dependent-names-ill-formed.cpp:57:27: error: 'type' is a private member of 'Hidden' [class.access]
+sema2-dependent-names-ill-formed.cpp:57:51: error: 'type' is a private member of 'Hidden' [class.access]
 sema2-dependent-names-ill-formed.cpp:56:22: note: implicitly declared private here
 sema2-dependent-names-ill-formed.cpp:58:14: note: in instantiation of template class 'Uses<Hidden>' requested here
 sema2-dependent-names-ill-formed.cpp:61:18: error: 'int' cannot be used prior to '::' because it has no members [expr.prim.id.qual]

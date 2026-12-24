@@ -73,6 +73,24 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
              context.lookup_in(c->members(), context.name(name.type)))
             if (auto alias = d.as_type_alias())
                 named = *alias;
+    /* ... and a member template's, T of ~T<int> */
+    if (c && !named && !name.type.is_token() &&
+        SimpleTemplateId::accepts(name.type.kind())) {
+        SimpleTemplateId id(name.type);
+        SyntaxElement written_name = id.template_id().name();
+        Optional<Template> member;
+        if (written_name.is_identifier())
+            for (Declaration d :
+                 context.lookup_in(c->members(), context.name(written_name)))
+                if (auto t = d.as_template())
+                    member = t;
+        if (member) {
+            auto type = DeclarationRules(context).template_id_type(id, *member);
+            if (!type)
+                return type.failure();
+            named = *type;
+        }
+    }
     /* [basic.lookup.classref]/3: the name of a specialization's template is
        its injected-class-name, found in the class wherever the call is */
     if (!named && !name.qualifier) {
@@ -98,8 +116,15 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
                 context.name(template_name), template_name);
             if (!visible)
                 return visible.failure();
-            if (name.type.is_identifier() || visible->empty())
+            if (name.type.is_identifier() || visible->empty()) {
                 named = destroyed.unqualified();
+            } else if (!visible->first()->as_template() && c) {
+                auto type = DeclarationRules(context).template_id_type(
+                    SimpleTemplateId(name.type), *of);
+                if (!type)
+                    return type.failure();
+                named = *type;
+            }
         }
     }
     /* (a pseudo-destructor's I::~I names the scalar type twice, of an

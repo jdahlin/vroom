@@ -677,6 +677,18 @@ class Context : public Diagnostics
         Location at;
     };
     OwnedArray<UndefinedUse> undefined_uses;
+    /* the using-declarations of the classes analysed now, by class: each
+       name with the class or type its nested-name-specifier names; and the
+       typedef-names of classes of the same name, which declare nothing */
+    struct ClassUsing {
+        DeclarationIndex of;
+        Name name;
+        Type qualifier;
+        bool typename_ = false;
+    };
+    OwnedArray<ClassUsing> class_usings;
+    /* `one` is the first of its class (and is kept) */
+    bool first_in_class(const ClassUsing &one);
     OwnedArray<DeclarationIndex> without_linkage;
     /* the unnamed classes a used function's template arguments name: their
        linkage is known, and no typedef-name gives them another */
@@ -1459,6 +1471,11 @@ class Context : public Diagnostics
     {
         return c_language;
     }
+    /* ... in a linkage-specification that says "C++" */
+    bool cxx_linkage_written() const
+    {
+        return cxx_language;
+    }
     bool linkage_directly() const
     {
         return linkage_direct;
@@ -1862,6 +1879,7 @@ class Context : public Diagnostics
 
   private:
     bool c_language = false;
+    bool cxx_language = false;
     bool linkage_direct = false;
     bool attached = false;
     bool exporting = false;
@@ -1874,15 +1892,17 @@ class Context : public Diagnostics
 class LinkageSpecified
 {
   public:
-    LinkageSpecified(Context &context, bool c, bool direct)
+    LinkageSpecified(Context &context, bool c, bool direct,
+                     bool written = false)
         : language(context.c_language, c),
+          cxx(context.cxx_language, written && !c),
           direct(context.linkage_direct, direct),
           attached(context.attached, false)
     {
     }
 
   private:
-    Restore<bool> language, direct;
+    Restore<bool> language, cxx, direct;
     /* [module.unit]/7.2: what "appears within a linkage-specification"
        is "attached to the global module" */
     Restore<bool> attached;

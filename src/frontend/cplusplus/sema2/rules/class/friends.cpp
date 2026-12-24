@@ -197,10 +197,9 @@ void DeclarationRules::friend_declaration(
                                "friends can only be classes or functions");
             continue;
         }
-        if (!defines_no_default(context, *meaning)) {
-            context.drop_parameters(meaning->parameters);
-            continue;
-        }
+        /* (reported, and the function declared for argument-dependent lookup
+           to find) */
+        (void)defines_no_default(context, *meaning);
         auto befriended = friend_function(*meaning, befriending, flags);
         if (befriended && flags.inline_)
             Function(*befriended).mark_inline(context);
@@ -488,6 +487,40 @@ Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
     return done;
 }
 
+/* what `target` has of the name `name` lets a friend declaration of a
+   function declare or redeclare it there: [basic.scope.declarative]/4, and
+   no function of another namespace [impl.clang] */
+static Checked own_function(Context &context, SyntaxElement id, Scope target,
+                            Name name, ParameterList parameters)
+{
+    LookupResult here = context.lookup_in(target, name);
+    for (auto entry = here.begin(); entry != here.end(); ++entry) {
+        Declaration previous = *entry;
+        auto function = previous.as_function();
+        if (function && entry.entry().is_using() &&
+            function->parameters() == parameters &&
+            !function->has_c_language_linkage()) {
+            Failed failed =
+                context.ill_formed(id, "class.friend",
+                                   "cannot befriend target of using "
+                                   "declaration");
+            context.note(previous.where(), "target of using declaration");
+            context.note(entry.entry().introduction().where(),
+                         "using declaration");
+            return failed;
+        }
+        if (function || previous.as_template() || previous.as_class() ||
+            previous.as_enumeration() || entry.entry().is_block_declaration())
+            continue;
+        Failed failed = context.ill_formed(
+            id, "basic.scope.declarative",
+            "redefinition of '{}' as different kind of symbol", name);
+        context.note(previous.where(), "previous definition is here");
+        return failed;
+    }
+    return done;
+}
+
 /* ... the function `meaning` names in `region` made a friend (none: it
    names no function); `id`, the declarator-id as written, and `given`, a
    template-id's arguments made for a specialization */
@@ -531,6 +564,11 @@ Analysed<Optional<Function>> DeclarationRules::befriend_named(
                                                  context.location(id));
         if (!found)
             return found.failure();
+        if (of_region && !(owner && owner->as_class()))
+            if (Checked own = own_function(context, id, region,
+                                           declared_name(meaning), parameters);
+                !own)
+                return own.failure();
         for (Declaration d : *found)
             if (auto f = d.as_function(); f && f->parameters() == parameters &&
                                           f->return_type() == meaning.type)
@@ -687,6 +725,10 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
             !checked)
             return checked.failure();
     Scope target = befriended_scope(context.scope());
+    if (name.is_allocation() && !target.is_global())
+        return context.ill_formed(id, "basic.stc.dynamic.allocation",
+                                  "'{}' cannot be declared inside a namespace",
+                                  name);
     Optional<Function> earlier;
     /* [temp.friend]/9: "A non-template friend declaration with a
        requires-clause shall be a definition"; "Such a constrained friend
@@ -714,6 +756,8 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         context.befriend(befriending, declared);
         return declared;
     }
+    if (Checked own = own_function(context, id, target, name, parameters); !own)
+        return own.failure();
     earlier = earlier_function(target, name, parameters);
     if (earlier) {
         if (Checked same = redeclares(id, *earlier, meaning.type, parameters,

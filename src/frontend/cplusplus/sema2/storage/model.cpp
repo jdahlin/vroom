@@ -3130,7 +3130,8 @@ bool Class::is_const_default_constructible() const
             static_cast<uint32_t>(!base.base.is_const_default_constructible());
     for (Declaration d : members()) {
         auto member = d.as_data_member();
-        if (!member || member->default_initializer())
+        /* ([impl.clang], CWG497: a mutable one may be written later) */
+        if (!member || member->default_initializer() || member->is_mutable())
             continue;
         auto inner = member->type().element_type().as_class();
         failing += static_cast<uint32_t>(

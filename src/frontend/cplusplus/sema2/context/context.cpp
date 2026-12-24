@@ -2077,6 +2077,22 @@ Declaration Context::declare_base_using(Location at, Name name,
                               .internal = false})};
 }
 
+bool Context::first_in_class(const ClassUsing &one)
+{
+    for (uint32_t i = class_usings.size(); i-- > 0;) {
+        const ClassUsing &earlier = class_usings[i];
+        /* (an enclosing class's, or one's before it) */
+        if (earlier.of.precedes(one.of))
+            break;
+        if (earlier.of == one.of && earlier.name == one.name &&
+            earlier.qualifier == one.qualifier &&
+            earlier.typename_ == one.typename_)
+            return false;
+    }
+    class_usings.append(one);
+    return true;
+}
+
 void Context::hide_using(Declaration introduction)
 {
     storage.declarations[introduction.index()].hidden = true;

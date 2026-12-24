@@ -326,18 +326,21 @@ D	79:8	void ()
 D	80:19	void (*)()
 E	48:5-48:9	prvalue	void
 @	CXX/basic/basic.lookup/basic.lookup.argdep/p4.cpp	-std=gnu++17
+D	39:8	void ()
 D	65:8	void ()
 D	86:8	void ()
 D	108:8	void ()
 D	137:8	void ()
 D	158:8	void ()
 @	CXX/basic/basic.lookup/basic.lookup.argdep/p4.cpp	-std=c++98
+D	39:8	void ()
 D	65:8	void ()
 D	86:8	void ()
 D	108:8	void ()
 D	137:8	void ()
 D	158:8	void ()
 @	CXX/basic/basic.lookup/basic.lookup.argdep/p4.cpp	-std=c++11
+D	39:8	void ()
 D	65:8	void ()
 D	86:8	void ()
 D	108:8	void ()
@@ -7883,6 +7886,7 @@ D	1224:8	int &(const char *)
 D	1225:9	char &(char *)
 D	1226:8	int &
 D	1304:32	const int
+D	1321:8	void ()
 D	1345:7	int
 D	1349:8	void ()
 D	1352:10	void (*)()
@@ -8001,6 +8005,18 @@ E	1178:26-1178:27	prvalue	int
 E	1226:12-1226:13	lvalue	int &(const char *)
 E	1226:12-1226:20	lvalue	int
 E	1226:14-1226:19	lvalue	const char[4]
+E	1322:5-1322:17	prvalue	void
+E	1323:5-1323:17	prvalue	void
+E	1324:5-1324:20	lvalue	<dependent type>
+E	1326:5-1326:20	lvalue	<dependent type>
+E	1328:5-1328:17	prvalue	void
+E	1329:5-1329:17	lvalue	<dependent type>
+E	1332:5-1332:17	lvalue	<dependent type>
+E	1334:5-1334:17	prvalue	void
+E	1335:5-1335:20	prvalue	void
+E	1336:5-1336:20	prvalue	void
+E	1337:5-1337:17	prvalue	void
+E	1338:5-1338:17	lvalue	<dependent type>
 E	1345:11-1345:17	prvalue	int
 E	1360:27-1360:29	lvalue	<dependent type>
 E	1360:28-1360:29	lvalue	void (*)()
@@ -8165,6 +8181,7 @@ D	1224:8	int &(const char *)
 D	1225:9	char &(char *)
 D	1226:8	int &
 D	1304:32	const int
+D	1321:8	void ()
 D	1345:7	int
 D	1349:8	void ()
 D	1352:10	void (*)()
@@ -8298,6 +8315,18 @@ E	1178:26-1178:27	prvalue	int	1
 E	1226:12-1226:13	lvalue	int &(const char *)
 E	1226:12-1226:20	lvalue	int
 E	1226:14-1226:19	lvalue	const char[4]
+E	1322:5-1322:17	prvalue	void
+E	1323:5-1323:17	prvalue	void
+E	1324:5-1324:20	lvalue	<dependent type>
+E	1326:5-1326:20	lvalue	<dependent type>
+E	1328:5-1328:17	prvalue	void
+E	1329:5-1329:17	lvalue	<dependent type>
+E	1332:5-1332:17	lvalue	<dependent type>
+E	1334:5-1334:17	prvalue	void
+E	1335:5-1335:20	prvalue	void
+E	1336:5-1336:20	prvalue	void
+E	1337:5-1337:17	prvalue	void
+E	1338:5-1338:17	lvalue	<dependent type>
 E	1345:11-1345:17	prvalue	int
 E	1360:27-1360:29	lvalue	<dependent type>
 E	1360:28-1360:29	lvalue	void (*)()
@@ -8462,6 +8491,7 @@ D	1224:8	int &(const char *)
 D	1225:9	char &(char *)
 D	1226:8	int &
 D	1304:32	const int
+D	1321:8	void ()
 D	1345:7	int
 D	1349:8	void ()
 D	1352:10	void (*)()
@@ -8595,6 +8625,18 @@ E	1178:26-1178:27	prvalue	int	1
 E	1226:12-1226:13	lvalue	int &(const char *)
 E	1226:12-1226:20	lvalue	int
 E	1226:14-1226:19	lvalue	const char[4]
+E	1322:5-1322:17	prvalue	void
+E	1323:5-1323:17	prvalue	void
+E	1324:5-1324:20	lvalue	<dependent type>
+E	1326:5-1326:20	lvalue	<dependent type>
+E	1328:5-1328:17	prvalue	void
+E	1329:5-1329:17	lvalue	<dependent type>
+E	1332:5-1332:17	lvalue	<dependent type>
+E	1334:5-1334:17	prvalue	void
+E	1335:5-1335:20	prvalue	void
+E	1336:5-1336:20	prvalue	void
+E	1337:5-1337:17	prvalue	void
+E	1338:5-1338:17	lvalue	<dependent type>
 E	1345:11-1345:17	prvalue	int
 E	1360:27-1360:29	lvalue	<dependent type>
 E	1360:28-1360:29	lvalue	void (*)()
@@ -8759,6 +8801,7 @@ D	1224:8	int &(const char *)
 D	1225:9	char &(char *)
 D	1226:8	int &
 D	1304:32	const int
+D	1321:8	void ()
 D	1345:7	int
 D	1349:8	void ()
 D	1352:10	void (*)()
@@ -8894,6 +8937,18 @@ E	1178:26-1178:27	prvalue	int	1
 E	1226:12-1226:13	lvalue	int &(const char *)
 E	1226:12-1226:20	lvalue	int
 E	1226:14-1226:19	lvalue	const char[4]
+E	1322:5-1322:17	prvalue	void
+E	1323:5-1323:17	prvalue	void
+E	1324:5-1324:20	lvalue	<dependent type>
+E	1326:5-1326:20	lvalue	<dependent type>
+E	1328:5-1328:17	prvalue	void
+E	1329:5-1329:17	lvalue	<dependent type>
+E	1332:5-1332:17	lvalue	<dependent type>
+E	1334:5-1334:17	prvalue	void
+E	1335:5-1335:20	prvalue	void
+E	1336:5-1336:20	prvalue	void
+E	1337:5-1337:17	prvalue	void
+E	1338:5-1338:17	lvalue	<dependent type>
 E	1345:11-1345:17	prvalue	int
 E	1389:6-1389:7	-
 E	1395:35-1395:36	prvalue	int	5
@@ -9049,6 +9104,7 @@ D	1224:8	int &(const char *)
 D	1225:9	char &(char *)
 D	1226:8	int &
 D	1304:32	const int
+D	1321:8	void ()
 D	1345:7	int
 D	1349:8	void ()
 D	1352:10	void (*)()
@@ -9184,6 +9240,18 @@ E	1178:26-1178:27	prvalue	int	1
 E	1226:12-1226:13	lvalue	int &(const char *)
 E	1226:12-1226:20	lvalue	int
 E	1226:14-1226:19	lvalue	const char[4]
+E	1322:5-1322:17	prvalue	void
+E	1323:5-1323:17	prvalue	void
+E	1324:5-1324:20	lvalue	<dependent type>
+E	1326:5-1326:20	lvalue	<dependent type>
+E	1328:5-1328:17	prvalue	void
+E	1329:5-1329:17	lvalue	<dependent type>
+E	1332:5-1332:17	lvalue	<dependent type>
+E	1334:5-1334:17	prvalue	void
+E	1335:5-1335:20	prvalue	void
+E	1336:5-1336:20	prvalue	void
+E	1337:5-1337:17	prvalue	void
+E	1338:5-1338:17	lvalue	<dependent type>
 E	1345:11-1345:17	prvalue	int
 E	1389:6-1389:7	-
 E	1395:35-1395:36	prvalue	int	5
@@ -9339,6 +9407,7 @@ D	1224:8	int &(const char *)
 D	1225:9	char &(char *)
 D	1226:8	int &
 D	1304:32	const int
+D	1321:8	void ()
 D	1345:7	int
 D	1349:8	void ()
 D	1352:10	void (*)()
@@ -9474,6 +9543,18 @@ E	1178:26-1178:27	prvalue	int	1
 E	1226:12-1226:13	lvalue	int &(const char *)
 E	1226:12-1226:20	lvalue	int
 E	1226:14-1226:19	lvalue	const char[4]
+E	1322:5-1322:17	prvalue	void
+E	1323:5-1323:17	prvalue	void
+E	1324:5-1324:20	lvalue	<dependent type>
+E	1326:5-1326:20	lvalue	<dependent type>
+E	1328:5-1328:17	prvalue	void
+E	1329:5-1329:17	lvalue	<dependent type>
+E	1332:5-1332:17	lvalue	<dependent type>
+E	1334:5-1334:17	prvalue	void
+E	1335:5-1335:20	prvalue	void
+E	1336:5-1336:20	prvalue	void
+E	1337:5-1337:17	prvalue	void
+E	1338:5-1338:17	lvalue	<dependent type>
 E	1345:11-1345:17	prvalue	int
 E	1389:6-1389:7	-
 E	1395:35-1395:36	prvalue	int	5
@@ -9629,6 +9710,7 @@ D	1224:8	int &(const char *)
 D	1225:9	char &(char *)
 D	1226:8	int &
 D	1304:32	const int
+D	1321:8	void ()
 D	1345:7	int
 D	1349:8	void ()
 D	1352:10	void (*)()
@@ -9764,6 +9846,18 @@ E	1178:26-1178:27	prvalue	int	1
 E	1226:12-1226:13	lvalue	int &(const char *)
 E	1226:12-1226:20	lvalue	int
 E	1226:14-1226:19	lvalue	const char[4]
+E	1322:5-1322:17	prvalue	void
+E	1323:5-1323:17	prvalue	void
+E	1324:5-1324:20	lvalue	<dependent type>
+E	1326:5-1326:20	lvalue	<dependent type>
+E	1328:5-1328:17	prvalue	void
+E	1329:5-1329:17	lvalue	<dependent type>
+E	1332:5-1332:17	lvalue	<dependent type>
+E	1334:5-1334:17	prvalue	void
+E	1335:5-1335:20	prvalue	void
+E	1336:5-1336:20	prvalue	void
+E	1337:5-1337:17	prvalue	void
+E	1338:5-1338:17	lvalue	<dependent type>
 E	1345:11-1345:17	prvalue	int
 E	1389:6-1389:7	-
 E	1395:35-1395:36	prvalue	int	5
@@ -44687,6 +44781,7 @@ E	59:24-59:25	prvalue	int	0
 @	CXX/temp/temp.res/p4.cpp	-std=c++20 -pedantic
 D	5:24	const int
 D	128:5	int ()
+D	202:6	void ()
 E	5:32-5:33	prvalue	int	1
 E	111:29-111:30	-
 E	129:10-129:21	prvalue	int

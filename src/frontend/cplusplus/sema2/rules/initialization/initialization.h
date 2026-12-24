@@ -221,6 +221,18 @@ class InitializationRules
     {
         return default_initialize(at, context.location(at), c);
     }
+    /* [class.base.init]/8: no reference member is bound to a temporary by its
+       mem-initializer `value` */
+    Checked no_temporary_bound(DataMember member, Expression value);
+    /* ... /11: nor by its default member initializer in the constructor at
+       `at` */
+    Checked no_temporary_bound_by_default(DataMember member, Location at);
+    void defaults_outlive(Class of, Location at, Location use);
+    /* ... of every member of `of`, in a constructor's definition at `at` */
+    Checked subobjects_outlive(Class of,
+                               CheckedSpan<const Declaration> initialized,
+                               CheckedSpan<const Expression> values,
+                               Location at);
     /* the default constructors a constructor of `of` calls for its
        subobjects, but those `initialized` names, used at `at` */
     Checked default_initialize_subobjects(

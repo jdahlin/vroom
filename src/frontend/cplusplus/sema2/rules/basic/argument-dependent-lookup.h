@@ -37,11 +37,12 @@ class ArgumentDependentLookup
     /* /2.2: a class, its direct and indirect base classes (each by its
        class scope among the namespaces: its hidden friends are searched,
        /4.3) and the class of which it is a member */
-    void associate_class(Class c);
+    /* (`base`: as a base class of one, whose own class is not associated) */
+    void associate_class(Class c, bool base = false);
     void associate_arguments(Specialization list);
     /* the class `c`, alone, an associated entity; whether it was one */
     bool associate_members(Class c);
-    void associate_namespace_of(Declaration entity);
+    void associate_namespace_of(Declaration entity, bool base = false);
     /* X, or a searched namespace before the current one, has `d` too: as
        its own member, or `redeclared` */
     bool found_before(Declaration d) const;
@@ -56,7 +57,7 @@ class ArgumentDependentLookup
     ScratchFrame<Scope> namespaces;
     /* the function types whose entities are in it: one names another twice,
        to any depth */
-    OwnedArray<Type> functions;
+    OwnedArray<Type> known_types;
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

@@ -1005,6 +1005,7 @@ class DeclarationRules
                                         ParameterList parameters);
     /* [over.load]/2.1, [dcl.constexpr]/1, [except.spec]: a friend or
        block-scope declaration of `earlier` agrees with it */
+    static void members_named_as_class(Context &context, Class defined);
     Checked redeclares(SyntaxElement id, Function earlier, Type returns,
                        ParameterList parameters, ConstexprKind constexpr_);
     Analysed<Function> block_function(const DeclaratorMeaning &meaning,

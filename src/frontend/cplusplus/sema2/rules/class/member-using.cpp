@@ -190,6 +190,18 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                                       "using declaration in class refers into "
                                       "a namespace");
     }
+    Optional<Type> through = named->dependent;
+    if (!through && base)
+        through = Type::of_class(*base);
+    if (through && !conversion && !pack)
+        /* [class.mem]/5: "A member shall not be declared twice in the
+           member-specification" (clang's words, of the same qualifier) */
+        if (!context.first_in_class({.of = Declaration(of).index(),
+                                     .name = name,
+                                     .qualifier = *through,
+                                     .typename_ = typename_}))
+            return context.ill_formed(at, "class.mem",
+                                      "redeclaration of using declaration");
     BaseUsing kept{.qualifier = Type::of_class(of),
                    .typename_ = typename_,
                    .constructors = constructors};

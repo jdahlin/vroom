@@ -2574,6 +2574,7 @@ sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
+sema2-friend-lookup	compiles
 sema2-friend-taking-member-class	compiles
 sema2-friend-template-abi-tag	compiles
 sema2-friend-template-constrained	compiles

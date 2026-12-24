@@ -497,7 +497,7 @@ SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	agree
 SemaCXX/type-traits-unsatisfied-diags.cpp	not-parsed
 SemaCXX/type-traits.cpp	not-yet	dcl.attr.grammar
 SemaCXX/typeid-requires-typeinfo.cpp	agree
-SemaCXX/typo-correction.cpp	not-yet	dcl.meaning
+SemaCXX/typo-correction.cpp	not-parsed
 SemaCXX/undefined-partial-specialization.cpp	agree
 SemaCXX/uninitialized.cpp	agree
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	agree

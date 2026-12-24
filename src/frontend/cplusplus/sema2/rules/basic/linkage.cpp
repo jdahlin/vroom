@@ -28,13 +28,14 @@ static Optional<Declaration> named_type(Type type)
     return none_value;
 }
 
-/* an unnamed class or enumeration that no typedef names for linkage
+/* a local class or enumeration, or an unnamed one that no typedef names for
+   linkage
    ([abi:closure-types]: a closure type of an inline function or variable is
    the same one in every translation unit) */
-static bool is_unnamed(Type type)
+static bool lacks_linkage(Type type)
 {
     auto named = named_type(type);
-    if (!named || !(named->name() == Name(0)))
+    if (!named || (!(named->name() == Name(0)) && !named->local_type()))
         return false;
     if (auto c = named->as_class(); c && c->is_closure())
         return !Context::closure_numbered(*c->closure());
@@ -46,6 +47,12 @@ static bool is_unnamed(Type type)
     return !function ||
            (!function->is_inline() && !function->specialization() &&
             !function->instantiated_from());
+}
+
+static bool is_unnamed(Type type)
+{
+    auto named = named_type(type);
+    return named && named->name() == Name(0) && lacks_linkage(type);
 }
 
 static bool is_internal(Type type)
@@ -75,6 +82,26 @@ void LinkageRules::declared(Function function)
         context.without_linkage.append(function.index());
     if (unnamed)
         Declaration(function).mark_internal(context);
+}
+
+/* [dcl.link]/5: "If two declarations declare functions with the same name
+   and parameter-type-list to be members of the same namespace ... and the
+   declarations give the names different language linkages, the program is
+   ill-formed" (clang's words); one without a linkage-specification takes the
+   earlier's */
+Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
+{
+    Declaration before(earlier);
+    if (before.has_internal_linkage())
+        return done;
+    bool c = before.has_c_language_linkage();
+    if (c == context.c_linkage() || (c && !context.cxx_linkage_written()))
+        return done;
+    Failed failed = context.ill_formed(
+        id, "dcl.link", "declaration of '{}' has a different language linkage",
+        earlier.name());
+    context.note(earlier.where(), "previous declaration is here");
+    return failed;
 }
 
 void LinkageRules::computed(Function used)
@@ -127,16 +154,70 @@ void LinkageRules::use(Declaration used, Location at)
         context.scope().is_templated() || used.is_defined())
         return;
     if (auto function = used.as_function();
-        function &&
-        (function->is_implicit() || function->is_defaulted() ||
-         function->is_deleted() || function->is_pure() ||
-         function->specialization() || function->instantiated_from()))
+        function && (function->is_implicit() || function->is_defaulted() ||
+                     function->is_deleted() || function->is_pure() ||
+                     function->instantiated_from() ||
+                     (function->specialization() && !lacks_definition(used))))
         return;
+    /* ([basic.def.odr]/4: a constant's value is no odr-use) */
     if (auto variable = used.as_variable();
         variable &&
-        (variable->specialization() || variable->instantiated_from()))
+        (variable->specialization() || variable->instantiated_from() ||
+         (variable->is_potentially_constant() && variable->initializer())))
         return;
     context.undefined_uses.append({.entity = used.index(), .at = at});
+}
+
+/* the definition `entity`, a function template's specialization, would be
+   made from was not found yet */
+bool LinkageRules::lacks_definition(Declaration entity)
+{
+    auto function = entity.as_function();
+    if (!function || !function->specialization())
+        return !entity.is_defined();
+    auto pattern = function->specialization()->of().origin().pattern();
+    return pattern && pattern->as_function() && !pattern->is_defined() &&
+           !entity.is_defined();
+}
+
+/* [basic.link]/8: the type of `entity`, or an argument it is a
+   specialization for, has no linkage */
+bool LinkageRules::type_without_linkage(Declaration entity)
+{
+    if (entity.has_c_language_linkage())
+        return false;
+    if (auto variable = entity.as_variable())
+        return lacks_linkage(variable->type());
+    auto function = entity.as_function();
+    bool in_signature = false;
+    if (function) {
+        in_signature = lacks_linkage(function->return_type());
+        for (Parameter parameter : function->parameters())
+            in_signature = in_signature || lacks_linkage(parameter.type);
+    }
+    return function && function->specialization() &&
+           !of_unnamed_class(entity) && in_signature;
+}
+
+bool LinkageRules::of_unnamed_class(Declaration entity)
+{
+    auto owner = entity.scope().owner();
+    return owner && owner->as_class() &&
+           lacks_linkage(Type::of_class(*owner->as_class()));
+}
+
+/* [impl.clang] ... only the arguments, or the class it is a member of:
+   the specialization has internal linkage */
+bool LinkageRules::arguments_without_linkage(Declaration entity) const
+{
+    auto function = entity.as_function();
+    if (!function || !function->specialization())
+        return false;
+    bool without = of_unnamed_class(entity);
+    for (TemplateArgument argument : function->specialization()->arguments())
+        without = without || (argument.kind == TemplateArgumentKind::Type &&
+                              lacks_linkage(context.bound_type(argument.type)));
+    return without;
 }
 
 /* (clang's words, once for each entity, at its declaration) */
@@ -144,21 +225,27 @@ void LinkageRules::undefined(Declaration entity, Location at,
                              bool without_linkage)
 {
     bool function = entity.as_function().has_value();
+    const char *kind = "variable";
+    if (function)
+        kind = "function";
+    if (entity.has_internal_linkage() && !function)
+        without_linkage = false;
     if (without_linkage)
         (void)context.ill_formed(
             entity.where(), "basic.link",
-            "function '{}' is used but not defined in this translation unit, "
+            "{} '{}' is used but not defined in this translation unit, "
             "and cannot be defined in any other translation unit because its "
             "type does not have linkage",
-            entity);
-    else if (function && entity.has_internal_linkage())
-        context.warning(entity.where(), "undefined-internal",
-                        "function '{}' has internal linkage but is not defined",
-                        entity);
+            kind, entity);
+    else if (function && (entity.has_internal_linkage() ||
+                          arguments_without_linkage(entity)))
+        context.extension_warning(
+            entity.where(), "undefined-internal",
+            "function '{}' has internal linkage but is not defined", entity);
     else if (entity.has_internal_linkage())
-        context.warning(entity.where(), "undefined-internal",
-                        "variable '{}' has internal linkage but is not defined",
-                        entity);
+        context.extension_warning(
+            entity.where(), "undefined-internal",
+            "variable '{}' has internal linkage but is not defined", entity);
     else if (function)
         context.warning(entity.where(), "undefined-inline",
                         "inline function '{}' is not defined", entity);
@@ -182,17 +269,18 @@ void LinkageRules::check_used()
         bool earlier = false;
         for (uint32_t j = 0; j < i; j++)
             earlier = earlier || context.undefined_uses[j].entity == use.entity;
-        if (earlier || entity.is_defined())
+        if (earlier || !lacks_definition(entity))
             continue;
-        bool without_linkage = false;
+        bool without_linkage = type_without_linkage(entity);
         for (DeclarationIndex one : context.without_linkage)
             without_linkage = without_linkage || one == use.entity;
         bool inline_ = false;
         if (auto function = entity.as_function())
-            inline_ = function->is_inline();
+            inline_ = function->is_inline() && !function->specialization();
         if (auto variable = entity.as_variable())
             inline_ = variable->is_inline();
-        if (without_linkage || inline_ || entity.has_internal_linkage())
+        if (without_linkage || inline_ || entity.has_internal_linkage() ||
+            arguments_without_linkage(entity))
             undefined(entity, use.at, without_linkage);
     }
 }

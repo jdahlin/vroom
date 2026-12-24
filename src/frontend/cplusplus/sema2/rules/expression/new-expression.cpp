@@ -890,6 +890,23 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
     }
     if (matches != 1)
         return Optional<Function>();
+    /* /28: "If the lookup finds a usual deallocation function and that
+       function, considered as a placement deallocation function, would have
+       been selected as a match for the allocation function, the program is
+       ill-formed." (clang's words, of a class's) */
+    bool plain_one = false;
+    for (Declaration d : found->functions)
+        if (auto f = d.as_function())
+            plain_one = plain_one || f->parameters().size() == 1;
+    if (found->in_class && !matching->specialization() && !plain_one &&
+        usual_parameters(*matching, types)) {
+        Failed failed = context.ill_formed(
+            at, "expr.new",
+            "'new' expression with placement arguments refers to "
+            "non-placement 'operator delete'");
+        context.note(matching->where(), "'{}' declared here", matching->name());
+        return failed;
+    }
     /* [dcl.fct.def.delete]/2 */
     if (matching->is_deleted())
         return context.ill_formed(at, "dcl.fct.def.delete",

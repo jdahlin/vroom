@@ -65,23 +65,47 @@ static bool keeps(CvQualifiers from, CvQualifiers to)
     return (!from.const_ || to.const_) && (!from.volatile_ || to.volatile_);
 }
 
+/* what a type is a pointer, a pointer to member or an array of (none:
+   another type) */
+static Optional<Type> next_level(Type type)
+{
+    if (auto pointer = type.as_pointer())
+        return pointer->pointee();
+    if (auto member = type.as_member_pointer())
+        return member->member_type();
+    if (auto array = type.as_array())
+        return array->element();
+    return none_value;
+}
+
 /* [expr.const.cast]/7: whether a cast from the pointer type `from` to the
    pointer type `to`, of types that need not be similar, casts away
    constness: a level where the source has a cv-qualifier the target lacks,
    or where they differ below one without const ([conv.qual]/3); the levels
-   one type has more of are not compared ([impl.clang]) */
+   one type has more of are not compared ([impl.clang]; an array's level is
+   one with its elements', each qualifier of the target down to there
+   counted) */
 static bool casts_away_constness(Type from, Type to)
 {
     bool const_above = true;
     for (;;) {
-        auto a = from.as_pointer();
-        auto b = to.as_pointer();
+        auto a = next_level(from);
+        auto b = next_level(to);
         if (!a || !b)
             return false;
-        from = a->pointee();
-        to = b->pointee();
-        CvQualifiers cva = from.qualifiers();
+        from = *a;
+        to = *b;
         CvQualifiers cvb = to.qualifiers();
+        while (from.as_array()) {
+            auto inner = next_level(to);
+            if (!inner)
+                break;
+            from = from.as_array()->element();
+            to = *inner;
+            cvb.const_ = cvb.const_ || to.qualifiers().const_;
+            cvb.volatile_ = cvb.volatile_ || to.qualifiers().volatile_;
+        }
+        CvQualifiers cva = from.qualifiers();
         if (!keeps(cva, cvb))
             return true;
         if (!keeps(cvb, cva) && !const_above)
@@ -198,6 +222,10 @@ Analysed<Expression> ExpressionRules::pointer_cast(Location at, Type to,
        type T1 may be explicitly converted to the type T2 using a
        const_cast if, considering the cv-decompositions of both types, each
        P1_i is the same as P2_i for all i"; /9: not of functions */
+    /* ([impl.clang]: through an array of unknown bound by the other casts
+       alone, P0388) */
+    if (alike && kinds == WrittenCast::Const && !same_bounds(from, result))
+        return no_cast(at, kinds, value, to);
     if (alike && by_const && !target.as_function_type())
         return new (context) ConversionExpression(
             at, value, result, ConversionKind::Qualification, kinds);

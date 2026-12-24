@@ -97,6 +97,23 @@ static const char *destructor_fault(Context &context, Class inner)
     return "an inaccessible";
 }
 
+/* [class.dtor]/7: whether a subobject of `c` deletes a destructor defaulted
+   there; [special]/7: "the class's non-static data members ..., its
+   non-virtual direct base classes, and, if the class is not abstract, its
+   virtual base classes" */
+bool SpecialMemberRules::deletes_destructor(Class c)
+{
+    bool deleted = false;
+    for (BaseClass base : c.bases())
+        if (!base.virtual_ || !c.is_abstract())
+            deleted = deleted || !is_destructible(c, base.base, true);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                deleted = deleted || !is_destructible(c, *inner, false);
+    return deleted;
+}
+
 /* [class.union.anon]/4: the class whose variant members those of `c` are:
    of an anonymous union, the one it is in */
 Class variant_class(Class c)

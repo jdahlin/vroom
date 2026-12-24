@@ -840,6 +840,20 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
        of which the member's class may be one base of several */
     auto data_member = found->first()->as_data_member();
+    /* [temp.dep.type]/5: of a class that a dependent base may be: a member
+       of the object once the bases are known */
+    if (data_member && !context.within.unevaluated &&
+        !implies_object(*data_member) && inside_dependent_bases()) {
+        Location place = context.location(identifier);
+        auto object = this_expression(place);
+        if (!object)
+            return object.failure();
+        return new (context) DependentMemberNode(
+            place, *object,
+            context.dependent_name_type(
+                Type::of_class(*region->owner()->as_class()), name),
+            true);
+    }
     /* [expr.prim.id]/2.3: in an unevaluated operand, of no object */
     if (data_member && !found->base_using() &&
         (context.within.unevaluated || implies_object(*data_member))) {
@@ -1234,8 +1248,14 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return SourceLocationRules(context).predefined(
             SourceLocationKind::PrettyFunction, token);
     switch (token.keyword()) {
-    case StandardKeyword::This:
-        return this_expression(context.location(token));
+    case StandardKeyword::This: {
+        Location at = context.location(token);
+        if (!context.active_lambda() && in_class_of_function())
+            return context.ill_formed(at, "expr.prim.this",
+                                      "invalid use of 'this' outside of a "
+                                      "non-static member function");
+        return this_expression(at);
+    }
     case StandardKeyword::Nullptr:
     case StandardKeyword::True:
     case StandardKeyword::False:

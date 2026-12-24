@@ -99,6 +99,8 @@ Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
                                      Type returns, ParameterList parameters,
                                      ConstexprKind constexpr_)
 {
+    if (Checked same = LinkageRules(context).redeclared(id, earlier); !same)
+        return same;
     /* [over.load]/2.1: "Function declarations that differ only in the
        return type ... cannot be overloaded" (of a deduced one, the type
        written) */
@@ -129,8 +131,10 @@ bool DeclarationRules::has_dependent_type(Function function)
 bool DeclarationRules::declared_here(Function function) const
 {
     bool found = false;
-    for (Declaration here : context.declarations_here(function.name()))
-        found = found || here == Declaration(function);
+    LookupResult here = context.declarations_here(function.name());
+    for (auto entry = here.begin(); entry != here.end(); ++entry)
+        found = found ||
+                (*entry == Declaration(function) && !entry.entry().is_using());
     return found;
 }
 
