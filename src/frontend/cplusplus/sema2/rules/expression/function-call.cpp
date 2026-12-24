@@ -961,7 +961,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
             if (*builtin)
                 return **builtin;
         }
-        if (dependent_arguments && !parenthesized &&
+        /* [basic.lookup.argdep]/3: nothing is looked up by the arguments
+           where a class member is found: (f)() is f() */
+        bool as_name = !parenthesized;
+        if (auto first = found.first())
+            as_name = as_name || first->scope().kind() == ScopeKind::Class;
+        if (dependent_arguments && as_name &&
             (found.empty() || found.first()->as_function() ||
              found.first()->as_template())) {
             /* [class.mfct.non-static]/3: (*this).name in a signature, whose

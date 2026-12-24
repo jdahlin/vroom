@@ -199,7 +199,13 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         waits = found->dependent;
     }
     if (waits) {
-        if (parts.template_id && !names_class_template(id))
+        /* [temp.names]/4: `template` is written where the object's type is
+           not known: a cast's to a reference is, whatever its operand */
+        Type of = object->type();
+        if (auto reference = of.as_reference())
+            of = reference->referred();
+        bool known = !of.is_dependent() && !naming && !dependent_qualifier;
+        if (parts.template_id && !known && !names_class_template(id))
             if (Checked keyword =
                     DeclarationRules(context).after_template_keyword(id);
                 !keyword)
