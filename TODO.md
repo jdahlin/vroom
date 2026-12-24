@@ -91,19 +91,15 @@ by its effect, whoever found it and however sure it is.
   invalid for `T`: refused, clang accepts ([temp.explicit]/10).
 - [ ] **R24-62 vlink: a linker script whose addresses never settle hangs the link** (`ld/link-run.cpp`), and an archive not
   named `.a` is loaded whole.
-- [ ] **R24-68 [P] C on arm64 ignores `#pragma STDC FP_CONTRACT OFF`**: `a * b + c` is still one `fmadd`, so
-  `f(1 + 0x1p-30, 1 - 0x1p-30, -1)` gives `-0x1p-60`, clang 0; `-ffp-contract=off` works
-  (`codegen/vir/lower-value.cpp`; no code reads the pragma in C).  Before R24-71.
-- [ ] **R24-76 [P] The default C++ analysis leaves out the ABI tag of an inline namespace**: with libstdc++ `std::string f()`
-  is `_Z1fv`, clang's `_Z1fB5cxx11v`, so it does not link with clang's or GCC's objects.  sema2 is right.
-- [ ] **R24-77 [P] `__is_target_arch`, `__is_target_os`, `__is_target_vendor` and `__is_target_environment` answer 0** for
-  almost every target (`__is_target_os(linux)` on Linux), so `#if` takes the wrong branch.
-- [ ] **R24-78 [P] C: an initializer after a nested redefinition crashes**: `struct S { struct S { int a; } b; int c; };
-  struct S u = {1};`.  The redefinition is accepted, clang refuses it.
-- [ ] **R24-79 [P] C ignores `#pragma STDC FENV_ACCESS ON`**: `1.0 / 3.0` under it is folded in the default rounding mode.
-- [ ] **R24-80 [P] C: the size of an array type can overflow without an error**: `sizeof(int[1L << 40][1L << 40])` is 0.
-- [ ] **R24-81 [P] sema2: a chain of 20,000 operators (`a + a + ...`) overflows the stack**; 15,000 pass (reviewer).
-  doc/PLAN-robustness.md, R3.
+- [ ] **R24-101 [R] C++ ignores `#pragma STDC FENV_ACCESS ON`**, in both analyses and without a message: `1.0 / 3.0` under it
+  is folded in the default rounding mode.  C honours it (`cc::AstBodyFlagFenvAccess`); C++ functions carry no such flag
+  (`codegen_body_flags`).
+- [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows"); the
+  first analysis compiles it.  Each operation makes a temporary object (`Lowering::continues_chain`).
+- [ ] **R24-105 [P] C++: a static member function of a local class in a conversion function is never emitted**, by the
+  default analysis: `struct J { operator int() { struct L { static void s(int) {} }; L::s(1); return 0; } };` calls the weak
+  undefined `_ZN1J1L1sEi`, so the program links and jumps to 0 when it runs.  The symbol lacks the function
+  (`_ZZN1JcviEvEN1L1sEi`) too.  `-fsema2` is right.  *Validate:* a `cxx/run` program.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 
@@ -1681,3 +1677,41 @@ Each is validated by a test in `src/test/diag` or `src/test/pp` against clang.
 - A test that an assembler error quotes no source line.
 - `#pragma/**/push_macro` and a spliced `pragma` keyword are not recognized.
 - C++ front end: "constexpr function never produces a constant expression" for a body that bit_casts an uninitialized object (`int v; return __builtin_bit_cast(unsigned, v);`, clang's -Winvalid-constexpr): the potential-constant evaluation reads the object as unknown.  Validated by `SemaCXX/constexpr-vectors-access-elements.cpp:69` leaving clang-accepted.txt.
+
+## Constructor templates, overriding and lookup (reviews of #1581, #1591 and #1592)
+
+Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against clang.
+
+- Old analysis: `template <class A = int, class... B> W(A = 0, B...)`: `W x;` is refused.
+- Old analysis: an aggregate's empty base with a constructor that does something is refused.
+- Old analysis: `M{}` and `new E[2]{}` with an element whose default constructor is explicit are
+  accepted (clang refuses them, not `A(1)` from parentheses).  9740c6eec3 has the rule and
+  clang's exception for old libraries' containers, whose `#pragma clang system_header` must mark
+  only what follows it: `-MM` leaves out what the header includes, not the header.
+- Old analysis: `A{.i = 1, .e{}}` with an explicit constructor of `e` is refused.
+- Old analysis: `HT h{1}` where HT's only initializer_list constructor is a template is refused.
+- All analyses: `IL x{}` calls the list constructor when the default one is a template.
+- sema2: `template` is demanded in `(&static_cast<K &>(x))->only<int>()` and
+  `static_cast<K &>(x).K::only<int>()`, K a class of no template.
+- Old analysis: overriding with another ref-qualifier, or a final destructor, is accepted.
+- sema2: `override` in an instantiated class template's member that overrides nothing is accepted.
+- sema2: `union M { X x; int y = 0; };` with X's constructor private counts as constructible.
+- sema2: a deleted implicit move assignment that overrides is accepted, and a base's `operator=`
+  with a ref-qualifier is not checked against the implicit one.
+- sema2, wrong function without a message: in a generic lambda a block's function declared after
+  the call is found (`int k(long); auto l = [](auto x) { return k(x); }; int k(int);`), and a
+  using-directive written after a call is seen by it.
+- sema2: valid pack expansions refused with "unexpanded parameter pack": `requires(Of<T>... x)`,
+  `val<void (*)(Of<T>...)>()`, `g(Of<T>{}...)`, `__type_pack_element<0, Of<T>...>`.
+
+## Immediate functions in sema2 (review of #1593)
+
+- Nested immediate invocations: `ap(give())`, where give() returns an immediate function's address.
+- Pointers to consteval members are "not analysed yet".
+- A captureless lambda whose call operator is immediate, converted to a pointer, is accepted by
+  `-fsyntax-only`.
+- C++23: `static constexpr int v = cap(one);` in a class template is accepted, and so is
+  `constexpr int i = f();` with `int f(P p = one)`; clang 23 refuses both, [expr.const] does not.
+- `ConstantExpressionRules::immediate_subobject()` walks a class's subobjects at each default
+  construction; an answer kept per class would do.
+

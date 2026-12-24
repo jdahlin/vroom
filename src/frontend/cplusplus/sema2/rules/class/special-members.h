@@ -112,6 +112,8 @@ class SpecialMemberRules
                     const UninitializedSubobject &missing);
 
     Optional<Function> selected_default_constructor(Class c);
+    /* ... or the deleted one, for a message on it */
+    Function named_default_constructor(Class c);
     static bool has_constructor_template(Context &context, Class c);
     /* [class.dtor]/7: the destructor of `inner`, the class of a base or
        member of `of`, is neither deleted nor inaccessible from `of` */

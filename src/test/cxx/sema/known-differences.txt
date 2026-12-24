@@ -37,7 +37,6 @@ SemaCXX/builtin_vectorelements.cpp:50 as line 49
 SemaCXX/builtin_vectorelements.cpp:51 as line 49
 SemaCXX/builtin_vectorelements.cpp:54 as line 49
 SemaCXX/builtin_vectorelements.cpp:58 as line 49
-SemaCXX/builtin-type-order.cpp:82 clang 23 has no __builtin_type_order: the call of the function whose static_assert uses it is no constant expression where the parse keeps its body as tokens
 SemaCXX/cxx11-default-member-initializers.cpp:29 the test expects this error (PR215166); clang 23.1.6 still marks the member invalid when a substitution asks for the class's constructor, and gives none
 SemaCXX/member-enum-declarations.cpp:85 the note "in instantiation of template class" S3<char>: clang gives it with the -Wconstant-conversion warning of line 83, before the error, so its record does not list it with the error
 SemaCXX/paren-list-agg-init.cpp:444 the member initializer a({1, 2}) of a class template's constructor initializes the first element of the aggregate; the test expects no error (GH176161), clang 23 loses the inner list at instantiation, and its constant evaluation then fails
@@ -50,7 +49,6 @@ SemaCXX/paren-list-agg-init.cpp:459 as line 456
 SemaCXX/paren-list-agg-init.cpp:467 u('a') of a union member: as line 444
 SemaCXX/paren-list-agg-init.cpp:477 m({{1}, {2}}) of a nested aggregate: as line 444
 SemaCXX/paren-list-agg-init.cpp:478 as line 477
-SemaCXX/cxx2b-consteval-propagate.cpp:356 the default initializer b = allocate() used in the constructor template member vector(), an immediate-escalating function ([expr.const]): the constructor becomes immediate and the error is at line 368; the test expects clang's second error here too
 SemaCXX/cxx2b-consteval-propagate.cpp:674 the test expects the error (GH183415); clang 23 gives none
 SemaCXX/cxx2b-consteval-propagate.cpp:690 as line 674
 SemaCXX/cxx2b-consteval-propagate.cpp:706 as line 674

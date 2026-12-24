@@ -1,0 +1,12 @@
+_Z4readI2OfIiEEiPT_MS2_i weak comdat
+_Z4readI4PackEiPT_MS1_i weak comdat
+_Z4readI5PlainEiPT_MS1_i weak comdat
+_Z9read_lastI2OfIiEEiPT_iMS2_i weak comdat
+_Z9read_lastI4PackEiPT_iMS1_i weak comdat
+_Z9read_lastI5PlainEiPT_iMS1_i weak comdat
+_ZN2OfIiEC2IiEEv weak comdat
+_ZN2OfIiED2Ev weak comdat
+_ZN4PackC2IJEEEDpT_ weak comdat
+_ZN5PlainC2IiEET_ weak comdat
+made global
+main global

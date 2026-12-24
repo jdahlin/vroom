@@ -1324,6 +1324,17 @@ uint32_t ParameterList::required() const
     return n;
 }
 
+bool ParameterList::needs_no_argument() const
+{
+    uint32_t before_defaults = required();
+    uint32_t i = 0;
+    uint32_t needed = 0;
+    for (Parameter parameter : *this)
+        if (i++ < before_defaults && !parameter.type.as_pack_expansion())
+            needed++;
+    return needed == 0;
+}
+
 bool operator==(ParameterList a, ParameterList b)
 {
     return a.list.object_cv == b.list.object_cv &&
@@ -3095,22 +3106,16 @@ bool Class::default_constructor_is_implicit() const
    constructor with no parameters)" */
 bool Class::has_default_constructor_template() const
 {
+    bool found = false;
     for (Declaration d : members()) {
         auto t = d.as_template();
-        if (!t || t->templated() != DeclarationKind::Function || !t->pattern())
+        if (found || !t || t->templated() != DeclarationKind::Function ||
+            !t->pattern())
             continue;
         Function f = *t->pattern()->as_function();
-        if (!f.is_constructor())
-            continue;
-        uint32_t needed = 0;
-        for (Parameter parameter : f.parameters())
-            needed +=
-                static_cast<uint32_t>(!parameter.default_argument &&
-                                      !parameter.type.as_pack_expansion());
-        if (needed == 0)
-            return true;
+        found = f.is_constructor() && f.parameters().needs_no_argument();
     }
-    return false;
+    return found;
 }
 
 Optional<Function> Class::provided_destructor() const

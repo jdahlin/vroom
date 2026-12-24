@@ -135,19 +135,6 @@ static bool default_constructs_constant(Class c)
     return all;
 }
 
-/* [class.default.ctor]/1: a default constructor is one "for which each
-   parameter that is not a function parameter pack has a default argument" */
-static bool needs_no_argument(Function f)
-{
-    uint32_t required = f.parameters().required();
-    uint32_t i = 0;
-    uint32_t needed = 0;
-    for (Parameter parameter : f.parameters())
-        if (i++ < required && !parameter.type.as_pack_expansion())
-            needed++;
-    return needed == 0;
-}
-
 /* Class::has_constexpr_default_constructor, a constructor template's too */
 static bool constexpr_default_constructor(Class c)
 {
@@ -159,7 +146,7 @@ static bool constexpr_default_constructor(Class c)
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
-        if (!f || !f->is_constructor() || !needs_no_argument(*f))
+        if (!f || !f->is_constructor() || !f->parameters().needs_no_argument())
             continue;
         if (f->is_defaulted())
             found = found || implied;
@@ -299,10 +286,12 @@ static bool structural_class(Class c, const ClassProperties &found)
    classes, /3.2 the direct bases' are, /3.3 no default member initializer
    (counted as the members are declared), /3.4 the members' are.  A
    member's class with no default constructor at all has no trivial one
-   either */
+   either; one with no other than a template's specialization calls that */
 static bool nontrivial_default_constructor(Class c)
 {
     bool found = !c.has_trivial_default_constructor() || c.is_dynamic();
+    if (c.has_constructors() && !c.default_constructor())
+        found = found || c.has_default_constructor_template();
     for (BaseClass base : c.bases())
         found = found || !base.base.has_trivial_default_constructor();
     for (Declaration d : c.members())

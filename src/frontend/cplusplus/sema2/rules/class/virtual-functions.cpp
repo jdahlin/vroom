@@ -30,28 +30,6 @@ void DeclarationRules::virt_specifiers(SyntaxElement seq,
     }
 }
 
-/* the virtual function of `c` that `f` differs from in having a
-   ref-qualifier, or in having none, alone ([over.load]/2.3) */
-static Optional<Function> hidden_by_ref_qualifier(Class c, Function f)
-{
-    if (f.name().is_destructor())
-        return none_value;
-    ParameterList mine = f.parameters();
-    bool unqualified = mine.object_qualifiers().ref == RefQualifier::None;
-    LookupResult named = LookupResult::in(c.members(), f.name());
-    for (auto at = named.begin(); at != named.end(); ++at) {
-        auto candidate = (*at).as_function();
-        if (at.entry().is_using() || !candidate || !candidate->is_virtual())
-            continue;
-        ParameterList theirs = candidate->parameters();
-        if (theirs.same_types(mine) &&
-            unqualified !=
-                (theirs.object_qualifiers().ref == RefQualifier::None))
-            return candidate;
-    }
-    return none_value;
-}
-
 /* [class.virtual]/2: "If a virtual member function vf is declared in a
    class Base and in a class Derived, derived directly or indirectly from
    Base, a member function vf with the same name, parameter-type-list,
@@ -70,12 +48,13 @@ overridden_functions(Function f, Class of, OwnedArray<Function> &out,
     for (BaseClass base : of.bases()) {
         if (!base.base.is_polymorphic() || !searched.insert(base.base.index()))
             continue;
-        if (auto found = same_virtual_function(base.base, f)) {
-            out.append(*found);
+        VirtualNamesakes found = virtual_namesakes(base.base, f);
+        if (found.same) {
+            out.append(*found.same);
             continue;
         }
-        if (auto here = hidden_by_ref_qualifier(base.base, f))
-            hidden = here;
+        if (found.hidden)
+            hidden = found.hidden;
         if (auto deeper = overridden_functions(f, base.base, out, searched))
             hidden = deeper;
     }

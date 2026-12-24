@@ -50,35 +50,6 @@ static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
  * one the C run time calls ([basic.start.main]/1; every Itanium
  * implementation spells it main).
  */
-/* tags, each once */
-struct Mangler::AbiTags {
-    OwnedArray<Name> names;
-    /* the classes and function types whose tags are in: P<L, L> nested n
-       deep names its innermost class 2^n times */
-    OwnedArray<Type> walked;
-
-    /* whether `type` is walked for the first time */
-    bool enter(Type type)
-    {
-        for (Type before : walked)
-            if (before == type)
-                return false;
-        walked.append(type);
-        return true;
-    }
-
-    bool has(Name tag) const
-    {
-        const Name *end = names.data() + names.size();
-        return std::find(names.data(), end, tag) != end;
-    }
-    void add(Name tag)
-    {
-        if (!has(tag))
-            names.append(tag);
-    }
-};
-
 bool Mangler::is_exempt(Declaration entity) const
 {
     /* [dcl.link]/1: C language linkage, of external linkage */
@@ -95,8 +66,11 @@ bool Mangler::is_exempt(Declaration entity) const
     if (Context::is_bound_variable(entity))
         return false;
     /* ([impl.clang]: a variable with abi tags is mangled) */
-    return entity.scope().is_global() && !entity.declared_internal() &&
-           tags_of(entity).names.empty();
+    if (!entity.scope().is_global() || entity.declared_internal() ||
+        entity.abi_tag())
+        return false;
+    auto variable = entity.as_variable();
+    return !variable || !type_has_tags(variable->type());
 }
 
 void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
@@ -260,6 +234,7 @@ void Mangler::local_symbol(Function function, Declaration entity,
                            uint32_t earlier)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
+    find_derived_tags(entity, function);
     function_scope(function);
     unqualified_name(entity);
     if (earlier)
@@ -269,8 +244,15 @@ void Mangler::local_symbol(Function function, Declaration entity,
 /* Z <function encoding> E */
 void Mangler::function_scope(Function function)
 {
+    size_t used = written_tags.used.size();
+    size_t spelled = written_tags.spelled.size();
     writer.write(itanium::Terminal::ZLocalName);
     function_encoding(function);
+    /* [impl.clang]: the entity in it has the tags the encoding spells, not
+       those of the namespaces it names */
+    written_tags.used.truncate(used);
+    for (size_t i = spelled; i < written_tags.spelled.size(); i++)
+        written_tags.used.append(written_tags.spelled[i]);
     writer.write(itanium::Terminal::EEnd);
 }
 
@@ -521,6 +503,8 @@ void Mangler::local_discriminator(Declaration local)
        is numbered as its members are met: of a function of external linkage
        by its body's uses, of another by the classes' definitions */
     uint32_t number = 0;
+    if (finding_tags)
+        return;
     bool unit = has_local_symbol(local);
     if (unit && !has_local_symbol(*local.scope().function()))
         number = context.local_unit_number(local);
@@ -549,6 +533,15 @@ void Mangler::mangled_name(Declaration entity)
  *                ::= <special-name>
  */
 void Mangler::encoding(Declaration entity)
+{
+    Restore<Optional<Declaration>> outer(derived_for);
+    OwnedArray<Name> outer_tags = std::move(derived_tags);
+    find_derived_tags(entity, none_value);
+    encoding_with_tags(entity);
+    derived_tags = std::move(outer_tags);
+}
+
+void Mangler::encoding_with_tags(Declaration entity)
 {
     /* [impl.clang] (and GCC): the encoding of a function that the section
        exempts, in another's symbol, is its name alone */
@@ -664,6 +657,9 @@ void Mangler::specialization_encoding(Specialization specialization,
             writer.write(itanium::Terminal::StStdPrefix);
         if (member_like)
             writer.write(itanium::Terminal::FMemberLikeFriend);
+        /* [impl.clang]: a nested template's name has no tag from its type */
+        if (nested)
+            derived_for = none_value;
         unqualified_name(inheriting.value_or(named));
         candidates.append({.declaration = of.index()});
     }
@@ -1328,6 +1324,9 @@ static Scope enclosing_region(Declaration entity)
 void Mangler::nested_name(Declaration entity,
                           Optional<Specialization> dependent)
 {
+    /* [impl.clang]: a nested template's name has no tag from its type */
+    if (dependent)
+        derived_for = none_value;
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
         function && function->object_class()) {
@@ -1625,74 +1624,80 @@ void Mangler::unqualified_name(Declaration entity)
     abi_tags(entity);
 }
 
-/* the tags `entity`'s name carries: of it, of the scopes around it, and
-   of the template arguments of each specialization among them */
-void Mangler::declared_tags(Declaration entity, AbiTags &tags) const
+/* whether the names in a type have tags */
+bool Mangler::type_has_tags(Type of) const
 {
-    for (Optional<Declaration> d = entity; d; d = d->scope().owner()) {
-        if (auto tag = d->abi_tag())
-            tags.add(*tag);
-        Optional<Specialization> made;
-        if (auto c = d->as_class())
-            made = c->specialization();
-        else if (auto function = d->as_function())
-            made = function->specialization();
-        else if (auto variable = d->as_variable())
-            made = variable->specialization();
-        if (made)
-            argument_tags(*made, tags);
-        if (d->scope().is_global())
-            break;
-    }
+    if (of.is_void())
+        return false;
+    OwnedBuffer unread;
+    Mangler trial(context, unread.get());
+    trial.finding_tags = true;
+    trial.type(of);
+    return !trial.written_tags.used.empty();
 }
 
-void Mangler::argument_tags(Specialization made, AbiTags &tags) const
+/* [impl.clang]: derived_tags: those of the type of `entity`, or of its
+   return type, that its encoding does not write elsewhere.  As clang does,
+   both are written to see which tags they have, and taken back: what is a
+   substitution, or a template parameter in the signature of a
+   specialization, brings none */
+void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
 {
-    for (uint32_t i = 0; i < made.argument_count(); i++) {
-        TemplateArgument argument = made.argument(i);
-        if (argument.kind == TemplateArgumentKind::Type)
-            type_tags(made.argument_type(i), tags);
-        if (argument.kind == TemplateArgumentKind::Pack)
-            argument_tags(made.elements(i), tags);
-    }
-}
-
-/* [impl.clang]: the tags of the types `type` is made of */
-void Mangler::type_tags(Type type, AbiTags &tags) const
-{
-    if (auto pointer = type.as_pointer()) {
-        type_tags(pointer->pointee(), tags);
+    derived_tags.clear();
+    derived_for = none_value;
+    if (finding_tags)
         return;
+    Optional<Type> of;
+    Optional<Specialization> made;
+    if (auto variable = entity.as_variable()) {
+        of = variable->type();
+        made = variable->specialization();
+    } else if (auto function = entity.as_function()) {
+        Name name = function->name();
+        if (!name.is_constructor() && !name.is_destructor() &&
+            !name.is_conversion())
+            of = function->return_type();
+        made = function->specialization();
     }
-    if (auto reference = type.as_reference()) {
-        type_tags(reference->referred(), tags);
+    if (!of || of->is_void())
         return;
+    Restore<bool> finding(finding_tags, true);
+    Restore<bool> unit(names_unit_local);
+    size_t bytes = out->n;
+    uint32_t seen = candidates.size();
+    size_t used = written_tags.used.size();
+    size_t spelled = written_tags.spelled.size();
+    type(*of);
+    OwnedArray<Name> of_type;
+    for (size_t i = used; i < written_tags.used.size(); i++)
+        of_type.append_unique(written_tags.used[i]);
+    out->n = bytes;
+    candidates.truncate(seen);
+    written_tags.truncate(used, spelled);
+    if (of_type.empty())
+        return;
+    if (local_to) {
+        function_scope(*local_to);
+        unqualified_name(entity);
+    } else {
+        encoding_with_tags(entity);
     }
-    if (auto array = type.as_array()) {
-        type_tags(array->element(), tags);
-        return;
+    out->n = bytes;
+    candidates.truncate(seen);
+    derived_tags.clear();
+    for (Name tag : of_type) {
+        bool present = false;
+        for (size_t i = used; i < written_tags.used.size(); i++)
+            present = present || written_tags.used[i] == tag;
+        if (!present)
+            derived_tags.append(tag);
     }
-    if (auto member = type.as_member_pointer()) {
-        type_tags(member->class_type(), tags);
-        type_tags(member->member_type(), tags);
-        return;
-    }
-    if (auto function = type.as_function_type()) {
-        if (!tags.enter(type))
-            return;
-        type_tags(function->return_type(), tags);
-        for (Type parameter : function->parameter_types())
-            type_tags(parameter, tags);
-        return;
-    }
-    if (auto enumeration = type.as_enumeration()) {
-        declared_tags(*enumeration, tags);
-        return;
-    }
-    auto class_ = type.as_class();
-    if (!class_ || !tags.enter(type.unqualified()))
-        return;
-    declared_tags(*class_, tags);
+    written_tags.truncate(used, spelled);
+    derived_for = entity;
+    if (made && entity.as_variable())
+        derived_for = made->of();
+    else if (made)
+        derived_for = *made->of().pattern();
 }
 
 /*
@@ -1705,50 +1710,33 @@ void Mangler::type_tags(Type type, AbiTags &tags) const
  * has the tags of its return type or its type that neither its scopes nor
  * its parameters have (`S f()` is _Z1fB1tv for a tagged S)
  */
-Mangler::AbiTags Mangler::tags_of(Declaration entity) const
-{
-    AbiTags written;
-    if (entity.as_namespace())
-        return written;
-    if (auto own = entity.abi_tag())
-        written.add(*own);
-    Optional<Type> implicit;
-    AbiTags present;
-    if (auto variable = entity.as_variable()) {
-        implicit = variable->type();
-    } else if (auto function = entity.as_function()) {
-        Name name = function->name();
-        /* (a template's return type is written, so its tags are there) */
-        if (!function->specialization() && signature_of != function &&
-            !name.is_constructor() && !name.is_destructor() &&
-            !name.is_conversion()) {
-            implicit = function->declared_return_type();
-            for (auto parameter : function->parameters())
-                type_tags(parameter.type, present);
-        }
-    }
-    if (implicit) {
-        declared_tags(entity, present);
-        AbiTags of_type;
-        type_tags(*implicit, of_type);
-        for (Name tag : of_type.names)
-            if (!present.has(tag))
-                written.add(tag);
-    }
-    return written;
-}
-
 void Mangler::abi_tags(Declaration entity)
 {
-    AbiTags written = tags_of(entity);
+    auto own = entity.abi_tag();
+    if (own)
+        written_tags.used.append(*own);
+    if (entity.as_namespace())
+        return;
+    OwnedArray<Name> written;
+    if (own)
+        written.append(*own);
+    if (derived_for == entity) {
+        for (Name tag : derived_tags) {
+            written.append(tag);
+            written_tags.used.append(tag);
+        }
+        derived_for = none_value;
+    }
+    for (Name tag : written)
+        written_tags.spelled.append(tag);
     auto spelled = [this](Name tag) {
         size_t length = 0;
         const char *text = context.spelling(tag, &length);
         return std::string_view(text, length);
     };
-    std::sort(written.names.data(), written.names.data() + written.names.size(),
+    std::sort(written.begin(), written.end(),
               [&](Name a, Name b) { return spelled(a) < spelled(b); });
-    for (Name tag : written.names) {
+    for (Name tag : written) {
         writer.write(itanium::Terminal::BAbiTag);
         source_name(tag);
     }

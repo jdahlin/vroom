@@ -291,6 +291,7 @@ Checked DeclarationRules::mem_initializer(
     else
         type = Type::of_class(*target->as_class());
     InitializerChecks checks(context);
+    Restore<bool> initializing(context.within.in_mem_initializer, true);
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();

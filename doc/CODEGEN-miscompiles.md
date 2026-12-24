@@ -45,10 +45,62 @@ Template:
 | Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; other shapes open |
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
+| Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
+| The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 C ignores the FP_CONTRACT and FENV_ACCESS pragmas
+- **Symptom**: none in a project; found by the review of 2026-12-24.  C, every level: with
+  `#pragma STDC FP_CONTRACT OFF`, `a * b + c` is still one fused operation (arm64); with
+  `#pragma STDC FENV_ACCESS ON`, `1.0 / 3.0` is folded in the default rounding mode, and an
+  unused division raises no exception.
+- **Reduced**: `double f(double a, double b, double c) { _Pragma("STDC FP_CONTRACT OFF") return a * b + c; }`
+  with `f(1 + 0x1p-30, 1 - 0x1p-30, -1)`: `-0x1p-60` for 0.
+- **Root cause**: the C front end skipped every `STDC` pragma.  The back end had both properties
+  (a function's flags, for C++ and for `-ffp-contract=`), and nothing told it.
+- **Why nothing caught it**: the pragma's tests were C++ ones, and a skipped pragma has no
+  diagnostic.
+- **Fix and test**: the commit that adds this entry; `src/test/vcc/pragma-stdc.c` and
+  `src/test/asm-shape/a64-fp-contract-pragma.c` fail without it.
+- **Class**: new: a construct that is accepted and dropped.
+- **Structure**: a pragma that changes what a program means is to be handled or reported, not skipped.
+  C++ still skips FENV_ACCESS, in both analyses (TODO.md, R24-101).  The flags are a function's: OFF in
+  one block counts for all of it, ON only when it holds at every statement.
+
+### 2026-12-24 The tags of an inline namespace are missing from symbols
+- **Symptom**: none in a project; found by the review of 2026-12-24.  The default C++ analysis:
+  a function that returns `std::string`, or a variable of its type, has a symbol without
+  libstdc++'s `B5cxx11`, so it does not link with what another compiler built; and a static variable
+  of a template or inline function is another one than the other compiler's.
+- **Reduced**: `#include <string>` and `std::string f() { return {}; }`: `_Z1fv` for `_Z1fB5cxx11v`.
+- **Root cause**: a namespace's `abi_tag` was dropped, on the belief that clang never writes it.
+  It is not written after the namespace's name, but it is a tag of the classes in it, which a
+  name outside must have.
+- **Why nothing caught it**: the test of `abi_tag` had the belief as its expectation, for
+  functions of the namespace itself; the projects are built with libc++, which has no such tag.
+  The first fix then guessed which tags a name has already from the types of the function, where
+  the symbol of a specialization writes its template's (`Da`, `T_`): found by review before it
+  reached main.
+- **Fix and test**: the commit that adds this entry, and the one that finds the tags by writing the
+  name and taking it back, as clang does; `src/test/cxx/mangle/abi-tag.cpp` and
+  `cxx/run/abi-tag-written-names.cpp`, whose symbols are clang's.
+- **Class**: new: a rule of the ABI believed, not checked.
+- **Structure**: none known; an expectation of a symbol is to be another compiler's answer.
+
+### 2026-12-24 `__is_target_arch` and its like answer 0
+- **Symptom**: none in a project; found by the review of 2026-12-24.  C and C++, every target:
+  `#if __is_target_arch(x86_64)` is false, so the program takes the branch of another target.
+- **Reduced**: `int x = __is_target_os(linux);` is 0.
+- **Root cause**: the answers were taken from clang once, for a list of operands which had none
+  that is true, and an operand that is not in the table is 0.
+- **Why nothing caught it**: no test asked, and a query of an unknown operand is valid.
+- **Fix and test**: the commit that adds this entry; `driver-target-queries-*` in
+  `src/tests.cmake`, nine triples.
+- **Class**: new: a table's missing row is an answer.
+- **Structure**: what depends on the target is computed from the target, not looked up.
 
 ### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
@@ -239,6 +291,49 @@ Template:
   without it.
 - **Class**: B (what bits a value can have is known to known-bits, and decided again here).
 - **Structure**: the second new row of the table.
+
+### 2026-12-24 new without an initializer does not call a constructor template
+- **Symptom**: none in a project; a test written for sema2 returned the wrong value with the
+  old analysis.  Every level and target.
+- **Reduced**: `struct P { int one = 1; template <class T = int> P(T = 0) {} };`, then
+  `(new P)->one` is what the memory held; `new P[2]` too.  `new P()` and `P p;` were right.
+- **Root cause**: `new_expression` took a class that declares no constructor other than
+  templates for one without constructors, whose default-initialization does nothing.
+- **Why nothing caught it**: the tests of constructor templates make variables, or give the
+  new-expression an initializer.  Fresh memory is often zero, so a member without an
+  initializer looked right.
+- **Fix and test**: `cxx/run/expr.new-default-constructor-template.cpp` (without the fix: exit 1).
+- **Class**: B (each form that makes an object decides by itself whether there is a constructor).
+- **Structure**: one function that says what default-initialization of a type does.
+
+### 2026-12-24 An element without an initializer does not call a constructor template
+- **Symptom**: none in a project; found in the review of #1592.  Every level and target.
+- **Reduced**: `struct T { int a = 1; template <class U = int> T() {} }; struct M { T t; int q; };`:
+  `M x{}` left `x.t.a` 0; `T y[2] = {}`, `new M{}`, a base T and `m{}` in a mem-initializer too.
+  With `-fsema2`, `struct K { V v; K() {} }` where V has only `template <class... A> V(A...)`
+  did not construct `v`.
+- **Root cause**: as the entry above: the initializer asked for a declared constructor, which a
+  template is not.  sema2 counted a parameter pack as an argument the constructor needs.
+- **Why nothing caught it**: the entry above was fixed where it was seen, without asking which
+  other forms make an object.
+- **Fix and test**: `cxx/run/dcl.init.aggr-default-constructor-template.cpp` (without the fix:
+  exit 1, and 12 with `-fsema2`).
+- **Class**: B.
+- **Structure**: `Class::has_constructors()` is the question; no form reads `first_constructor`.
+  An empty base's constructor template (`struct BE : Em { int k; }; BE b{};`), which was left
+  out too, is refused as not implemented, as an ordinary one that does something was already.
+
+### 2026-12-24 An implicit assignment operator that overrides is not in the virtual table (sema2)
+- **Symptom**: none in a project; found in the review of #1581.  With `-fsema2` alone.
+- **Reduced**: `struct S; struct A { virtual A &operator=(const S &); }; struct S : A {};`:
+  assigning an S through an `A &` ran A's operator.
+- **Root cause**: the implicit members are declared when first asked for, after the virtual
+  table is laid out, and were never marked virtual.
+- **Why nothing caught it**: no test had such a class.  The old analysis refuses it.
+- **Fix and test**: refused until it is laid out (#1581),
+  `diag/sema2-implicit-assignment-overrides.cpp`.
+- **Class**: A (that the class has another virtual function was recorded nowhere).
+- **Structure**: the table is laid out of all members, the implicit ones declared first.
 
 ### 2026-12-24 A gather reads lanes its mask leaves out, or drops a call
 - **Symptom**: none in a project; found by a review.  The C part was on main before.

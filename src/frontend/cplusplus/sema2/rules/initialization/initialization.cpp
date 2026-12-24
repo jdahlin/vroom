@@ -11,12 +11,14 @@
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
 #include "../conversion/composite-types.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../../context/restore.h"
 #include "../overload/user-conversion.h"
 #include "../overload/implicit-conversion-sequence.h"
 #include "../overload/overloaded-address.h"
 
+#include "port/stack-guard.h"
 #include <array>
 #include <bit>
 #include <math.h>
@@ -1299,9 +1301,11 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
                                  ConversionKind::ArrayToPointer);
     if (Checked used = ExpressionRules(context).not_member_function(e); !used)
         return used.failure();
-    if (e.type().as_function_type())
+    if (e.type().as_function_type()) {
+        constants.addressed(e);
         return new (context) ConversionExpression(
             e, context.pointer_to(e.type()), ConversionKind::FunctionToPointer);
+    }
     return prvalue(e);
 }
 
@@ -1553,6 +1557,8 @@ InitializationRules::bind_reference(ReferenceType reference,
             (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
     else
         compatible = reference_compatible(context, t1, t2);
+    if (compatible && t2.as_function_type())
+        constants.addressed(initializer);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
     /* [class.bit]/3: "A non-const reference shall not bind to a
@@ -1804,7 +1810,11 @@ InitializationRules::promoted_value(Expression &value)
     if (!value.is_prvalue())
         value = new (context) LvalueToRvalue{value};
     value = ConversionRules(context).promote_enumeration(value);
-    return constant_value(value);
+    auto constant = constant_value(value);
+    /* (a variable length array's bound has none) */
+    if (constant && *constant)
+        constants.constant_evaluated(value);
+    return constant;
 }
 
 /* [expr.const]/10: "A converted constant expression of type T is an
@@ -1825,6 +1835,7 @@ InitializationRules::converted_constant(Type destination, Expression value,
             return called.failure();
         value = *called;
     }
+    constants.constant_evaluated(value);
     Type from = value.type().unqualified();
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())
@@ -1864,8 +1875,11 @@ InitializationRules::converted_constant(Type destination, Expression value,
 Checked InitializationRules::check_constexpr(Location at, Variable variable,
                                              Expression initializer)
 {
-    if (!variable.is_constexpr() || variable.type().is_dependent() ||
-        initializer.is_type_dependent() || initializer.is_value_dependent())
+    if (variable.type().is_dependent() || initializer.is_type_dependent() ||
+        initializer.is_value_dependent())
+        return done;
+    constants.initializes(variable, initializer);
+    if (!variable.is_constexpr())
         return done;
     auto constant = constants.variable(variable, initializer);
     if (!constant)
@@ -1962,6 +1976,9 @@ void InitializationRules::check_full_expression(Expression full)
    full-expression) */
 Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
 {
+    /* (deeper than the stack allows: no warnings) */
+    if (port::stack_guard_low())
+        return none_value;
     /* (a vector is no one value) */
     if (e.type().as_vector() || e.type().as_complex()) {
         for (Expression operand : e.operands())

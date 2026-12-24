@@ -1,0 +1,17 @@
+_GLOBAL__sub_I_expr.const_address_of_immediate_function.cpp local
+_ZN9addresses1aE global
+_ZN9addresses1iE global
+_ZN9addresses1sE global
+_ZN9addresses1xE global
+_ZN9addresses1yE global
+_ZN9addresses1zE global
+_ZN9addresses2iiE global
+_ZN9addresses2inE global
+_ZN9addresses2rrE global
+_ZN9addresses2s2E global
+_ZN9addresses2swEi global
+_ZN9addresses2x2E global
+_ZN9addresses3ampE global
+_ZN9addresses5parenIiEEiv weak comdat
+__cxx_global_var_init local
+main global

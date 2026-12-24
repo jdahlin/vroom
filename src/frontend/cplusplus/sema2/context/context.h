@@ -123,6 +123,8 @@ struct OperandState {
        being instantiated, used in `argument_used_in` */
     bool instantiates_argument = false;
     Optional<DeclarationIndex> argument_used_in;
+    /* [class.base.init]: a mem-initializer is being analysed */
+    bool in_mem_initializer = false;
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;
@@ -1699,8 +1701,9 @@ class Context : public Diagnostics
     /* ... one written, analysed once the outermost class is complete */
     void await_member_initializer(DataMember member);
     /* [expr.const]/13: an immediate invocation without a value in a default
-       member initializer: ill-formed where the initializer is used outside
-       an immediate function */
+       member initializer, or the name of an immediate function there:
+       ill-formed where the initializer is used outside an immediate
+       function */
     struct PendingInvocation {
         ExpressionIndex call;
         /* (none until the initializer is `member`'s) */
@@ -1721,8 +1724,16 @@ class Context : public Diagnostics
         bool checked = false;
     };
     OwnedArray<AwaitedImmediate> awaited_immediates;
+    /* [expr.prim.id]/3: names of immediate functions, their address taken,
+       that no immediate invocation or constant expression around them has
+       taken yet: until the end of the function's body */
+    OwnedArray<AwaitedImmediate> addressed_immediates;
     /* those from `first` on are of the default argument `value` */
     void invocations_of_argument(uint32_t first, Expression value);
+    /* whether some are of the initializer or argument being analysed; `name`
+       is none of them, in a constant expression there */
+    bool invocations_in_progress() const;
+    void invocation_taken(Expression name);
 
     /* [impl.clang]: the names of the library's functions that are builtins
        (library-identity.cpp), made at the first question */
