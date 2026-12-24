@@ -608,6 +608,8 @@ bool moving_trips(const vir::Function *f, Loop *loop, uint32_t test,
     if (type == vir::Type::I32 && cc > 1)
         return false; /* (the sums wrap at 32 bits) */
     loop->counter = NONE;
+    loop->first = loop->step = 0; /* (what the counter would be) */
+    loop->narrow = 0;
     loop->over_small_slot =
         a.kind == RootKind::Slot && f->slot[a.root].size <= UNROLL_SMALL_SLOT;
     if (a.kind != RootKind::None) {
