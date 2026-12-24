@@ -103,7 +103,9 @@ Template:
 ### 2026-12-24 What a class, a template or a function's type says about linkage is misread
 - **Symptom**: none in a project; found by the reviews of 2026-12-24.  The default C++ analysis:
   an inline static data member template is initialized once in each unit that uses it; a `static`
-  variable template at namespace scope is one object for all units; a function or variable whose type
+  variable template at namespace scope, a closure in its initializer, or a static partial
+  specialization is one object for all units; a variable template or a static variable of a function
+  template whose type or argument is local to an inline function is initialized once in each; a function or variable whose type
   is a closure or local class of an inline function is not found by other units; a static member
   function of a local class in a conversion function or friend is called at address 0.
 - **Reduced**: `struct S { template <class T> static inline int m = f(); };`;
@@ -112,18 +114,25 @@ Template:
 - **Root cause**: four answers to "whose is it" taken from the wrong place.  `static` was read as
   internal linkage in a class too, and at namespace scope was recorded for the specialization and not
   for its template, which the emitter asks.  "No linkage" was taken for "no other unit has the
-  type", which is false when the function around the type is inline.  And the body of a conversion
+  type", which is false when the function around the type is inline; the emitter corrected that
+  for a symbol, and not for its guard.  And the body of a conversion
   function or friend was analysed with the class still marked as being defined, so a class in the
   body became its member.
+  The first fix covered the forms that were reported; a review with programs of two units found the
+  same mistakes one step away.
 - **Why nothing caught it**: the programs are one unit, where a missing guard and a shared or local
   symbol show nothing; the symbols recorded beside each program are compared with clang's only when
   they are written, and no program had these forms.
 - **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
   `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
-  it, and `temp.static-member-template-guard.cpp` has other symbols.
+  it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
+  two units, prints seven other lines.  What remains: a closure in a static data member's initializer
+  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109).
 - **Class**: new: the linkage of a name.
 - **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
-  without linkage, external), asked by the declaration, the emitter and the mangler; today each derives it.
+  without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is
+  now decided at its declaration and the emitter's guards follow its symbols; the mangler still derives
+  its own.
 
 ### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.

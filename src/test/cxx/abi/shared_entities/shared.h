@@ -1,0 +1,65 @@
+/* what two translation units share, and what each has of its own
+   ([basic.def.odr]/13, [basic.link]): a type local to an inline function is one
+   type in both ([impl.clang] VisibleNoLinkage), so a template's specialization
+   for it is one entity, initialized once; a variable template declared static,
+   and a closure in its initializer, are each unit's */
+#ifndef SHARED_H
+#define SHARED_H
+
+int next();
+
+inline auto record()
+{
+    struct Local {
+        int value = next();
+    };
+    return Local();
+}
+inline auto adder()
+{
+    return [](int n) { return n + 1; };
+}
+using Local = decltype(record());
+using Adder = decltype(adder());
+
+struct Holder {
+    template <class T> static inline T member{};
+};
+template <class T> T variable{};
+
+template <class F> int once(F f)
+{
+    static int first = next();
+    return f(first);
+}
+inline int guarded()
+{
+    return once([](int n) { return n; });
+}
+
+template <class F> int run(F f)
+{
+    return f(1);
+}
+template <auto function> int count()
+{
+    static int calls = 0;
+    return ++calls;
+}
+
+template <class T> static int own = UNIT;
+template <class T> static auto own_closure = [](T n) { return n + UNIT; };
+template <class T> static int (*own_function)(T) = [](T n) { return n + UNIT; };
+template <class T> int partial = 0;
+template <class T> static int partial<T *> = UNIT;
+
+int member_in_callee();
+int variable_in_callee();
+int guarded_in_callee();
+int count_in_callee();
+int own_in_callee();
+int own_closure_in_callee();
+int own_function_in_callee();
+int partial_in_callee();
+
+#endif

@@ -106,8 +106,19 @@ by its effect, whoever found it and however sure it is.
   each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
 - [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
   `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
-  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Reported by a reviewer,
+  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
+  `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
+- [ ] **R24-111 [R] C++: a closure in the initializer of a static data member is each unit's own**:
+  `struct M { static inline auto lam = [](int x) { return x + 1; }; };` gives a local `M::lam` and a closure called `$_0`, so
+  each unit has its own object, and a function that takes `decltype(M::lam)` cannot be called from another unit; clang has the
+  weak `_ZN1M3lamE` and `_ZNK1M3lamMUliE_clEi`.  The first analysis for every member; `-fsema2` only for a `constexpr` one.
+  Setting `closure_variable` is not enough: the mangler then leaves out `1M`, and the closures of two classes get one name.
+  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
+  `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
+  `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
+  function-try-block.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 

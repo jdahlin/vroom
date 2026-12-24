@@ -1,0 +1,11 @@
+vtest-expect exit=0
+initialized before main: 2
+member the same: 1
+variable the same: 1
+guarded the same: 1
+initialized: 3
+counted: 1 2
+own variable: 10 20
+own closure: 10 20
+own function: 10 20
+own partial specialization: 10 20

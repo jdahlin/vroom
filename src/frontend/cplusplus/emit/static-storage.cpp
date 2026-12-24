@@ -165,10 +165,10 @@ void CEmitter::static_destruction(sema::Declared e, TokenIndex at)
 uint32_t CEmitter::guard_symbol(sema::Declared e, sema::Function function,
                                 TokenIndex at)
 {
-    bool weak_guard = analysis.entity_table[function].inline_ &&
-                      analysis.entity_table[function].linkage_of_name !=
-                          Entity::Linkage::Internal &&
-                      !analysis.unit_local(function);
+    /* (as the function's symbol, and so the static's) */
+    bool weak_guard =
+        analysis.entity_table[function].inline_ &&
+        symbol_linkage_of(function).storage != SymbolStorage::Local;
     OwnedBuffer guard_name;
     if (!abi().guard_variable(e, guard_name.get())) {
         fail("an entity whose symbol is not mangled", at);
@@ -281,8 +281,7 @@ bool CEmitter::global_initializer(sema::Declared e, bool only_destroy)
     if (*failure.what)
         return false;
     uint32_t guarded_by = 0;
-    if (x.inline_ && x.linkage_of_name != Entity::Linkage::Internal &&
-        !analysis.unit_local(analysis.declared_of(e))) {
+    if (x.inline_ && symbol_linkage_of(e).storage != SymbolStorage::Local) {
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
            dynamic initialization with a weak guard variable */
         OwnedBuffer guard_name;
