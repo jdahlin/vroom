@@ -6,11 +6,11 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * NO-MATCH: points: jmpq?	\*
- * WITH: points shrl
+ * WITH: points: shrl
  * NO-MATCH: back: jmpq?	\*
- * WITHOUT: back shrl
+ * WITHOUT: back: shrl
  * NO-MATCH: vowel: jmpq?	\*
- * WITH: vowel shrl
+ * WITH: vowel: shrl
  */
 enum class Verb { Move, Line, Quad, Conic, Cubic, Close };
 extern "C" {

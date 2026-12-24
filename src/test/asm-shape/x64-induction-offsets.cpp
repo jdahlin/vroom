@@ -10,7 +10,7 @@
  * MATCH: scale: movups\t\(%rsi,(%r\w+),1\)(?:[^\n]*\n)*?\tmovups\t%xmm\d+, \(%rdi,\1,1\)\n
  * MATCH: scale: leaq	32\((%r[a-z0-9]+)\), \1\n
  * NO-MATCH: scale: leaq	[^\n]*\n(?:[^\n]*\n)*?	leaq	
- * WITHOUT: field cltq
+ * WITHOUT: field: cltq
  * MATCH: field: leaq	4\((%r[a-z0-9]+)\), \1\n
  */
 typedef float V __attribute__((vector_size(16), aligned(4)));

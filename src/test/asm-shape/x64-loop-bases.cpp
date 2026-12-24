@@ -9,7 +9,7 @@
  * MATCH: blur: movzbl	\(%r\w+,%r\w+,1\)
  * MATCH: blur: mulss	0?\(%r\w+,%r\w+,4\)
  * NO-MATCH: blur: cvtsi2ssl(?:[^\n]*\n)*	movslq
- * WITHOUT: blur shlq
+ * WITHOUT: blur: shlq
  */
 extern "C" float blur(const float *w, const unsigned char *c, int pad)
 {

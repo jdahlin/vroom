@@ -6,15 +6,15 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * WITHOUT: rectangle (%rsp)
- * WITHOUT: rectangle %xmm14
+ * NO-MATCH: rectangle: \(%rsp
+ * NO-OPERAND: rectangle: %xmm14
  * MATCH: rectangle: ^[^j]*jg[^j]*$
- * WITHOUT: store_one (%rsp)
+ * NO-MATCH: store_one: \(%rsp
  * MATCH: store_one: ^[^j]*jg[^j]*$
- * WITHOUT: vector (%rsp)
- * WITHOUT: vector %xmm14
- * WITHOUT: assign (%rsp)
- * WITHOUT: both_read setg
+ * NO-MATCH: vector: \(%rsp
+ * NO-OPERAND: vector: %xmm14
+ * NO-MATCH: assign: \(%rsp
+ * WITHOUT: both_read: setg
  */
 struct Rectangle {
     float left, top, right, bottom;

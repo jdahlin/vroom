@@ -8,9 +8,9 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * MATCH: blur: addss	%xmm[0-9]+, (%xmm[0-9]+)\n	movss	\1,
- * WITHOUT: blur jmp
+ * WITHOUT: blur: jmp
  * MATCH: field: addss	%xmm[0-9]+, %xmm[0-9]+\n	leaq	[^\n]*\n	cmpq	[^\n]*\n	jl	
- * WITHOUT: field mulss	4(%rdi)
+ * NO-MATCH: field: mulss\t4\(%rdi\)
  */
 struct S {
     int n;

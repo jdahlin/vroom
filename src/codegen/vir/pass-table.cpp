@@ -462,7 +462,7 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("simplify", 8)},
     {.name = "dead-stores-moved",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-stores", 11)},
     /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
     {.name = "merge-stores",

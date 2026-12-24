@@ -6,10 +6,10 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * WITHOUT: next (%rsp)
- * WITH: next shlq
- * WITHOUT: either (%rsp)
- * WITHOUT: mixed (%rsp)
+ * NO-MATCH: next: \(%rsp
+ * WITH: next: shlq
+ * NO-MATCH: either: \(%rsp
+ * NO-MATCH: mixed: \(%rsp
  */
 struct Point { float x, y; };
 struct Result { const Point *points; int edge; bool closed; };

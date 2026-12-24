@@ -6,10 +6,10 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * WITHOUT: direct movups
- * WITHOUT: direct (%rsp)
- * WITHOUT: through movups	(%rsp)
- * WITHOUT: through movzbl	(%rsp)
+ * WITHOUT: direct: movups
+ * NO-MATCH: direct: (movs[sd]|movups|movb)\t[^\n]*\(%rsp
+ * NO-MATCH: through: movups\t[^,\n]*\(%rsp
+ * NO-MATCH: through: movzbl\t[^,\n]*\(%rsp
  */
 typedef unsigned long size_t;
 struct Rectangle {

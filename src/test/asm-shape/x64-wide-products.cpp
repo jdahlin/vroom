@@ -5,10 +5,10 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * WITHOUT: mix imulq
- * WITHOUT: mix r11
- * WITH: mix mulq
- * WITH: low imulq
+ * WITHOUT: mix: imulq
+ * NO-OPERAND: mix: r11
+ * WITH: mix: mulq
+ * WITH: low: imulq
  */
 using U128 = unsigned __int128;
 extern "C" {

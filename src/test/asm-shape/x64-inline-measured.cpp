@@ -8,8 +8,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * WITHOUT: evaluate call
- * WITH: weigh call
+ * WITHOUT: evaluate: call
+ * WITH: weigh: call
  */
 typedef float F2 __attribute__((vector_size(8)));
 struct P {

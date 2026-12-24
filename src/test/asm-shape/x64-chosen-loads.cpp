@@ -5,12 +5,12 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * WITHOUT: sorted cmov
- * WITHOUT: sorted leaq
- * WITH: sorted minss
- * WITH: sorted maxss
- * WITHOUT: least leaq
- * WITH: least cmov
+ * WITHOUT: sorted: cmov\w*
+ * WITHOUT: sorted: leaq
+ * WITH: sorted: minss
+ * WITH: sorted: maxss
+ * WITHOUT: least: leaq
+ * WITH: least: cmov\w*
  */
 template <class T> static const T &least_of(const T &a, const T &b)
 {

@@ -6,11 +6,11 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * WITHOUT: search set
- * WITHOUT: search test
+ * WITHOUT: search: set\w*
+ * WITHOUT: search: test\w*
  * MATCH: search: ucomiss	[^\n]*\n	cmov\w+	[^\n]*\n	cmov
  * MATCH: kept: setl
- * WITHOUT: kept test
+ * WITHOUT: kept: test\w*
  */
 extern "C" {
 unsigned search(const float *a, unsigned n, float key)

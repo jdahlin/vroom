@@ -5,8 +5,12 @@
  * overlap, becomes values: each field's loads read the value last stored to it, through block
  * parameters where paths join, and its stores and zero memsets go.
  *
- * What rules a slot out (vir/alias.h has the access and escape rules):
- *   - its address escapes (anything but the address of a load, a store or a zero memset);
+ * What rules a slot out (vir/alias.h has the access and escape rules): its address escapes
+ * (anything but the address of a load, a store or a zero memset).
+ *
+ * What rules one field out, which stays in memory while the slot's others become values (the
+ * engaged flag of a std::optional whose payload shares its first byte with the empty member; a
+ * memset that such a field needs stays, and is the others' zero too):
  *   - a volatile access; two accesses that overlap without being the same field; a memset that
  *     covers a field in part;
  *   - stores of different types (a pointer and an i64 are one i64 field), a load that needs more
@@ -54,6 +58,7 @@ struct Field {
     vir::Type type;
     uint32_t next; /* the slot's next field + 1, 0 none */
     bool mixed;    /* integer accesses of more than one width or offset in it */
+    bool stays; /* in memory: something about its own accesses rules it out */
 };
 
 /* a block's parameter for a field, or a field's value at the end of a block */
@@ -209,27 +214,34 @@ void pads_reach(const vir::Function *f, const uint32_t *off,
 }
 
 /* a mixed field's carrier: i64 when an access is 8 bytes, else i32; one holding a pointer or a
-   float, or overlapping another field, is not promoted */
+   float is not promoted, nor two that overlap */
 void mixed_settle(uint32_t nf)
 {
+    /* (a field grows as its accesses are met: over others that were found before it did) */
     for (uint32_t k = 0; k < nf; k++) {
         Field &g = state.fields[k];
 
         if (!g.mixed || state.bad[g.range.slot])
             continue;
+        for (uint32_t j = state.slot_first[g.range.slot]; j;
+             j = state.fields[j - 1].next)
+            if (j - 1 != k &&
+                vir::alias::overlap(state.fields[j - 1].range, g.range))
+                state.fields[j - 1].stays = g.stays = true;
+    }
+    for (uint32_t k = 0; k < nf; k++) {
+        Field &g = state.fields[k];
+
+        if (!g.mixed || g.stays || state.bad[g.range.slot])
+            continue;
         if (g.type != vir::Type::Void && g.type != vir::Type::I32 &&
             g.type != vir::Type::I64) {
-            state.bad[g.range.slot] = 1;
+            g.stays = true;
             continue;
         }
         g.type = vir::Type::I32;
         if (g.range.size > 4)
             g.type = vir::Type::I64;
-        for (uint32_t j = state.slot_first[g.range.slot]; j;
-             j = state.fields[j - 1].next)
-            if (j - 1 != k &&
-                vir::alias::overlap(state.fields[j - 1].range, g.range))
-                state.bad[g.range.slot] = 1;
     }
 }
 
@@ -288,10 +300,8 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             !vir::alias::slot_access(f, in, &r) || r.slot >= f->slot_count ||
             state.bad[r.slot])
             continue;
-        if (in->op == vir::Op::Load && state.pad_reached[state.block_of[i]]) {
-            state.bad[r.slot] = 1;
-            continue;
-        }
+        bool stays =
+            in->op == vir::Op::Load && state.pad_reached[state.block_of[i]];
         if (in->op == vir::Op::Memset) { /* checked once the fields are known */
             if (nm == PROMOTE_FIELDS) {
                 state.bad[r.slot] = 1;
@@ -301,10 +311,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             state.field_of[i] = PROMOTE_MEMSET | nm++;
             continue;
         }
-        if (in->flags & vir::VirInsnFlagVol) {
-            state.bad[r.slot] = 1;
-            continue;
-        }
+        stays = stays || (in->flags & vir::VirInsnFlagVol);
         vir::Type ty = vir::Type::Void;
         if (in->op == vir::Op::Store)
             ty = f->insns[in->b].type;
@@ -337,11 +344,9 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 k = j - 1;
                 break;
             }
-            if (vir::alias::overlap(g.range, r))
-                state.bad[r.slot] = 1; /* overlapping fields */
+            if (vir::alias::overlap(g.range, r)) /* overlapping fields */
+                state.fields[j - 1].stays = stays = true;
         }
-        if (state.bad[r.slot])
-            continue;
         if (k == UINT32_MAX) {
             if (nf == PROMOTE_FIELDS) {
                 state.bad[r.slot] = 1;
@@ -351,14 +356,16 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             state.fields[k] = Field{.range = r,
                                     .type = vir::Type::Void,
                                     .next = state.slot_first[r.slot],
-                                    .mixed = false};
+                                    .mixed = false,
+                                    .stays = false};
             state.slot_first[r.slot] = k + 1;
         }
         Field &g = state.fields[k];
+        g.stays = g.stays || stays;
         /* a vector field takes the type first stored; others are bitcast to and from it */
         if (r.size >= 16 && ty != vir::Type::Void) {
             if (!vir::type_is_vector(ty))
-                state.bad[r.slot] = 1;
+                g.stays = true;
             if (g.type != vir::Type::Void)
                 ty = g.type;
         }
@@ -377,7 +384,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                          (ty == vir::Type::I32 || ty == vir::Type::I64))
                     ty = vir::Type::I64; /* (settled by its size) */
                 else
-                    state.bad[r.slot] = 1; /* stores of different types */
+                    g.stays = true; /* stores of different types */
             }
             g.type = ty;
         }
@@ -391,7 +398,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
              j = state.fields[j - 1].next)
             if (vir::alias::overlap(r, state.fields[j - 1].range) &&
                 !vir::alias::covers(r, state.fields[j - 1].range))
-                state.bad[r.slot] = 1;
+                state.fields[j - 1].stays = true;
     }
     mixed_settle(nf);
     /* every load takes the field's type with one conversion at most */
@@ -404,7 +411,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         Field &g = state.fields[fo - 1];
         vir::Op op{};
 
-        if (state.bad[g.range.slot])
+        if (g.stays || state.bad[g.range.slot])
             continue;
         if (g.range.size >= 16) {
             /* only a memset writes it: zero, of the type the load reads */
@@ -414,7 +421,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 if (vir::alias::covers(state.memsets[m].range, g.range))
                     g.type = in->type;
             if (g.type == vir::Type::Void || !vir::type_is_vector(in->type))
-                state.bad[g.range.slot] = 1;
+                g.stays = true;
             continue;
         }
         if (g.type ==
@@ -425,7 +432,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 g.type = vir::Type::I32;
         }
         if (!load_conversion(load_carrier(g, in), in->type, in->flags, &op))
-            state.bad[g.range.slot] = 1;
+            g.stays = true;
     }
     *memset_count = nm;
     return nf;
@@ -494,7 +501,7 @@ bool parameter_possible(const vir::Function *f, uint32_t t)
     return true;
 }
 
-/* field g's parameters into phis (count *np); false (and the slot ruled out) when one is not
+/* field g's parameters into phis (count *np); false (and the field ruled out) when one is not
    possible */
 bool parameters_place(const vir::Function *f, uint32_t g, uint32_t *np)
 {
@@ -550,7 +557,7 @@ bool parameters_place(const vir::Function *f, uint32_t g, uint32_t *np)
             if (state.has_parameter[d] == mark || state.live[d] != mark)
                 continue;
             if (!parameter_possible(f, d) || *np == PROMOTE_POOL) {
-                state.bad[state.fields[g].range.slot] = 1;
+                state.fields[g].stays = true;
                 *np = start;
                 return false;
             }
@@ -567,7 +574,21 @@ bool parameters_place(const vir::Function *f, uint32_t g, uint32_t *np)
 
 bool field_promoted(uint32_t g)
 {
-    return !state.bad[state.fields[g].range.slot];
+    return !state.fields[g].stays && !state.bad[state.fields[g].range.slot];
+}
+
+/* memset m is still there afterwards: a field that stays in memory needs its bytes */
+bool memset_stays(uint32_t m)
+{
+    const vir::alias::SlotRange &r = state.memsets[m].range;
+
+    if (state.bad[r.slot])
+        return true;
+    for (uint32_t j = state.slot_first[r.slot]; j; j = state.fields[j - 1].next)
+        if (state.fields[j - 1].stays &&
+            vir::alias::overlap(r, state.fields[j - 1].range))
+            return true;
+    return false;
 }
 
 /* a zero of type ty (a vector: a splat, not a constant), at the location of at */
@@ -726,7 +747,7 @@ bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
         const vir::alias::SlotRange &r =
             state.memsets[fo & ~PROMOTE_MEMSET].range;
 
-        if (state.bad[r.slot])
+        if (memset_stays(fo & ~PROMOTE_MEMSET))
             return false;
         for (uint32_t j = state.slot_first[r.slot]; j;
              j = state.fields[j - 1].next)
@@ -762,7 +783,7 @@ bool rebuild_copies(uint32_t x)
     if (!fo)
         return true;
     if (fo & PROMOTE_MEMSET)
-        return state.bad[state.memsets[fo & ~PROMOTE_MEMSET].range.slot];
+        return memset_stays(fo & ~PROMOTE_MEMSET);
     return !field_promoted(fo - 1);
 }
 
@@ -855,13 +876,15 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
         }
 
         if (!fo ||
-            ((fo & PROMOTE_MEMSET) &&
-             state.bad[state.memsets[fo & ~PROMOTE_MEMSET].range.slot]) ||
+            ((fo & PROMOTE_MEMSET) && memset_stays(fo & ~PROMOTE_MEMSET)) ||
             (!(fo & PROMOTE_MEMSET) && !field_promoted(fo - 1))) {
             uint32_t c = ed.copy(i);
             if (i == term)
                 state.terminator[b] = c;
-            continue;
+            /* (a memset that stays is still the zero of the fields that do not) */
+            if (!(fo & PROMOTE_MEMSET) ||
+                state.bad[state.memsets[fo & ~PROMOTE_MEMSET].range.slot])
+                continue;
         }
         if (fo & PROMOTE_MEMSET) {
             const vir::alias::SlotRange &r =
@@ -869,7 +892,8 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
 
             for (uint32_t j = state.slot_first[r.slot]; j;
                  j = state.fields[j - 1].next)
-                if (vir::alias::covers(r, state.fields[j - 1].range)) {
+                if (field_promoted(j - 1) &&
+                    vir::alias::covers(r, state.fields[j - 1].range)) {
                     if (state.current_set[j - 1] != b + 1)
                         state.touched[nt++] = j - 1;
                     state.current_set[j - 1] = b + 1;
@@ -953,8 +977,10 @@ void debug_variables_find(vir::Function *f)
             s >= f->slot_count || state.bad[s] || !state.slot_first[s])
             continue;
         const Field &g = state.fields[state.slot_first[s] - 1];
-        bool promoted = field_promoted(state.slot_first[s] - 1);
+        bool promoted = false;
 
+        for (uint32_t j = state.slot_first[s]; j; j = state.fields[j - 1].next)
+            promoted = promoted || field_promoted(j - 1);
         if (!promoted)
             continue;
         if (!g.next && g.range.offset == 0 && g.range.size == f->slot[s].size &&
@@ -1088,7 +1114,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     }
     if (!frontiers_build(f))
         return false;
-    /* the parameters; a field that rules its slot out takes the slot's other fields with it */
+    /* the parameters; one that no parameter can bring stays in memory */
     uint32_t np = 0;
     for (bool again = true; again;) {
         again = false;
