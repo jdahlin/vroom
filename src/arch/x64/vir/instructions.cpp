@@ -2161,12 +2161,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         } else {
             ty = context->function->insns[i->b].type;
         }
-        int width = 0;
-        if (vir::type_is_vector(ty)) {
+        const bool sign = load && i->flags & vir::VirInsnFlagMs;
+        int width = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+        if (vir::type_is_vector(ty) &&
+            (load || !(i->flags & vir::VirInsnFlagLowLane)))
             width = static_cast<int>(vir::type_size(ty));
-        } else {
-            width = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
-        }
         if (i->op == vir::Op::Load && at.kind == CodegenLvalueRegister) {
             int index = X64RegisterNone;
 
@@ -2246,7 +2245,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 selected_5);
             r->registers[3] = static_cast<uint8_t>(context->memory_index);
             r->shift = context->memory_shift;
-            r->condition = !!(i->flags & vir::VirInsnFlagMs);
+            r->condition = sign;
             r->offset = static_cast<int32_t>(at.offset);
             /* (an integer load that dies at its one reader: codegen::x64_load_operand_fold_at) */
             if (load && context->context->unit->options->opt &&
@@ -2265,8 +2264,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 static_cast<int32_t>(k));
         } else {
             x64_record_emit_memory(e, load ? X64OpLd : X64OpSt, width,
-                                   load ? d : c, &at,
-                                   i->flags & vir::VirInsnFlagMs);
+                                   load ? d : c, &at, sign);
             /* (the register dies at its one reader: codegen::x64_load_operand_fold_at) */
             Record *r =
                 &e->x64_context->records[e->x64_context->record_count - 1];

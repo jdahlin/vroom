@@ -924,7 +924,7 @@ uint32_t copied_value(const vir::Function *f, uint32_t v, bool scalar)
 }
 
 /* in reads the low part of a register, whatever is above it, and its own type says how much (a
-   store takes that from its operand's, and a compare is marked) */
+   store and a compare are marked) */
 bool reads_low_part(const vir::Function *f, const vir::Insn &in)
 {
     switch (in.op) {
@@ -943,6 +943,9 @@ bool reads_low_part(const vir::Function *f, const vir::Insn &in)
     case vir::Op::Lshr:
     case vir::Op::Ashr:
         return in.type == vir::Type::I32;
+    case vir::Op::Store: /* (of a float) */
+        return !vir::type_is_vector(f->insns[in.b].type) &&
+               vir::register_class(f->insns[in.b].type);
     case vir::Op::Icmp:
         return f->insns[in.a].type == vir::Type::I32;
     default:
@@ -991,6 +994,9 @@ VPRIV void x64_vir_copies_bypass(vir::Function *f)
             changed |= v != *p;
             *p = v;
         }
+        if (scalar && f->insns[i].op == vir::Op::Store &&
+            vir::type_is_vector(f->insns[f->insns[i].b].type))
+            f->insns[i].flags |= vir::VirInsnFlagLowLane;
     }
     if (!changed)
         return;
