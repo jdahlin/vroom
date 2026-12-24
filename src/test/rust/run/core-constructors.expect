@@ -1,0 +1,8 @@
+vtest-expect exit=0
+Some(Some(5))
+Some(Metres(2.5))
+Pair(1, "x") Box(3, 4)
+Round(3) Round(9) Some(1)
+Err(String_(3)) 4
+Ok(1) Ok(2)
+Metres(2.0) 1

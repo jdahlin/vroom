@@ -1111,7 +1111,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     if (r != AnalysisResult::WellFormed)
         return r;
     VTRY_SET(r, special_member_attributes(declaration, m));
-    /* [dcl.consteval]/1 */
+    /* [dcl.constexpr]/2 */
     bool consteval_specified = false;
     const uint32_t lead = leading_gnu_attributes(declaration);
     if (declaration.size() > lead && first_element(declaration.elements(lead))

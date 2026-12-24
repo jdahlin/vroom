@@ -1,0 +1,3 @@
+integers-128.rs:2:30: error: evaluation of constant value failed [E0080]
+    2 | const PAST: i128 = i128::MIN / -1;
+      |                              ^

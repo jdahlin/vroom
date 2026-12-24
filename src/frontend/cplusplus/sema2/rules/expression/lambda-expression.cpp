@@ -487,6 +487,8 @@ DeclarationRules::lambda_parameters(LambdaDeclarator written,
     if (!parameters)
         return parameters;
     list = *parameters;
+    /* (reported: the lambda-expression is analysed all the same) */
+    (void)defaults_to_the_end(context, context.parameter_list(list));
     list.scope = region.index();
     if (!written.noexcept_specifier())
         return list;

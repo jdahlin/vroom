@@ -47,6 +47,7 @@ class CoverageSearch
     bool misses_variant(const OwnedArray<Row> &rows, List<Type *> columns,
                         const Variant *v);
     bool misses_number(const OwnedArray<Row> &rows, List<Type *> columns);
+    bool misses_length(const OwnedArray<Row> &rows, List<Type *> columns);
     bool misses_rest(const OwnedArray<Row> &rows, List<Type *> columns);
 
     Program &program;
@@ -91,8 +92,14 @@ Row CoverageSearch::tail_after(Row row, const Pattern *head, uint32_t fields)
     for (uint32_t i = 0; i < fields; i++)
         made.append(nullptr);
     if (head)
-        for (const FieldPattern &f : head->fields)
-            made[f.position] = f.pattern;
+        for (const FieldPattern &f : head->fields) {
+            if (f.is_rest)
+                continue;
+            uint32_t position = f.position;
+            if (head->kind == Pattern::Kind::Slice && f.from_end)
+                position = fields - f.from_end;
+            made[position] = f.pattern;
+        }
     for (uint32_t i = 1; i < row.count; i++)
         made.append(row[i]);
     return program.unit.pool.list(made);
@@ -133,21 +140,67 @@ bool CoverageSearch::misses_rest(const OwnedArray<Row> &rows,
                   {.items = columns.items + 1, .count = columns.count - 1});
 }
 
+/* how many elements p, a slice pattern, has patterns for */
+static uint32_t length_of(const Pattern &p)
+{
+    uint32_t count = p.fields.count;
+    for (const FieldPattern &f : p.fields)
+        if (f.is_rest)
+            count--;
+    return count;
+}
+
+/* an array or a slice: its lengths are its constructors.  Those longer than
+   any pattern are as the first such one is */
+bool CoverageSearch::misses_length(const OwnedArray<Row> &rows,
+                                   List<Type *> columns)
+{
+    Type *t = looked_through(columns[0]);
+    uint32_t most = 0;
+    for (Row row : rows)
+        if (row[0])
+            most = std::max(most, length_of(*row[0]) + 1);
+    uint32_t least = 0;
+    if (t->is(Type::Kind::Array)) {
+        most = static_cast<uint32_t>(std::min<uint64_t>(most, t->length));
+        least = most;
+    }
+    for (uint32_t length = least; length <= most; length++) {
+        OwnedArray<Type *> fields;
+        for (uint32_t i = 0; i < length; i++)
+            fields.append(t->element);
+        for (uint32_t i = 1; i < columns.count; i++)
+            fields.append(columns[i]);
+        OwnedArray<Row> left;
+        for (Row row : rows) {
+            const Pattern *head = row[0];
+            if (!head || length_of(*head) == length ||
+                (head->has_rest && length_of(*head) < length))
+                left.append(tail_after(row, head, length));
+        }
+        if (misses(left, program.unit.pool.list(fields)))
+            return true;
+        if (is_too_large())
+            return false;
+    }
+    return false;
+}
+
 bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
                                    List<Type *> columns)
 {
     Type *t = looked_through(columns[0]);
     /* compared as unsigned, a signed one's order moved to start at 0 */
-    uint64_t bias = 0, first = 0, last = 1;
+    Bits bias = 0, first = 0, last = 1;
     if (t->is(Type::Kind::Integer)) {
         if (t->is_signed)
-            bias = uint64_t{1} << 63;
+            bias = Bits{1} << 127;
         first = integer_least(*t) ^ bias;
         last = integer_greatest(*t) ^ bias;
     } else if (t->is(Type::Kind::Character)) {
         last = 0x10ffff;
     }
-    OwnedArray<uint64_t> starts;
+    OwnedArray<Bits> starts;
     starts.append(first);
     if (t->is(Type::Kind::Character)) {
         /* (the surrogates, which are no characters) */
@@ -162,9 +215,9 @@ bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
             starts.append((row[0]->high ^ bias) + 1);
     }
     std::sort(starts.data(), starts.data() + starts.size(),
-              [](uint64_t a, uint64_t b) { return a < b; });
+              [](Bits a, Bits b) { return a < b; });
     for (size_t i = 0; i < starts.size(); i++) {
-        uint64_t at = starts[i];
+        Bits at = starts[i];
         bool is_surrogate =
             t->is(Type::Kind::Character) && at >= 0xd800 && at < 0xe000;
         if ((i && at == starts[i - 1]) || is_surrogate)
@@ -217,6 +270,10 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         break;
     case Type::Kind::Tuple:
         found = misses_variant(rows, columns, nullptr);
+        break;
+    case Type::Kind::Array:
+    case Type::Kind::Slice:
+        found = misses_length(rows, columns);
         break;
     case Type::Kind::Bool:
     case Type::Kind::Integer:

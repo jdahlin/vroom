@@ -592,6 +592,17 @@ Analysed<Variable> TemplateRules::instantiate_variable(
                                       "a variable template's type invalid with "
                                       "its arguments");
         type = **type_substituted;
+        /* [basic.types]/8: void is no object type */
+        if (type.is_void())
+            return context.ill_formed(pattern.where(), "basic.def",
+                                      "variable has incomplete type '{}'",
+                                      type);
+        /* [temp.spec]/8 */
+        if (type.as_function_type())
+            return context.ill_formed(pattern.where(), "temp.spec",
+                                      "variable instantiated with function "
+                                      "type '{}'",
+                                      type);
     }
     /* (substituting may have used the same specialization) */
     if (auto made = published.find(of, written))

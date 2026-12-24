@@ -176,6 +176,14 @@ struct FunctionSignature {
     TemplateConstraints constraints;
 };
 
+/* [class.derived]/2: a base of an instantiated class, not added yet */
+struct InstantiatedBase {
+    Class base;
+    MemberAccess access = MemberAccess::Public;
+    Location where;
+    bool virtual_ = false;
+};
+
 /* [dcl.fct.spec]/4: an instantiated explicit-specifier: `condition` when it
    depends on a template parameter still */
 struct InstantiatedExplicit {
@@ -656,6 +664,10 @@ class TemplateRules
     uint32_t specified_elements(const TemplateArgument &pattern,
                                 const ScratchFrame<Deduced> &deduced) const;
     Checked complete_argument(Type parameter, Expression argument);
+    /* deduce_from_argument, the argument's class complete where its bases are
+       asked for */
+    Analysed<bool> deduce_completing(Type parameter, Expression argument,
+                                     ScratchFrame<Deduced> &deduced);
     static TemplateArgument parameter_argument(Type parameter);
     bool deduce_list(CheckedSpan<const TemplateArgument> pattern,
                      CheckedSpan<const TemplateArgument> actual,
@@ -701,6 +713,11 @@ class TemplateRules
   private:
     Checked instantiate_base(Substitution &substitution, Type pattern,
                              Location where, OwnedArray<Class> &bases);
+    Checked instantiate_bases(Substitution &substitution, Class pattern,
+                              Class made, OwnedArray<InstantiatedBase> &bases);
+    Checked instantiate_members(Substitution &substitution, Class pattern,
+                                Class made);
+    void keep_default_initializers(Class made);
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
@@ -825,6 +842,20 @@ class TemplateRules
                          ScratchFrame<Deduced> &deduced);
     bool deduce_type(Type parameter, Type argument,
                      ScratchFrame<Deduced> &deduced);
+    /* ... the forms of P */
+    bool deduce_type_parameter(TemplateParameterPosition position,
+                               Type parameter, Type argument,
+                               ScratchFrame<Deduced> &deduced);
+    bool deduce_member_pointer(MemberPointerType member, Type argument,
+                               ScratchFrame<Deduced> &deduced);
+    bool deduce_array(ArrayType array, Type argument,
+                      ScratchFrame<Deduced> &deduced);
+    bool deduce_bit_int(Type parameter, Type argument,
+                        ScratchFrame<Deduced> &deduced);
+    bool deduce_vector(VectorType vector, Type argument,
+                       ScratchFrame<Deduced> &deduced);
+    bool deduce_function_type(FunctionType function, Type argument,
+                              ScratchFrame<Deduced> &deduced);
 };
 
 /* [temp.local]/1: the template `found` names before a <, itself or the

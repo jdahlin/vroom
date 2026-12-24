@@ -1,0 +1,36 @@
+format-arguments.rs:14:29: error: cannot find value `name` in this scope [E0425]
+   14 | fn no_variable() { println!("{name}"); }
+      |                             ^
+format-arguments.rs:15:33: error: `Plain` doesn't implement `Display` [E0277]
+   15 | fn not_shown() { println!("{}", Plain); }
+      |                                 ^
+format-arguments.rs:16:35: error: `Option<Plain>` doesn't implement `Debug` [E0277]
+   16 | fn not_debug() { println!("{:?}", Some(Plain)); }
+      |                                   ^
+format-arguments.rs:17:28: error: `Plain` doesn't implement `Display` [E0277]
+   17 | fn in_macro() { say!("{}", Plain); }
+      |                            ^
+format-arguments.rs:18:41: error: the trait bound `&str: LowerHex` is not satisfied [E0277]
+   18 | fn not_hexadecimal() { println!("{:x}", "s"); }
+      |                                         ^
+format-arguments.rs:19:40: error: mismatched types: expected `&usize`, found `&&str` [E0308]
+   19 | fn width_type() { println!("{:1$}", 1, "w"); }
+      |                                        ^
+format-arguments.rs:20:41: error: mismatched types: expected `&usize`, found `&char` [E0308]
+   20 | fn precision_type() { println!("{:.*}", 'c', 1.5); }
+      |                                         ^
+format-arguments.rs:21:17: error: `&Plain` doesn't implement `Debug` [E0277]
+   21 | fn compared() { assert_eq!(Plain, Plain); }
+      |                 ^
+format-arguments.rs:22:18: error: mismatched types: expected `bool`, found `{integer}` [E0308]
+   22 | fn condition() { assert!(1); }
+      |                  ^
+format-arguments.rs:23:19: error: no method named `write_fmt` found for type `{integer}` [E0599]
+   23 | fn to_nothing() { write!(3, "x"); }
+      |                   ^
+format-arguments.rs:25:32: error: `Plain` doesn't implement `Display` [E0277]
+   25 |     let x = format_args!("{}", Plain);
+      |                                ^
+format-arguments.rs:9:21: error: mismatched types: expected `&str`, found `{integer}` [E0308]
+    9 |         f.write_str(1)
+      |                     ^

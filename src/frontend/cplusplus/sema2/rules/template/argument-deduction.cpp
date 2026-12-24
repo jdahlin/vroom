@@ -135,6 +135,40 @@ Checked TemplateRules::complete_argument(Type parameter, Expression argument)
     return complete(type);
 }
 
+/* a reference to a specialization of a template, of which the argument's
+   class is one too: it is deduced without a base class */
+static bool same_template(const Context &context, Type parameter, Type argument)
+{
+    auto reference = parameter.as_reference();
+    if (!reference || reference->referred().as_array())
+        return false;
+    auto written =
+        reference->referred().unqualified().as_dependent_specialization();
+    auto c = argument.as_class();
+    if (!written || !c)
+        return false;
+    auto own = c->specialization();
+    return own && own->of() == context.specialization(*written).of();
+}
+
+Analysed<bool> TemplateRules::deduce_completing(Type parameter,
+                                                Expression argument,
+                                                ScratchFrame<Deduced> &deduced)
+{
+    if (same_template(context, parameter, argument.type())) {
+        OwnedArray<Deduced> before;
+        for (Deduced d : deduced)
+            before.append(d);
+        if (deduce_from_argument(parameter, argument, deduced))
+            return true;
+        for (uint32_t i = 0; i < before.size(); i++)
+            deduced.set(i, before[i]);
+    }
+    if (Checked complete = complete_argument(parameter, argument); !complete)
+        return complete.failure();
+    return deduce_from_argument(parameter, argument, deduced);
+}
+
 Analysed<Optional<Function>> TemplateRules::written_candidate(
     Template of, const ScratchFrame<Expression> &arguments,
     CheckedSpan<const TemplateArgument> written, Location at)
@@ -293,11 +327,11 @@ TemplateRules::call_candidate(Template of,
         if (i == arguments.size() && !repeated)
             break;
         if (!repeated) {
-            if (Checked complete =
-                    complete_argument(parameter.type, arguments[i]);
-                !complete)
-                return complete.failure();
-            if (!deduce_from_argument(parameter.type, arguments[i], deduced))
+            auto matches =
+                deduce_completing(parameter.type, arguments[i], deduced);
+            if (!matches)
+                return matches.failure();
+            if (!*matches)
                 return Optional<Function>();
             i++;
             continue;
@@ -941,7 +975,7 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
         p = referred;
         /* /4.1 */
         if (a.as_function_type())
-            p = p.unqualified();
+            p = context.unqualified(p);
     } else {
         /* /2: "If P is not a reference type: If A is an array type, the
            pointer type produced by the array-to-pointer standard
@@ -1300,6 +1334,201 @@ TemplateArgument TemplateRules::parameter_argument(Type parameter)
     return made;
 }
 
+/* P is a template parameter, with cv-qualifiers perhaps */
+bool TemplateRules::deduce_type_parameter(TemplateParameterPosition position,
+                                          Type parameter, Type argument,
+                                          ScratchFrame<Deduced> &deduced)
+{
+    /* (an enclosing template's parameter is known here) */
+    if (position.depth != depth)
+        return true;
+    /* (no conversion adds the cv-qualifiers P has and A lacks in
+       partial ordering, [temp.deduct.partial]) */
+    CvQualifiers required = parameter.qualifiers();
+    CvQualifiers has = argument.qualifiers();
+    if (ordering && !((required | has) == has))
+        return false;
+    /* [temp.deduct.type]/1: no T makes a reference type a
+       cv-qualified one: `T const` is no `U&` */
+    if (argument.as_reference() && required.any())
+        return false;
+    /* CWG1584: nor a function type */
+    if (argument.as_function_type() && required.any())
+        return false;
+    /* [temp.deduct.call]/4.1: "the deduced A can be more
+       cv-qualified than the transformed A": P's cv-qualifiers are
+       taken from A's, T is the rest */
+    Type t = argument;
+    /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
+       T is the array) */
+    if (argument.as_array() && parameter.qualifiers().any()) {
+        CvQualifiers p = parameter.qualifiers();
+        CvQualifiers a = argument.qualifiers();
+        t = context.qualified(context.unqualified(argument),
+                              {.const_ = a.const_ && !p.const_,
+                               .volatile_ = a.volatile_ && !p.volatile_});
+    }
+    if (!argument.as_array() && !argument.as_reference()) {
+        CvQualifiers p = parameter.qualifiers();
+        CvQualifiers a = argument.qualifiers();
+        /* ([temp.deduct.partial]: no conversion there) */
+        if (ordering && !((a | p) == a))
+            return false;
+        t = argument.unqualified().qualified(
+            {.const_ = a.const_ && !p.const_,
+             .volatile_ = a.volatile_ && !p.volatile_,
+             .restrict_ = a.restrict_ && !p.restrict_,
+             .unaligned_ = a.unaligned_ && !p.unaligned_});
+    }
+    return deduce_parameter(position, TemplateArgument::of_type(t), deduced);
+}
+
+/* [temp.deduct.type]/8: T T::*, T(T::*)(), T (type::*)(T) and the others */
+bool TemplateRules::deduce_member_pointer(MemberPointerType member,
+                                          Type argument,
+                                          ScratchFrame<Deduced> &deduced)
+{
+    auto a = argument.as_member_pointer();
+    if (!a)
+        return false;
+    /* (a function type of no parameter of the template's: its
+       cv-qualifiers and ref-qualifier too) */
+    auto wanted = member.member_type().as_function_type();
+    auto given = a->member_type().as_function_type();
+    if (wanted && !member.member_type().is_dependent() &&
+        (!given || !(wanted->qualifiers() == given->qualifiers())))
+        return false;
+    /* (/4 of [temp.deduct.call] allows no conversion to a derived
+       class's) */
+    if (!member.class_type().is_dependent() &&
+        member.class_type().unqualified() != a->class_type().unqualified())
+        return false;
+    return deduce_type(member.class_type(), a->class_type(), deduced) &&
+           deduce_type(member.member_type(), a->member_type(), deduced);
+}
+
+/* [temp.deduct.type]/8: T[i], i a non-type parameter */
+bool TemplateRules::deduce_array(ArrayType array, Type argument,
+                                 ScratchFrame<Deduced> &deduced)
+{
+    auto a = argument.as_array();
+    if (!a)
+        return false;
+    if (!deduce_type(array.element(), a->element(), deduced))
+        return false;
+    /* [temp.deduct.type]/3: "An array type includes the array element
+       type and the value of the array bound",
+       which one of no parameter has to be A's */
+    if (!array.has_dependent_bound())
+        return !a->has_dependent_bound() &&
+               array.has_bound() == a->has_bound() &&
+               (!array.has_bound() || array.bound() == a->bound());
+    /* (in partial ordering A's bound is its own parameter) */
+    Type size = Type::fundamental(context.size_type());
+    TemplateArgument found;
+    if (a->has_dependent_bound())
+        found = TemplateArgument::of_expression(size, a->dependent_bound());
+    else if (a->has_bound())
+        found = context.value_argument(size, ConstantValue::of(a->bound()));
+    else
+        return true;
+    return deduce_value(context.expression(array.dependent_bound()), found,
+                        true, deduced);
+}
+
+/* [temp.deduct.type]/8 ([ext:clang_bit_int]): _BitInt(i), i a non-type
+   parameter, from a _BitInt of the same signedness */
+bool TemplateRules::deduce_bit_int(Type parameter, Type argument,
+                                   ScratchFrame<Deduced> &deduced)
+{
+    bool is_unsigned = parameter.bit_int_expression_unsigned();
+    Expression width = context.expression(parameter.bit_int_width_expression());
+    TemplateArgument found = context.value_argument(
+        Type::fundamental(context.size_type()), ConstantValue::of(0));
+    if (argument.is_dependent_bit_int()) {
+        if (argument.bit_int_expression_unsigned() != is_unsigned)
+            return false;
+        found = TemplateArgument::of_expression(
+            Type::fundamental(context.size_type()),
+            argument.bit_int_width_expression());
+    } else {
+        if (argument.form() != TypeForm::Fundamental ||
+            !is_bit_int(argument.fundamental_type()) ||
+            bit_int_is_unsigned(argument.fundamental_type()) != is_unsigned)
+            return false;
+        found = context.value_argument(
+            Type::fundamental(context.size_type()),
+            ConstantValue::of(bit_int_width(argument.fundamental_type())));
+    }
+    return deduce_value(width, found, true, deduced);
+}
+
+/* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
+   vector's bytes substitution checks */
+bool TemplateRules::deduce_vector(VectorType vector, Type argument,
+                                  ScratchFrame<Deduced> &deduced)
+{
+    auto a = argument.as_vector();
+    if (!a || a->is_extended() != vector.is_extended() ||
+        a->has_dependent_size() ||
+        !deduce_type(vector.element(), a->element(), deduced))
+        return false;
+    if (!vector.has_dependent_size())
+        return vector.lanes() == a->lanes();
+    if (!vector.is_extended())
+        return true;
+    TemplateArgument found = context.value_argument(
+        Type::fundamental(context.size_type()), ConstantValue::of(a->lanes()));
+    return deduce_value(context.expression(vector.dependent_size()), found,
+                        true, deduced);
+}
+
+/* [temp.deduct.type]/8: T(P1, ..., Pn) */
+bool TemplateRules::deduce_function_type(FunctionType function, Type argument,
+                                         ScratchFrame<Deduced> &deduced)
+{
+    auto a = argument.as_function_type();
+    /* ([temp.deduct.call]/4.2: a call's argument may be noexcept
+       where P is not, converted by [conv.fctptr]) */
+    if (!a)
+        return false;
+    FunctionQualifiers expected = function.qualifiers();
+    FunctionQualifiers actual = a->qualifiers();
+    /* [temp.deduct.type]/8: noexcept(N) deduces N */
+    if (expected.dependent_noexcept) {
+        Expression condition =
+            context.expression(function.dependent_exception());
+        if (!actual.dependent_noexcept &&
+            condition.kind() == ExpressionKind::TemplateParameterValue) {
+            TemplateArgument found =
+                context.value_argument(Type::fundamental(FundamentalType::Bool),
+                                       ConstantValue::of(actual.non_throwing));
+            /* (a noexcept argument converts to an N specified
+               false, [temp.deduct.call]/4.2) */
+            if (!deduce_value(condition, found, true, deduced) &&
+                (ordering || !actual.non_throwing))
+                return false;
+        }
+        expected.dependent_noexcept = false;
+        actual.dependent_noexcept = false;
+        expected.non_throwing = false;
+        actual.non_throwing = false;
+    }
+    if (!ordering && !expected.non_throwing)
+        actual.non_throwing = false;
+    if (!(expected == actual))
+        return false;
+    if (!deduce_type(function.return_type(), a->return_type(), deduced))
+        return false;
+    OwnedArray<TemplateArgument> ps;
+    OwnedArray<TemplateArgument> as;
+    for (Type p : function.parameter_types())
+        ps.append(parameter_argument(p));
+    for (Type given : a->parameter_types())
+        as.append(parameter_argument(given));
+    return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()}, deduced);
+}
+
 /* [temp.deduct.type]/8: the forms of P a template argument is deduced
    from, matched against A; /5: a non-deduced context (P that does not
    depend, or of a form not deduced from) deduces nothing and fails
@@ -1319,51 +1548,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
     Type bare_argument = argument;
     if (!argument.as_array())
         bare_argument = argument.unqualified();
-    if (auto position = bare_parameter.as_template_parameter()) {
-        /* (an enclosing template's parameter is known here) */
-        if (position->depth != depth)
-            return true;
-        /* (no conversion adds the cv-qualifiers P has and A lacks in
-           partial ordering, [temp.deduct.partial]) */
-        CvQualifiers required = parameter.qualifiers();
-        CvQualifiers has = argument.qualifiers();
-        if (ordering && !((required | has) == has))
-            return false;
-        /* [temp.deduct.type]/1: no T makes a reference type a
-           cv-qualified one: `T const` is no `U&` */
-        if (argument.as_reference() && required.any())
-            return false;
-        /* CWG1584: nor a function type */
-        if (argument.as_function_type() && required.any())
-            return false;
-        /* [temp.deduct.call]/4.1: "the deduced A can be more
-           cv-qualified than the transformed A": P's cv-qualifiers are
-           taken from A's, T is the rest */
-        Type t = argument;
-        /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
-           T is the array) */
-        if (argument.as_array() && parameter.qualifiers().any()) {
-            CvQualifiers p = parameter.qualifiers();
-            CvQualifiers a = argument.qualifiers();
-            t = context.qualified(context.unqualified(argument),
-                                  {.const_ = a.const_ && !p.const_,
-                                   .volatile_ = a.volatile_ && !p.volatile_});
-        }
-        if (!argument.as_array() && !argument.as_reference()) {
-            CvQualifiers p = parameter.qualifiers();
-            CvQualifiers a = argument.qualifiers();
-            /* ([temp.deduct.partial]: no conversion there) */
-            if (ordering && !((a | p) == a))
-                return false;
-            t = bare_argument.qualified(
-                {.const_ = a.const_ && !p.const_,
-                 .volatile_ = a.volatile_ && !p.volatile_,
-                 .restrict_ = a.restrict_ && !p.restrict_,
-                 .unaligned_ = a.unaligned_ && !p.unaligned_});
-        }
-        return deduce_parameter(*position, TemplateArgument::of_type(t),
-                                deduced);
-    }
+    if (auto position = bare_parameter.as_template_parameter())
+        return deduce_type_parameter(*position, parameter, argument, deduced);
     /* (its cv-qualifiers P's too: `const TT<T>` is no `TT<T>`) */
     if (auto written = bare_parameter.as_dependent_specialization()) {
         CvQualifiers a = argument.qualifiers();
@@ -1379,150 +1565,25 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         return deduce_type(pointer->pointee(), a->pointee(), deduced);
     }
-    /* /8: T T::*, T(T::*)(), T (type::*)(T) and the others */
-    if (auto member = parameter.as_member_pointer()) {
-        auto a = argument.as_member_pointer();
-        if (!a)
-            return false;
-        /* (a function type of no parameter of the template's: its
-           cv-qualifiers and ref-qualifier too) */
-        auto wanted = member->member_type().as_function_type();
-        auto given = a->member_type().as_function_type();
-        if (wanted && !member->member_type().is_dependent() &&
-            (!given || !(wanted->qualifiers() == given->qualifiers())))
-            return false;
-        /* (/4 of [temp.deduct.call] allows no conversion to a derived
-           class's) */
-        if (!member->class_type().is_dependent() &&
-            member->class_type().unqualified() != a->class_type().unqualified())
-            return false;
-        return deduce_type(member->class_type(), a->class_type(), deduced) &&
-               deduce_type(member->member_type(), a->member_type(), deduced);
-    }
+    if (auto member = parameter.as_member_pointer())
+        return deduce_member_pointer(*member, argument, deduced);
     if (auto reference = parameter.as_reference()) {
         auto a = argument.as_reference();
         if (!a || a->is_lvalue() != reference->is_lvalue())
             return false;
         return deduce_type(reference->referred(), a->referred(), deduced);
     }
-    if (auto array = parameter.as_array()) {
-        auto a = argument.as_array();
-        if (!a)
-            return false;
-        if (!deduce_type(array->element(), a->element(), deduced))
-            return false;
-        /* [temp.deduct.type]/8: T[i], i a non-type parameter */
-        /* [temp.deduct.type]/3: "An array type includes the array element
-           type and the value of the array bound",
-           which one of no parameter has to be A's */
-        if (!array->has_dependent_bound())
-            return !a->has_dependent_bound() &&
-                   array->has_bound() == a->has_bound() &&
-                   (!array->has_bound() || array->bound() == a->bound());
-        /* (in partial ordering A's bound is its own parameter) */
-        Type size = Type::fundamental(context.size_type());
-        TemplateArgument found;
-        if (a->has_dependent_bound())
-            found = TemplateArgument::of_expression(size, a->dependent_bound());
-        else if (a->has_bound())
-            found = context.value_argument(size, ConstantValue::of(a->bound()));
-        else
-            return true;
-        return deduce_value(context.expression(array->dependent_bound()), found,
-                            true, deduced);
-    }
+    if (auto array = parameter.as_array())
+        return deduce_array(*array, argument, deduced);
     /* [impl.clang]: _Atomic(T) is a non-deduced context */
     if (bare_parameter.as_atomic() && bare_parameter.is_dependent())
         return true;
-    /* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
-       vector's bytes substitution checks */
-    /* [temp.deduct.type]/8 ([ext:clang_bit_int]): _BitInt(i), i a non-type
-       parameter, from a _BitInt of the same signedness */
-    if (bare_parameter.is_dependent_bit_int()) {
-        bool is_unsigned = bare_parameter.bit_int_expression_unsigned();
-        Expression width =
-            context.expression(bare_parameter.bit_int_width_expression());
-        TemplateArgument found = context.value_argument(
-            Type::fundamental(context.size_type()), ConstantValue::of(0));
-        if (bare_argument.is_dependent_bit_int()) {
-            if (bare_argument.bit_int_expression_unsigned() != is_unsigned)
-                return false;
-            found = TemplateArgument::of_expression(
-                Type::fundamental(context.size_type()),
-                bare_argument.bit_int_width_expression());
-        } else {
-            if (bare_argument.form() != TypeForm::Fundamental ||
-                !is_bit_int(bare_argument.fundamental_type()) ||
-                bit_int_is_unsigned(bare_argument.fundamental_type()) !=
-                    is_unsigned)
-                return false;
-            found =
-                context.value_argument(Type::fundamental(context.size_type()),
-                                       ConstantValue::of(bit_int_width(
-                                           bare_argument.fundamental_type())));
-        }
-        return deduce_value(width, found, true, deduced);
-    }
-    if (auto vector = bare_parameter.as_vector()) {
-        auto a = bare_argument.as_vector();
-        if (!a || a->is_extended() != vector->is_extended() ||
-            a->has_dependent_size() ||
-            !deduce_type(vector->element(), a->element(), deduced))
-            return false;
-        if (!vector->has_dependent_size())
-            return vector->lanes() == a->lanes();
-        if (!vector->is_extended())
-            return true;
-        TemplateArgument found =
-            context.value_argument(Type::fundamental(context.size_type()),
-                                   ConstantValue::of(a->lanes()));
-        return deduce_value(context.expression(vector->dependent_size()), found,
-                            true, deduced);
-    }
-    /* /8: T(P1, ..., Pn) */
-    if (auto function = bare_parameter.as_function_type()) {
-        auto a = bare_argument.as_function_type();
-        /* ([temp.deduct.call]/4.2: a call's argument may be noexcept
-           where P is not, converted by [conv.fctptr]) */
-        if (!a)
-            return false;
-        FunctionQualifiers expected = function->qualifiers();
-        FunctionQualifiers actual = a->qualifiers();
-        /* [temp.deduct.type]/8: noexcept(N) deduces N */
-        if (expected.dependent_noexcept) {
-            Expression condition =
-                context.expression(function->dependent_exception());
-            if (!actual.dependent_noexcept &&
-                condition.kind() == ExpressionKind::TemplateParameterValue) {
-                TemplateArgument found = context.value_argument(
-                    Type::fundamental(FundamentalType::Bool),
-                    ConstantValue::of(actual.non_throwing));
-                /* (a noexcept argument converts to an N specified
-                   false, [temp.deduct.call]/4.2) */
-                if (!deduce_value(condition, found, true, deduced) &&
-                    (ordering || !actual.non_throwing))
-                    return false;
-            }
-            expected.dependent_noexcept = false;
-            actual.dependent_noexcept = false;
-            expected.non_throwing = false;
-            actual.non_throwing = false;
-        }
-        if (!ordering && !expected.non_throwing)
-            actual.non_throwing = false;
-        if (!(expected == actual))
-            return false;
-        if (!deduce_type(function->return_type(), a->return_type(), deduced))
-            return false;
-        OwnedArray<TemplateArgument> ps;
-        OwnedArray<TemplateArgument> as;
-        for (Type p : function->parameter_types())
-            ps.append(parameter_argument(p));
-        for (Type given : a->parameter_types())
-            as.append(parameter_argument(given));
-        return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()},
-                           deduced);
-    }
+    if (bare_parameter.is_dependent_bit_int())
+        return deduce_bit_int(bare_parameter, bare_argument, deduced);
+    if (auto vector = bare_parameter.as_vector())
+        return deduce_vector(*vector, bare_argument, deduced);
+    if (auto function = bare_parameter.as_function_type())
+        return deduce_function_type(*function, bare_argument, deduced);
     /* /5.1, /5.2: "The nested-name-specifier of a type that was specified
        using a qualified-id" and "The expression of a decltype-specifier"
        are non-deduced contexts (the other forms not deduced from yet

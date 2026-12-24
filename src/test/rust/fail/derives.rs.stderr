@@ -1,0 +1,12 @@
+derives.rs:5:14: error: the trait bound `N: PartialEq`, which a derive needs, is not satisfied [E0277]
+    5 |     struct A(N);
+      |              ^
+derives.rs:7:14: error: the trait bound `f32: Eq`, which a derive needs, is not satisfied [E0277]
+    7 |     struct B(f32);
+      |              ^
+derives.rs:9:12: error: the trait bound `C: PartialEq`, which deriving `PartialOrd` needs, is not satisfied [E0277]
+    9 |     struct C(i32);
+      |            ^
+derives.rs:11:12: error: the trait bound `D: Eq`, which deriving `Ord` needs, is not satisfied [E0277]
+   11 |     struct D(i32);
+      |            ^

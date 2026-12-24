@@ -1,0 +1,9 @@
+sema2-void-variable-ill-formed.cpp:3:24: error: variable has incomplete type 'void' [basic.def]
+sema2-void-variable-ill-formed.cpp:3:45: error: variable has incomplete type 'const void' [basic.def]
+sema2-void-variable-ill-formed.cpp:4:40: error: variable has incomplete type 'void' [basic.def]
+sema2-void-variable-ill-formed.cpp:4:58: error: variable has incomplete type 'const void' [basic.def]
+sema2-void-variable-ill-formed.cpp:5:10: note: in instantiation of template class 'D<void>' requested here
+sema2-void-variable-ill-formed.cpp:6:13: error: variable has incomplete type 'void' [basic.def]
+sema2-void-variable-ill-formed.cpp:7:23: error: variable has incomplete type 'const void' [basic.def]
+sema2-void-variable-ill-formed.cpp:8:24: error: variable has incomplete type 'void' [basic.def]
+sema2-void-variable-ill-formed.cpp:9:43: error: variable has incomplete type 'void' [basic.def]

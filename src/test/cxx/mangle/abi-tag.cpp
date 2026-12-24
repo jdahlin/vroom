@@ -208,3 +208,14 @@ plain::Class not_inline() { return {}; }
 // MANGLE: _ZZZ11local_classI5OuterB1AEiT_ENKUlvE_clB3newEvE5valueB3new
 // MANGLE: _ZZZ11local_classIN3lib2v26StringEEiT_EN5Local6memberB3newES2_E5valueB3new
 // MANGLE: _ZZZ11local_classIN3lib2v26StringEEiT_ENKUlvE_clB3newEvE5valueB3new
+
+/* a function whose return type has tags: the names in its parameters have
+   none from their own types, though the return type's are written there */
+inline auto counter()
+{
+    return [](lib::String) { return 1; };
+}
+lib::String takes_counter(decltype(counter())) { return {}; }
+void void_counter(decltype(counter())) {}
+// MANGLE: _Z12void_counterZ7counterB3newvEUlN3lib2v26StringEE_
+// MANGLE: _Z13takes_counterZ7countervEUlN3lib2v26StringEE_
