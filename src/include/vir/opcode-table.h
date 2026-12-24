@@ -124,6 +124,8 @@ inline constexpr std::array opcode_rows{
                    vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Smulhi, "smulhi", vir::VirFormStd,
                    vir::VirTypeMaskI64, I64, I64, None, 0, vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::Umulwide, "umulwide", vir::VirFormStd,
+                   vir::VirTypeMaskMulti, I64, I64, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Neg, "neg", vir::VirFormStd,
                    vir::VirTypeMaskI | vir::VirTypeMaskVi, T, None, None,
                    vir::detail::opcode_table_arithmetic_flags,

@@ -1478,6 +1478,16 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Hint:
     case vir::Op::Prefetch:
         return true;
+    case vir::Op::Umulwide: {
+        const common::UInt128 product =
+            static_cast<common::UInt128>(a.lo) * b.lo;
+        r.lo = pool_add(2);
+        pool_[r.lo] = {};
+        pool_[r.lo].lo = static_cast<uint64_t>(product);
+        pool_[r.lo + 1] = {};
+        pool_[r.lo + 1].lo = static_cast<uint64_t>(product >> 64);
+        break;
+    }
     case vir::Op::Proj:
         r = pool_[values_[in->a].lo + in->b];
         r.lo = truncate(r.lo, in->type);

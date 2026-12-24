@@ -734,6 +734,14 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                                  vir::verify_type_name(in->type));
                 return;
             }
+        } else if (pr->op == vir::Op::Umulwide) {
+            if (in->b >= 2 || in->type != vir::Type::I64) {
+                vir::verify_fail(
+                    v, "T6", b, i,
+                    "proj: a umulwide has 2 pieces of i64, no piece %u of %s",
+                    in->b, vir::verify_type_name(in->type));
+                return;
+            }
         } else if (pr->op == vir::Op::Call || pr->op == vir::Op::Invoke) {
             uint32_t off = pr->b;
             const char *e = vir::verify_signature_check(f, off);

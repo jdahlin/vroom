@@ -128,6 +128,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Urem:
     case vir::Op::Smulhi:
     case vir::Op::Umulhi:
+    case vir::Op::Umulwide:
         return true;
     case vir::Op::U2f:
         return f->insns[i->a].type == vir::Type::I32 ||
@@ -1254,19 +1255,57 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, int reg,
     return true;
 }
 
+/* what may stand between a compare and what reads its flags: no instruction of these is one that
+   the check of the records below does not see */
+static bool flags_may_pass(const vir::Insn &between)
+{
+    switch (between.op) {
+    case vir::Op::Ptradd:
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+        return true;
+    case vir::Op::Select:
+        return !vir::register_class(between.type);
+    default:
+        return false;
+    }
+}
+
+/* whether a record behind the compare's setcc reads its register (a copy of the allocator's) */
+static bool setcc_is_read(const X64VirContext *context)
+{
+    const CodegenContext *e = context->context;
+    const Record *records = e->x64_context->records;
+    const uint64_t result = uint64_t{1}
+                            << records[context->setcc_record].registers[0];
+
+    for (uint32_t k = context->setcc_record + 1;
+         k < e->x64_context->record_count; k++)
+        if (x64_record_effects(e, &records[k]).used & result)
+            return true;
+    return false;
+}
+
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
                                       uint32_t v, uint32_t value, int reg)
 {
     CodegenContext *e = context->context;
     bool flags = context->compare_condition == value &&
                  context->compare_block == b && v > value;
-    /* (between the compare and its user only pointer and integer additions, which the loop below
-       checks for what they do to the flags: an increment sunk behind the compare) */
+    /* (an increment sunk behind the compare, a select on the same one; the loop below checks what
+       they do to the flags) */
+    uint32_t reads = 1;
     for (uint32_t k = value + 1; flags && k < v; k++) {
-        vir::Op op = context->function->insns[k].op;
+        const vir::Insn &between = context->function->insns[k];
 
-        flags =
-            op == vir::Op::Ptradd || op == vir::Op::Add || op == vir::Op::Sub;
+        flags = flags_may_pass(between);
+        /* (if the flags hold at v they held here, and the select read them too) */
+        if (between.op == vir::Op::Select && between.a == value)
+            reads++;
     }
     uint8_t cc = X64ConditionNe;
     if (flags) {
@@ -1281,8 +1320,9 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
     }
     if (flags) {
         cc = e->x64_context->records[context->setcc_record].condition;
-        if (context->uses[value] == 1 &&
-            context->allocation->slot[value] == VIR_BLOCK_NONE) {
+        if (context->uses[value] == reads &&
+            context->allocation->slot[value] == VIR_BLOCK_NONE &&
+            (reads == 1 || !setcc_is_read(context))) {
             memmove(&e->x64_context->records[context->setcc_record],
                     &e->x64_context->records[context->setcc_record + 1],
                     (e->x64_context->record_count - context->setcc_record - 1) *

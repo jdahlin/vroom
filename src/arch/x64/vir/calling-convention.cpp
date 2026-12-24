@@ -334,6 +334,15 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         } else {
             x->result = Rax;
         } /* the exception, the selector */
+    } else if (i->op == vir::Op::Proj &&
+               f->insns[i->a].op == vir::Op::Umulwide) {
+        x->result = Rax;
+        if (i->b)
+            x->result = Rdx;
+    } else if (i->op == vir::Op::Umulwide) {
+        x->operand_count = 2;
+        x->operands[0] = Rax;
+        x->clobbered[0] = (1u << Rax) | (1u << Rdx);
     } else if (i->op == vir::Op::Proj) {
         x->result =
             x64_vir_return_register(f->extra[f->insns[i->a].b + 1], i->b);

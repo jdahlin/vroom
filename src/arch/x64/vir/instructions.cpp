@@ -2844,25 +2844,24 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_text_append(context, s.data());
         return;
     }
+    case vir::Op::Umulwide: /* (its projs name rax and rdx) */
+        x64_record_emit_three_registers(e, X64OpMulw, 8, X64RegisterNone, c,
+                                        X64RegisterNone);
+        return;
     case vir::Op::Smulhi:
-    case vir::Op::Umulhi:
+    case vir::Op::Umulhi: {
         if (vir::type_is_vector(i->type)) {
             vector_operation_emit(context, *i, d, a, c);
             return;
         }
-        x64_record_emit_three_registers(e, X64OpMov, sz, R11, c,
+        /* (c may be rdx, or rax: it is read before either is written) */
+        auto multiply = X64OpMulw;
+        if (i->op == vir::Op::Smulhi)
+            multiply = X64OpSmulw;
+        x64_record_emit_three_registers(e, multiply, sz, X64RegisterNone, c,
                                         X64RegisterNone);
-        {
-            int selected_20 = 0;
-            if (i->op == vir::Op::Smulhi) {
-                selected_20 = X64OpSmulw;
-            } else {
-                selected_20 = X64OpMulw;
-            }
-            x64_record_emit_three_registers(e, selected_20, sz, X64RegisterNone,
-                                            R11, X64RegisterNone);
-            return;
-        }
+        return;
+    }
     case vir::Op::Sdiv:
     case vir::Op::Udiv:
     case vir::Op::Srem:

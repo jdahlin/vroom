@@ -616,6 +616,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("rotate-form", 11)}, /* vir/pass/rotate-form.cpp */
+    /* both halves of a 128-bit product: one mul (x86-64; arm64 has an instruction for each) */
+    {.name = "wide-products",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir =
+         vir::pass_find("wide-products", 13)}, /* vir/pass/wide-products.cpp */
     /* after every rewrite of the simplifier, which expects a count of the shifted value's type
        and makes one again (shift-counts.cpp); then canon for the conversions left unused */
     {.name = "shift-counts",
