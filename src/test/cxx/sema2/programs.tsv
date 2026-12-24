@@ -2343,6 +2343,7 @@ secondary-vtables	compiles
 sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
 sema2-abi-tag-components	compiles
+sema2-abi-tag-local	compiles
 sema2-access-paths	compiles
 sema2-address-numbers	compiles
 sema2-address-of-sized-overload	compiles

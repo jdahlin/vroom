@@ -469,8 +469,44 @@ class ItaniumMangler
     bool unqualified_name_without_tags(sema::Declared e, bool as_type);
     void abi_tags(sema::Declared e);
     void implicit_abi_tags(sema::Declared e, OwnedArray<TokenIndex> &tags);
-    void declared_abi_tags(sema::Declared e, OwnedArray<TokenIndex> &tags);
-    void type_abi_tags(QualifiedType t, OwnedArray<TokenIndex> &tags);
+    /* tags being collected, each once */
+    struct AbiTags {
+        OwnedArray<TokenIndex> names;
+        /* the classes, enumerations and function types whose tags are in:
+           P<L, L> nested n deep names its innermost class 2^n times */
+        OwnedArray<TypeIndex> walked;
+        /* the namespaces an enclosing function's encoding named */
+        OwnedArray<sema::Declared> namespaces;
+        /* within such an encoding: only the tags that are spelled */
+        bool spelled_only = false;
+        /* whether t is walked for the first time */
+        bool enter(QualifiedType t)
+        {
+            bool before = false;
+            for (TypeIndex type : walked)
+                before = before || type == t.unqualified();
+            if (!before)
+                walked.append(t.unqualified());
+            return !before;
+        }
+        /* whether the tag of a namespace counts */
+        bool enter_namespace(sema::Declared n)
+        {
+            if (spelled_only) {
+                namespaces.append(n);
+                return false;
+            }
+            bool before = false;
+            for (sema::Declared named : namespaces)
+                before = before || named == n;
+            return !before;
+        }
+    };
+    void declared_abi_tags(sema::Declared e, AbiTags &tags);
+    void encoding_abi_tags(sema::Declared e, AbiTags &tags);
+    void argument_abi_tags(sema::Declared e, uint32_t i, uint32_t element,
+                           AbiTags &tags);
+    void type_abi_tags(QualifiedType t, AbiTags &tags);
     TokenIndex own_abi_tag(sema::Declared e);
     bool same_tag(TokenIndex a, TokenIndex b);
     bool has_tag(const OwnedArray<TokenIndex> &tags, TokenIndex tag);

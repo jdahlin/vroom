@@ -67,7 +67,7 @@ architecture_canonical(std::string_view name) /* (its digits are its name) */
 
 static std::string_view system_canonical(std::string_view written)
 {
-    /* (win32's digits are its name, mingw32's no version either) */
+    /* (win32's digits are its name) */
     if (names_equal(written, "win32"))
         return "windows";
     std::string_view name = version_removed(written);
@@ -133,6 +133,9 @@ VPRIV int target_query_answer(const pp::Opts *options, int query,
         return static_cast<int>(
             names_equal(architecture_canonical(operand), parts.architecture));
     case pp::PpBuiltinIsTargetOs:
+        /* (a triple's spelling of windows, which clang does not take for one as an operand) */
+        if (names_equal(version_removed(operand), "mingw"))
+            return 0;
         return static_cast<int>(
             names_equal(system_canonical(operand), parts.system));
     case pp::PpBuiltinIsTargetVendor:

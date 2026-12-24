@@ -290,8 +290,9 @@ struct Context {
     int nvis;
     bool ms_struct; /* #pragma ms_struct on/off/reset */
     /* #pragma STDC FP_CONTRACT and FENV_ACCESS (cc::AstBodyFlag*): in force here; in force
-       anywhere in the function so far; and that of the block that ended last */
-    uint8_t fp_state, fp_state_seen, fp_state_block;
+       anywhere in the function so far; at each statement of it so far; and what the function's
+       body gets, of the block that ended last */
+    uint8_t fp_state, fp_state_seen, fp_state_throughout, fp_state_block;
     struct cc::OpenTag *open_tags; /* the tags whose bodies are being parsed */
     /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
     struct cc::Pweak *pweak;

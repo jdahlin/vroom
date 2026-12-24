@@ -248,8 +248,9 @@ void Evaluator::mark_long_chain(Expression e)
 {
     constexpr uint32_t long_chain = 64;
     uint32_t length = 0;
-    for (Expression at = e;
-         at.kind() == ExpressionKind::Binary && !at.lowering_nonconstant();
+    for (Expression at = e; (at.kind() == ExpressionKind::Binary ||
+                             at.kind() == ExpressionKind::Logical) &&
+                            !at.lowering_nonconstant();
          at = at.left())
         length++;
     if (length < long_chain)

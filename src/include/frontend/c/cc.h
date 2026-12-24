@@ -483,7 +483,7 @@ enum { AstNodeCommaFpNonnegative = 1 };
 /* flags of a function's body block: what #pragma STDC said in it (C11 7.12.2, 7.6.1) */
 /* FP_CONTRACT OFF, somewhere in the body */
 inline constexpr uint8_t AstBodyFlagNoContraction = 1;
-/* FP_CONTRACT ON (over -ffp-contract=off) */
+/* FP_CONTRACT ON at each statement of the body (over -ffp-contract=off) */
 inline constexpr uint8_t AstBodyFlagContraction = 2;
 /* FENV_ACCESS ON */
 inline constexpr uint8_t AstBodyFlagFenvAccess = 4;

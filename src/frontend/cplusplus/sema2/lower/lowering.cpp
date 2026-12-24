@@ -2244,7 +2244,7 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     if (port::stack_guard_low()) {
         refuse(e.where(), "implimits",
                "lowering an expression nested deeper than the stack allows");
-        return b.integer(vir::Type::I32, 0);
+        return no_value(e.type(), b);
     }
     /* (an assignment's right operand, emitted before its object; one kept
        in float is made a value below) */
@@ -2522,7 +2522,48 @@ Value Lowering::no_value(Type type, FunctionBuilder &b)
    one of any, the right one of what is only tested */
 Value Lowering::logical(Expression e, FunctionBuilder &b, bool only_tested)
 {
-    using codegen::gen::Label;
+    /* a && b && c && ... groups to the left, as deep as it is long: a loop,
+       from the innermost operation out, not a recursion */
+    ScratchFrame<PendingLogical> outer(context.scratch);
+    Expression first = e.left();
+    while (first.kind() == ExpressionKind::Logical)
+        first = first.left();
+    /* (the operand evaluated first has no known value: nor has an operation
+       of the chain, each of which would be evaluated down to it) */
+    bool undecided = !decided(first);
+    while (e.left().kind() == ExpressionKind::Logical &&
+           (undecided || !decided(e.left()))) {
+        if (!only_tested || !leaves_right_out(e))
+            outer.append({.operation = e, .result = logical_result(b)});
+        e = e.left();
+        only_tested = true;
+    }
+    Value made = innermost_logical(e, b, only_tested);
+    for (uint32_t i = outer.size(); i-- > 0;)
+        made = logical_joined(outer[i], made, b);
+    return made;
+}
+
+/* where an operation keeps its value until its paths join */
+codegen::gen::Place Lowering::logical_result(FunctionBuilder &b)
+{
+    return {.address = b.slot(1, 1), .scalar = Scalar::Bool, .align = 1};
+}
+
+/* the outcome of e, only tested, is its left operand's */
+bool Lowering::leaves_right_out(Expression e)
+{
+    /* (a condition with a temporary is a full-expression with cleanups,
+       which clang does not take apart) */
+    uint32_t temporaries = conditions.materialized();
+    auto known = decided(e.right());
+    return known && (*known != 0) == e.is_logical_and() &&
+           conditions.materialized() == temporaries;
+}
+
+Value Lowering::innermost_logical(Expression e, FunctionBuilder &b,
+                                  bool only_tested)
+{
     if (auto known = decided(e.left())) {
         if ((*known != 0) != e.is_logical_and())
             return b.integer(vir::Type::I32, static_cast<int64_t>(*known != 0));
@@ -2530,17 +2571,20 @@ Value Lowering::logical(Expression e, FunctionBuilder &b, bool only_tested)
             return tested(e.right(), b);
         return expression(e.right(), b);
     }
-    /* (a condition with a temporary is a full-expression with cleanups,
-       which clang does not take apart) */
-    uint32_t temporaries = conditions.materialized();
-    if (only_tested)
-        if (auto known = decided(e.right());
-            known && (*known != 0) == e.is_logical_and() &&
-            conditions.materialized() == temporaries)
-            return tested(e.left(), b);
-    codegen::gen::Place result{
-        .address = b.slot(1, 1), .scalar = Scalar::Bool, .align = 1};
+    if (only_tested && leaves_right_out(e))
+        return tested(e.left(), b);
+    PendingLogical pending{.operation = e, .result = logical_result(b)};
     Value left = tested(e.left(), b);
+    return logical_joined(pending, left, b);
+}
+
+/* the rest of an operation whose left operand is emitted */
+Value Lowering::logical_joined(PendingLogical pending, Value left,
+                               FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    Expression e = pending.operation;
+    codegen::gen::Place result = pending.result;
     Label right = b.label();
     Label otherwise = b.label();
     Label joined = b.label();
@@ -2865,11 +2909,16 @@ Value Lowering::three_way(Expression e, FunctionBuilder &b)
     return b.convert(order, Scalar::I32, *scalar_of(e.type()));
 }
 
-Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
+Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
+                               FunctionBuilder &b)
 {
     using codegen::gen::Binary;
     using codegen::gen::Compare;
-    Value left = expression(e.left(), b);
+    Value left = {};
+    if (known_left)
+        left = *known_left;
+    else
+        left = expression(e.left(), b);
     Value right = expression(e.right(), b);
     BinaryOperator op = e.binary_operator();
     if (op != BinaryOperator::Add && op != BinaryOperator::Subtract) {
@@ -2917,10 +2966,10 @@ bool Lowering::continues_chain(Expression e)
     if (left.kind() != ExpressionKind::Binary ||
         e.binary_operator() == BinaryOperator::ThreeWay)
         return false;
-    if (e.right().type().as_complex() || e.right().type().as_pointer())
+    if (e.right().type().as_complex())
         return false;
     if (is_wide(left.type()) || !scalar_of(left.type()) ||
-        left.type().as_pointer() || padded_width(left.type()))
+        padded_width(left.type()))
         return false;
     if ((assignment && assignment->operand == left) ||
         (common && common->operand == left))
@@ -2954,7 +3003,7 @@ Value Lowering::binary(Expression e, Optional<Value> known_left,
     if (e.left().type().as_complex() || e.right().type().as_complex())
         return ComplexLowering(*this, b).compare(e);
     if (e.left().type().as_pointer() || e.right().type().as_pointer())
-        return pointer_binary(e, b);
+        return pointer_binary(e, known_left, b);
     if (e.left().type().as_member_pointer())
         return member_pointers_compared(e, b);
     Type operands = e.left().type().unqualified();

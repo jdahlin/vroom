@@ -22,4 +22,22 @@ array-too-large.c:10:44: error: array is too large (4'611'686'018'427'387'904 el
 array-too-large.c:11:31: error: array is too large (1'000 elements)
    11 | unsigned long t = sizeof(char[1000][1L<<60]);
       |                               ^
-8 errors generated.
+array-too-large.c:13:8: error: structure 'Two' is too large, which exceeds maximum allowed size of 1152921504606846976 bytes
+   13 | struct Two { char a[1UL<<59]; char b[1UL<<59]; };
+      |        ^
+array-too-large.c:15:8: error: structure 'Sixteen' is too large, which exceeds maximum allowed size of 1152921504606846976 bytes
+   15 | struct Sixteen { char a[16][1UL<<56]; char b[16][1UL<<56]; char c; };
+      |        ^
+array-too-large.c:19:7: error: structure 'Either' is too large, which exceeds maximum allowed size of 1152921504606846976 bytes
+   19 | union Either { char a[1UL<<60]; int b; };
+      |       ^
+array-too-large.c:21:18: error: array is too large (18'446'744'073'709'551'616 elements)
+   21 | extern char wide[(__int128)1<<64];
+      |                  ^
+array-too-large.c:22:20: error: array is too large (340'282'366'920'938'463'463'374'607'431'768'211'455 elements)
+   22 | extern char widest[(unsigned __int128)-1];
+      |                    ^
+array-too-large.c:23:22: error: 'negative' declared as an array with a negative size
+   23 | extern char negative[-(__int128)5];
+      |                      ^~~~~~~~~~~~
+14 errors generated.

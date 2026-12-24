@@ -64,12 +64,15 @@ Template:
 - **Fix and test**: the commit that adds this entry; `src/test/vcc/pragma-stdc.c` and
   `src/test/asm-shape/a64-fp-contract-pragma.c` fail without it.
 - **Class**: new: a construct that is accepted and dropped.
-- **Structure**: a pragma that changes what a program means is handled or reported, never skipped.
+- **Structure**: a pragma that changes what a program means is to be handled or reported, not skipped.
+  C++ still skips FENV_ACCESS, in both analyses (TODO.md, R24-101).  The flags are a function's: OFF in
+  one block counts for all of it, ON only when it holds at every statement.
 
 ### 2026-12-24 The tags of an inline namespace are missing from symbols
 - **Symptom**: none in a project; found by the review of 2026-12-24.  The default C++ analysis:
   a function that returns `std::string`, or a variable of its type, has a symbol without
-  libstdc++'s `B5cxx11`, so it does not link with what another compiler built.
+  libstdc++'s `B5cxx11`, so it does not link with what another compiler built; and a static variable
+  of a template or inline function is another one than the other compiler's.
 - **Reduced**: `#include <string>` and `std::string f() { return {}; }`: `_Z1fv` for `_Z1fB5cxx11v`.
 - **Root cause**: a namespace's `abi_tag` was dropped, on the belief that clang never writes it.
   It is not written after the namespace's name, but it is a tag of the classes in it, which a

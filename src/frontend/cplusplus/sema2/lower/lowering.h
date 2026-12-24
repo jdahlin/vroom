@@ -654,12 +654,25 @@ class Lowering
     codegen::gen::Value three_way(Expression e,
                                   codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
+                                       Optional<codegen::gen::Value> known_left,
                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
     /* [expr.log.and], [expr.log.or]: the right operand evaluated only
        when the left does not decide */
     codegen::gen::Value logical(Expression e, codegen::gen::FunctionBuilder &b,
                                 bool only_tested = false);
+    struct PendingLogical {
+        Expression operation;
+        codegen::gen::Place result;
+    };
+    codegen::gen::Place logical_result(codegen::gen::FunctionBuilder &b);
+    bool leaves_right_out(Expression e);
+    codegen::gen::Value innermost_logical(Expression e,
+                                          codegen::gen::FunctionBuilder &b,
+                                          bool only_tested);
+    codegen::gen::Value logical_joined(PendingLogical pending,
+                                       codegen::gen::Value left,
+                                       codegen::gen::FunctionBuilder &b);
     /* what is folded (folded-conditions.cpp) */
     /* the const variables initialized with data whose value is no constant
        expression's */

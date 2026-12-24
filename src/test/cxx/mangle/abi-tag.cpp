@@ -46,6 +46,10 @@ struct String {
     String own();
 };
 enum Kind { none };
+template <class T> struct Box {
+};
+extern int object;
+int object;
 } // namespace v2
 template <class T> struct List {
     T front();
@@ -112,3 +116,95 @@ lib::String (*function)(Outer);
 // MANGLE: _ZN5OuterB1A4bothB3newEv
 // MANGLE: _ZN6Holder4keptB3newE
 // MANGLE: _ZN6HoldercvN3lib2v26StringEEv
+
+/* what is local to a function has the tags of its type that the function's
+   own encoding does not spell: B3new is not in _Z4keptIN3lib2v26StringEE.. */
+template <class T> T &kept(T)
+{
+    static T value;
+    return value;
+}
+template <class T> struct Keeps {
+    T &get()
+    {
+        static T value;
+        return value;
+    }
+};
+inline int tagged(Outer)
+{
+    static Outer value;
+    static lib::String other;
+    return sizeof(value) + sizeof(other);
+}
+template <class T> int local_class(T t)
+{
+    struct Local {
+        T member(T)
+        {
+            static T value;
+            return value;
+        }
+    };
+    auto closure = [] {
+        static lib::String value;
+        return value;
+    };
+    closure();
+    Local().member(t);
+    return 0;
+}
+inline int uses = (kept(lib::String()), kept(Outer()), Keeps<lib::String>().get(), tagged({}),
+                   local_class(lib::String()), local_class(Outer()), 0);
+
+/* a template and a value among the arguments bring theirs */
+template <template <class> class> struct Takes {
+};
+template <auto> struct Value {
+};
+lib::String of_template(Takes<lib::v2::Box>) { return {}; }
+Takes<lib::v2::Box> template_of() { return {}; }
+lib::String of_value(Value<lib::none>) { return {}; }
+Value<lib::none> value_of() { return {}; }
+lib::String of_address(Value<&lib::v2::object>) { return {}; }
+
+/* each type is looked at once: this one names its innermost 2^40 times */
+template <class A, class B> struct Two {
+};
+template <int n> struct Nested {
+    using Type = Two<typename Nested<n - 1>::Type, typename Nested<n - 1>::Type>;
+};
+template <> struct Nested<0> {
+    using Type = lib::String;
+};
+Nested<40>::Type nested() { return {}; }
+Nested<40>::Type nested(lib::String) { return {}; }
+
+/* ignored on a namespace that is not inline */
+namespace plain __attribute__((abi_tag("ignored")))
+{
+struct Class {
+};
+} // namespace plain
+plain::Class not_inline() { return {}; }
+// MANGLE: _Z10not_inlinev
+// MANGLE: _Z10of_address5ValueIXadL_ZN3lib2v26objectEEEE
+// MANGLE: _Z11of_template5TakesIN3lib2v23BoxEE
+// MANGLE: _Z11template_ofB3newv
+// MANGLE: _Z6nestedB3newv
+// MANGLE: _Z6nestedN3lib2v26StringE
+// MANGLE: _Z8of_value5ValueILN3lib2v24KindE0EE
+// MANGLE: _Z8value_ofB3newv
+// MANGLE: _ZZ11local_classI5OuterB1AEiT_EN5Local6memberES0_
+// MANGLE: _ZZ11local_classI5OuterB1AEiT_ENKUlvE_clB3newEv
+// MANGLE: _ZZ11local_classIN3lib2v26StringEEiT_EN5Local6memberB3newES2_
+// MANGLE: _ZZ11local_classIN3lib2v26StringEEiT_ENKUlvE_clB3newEv
+// MANGLE: _ZZ4keptI5OuterB1AERT_S1_E5value
+// MANGLE: _ZZ4keptIN3lib2v26StringEERT_S3_E5valueB3new
+// MANGLE: _ZZ6tagged5OuterB1AE5otherB3new
+// MANGLE: _ZZ6tagged5OuterB1AE5value
+// MANGLE: _ZZN5KeepsIN3lib2v26StringEE3getEvE5valueB3new
+// MANGLE: _ZZZ11local_classI5OuterB1AEiT_EN5Local6memberES0_E5value
+// MANGLE: _ZZZ11local_classI5OuterB1AEiT_ENKUlvE_clB3newEvE5valueB3new
+// MANGLE: _ZZZ11local_classIN3lib2v26StringEEiT_EN5Local6memberB3newES2_E5valueB3new
+// MANGLE: _ZZZ11local_classIN3lib2v26StringEEiT_ENKUlvE_clB3newEvE5valueB3new

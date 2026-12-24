@@ -214,7 +214,8 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         entity_table.add_declaration(entered, n);
         scope = as_scope(entered).value();
     }
-    if (abi_tag)
+    /* (clang and GCC ignore it on a namespace that is not inline) */
+    if (abi_tag && entity_table[scope].inline_)
         entity_table[scope].abi_tag = abi_tag;
     if (namespace_visibility) {
         entity_table[scope].gnu_flags -= gnu_visibility_flags;

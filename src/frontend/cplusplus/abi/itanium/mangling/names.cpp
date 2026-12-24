@@ -359,36 +359,84 @@ TokenIndex ItaniumMangler::own_abi_tag(sema::Declared e)
     return analysis.template_abi_tag(e);
 }
 
-/* the tags e's name carries: of it, of the scopes around it (a namespace's
-   too: libstdc++'s __cxx11, of std::string) and of the template arguments of
-   each specialization among them */
-void ItaniumMangler::declared_abi_tags(sema::Declared e,
-                                       OwnedArray<TokenIndex> &tags)
+/* the tags e's name carries: of the scopes around it (a namespace's too:
+   libstdc++'s __cxx11, of std::string), of it, and of the template arguments
+   of each specialization among them.  [impl.clang] Of a function around it, a
+   local entity's name has the tags the function's encoding spells (B1x), not
+   those of a namespace it names; and what that encoding named is a
+   substitution after it, which brings none */
+void ItaniumMangler::declared_abi_tags(sema::Declared e, AbiTags &tags)
 {
     const Entities &table = analysis.entity_table;
-    TokenIndex own = own_abi_tag(e);
-    if (own && !has_tag(tags, own))
-        tags.append(own);
-    if (table[e].instantiation)
-        for (uint32_t i = 0; i < analysis.specialization_argument_count(e); i++)
-            for (uint32_t k = 0;
-                 k < analysis.specialization_argument_elements(e, i); k++) {
-                uint32_t element = k;
-                if (analysis.specialization_argument_is_pack(e, i))
-                    element = k + 1;
-                QualifiedType argument;
-                if (analysis.specialization_type_argument(e, i, argument,
-                                                          element))
-                    type_abi_tags(argument, tags);
-            }
     const sema::Scope scope = table[e].enclosing;
-    if (!scope.is_global())
-        declared_abi_tags(analysis.declared_of(scope), tags);
+    if (!scope.is_global()) {
+        sema::Declared around = analysis.declared_of(scope);
+        if (table[around].kind == Entity::Kind::Function) {
+            ScopedValue<bool> spelled(tags.spelled_only, true);
+            encoding_abi_tags(around, tags);
+        } else {
+            declared_abi_tags(around, tags);
+        }
+    }
+    TokenIndex own = own_abi_tag(e);
+    if (own && table[e].kind == Entity::Kind::NamespaceEntity)
+        if (!tags.enter_namespace(e))
+            own = TokenIndex{};
+    if (own && !has_tag(tags.names, own))
+        tags.names.append(own);
+    if (!table[e].instantiation)
+        return;
+    for (uint32_t i = 0; i < analysis.specialization_argument_count(e); i++)
+        for (uint32_t k = 0;
+             k < analysis.specialization_argument_elements(e, i); k++) {
+            uint32_t element = k;
+            if (analysis.specialization_argument_is_pack(e, i))
+                element = k + 1;
+            argument_abi_tags(e, i, element, tags);
+        }
+}
+
+/* ... and those of a function's <bare-function-type>, which has the return
+   type of a function template's specialization */
+void ItaniumMangler::encoding_abi_tags(sema::Declared e, AbiTags &tags)
+{
+    declared_abi_tags(e, tags);
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::Function ||
+        record(x.type).kind != Type::Kind::Function)
+        return;
+    for (QualifiedType parameter :
+         analysis.type_table.parameters(x.type.unqualified()))
+        type_abi_tags(parameter, tags);
+    if (x.instantiation)
+        type_abi_tags(record(x.type).operand, tags);
+}
+
+/* the tags in the <template-arg> of element of argument i of e */
+void ItaniumMangler::argument_abi_tags(sema::Declared e, uint32_t i,
+                                       uint32_t element, AbiTags &tags)
+{
+    QualifiedType argument;
+    Optional<sema::Declared> named;
+    uint32_t parameter = 0;
+    bool reference = false;
+    if (analysis.specialization_type_argument(e, i, argument, element)) {
+        type_abi_tags(argument, tags);
+    } else if (analysis.specialization_template_name(e, i, named, parameter,
+                                                     element)) {
+        if (named)
+            declared_abi_tags(analysis.declared_of(analysis.index_of(named)),
+                              tags);
+    } else if (analysis.specialization_address(e, i, named, reference,
+                                               element)) {
+        encoding_abi_tags(analysis.declared_of(analysis.index_of(named)), tags);
+    } else if (analysis.specialization_argument_is_value(e, i, element)) {
+        type_abi_tags(analysis.specialization_argument(e, i, element), tags);
+    }
 }
 
 /* the tags of the classes and enumerations t is made of */
-void ItaniumMangler::type_abi_tags(QualifiedType t,
-                                   OwnedArray<TokenIndex> &tags)
+void ItaniumMangler::type_abi_tags(QualifiedType t, AbiTags &tags)
 {
     const struct Type &r = record(t);
     switch (r.kind) {
@@ -404,6 +452,8 @@ void ItaniumMangler::type_abi_tags(QualifiedType t,
             declared_abi_tags(analysis.declared_of(r.entity), tags);
         return;
     case Type::Kind::Function:
+        if (!tags.enter(t))
+            return;
         type_abi_tags(r.operand, tags);
         for (QualifiedType parameter :
              analysis.type_table.parameters(t.unqualified()))
@@ -411,7 +461,7 @@ void ItaniumMangler::type_abi_tags(QualifiedType t,
         return;
     case Type::Kind::ClassType:
     case Type::Kind::Enumeration:
-        if (r.entity)
+        if (r.entity && tags.enter(t))
             declared_abi_tags(analysis.declared_of(r.entity), tags);
         return;
     default:
@@ -427,8 +477,7 @@ void ItaniumMangler::implicit_abi_tags(sema::Declared e,
                                        OwnedArray<TokenIndex> &tags)
 {
     const Entity &x = analysis.entity_table[e];
-    OwnedArray<TokenIndex> of_type;
-    OwnedArray<TokenIndex> written;
+    AbiTags of_type;
     if (x.kind == Entity::Kind::Variable) {
         type_abi_tags(x.type, of_type);
     } else if (x.kind == Entity::Kind::Function && !x.instantiation &&
@@ -436,15 +485,12 @@ void ItaniumMangler::implicit_abi_tags(sema::Declared e,
                record(x.type).kind == Type::Kind::Function) {
         type_abi_tags(record(x.type).operand, of_type);
     }
-    if (of_type.empty())
+    if (of_type.names.empty())
         return;
-    declared_abi_tags(e, written);
-    if (x.kind == Entity::Kind::Function)
-        for (QualifiedType parameter :
-             analysis.type_table.parameters(x.type.unqualified()))
-            type_abi_tags(parameter, written);
-    for (TokenIndex tag : of_type)
-        if (!has_tag(written, tag))
+    AbiTags written;
+    encoding_abi_tags(e, written);
+    for (TokenIndex tag : of_type.names)
+        if (!has_tag(written.names, tag))
             tags.append(tag);
 }
 

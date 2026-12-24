@@ -503,13 +503,9 @@ class ExpressionRules
                                         Expression operand);
     /* [expr.log.and], [expr.log.or] */
     template <class Operation>
-    Analysed<Expression> logical_operation(Operation written, bool and_)
-    {
-        auto parts = written.binary();
-        return logical_operation(
-            written, {parts.left(), parts.op(), parts.right()}, and_);
-    }
-    Analysed<Expression> logical_operation(SyntaxElement written,
+    Analysed<Expression> logical_operation(Operation written, bool and_);
+    Analysed<Expression> logical_operation(Analysed<Expression> left,
+                                           SyntaxElement written,
                                            BinaryOperands parts, bool and_);
     Analysed<Expression> logical_values(Location at, bool and_, Expression left,
                                         Expression right);

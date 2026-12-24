@@ -56,6 +56,10 @@ struct Mangler::AbiTags {
     /* the classes and function types whose tags are in: P<L, L> nested n
        deep names its innermost class 2^n times */
     OwnedArray<Type> walked;
+    /* the namespaces an enclosing function's encoding named */
+    OwnedArray<Declaration> namespaces;
+    /* within such an encoding: only the tags that are spelled */
+    bool spelled_only = false;
 
     /* whether `type` is walked for the first time */
     bool enter(Type type)
@@ -65,6 +69,19 @@ struct Mangler::AbiTags {
                 return false;
         walked.append(type);
         return true;
+    }
+
+    /* whether the tag of a namespace counts */
+    bool enter_namespace(Declaration n)
+    {
+        if (spelled_only) {
+            namespaces.append(n);
+            return false;
+        }
+        bool before = false;
+        for (Declaration named : namespaces)
+            before = before || named == n;
+        return !before;
     }
 
     bool has(Name tag) const
@@ -1609,25 +1626,57 @@ void Mangler::unqualified_name(Declaration entity)
     abi_tags(entity);
 }
 
-/* the tags `entity`'s name carries: of it, of the scopes around it, and
-   of the template arguments of each specialization among them */
+/* [impl.clang]: the tags in an entity's name: of the scopes around it, a
+   namespace's too (libstdc++'s __cxx11, of std::string), of it, and of the
+   template arguments.  Of a function around it, a local entity's name has the
+   tags the function's encoding spells (B1x), not those of a namespace it
+   names; and what that encoding named is a substitution after it, which
+   brings none */
 void Mangler::declared_tags(Declaration entity, AbiTags &tags) const
 {
-    for (Optional<Declaration> d = entity; d; d = d->scope().owner()) {
-        if (auto tag = d->abi_tag())
-            tags.add(*tag);
-        Optional<Specialization> made;
-        if (auto c = d->as_class())
-            made = c->specialization();
-        else if (auto function = d->as_function())
-            made = function->specialization();
-        else if (auto variable = d->as_variable())
-            made = variable->specialization();
-        if (made)
-            argument_tags(*made, tags);
-        if (d->scope().is_global())
-            break;
+    Scope region = entity.scope().outside_template_parameters();
+    Optional<Declaration> around = region.owner();
+    if (auto function = region.function())
+        around = *function;
+    if (auto c = entity.as_class(); c && c->is_closure())
+        if (auto within = c->closure()->context(); within)
+            around = within;
+    if (around && around->as_function()) {
+        Restore<bool> spelled(tags.spelled_only, true);
+        encoding_tags(*around, tags);
+    } else if (around) {
+        declared_tags(*around, tags);
     }
+    if (auto tag = entity.abi_tag();
+        tag && (!entity.as_namespace() || tags.enter_namespace(entity)))
+        tags.add(*tag);
+    else if (!tag && entity.as_namespace())
+        (void)tags.enter_namespace(entity);
+    Optional<Specialization> made;
+    if (auto c = entity.as_class())
+        made = c->specialization();
+    else if (auto function = entity.as_function())
+        made = function->specialization();
+    else if (auto variable = entity.as_variable())
+        made = variable->specialization();
+    if (made)
+        argument_tags(*made, tags);
+}
+
+/* ... and in a function's <bare-function-type>, which has the return type of
+   a function template's specialization */
+void Mangler::encoding_tags(Declaration entity, AbiTags &tags) const
+{
+    declared_tags(entity, tags);
+    auto function = entity.as_function();
+    if (!function)
+        return;
+    for (auto parameter : function->parameters())
+        type_tags(parameter.type, tags);
+    Name name = function->name();
+    if (function->specialization() && !name.is_constructor() &&
+        !name.is_destructor() && !name.is_conversion())
+        type_tags(function->declared_return_type(), tags);
 }
 
 void Mangler::argument_tags(Specialization made, AbiTags &tags) const
@@ -1638,7 +1687,27 @@ void Mangler::argument_tags(Specialization made, AbiTags &tags) const
             type_tags(made.argument_type(i), tags);
         if (argument.kind == TemplateArgumentKind::Pack)
             argument_tags(made.elements(i), tags);
+        if (argument.kind == TemplateArgumentKind::Template)
+            declared_tags(context.named_template(argument), tags);
+        if (argument.kind == TemplateArgumentKind::Value)
+            value_tags(context.bound_type(argument.type),
+                       context.value_of(argument).low, tags);
     }
+}
+
+/* ... the entity an address names, or the value's type */
+void Mangler::value_tags(Type type, uint64_t value, AbiTags &tags) const
+{
+    if (type.as_member_pointer() && value) {
+        encoding_tags(context.member_of_value(value), tags);
+        return;
+    }
+    if (type.as_reference() || (type.as_pointer() && value)) {
+        ConstantAddress address = ConstantAddress::from_value(value);
+        encoding_tags(context.declaration(address.declaration()), tags);
+        return;
+    }
+    type_tags(type, tags);
 }
 
 /* [impl.clang]: the tags of the types `type` is made of */
@@ -1670,7 +1739,8 @@ void Mangler::type_tags(Type type, AbiTags &tags) const
         return;
     }
     if (auto enumeration = type.as_enumeration()) {
-        declared_tags(*enumeration, tags);
+        if (tags.enter(type.unqualified()))
+            declared_tags(*enumeration, tags);
         return;
     }
     auto class_ = type.as_class();
@@ -1706,13 +1776,11 @@ Mangler::AbiTags Mangler::tags_of(Declaration entity) const
         if (!function->specialization() && signature_of != function &&
             !name.is_constructor() && !name.is_destructor() &&
             !name.is_conversion()) {
-            implicit = function->declared_return_type();
-            for (auto parameter : function->parameters())
-                type_tags(parameter.type, present);
+            implicit = function->return_type();
         }
     }
     if (implicit) {
-        declared_tags(entity, present);
+        encoding_tags(entity, present);
         AbiTags of_type;
         type_tags(*implicit, of_type);
         for (Name tag : of_type.names)

@@ -17,8 +17,25 @@ template <class T> T dependent(T a)
 }
 constexpr int folded = THOUSAND(1);
 
+// the left operand is a pointer, or a truth value
+const char *moved(const char *p, int b) { return p + TWENTY_THOUSAND(b); }
+#define ANDED(x) x && x && x && x && x && x && x && x && x && x
+bool all(int a)
+{
+    return ANDED(ANDED(ANDED(ANDED(a)))) && ANDED(ANDED(ANDED(ANDED(a))));
+}
+int chosen(int a)
+{
+    if (ANDED(ANDED(ANDED(a))) && a > 1)
+        return 1;
+    return 0;
+}
+
+static char bytes[40000];
 int main()
 {
     printf("%d %d %d\n", sum(3), dependent(2), folded);
+    printf("%d\n", (int)(moved(bytes, 1) - bytes));
+    printf("%d %d %d %d\n", all(0), all(5), chosen(1), chosen(2));
     return 0;
 }

@@ -25,15 +25,15 @@ foreach(flag -c -S)
 endforeach()
 # __is_target_arch and its like, answered from the triple
 foreach(row
-    "x86_64-unknown-linux-gnu|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
-    "x86_64-linux-gnu|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
-    "x86_64-pc-linux-musl|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 0 1 0 0 0\nenvironment 0 1 0 0 0\nvariant 0 0"
-    "aarch64-linux-gnu|arch 0 0 1 1 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
-    "x86_64-w64-mingw32|arch 1 1 0 0 0\nos 0 1 1 0 0 0\nvendor 0 0 1 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
-    "x86_64-pc-windows-msvc|arch 1 1 0 0 0\nos 0 1 1 0 0 0\nvendor 0 1 0 0 0\nenvironment 0 0 1 0 0\nvariant 0 0"
-    "arm64-apple-macos11|arch 0 0 1 1 0\nos 0 0 0 1 1 0\nvendor 0 0 0 1 0\nenvironment 0 0 0 1 0\nvariant 0 0"
-    "arm64-apple-darwin|arch 0 0 1 1 0\nos 0 0 0 1 1 0\nvendor 0 0 0 1 0\nenvironment 0 0 0 1 0\nvariant 0 0"
-    "x86_64-linux|arch 1 1 0 0 0\nos 1 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 0 0 0 1 0\nvariant 0 0")
+    "x86_64-unknown-linux-gnu|arch 1 1 0 0 0\nos 1 0 0 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-linux-gnu|arch 1 1 0 0 0\nos 1 0 0 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-pc-linux-musl|arch 1 1 0 0 0\nos 1 0 0 0 0 0 0 0\nvendor 0 1 0 0 0\nenvironment 0 1 0 0 0\nvariant 0 0"
+    "aarch64-linux-gnu|arch 0 0 1 1 0\nos 1 0 0 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-w64-mingw32|arch 1 1 0 0 0\nos 0 1 1 0 0 0 0 0\nvendor 0 0 1 0 0\nenvironment 1 0 0 0 0\nvariant 0 0"
+    "x86_64-pc-windows-msvc|arch 1 1 0 0 0\nos 0 1 1 0 0 0 0 0\nvendor 0 1 0 0 0\nenvironment 0 0 1 0 0\nvariant 0 0"
+    "arm64-apple-macos11|arch 0 0 1 1 0\nos 0 0 0 1 1 0 0 0\nvendor 0 0 0 1 0\nenvironment 0 0 0 1 0\nvariant 0 0"
+    "arm64-apple-darwin|arch 0 0 1 1 0\nos 0 0 0 1 1 0 0 0\nvendor 0 0 0 1 0\nenvironment 0 0 0 1 0\nvariant 0 0"
+    "x86_64-linux|arch 1 1 0 0 0\nos 1 0 0 0 0 0 0 0\nvendor 1 0 0 0 0\nenvironment 0 0 0 1 0\nvariant 0 0")
   string(REPLACE "|" ";" row "${row}")
   list(GET row 0 triple)
   list(GET row 1 answers)

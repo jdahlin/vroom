@@ -67,6 +67,7 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
         int errs = c->errors;
 
         c->fp_state_seen = c->fp_state;
+        c->fp_state_throughout = UINT8_MAX;
         body = cc::compound_statement_parse(c, nullptr);
         fp_state = c->fp_state_block;
         clean =
