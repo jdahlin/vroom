@@ -503,8 +503,15 @@ static const VirbuildPass virbuild_passes[] = {
        and the difference it reads in one block) */
     {.name = "x86-operators",
      .run = virbuild_pass_x86_operators,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagTargetAsked,
      .vir = nullptr}, /* arch/x64/vir/operators.cpp */
+    /* what the joins of floats that row made are made of (vir/pass/lane-moves.cpp) */
+    {.name = "lane-moves-joined",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("lane-moves", 10)},
     /* a division of 16-bit lanes, whose divisor is a constant now if it ever is, is a product
        (vir/pass/lane-division.cpp); the lowering has no other */
     {.name = "lane-division",
@@ -584,6 +591,11 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("unroll-counted", 14),
      .option =
          &cc::Optimizations::unroll_loops}, /* vir/pass/unroll-counted.cpp */
+    /* the copies' `i + 1` (vir/pass/address-offsets.cpp) */
+    {.name = "address-offsets-unrolled",
+     .run = nullptr,
+     .flags = VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("address-offsets", 15)},
     {.name = "hoist-loop-addresses",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,

@@ -264,6 +264,12 @@ UB.
 - **the exposed set**, in every other case (`i2p`, `load`, `param`, `proj`,
   a call result, a non-symbol `iconst`).
 
+A `param` is a pointer made before the function's slots were: no slot of the function
+is in its exposed set.  The memory at the `sret` parameter (group `0xffff`) is
+storage the caller made for this call and names in no other way: while that
+parameter is used only as an address and in `ptradd`, an access not based on it does not
+reach that memory (`vir/alias.h`, `pointers_distinct`).
+
 6.4 **Exposed.** A slot is exposed if a pointer based on it is used as
 anything other than: the address operand of `load`, `store`, `memcpy`,
 `memset`, an atomic operation or `va_start`/`va_arg`; the pointer operand of

@@ -155,7 +155,7 @@ last unmarked one changed the function.
 | `merge-stores`, `pair-stores` | `-O1` | constants, one value, or a vector's two lanes stored side by side are one store, two 64-bit ones where a loop stores a value from in front of it |
 | `overwritten-stores` | `-O1` | a store another store covers before any read |
 | `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
-| `x86-operators` | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`) |
+| `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
 | `address-clone`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement |
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
@@ -163,6 +163,7 @@ last unmarked one changed the function.
 | `hoist-loop-constants-again` | `-O1` | |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
+| `address-offsets-unrolled`* | `-O2` | the copies' `i + 1` as displacements |
 | `hoist-loop-addresses`, `hoist-loop-loads` | `-O1` | see the options below |
 | `rotate-loops`, `hoist-loop-loads-rotated`*, `hoist-loop-values-again` | `-O1` | a loop's test at its end when a load can then leave the loop |
 | `loop-carried-loads` | `-O1` | `*p += a[i]` carries the sum in a register and still stores it each round; also past several stores to it in a round |
@@ -202,8 +203,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   wrap in the vector iterations.
 - **Loop constants** (`vir/pass/hoist-loop-constants.cpp`): in an innermost loop
   without calls, up to six constants that cost instructions each round (a
-  symbol's address, a floating-point constant, a compare's bound that is not
-  an immediate) are made once in front of the loop.
+  symbol's address, a floating-point constant, an operand of a compare or of integer
+  arithmetic that is not an immediate, as a hash's multiplier) are made once in front of the loop.
 
 Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 
@@ -217,13 +218,13 @@ up.  An option overrides the level whatever their order.
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
 | `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
-| `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
+| `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, operands of compares and integer arithmetic that are no immediate, vector splats of a constant (in a loop without calls) |
 | `-funroll-loops` | `-O2`, not `-Os` or `-Oz` | VIR: a small loop whose number of rounds is known when it starts runs 2, 4 or 8 of them at a time, the most that stay within 28 instructions, then the rest one by one (`vir/pass/unroll-counted.cpp`).  The rest of a vectorized loop (`short` on its header) stays |
 | `-fhoist-loop-values` | `-O1` | VIR: pure arithmetic that a loop repeats on values it does not change is made once in front of it (`vir/pass/hoist-loop-values.cpp`), also where a round might not reach it (undefined overflow is then defined); an integer division stays.  When too many values would live through the loop only float divisions and square roots go |
 | `-faddress-clone` | `-O1` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
 | `-fsink-increments` | `-O1` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
 | `-fhoist-loop-addresses` | `-O1` | VIR: in an innermost loop without calls, a pointer addition of a base and a non-constant index that the loop does not change (with the extensions and scalings that make them) is made once in front of the loop (`vir/pass/hoist-loop-addresses.cpp`), at most four to a loop: Stanford/Puzzle's `p[i][j]` row address |
-| `-fhoist-loop-loads` | `-O1` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, a store through another pointer stops it |
+| `-fhoist-loop-loads` | `-O1` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, or one that cannot reach the bytes: one of the two in the function's own frame and the other from a parameter or a global, or one of them the function's result, whose address goes nowhere else (`vir/alias.h`, `pointers_distinct`); a store through another pointer stops it |
 | `-fcarry-flags` | `-O1` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 | `-fredundant-extensions` | `-O1` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
 | `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default: a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute, and C++, has none yet (the type does not keep the attribute) |

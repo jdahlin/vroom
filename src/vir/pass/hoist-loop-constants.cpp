@@ -4,7 +4,7 @@
  *
  *     for (i = 0; i < n; i++) a[i] = b[i] + 1.0f;     leaq b(%rip) and the float's load, each round
  *
- * A symbol's address, a float but +0 and a compare's bound that is no immediate (the shared rules
+ * A symbol's address, a float but +0 and a number that is no immediate (the shared rules
  * are loop-constants.h's), as an operand that loop-constants.h names: a call's callee and a block
  * copy's size stay constants.  At most HOIST_PINS to a loop, since each holds a register, and none
  * in a loop with a call, an atomic or a barrier (the register would have to survive it).  The loop

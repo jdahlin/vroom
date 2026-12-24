@@ -51,6 +51,7 @@
 #include <algorithm>
 #include "../vir-internal.h"
 #include "loop-constants.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include <array>
@@ -160,6 +161,7 @@ using Operands = std::array<Info *, 3>;
 struct State {
     vir::Function *f;
     vir::PassContext *ctx;
+    vir::alias::Pointers pointers;
     Info *infos;
     uint32_t
         value_count; /* the function's values before the pass: the records' range */
@@ -1244,10 +1246,14 @@ bool symbols_distinct(const State *state, uint32_t a, uint32_t b)
            ctx->symbol_owns_storage(ctx->symbol_data, b);
 }
 
-/* the symbol of access insn q's address, UINT32_MAX none */
-uint32_t access_symbol(const State *state, uint32_t q)
+/* no byte that access p reaches is one that access q does, whatever the round */
+bool accesses_distinct(const State *state, uint32_t p, uint32_t q)
 {
-    return address_symbol(state, state->f->insns[q].a);
+    const uint32_t a = state->f->insns[p].a, b = state->f->insns[q].a;
+
+    return symbols_distinct(state, address_symbol(state, a),
+                            address_symbol(state, b)) ||
+           vir::alias::pointers_distinct(state->pointers, a, b);
 }
 
 /* whether value v's computation in the loop reads memory (a load, at most budget values
@@ -1282,9 +1288,8 @@ bool dependences_check(State *state)
     for (uint32_t i = 0; i < state->gather_count; i++)
         for (uint32_t j = 0; j < state->access_count; j++)
             if (state->accesses[j].store &&
-                !symbols_distinct(
-                    state, access_symbol(state, state->gathers[i]),
-                    access_symbol(state, state->accesses[j].insn)))
+                !accesses_distinct(state, state->gathers[i],
+                                   state->accesses[j].insn))
                 return vectorize_reject(
                     state, "an indexed read that may alias a store");
     for (uint32_t i = 0; i < state->invariant_load_count; i++) {
@@ -1299,9 +1304,8 @@ bool dependences_check(State *state)
                     state,
                     "an invariant load whose address may change with a store");
             if (!state->accesses[j].store ||
-                symbols_distinct(
-                    state, access_symbol(state, state->invariant_loads[i]),
-                    access_symbol(state, state->accesses[j].insn)))
+                accesses_distinct(state, state->invariant_loads[i],
+                                  state->accesses[j].insn))
                 continue;
             if (!range_pair_add(state, j, 64 + i))
                 return false;
@@ -1318,10 +1322,9 @@ bool dependences_check(State *state)
 
             if (j == i || (state->accesses[j].store && j < i))
                 continue;
-            if (symbols_distinct(state,
-                                 access_symbol(state, state->accesses[i].insn),
-                                 access_symbol(state, state->accesses[j].insn)))
-                continue; /* two symbols, each its own storage */
+            if (accesses_distinct(state, state->accesses[i].insn,
+                                  state->accesses[j].insn))
+                continue; /* (two objects) */
             if (a->has_object != s->has_object ||
                 a->object_value != s->object_value) {
                 /* (two symbols too: an alias or a weak symbol can name the same storage,
@@ -1927,8 +1930,7 @@ uint32_t recurrence_load_lanes(State *state, uint32_t v, const vir::Insn &in,
         return vectorize_reject_value(state, "an indexed recurrence load");
     for (uint32_t k = 0; k < state->access_count; k++)
         if (state->accesses[k].store && state->accesses[k].position < pos &&
-            !symbols_distinct(state, access_symbol(state, v),
-                              access_symbol(state, state->accesses[k].insn)))
+            !accesses_distinct(state, v, state->accesses[k].insn))
             return vectorize_reject_value(
                 state, "a recurrence load that may cross a store");
     bool rev = false;
@@ -4185,6 +4187,7 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
     static thread_local State state;
     state = State{.f = f,
                   .ctx = ctx,
+                  .pointers = vir::alias::pointers_describe(f),
                   .infos = vectorize_arrays.infos,
                   .value_count = f->insn_count,
                   .block_of = f->scratch,
