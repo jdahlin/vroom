@@ -337,6 +337,10 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     has_definition = has_definition || has_init;
     entity_table[record.entity].defined = has_definition;
     entity_table[record.entity].constexpr_ = s.constexpr_;
+    /* [basic.link]/3.1: a variable template declared static has internal
+       linkage */
+    if (s.static_ && !is_class_entity(outer))
+        entity_table[record.entity].linkage_of_name = Entity::Linkage::Internal;
     if (has_definition)
         record.definition = declaration;
     record.declarator = declaration;

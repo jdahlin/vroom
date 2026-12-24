@@ -1,0 +1,30 @@
+deref.rs:12:9: error: type `H` cannot be dereferenced [E0614]
+   12 |         *h;
+      |         ^
+deref.rs:14:11: error: cannot borrow data in a dereference of `D` as mutable [E0596]
+   14 |         d.x = 2;
+      |           ^
+deref.rs:15:11: error: no field `y` on type `T` [E0609]
+   15 |         d.y;
+      |           ^
+deref.rs:16:11: error: no method named `z` found for type `D` [E0599]
+   16 |         d.z();
+      |           ^
+deref.rs:17:17: error: cannot borrow data in a dereference of `D` as mutable [E0596]
+   17 |         let r = &mut d.x;
+      |                 ^
+deref.rs:18:14: error: mismatched types: expected `&mut T`, found `&mut D` [E0308]
+   18 |         want(&mut d);
+      |              ^
+deref.rs:19:15: error: mismatched types: expected `&H`, found `&D` [E0308]
+   19 |         wants(&d);
+      |               ^
+deref.rs:20:9: error: cannot index into a value of type `T` [E0608]
+   20 |         d[0];
+      |         ^
+deref.rs:30:9: error: cannot change `d`, as it is not declared as mutable [E0596]
+   30 |         d[0] = 1;
+      |         ^
+deref.rs:32:9: error: cannot change this place, which is behind a `&` reference [E0594]
+   32 |         r[0] = 1;
+      |         ^

@@ -1,0 +1,2 @@
+sema2-constexpr-modifies-finished-element.cpp:13:13: error: constexpr variable 'later' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-modifies-finished-element.cpp:10:22: note: modification of object of const-qualified type is not allowed in a constant expression

@@ -3,6 +3,7 @@
  * [conv.prom], [conv.integral], [conv.bool].
  */
 #include "../overload/implicit-conversion-sequence.h"
+#include "../template/templates.h"
 #include "standard-conversions.h"
 #include "../../context/expression-nodes.h"
 
@@ -559,6 +560,11 @@ ConversionRules::classify_member_pointer(Expression value, Type source,
     if (!(from->class_type() == to->class_type())) {
         auto base = from->class_type().as_class();
         auto derived = to->class_type().as_class();
+        if (base && derived)
+            if (Checked made =
+                    TemplateRules(context).complete(to->class_type());
+                !made)
+                return made.failure();
         if (!base || !derived || !derived->derives_from(*base))
             return Optional<StandardConversion>();
         kind = ConversionKind::MemberOfBase;

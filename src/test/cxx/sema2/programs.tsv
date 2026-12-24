@@ -218,6 +218,7 @@ basic.fundamental-gnu-complex-copy	compiles
 basic.link-block-extern-and-overloads	compiles
 basic.link-deeply-nested-specialization-arguments	compiles
 basic.link-unit-local-virtual-tables	compiles
+basic.link-visible-local-type	compiles
 basic.link-weak-definition-replaced	compiles
 basic.lookup-adl-associated-sets	compiles
 basic.lookup-horizon-and-shadowing	compiles
@@ -357,6 +358,7 @@ class-head-gnu-attributes	compiles
 class-hidden-by-enumerator	compiles
 class-matching-recursion	compiles
 class-member-default-before-parameter	compiles
+class-member-in-c-linkage-specification	compiles
 class-pointer-cycle-layout	compiles
 class-template-alignas-declaration	compiles
 class-template-argument	compiles
@@ -472,12 +474,14 @@ class.copy.ctor.union-defaulted-move	compiles
 class.copy.ctor.unused-implicit-deferred	compiles
 class.copy.elision-base-conversion	compiles
 class.copy.elision-conditional-result	compiles
+class.copy.elision-deduced-return	compiles
 class.copy.elision-implicit-move-converts-to-non-class	compiles
 class.copy.elision-member-prvalue-in-place	compiles
 class.copy.elision-retarget-declared-temporary	compiles
 class.copy.elision-template-constructor	compiles
 class.copy.elision-thrown-variable-moved	compiles
 class.copy.elision.object-keeps-its-address	compiles
+class.ctor-in-const-aggregate	compiles
 class.default.ctor-access-of-constructor-template	compiles
 class.default.ctor-base-constructor-template-no-copy	compiles
 class.default.ctor-deleted-new-and-copy-only	compiles
@@ -514,6 +518,7 @@ class.inhctor.init-template-constructor	compiles
 class.inhctor.init-through-classes	compiles
 class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
+class.local-in-class-functions	compiles
 class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
 class.mem-layout-compatible-pairs	compiles
@@ -575,6 +580,7 @@ cleanup-header-function	compiles
 clear-padding	compiles
 closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
+closure-in-member-initializer-of-local-class	compiles
 closure-of-variable-template-as-argument	compiles
 cold-paths	compiles
 compiler-builtins	compiles
@@ -750,6 +756,7 @@ constructor-braced-argument-copy-list	compiles
 constructor-default-arguments	compiles
 constructor-defined-after-specialization	compiles
 constructor-definition-requires-clause	compiles
+constructor-template-of-incomplete-member-argument	compiles
 constructor-template-only-deleted-copy	compiles
 constructor-template-passed-by-value	compiles
 constructor-template	compiles
@@ -843,6 +850,7 @@ dcl.fct.def.default.nonpublic-move-ctor	compiles
 dcl.fct.def.delete-called-in-requires	compiles
 dcl.fct.def.delete-sfinae	compiles
 dcl.fct.def.general-by-value-parameter-instantiated-after-body	compiles
+dcl.fct.def.general-pretty-function-of-partial-specialization	compiles
 dcl.fct.default-added-by-constructor-definition	compiles
 dcl.fct.default-added-out-of-class	compiles
 dcl.fct.default-argument-calls-function-with-default-arguments	compiles
@@ -863,6 +871,7 @@ dcl.init-braced-list-moved-into-aggregate	compiles
 dcl.init-constexpr-local-default	compiles
 dcl.init-functional-cast-to-own-base-ignores-conversion-function	compiles
 dcl.init-parenthesized-constructor-template-only	compiles
+dcl.init-result-in-place-inlined	compiles
 dcl.init-value-braces-implicit	compiles
 dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles
@@ -922,6 +931,7 @@ dcl.spec.auto.redeclared-template	compiles
 dcl.spec.auto.undeduced-use-member	compiles
 dcl.stmt-labelled-declaration-c-lowering	compiles
 dcl.struct.bind-get-by-type-overloads	compiles
+dcl.struct.bind-returned-not-moved	compiles
 dcl.type.auto.deduct-bit-field	compiles
 dcl.type.auto.deduct-braced-list-of-braced-elements	compiles
 dcl.type.auto.deduct-initializer-list-pack	compiles
@@ -1152,6 +1162,7 @@ expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
 expr.compound-temporaries-of-inlined-arguments	compiles
 expr.cond-array-and-pointer-lvalue	compiles
+expr.cond-bytes-saturated	compiles
 expr.cond-class-conversion-and-string-literal	compiles
 expr.cond-class-operands-built-in-arithmetic-candidate	compiles
 expr.cond-class-prvalue-mem-initializer	compiles
@@ -1249,6 +1260,7 @@ expr.type.conv-decltype-specifier	compiles
 expr.type.conv-incomplete-requirement	compiles
 expr.type.conv.parenthesized-aggregate	compiles
 expr.typeid-static-type-and-constant-address	compiles
+expr.unary-not-float-comparison	compiles
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
 ext-clang-builtin-thread-pointer	compiles
@@ -1625,11 +1637,13 @@ logical-condition-temporaries	compiles
 logical-operator-through-conversion	compiles
 long-double-libm	compiles
 long-double-literal-narrowing	compiles
+long-literal-spellings	compiles
 lookup-past-horizon-goes-outward	compiles
 loop-bases	compiles
 loop-bound-reload-fold	compiles
 loop-counters	compiles
 loop-loads	compiles
+loop-memory-own-frame	compiles
 loop-values-hoisted	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
@@ -2154,6 +2168,7 @@ over.match.class.deduct-aggregate-elements	compiles
 over.match.class.deduct-braced-and-abbreviated	compiles
 over.match.class.deduct-braced-list-argument	compiles
 over.match.class.deduct-constrained-guide	compiles
+over.match.class.deduct-constraint-names-member-template	compiles
 over.match.class.deduct-copy-candidate-beside-guides	compiles
 over.match.class.deduct-copy-candidate-beside-other-templates	compiles
 over.match.class.deduct-copy-candidate-beside-pack-guide	compiles
@@ -2197,6 +2212,7 @@ over.match.ref-explicit-conversions	compiles
 over.match.ref-one-lvalue-conversion-of-several	compiles
 over.match.ref-rvalue-reference-one-candidate	compiles
 over.match.ref-rvalue-reference-rejects-const-lvalue-conversion	compiles
+over.match.viable-const-array-loses-qualifier	compiles
 over.match.viable-failed-default-argument	compiles
 over.match.viable-static-member-default-argument-via-object	compiles
 over.oper-called-by-name	compiles
@@ -2526,6 +2542,7 @@ sema2-deduced-returns	compiles
 sema2-deduced-types	compiles
 sema2-deduced-value-packs	compiles
 sema2-deduction-constraint-names-member	compiles
+sema2-deduction-incomplete-argument	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-access	compiles
 sema2-default-argument-alias-first	compiles
@@ -2625,6 +2642,7 @@ sema2-forwarded-value	compiles
 sema2-friend-constrained-declaration	compiles
 sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
+sema2-friend-default-arguments	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-lookup	compiles
@@ -2730,6 +2748,7 @@ sema2-member-out-of-class	compiles
 sema2-member-partial-specialization-constraint	compiles
 sema2-member-partial-specialization	compiles
 sema2-member-pointer-folds	compiles
+sema2-member-pointer-incomplete	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-defaults-pack	compiles
 sema2-member-template-head-names-class	compiles
@@ -2981,7 +3000,7 @@ static-destruction	compiles
 static-destructors	compiles
 static-inline-array-bound	compiles
 static-local-init-throws	compiles
-static-local-of-uncalled-function	not-yet	temp.arg.nontype
+static-local-of-uncalled-function	compiles
 static-local-unused-function	compiles
 static-member-array-bound-instantiated	compiles
 static-member-call-object-sequenced	compiles
@@ -3298,6 +3317,7 @@ temp.inst-deduced-member-incomplete-argument	compiles
 temp.inst-default-argument-specialization	compiles
 temp.inst-deferred-member-class-bodies	compiles
 temp.inst-deferred-specialization-required	compiles
+temp.inst-destructors-of-pattern-objects	compiles
 temp.inst-explicit-names-only	compiles
 temp.inst-ill-formed-leading-default-argument	compiles
 temp.inst-implicit-move-forwarding-ctor	compiles
@@ -3312,6 +3332,7 @@ temp.inst-named-specialization-not-matched	compiles
 temp.inst-named-with-later-member-class	compiles
 temp.inst-nested-class-member-bodies	compiles
 temp.inst-noexcept-after-nested-template-declaration	compiles
+temp.inst-objects-in-templates	compiles
 temp.inst-operands-evaluated-once	compiles
 temp.inst-operator-on-temporary-destructor	compiles
 temp.inst-out-of-class-operator-unused	compiles
@@ -3377,6 +3398,7 @@ temp.spec.partial-in-enclosing-namespace	compiles
 temp.spec.partial-member-variable-defined-outside	compiles
 temp.static-array-member-definition	compiles
 temp.static-member-class-variable	compiles
+temp.static-member-template-guard	compiles
 temp.static-pointer-declarator	compiles
 temp.static.member-definition-attribute	compiles
 temp.variable-template-specializations	compiles
@@ -3425,6 +3447,7 @@ template-members-out-of-class	compiles
 template-names	compiles
 template-no-instrument	compiles
 template-overloads	compiles
+template-parameter-default-names-outer-template	compiles
 template-parameter-dependent-array-bound	compiles
 template-parameters	compiles
 template-redeclared-without-defaults	compiles
@@ -3609,6 +3632,7 @@ vector-minmax-choice-wide	compiles
 vector-minmax-choice	compiles
 vector-mixed-kinds	compiles
 vector-select	compiles
+vector-select-by-sign-bit	compiles
 vector-shift-count	compiles
 vector-shuffle-registers	compiles
 vector-shuffle-sizes	compiles

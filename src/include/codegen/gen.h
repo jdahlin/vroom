@@ -371,6 +371,8 @@ enum class Runtime : uint8_t {
 };
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);
+/* the name of the function such a reference is to; null: it is another kind */
+const char *runtime_name(uint32_t reference);
 
 /* an i64 operand and how its bits are read */
 struct Signed {

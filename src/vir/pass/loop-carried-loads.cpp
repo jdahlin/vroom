@@ -186,7 +186,7 @@ bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx)
 
     for (uint32_t round = 0; round < CARRY_LOADS_MAX; round++) {
         if (!vir::dominators_build(f))
-            return changed;
+            break;
         LoopAccesses loop = {};
         Carried c = {};
         bool found = false;
@@ -195,11 +195,13 @@ bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx)
         for (uint32_t h = f->block_count; h-- > 1 && !found;)
             found = carried_find(&loop, h, &c);
         if (!found)
-            return changed;
+            break;
         changed = true;
         if (!carry(loop, c, ctx))
             return changed;
     }
+    if (changed)
+        vir::dead_values_remove(f); /* the addresses of the loads */
     return changed;
 }
 

@@ -112,10 +112,37 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
     return &only;
 }
 
+/* whether p has a `ref mut` to a part of the place it is matched with */
+static bool borrows_mutable(const Pattern *p)
+{
+    if (p->peeled || p->kind == Pattern::Kind::Reference)
+        return false;
+    bool found = p->kind == Pattern::Kind::Binding && p->by_reference &&
+                 p->reference_mutable;
+    if (p->element)
+        found = found || borrows_mutable(p->element);
+    for (const FieldPattern &f : p->fields)
+        found = found || borrows_mutable(f.pattern);
+    for (const Pattern *alternative : p->alternatives)
+        found = found || borrows_mutable(alternative);
+    return found;
+}
+
+/* p against e, which has been checked and is of type t */
+void Checker::check_matched(Expression *e, Pattern *p, Type *t)
+{
+    check_pattern(p, t, Binding::Value);
+    if (e->adjustment == Adjustment::None && is_place(e) && borrows_mutable(p))
+        require_mutable(e, p->at);
+}
+
 void Checker::check_binding(Pattern *p, Type *type, Binding mode)
 {
     p->binds_reference = p->by_reference || mode != Binding::Value;
     bool is_mutable = p->reference_mutable || mode == Binding::MutableReference;
+    if (p->reference_mutable && mode == Binding::Reference)
+        unit.error(p->at, "E0596",
+                   "cannot borrow as mutable what is behind a `&` reference");
     if (p->element)
         check_pattern(p->element, type, mode);
     if (p->binds_reference)
@@ -142,6 +169,7 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local->expansion = p->name_at.expansion;
     p->local->is_mutable = p->is_mutable;
     p->local->type = type;
+    p->local->closure = closure;
     scope.append(p->local);
     locals.append(p->local);
 }
@@ -198,8 +226,15 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         unit.error(p->at, "E0023",
                    "this pattern has %u fields, but the tuple variant has %u",
                    p->fields.count, v.fields.count);
+    const bool is_union = v.adt->is_union;
+    if (is_union && p->kind == Pattern::Kind::Struct &&
+        (p->fields.count != 1 || p->has_rest))
+        unit.error(p->at, nullptr,
+                   "union patterns should have exactly one field");
     uint32_t matched = 0;
     for (FieldPattern &f : p->fields) {
+        if (is_union && f.pattern->kind != Pattern::Kind::Wildcard)
+            require_unsafe(p->at, "access to union field");
         if (f.from_end && f.from_end <= v.fields.count)
             f.position = v.fields.count - f.from_end;
         if (f.name) {
@@ -224,9 +259,63 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                        unit.length_of(f.name), unit.text_of(f.name));
         check_pattern(f.pattern, types.unknown(), mode);
     }
-    if (p->kind == Pattern::Kind::Struct && !p->has_rest &&
+    if (p->kind == Pattern::Kind::Struct && !p->has_rest && !is_union &&
         matched < v.fields.count)
         unit.error(p->at, "E0027", "pattern does not mention all fields");
+}
+
+/* reference.patterns.slice */
+void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
+{
+    uint32_t count = p->fields.count;
+    for (const FieldPattern &f : p->fields)
+        if (f.is_rest)
+            count--;
+    const bool is_array = type->is(Type::Kind::Array);
+    uint32_t length = count;
+    Type *element = types.unknown(), *rest = types.unknown();
+    if (type->is(Type::Kind::Slice)) {
+        element = type->element;
+        rest = type;
+    } else if (!is_array) {
+        Spelled spelled(types, type);
+        if (type->is_open())
+            unit.error(p->at, "E0282", "type annotations needed");
+        else
+            unit.error(p->at, "E0529", "expected an array or slice, found `%s`",
+                       spelled.c_str());
+    } else if (settled(type->arguments[0])->kind != Type::Kind::Constant) {
+        unit.error(p->at, "E0730",
+                   "cannot pattern-match on an array without a fixed length");
+    } else {
+        element = type->element;
+        const uint64_t has = settled(type->arguments[0])->length;
+        if (p->has_rest && has < count)
+            unit.error(p->at, "E0528",
+                       "pattern requires at least %u elements but array has "
+                       "%llu",
+                       count, static_cast<unsigned long long>(has));
+        else if (!p->has_rest && has != count)
+            unit.error(p->at, "E0527",
+                       "pattern requires %u elements but array has %llu", count,
+                       static_cast<unsigned long long>(has));
+        else
+            rest = types.array(element, has - count);
+        length = static_cast<uint32_t>(has);
+    }
+    for (FieldPattern &f : p->fields) {
+        if (f.is_rest) {
+            check_pattern(f.pattern, rest, mode);
+            if (rest->is(Type::Kind::Slice) && !f.pattern->binds_reference)
+                unit.error(f.at, "E0277",
+                           "the size of a slice cannot be known at compile "
+                           "time: bind it with `ref`");
+            continue;
+        }
+        if (is_array && f.from_end)
+            f.position = length - f.from_end;
+        check_pattern(f.pattern, element, mode);
+    }
 }
 
 /* reference.patterns.ident.binding: a pattern that is no reference looks
@@ -305,7 +394,8 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             OwnedArray<Type *> elements;
             for (uint32_t i = 0; i < p->fields.count; i++)
                 elements.append(types.unknown());
-            types.unify(type, types.tuple(unit.pool.list(elements)));
+            static_cast<void>(
+                types.unify(type, types.tuple(unit.pool.list(elements))));
             type = TypeTable::known(type);
             p->type = type;
         }
@@ -344,6 +434,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     case Pattern::Kind::Struct:
         check_variant_pattern(p, type, mode);
         return;
+    case Pattern::Kind::Slice:
+        check_slice_pattern(p, type, mode);
+        return;
     case Pattern::Kind::Or:
         check_alternatives(p, written, mode);
         return;
@@ -352,9 +445,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
 
 /* ---- after inference ---- */
 
-uint64_t Checker::pattern_value(Expression *e, Type *type)
+Bits Checker::pattern_value(Expression *e, Type *type)
 {
-    uint64_t bits = 0;
+    Bits bits = 0;
     if (program.evaluate(*e, type, environment, bits) ==
         Evaluation::NotConstant)
         unit.unsupported(e->at, "this pattern's value");
@@ -377,13 +470,12 @@ void Checker::finish_pattern(Pattern *p)
         return;
     }
     if (p->constant) {
-        if (!p->constant->value || program.evaluate(*p->constant->value, t, {},
-                                                    p->low) != Evaluation::Done)
+        if (program.evaluate_constant(*p->constant, p->low) != Evaluation::Done)
             unit.unsupported(p->at, "this constant as a pattern");
         p->high = p->low;
         return;
     }
-    constexpr uint64_t last_character = 0x10ffff;
+    constexpr uint32_t last_character = 0x10ffff;
     p->low = 0;
     p->high = last_character;
     if (t->is(Type::Kind::Integer)) {
@@ -400,7 +492,8 @@ void Checker::finish_pattern(Pattern *p)
         p->high = pattern_value(p->last, t);
     bool is_empty = p->low > p->high;
     if (t->is_signed)
-        is_empty = static_cast<int64_t>(p->low) > static_cast<int64_t>(p->high);
+        is_empty =
+            static_cast<SignedBits>(p->low) > static_cast<SignedBits>(p->high);
     if (p->last && p->excludes_last) {
         is_empty = is_empty || p->low == p->high;
         p->high--;

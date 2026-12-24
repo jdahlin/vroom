@@ -25,6 +25,7 @@
  * name (codegen adds Darwin's underscore), a static local by its assembler
  * name (ast_builder_symbol_assembler_name), which is written as given.
  */
+#include <string_view>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -433,6 +434,12 @@ inline void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
 {
     ast_builder_symbol_raw_data(c, s, bytes, size, nullptr, 0);
 }
+
+/* the bytes of the variable or string literal the code generator's number r
+   names; false: they are not known here (a variable of zeros, an external
+   one) */
+bool ast_builder_data(const cc::Context *c, uint32_t r, cc::RawData *out);
+std::string_view ast_builder_symbol_name(const cc::Context *c, uint32_t s);
 
 /* the same string with no node: the code generator's number of the string
    (the direct C++ builder, which refers to it by number) */

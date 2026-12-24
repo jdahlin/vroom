@@ -9,6 +9,11 @@
  * that needs every access of a slot leaves it alone.  That is stricter than the exposed set of
  * SPEC 6.4 (a memcpy or a non-zero memset of the slot is an escape here too: promotion has no field
  * for them).
+ *
+ * And what two pointers are based on (Pointers): a pointer the function was given cannot point into
+ * its own frame, which was made after it.  The memory of the function's result (`param 0xffff.0`)
+ * is reached through that parameter alone while its address does not escape: a caller passes
+ * storage nothing else names yet (SPEC-vir.md 6.3; clang's `noalias sret`).
  */
 #ifndef VCC_VIR_ALIAS_H
 #define VCC_VIR_ALIAS_H
@@ -61,6 +66,17 @@ bool may_write(vir::Op op);
    does not escape */
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
                          const vir::Insn *w, const vir::alias::SlotRange &r);
+
+/* what the addresses of a function are based on */
+struct Pointers {
+    const vir::Function *f = nullptr;
+    /* the parameter that points at the result, 0: there is none, or its address escapes */
+    uint32_t result = 0;
+};
+Pointers pointers_describe(const vir::Function *f);
+/* no byte reached from address a is one reached from address b */
+bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b);
+
 static inline bool overlap(const vir::alias::SlotRange &x,
                            const vir::alias::SlotRange &y)
 {

@@ -70,9 +70,9 @@ void Program::number_variants(Adt &a)
     int64_t next = 0, least = 0, greatest = 0;
     for (Variant &v : a.variants) {
         if (v.discriminant) {
-            uint64_t bits = 0;
-            if (evaluate(*v.discriminant, types.isize, {}, bits) !=
-                Evaluation::Done)
+            Bits bits = 0;
+            if (evaluate_whole(*v.discriminant, types.isize,
+                               {.module = a.module}, bits) != Evaluation::Done)
                 unit.unsupported(v.discriminant->at,
                                  "this expression as a discriminant");
             next = static_cast<int64_t>(bits);
@@ -128,9 +128,17 @@ bool Program::is_nullable(Type *t, Layout &made)
     if (a.variants[with].fields.count != 1 ||
         !a.variants[1 - with].fields.empty())
         return false;
-    const Type *field = field_type(t, a.variants[with], 0);
+    Type *field = types.known(field_type(t, a.variants[with], 0));
     made.is_tagless =
         field->is(Type::Kind::Reference) || field->is(Type::Kind::Function);
+    /* (core's NonNull, NonZeroU8 and so on) */
+    if (field->is(Type::Kind::Adt) && field->adt->is_never_null) {
+        const Type *own = field_type(field, field->adt->variants[0], 0);
+        const bool is_number = own->is(Type::Kind::Integer) && !own->is_wide();
+        made.is_tagless = own->is(Type::Kind::Pointer) || is_number;
+        if (is_number)
+            made.niche = scalar_of(*own);
+    }
     made.pointer_variant = with;
     return made.is_tagless;
 }
@@ -196,6 +204,12 @@ Layout *Program::laid_out(Type *t)
         place_fields(fields, 0, *made);
         variants.append(unit.pool.list(fields));
         break;
+    case Type::Kind::Closure:
+        for (const Capture &c : t->closure->captures)
+            fields.append({.type = c.type});
+        place_fields(fields, 0, *made);
+        variants.append(unit.pool.list(fields));
+        break;
     case Type::Kind::Adt: {
         uint64_t tag_size = 0;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
@@ -220,7 +234,17 @@ Layout *Program::laid_out(Type *t)
             fields.resize(0);
             for (uint32_t i = 0; i < v.fields.count; i++)
                 fields.append({.type = field_type(t, v, i)});
-            place_fields(fields, tag_size, *made);
+            if (t->adt->is_union) {
+                for (FieldLayout &field : fields) {
+                    if (has_infinite_type)
+                        return made;
+                    const Layout &own = layout_of(field.type);
+                    made->size = std::max(made->size, own.size);
+                    made->align = std::max(made->align, own.align);
+                }
+            } else {
+                place_fields(fields, tag_size, *made);
+            }
             variants.append(unit.pool.list(fields));
         }
         break;
@@ -230,6 +254,9 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Never:
     case Type::Kind::Definition:
     case Type::Kind::Parameter:
+    case Type::Kind::Constant:
+    case Type::Kind::Opaque:
+    case Type::Kind::Object:
     case Type::Kind::Unknown:
         return made;
     }

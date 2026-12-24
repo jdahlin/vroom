@@ -556,6 +556,8 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
       1) /* VIR: what a loop computes from values it keeps is made before it */ \
     X(hoist_loop_addresses, "hoist-loop-addresses",                             \
       1) /* VIR: an invariant address addition of a loop is made before it */   \
+    X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
+      1) /* VIR: a pointer that was accessed is not null */                     \
     X(strict_aliasing, "strict-aliasing",                                       \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */

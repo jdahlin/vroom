@@ -134,6 +134,76 @@ bool may_write(vir::Op op)
            op == vir::Op::VaStart;
 }
 
+/* the value that pointer v is an offset from; 0: too many additions */
+static uint32_t pointer_base(const vir::Function *f, uint32_t v)
+{
+    for (uint32_t depth = 0; depth < 16; depth++) {
+        if (f->insns[v].op != vir::Op::Ptradd)
+            return v;
+        v = f->insns[v].a;
+    }
+    return 0;
+}
+
+/* operand `position` of in is only accessed through, or offset from */
+static bool address_is_kept(const vir::Insn &in, uint32_t position)
+{
+    if (in.op == vir::Op::Memcpy)
+        return position <= 1;
+    return position == 0 &&
+           (in.op == vir::Op::Load || in.op == vir::Op::Store ||
+            in.op == vir::Op::Memset || in.op == vir::Op::Ptradd);
+}
+
+Pointers pointers_describe(const vir::Function *f)
+{
+    Pointers pointers{.f = f};
+    const vir::Block &entry = f->blocks[0];
+    uint32_t result = 0;
+
+    for (uint32_t v = entry.first; v < entry.first + entry.insn_count; v++)
+        if (f->insns[v].op == vir::Op::Param && f->insns[v].a == 0xffff)
+            result = v;
+    if (!result || f->insns[result].type != vir::Type::Ptr)
+        return pointers;
+    auto *g = const_cast<vir::Function *>(
+        f); /* const_cast: the iterator only reads */
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, g, &g->insns[i], false);
+        for (const uint32_t *p = nullptr;
+             (p = vir::operand_iterator_next(&it));) {
+            const uint32_t base = pointer_base(f, *p);
+            if ((base == result || !base) &&
+                !address_is_kept(f->insns[i], it.pos))
+                return pointers;
+        }
+    }
+    pointers.result = result;
+    return pointers;
+}
+
+bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
+{
+    const vir::Function *f = pointers.f;
+
+    a = pointer_base(f, a);
+    b = pointer_base(f, b);
+    if (!a || !b || a == b)
+        return false;
+    if (a == pointers.result || b == pointers.result)
+        return true;
+    if (f->insns[a].op != vir::Op::Slotaddr)
+        std::swap(a, b);
+    if (f->insns[a].op != vir::Op::Slotaddr)
+        return false;
+    const vir::Insn &other = f->insns[b];
+    if (other.op == vir::Op::Slotaddr)
+        return other.a != f->insns[a].a;
+    return other.op == vir::Op::Param || other.op == vir::Op::Symaddr;
+}
+
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
                          const vir::Insn *w, const vir::alias::SlotRange &r)
 {
@@ -143,7 +213,19 @@ bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
         return false;
     if (vir::alias::slot_access(f, w, &wr))
         return vir::alias::overlap(wr, r);
-    return escaped[r.slot] != 0;
+    if (!escaped[r.slot])
+        return false;
+    if (w->op != vir::Op::Store && w->op != vir::Op::Memcpy &&
+        w->op != vir::Op::Memset)
+        return true;
+    /* (a pointer from outside, a global, another slot: not this one) */
+    const uint32_t base = pointer_base(f, w->a);
+    if (!base)
+        return true;
+    const vir::Insn &from = f->insns[base];
+    if (from.op == vir::Op::Slotaddr)
+        return from.a == r.slot;
+    return from.op != vir::Op::Param && from.op != vir::Op::Symaddr;
 }
 
 } // namespace vir::alias

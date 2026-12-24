@@ -1,0 +1,2 @@
+sema2-explicit-object-position-ill-formed.cpp:3:24: error: an explicit object parameter can only appear as the first parameter of the function [dcl.fct]
+sema2-explicit-object-position-ill-formed.cpp:4:43: error: an explicit object parameter can only appear as the first parameter of the function [dcl.fct]

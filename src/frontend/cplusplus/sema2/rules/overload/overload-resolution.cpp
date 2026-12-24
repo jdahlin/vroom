@@ -300,7 +300,8 @@ void OverloadResolution::conversion_note(const Candidate &c,
         CvQualifiers lost = from.qualifiers();
         lost.const_ = lost.const_ && !referred.qualifiers().const_;
         lost.volatile_ = lost.volatile_ && !referred.qualifiers().volatile_;
-        if (lost.any() && referred.unqualified() == from.unqualified()) {
+        if (lost.any() &&
+            context.unqualified(referred) == context.unqualified(from)) {
             context.note(f.where(),
                          "candidate {} not viable: {}{} argument ('{}') would "
                          "lose {} qualifier",

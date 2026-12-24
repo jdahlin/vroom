@@ -1,0 +1,18 @@
+_GLOBAL__sub_I_temp.static_member_template_guard.cpp local
+_Z18at_namespace_scopeIiE weak comdat
+_Z4nextv global
+_ZGV18at_namespace_scopeIiE weak
+_ZGVN5Plain7outsideIiEE weak
+_ZGVN5Plain8in_classIiEE weak
+_ZGVN6HolderIiE6nestedIcEE weak
+_ZL8internalIiE local
+_ZN5Plain7outsideIiEE weak comdat
+_ZN5Plain8in_classIiEE weak comdat
+_ZN6HolderIiE6nestedIcEE weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+calls global
+main global

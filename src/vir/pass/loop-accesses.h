@@ -8,6 +8,7 @@
 #include "../vir-internal.h"
 #include "common/checked-arithmetic.h"
 #include "natural-loop.h"
+#include "vir/alias.h"
 
 namespace vir
 {
@@ -24,6 +25,7 @@ struct LoopAccesses : vir::LoopFinder {
     uint32_t *runs = nullptr;
     std::array<uint32_t, HOIST_WRITERS_MAX> writers = {};
     uint32_t writer_count = 0;
+    alias::Pointers pointers = {}; /* (as the pass found the function) */
 };
 
 inline uint32_t hoist_home(const LoopAccesses *hoist, uint32_t v)
@@ -128,6 +130,8 @@ inline bool hoist_bytes_unwritten(const LoopAccesses *hoist, uint32_t root,
 
         if (!vir::may_alias(tag, vir::access_tag(in)))
             continue; /* (a store of another C type: SPEC 7.2) */
+        if (alias::pointers_distinct(hoist->pointers, in->a, root))
+            continue;
         if (!sw || !hoist_address(f, in->a, &r, &o) ||
             !hoist_same_root(f, r, root) || !(o + sw <= off || off + w <= o))
             return false;
@@ -222,6 +226,7 @@ inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f)
     vir::Context *x = vir::context_get();
 
     hoist->f = f;
+    hoist->pointers = alias::pointers_describe(f);
     hoist->home = f->scratch;
     hoist->in_loop = x->bs[6];
     hoist->queue = x->bs[7];
@@ -285,7 +290,8 @@ inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v,
                 in_front = s;
             continue;
         }
-        if (vir::may_alias(vir::access_tag(&load), vir::access_tag(&store)))
+        if (vir::may_alias(vir::access_tag(&load), vir::access_tag(&store)) &&
+            !alias::pointers_distinct(hoist->pointers, load.a, store.a))
             return 0;
     }
     *same_round = in_front != 0;

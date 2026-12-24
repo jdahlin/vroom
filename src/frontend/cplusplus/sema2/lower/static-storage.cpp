@@ -514,7 +514,12 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         }
         symbol_attributes(v, *symbols[v.index()]);
         bool dynamic = made == StaticInitialization::Dynamic;
-        if (!shared)
+        /* (one named before its definition is referenced by a declaration,
+           another symbol of the same name) */
+        bool named = false;
+        for (Variable other : named_locals)
+            named = named || other == v;
+        if (!shared || named)
             back_end.keep(*symbols[v.index()]);
         /* (no control reaches it: its object alone) */
         if (b.is_terminated())
@@ -567,6 +572,23 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     runtime_call("__cxa_guard_release", {&guard, 1}, none_value, false, b);
     b.branch(done_);
     b.place(done_);
+}
+
+/* [impl.clang]: a member of a local class names the static local of a
+   function nothing calls, whose return type alone is used */
+void Lowering::define_enclosing(Variable local)
+{
+    if (symbols[local.index()])
+        return;
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function()) {
+            /* (a specialization is emitted with it, one of this unit alone
+               is not) */
+            Symbol made = function_symbol(*f);
+            if (!has_local_symbol(*f))
+                back_end.keep(made);
+            return;
+        }
 }
 
 void Lowering::every_named_local_defined()

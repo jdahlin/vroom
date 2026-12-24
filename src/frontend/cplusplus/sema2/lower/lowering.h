@@ -936,6 +936,8 @@ class Lowering
                    codegen::gen::FunctionBuilder &b);
     OwnedArray<ThreadVariable> thread_variables;
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
+    /* the function whose body defines `local` is lowered, called or not */
+    void define_enclosing(Variable local);
     /* each of named_locals has been defined */
     void every_named_local_defined();
     Symbol generated_function(const char *prefix, bool &made);
@@ -1206,6 +1208,13 @@ class Lowering
     void goto_label(Label label, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value condition_value(Expression condition, bool only_tested,
                                         codegen::gen::FunctionBuilder &b);
+    /* a condition, a full-expression, branched on: to `yes` or to `no` */
+    void branch_condition(Expression condition, bool only_tested,
+                          codegen::gen::Label yes, codegen::gen::Label no,
+                          codegen::gen::FunctionBuilder &b);
+    void branch_operands(Expression condition, bool only_tested,
+                         codegen::gen::Label yes, codegen::gen::Label no,
+                         codegen::gen::FunctionBuilder &b);
     void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
     void case_label(Statement s, codegen::gen::FunctionBuilder &b);
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
@@ -1392,6 +1401,9 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* the parameters' entries of `live`: not destroyed before that call
+       ([impl.clang]; [except.terminate]/2 leaves it to the implementation) */
+    uint32_t parameters_live = 0;
     /* the next call made is a musttail return's */
     bool pending_tail = false;
     /* an array or class object among its variables, which -fstack-protector

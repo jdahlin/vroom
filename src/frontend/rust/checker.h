@@ -29,6 +29,15 @@ struct Join {
     bool is_demanded = false;
     /* those that do not end, of any type */
     OwnedArray<Expression *> endless;
+    /* functions and closures of j.type, for one that differs */
+    OwnedArray<Expression *> callables;
+};
+
+/* a function's own `impl A` result while its body is checked: unknown until
+   that says what it is */
+struct Hidden {
+    const TypeSyntax *syntax = nullptr;
+    Type *type = nullptr;
 };
 
 struct OpenLoop {
@@ -47,23 +56,41 @@ class Checker
     {
     }
     /* false: errors were reported */
-    bool check_function(Type *definition);
+    bool check_function(Type *of);
     bool check_constant(Constant &c);
+    /* ... whose value is written where the names are in's */
+    bool check_value(Constant &c, const Environment &in);
+    /* the closures in what was checked, one in another after it */
+    const OwnedArray<Type *> &own_closures() const
+    {
+        return closures;
+    }
+    /* the associated constants in it that are generic */
+    void used_constants(OwnedArray<Type *> &out) const;
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
-    void check_copies(Adt &a);
+    void check_derives(Adt &a);
+    void check_union(Adt &a);
+    void check_generics(const Generics &of);
+    void check_fields(Adt &a);
+    bool may_be_in_union(Type *t) const;
 
   private:
     /* ---- the frame (check.cpp) ---- */
     void enter(const Environment &in);
+    bool check_body(Type *of);
+    /* false: a bound of the function's `impl A` does not hold */
+    bool settle_hidden(Unmet &missing);
+    void erase_closures();
+    void reveal();
     bool finish(uint32_t errors_before);
     void finish_expression(Expression *e);
-    void finish_macro(Expression *e);
     void finish_cast(Expression *e);
     void finish_operator(Expression *e);
     void finish_call(Expression *e);
     void check_bounds(Location at, Type *definition);
     void unsatisfied(Location at, const Unmet &missing);
+    void check_parameters_used(Impl &i);
     void check_impl_function(const Impl &i, Function *own, Function *declared);
     /* the types that the traits of what was found so far decide, for those
        not known yet */
@@ -72,7 +99,7 @@ class Checker
     void erase();
     /* t as far as it is known, settled if it is not */
     Type *settled(Type *t);
-    void check_parts(Expression *e, Type *of, const Trait &trait);
+    void check_parts(Type *of, const Trait &trait);
     void mismatch(Location at, Type *expected, Type *found);
     void require_unsafe(Location at, const char *what);
 
@@ -83,6 +110,7 @@ class Checker
     void demand(Expression *e, Type *to);
     /* e, checked, coerced to `to`; false: there is no such coercion */
     bool coerce(Expression *e, Type *to);
+    bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);
     void adjust(Expression *e, Adjustment how, Type *to);
     Type *check_kind(Expression *e, Type *expected);
@@ -98,6 +126,7 @@ class Checker
     void require_size(Location at, Type *t);
     void read_operand(Expression *e);
     Type *check_cast(Expression *e);
+    bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
     Type *check_index(Expression *e);
     Type *check_range(Expression *e, Type *expected);
@@ -105,9 +134,16 @@ class Checker
     Type *check_array(Expression *e, Type *expected);
     Type *check_struct(Expression *e, Type *expected);
     Type *check_try(Expression *e);
-    Type *check_macro(Expression *e);
+    void convert_error(Expression *e, Type *error, Type *to);
     bool is_place(const Expression *e) const;
-    void require_mutable(const Expression *e, Location at);
+    void require_mutable(Expression *e, Location at);
+    void check_matched(Expression *e, Pattern *p, Type *t);
+    Type *dereferenced(Type *t, bool is_mutable, Type *&callee);
+    void endless_dereference(Location at);
+    Type *index_by_trait(Expression *e, Type *t);
+    bool index_mutable(Expression *e);
+    bool dereference(Expression *&e, uint32_t &peeled, Type *&t);
+    static void without_implicit(Expression *&e);
     /* the type under t's references, their count added to peeled */
     Type *peel(Type *t, uint32_t &peeled);
 
@@ -121,13 +157,15 @@ class Checker
     Type *check_for(Expression *e);
     Type *for_element(Expression *e);
     Type *check_jump(Expression *e);
+    Type *pointer_to(Type *callable);
     void join(Join &j, Expression *e, Type *expected);
     Type *joined(Join &j);
 
     /* ---- paths and calls (check-calls.cpp) ---- */
-    Type *check_path(Expression *e, bool is_called, Type *expected);
-    Type *check_associated(Expression *e, bool is_called, Type *expected);
-    Type *use_variant(Expression *e, Variant *v, Type *of, bool is_called);
+    Type *check_path(Expression *e, Type *expected);
+    Type *check_associated(Expression *e, Type *expected);
+    void make_constructor(Expression *e);
+    Type *use_variant(Expression *e, Variant *v, Type *of);
     Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
     Type *instance(Type *definition);
     Type *check_trait_item(Expression *e, const TraitRef &from);
@@ -144,8 +182,19 @@ class Checker
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic);
 
+    /* ---- closures (check-closures.cpp) ---- */
+    Type *closure_type(Expression *e);
+    bool expects_call(const List<Path *> &bounds, Type *of,
+                      const Environment &in, SignatureTypes &out);
+    bool expected_call(Type *expected, SignatureTypes &out);
+    Type *check_closure(Expression *e, Type *expected);
+    void settle_results();
+    void find_captures();
+    void finish_closure_use(Expression *e);
+
     /* ---- patterns (check-patterns.cpp) ---- */
     enum class Binding : uint8_t { Value, Reference, MutableReference };
+    void check_slice_pattern(Pattern *p, Type *type, Binding mode);
     void check_pattern(Pattern *p, Type *type, Binding mode);
     void check_binding(Pattern *p, Type *type, Binding mode);
     void check_variant_pattern(Pattern *p, Type *type, Binding mode);
@@ -158,7 +207,7 @@ class Checker
     void require_visible(Location at, const char *code, const char *what,
                          Name name, Visibility visibility);
     void finish_pattern(Pattern *p);
-    uint64_t pattern_value(Expression *e, Type *type);
+    Bits pattern_value(Expression *e, Type *type);
 
     Local *find_local(Name name, uint32_t expansion) const;
     bool is_label(const Expression &jump, const Expression &loop) const;
@@ -173,6 +222,23 @@ class Checker
     const Function *private_method = nullptr;
     /* null: a constant's value */
     Type *result = nullptr;
+    /* what is being checked, as it is instantiated; null: a constant */
+    Type *checked = nullptr;
+    const Constant *checked_constant = nullptr;
+    /* it is evaluated at compile time: it calls only const functions */
+    bool is_constant = false;
+    /* the closure whose body is being checked, or null */
+    Type *closure = nullptr;
+    OwnedArray<Type *> closures;
+    OwnedArray<Hidden> hidden;
+    /* an associated type that is not what was taken for it */
+    struct Contradiction {
+        Type *expected = nullptr, *found = nullptr;
+        Location at;
+    };
+    OwnedArray<Contradiction> contradictions;
+    /* the expression checked last */
+    Location reached;
     OwnedArray<Local *> scope;
     OwnedArray<Expression *> expressions;
     /* instances whose arguments are not all known yet */

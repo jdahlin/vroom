@@ -90,6 +90,12 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                         (items[0].item.is_token() ||
                          !BracedInitList::accepts(items[0].item.kind())))
                         return items[0].item;
+                    if (items.size() == 1 && !items[0].designation)
+                        return context.ill_formed(
+                            list, "dcl.type.auto.deduct",
+                            "cannot deduce type for variable '{}' with type "
+                            "'auto' from nested initializer list",
+                            context.name(id));
                     if (items.size() == 1)
                         return context.not_yet(list, "dcl.type.auto.deduct",
                                                "auto deduced from this "
@@ -654,7 +660,16 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
     Type declared = f.declared_return_type();
     Type completed = Type::fundamental(FundamentalType::Void);
     if (operand && !operand->type().is_void()) {
-        auto deduced = deduced_type(f.where(), none_value, declared, *operand);
+        /* [class.copy.elision]/3 (C++23, P2266R3): an implicitly movable
+           operand is an xvalue, also for the deduction (decltype(auto) of an
+           unparenthesized name is the type of the variable) */
+        Expression asked = *operand;
+        bool names = declared.is_decltype_auto() && asked.parentheses() == 0;
+        if (context.has(LanguageFeature::SimplerImplicitMove) && !names &&
+            !asked.is_type_dependent() &&
+            InitializationRules::is_implicitly_movable(asked))
+            asked = InitializationRules::moved(context, asked);
+        auto deduced = deduced_type(f.where(), none_value, declared, asked);
         if (!deduced)
             return deduced.failure();
         completed = deduced->completed;

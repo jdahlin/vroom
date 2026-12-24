@@ -1,0 +1,6 @@
+closures-in-closures.rs:20:13: error: expected a closure that is `Fn`, but this one changes a variable [E0525]
+   20 |     let g = || f();
+      |             ^
+closures-in-closures.rs:27:15: error: expected a closure that is `Fn`, but this one moves a variable out of it [E0525]
+   27 |     call_unit(|| f());
+      |               ^

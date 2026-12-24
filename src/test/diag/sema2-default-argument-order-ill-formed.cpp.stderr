@@ -1,0 +1,6 @@
+sema2-default-argument-order-ill-formed.cpp:3:34: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-argument-order-ill-formed.cpp:3:55: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-argument-order-ill-formed.cpp:3:85: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-argument-order-ill-formed.cpp:4:53: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-argument-order-ill-formed.cpp:5:37: error: parameter pack cannot have a default argument [dcl.fct.default]
+sema2-default-argument-order-ill-formed.cpp:6:48: error: parameter pack cannot have a default argument [dcl.fct.default]

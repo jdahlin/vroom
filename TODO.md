@@ -93,10 +93,39 @@ by its effect, whoever found it and however sure it is.
   (`codegen_body_flags`).
 - [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows"); the
   first analysis compiles it.  Each operation makes a temporary object (`Lowering::continues_chain`).
-- [ ] **R24-105 [P] C++: a static member function of a local class in a conversion function is never emitted**, by the
-  default analysis: `struct J { operator int() { struct L { static void s(int) {} }; L::s(1); return 0; } };` calls the weak
-  undefined `_ZN1J1L1sEi`, so the program links and jumps to 0 when it runs.  The symbol lacks the function
-  (`_ZZN1JcviEvEN1L1sEi`) too.  `-fsema2` is right.  *Validate:* a `cxx/run` program.
+- [ ] **R24-108 [R] C++: a template sees private members that only its user may name**, in both analyses.  With
+  `template <class T, class = void> struct Sees { static constexpr int v = 0; };`, a partial specialization for
+  `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
+  clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
+  the place that asked.  *Validate:* a `cxx/run` program whose value tells.
+- [ ] **R24-109 [R] sema2: a closure in a variable template's initializer is numbered as the unit's own**:
+  `template <class T> inline auto v = [](T x) { return x; };` gives a local `v<int>` and a closure called `$_0`, one object in
+  each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
+- [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
+  `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
+  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
+  `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
+  not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
+- [ ] **R24-111 [R] C++: a closure in the initializer of a static data member is each unit's own**:
+  `struct M { static inline auto lam = [](int x) { return x + 1; }; };` gives a local `M::lam` and a closure called `$_0`, so
+  each unit has its own object, and a function that takes `decltype(M::lam)` cannot be called from another unit; clang has the
+  weak `_ZN1M3lamE` and `_ZNK1M3lamMUliE_clEi`.  The first analysis for every member; `-fsema2` only for a `constexpr` one.
+  Setting `closure_variable` is not enough: the mangler then leaves out `1M`, and the closures of two classes get one name.
+  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
+  `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
+  `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
+  function-try-block.
+- [ ] **R24-113 [R] C++: more names that belong to one unit are shared or global.**  First analysis: a static data member, and a
+  member function defined outside its class, whose type holds a type of an unnamed namespace are global, an inline or
+  virtual one weak (clang: local), so two units can get one unit's function: `struct H { It<NC> f() { ... } };`.  The type
+  information of a pointer to an unnamed enumeration is weak (`typeid(&e)`); `-fsema2` has that for an enumeration local to a
+  function that is not inline.  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-114 [R] C++: `extern template struct W<T>;` does not hold for everything in `W`.**  The first analysis still emits
+  its static inline member, with the initialization.  In both, a use of a nested class's virtual table differs from clang's:
+  clang refers to `W<T>::N::v`, ours does not; a reviewer saw the table left undefined.
+- [ ] **R24-115 [P, reviewer] sema2: "invalid symbol redefinition"** of `_ZZ4mainENK3$_2clEi` in one program of two units at
+  `-O0`; not reduced, perhaps R24-109.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 
@@ -127,6 +156,9 @@ by its effect, whoever found it and however sure it is.
   `__builtin_matrix_*` functions are missing.  Also missing in C: `__scoped_atomic_*`, `__builtin_preserve_access_index`.
 - [ ] **R24-83 [P] sema2 accepts an ambiguous conversion that binds a reference**: `S` with `operator T()`, `T` with `T(S)`,
   `const T &r = s;`.  By value it is refused (reviewer).
+- [ ] **R24-92 [P] sema2 does not analyse `new auto(t)` of a type-dependent `t`**, nor `new auto(t...)`: a NewNode of a
+  template has no place for the placeholder its instantiations deduce (`rules/expression/new-expression.cpp`).  Validate:
+  `template <class... T> auto f(T... t) { return new auto(t...); }  int *p = f(1);`.
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
@@ -137,8 +169,22 @@ by its effect, whoever found it and however sure it is.
   called through private inheritance; undeclared names in templates never instantiated; `= delete`, `noexcept` or
   `[[noreturn]]` added by a redeclaration; `static` on a member template outside its class; a friend defined in two
   classes; a `&&` member called on an lvalue; `offsetof` of a private member.
+  Also refused: a constructor of a class with a parameter pack as a deduction guide of it, a static local of a function
+  template as a template argument, an unnamed handler that catches a class by value, `auto &&` deduced from an implicitly
+  movable operand in C++23, an `ext_vector_type` of 3 elements.
 - [ ] **R24-87 [P, reviewer] Assembler errors have two level words** (`vcc: error: e.S:2: error: ...`), which editors cannot
   parse; the VIR parser reads `nsw` on a `call` as `noreturn`, and the verifier accepts `ext.8u` from i64 to i32.
+- [ ] **R24-92 [P, reviewer] sema2 refuses `std::function f = [](int) { ... };`** (deduction, with libstdc++).
+- [ ] **R24-93 [P, reviewer] sema2: a guide's default argument that calls a member template** of the class
+  (`B = n<U...>()`) is a hard error.
+- [ ] **R24-94 [P, reviewer] sema2: an exception that leaves a `noexcept` function destroys its locals** before
+  `std::terminate`; clang destroys none (its parameters are left alone).
+- [ ] **R24-95 [P, reviewer] sema2 instantiates destructors clang does not, or later than it**: `new A()` instantiates a
+  member's destructor (and `new A{}` outside templates does not, where clang does); `delete p` of a class with virtual
+  functions instantiates these; `void configure(int, Options = {});` is refused when a member of `Options` is a
+  `std::unique_ptr<Impl>` of an incomplete class.
+- [ ] **R24-96 [P, reviewer] sema2: an aggregate that is part of an element of a constexpr array is not seen as under
+  construction** by a constructor of one of its members.
 - What `sema2` lacks before it can be the default: debug information, and the rest of
   `doc/PLAN-sema2-migration.md`, "Switching".
 

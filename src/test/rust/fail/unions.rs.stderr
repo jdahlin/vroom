@@ -1,0 +1,18 @@
+unions.rs:5:17: error: union expressions should have exactly one field [E0784]
+    5 |         let u = U { a: 1, b: 2.0 };
+      |                 ^
+unions.rs:6:17: error: union expressions should have exactly one field [E0784]
+    6 |         let v = U { };
+      |                 ^
+unions.rs:8:19: error: access to union field is unsafe and requires unsafe block [E0133]
+    8 |         let x = w.a;
+      |                   ^
+unions.rs:9:20: error: access to union field is unsafe and requires unsafe block [E0133]
+    9 |         let y = &w.b;
+      |                    ^
+unions.rs:17:13: error: access to union field is unsafe and requires unsafe block [E0133]
+   17 |         let U { a } = u;
+      |             ^
+unions.rs:18:19: error: access to union field is unsafe and requires unsafe block [E0133]
+   18 |         match u { U { a: 1 } => {}, _ => {} }
+      |                   ^

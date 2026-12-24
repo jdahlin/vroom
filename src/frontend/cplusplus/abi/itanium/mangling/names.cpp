@@ -371,7 +371,8 @@ void ItaniumMangler::find_derived_tags(sema::Declared e)
     const Entity &x = analysis.entity_table[e];
     derived_tags.clear();
     derived_for = 0;
-    if (finding_tags)
+    type_tagged = false;
+    if (finding_tags || plain_signature)
         return;
     QualifiedType of = x.type;
     if (x.kind == Entity::Kind::Function) {
@@ -399,6 +400,7 @@ void ItaniumMangler::find_derived_tags(sema::Declared e)
     if (of_type.empty())
         return;
     (void)encoding_with_tags(e);
+    type_tagged = true;
     enc.rewind(start);
     derived_tags.clear();
     for (TokenIndex tag : of_type)

@@ -32,12 +32,11 @@ b0:
 +b1(v5:i32, v6:i32):
 +  v7:i32 = add v6, v5
 +  store.4 v0, v7
-+  v8:i32 = load.4u v1
-+  v9:i32 = add v5, 1
-+  v10:i32 = icmp.slt v9, v3
-+  brif v10, b2, b3
++  v8:i32 = add v5, 1
++  v9:i32 = icmp.slt v8, v3
++  brif v9, b2, b3
 +b2:
-+  br b1(v9, v7)
++  br b1(v8, v7)
 +b3:
   ret
 }

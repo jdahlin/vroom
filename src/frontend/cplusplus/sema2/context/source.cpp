@@ -185,11 +185,9 @@ uint8_t SourceReader::alignment_limit(SyntaxRef written) const
 
 bool SourceReader::writes_bits(Location at) const
 {
-    std::array<char, 64> text{};
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, text.data(), text.size());
-    (void)tokens.spelling(at.token, &spelled);
-    return text[0] == '0' && text[1];
+    OwnedBuffer text;
+    size_t n = tokens.spelling(at.token, text.get());
+    return n > 1 && text.data()[0] == '0';
 }
 
 Optional<Name> SourceReader::target_features(SyntaxRef written,
@@ -301,11 +299,11 @@ Location SourceReader::closing_brace(Location open) const
 static size_t unreserved_spelling(TokenStream &tokens, TokenIndex token,
                                   std::array<char, 64> &out)
 {
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, out.data(), out.size() - 1);
-    size_t n = tokens.spelling(token, &spelled);
-    if (spelled.failed)
+    OwnedBuffer spelled;
+    size_t n = tokens.spelling(token, spelled.get());
+    if (n >= out.size())
         return 0;
+    memcpy(out.data(), spelled.data(), n);
     if (n > 4 && out[0] == '_' && out[1] == '_' && out[n - 1] == '_' &&
         out[n - 2] == '_') {
         memmove(out.data(), out.data() + 2, n - 4);
@@ -375,12 +373,10 @@ Name SourceReader::name(SyntaxElement identifier)
         SyntaxElement suffix = written.suffix_identifier();
         if (!suffix.is_token())
             suffix = written.literal();
-        std::array<char, 256> text{};
-        common::Buffer spelled{};
-        buffer_fixed(&spelled, text.data(), text.size());
-        size_t n = tokens.spelling(suffix.token(), &spelled);
+        OwnedBuffer text;
+        size_t n = tokens.spelling(suffix.token(), text.get());
         size_t from = n;
-        while (from > 0 && text[from - 1] != '"')
+        while (from > 0 && text.data()[from - 1] != '"')
             from--;
         return literal_operator_name({text.data() + from, n - from});
     }

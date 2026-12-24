@@ -1,0 +1,15 @@
+_Z5first6Number weak comdat
+_Z5taken6HolderIiE weak comdat
+_Z6second6Number weak comdat
+_ZN6HolderIiEcviEv weak comdat
+_ZN6NumbercviEv weak comdat
+_ZN6NumbercvlEv weak comdat
+_ZZ5first6NumberEN5Local8plus_oneEi weak comdat
+_ZZ5taken6HolderIiEEN5Local4nextEi weak comdat
+_ZZ6second6NumberEN5Local8plus_twoEi weak comdat
+_ZZN6HolderIiEcviEvEN5Local4sameEi weak comdat
+_ZZN6NumbercviEvEN5Local4plusEi weak comdat
+_ZZN6NumbercviEvEN5Local5twiceEi weak comdat
+_ZZN6NumbercviEvEN5LocalC2Ev weak comdat
+_ZZN6NumbercvlEvEN5Local4halfEl weak comdat
+main global

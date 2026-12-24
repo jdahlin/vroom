@@ -1856,7 +1856,7 @@ class Parser
        arguments are complete-class contexts */
     bool member_declarator_context = false;
     /* [dcl.fct]/6 (C++23): the next parameter-declaration may begin with
-       `this` (the first parameter of a function declarator's clause) */
+       `this` (a parameter of a function declarator's clause) */
     bool explicit_object_ok = false;
     /* ... the declarator being parsed is a function's: its clause's first
        parameter may be one (parameters_and_qualifiers sets it) */
