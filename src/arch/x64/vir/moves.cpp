@@ -163,6 +163,12 @@ VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
     }
     if (code & X64X86Unary)
         source = a;
+    /* (a scalar one keeps the upper lanes of a, the others write all of d) */
+    const size_t length = strlen(mnemonic);
+    if (!memory && (code & X64X86Unary) && length > 2 &&
+        strcmp(mnemonic + length - 2, "ss") != 0 &&
+        strcmp(mnemonic + length - 2, "sd") != 0)
+        a = d;
     if (code & X64X86Immediate)
         snprintf(op, sizeof op, "%s\t$%u,", mnemonic, code >> 16 & 0xff);
     else

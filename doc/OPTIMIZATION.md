@@ -193,14 +193,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    stores), and
    `slot-halves` (`vir/pass/slot-halves.cpp`) gives 8 bytes that hold two floats one width where
    some accesses are whole and others of one float, also blocks apart (a point passed as an f64
-   in a loop that moves it along), and `slot-lanes` (`vir/pass/slot-lanes.cpp`) reads 16 bytes
-   that are written as one vector whole where a lane of them is read (a rectangle computed on
-   two paths and returned as two f64), and puts a float lane written alone in the vector when
-   the whole is read too; two doubles or four floats stored one after the other (the result of an
-   inlined call, a vector built from its elements in front of a loop) and read as a vector are
-   joined in a register, also where the stores to several objects are mixed; then the second
-   promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
-   `vir/alias.cpp`).
+   in a loop that moves it along); then the second promotion
+   (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in `vir/alias.cpp`).  Promotion
+   makes 16 bytes that are used as one vector and by its halves or lanes one value too (a
+   rectangle computed on two paths and returned as two f64, a vector built from its elements):
+   a part written is put in the vector, a part read taken out of it; not where a part is an
+   integer of 4 bytes.
    One of two objects chosen by a condition (`c ? a : b`) goes in registers as well: a copy from the
    address chosen is split by the fields of all it may be (`slot-copies`), and a load through it, at
    any constant offset and up to 16 bytes, is a choice between the slots' values

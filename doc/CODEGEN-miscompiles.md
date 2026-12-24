@@ -79,11 +79,13 @@ Template:
 - **Why nothing caught it**: the fixtures filled one object at a time.  vir-equiv compares
   every pass on the C and C++ suites' functions, and none of them fills two objects in turn.
 - **Fix and test**: the commit that adds this entry; `cxx/run/slot-lanes-interleaved.cpp`
-  (fails at `-O1` and `-O2` without the fix), `vir/pass/slot-lanes/change-interleaved*.vir`,
-  `change-nested.vir`.
+  (fails at `-O1` and `-O2` without the fix), `vir/pass/promote/change-lanes-interleaved*.vir`,
+  `change-lanes-nested.vir`.
 - **Class**: B (which stores form a group was decided twice, by the search and by the rewrite).
 - **Structure**: one description of a group (`Filling`), made by the search and used by the
   rewrite; and random slot programs (`vtest vir-slots`), which find the old bug.
+  Since then the pass is gone: `promote` makes such a vector an SSA value, whose lanes need no
+  search for the other half.
 
 ### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
 - **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at

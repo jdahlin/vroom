@@ -25,6 +25,11 @@
  * (old & ~(mask << 8d)) | (ext(v) << 8d), a narrower load reads it shifted right by 8d and
  * truncated.
  *
+ * A vector of 16 bytes that is also read or written by halves or lanes (skvx's `v.lo = ...`, a
+ * float4 filled one member at a time) is one field too: a store of a part inserts a lane, a load
+ * extracts it.  Not where an integer of 4 bytes is a part: those are fields of a struct that was
+ * copied whole, and cheaper loaded one by one.
+ *
  * SSA construction: per field, the blocks where it is live on entry (a backward walk from the
  * loads that come before any store in their block), then parameters at the iterated dominance
  * frontier of its stores, pruned to those live blocks; then every block is rebuilt in dominator
@@ -59,6 +64,9 @@ struct Field {
     uint32_t next; /* the slot's next field + 1, 0 none */
     bool mixed;    /* integer accesses of more than one width or offset in it */
     bool stays; /* in memory: something about its own accesses rules it out */
+    bool overlaps; /* accesses that are not this field's touch its bytes */
+    bool by_lanes; /* a vector with accesses of its halves or lanes in it */
+    uint32_t into; /* it is part of this vector field + 1, 0 none */
 };
 
 /* a block's parameter for a field, or a field's value at the end of a block */
@@ -221,7 +229,7 @@ void mixed_settle(uint32_t nf)
     for (uint32_t k = 0; k < nf; k++) {
         Field &g = state.fields[k];
 
-        if (!g.mixed || state.bad[g.range.slot])
+        if (!g.mixed || g.into || state.bad[g.range.slot])
             continue;
         for (uint32_t j = state.slot_first[g.range.slot]; j;
              j = state.fields[j - 1].next)
@@ -275,11 +283,117 @@ uint32_t shift_insert(vir::Editor &ed, vir::Op op, vir::Type t, uint32_t v,
     return ed.insert(vir::Insn{.op = op, .type = t, .a = v, .b = amount}, i);
 }
 
-/* store i is narrower than its mixed field g: it reads the field's value to merge into it */
+/* store i is narrower than its field g: it reads the field's value to merge into it */
 bool store_merges(const vir::Function *f, uint32_t i, const Field &g)
 {
-    return g.mixed && f->insns[i].op == vir::Op::Store &&
+    return (g.mixed || g.by_lanes) && f->insns[i].op == vir::Op::Store &&
            vir::alias::access_bytes(f, &f->insns[i]) < g.range.size;
+}
+
+/* v as a value of this type, before instruction i */
+uint32_t cast_insert(vir::Editor &ed, vir::Type type, uint32_t v, uint32_t i)
+{
+    if (ed.f->insns[v].type == type)
+        return v;
+    return ed.insert(vir::Insn{.op = vir::Op::Bitcast, .type = type, .a = v},
+                     i);
+}
+
+/* the 16-byte vector whose lanes are of this type; Void: none */
+vir::Type vector_of_lanes(vir::Type lane)
+{
+    switch (lane) {
+    case vir::Type::F32:
+        return vir::Type::F32x4;
+    case vir::Type::F64:
+        return vir::Type::F64x2;
+    case vir::Type::I64:
+        return vir::Type::I64x2;
+    default:
+        return vir::Type::Void;
+    }
+}
+
+/* a vector field takes the fields inside it as its lanes, when all that overlap it are such; two
+   that overlap in another way both stay in memory */
+void lanes_settle(const vir::Function *f, uint32_t nf)
+{
+    bool any = false;
+
+    for (uint32_t k = 0; k < nf; k++) {
+        Field &g = state.fields[k];
+        const uint32_t first = state.slot_first[g.range.slot];
+
+        if (!g.overlaps || g.stays || g.range.size != 16 ||
+            state.bad[g.range.slot])
+            continue;
+        bool fits = true;
+        for (uint32_t j = first; j && fits; j = state.fields[j - 1].next) {
+            const Field &lane = state.fields[j - 1];
+            if (j - 1 == k || !vir::alias::overlap(lane.range, g.range))
+                continue;
+            fits = !lane.stays && !lane.into &&
+                   (lane.range.size == 4 || lane.range.size == 8) &&
+                   vir::alias::covers(g.range, lane.range) &&
+                   !((lane.range.offset - g.range.offset) %
+                     static_cast<int64_t>(lane.range.size));
+        }
+        if (!fits)
+            continue;
+        for (uint32_t j = first; j; j = state.fields[j - 1].next)
+            if (j - 1 != k &&
+                vir::alias::overlap(state.fields[j - 1].range, g.range))
+                state.fields[j - 1].into = k + 1;
+        g.by_lanes = any = true;
+    }
+    /* (each access of a part is one whole lane, else the vector stays; two floats of one half are one
+       mixed field) */
+    for (uint32_t i = f->constant_count; any && i < f->insn_count; i++) {
+        const uint32_t fo = state.field_of[i];
+        if (!fo || (fo & PROMOTE_MEMSET) || !state.fields[fo - 1].into)
+            continue;
+        const vir::Insn &in = f->insns[i];
+        vir::Type type = in.type;
+        if (in.op == vir::Op::Store)
+            type = f->insns[in.b].type;
+        const Field &whole = state.fields[state.fields[fo - 1].into - 1];
+        const uint64_t bytes = vir::alias::access_bytes(f, &in);
+        if (vector_of_lanes(type) == vir::Type::Void ||
+            vir::type_size(type) != bytes ||
+            inner_shift(f, i, whole) % (8 * bytes) != 0)
+            state.fields[state.fields[fo - 1].into - 1].by_lanes = false;
+    }
+    for (uint32_t k = 0; k < nf; k++) {
+        Field &g = state.fields[k];
+        if (g.into && !state.fields[g.into - 1].by_lanes)
+            g.into = 0;
+    }
+    for (uint32_t i = f->constant_count; any && i < f->insn_count; i++) {
+        const uint32_t fo = state.field_of[i];
+        if (fo && !(fo & PROMOTE_MEMSET) && state.fields[fo - 1].into)
+            state.field_of[i] = state.fields[fo - 1].into;
+    }
+    for (uint32_t s = 0; any && s < f->slot_count; s++) {
+        uint32_t *link = &state.slot_first[s];
+        while (*link) {
+            Field &g = state.fields[*link - 1];
+            if (g.into)
+                *link = g.next;
+            else
+                link = &g.next;
+        }
+    }
+    for (uint32_t k = 0; k < nf; k++) {
+        Field &g = state.fields[k];
+        if (g.into)
+            g.stays = true; /* (no access is its own) */
+        else if (g.overlaps && !g.by_lanes)
+            for (uint32_t j = state.slot_first[g.range.slot]; j;
+                 j = state.fields[j - 1].next)
+                if (j - 1 != k &&
+                    vir::alias::overlap(state.fields[j - 1].range, g.range))
+                    state.fields[j - 1].stays = g.stays = true;
+    }
 }
 
 /* the fields: what rules a slot out, each access's field (field_of), each field's type */
@@ -302,6 +416,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             continue;
         bool stays =
             in->op == vir::Op::Load && state.pad_reached[state.block_of[i]];
+        bool overlaps = false;
         if (in->op == vir::Op::Memset) { /* checked once the fields are known */
             if (nm == PROMOTE_FIELDS) {
                 state.bad[r.slot] = 1;
@@ -345,7 +460,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 break;
             }
             if (vir::alias::overlap(g.range, r)) /* overlapping fields */
-                state.fields[j - 1].stays = stays = true;
+                state.fields[j - 1].overlaps = overlaps = true;
         }
         if (k == UINT32_MAX) {
             if (nf == PROMOTE_FIELDS) {
@@ -357,11 +472,15 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                                     .type = vir::Type::Void,
                                     .next = state.slot_first[r.slot],
                                     .mixed = false,
-                                    .stays = false};
+                                    .stays = false,
+                                    .overlaps = false,
+                                    .by_lanes = false,
+                                    .into = 0};
             state.slot_first[r.slot] = k + 1;
         }
         Field &g = state.fields[k];
         g.stays = g.stays || stays;
+        g.overlaps = g.overlaps || overlaps;
         /* a vector field takes the type first stored; others are bitcast to and from it */
         if (r.size >= 16 && ty != vir::Type::Void) {
             if (!vir::type_is_vector(ty))
@@ -390,6 +509,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         }
         state.field_of[i] = k + 1;
     }
+    lanes_settle(f, nf);
     /* a memset covers each field of its slot whole or not at all */
     for (uint32_t m = 0; m < nm; m++) {
         const vir::alias::SlotRange &r = state.memsets[m].range;
@@ -413,6 +533,11 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
 
         if (g.stays || state.bad[g.range.slot])
             continue;
+        if (g.by_lanes) {
+            if (g.type == vir::Type::Void && vir::type_is_vector(in->type))
+                g.type = in->type;
+            continue;
+        }
         if (g.range.size >= 16) {
             /* only a memset writes it: zero, of the type the load reads */
             for (uint32_t m = 0; g.type == vir::Type::Void &&
@@ -671,6 +796,19 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
     vir::Type from = f->insns[v].type;
     vir::Op op = vir::Op::Nop;
 
+    if (store_merges(f, i, g) && g.by_lanes) {
+        const vir::Type lanes = vector_of_lanes(from);
+        old = cast_insert(ed, lanes, old, i);
+        v = ed.insert(
+            vir::Insn{.op = vir::Op::Vinsert,
+                      .type = lanes,
+                      .a = old,
+                      .b = ed.resolve(v),
+                      .c = inner_shift(f, i, g) / (8 * vir::type_size(from))},
+            i);
+        return cast_insert(ed, g.type, v, i);
+    }
+
     if (g.type == vir::Type::I64 && from == vir::Type::Ptr)
         op = vir::Op::P2i;
     else if (g.type == vir::Type::I32 && from == vir::Type::I64)
@@ -761,6 +899,8 @@ bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
     const Field &g = state.fields[fo - 1];
     const vir::Insn &in = f->insns[x];
 
+    if (g.by_lanes && vir::alias::access_bytes(f, &in) < g.range.size)
+        return false;
     if (in.op == vir::Op::Store) {
         /* (else a conversion, or a merge into the field: stored_value) */
         return f->insns[in.b].type == g.type &&
@@ -928,6 +1068,18 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
         uint32_t v = state.current[g];
         if (state.current_set[g] != b + 1)
             v = value_at_entry(b, g);
+        if (state.fields[g].by_lanes && !vir::type_is_vector(in.type)) {
+            const uint32_t vector =
+                cast_insert(ed, vector_of_lanes(in.type), v, i);
+            ed.replace(
+                i, ed.insert(vir::Insn{.op = vir::Op::Vextract,
+                                       .type = in.type,
+                                       .a = vector,
+                                       .b = inner_shift(f, i, state.fields[g]) /
+                                            (8 * vir::type_size(in.type))},
+                             i));
+            continue;
+        }
         vir::Type carrier = load_carrier(state.fields[g], &in);
         if (state.fields[g].mixed) {
             uint32_t shift = inner_shift(f, i, state.fields[g]);

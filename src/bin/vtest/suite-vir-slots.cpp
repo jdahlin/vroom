@@ -1,7 +1,7 @@
 /*
  * The vir-slots suite: random functions that store to, load from and copy between a few small stack slots, also through
  * the address of one that a select or a block parameter chose, on two paths that meet, run in VIR's interpreter before and after each pass that edits slots.  The suites' own functions
- * (vir-equiv) rarely mix the stores of several objects: slot-lanes lost one there (doc/CODEGEN-miscompiles.md).
+ * (vir-equiv) rarely mix the stores of several objects: a pass since removed, slot-lanes, lost one there (doc/CODEGEN-miscompiles.md).
  * A case is a pass list and a unit's number, so a failure names a case that reruns; --full runs more units.
  * A case whose last pass changes none of the unit's functions fails too: it would test nothing.
  */
@@ -24,10 +24,9 @@ namespace
 constexpr int FUNCTIONS = 400; /* of a unit */
 
 /* (dead-stores and merge-stores find something in few of the functions, but in some of every unit) */
-constexpr std::array<const char *, 13> passes = {
+constexpr std::array<const char *, 11> passes = {
     "slot-address-loads",
     "slot-copies,slot-address-loads,promote,simplify",
-    "slot-lanes",
     "slot-copies",
     "slot-halves",
     "pair-loads",
@@ -36,8 +35,8 @@ constexpr std::array<const char *, 13> passes = {
     "dead-stores",
     "aggregate-copy",
     "slot-copies,promote",
-    "slot-lanes,promote",
-    "slot-copies,pair-loads,slot-halves,slot-lanes,promote,simplify"};
+
+    "slot-copies,pair-loads,slot-halves,promote,simplify"};
 
 struct Access {
     const char *type = "";
