@@ -36,8 +36,19 @@ void Checker::enter(const Environment &in)
     in_alternative = false;
     in_unsafe = false;
     ended = false;
-    block_scope = in.module;
+    environment.block = in.module;
     pattern_scope = 0;
+}
+
+void Checker::require_size(Location at, Type *t)
+{
+    if (!TypeTable::known(t)->is_unsized())
+        return;
+    Spelled spelled(types, t);
+    unit.error(at, "E0277",
+               "the size for values of type `%s` cannot be known at "
+               "compilation time",
+               spelled.c_str());
 }
 
 bool Checker::check_function(Type *definition)
@@ -52,15 +63,14 @@ bool Checker::check_function(Type *definition)
     enter(program.environment_of(viewed));
     SignatureTypes signature = program.signature_of(viewed);
     result = signature.result;
+    if (f.result)
+        require_size(f.result->at, result);
     in_unsafe = f.is_unsafe;
     for (uint32_t i = 0; i < f.parameters.count; i++) {
         check_pattern(f.parameters[i].pattern, signature.parameters[i],
                       Binding::Value);
         irrefutable.append(f.parameters[i].pattern);
-        if (TypeTable::known(signature.parameters[i])->is_unsized())
-            unit.error(f.parameters[i].type->at, "E0277",
-                       "the size of this parameter cannot be known at "
-                       "compilation time");
+        require_size(f.parameters[i].type->at, signature.parameters[i]);
     }
     Type *body = check_block(f.body, result, true);
     /* (a tail expression has been checked against it) */
@@ -151,6 +161,66 @@ void Checker::check_impl_function(const Impl &i, Function *own,
                unit.length_of(i.trait->name), unit.text_of(i.trait->name));
 }
 
+/* the trait or a type of the impl is the crate's own, before any type that
+   may be anything (reference.items.impl.trait.orphan-rule), and no impl
+   before it is for the same type */
+void Checker::check_coherence(Impl &i)
+{
+    if (i.trait->module->in_core) {
+        OwnedArray<Type *> unknown;
+        for (uint32_t n = 0; n < i.generics.count; n++)
+            unknown.append(types.unknown());
+        Environment in{
+            .outer = i.generics,
+            .arguments = {.items = unknown.data(), .count = i.generics.count},
+            .module = i.module};
+        in.self = program.self_of(i, in);
+        in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
+        bool is_own = false, is_open = false;
+        for (Type *t : in.trait.arguments) {
+            t = TypeTable::known(t);
+            while (t->is(Type::Kind::Reference))
+                t = TypeTable::known(t->element);
+            is_open = is_open || (t->is(Type::Kind::Unknown) && !is_own);
+            is_own = is_own || (t->is(Type::Kind::Adt) && !is_open &&
+                                !t->adt->module->in_core);
+        }
+        if (is_open)
+            unit.error(i.at, "E0210",
+                       "a type parameter must be used as an argument of a type "
+                       "of this crate");
+        else if (!is_own)
+            unit.error(i.at, "E0117",
+                       "only traits defined in the current crate can be "
+                       "implemented for types defined outside of it");
+        if (is_open || !is_own)
+            return;
+    }
+    /* (an impl is in the list before those that come before it) */
+    for (Impl *other = i.next_of_trait; other; other = other->next_of_trait)
+        if (program.overlaps(i, *other)) {
+            unit.error(
+                i.at, "E0119", "conflicting implementations of trait `%.*s`",
+                unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+            return;
+        }
+}
+
+/* #[derive(Copy)]: each field is.  (with generics: where it is copied) */
+void Checker::check_copies(Adt &a)
+{
+    if (!(a.derives & derive::Copy) || !a.generics.empty())
+        return;
+    Type *t = types.adt(&a, {});
+    for (const Variant &v : a.variants)
+        for (uint32_t i = 0; i < v.fields.count; i++)
+            if (!program.is_copy(program.field_type(t, v, i)))
+                unit.error(v.fields[i].at, "E0204",
+                           "`Copy` cannot be derived for `%.*s`, whose field "
+                           "is not",
+                           unit.length_of(a.name), unit.text_of(a.name));
+}
+
 void Checker::check_impl(Impl &i)
 {
     if (!i.trait)
@@ -171,6 +241,8 @@ void Checker::check_impl(Impl &i)
         for (const Constant *declared : i.trait->constants)
             if (own->name == declared->name)
                 check_impl_function(i, own->function, declared->function);
+    if (unit.errors == before)
+        check_coherence(i);
     if (!i.generics.empty())
         return;
     for (const Path *super : i.trait->supertraits) {
@@ -184,6 +256,8 @@ void Checker::check_impl(Impl &i)
 
 void Checker::unsatisfied(Location at, const Unmet &missing)
 {
+    if (program.has_overflowed)
+        return;
     const Trait &t = *missing.trait.trait;
     if (missing.wanted) {
         Spelled self(types, missing.trait.self());
@@ -196,11 +270,7 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         return;
     }
     if (&t == program.sized_trait) {
-        Spelled spelled(types, missing.trait.self());
-        unit.error(at, "E0277",
-                   "the size for values of type `%s` cannot be known at "
-                   "compilation time",
-                   spelled.c_str());
+        require_size(at, missing.trait.self());
         return;
     }
     Spelled spelled(types, missing.trait);
@@ -613,6 +683,8 @@ bool Checker::finish(uint32_t errors_before)
     }
     for (Pattern *p : patterns)
         finish_pattern(p);
+    for (const Local *local : locals)
+        require_size(local->at, local->type);
     if (unit.errors != errors_before)
         return false;
     for (Expression *e : expressions)

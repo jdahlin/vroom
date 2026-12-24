@@ -25,7 +25,8 @@ Local *Checker::find_local(Name name, uint32_t expansion) const
 
 bool Checker::names_value(Name name) const
 {
-    const Definitions *d = unit.look_up(block_scope, name, Namespace::Value);
+    const Definitions *d =
+        unit.look_up(environment.block, name, Namespace::Value);
     if (!d)
         return false;
     if (d->constructor)
@@ -246,7 +247,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         PathSegment s{.name = p->name, .at = p->at};
         p->path = unit.pool.make<Path>();
         p->path->at = p->at;
-        p->path->scope = block_scope;
+        p->path->scope = environment.block;
         p->path->segments = unit.pool.list(&s, 1);
         p->kind = kind = Pattern::Kind::Path;
     }

@@ -23,6 +23,8 @@ struct Environment {
     TraitRef trait;
     /* what private fields and methods may be named from */
     Module *module = nullptr;
+    /* the block whose names and traits are in scope; null: the module's */
+    Module *block = nullptr;
     /* in a function's body: `_`, and generic arguments left out */
     bool allows_unknown = false;
     /* the expressions hold what the checker found for another instance */
@@ -130,6 +132,8 @@ class Program
     Adt *lang_adt(const char *name) const;
     /* t or one of its supertraits is `wanted` */
     bool extends(const Trait &t, const Trait &wanted);
+    /* t is named where `in` is, or a bound there says that a type has it */
+    bool is_in_scope(const Trait &t, const Environment &in);
     /* a unique type of a library's enum or struct */
     Type *prelude_type(const char *name, List<Type *> arguments);
     Function *prelude_function(const char *name) const;
@@ -185,6 +189,11 @@ class Program
         return satisfies(standard_ref(trait, t), false) != Match::None;
     }
     Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
+    /* a type may have the trait by both impls */
+    bool overlaps(Impl &a, Impl &b);
+    /* asking whether a type has a trait took more steps than are allowed:
+       reported, and what is found from then on is not to be used */
+    bool has_overflowed = false;
     /* whether a bound of the generics does not hold, whose arguments are
        in.arguments from the first-th on: the first such, if it is `missing`;
        what the bounds say of unknown arguments is found */
@@ -208,8 +217,8 @@ class Program
     /* T::NAME, for a path to one or a type and its name; false: none */
     bool associated_constant(const Path &path, const Environment &in,
                              AssociatedConstant &out);
-    bool associated_constant(Type *of, Name name, const Environment &in,
-                             AssociatedConstant &out);
+    bool associated_constant(Type *of, const PathSegment &s,
+                             const Environment &in, AssociatedConstant &out);
     /* the value of the constant that definition, a trait's or an impl's, is
        the function of */
     Evaluation evaluate_associated(Type *definition, uint64_t &bits);
@@ -238,6 +247,11 @@ class Program
     Match project(const TraitRef &from, Name name, Type *&result);
 
   private:
+    /* one more trait's constant that may be meant; two are an error */
+    void add_candidate(const Constant &c, const TraitRef &from, Location at,
+                       AssociatedConstant &out);
+    /* the unsized last field of the struct t, or null */
+    const FieldSyntax *unsized_field(Type *t);
     Type *converted(const TypeSyntax &syntax, const Environment &in);
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     Type *type_of_item(const Definitions &d, const PathSegment &s,
@@ -269,6 +283,7 @@ class Program
     Type *stated_by_kind(const Expression &e, const Environment &in);
     Evaluation evaluate_binary(const Expression &e, Type *type,
                                const Environment &in, uint64_t &bits);
+    uint32_t matching = 0, matches_made = 0; /* match_impl's */
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0;
 };

@@ -197,6 +197,12 @@ class TypeTable
         return trail.size();
     }
     void undo(size_t to);
+    /* what was found since the mark, to be found again after undo() */
+    struct Found {
+        Type *variable = nullptr, *to = nullptr;
+    };
+    List<Found> found_since(size_t since);
+    void find_again(const List<Found> &found);
 
     void spell(Type *t, OwnedArray<char> &out);
     /* Type: Trait<A> */

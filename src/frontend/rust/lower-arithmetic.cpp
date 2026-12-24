@@ -225,20 +225,49 @@ static bool compares_directly(const Type &t)
 
 /* reference.expressions.operator-expr.comparison: two references are
    compared by what they lead to */
-Value FunctionLowering::equals(Type *t, Value x, Value y)
+Value FunctionLowering::equals(Type *t, Value x, Value y, bool is_negated)
 {
+    Compare how = Compare::Eq;
+    if (is_negated)
+        how = Compare::Ne;
     if (compares_directly(*t))
-        return b.compare(Compare::Eq, x, y, t->is_signed);
+        return b.compare(how, x, y, t->is_signed);
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
         if (compares_directly(*t) || t->is(Type::Kind::Reference))
-            return equals(t, load(t, x), load(t, y));
+            return equals(t, load(t, x), load(t, y), is_negated);
     } else {
         arguments = {spill(t, x), spill(t, y)};
     }
-    return call_function(program.method_of(*program.equal_trait, 0, t),
-                         arguments.data(), {});
+    if (is_negated && t->is(Type::Kind::Tuple))
+        return tuples_differ(t, arguments[0], arguments[1]);
+    /* (eq, then ne: a type may have its own of both) */
+    return call_function(
+        program.method_of(*program.equal_trait, uint32_t{is_negated}, t),
+        arguments.data(), {});
+}
+
+/* != of tuples, by address: some element's is */
+Value FunctionLowering::tuples_differ(Type *t, Value x, Value y)
+{
+    Value into = slot_of(types.boolean);
+    Label done = b.label();
+    store_scalar(Scalar::Bool, into, b.integer(vir::Type::I32, 1));
+    for (uint32_t i = 0; i < t->arguments.count; i++) {
+        Type *element = t->arguments[i];
+        auto at =
+            static_cast<int64_t>(program.layout_of(t).variants[0][i].offset);
+        Label next = b.label();
+        Value differ = equals(element, load(element, b.offset(x, at)),
+                              load(element, b.offset(y, at)), true);
+        b.branch_if(differ, done, next);
+        b.place(next);
+    }
+    store_scalar(Scalar::Bool, into, b.integer(vir::Type::I32, 0));
+    b.branch(done);
+    b.place(done);
+    return load(types.boolean, into);
 }
 
 /* <, <=, > or >= */

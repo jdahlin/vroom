@@ -51,6 +51,7 @@ class Checker
     bool check_constant(Constant &c);
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
+    void check_copies(Adt &a);
 
   private:
     /* ---- the frame (check.cpp) ---- */
@@ -91,6 +92,10 @@ class Checker
     Type *check_operator_trait(Expression *e, const Trait &t);
     Type *operator_result(Expression *e, const Trait &t);
     bool check_comparison(Expression *e);
+    bool check_right_operand(Expression *e, const Trait &t, Type *left);
+    void check_coherence(Impl &i);
+    /* t is known at last: a place or a result of it has a size */
+    void require_size(Location at, Type *t);
     void read_operand(Expression *e);
     Type *check_cast(Expression *e);
     Type *check_field(Expression *e);
@@ -127,7 +132,6 @@ class Checker
     Type *instance(Type *definition);
     Type *check_trait_item(Expression *e, const TraitRef &from);
     Type *use_constant(Expression *e, Type *definition);
-    bool is_in_scope(const Trait &t);
     Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
     Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
@@ -163,8 +167,6 @@ class Checker
     Unit &unit;
     TypeTable &types;
     Environment environment;
-    /* the block being checked */
-    Module *block_scope = nullptr;
     /* the last method found of a trait that is not in scope */
     const Trait *out_of_scope = nullptr;
     /* ... of a type's own that may not be named here */

@@ -127,6 +127,29 @@ TraitRef Program::super_ref(const TraitRef &of, const Path &super)
     return convert_trait(super, of.self(), in, false);
 }
 
+/* reference.expressions.method.trait-in-scope */
+bool Program::is_in_scope(const Trait &t, const Environment &in)
+{
+    bool found = in.trait && extends(*in.trait.trait, t);
+    OwnedArray<const Path *> bounds;
+    for (const Generics *of : {&in.inner, &in.outer}) {
+        for (const Generic &g : *of)
+            for (const Path *bound : g.bounds)
+                bounds.append(bound);
+        for (const Predicate &p : of->predicates)
+            for (const Path *bound : p.bounds)
+                bounds.append(bound);
+    }
+    for (const Path *bound : bounds) {
+        const Trait *of = unit.trait_of_path(*bound);
+        found = found || (of && extends(*of, t));
+    }
+    const Module *names = in.block;
+    if (!names)
+        names = in.module;
+    return found || !names || unit.is_trait_in_scope(names, t);
+}
+
 static bool declares_type(const Trait &t, Name name)
 {
     bool declares = false;
@@ -313,6 +336,7 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
     if (!of)
         return {};
     TraitRef found;
+    bool is_ambiguous = false;
     for (const Generics *generics : {&in.inner, &in.outer}) {
         bool is_here = false;
         for (const Generic &g : *generics) {
@@ -320,9 +344,12 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                 continue;
             is_here = true;
             for (const Path *bound : g.bounds)
-                if (!found)
-                    found =
-                        declaring(convert_trait(*bound, of, in, false), name);
+                if (TraitRef own =
+                        declaring(convert_trait(*bound, of, in, false), name)) {
+                    is_ambiguous =
+                        is_ambiguous || (found && found.trait != own.trait);
+                    found = own;
+                }
         }
         if (is_here)
             break;
@@ -330,14 +357,22 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
     for (const Generics *generics : {&in.inner, &in.outer})
         for (const Predicate &p : generics->predicates) {
             const Path *path = p.type->path;
-            if (found || p.type->kind != TypeSyntax::Kind::Path || path->of ||
+            if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
                 path->segments.count != 1 || path->segments[0].name != s.name)
                 continue;
             for (const Path *bound : p.bounds)
-                if (!found)
-                    found =
-                        declaring(convert_trait(*bound, of, in, false), name);
+                if (TraitRef own =
+                        declaring(convert_trait(*bound, of, in, false), name)) {
+                    is_ambiguous =
+                        is_ambiguous || (found && found.trait != own.trait);
+                    found = own;
+                }
         }
+    if (is_ambiguous)
+        unit.error(s.at, "E0221",
+                   "ambiguous associated type `%.*s` in bounds of `%.*s`",
+                   unit.length_of(name), unit.text_of(name),
+                   unit.length_of(s.name), unit.text_of(s.name));
     return found;
 }
 
@@ -442,10 +477,20 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
                          List<Type *> &arguments)
 {
     /* an impl of bounds on itself would be asked without end */
-    constexpr uint32_t deepest = 100;
-    if (depth > deepest ||
+    constexpr uint32_t deepest = 100, most = 1u << 16;
+    if (depth > deepest || has_overflowed ||
         !may_be_for(*i.self_type, *TypeTable::known(wanted.self())))
         return false;
+    /* (nor may two bounds each ask for two more, and so on) */
+    if (!matching)
+        matches_made = 0;
+    if (++matches_made > most) {
+        has_overflowed = true;
+        unit.error(i.at, "E0275",
+                   "overflow evaluating whether this impl is meant");
+        return false;
+    }
+    matching++;
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < i.generics.count; n++)
         unknown.append(types.unknown());
@@ -477,7 +522,27 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     }
     projections.resize(projected);
     depth--;
+    matching--;
     return matches;
+}
+
+bool Program::overlaps(Impl &a, Impl &b)
+{
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < a.generics.count; n++)
+        unknown.append(types.unknown());
+    Environment in{
+        .outer = a.generics,
+        .arguments = {.items = unknown.data(), .count = a.generics.count}};
+    in.self = self_of(a, in);
+    in.trait = convert_trait(*a.trait_path, in.self, in, false);
+    size_t mark = types.mark();
+    List<Type *> arguments;
+    Unmet missing;
+    bool does = match_impl(b, in.trait, arguments) &&
+                !fails(a.generics, 0, in, missing);
+    types.undo(mark);
+    return does;
 }
 
 bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
@@ -497,11 +562,14 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
         is_open = is_open ||
                   types.resolve(TypeTable::known(argument), false)->has_unknown;
     Impl *only = nullptr;
+    List<TypeTable::Found> found;
     for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait) {
         size_t mark = types.mark();
         List<Type *> arguments;
         if (!match_impl(*i, wanted, arguments))
             continue;
+        if (!only && commits)
+            found = types.found_since(mark);
         types.undo(mark);
         if (only)
             return Match::Several;
@@ -512,8 +580,8 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
     }
     if (!only)
         return Match::None;
-    if (commits)
-        match_impl(*only, wanted, out.arguments);
+    /* (matched once: each level of a type would double the work) */
+    types.find_again(found);
     return Match::One;
 }
 

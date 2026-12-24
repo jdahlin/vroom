@@ -88,28 +88,6 @@ void Checker::require_visible(Location at, const char *code, const char *what,
         unit.error(at, code, "this %s is private", what);
 }
 
-/* reference.expressions.method.trait-in-scope: t is named where the call is,
-   or a bound of the function's says that a type has it */
-bool Checker::is_in_scope(const Trait &t)
-{
-    bool found =
-        environment.trait && program.extends(*environment.trait.trait, t);
-    OwnedArray<const Path *> bounds;
-    for (const Generics *of : {&environment.inner, &environment.outer}) {
-        for (const Generic &g : *of)
-            for (const Path *bound : g.bounds)
-                bounds.append(bound);
-        for (const Predicate &p : of->predicates)
-            for (const Path *bound : p.bounds)
-                bounds.append(bound);
-    }
-    for (const Path *bound : bounds) {
-        const Trait *of = unit.trait_of_path(*bound);
-        found = found || (of && program.extends(*of, t));
-    }
-    return found || unit.is_trait_in_scope(block_scope, t);
-}
-
 /* the function s names of a T by its bounds, which come before the traits that
    all types have (reference.expressions.method.candidate-search) */
 Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
@@ -176,7 +154,7 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
         TraitRef wanted = program.open_ref(*f->trait, of);
         if (program.satisfies(wanted, true) == Match::None)
             continue;
-        if (!is_in_scope(*f->trait)) {
+        if (!program.is_in_scope(*f->trait, environment)) {
             out_of_scope = f->trait;
             continue;
         }
@@ -270,8 +248,7 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
                 return use_variant(e, &v, of, is_called);
             }
     AssociatedConstant constant;
-    if (program.associated_constant(written, last.name, environment,
-                                    constant)) {
+    if (program.associated_constant(written, last, environment, constant)) {
         if (constant.definition)
             return use_constant(e, constant.definition);
         e->is_known = true;

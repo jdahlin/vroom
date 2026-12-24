@@ -478,7 +478,7 @@ Type *Program::implementation_of(Type *definition)
     TraitRef wanted{
         .trait = f.trait,
         .arguments = {.items = definition->arguments.items, .count = outer}};
-    if (find_impl(wanted, false, found) == Match::None)
+    if (find_impl(wanted, false, found) != Match::One)
         return nullptr;
     Function *own = nullptr;
     if (f.constant) {

@@ -1,0 +1,21 @@
+trait-coherence.rs:16:6: error: conflicting implementations of trait `P` [E0119]
+   16 | impl P for A {
+      |      ^
+trait-coherence.rs:24:6: error: conflicting implementations of trait `G` [E0119]
+   24 | impl G for i32 {}
+      |      ^
+trait-coherence.rs:32:5: error: conflicting implementations of trait `H` [E0119]
+   32 | impl<T> H<T> for W<i32> {}
+      |     ^
+trait-coherence.rs:36:6: error: conflicting implementations of trait `PartialEq` [E0119]
+   36 | impl PartialEq for Derived {
+      |      ^
+trait-coherence.rs:42:6: error: only traits defined in the current crate can be implemented for types defined outside of it [E0117]
+   42 | impl Add for i32 {
+      |      ^
+trait-coherence.rs:54:5: error: a type parameter must be used as an argument of a type of this crate [E0210]
+   54 | impl<T> Add<A> for T {
+      |     ^
+trait-coherence.rs:62:15: error: `Copy` cannot be derived for `Copied`, whose field is not [E0204]
+   62 | struct Copied(A);
+      |               ^

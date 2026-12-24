@@ -212,6 +212,43 @@ void targets()
     }
 }
 
+int no_linker(int, char **, void *)
+{
+    CHECK(!"the linker is not reached");
+    return 1;
+}
+
+/* a --sysroot with Rust's library is looked past for the C one only where a
+   Rust crate is linked */
+void rust_sysroot()
+{
+    std::array<char, 4096> path{}, option{};
+
+    for (const char *part : {"rust", "rust/lib", "rust/lib/rustlib"}) {
+        snprintf(path.data(), path.size(), "%s/%s", directory, part);
+        port::path_make_directory(path.data());
+    }
+    snprintf(option.data(), option.size(), "--sysroot=%s/rust", directory);
+    for (const char *source : {"a.c", "a.o"}) {
+        std::array<char *, 6> argv{};
+        std::array<const char *, 5> words = {"v++", option.data(), source, "-o",
+                                             "x"};
+
+        for (size_t i = 0; i < words.size(); i++)
+            argv[i] = const_cast<char *>(
+                words[i]); // const_cast: the driver only reads its arguments
+        driver::Environment environment = {.cwd = directory,
+                                           .outfd = create_here("out"),
+                                           .errfd = create_here("messages")};
+        CHECK(driver::linux_link_run(static_cast<int>(words.size()),
+                                     argv.data(), &environment, no_linker,
+                                     nullptr) != 0);
+        port::file_close(environment.outfd);
+        port::file_close(environment.errfd);
+        CHECK(contains("messages", "no GCC installation"));
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -230,5 +267,6 @@ int main(int argc, char **argv)
     write_text("wrong.c", "int wrong( {\n");
     several_inputs();
     targets();
+    rust_sysroot();
     return check_failures != 0;
 }

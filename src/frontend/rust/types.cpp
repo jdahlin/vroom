@@ -310,6 +310,20 @@ void TypeTable::undo(size_t to)
     trail.resize(to);
 }
 
+List<TypeTable::Found> TypeTable::found_since(size_t since)
+{
+    OwnedArray<Found> found;
+    for (size_t i = since; i < trail.size(); i++)
+        found.append({.variable = trail[i], .to = trail[i]->found});
+    return unit.pool.list(found);
+}
+
+void TypeTable::find_again(const List<Found> &found)
+{
+    for (const Found &f : found)
+        bind(f.variable, f.to);
+}
+
 bool TypeTable::contains(Type *t, const Type *variable)
 {
     t = known(t);

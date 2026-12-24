@@ -133,6 +133,21 @@ bool Program::is_nullable(Type *t, Layout &made)
     return made.is_tagless;
 }
 
+const FieldSyntax *Program::unsized_field(Type *t)
+{
+    constexpr uint32_t deepest = 100;
+    for (uint32_t i = 0; i < deepest; i++) {
+        if (!t->is(Type::Kind::Adt) || t->adt->is_enum ||
+            t->adt->variants[0].fields.empty())
+            return nullptr;
+        const Variant &v = t->adt->variants[0];
+        t = TypeTable::known(field_type(t, v, v.fields.count - 1));
+        if (t->is_unsized())
+            return &v.fields[v.fields.count - 1];
+    }
+    return nullptr;
+}
+
 Layout *Program::laid_out(Type *t)
 {
     auto *made = unit.pool.make<Layout>();
@@ -156,6 +171,8 @@ Layout *Program::laid_out(Type *t)
         made->align = pointer_size;
         if (t->element->is_unsized())
             made->size *= 2;
+        else if (const FieldSyntax *field = unsized_field(t->element))
+            unit.unsupported(field->at, "a field of a type without a size");
         return made;
     case Type::Kind::Function:
         made->size = pointer_size;

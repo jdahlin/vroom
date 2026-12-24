@@ -180,7 +180,9 @@ class FunctionLowering
     Value shift(Operator op, Type *t, Value x, Value y, Type *amount,
                 Location at);
     Value float_to_integer(Value v, const Type &from, const Type &to);
-    Value equals(Type *t, Value x, Value y);
+    /* is_negated: != */
+    Value tuples_differ(Type *t, Value x, Value y);
+    Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
     void panic_if(Value condition, Location at, const char *message);
     Value place_text(Location at);

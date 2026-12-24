@@ -129,7 +129,7 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
         if (!associated_constant(path, in, found))
             return nullptr;
         if (found.definition)
-            return signature_of(found.definition).result;
+            return types.erase(signature_of(found.definition).result);
         return found.type;
     }
     case Expression::Kind::Cast:
@@ -417,8 +417,18 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         AssociatedConstant found;
         if (!associated_constant(path, in, found))
             break;
+        FoundImpl impl;
         if (found.definition) {
             done = evaluate_associated(found.definition, bits);
+            if (done != Evaluation::NotConstant)
+                break;
+            const TraitRef from = environment_of(found.definition).trait;
+            if (from && find_impl(from, false, impl) == Match::Several) {
+                unit.error(path.last().at, "E0283",
+                           "type annotations needed: several impls have the "
+                           "constant");
+                done = Evaluation::Done;
+            }
         } else if (found.type->is(Type::Kind::Integer)) {
             bits = found.bits;
             done = Evaluation::Done;
@@ -450,15 +460,31 @@ Evaluation Program::evaluate_associated(Type *definition, uint64_t &bits)
     Type *own = implementation_of(definition);
     if (!own || !own->function->constant->value)
         return Evaluation::NotConstant;
-    Environment in = environment_of(own);
-    in.is_stale = !own->arguments.empty();
     Type *type = TypeTable::known(signature_of(own).result);
-    return evaluate(*own->function->constant->value, type, in, bits);
+    /* (in a trait, Self::N is the trait's, whatever else the type has) */
+    GenericScope *outer = scope;
+    Environment in = environment_of(with_parameters(own));
+    in.is_stale = !own->arguments.empty();
+    Evaluation done = evaluate(*own->function->constant->value, type, in, bits);
+    scope = outer;
+    return done;
 }
 
-bool Program::associated_constant(Type *of, Name name, const Environment &in,
+void Program::add_candidate(const Constant &c, const TraitRef &from,
+                            Location at, AssociatedConstant &out)
+{
+    if (out.definition)
+        unit.error(at, "E0034", "multiple applicable items in scope");
+    else
+        out.definition = types.definition(c.function, from.arguments);
+}
+
+bool Program::associated_constant(Type *of, const PathSegment &s,
+                                  const Environment &in,
                                   AssociatedConstant &out)
 {
+    const Name name = s.name;
+    const Location at = s.at;
     Constant *first = unit.entry(name).first_constant;
     if (TypeTable::known(of)->is(Type::Kind::Parameter))
         for (const Constant *c = first; c; c = c->same_name) {
@@ -466,11 +492,11 @@ bool Program::associated_constant(Type *of, Name name, const Environment &in,
                 continue;
             TraitRef from = open_ref(*c->function->trait, of);
             const Bound *by = nullptr;
-            if (match_bounds(from, true, by) == Match::None)
-                continue;
-            out.definition = types.definition(c->function, from.arguments);
-            return true;
+            if (match_bounds(from, true, by) != Match::None)
+                add_candidate(*c, from, at, out);
         }
+    if (out.definition)
+        return true;
     if (known_number(of, name, out.type, out.bits, out.floating))
         return true;
     for (const Constant *c = first; c; c = c->same_name) {
@@ -485,12 +511,11 @@ bool Program::associated_constant(Type *of, Name name, const Environment &in,
         if (!c->function->trait)
             continue;
         TraitRef from = open_ref(*c->function->trait, of);
-        if (satisfies(from, true) == Match::None)
-            continue;
-        out.definition = types.definition(c->function, from.arguments);
-        return true;
+        if (is_in_scope(*c->function->trait, in) &&
+            satisfies(from, true) != Match::None)
+            add_candidate(*c, from, at, out);
     }
-    return false;
+    return out.definition != nullptr;
 }
 
 bool Program::associated_constant(const Path &path, const Environment &in,
@@ -502,7 +527,7 @@ bool Program::associated_constant(const Path &path, const Environment &in,
         if (segments < 2 && !path.of)
             return false;
         Type *of = type_of_path(path, segments - 1, in);
-        return of && associated_constant(of, name, in, out);
+        return of && associated_constant(of, path.last(), in, out);
     }
     if (segments != 1)
         return false;

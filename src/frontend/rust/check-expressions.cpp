@@ -66,8 +66,17 @@ bool Checker::coerce(Expression *e, Type *to)
         return coerce_reference(e, from, to);
     if ((from->is(Type::Kind::Reference) || from->is(Type::Kind::Pointer)) &&
         to->is(Type::Kind::Pointer)) {
-        if ((to->is_mutable && !from->is_mutable) ||
-            !types.unify(from->element, to->element))
+        if (to->is_mutable && !from->is_mutable)
+            return false;
+        Type *element = TypeTable::known(from->element);
+        Type *wanted = TypeTable::known(to->element);
+        if (from->is(Type::Kind::Reference) && wanted->is(Type::Kind::Slice) &&
+            element->is(Type::Kind::Array) &&
+            types.unify(element->element, wanted->element)) {
+            adjust(e, Adjustment::Unsize, to);
+            return true;
+        }
+        if (!types.unify(element, wanted))
             return false;
         adjust(e, Adjustment::None, to);
         return true;
@@ -259,6 +268,22 @@ bool Checker::check_comparison(Expression *e)
     return true;
 }
 
+/* 2.0 * v, x += v: a number on the left, and an impl of t for a right operand
+   that is none */
+bool Checker::check_right_operand(Expression *e, const Trait &t, Type *left)
+{
+    uint32_t count = 0;
+    if (has_operators(*peel(e->right->type, count)))
+        return false;
+    std::array<Type *, 2> arguments = {left, e->right->type};
+    TraitRef wanted{.trait = &t,
+                    .arguments = {.items = arguments.data(), .count = 2}};
+    if (program.satisfies(wanted, true) == Match::None)
+        return false;
+    e->callee = instance(types.definition(t.functions[0], wanted.arguments));
+    return true;
+}
+
 Type *Checker::check_binary(Expression *e)
 {
     Type *left = check(e->left, nullptr);
@@ -277,8 +302,8 @@ Type *Checker::check_binary(Expression *e)
         return types.boolean;
     }
     const Trait &t = *program.operators[static_cast<size_t>(e->op)];
-    uint32_t count = 0;
     left = settled(left);
+    uint32_t count = 0;
     if (!has_operators(*peel(left, count)))
         return operator_result(e, t);
     /* (2.0 * v: what the right one is decides) */
@@ -286,17 +311,8 @@ Type *Checker::check_binary(Expression *e)
     if (count || operator_shifts(e->op))
         hint = nullptr;
     check(e->right, hint);
-    count = 0;
-    if (!has_operators(*peel(e->right->type, count))) {
-        std::array<Type *, 2> arguments = {left, e->right->type};
-        TraitRef wanted{.trait = &t,
-                        .arguments = {.items = arguments.data(), .count = 2}};
-        if (program.satisfies(wanted, true) != Match::None) {
-            e->callee =
-                instance(types.definition(t.functions[0], wanted.arguments));
-            return program.signature_of(e->callee).result;
-        }
-    }
+    if (check_right_operand(e, t, left))
+        return program.signature_of(e->callee).result;
     read_operand(e->left);
     left = used_type(e->left);
     read_operand(e->right);
@@ -336,6 +352,9 @@ Type *Checker::check_compound(Expression *e)
     if (operator_shifts(e->op))
         wanted = nullptr;
     check(e->right, wanted);
+    if (check_right_operand(e, *program.assigning[static_cast<size_t>(e->op)],
+                            left))
+        return types.unit_type;
     read_operand(e->right);
     if (wanted && !types.unify(wanted, used_type(e->right)))
         mismatch(e->right->at, wanted, used_type(e->right));

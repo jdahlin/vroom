@@ -257,6 +257,9 @@ bool CrateLowering::run()
     for (Adt *a : unit.adts)
         if (!a->module->in_core && a->generics.empty())
             program.layout_of(program.types.adt(a, {}));
+    for (Adt *a : unit.adts)
+        if (!a->module->in_core)
+            checker.check_copies(*a);
     for (Constant *c : unit.constants)
         if (!c->module->in_core) {
             program.layout_of(program.constant_type(*c));

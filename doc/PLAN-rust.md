@@ -157,8 +157,18 @@ Found by a review of the first version, not fixed yet:
 - A macro's call may become 4 million tokens, for which the compiler uses 1 to
   2 GB of memory.
 - A trait's or an impl's own bounds are checked where it is used, not where it
-  is written.  Impls that overlap are not reported.
-- A call that several impls fit is E0282, rustc's E0283.
+  is written.
+- A call that several impls fit is E0282, rustc's E0283.  `a.f() == 2u8` takes
+  `f`'s type from the right side, where rustc wants it stated.
+- Two impls overlap only if the types have the bounds today; rustc also
+  refuses what another crate could add.  Of what `derive(Copy)` needs, the
+  fields of a struct with generics are not checked.
+- Bounds on a literal whose type is open, each of which asks for two more, are
+  E0275 after 65,536 steps; rustc remembers the answers and goes on.
+- A struct whose last field has no size (`S<[u32]>`) is not supported.
+- `<` of a tuple calls the elements' `partial_cmp`, never their own `lt`.
+- With the stand-in library: `T: Shl<u32>` and `&T: Add` as bounds for numbers,
+  `std::ops::{Index, IndexMut, Deref}` and `size_of_val`.
 - What core's own files derive beyond the five supported traits (`Hash`,
   `Default`, `PartialOrd`, `Ord`) is passed over.
 - A static's whole image is allocated in the compiler, however large.

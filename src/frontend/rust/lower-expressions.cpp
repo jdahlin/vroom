@@ -443,11 +443,8 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         left = evaluate(e->left);
         right = evaluate(e->right);
     }
-    if (e->op == Operator::Equal)
-        return equals(t, left, right);
-    if (e->op == Operator::NotEqual)
-        return b.binary(Binary::Xor, equals(t, left, right),
-                        b.integer(vir::Type::I32, 1), false, false);
+    if (e->op == Operator::Equal || e->op == Operator::NotEqual)
+        return equals(t, left, right, e->op == Operator::NotEqual);
     return compares(e->op, t, left, right);
 }
 

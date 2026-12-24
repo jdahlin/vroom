@@ -88,6 +88,23 @@ Template:
 - **Structure**: `T` is a kind of type, equal to itself only (`Type::Kind::Parameter`); nothing can read
   through it, and `TypeTable::erase` is the one way to the instance's type.
 
+### 2026-12-24 Rust: the wrong constant, impl or operator, without a word
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `trait Bits { const BITS: u32; const MASK: u64 = (1u64 << Self::BITS) - 1; }` with
+  `impl Bits for u8 { const BITS: u32 = 4; }` gave a `MASK` of 255, from `u8::BITS`.  `a != b` called
+  `eq` where the type has its own `ne`.  `[0u8; A::N]` took one of two impls that have an `N`, and of
+  two impls for one type the later one was used.  `&S<[u32]>` was a thin pointer.
+- **Root cause**: the constant evaluator read a trait's body with the instance's types, which the
+  checker had stopped doing.  `!=` was lowered as `!(a == b)`.  `implementation_of` took any match for
+  the only one, and nothing looked for impls that overlap.  `is_unsized` did not look at a struct's
+  last field.
+- **Why nothing caught it**: each test had one constant, impl or method that could be meant.
+- **Fix and test**: `rust/run/trait-selection.rs`, `rust/fail/trait-choice.rs`, `trait-coherence.rs`,
+  `unsized.rs`.
+- **Class**: B (a second path, the evaluator's, that decides what a name means) and A.
+- **Structure**: constants are evaluated with the parameters the checker uses
+  (`Program::with_parameters`), and an impl is used only when it is the one match.
+
 ### 2026-12-24 Rust: a macro takes the rule for a literal
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `outer!(1 + 2)`, whose `$e:expr` is given on to a macro with the rules `($l:literal)`,
