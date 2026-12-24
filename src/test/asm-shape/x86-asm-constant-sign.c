@@ -12,6 +12,8 @@
  * MATCH: asm_constants: movl \$-294967296, %eax
  * MATCH: asm_constants: movabsq \$4294965279, %rax
  * MATCH: asm_constants: addl \$-1, %eax
+ * MATCH: asm_constants: outb %al, \$-128
+ * MATCH: asm_constants: roll \$-1, %eax
  * MATCH: asm_constants: movl -4\(%r
  */
 int asm_constants(int *p)
@@ -23,6 +25,8 @@ int asm_constants(int *p)
     __asm__("movl %0, %%eax" : : "Z"(4000000000u) : "rax");
     __asm__("movabsq %0, %%rax" : : "n"(4294965279ul) : "rax");
     __asm__("addl %0, %%eax" : : "e"((_Bool)1) : "rax");
+    __asm__("outb %b0, %1" : : "a"(0), "Nd"((unsigned char)0x80));
+    __asm__("roll %0, %%eax" : : "Jr"((_Bool)1) : "rax");
     __asm__("movl %c1(%q2), %0" : "=r"(r) : "n"(4u - 8u), "r"(p));
     return r;
 }

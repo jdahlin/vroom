@@ -757,9 +757,10 @@ bool asm_immediate(vir::Target target, const char *constraint, int64_t value,
             return true;
         }
         if (x64) {
-            int64_t tested = extended;
-            if (*p == 'Z' || *p == 'L')
-                tested = zero_extended;
+            /* (only K and e are ranges of signed values) */
+            int64_t tested = zero_extended;
+            if (*p == 'K' || *p == 'e')
+                tested = extended;
             if (x64_asm_immediate_check(*p, tested))
                 return true;
             continue;
