@@ -103,13 +103,26 @@ by its effect, whoever found it and however sure it is.
   each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
 - [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
   `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
-  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
-  `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
+  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  First analysis: `decltype(vz<T>)` in a
+  signature is `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
 - [ ] **R24-111 [R] sema2: a closure in the initializer of a constexpr or a class template's static member is each unit's own**:
   `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
   [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
   `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
+- [ ] **R24-126 [R] sema2: more symbols that differ from clang's**, all in signatures.  A constant argument of a concept-id keeps
+  its conversion: `Sz<T, (int)sizeof(char)>` is `XcvLm1EE` with `i` for clang's `Li1E`, `Cp<T, fn>` has an `X..E` around the function,
+  `Sz<T, S(2).m>` is `Li2E` for `Xdtcv1SLi2E1mE`.  In a member class of a class template, clang's `gssr1OIiE` for `O<U>::s(t)` and
+  for a typedef-name of the class, `sr1OIiE1IIlEE` for `I::s2(t)` in `O<U>::I<V>`, `sr1KE` for `O::K::s3(t)`; in
+  `this->G::k(u)` it leaves `sr1G` out.  *Validate:* `cxx/mangle/own-class-in-signature.cpp`.
+- [ ] **R24-127 [R] sema2: a closure in the default argument of a lambda in an inline function is each unit's own**:
+  `inline int k() { auto l = [](int x = [] { return 3; }()) { return x; }; return l(); }` calls `_ZNK3$_0clEv`; clang has the
+  weak `_ZZ1kvENKUlvE_clEv`.  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-128 [R] C++, both analyses: temporaries destroyed too early**, read after their destructor ran: `const D &h =
+  E(7).ar[1];`, `static R s = c ? R{D(3)} : R{D(4)};` and `E().*pd` bound to a reference ([class.temporary]/6).  *Validate:* a
+  `cxx/run` program that counts destructors.
+- [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
+  libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.

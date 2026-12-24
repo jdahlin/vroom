@@ -828,9 +828,11 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
     if (functions && waits) {
         Type written_as =
             named.value_or(context.dependent_name_type(qualifier, member.name));
-        Expression target = new (context)
-            DependentMemberNode(member.place, member.object, written_as, false,
-                                member.written_qualifier);
+        /* (E1->f as it is written, for the symbol) */
+        Expression target = new (context) DependentMemberNode(
+            member.place, member.arrow_object.value_or(member.object),
+            written_as, member.arrow_object.has_value(),
+            member.written_qualifier);
         return dependent_call(context.location(call.written.node), target,
                               call.arguments);
     }

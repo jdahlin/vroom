@@ -37,6 +37,9 @@ struct MemberLookup {
     Name name;
     LookupResult found;
     bool arrow = false;
+    /* E1 of E1->E2 as written, a pointer or an object of a class with an
+       operator-> (`object`: what it points to) */
+    Optional<Expression> arrow_object;
     /* [temp.dep.expr]/5: E1 is type-dependent: nothing is looked up
        until instantiation */
     bool dependent = false;

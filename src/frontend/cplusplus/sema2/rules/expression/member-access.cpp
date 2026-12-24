@@ -319,7 +319,9 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
        dependent" */
     if (type.is_dependent())
         return dependent;
+    Optional<Expression> arrow_object;
     if (arrow) {
+        arrow_object = object;
         /* (clang: "member reference type 'S' is not a pointer; did you
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
@@ -469,6 +471,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
                         .name = name,
                         .found = found,
                         .arrow = arrow,
+                        .arrow_object = arrow_object,
                         .through = through};
 }
 
