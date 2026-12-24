@@ -323,7 +323,11 @@ enum {
     VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
     VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
-    VirInsnFlagVol = 0x100,     /* load store atomics: volatile */
+    /* param: the caller extended a scalar of 1 or 2 bytes to 32 bits, with its sign under Ms;
+       ret: the caller reads no more than the low 1 or 2 bytes of the one value */
+    VirInsnFlagNarrowByte = 1,
+    VirInsnFlagNarrowHalf = 2,
+    VirInsnFlagVol = 0x100, /* load store atomics: volatile */
     VirInsnFlagCallNoreturn = 1,
     VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,
@@ -942,6 +946,10 @@ static inline bool block_dominates(const vir::Function *f, uint32_t a,
 /* low32 has nins bytes: nonzero if every use needs only the low 32 bits.
  * ret32: the target ABI ignores the integer return value's high half. */
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32);
+/* argument k of a call is an integer of at most 4 bytes in a register, whose upper half is not
+   specified (false where the size is not known: `int` without one in the text form) */
+bool argument_is_word(const vir::Function *f, const vir::Insn &call,
+                      uint32_t k);
 uint32_t value_possible_bits(
     const vir::Function *f, uint32_t v,
     unsigned depth); /* possible one bits; UINT32_MAX when unknown */

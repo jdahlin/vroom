@@ -344,6 +344,13 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    before `compact` and `redundant-extensions`): a shift reads its count from in front of an
    extension or truncation, which the simplifier's rules make; its dump is the first that
    shows the narrowed counts.
+9a. **Demanded bytes** (`demanded-bytes`, `vir/pass/demanded-bytes.cpp`, on VIR, from `-O1`, behind
+   `redundant-extensions`): an extension or a mask that changes only bytes nobody reads is its
+   operand.  The bytes read are followed backwards from narrow stores, returns, arguments and
+   truncations through `+ - * & | ^ ~ <<`, right shifts by a constant, `select` and the arguments of jumps;
+   what loses its operands' extensions loses `nsw`/`nuw`.  On x86-64 System V a narrow
+   parameter comes extended (`param ... byte`), as clang's callees assume of their callers.  Not
+   done: a variable shift's range, bits instead of bytes, `bswap`.
 10. **Register allocation** (`vir/alloc.c`, `SPEC-vir.md` 15): greedy, in block
    order, on SSA, with parallel moves on edges; callee-saved registers chosen
    per function.

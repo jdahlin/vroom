@@ -653,7 +653,15 @@ void FunctionBuilder::terminate(Value branch)
 Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 {
     vir::Type t = piece_type(s);
-    return emit<vir::Op::Param>(t, 0, g, 0);
+    uint16_t flags = 0;
+    /* (x86-64 System V does not say so, but GCC's and clang's callers extend, and clang's callees
+       read it; Microsoft's callers do not) */
+    if (x86_64 && !microsoft && scalar_size(s) < 4) {
+        flags = static_cast<uint16_t>(scalar_size(s));
+        if (scalar_is_signed(s))
+            flags |= vir::VirInsnFlagMs;
+    }
+    return emit<vir::Op::Param>(t, flags, g, 0);
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
@@ -1464,6 +1472,20 @@ void FunctionBuilder::return_value(Value v)
         hook(exit_hook, hooked);
     std::array<uint32_t, 2> words = {1, v.id};
     emit<vir::Op::Ret>(0, vir::Extra{vir::extra_add(f, words.data(), 2)});
+    terminated = true;
+}
+
+void FunctionBuilder::return_scalar(Value v, Scalar s)
+{
+    if (exit_hook)
+        hook(exit_hook, hooked);
+    std::array<uint32_t, 2> words = {1, to_piece(v, s).id};
+    uint16_t flags = 0;
+    /* (Apple's arm64 has the callee extend) */
+    if (scalar_size(s) < 4 && !scalar_is_float(s) &&
+        f->target != vir::Target::A64Darwin)
+        flags = static_cast<uint16_t>(scalar_size(s));
+    emit<vir::Op::Ret>(flags, vir::Extra{vir::extra_add(f, words.data(), 2)});
     terminated = true;
 }
 

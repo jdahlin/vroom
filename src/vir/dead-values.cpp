@@ -63,9 +63,15 @@ uint32_t dead_values_remove(vir::Function *f)
             if (!--uses[*o] && *o >= f->constant_count &&
                 value_removable(f, *o))
                 stack[count++] = *o;
+        /* (nothing counts v's uses any more: where a variable in its low half is now) */
+        if (f->insns[v].op == vir::Op::Trunc)
+            uses[v] = f->insns[v].a;
         f->insns[v] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
         removed++;
     }
+    for (auto &d : common::vspan(f->debug_values, f->debug_value_count))
+        if (d.value && f->insns[d.value].op == vir::Op::Nop)
+            d.value = uses[d.value]; /* (0: none) */
     if (removed && !vir::canon(f))
         return 0;
     return removed;

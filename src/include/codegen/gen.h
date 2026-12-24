@@ -540,6 +540,8 @@ class FunctionBuilder
     void instrument(uint32_t enter, uint32_t exit, uint32_t self);
     /* v is the result's piece (to_piece) */
     void return_value(Value v);
+    /* v, a scalar of type s: the caller reads no more of a narrow one than it has */
+    void return_scalar(Value v, Scalar s);
     void return_void();
     /* control does not reach here (undefined behaviour, a noreturn call) */
     void trap();

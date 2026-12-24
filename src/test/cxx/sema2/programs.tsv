@@ -1819,6 +1819,7 @@ namespace.udir.operator-overloads	compiles
 namespace.udir.template-beside-unnamed-function	compiles
 namespace.unnamed-reopened-nested	compiles
 namespaces	compiles
+narrow-values	compiles
 narrowing-constexpr-call	compiles
 nested-class-data-members	compiles
 nested-class-member-template	compiles

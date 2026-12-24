@@ -1040,7 +1040,7 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     Value value = initial_value(lowered->return_type(), *operand, b);
     leave(b);
     if (!failed)
-        b.return_value(b.to_piece(value, scalar));
+        b.return_scalar(value, scalar);
 }
 
 /* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a

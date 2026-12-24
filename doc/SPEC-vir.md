@@ -336,6 +336,8 @@ terminator.
 | `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `TAIL` (reserved, 0) |
 | `br` | 2 `FINITE`: the back edge of a source loop that may be taken to end if it has no effect |
 | `brif` | 0 `LIKELY`, 1 `UNLIKELY` |
+| `param` | 0 `BYTE`, 1 `HALF`, 2 `SIGNED`: the caller extended this integer of 1 or 2 bytes to 32 bits (no further), with its sign under `SIGNED`; only where the target's callers do (x86-64 System V) |
+| `ret` | 0 `BYTE`, 1 `HALF`: the caller reads the low 1 or 2 bytes of the one value |
 
 The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
 is the type-based alias class of the access (C11 6.5p7, set by the C front end
@@ -717,6 +719,10 @@ for one piece, `multi` for more.
 `p` = 0 the address of a `VG_MEM` group's bytes (which belong to the callee
 and behave as a slot that is exposed) or the `VG_SRET` pointer when `g` is the
 result group (written as group index `0xffff`).
+
+In the text form a register group of one integer of at most 4 bytes is written
+with its size (`int 1`): what is above 4 bytes in its register is unspecified.
+`int` alone says nothing of the size.
 
 9.4 `ret`: `extra[c]` = n, then one value per piece of the result group. A
 function whose result group is `VG_SRET` returns no values; the target returns

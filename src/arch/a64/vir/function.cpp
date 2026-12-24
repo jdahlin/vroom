@@ -435,7 +435,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                 f->insn_count + 1, 1));
         a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                                 codegen_type_is_integer(c, ft->base) &&
-                                codegen_type_size(c, ft->base) == 4;
+                                codegen_type_size(c, ft->base) <= 4;
         a64_vir_context.tail =
             !(f->flags & vir::VirFunctionFlagVariadic) &&
             em_tail_caller_ok(e, s) &&
@@ -563,7 +563,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     a64_vir_context.drv.low32 = a64_vir_context.low32;
     a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                             codegen_type_is_integer(c, ft->base) &&
-                            codegen_type_size(c, ft->base) == 4;
+                            codegen_type_size(c, ft->base) <= 4;
     a64_vir_context.tail =
         !(f->flags & vir::VirFunctionFlagVariadic) && em_tail_caller_ok(e, s) &&
         !virbuild_tail_call_reason(

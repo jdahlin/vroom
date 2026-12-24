@@ -812,6 +812,10 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             if (!vir::parse_punctuation_accept(p, ':'))
                 break;
         }
+        t = vir::parse_token_current(p);
+        if (n == 1 && cl[0] == vir::VirClassInt &&
+            t->kind == vir::VirParseTokenInt)
+            *w1 = vir::parse_unsigned_expect(p, "the bytes of the group", 4);
         return VIR_GROUP_WORD0(vir::VirGroupReg, n, cl[0], cl[1], cl[2], cl[3],
                                0);
     }
@@ -1367,6 +1371,9 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "nuw", .bit = vir::VirInsnFlagNuw, .low = true},
         {.n = "exact", .bit = vir::VirInsnFlagExact, .low = true},
         {.n = "nz", .bit = vir::VirInsnFlagNz, .low = true},
+        {.n = "byte", .bit = vir::VirInsnFlagNarrowByte, .low = true},
+        {.n = "half", .bit = vir::VirInsnFlagNarrowHalf, .low = true},
+        {.n = "signed", .bit = vir::VirInsnFlagMs, .low = true},
         {.n = "volatile", .bit = vir::VirInsnFlagVol, .low = false},
         {.n = "noreturn", .bit = vir::VirInsnFlagCallNoreturn, .low = true},
         {.n = "pure", .bit = vir::VirInsnFlagCallPure, .low = true},

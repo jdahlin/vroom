@@ -662,6 +662,12 @@ static const VirbuildPass virbuild_passes[] = {
      .option =
          &cc::Optimizations::
              redundant_extensions}, /* vir/pass/redundant-extensions.cpp */
+    /* behind it: a value without its extension holds more */
+    {.name = "demanded-bytes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("demanded-bytes",
+                           14)}, /* vir/pass/demanded-bytes.cpp */
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,

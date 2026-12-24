@@ -66,7 +66,10 @@ inline constexpr std::array opcode_rows{
                    vir::VirTypeMaskI64 | vir::VirTypeMaskF |
                        vir::VirTypeMaskPtr | vir::VirTypeMaskI64x2 |
                        vir::VirTypeMaskWide,
-                   Imm, Imm, None, 0, vir::VirEffectP),
+                   Imm, Imm, None,
+                   vir::VirInsnFlagNarrowByte | vir::VirInsnFlagNarrowHalf |
+                       vir::VirInsnFlagMs,
+                   vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Proj, "proj", vir::VirFormStd,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
                        vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide,
@@ -366,7 +369,9 @@ inline constexpr std::array opcode_rows{
                        vir::VirTypeMaskVec | vir::VirTypeMaskMulti,
                    Tpl, Ext, Ext, 0, vir::VirEffectT | vir::VirEffectC),
     VIR_OPCODE_ROW(vir::Op::Ret, "ret", vir::VirFormRet, vir::VirTypeMaskV,
-                   None, None, Ext, 0, vir::VirEffectT),
+                   None, None, Ext,
+                   vir::VirInsnFlagNarrowByte | vir::VirInsnFlagNarrowHalf,
+                   vir::VirEffectT),
     VIR_OPCODE_ROW(vir::Op::Trap, "trap", vir::VirFormNone, vir::VirTypeMaskV,
                    None, None, None, 0, vir::VirEffectT),
     /* exceptions (8.8): invoke as call, its successors after its values in extra[c] */

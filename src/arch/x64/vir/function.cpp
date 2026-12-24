@@ -808,7 +808,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         x64_vir_context.ret32 =
             KIND(e->compile_context, ft->base) != cc::AstTypeVoid &&
             codegen_type_is_integer(e->compile_context, ft->base) &&
-            codegen_type_size(e->compile_context, ft->base) == 4;
+            codegen_type_size(e->compile_context, ft->base) <= 4;
         /* (a result in memory: the return still loads its address) */
         x64_vir_context.tail = !ms && !result_in_memory &&
                                em_tail_caller_ok(e, sym) &&

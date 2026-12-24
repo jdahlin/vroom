@@ -1357,6 +1357,8 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             common::buffer_string_append(log, "sret");
             continue;
         }
+        if (vir::argument_is_word(f_, *in, k))
+            v.lo = static_cast<uint32_t>(v.lo);
 
         value_log(log, at, v);
         if (vir::type_is_vector(at))
@@ -1896,8 +1898,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         common::buffer_string_append(log_, "ret");
         for (uint32_t k = 0; k < n; k++) {
             uint32_t v = f_->extra[in->c + 1 + k];
+            Value returned = values_[v];
+            if (in->flags & 3) /* (what the caller reads of it) */
+                returned.lo &= (uint64_t{1} << 8 * (in->flags & 3)) - 1;
             common::buffer_string_append(log_, " ");
-            value_log(f_->insns[v].type, values_[v]);
+            value_log(f_->insns[v].type, returned);
         }
         common::buffer_string_append(log_, "\n");
         *next_block = VIR_BLOCK_NONE;
@@ -1984,8 +1989,18 @@ vir::RunReport Machine::run()
     if (f_->block_count) {
         const vir::Block *b0 = &f_->blocks[0];
         for (uint32_t i = b0->first; i < b0->first + b0->insn_count; i++)
-            if (f_->insns[i].op == vir::Op::Param)
-                values_[i] = argument(&f_->insns[i]);
+            if (f_->insns[i].op == vir::Op::Param) {
+                const vir::Insn &in = f_->insns[i];
+                const uint32_t passed = 8 * (in.flags & 3);
+                values_[i] = argument(&in);
+                if (!passed)
+                    continue;
+                if (in.flags & vir::VirInsnFlagMs)
+                    values_[i].lo = static_cast<uint64_t>(
+                        sign_extend(values_[i].lo, passed));
+                else
+                    values_[i].lo &= (uint64_t{1} << passed) - 1;
+            }
     }
     uint32_t block = 0;
     while (block != VIR_BLOCK_NONE && block < f_->block_count && !stopped_) {
