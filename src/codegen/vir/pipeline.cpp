@@ -153,10 +153,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             continue;
         if (e->unit->options->opt >= 2 && (p->flags & VirbuildPassFlagBelowO2))
             continue;
-        /* (BelowO2 and FromO1: -O1 alone) */
-        if (e->unit->options->opt == 0 &&
-            (p->flags & VirbuildPassFlagBelowO2) &&
-            (p->flags & VirbuildPassFlagFromO1))
+        /* (with BelowO2: -O1 alone; a required row too is for what -O1 leaves it) */
+        if (e->unit->options->opt == 0 && (p->flags & VirbuildPassFlagFromO1))
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
