@@ -2147,6 +2147,7 @@ over.match.class.deduct-copy-prvalue-in-specialization	compiles
 over.match.class.deduct-copy	compiles
 over.match.class.deduct-forwarded-specialization	compiles
 over.match.class.deduct-lambda-declaration	compiles
+over.match.class.deduct-member-template-constraint	compiles
 over.match.class.deduct-member-typedef-parameter	compiles
 over.match.class.deduct-user-defined-conversion	compiles
 over.match.class.deduct.overload-lambdas	compiles

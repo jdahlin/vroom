@@ -125,6 +125,7 @@ Checked Substitution::member_specialization(Declaration named)
                 TemplateRules(context).local_enumeration(*this, *enumeration);
             !made)
             return made;
+    known_outside(named);
     if (instances.empty())
         return done;
     if (instance_of(named))
@@ -235,6 +236,14 @@ void Substitution::instantiate_outside()
         return;
     }
     current_instantiation(outside_of->pattern, *c);
+}
+
+/* ... when `named` is one, and the class is known */
+void Substitution::known_outside(Declaration named)
+{
+    if (within_outside(named) && !outside_of->named.is_dependent() &&
+        !instance_of(outside_of->pattern))
+        instantiate_outside();
 }
 
 Optional<Declaration> Substitution::declaration(Declaration from)
