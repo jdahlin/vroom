@@ -15,6 +15,7 @@
  * which sweep 5 clears for the values of the function (22.3).
  */
 #include <algorithm>
+#include "common/scoped-cleanup.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include <bit>
@@ -2551,6 +2552,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                         }
                 } else if ((ax.vfl[q] & vir::VirAllocFlagCrossesCall) &&
                            (late || (u == e && t->op == vir::Op::Br)) &&
+                           !(l != VIR_BLOCK_NONE && !loop_header &&
+                             !(ax.vfl[q] & vir::VirAllocFlagCallFirst) &&
+                             r == static_cast<int>(h)) &&
                            !vir::alloc_late_parameter_keeps_callee_saved(
                                a, c, static_cast<uint32_t>(r))) {
                     r = -1;
@@ -3717,78 +3721,193 @@ uint32_t alloc_loop_depth(const Allocator *a, uint32_t b)
     return a->loops->loops[l].depth;
 }
 
+/* where the stores of a value that are deeper in loops than its definition go */
+struct StorePlace {
+    uint32_t defined = 0;            /* the block of its definition */
+    uint32_t block = VIR_BLOCK_NONE; /* dominates every such store */
+    uint32_t next = 0; /* the next value stored at the end of that block */
+    bool own = false;  /* the block has a store already */
+};
+
+/* a store of the value at loop depth `depth`, in block b or on an edge from it */
+void alloc_store_note(const Allocator *a, StorePlace *place, uint32_t b,
+                      uint32_t depth)
+{
+    const Function *f = a->function;
+
+    if (depth <= alloc_loop_depth(a, place->defined))
+        return;
+    if (place->block == VIR_BLOCK_NONE)
+        place->block = b;
+    while (!block_dominates(f, place->block, b))
+        place->block = f->blocks[place->block].immediate_dominator;
+}
+
+/* block b is in no loop that the definition's block is not in */
+bool alloc_loops_hold(const Allocator *a, uint32_t b, uint32_t defined)
+{
+    uint32_t l = a->loops->inner[defined];
+
+    while (l != VIR_BLOCK_NONE && l != a->loops->inner[b])
+        l = a->loops->loops[l].parent;
+    return l == a->loops->inner[b];
+}
+
+/* the register that holds v at the end of block b */
+uint32_t alloc_end_register(const Allocator *a, uint32_t b, uint32_t v)
+{
+    for (uint32_t x = ax.end_off[b]; x < ax.end_off[b] + ax.end_n[b]; x++)
+        if (ax.pv[x] == v)
+            return ax.pr[x];
+    return VirRegisterNone;
+}
+
+/* the move stores its value in the value's own slot */
+bool alloc_move_is_store(const Allocator *a, const EdgeMove *move)
+{
+    return (move->dst & VIR_LOCATION_SLOT) &&
+           !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
+           (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value];
+}
+
+/* value v is stored in place->block, in front of the loops its stores are in: not at its
+   definition, which a round may pass that needs no store */
+void alloc_store_place(const Allocator *a, StorePlace *place, uint32_t v)
+{
+    const Function *f = a->function;
+
+    while (!alloc_loops_hold(a, place->block, place->defined))
+        place->block = f->blocks[place->block].immediate_dominator;
+    const Op last = f->insns[block_terminator(f, place->block)].op;
+    if (place->block == place->defined ||
+        (last != Op::Br && last != Op::Brif) ||
+        alloc_end_register(a, place->block, v) == VirRegisterNone) {
+        ax.sdef[v] = 1;
+        place->block = VIR_BLOCK_NONE;
+    }
+}
+
+/* a store of v in block b, or on an edge from it, is one too many: its slot is current */
+bool alloc_store_is_covered(const Allocator *a, const StorePlace &place,
+                            uint32_t v, uint32_t b)
+{
+    return ax.sdef[v] || (place.block != VIR_BLOCK_NONE &&
+                          block_dominates(a->function, place.block, b));
+}
+
 /*
- * A value with a store (an eviction's or an edge's) deeper in loops than its definition is
- * stored at its definition instead, once, and every other store of it goes: a value is
- * never written again, so its slot stays current.
+ * The stores of a value (evictions' and edges') deeper in loops than its definition are one
+ * instead, in front of those loops: a value is never written again, so its slot stays current.
+ * The place is the nearest block that all of them lie behind and that is in no loop but the
+ * definition's; the definition itself when there is none in between.
  */
 bool alloc_stores_hoist(Allocator *a)
 {
-    Function *f = a->function;
-    uint32_t nb = f->block_count;
-    auto *depth = static_cast<uint32_t *>(
-        malloc(static_cast<size_t>(f->insn_count) * sizeof(uint32_t)));
+    const Function *f = a->function;
+    const uint32_t nb = f->block_count;
 
-    if (!depth)
+    if (!a->loops->count)
+        return true;
+    const common::AutoFree places = static_cast<StorePlace *>(
+        malloc(static_cast<size_t>(f->insn_count) * sizeof(StorePlace)));
+    const common::AutoFree first =
+        static_cast<uint32_t *>(calloc(nb, sizeof(uint32_t)));
+    StorePlace *place = places;
+    uint32_t *stored = first; /* per block: the values stored at its end */
+
+    if (!place || !stored)
         return false;
     for (uint32_t b = 0; b < nb; b++) {
         const Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            depth[i] = alloc_loop_depth(a, b);
+            place[i] = StorePlace{.defined = b};
     }
     for (uint32_t b = 0; b < nb; b++)
         for (uint32_t e = ax.boff[nb + 1 + b]; e < ax.boff[nb + 2 + b]; e++)
-            if (ax.edit[e].kind == VirEditStore &&
-                alloc_loop_depth(a, b) > depth[ax.edit[e].value])
-                ax.sdef[ax.edit[e].value] = 1;
+            if (ax.edit[e].kind == VirEditStore)
+                alloc_store_note(a, &place[ax.edit[e].value], b,
+                                 alloc_loop_depth(a, b));
     for (uint32_t g = 0; g < a->edge_count; g++) {
         const AllocEdge *edge = &ax.edge[g];
-        uint32_t from = alloc_loop_depth(a, edge->from);
-        uint32_t to = alloc_loop_depth(a, edge->to);
+        /* an edge out of a loop runs once per entry */
+        const uint32_t depth = std::min(alloc_loop_depth(a, edge->from),
+                                        alloc_loop_depth(a, edge->to));
 
-        from =
-            std::min(to, from); /* an edge out of a loop runs once per entry */
-        for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
-            const EdgeMove *move = &ax.move[m];
+        for (uint32_t m = edge->first; m < edge->first + edge->count; m++)
+            if (alloc_move_is_store(a, &ax.move[m]))
+                alloc_store_note(a, &place[ax.move[m].value], edge->from,
+                                 depth);
+    }
+    for (uint32_t b = 0; b < nb; b++) {
+        const Block *k = &f->blocks[b];
 
-            if ((move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
-                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
-                from > depth[move->value])
-                ax.sdef[move->value] = 1;
+        for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
+            if (place[v].block != VIR_BLOCK_NONE && !ax.sdef[v])
+                alloc_store_place(a, &place[v], v);
+            else
+                place[v].block = VIR_BLOCK_NONE;
         }
     }
-    free(depth);
-    /* the stores the definition's makes redundant */
+    /* the stores that makes redundant */
     uint32_t kept = 0;
     uint32_t e = 0;
 
     for (uint32_t b = 0; b < nb; b++) {
-        uint32_t end = ax.boff[nb + 2 + b];
+        const uint32_t end = ax.boff[nb + 2 + b];
 
         ax.boff[nb + 1 + b] = kept;
-        for (; e < end; e++)
-            if (ax.edit[e].kind != VirEditStore || !ax.sdef[ax.edit[e].value])
-                ax.edit[kept++] = ax.edit[e];
+        for (; e < end; e++) {
+            const uint32_t v = ax.edit[e].value;
+
+            if (ax.edit[e].kind == VirEditStore) {
+                const bool first_there = place[v].block == b && !place[v].own;
+
+                if (!first_there && alloc_store_is_covered(a, place[v], v, b))
+                    continue;
+                place[v].own |= first_there;
+            }
+            ax.edit[kept++] = ax.edit[e];
+        }
     }
-    ax.boff[2 * nb + 1] = a->edit_count = kept;
+    ax.boff[2 * nb + 1] = kept;
     for (uint32_t g = 0; g < a->edge_count; g++) {
         AllocEdge *edge = &ax.edge[g];
         uint32_t n = edge->first;
 
         for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
-            const EdgeMove *move = &ax.move[m];
-            bool redundant =
-                (move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
-                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
-                ax.sdef[move->value];
+            const uint32_t v = ax.move[m].value;
 
-            if (!redundant)
-                ax.move[n++] = *move;
+            if (!alloc_move_is_store(a, &ax.move[m]) ||
+                !alloc_store_is_covered(a, place[v], v, edge->from))
+                ax.move[n++] = ax.move[m];
         }
         edge->count = n - edge->first;
+    }
+    /* the new ones, each behind its block's edits: from the last block back, in place */
+    uint32_t made = 0;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        if (place[v].block == VIR_BLOCK_NONE || place[v].own)
+            continue;
+        place[v].next = stored[place[v].block];
+        stored[place[v].block] = v;
+        made++;
+    }
+    a->edit_count = kept + made;
+    for (uint32_t b = nb; b-- > 0 && made;) {
+        const uint32_t from = ax.boff[nb + 1 + b];
+        const uint32_t end = ax.boff[nb + 2 + b];
+
+        ax.boff[nb + 2 + b] = end + made;
+        for (uint32_t v = stored[b]; v; v = place[v].next)
+            ax.edit[end + --made] =
+                Edit{.pos = alloc_block_last(f, b),
+                     .kind = VirEditStore,
+                     .dst = VirRegisterNone,
+                     .src = static_cast<uint8_t>(alloc_end_register(a, b, v)),
+                     .value = v};
+        memmove(&ax.edit[from + made], &ax.edit[from],
+                static_cast<size_t>(end - from) * sizeof(Edit));
     }
     return true;
 }

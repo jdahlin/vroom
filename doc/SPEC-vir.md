@@ -1291,9 +1291,12 @@ distance a constant goes first. Evicting writes no code: it gives `v` a slot
 if it has none and clears the register. A value with a slot is stored once,
 after its definition (15.3), so its slot is current wherever it is live.
 Stores are otherwise placed where a value first leaves its register; after the
-sweep, a value with such a store (an eviction's or an edge's) deeper in loops
-than its definition is stored after its definition instead, and its other
-stores go.
+sweep, the stores of a value (an eviction's or an edge's) that are deeper in
+loops than its definition become one, at the end of the nearest block that
+dominates them all and is in no loop but the definition's; stores behind that
+block go. When it is the definition's own block (or the value is in no register
+at its end), the value is stored after its definition and every other store
+goes.
 
 A slot is shared with an earlier value of the same size class whose linear
 range ended before `v`'s definition (bounded probe of a free list).
@@ -1363,7 +1366,8 @@ members a member's loop ranges cover leave too. The members that stay share:
   to cross a call;
 - the parameter's entry: a web parameter that crosses a call and is not used
   before one (`CALLFIRST`), or is only passed on to the block's `br`, enters in
-  the web's slot. One that is only passed on to a loop header's parameter
+  the web's slot. Inside a loop it keeps the register it is hinted to when
+  that is free and its own block does not call: the paths that do call store it. One that is only passed on to a loop header's parameter
   already placed takes that parameter's place, register or slot.
 On the edge, an argument stored in the web's slot needs no move to a parameter
 that enters in it. Effect on `sqlite3VdbeExec` (1664 functions of sqlite3.c
