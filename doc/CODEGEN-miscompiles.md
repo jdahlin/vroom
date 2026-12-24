@@ -388,6 +388,25 @@ Template:
   Since then the pass is gone: `promote` makes such a vector an SSA value, whose lanes need no
   search for the other half.
 
+### 2026-12-24 The stack of a variable length array is not released in a handler (sema2)
+- **Symptom**: a loop that catches an exception thrown out of a block with a variable
+  length array ran out of stack.
+- **Reduced**:
+  ```c++
+  for (int i = 0; i < 200000; i++)
+      try { char bytes[i % 7 + 4000]; fill(bytes); /* throws */ } catch (int) {}
+  ```
+- **Root cause**: `Lowering::unwind_node` left out the entry that restores the stack
+  pointer, as an object without a destructor has nothing to do when it is unwound.  That
+  is right only when the exception leaves the function.
+- **Why nothing caught it**: one pass through the handler works, the stack is merely
+  deeper.  `vir-shape/vla-catch-direct.cpp` had the rule, but ran the old analysis alone
+  until sema2 became the default.
+- **Fix and test**: `Lowering::handler_around`, `cxx/run/except.throw-vla-stack-released.cpp`
+  (without the fix: a segmentation fault).
+- **Class**: B (a second lowering of what the first had right).
+- **Structure**: shape and run suites run on both analyses while both exist.
+
 ### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
 - **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at
   every level, and on main as well.

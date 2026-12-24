@@ -1428,6 +1428,7 @@ class Lowering
     /* the next call may throw (or not): where it unwinds to */
     void before_call(bool may_throw, codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Label> unwind_pad(codegen::gen::FunctionBuilder &b);
+    bool handler_around(uint32_t node) const;
     uint32_t unwind_node(uint32_t depth, codegen::gen::FunctionBuilder &b);
     void landing_pad(uint32_t node, codegen::gen::FunctionBuilder &b);
     void unwind_block(uint32_t node, codegen::gen::FunctionBuilder &b);
