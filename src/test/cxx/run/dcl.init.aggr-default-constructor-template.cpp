@@ -36,8 +36,29 @@ namespace constant {
     constexpr int f() { M *p = new M{}; int r = p->t.a; delete p; T *q = new T[2](); r += q[1].a; delete[] q; return r; }
     static_assert(f() == 2);
 } // namespace constant
+/* [dcl.init]/17.6.2.2: an element without an expression is value-initialized,
+   by an explicit constructor too, from parentheses */
+struct Explicit {
+    int v;
+    explicit Explicit() : v(3) {}
+};
+struct ExplicitTemplate {
+    int v;
+    template <class U = int> explicit ExplicitTemplate() : v(4) {}
+};
+struct Parenthesized {
+    int i;
+    Explicit e;
+    ExplicitTemplate t;
+};
+static_assert(requires { Parenthesized(1); });
 int main()
 {
+    Parenthesized one(1);
+    Parenthesized *two = new Parenthesized(2);
+    if (one.e.v != 3 || one.t.v != 4 || two->i != 2 || two->e.v != 3 ||
+        two->t.v != 4)
+        return 15;
     M x{}; T y[2] = {}; M z[2] = {}; D d{5}; BT b{}; N n{}; Holds h; M *p = new M{}; T *py = new T[2]{};
     if (x.t.a != 1 || x.q != 0) return 1;
     if (y[0].a != 1 || y[1].a != 1) return 2;

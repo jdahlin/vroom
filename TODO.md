@@ -1794,6 +1794,16 @@ Each is validated by a test in `src/test/diag` or `src/test/pp` against clang.
 Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against clang.
 
 - Old analysis: `template <class A = int, class... B> W(A = 0, B...)`: `W x;` is refused.
+- Old analysis: an aggregate's empty base with a constructor that does something is refused.
+- Old analysis: `M{}` and `new E[2]{}` with an element whose default constructor is explicit are
+  accepted (clang refuses them, not `A(1)` from parentheses).  9740c6eec3 has the rule and
+  clang's exception for old libraries' containers, whose `#pragma clang system_header` must mark
+  only what follows it: `-MM` leaves out what the header includes, not the header.
+- Old analysis: `A{.i = 1, .e{}}` with an explicit constructor of `e` is refused.
+- Old analysis: `HT h{1}` where HT's only initializer_list constructor is a template is refused.
+- All analyses: `IL x{}` calls the list constructor when the default one is a template.
+- sema2: `template` is demanded in `(&static_cast<K &>(x))->only<int>()` and
+  `static_cast<K &>(x).K::only<int>()`, K a class of no template.
 - Old analysis: overriding with another ref-qualifier, or a final destructor, is accepted.
 - sema2: `override` in an instantiated class template's member that overrides nothing is accepted.
 - sema2: `union M { X x; int y = 0; };` with X's constructor private counts as constructible.

@@ -1,9 +1,11 @@
 _GLOBAL__sub_I_dcl.init.aggr_default_constructor_template.cpp local
+_ZN16ExplicitTemplateC2IiEEv weak comdat
 _ZN1KC2Ev weak comdat
 _ZN1TC2IiEEv weak comdat
 _ZN1VC2IJEEEDpT_ weak comdat
 _ZN2KIC2Ev weak comdat
 _ZN5HoldsC2Ev weak comdat
+_ZN8ExplicitC2Ev weak comdat
 _ZnwmPv global
 __cxx_global_var_init local
 __cxx_global_var_init.1 local

@@ -17,7 +17,6 @@
 #include "common/int128.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
-#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/class.h"
@@ -2227,8 +2226,14 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             AnalysisResult r = construct(list, type, none, {}, result);
             if (r == AnalysisResult::WellFormed)
                 result.node = mark_value_initialization(result.node);
-            if (r == AnalysisResult::WellFormed && !direct)
-                return copied_from_empty_list(list, c, result, false);
+            if (r == AnalysisResult::WellFormed && !direct &&
+                explicit_default_constructor(c))
+                /* [over.match.list]/1 */
+                return ill_formed(list,
+                                  "In copy-list-initialization, if an explicit "
+                                  "constructor is chosen, the initialization "
+                                  "is ill-formed",
+                                  "over.match.list");
             return r;
         }
         return constructor_list_initialization(list, clauses, type, direct,
@@ -2579,6 +2584,16 @@ bool SemanticAnalysis::initializer_names_nothing(SyntaxRef init) const
     return true;
 }
 
+/* [class.default.ctor]/1: whether class c's only default constructor, if it
+   has one, is a specialization of a constructor template: none is declared,
+   and what it does is not known to be nothing */
+bool SemanticAnalysis::constructed_by_template(sema::Class c) const
+{
+    OwnedArray<sema::Function> members;
+    special_members(c, ImplicitMember::DefaultConstructor, members);
+    return members.empty() && entity_table[c].details().constructor_templates;
+}
+
 /*
  * [dcl.init.aggr]/1: "The elements of an aggregate are: ... for a class,
  * the direct base classes in declaration order, followed by the direct
@@ -2763,7 +2778,8 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
             }
             const sema::Class base = class_of(element);
             if ((i < arguments.size() && !makes_no_effect(one.node)) ||
-                (i >= arguments.size() && !trivial_default_constructor(base)) ||
+                (i >= arguments.size() && (!trivial_default_constructor(base) ||
+                                           constructed_by_template(base))) ||
                 destroys(base))
                 return not_supported_because(
                     at, "dcl.init.aggr",
@@ -2833,7 +2849,8 @@ AnalysisResult SemanticAnalysis::empty_base_element(
                                            "dcl.init.aggr");
     bool trivial =
         omitted && trivial_default_constructor(base) && !destroys(base);
-    if (!trivial && !trivial_special_members(base))
+    if ((omitted && constructed_by_template(base)) ||
+        (!trivial && !trivial_special_members(base)))
         return not_supported_because(
             list, "dcl.init.aggr",
             "an empty base with non-trivial special members");
@@ -3082,73 +3099,6 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     return false;
 }
 
-/* [impl.clang]: whether `c`, declared at `at`, is one of the containers a
-   standard library gave an explicit default constructor (libstdc++ 4.6 in
-   debug mode, STLport), in std or a namespace of it: one initializes an
-   element no clause does, with a warning (clang asks for the library's version
-   too: later ones have none) */
-bool SemanticAnalysis::library_container(sema::Class c, TokenIndex at) const
-{
-    static constexpr std::array containers{"basic_string",
-                                           "deque",
-                                           "forward_list",
-                                           "list",
-                                           "map",
-                                           "multimap",
-                                           "multiset",
-                                           "priority_queue",
-                                           "queue",
-                                           "set",
-                                           "stack",
-                                           "unordered_map",
-                                           "unordered_set",
-                                           "unordered_multimap",
-                                           "unordered_multiset",
-                                           "vector"};
-    if (!in_system_header(at))
-        return false;
-    bool library = false;
-    sema::Scope scope = declaring_scope(c);
-    while (!scope.is_global() && !library) {
-        library = scope.std_namespace();
-        scope = entity_table[scope].enclosing;
-    }
-    bool container = false;
-    for (const char *name : containers)
-        container = container || named(declared_of(c), name);
-    return library && container;
-}
-
-/* [over.match.list]/1: "In copy-list-initialization, if an explicit
-   constructor is chosen, the initialization is ill-formed": the one `made`,
-   of the class `c`, calls (a specialization of a constructor template's too),
-   or its trivial one */
-AnalysisResult SemanticAnalysis::copied_from_empty_list(
-    SyntaxRef list, sema::Class c, const InitializedValue &made, bool omitted)
-{
-    OwnedArray<sema::Function> members;
-    special_members(c, ImplicitMember::DefaultConstructor, members);
-    EntityIndex chosen;
-    if (!members.empty())
-        chosen = members[0];
-    if (made.node && semantics[made.node].kind == SemanticNode::Kind::Construct)
-        chosen = semantics[made.node]
-                     .as<SemanticNode::Kind::Construct>()
-                     .constructor();
-    if (!chosen || !entity_table[chosen].explicit_)
-        return AnalysisResult::WellFormed;
-    DeclarationIndex declared = entity_table[chosen].first_declaration;
-    if (omitted && declared &&
-        library_container(
-            c, entity_table.declaration(declared).node.first_token()))
-        return AnalysisResult::WellFormed;
-    return ill_formed(list,
-                      "In copy-list-initialization, if an explicit "
-                      "constructor is chosen, the initialization is "
-                      "ill-formed",
-                      "over.match.list");
-}
-
 /* the value of an element no clause initializes ([dcl.init.aggr]/5) */
 AnalysisResult SemanticAnalysis::omitted_element_value(
     SyntaxRef list, QualifiedType element, SyntaxRef default_initializer,
@@ -3255,9 +3205,10 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
         }
-        VTRY(r, construct(list, element, none, {}, one));
-        one.node = mark_value_initialization(one.node);
-        return copied_from_empty_list(list, class_of(element), one, true);
+        AnalysisResult r = construct(list, element, none, {}, one);
+        if (r == AnalysisResult::WellFormed)
+            one.node = mark_value_initialization(one.node);
+        return r;
     }
     ExpressionMeaning zero;
     zero.type = QualifiedType::make(element.unqualified(), cv_none);
@@ -3536,7 +3487,8 @@ AnalysisResult SemanticAnalysis::designated_elements(
                to do when its special members are trivial) */
             if (e.empty_base) {
                 empty_base = true;
-                if (!trivial_special_members(class_of(e.type)))
+                if (!trivial_special_members(class_of(e.type)) ||
+                    constructed_by_template(class_of(e.type)))
                     return not_supported_because(
                         list, "dcl.init.aggr",
                         "an empty base with non-trivial members before "
