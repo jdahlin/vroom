@@ -573,6 +573,7 @@ static void x64_vir_vector_select(X64VirContext *context, uint32_t b,
         e->x64_context->record_count = run.start;
         run.compare_flags = false;
         codegen::debug_rows_record_delete(e, setcc);
+        virbuild_value_unwritten(&context->drv, condition);
     }
     const uint32_t yes_moves = x64_vir_select_moves(e, run, true, false),
                    no_moves = x64_vir_select_moves(e, run, false, false);
@@ -1155,6 +1156,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             r->registers[2] = X64RegisterNone;
             r->reference = static_cast<uint32_t>(k);
         }
+        virbuild_value_unwritten(&context->drv, v);
         return;
     }
     if (context->vector_load &&
@@ -3164,6 +3166,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                          1) *
                             sizeof(Record));
                 e->x64_context->record_count--;
+                virbuild_value_unwritten(&context->drv, i->a);
                 context->fsetcc_value = 0;
                 context->test_value = 0;
                 /* une: not equal or unordered goes to yes; oeq: those go to no */

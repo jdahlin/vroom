@@ -957,6 +957,76 @@ const char *clang_token_name(const Lexer &l, const Token &token);
 
 /* ---- [lex.separate]/1: the source files of a translation unit ---------- */
 
+/* [ext:gnu_pragmas] #pragma GCC visibility push(VALUE) */
+enum class PragmaVisibility : uint8_t { None, Default, Protected, Hidden };
+
+struct VisibilityPragma {
+    PragmaVisibility value = PragmaVisibility::None;
+    /* the number of the push that began the region, from 1 (0: none) */
+    uint32_t push = 0;
+};
+
+/* [ext:gnu_pragmas] "#pragma weak name", "#pragma weak name = other" or
+   "#pragma redefine_extname name other"; the names as
+   TokenStream::identifier's, other 0 for none */
+struct SymbolPragma {
+    uint32_t name = 0;
+    uint32_t other = 0;
+    SourceLocation at;
+    bool weak = false;
+    /* what it is of: "weak name = other" is of other, which name is an
+       alias of */
+    uint32_t subject() const
+    {
+        if (weak && other)
+            return other;
+        return name;
+    }
+};
+
+/* the symbol pragmas whose names are not declared yet: asked for each
+   function and variable declared, so by a mark per name */
+class WaitingSymbolPragmas
+{
+  public:
+    void append(const SymbolPragma &pragma)
+    {
+        waiting.append(pragma);
+        marked.resize_zeroed(size_t{pragma.subject()} + 1);
+        marked[pragma.subject()] = 1;
+    }
+    bool wait_for(uint32_t name) const
+    {
+        return name < marked.size() && marked[name];
+    }
+    /* none waits for `name` any more */
+    void remove(uint32_t name)
+    {
+        size_t kept = 0;
+        for (const SymbolPragma &pragma : waiting)
+            if (pragma.subject() != name)
+                waiting[kept++] = pragma;
+        waiting.resize(kept);
+        marked[name] = 0;
+    }
+    bool empty() const
+    {
+        return waiting.empty();
+    }
+    const SymbolPragma *begin() const
+    {
+        return waiting.begin();
+    }
+    const SymbolPragma *end() const
+    {
+        return waiting.end();
+    }
+
+  private:
+    OwnedArray<SymbolPragma> waiting;
+    OwnedArray<uint8_t> marked;
+};
+
 /*
  * [lex.separate]/1: "A source file together with all the headers and source
  * files included via the preprocessing directive #include, less any source
@@ -1078,6 +1148,13 @@ class SourceFiles
     IdentifierTable identifiers;
     uint32_t target_pragma = 0;
     OwnedArray<uint32_t> target_stack;
+    /* [ext:gnu_pragmas] #pragma GCC visibility: the one in effect,
+       visibility_stack the ones the open pushes replaced */
+    VisibilityPragma visibility_pragma;
+    OwnedArray<VisibilityPragma> visibility_stack;
+    uint32_t visibility_pushes = 0;
+    /* [ext:gnu_pragmas] #pragma weak and redefine_extname, in order */
+    OwnedArray<SymbolPragma> symbol_pragmas;
     /* text that is not a file: the predefined macros, the command line's,
        or a preprocessing token phase 4 spelled ("<scratch space>") */
     Entry &add_text(const char *name, const char *text, size_t length,
@@ -1392,6 +1469,10 @@ struct Preprocessor {
                                  size_t count);
     void attribute_pragma_directive(const PreprocessingToken *tokens,
                                     size_t count);
+    void visibility_pragma_directive(const PreprocessingToken *tokens,
+                                     size_t count);
+    void symbol_pragma_directive(const PreprocessingToken *tokens,
+                                 size_t count);
     void execute_pragma(const PreprocessingToken *tokens, size_t count,
                         SourceLocation at);
     void pragma_message(const PreprocessingToken *tokens, size_t count,

@@ -1,0 +1,3 @@
+f ("x":int:DW_ATE_signed:4, "y":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+g ("x":int:DW_ATE_signed:4, "y":int:DW_ATE_signed:4, "a":int:DW_ATE_signed:4, "b":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+main () -> int:DW_ATE_signed:4

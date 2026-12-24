@@ -33,6 +33,29 @@ void Declaration::add_symbol_attributes(Context &context,
         mark_internal(context);
 }
 
+void Declaration::add_pragma_visibility(Context &context, Location at) const
+{
+    SymbolAttributes asked;
+    asked.visibility = context.pragma_visibility(at);
+    if (asked.visibility == SymbolVisibility::Unsaid ||
+        symbol_attributes().visibility != SymbolVisibility::Unsaid)
+        return;
+    auto pattern_of = as_template();
+    bool type =
+        as_class() || as_enumeration() ||
+        (pattern_of && pattern_of->templated() == DeclarationKind::Class);
+    if (!type) {
+        auto around = scope().owner();
+        if (around && around->as_class())
+            return;
+        auto variable = as_variable();
+        bool here = variable && variable->definition_where() == at;
+        if (is_defined() && !here && !pattern_of)
+            return;
+    }
+    add_symbol_attributes(context, asked);
+}
+
 void Declaration::mark_without_linkage(Context &context) const
 {
     context.storage.declarations[slot].without_linkage = true;

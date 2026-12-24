@@ -195,7 +195,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                 object->local_needs_tlsgd = static_cast<std::atomic<uint8_t> *>(
                     calloc(object->first_global_index, 1));
             }
-    if (!ctx->inputs.x86 && (ctx->dyn.dynexe || ctx->dyn.deflayout))
+    if (!ctx->options.relocatable)
         for (auto *object : ctx->inputs.objects)
             if (object->file_bytes && object->first_global_index)
                 object->local_ifunc = static_cast<std::atomic<uint8_t> *>(
@@ -208,10 +208,12 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     }
     ld::parallel_for(ctx->inputs.sections.n, selected, ctx);
     ld::dyn_localize(ctx);
-    if (!ctx->inputs.x86 && (ctx->dyn.dynexe || ctx->dyn.deflayout)) {
-        ld::a64_ifunc_assign(ctx);
+    if (ctx->dyn.dynexe || ctx->dyn.deflayout) {
+        ld::ifunc_assign(ctx);
         if (!ctx->dyn.dynexe)
-            ld::a64_ifunc_static_finish(ctx);
+            ld::ifunc_static_finish(ctx);
+    } else if (!ctx->options.relocatable) {
+        ld::ifunc_refuse(ctx);
     }
     /* .got: one slot per symbol, globals in symbol id order, then the locals by
 	 * file (lld postScanRelocations) */
@@ -311,7 +313,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                                   2 * ctx->output.got_tls.n) *
             8;
     if (ctx->inputs.x86 && ctx->dyn.gotplt_isec != LD_NONE && !ctx->dyn.dynexe)
-        ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size = 24;
+        ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size =
+            8 * (3 + static_cast<uint64_t>(ctx->dyn.ifuncs.n));
     ld::dyn_after_scan(ctx);
     if (ctx->dyn.dynexe)
         ld::output_sections_adjust(ctx);

@@ -220,6 +220,9 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             uint32_t nrec = 0;
             ld::EhFrameRecord *rec = ld::eh_frame_records_split(ctx, si, &nrec);
 
+            /* replaced by its records: the start is set below (crtbeginT.o's
+               is empty, and __EH_FRAME_BEGIN__ of it still is the start) */
+            ctx->inputs.sections.v[si].eh_frame_start = UINT32_MAX;
             if (!rec) {
                 ctx->inputs.sections.v[si].kind = ld::LdSectionKindNone;
                 continue;
@@ -285,8 +288,6 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             free(rec);
             ctx->inputs.sections.v[si].kind =
                 ld::LdSectionKindNone; /* replaced by its records */
-            ctx->inputs.sections.v[si].eh_frame_start =
-                UINT32_MAX; /* (set below) */
         }
         /* the records in place of the first .eh_frame input */
         VVEC(uint32_t) out = {.v = nullptr};

@@ -110,11 +110,11 @@ VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
 /* x86-64: PLT0 and 16-byte entries; arm64: a 32-byte header and 16-byte entries (none in a static executable) */
 VPRIV uint64_t dyn_plt_offset(ld::Context *ctx, uint32_t index)
 {
-    if (ctx->inputs.x86)
-        return 16 * (static_cast<uint64_t>(index) + 1);
     if (!ctx->dyn
              .dynexe) /* a static executable: ifunc entries only, no header */
         return 16 * static_cast<uint64_t>(index);
+    if (ctx->inputs.x86)
+        return 16 * (static_cast<uint64_t>(index) + 1);
     return 32 + 16 * static_cast<uint64_t>(index);
 }
 
@@ -205,20 +205,25 @@ VPRIV void dyn_add_gotplt(ld::Context *ctx)
         g = LD_NONE;
     }
 
-    if (ctx->dyn.dynexe ||
+    bool static_ifuncs =
+        !ctx->dyn.dynexe && ctx->dyn.deflayout && !ctx->options.relocatable;
+
+    if (ctx->dyn.dynexe || (ctx->inputs.x86 && static_ifuncs) ||
         (g != LD_NONE && ld::global_symbol_is_referenced(ctx, g) &&
          ctx->symbols.globals[g].state == ld::LdSymbolStateUndefined))
         ctx->dyn.gotplt_isec = ld::input_section_create(
             ctx, ".got.plt", ld::LdSectionKindGotPlt, ld::ShtProgbits,
             ld::ShfAlloc | ld::ShfWrite, 8);
-    if (!ctx->inputs.x86 && !ctx->dyn.dynexe && ctx->dyn.deflayout) {
-        /* a static arm64 executable: the ifuncs' PLT entries, slots and IRELATIVE relocations (dropped when none) */
+    if (static_ifuncs) {
+        /* a static executable: the ifuncs' PLT entries, slots (x86-64: in .got.plt, after its header)
+           and IRELATIVE relocations (dropped when none) */
         ctx->dyn.plt_isec = ld::input_section_create(
             ctx, ".iplt", ld::LdSectionKindPlt, ld::ShtProgbits,
             ld::ShfAlloc | ld::ShfExecinstr, 16);
-        ctx->dyn.gotplt_isec = ld::input_section_create(
-            ctx, ".igot.plt", ld::LdSectionKindGotPlt, ld::ShtProgbits,
-            ld::ShfAlloc | ld::ShfWrite, 8);
+        if (!ctx->inputs.x86)
+            ctx->dyn.gotplt_isec = ld::input_section_create(
+                ctx, ".igot.plt", ld::LdSectionKindGotPlt, ld::ShtProgbits,
+                ld::ShfAlloc | ld::ShfWrite, 8);
         ctx->dyn.relaplt_isec = ld::input_section_create(
             ctx, ".rela.iplt", ld::LdSectionKindPltRelocations, ld::ShtRela,
             ld::ShfAlloc, 8);
@@ -360,8 +365,7 @@ VPRIV void patch_reserved(ld::Context *ctx)
                     (strstr(n, "_end") ? ctx->script.sections.v[o].size : 0);
         } else if (i <= 10) {
             v = base; /* no .rela.iplt: empty */
-            if (!ctx->inputs.x86 && !ctx->dyn.dynexe &&
-                ctx->dyn.relaplt_isec != LD_NONE &&
+            if (!ctx->dyn.dynexe && ctx->dyn.relaplt_isec != LD_NONE &&
                 ld::input_section_is_live(ctx, ctx->dyn.relaplt_isec)) {
                 v = ld::input_section_address(ctx, ctx->dyn.relaplt_isec, 0);
                 if (i == 10)
@@ -1040,8 +1044,12 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         ld::drop_isec(ctx, ctx->dyn.plt_isec);
         ld::drop_isec(ctx, ctx->dyn.relaplt_isec);
     }
-    if (!ctx->dyn.needvers.n)
+    if (!ctx->dyn.needvers.n) {
         ld::drop_isec(ctx, ctx->dyn.verneed_isec);
+        /* (the indices of versions there are none of: ld.so crashes on them) */
+        if (!ctx->dyn.shlib || !ctx->script.version_definition_count)
+            ld::drop_isec(ctx, ctx->output.versym_section);
+    }
     if (!ctx->inputs.sections.v[ctx->dyn.copy_isec].size)
         ld::drop_isec(ctx, ctx->dyn.copy_isec);
 }
@@ -1072,9 +1080,11 @@ VPRIV void dyn_shdrs(ld::Context *ctx)
     ctx->script.sections
         .v[ld::input_section_output_section(ctx, ctx->output.gnu_hash_section)]
         .link = ds;
-    ctx->script.sections
-        .v[ld::input_section_output_section(ctx, ctx->output.versym_section)]
-        .link = ds;
+    if (ld::input_section_is_live(ctx, ctx->output.versym_section))
+        ctx->script.sections
+            .v[ld::input_section_output_section(ctx,
+                                                ctx->output.versym_section)]
+            .link = ds;
     if (ctx->dyn.shlib && ctx->script.version_definition_count) {
         ld::OutputSection *os =
             &ctx->script.sections.v[ld::input_section_output_section(
@@ -1116,6 +1126,35 @@ VPRIV void dyn_shdrs(ld::Context *ctx)
 
 /* ---- writing ---- */
 
+/* x86-64: the ifuncs' PLT entries, after the imported functions', and their slots in .got.plt from
+   FIRST on */
+static void x64_ifunc_plt_write(ld::Context *ctx, uint8_t *got, uint32_t first)
+{
+    if (!ctx->dyn.ifuncs.n)
+        return;
+    uint64_t got_address =
+                 ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
+             plt_address = ld::input_section_address(ctx, ctx->dyn.plt_isec, 0);
+    uint8_t *plt = ld::isec_out(ctx, ctx->dyn.plt_isec);
+    auto *rela = static_cast<ld::ElfRela *>(
+        static_cast<void *>(ld::isec_out(ctx, ctx->dyn.relaplt_isec)));
+
+    for (uint32_t k = 0; k < ctx->dyn.ifuncs.n; k++) {
+        uint32_t entry = ctx->dyn.plts.n + k;
+        uint64_t offset = ld::dyn_plt_offset(ctx, entry),
+                 slot = got_address + 8 * (static_cast<uint64_t>(first) + k);
+        uint8_t *e = plt + offset;
+
+        memset(e, 0xcc, 16);
+        e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
+        ld::u32_store(e + 2,
+                      static_cast<uint32_t>(slot - (plt_address + offset + 6)));
+        ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs.v[k],
+                             got + 8 * (static_cast<size_t>(first) + k), slot,
+                             &rela[entry]);
+    }
+}
+
 VPRIV void dyn_write_gotplt(ld::Context *ctx)
 {
     if (ctx->dyn.gotplt_isec == LD_NONE ||
@@ -1126,6 +1165,10 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
     if (!ctx->inputs.x86 && !ctx->dyn.dynexe) {
         if (ctx->dyn.ifuncs.n)
             ld::a64_dyn_plt_write(ctx);
+        return;
+    }
+    if (!ctx->dyn.dynexe && ctx->dyn.ifuncs.n) {
+        x64_ifunc_plt_write(ctx, gp, 3);
         return;
     }
     if (ctx->dyn.dynexe)
@@ -1171,6 +1214,7 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
             ld::dyn_reloc_type(ctx, ld::DynRelocKind::JumpSlot);
         jr[i].r_addend = 0;
     }
+    x64_ifunc_plt_write(ctx, gp, 3 + ctx->dyn.plts.n);
 }
 
 VPRIV void dyn_write(ld::Context *ctx)
@@ -1202,12 +1246,15 @@ VPRIV void dyn_write(ld::Context *ctx)
             d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
             continue;
         }
-        d->st_info = static_cast<uint8_t>(
-            s->binding << 4 |
-            (s->type == 10 /* STT_GNU_IFUNC */ ? static_cast<int>(ld::SttFunc)
-                                               : s->type));
+        d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
         d->st_value = ld::symbol_table_value(ctx, s->type,
                                              ld::global_symbol_address(ctx, g));
+        /* an ifunc with a PLT entry here is a function at that entry, the
+           address this module uses; else ld.so calls the resolver */
+        if (uint64_t plt = ld::ifunc_plt_global(ctx, g)) {
+            d->st_info = static_cast<uint8_t>(s->binding << 4 | ld::SttFunc);
+            d->st_value = plt;
+        }
         if (s->dso1 && s->canon)
             d->st_shndx = ld::
                 ShnUndef; /* canonical PLT: undefined, with the entry's address */
@@ -1230,10 +1277,12 @@ VPRIV void dyn_write(ld::Context *ctx)
     }
     memcpy(ld::isec_out(ctx, ctx->output.dynstr_section), ctx->dyn.xstr.v,
            ctx->dyn.xstr.n);
-    uint8_t *vs = ld::isec_out(ctx, ctx->output.versym_section);
+    if (ld::input_section_is_live(ctx, ctx->output.versym_section)) {
+        uint8_t *vs = ld::isec_out(ctx, ctx->output.versym_section);
 
-    for (uint32_t i = 0; i < n; i++)
-        memcpy(vs + 2 * (i + 1), &ctx->dyn.xver[i], 2);
+        for (uint32_t i = 0; i < n; i++)
+            memcpy(vs + 2 * (i + 1), &ctx->dyn.xver[i], 2);
+    }
     if (ctx->dyn.needvers.n) {
         uint8_t *vn = ld::isec_out(ctx, ctx->dyn.verneed_isec);
         uint32_t at = 0;
@@ -1410,8 +1459,9 @@ VPRIV void dyn_write(ld::Context *ctx)
              ctx, ctx->output.gnu_hash_section, 0));
     XDYN(4, ld::input_section_address(ctx, ctx->output.hash_section,
                                       0)); /* DT_HASH */
-    XDYN(0x6ffffff0, /* DT_VERSYM */ ld::input_section_address(
-             ctx, ctx->output.versym_section, 0));
+    if (ld::input_section_is_live(ctx, ctx->output.versym_section))
+        XDYN(0x6ffffff0, /* DT_VERSYM */ ld::input_section_address(
+                 ctx, ctx->output.versym_section, 0));
     if (ctx->dyn.needvers.n) {
         XDYN(0x6ffffffe, ld::input_section_address(ctx, ctx->dyn.verneed_isec,
                                                    0)); /* DT_VERNEED */

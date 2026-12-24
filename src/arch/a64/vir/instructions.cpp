@@ -446,12 +446,14 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             i > context->chain_low && i < context->chain_high) {
             a64_vir_compare_chained_lower(context, in,
                                           f->insns[i + 1].op == vir::Op::Or);
+            virbuild_value_unwritten(&context->drv, i);
             return;
         }
         if (in->op == vir::Op::Icmp && !context->chain_high &&
             a64_vir_compare_chain_lower(context, b, i)) {
             context->chain_condition =
                 a64_vir_integer_compare_flags(context, in, i);
+            virbuild_value_unwritten(&context->drv, i);
             return;
         }
         bool fuse = context->uses[i] == 1 &&
@@ -523,6 +525,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             context->flag_condition = cc;
             context->flag_value = i;
             context->zero_test_register = -1, context->test_bit = -1;
+            virbuild_value_unwritten(&context->drv, i);
             return;
         }
         if (res == vir::VirRegisterNone)

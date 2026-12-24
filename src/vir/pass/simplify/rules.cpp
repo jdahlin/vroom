@@ -513,6 +513,14 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
 
         if (s)
             sign = vir::VirInsnFlagMs;
+        /* (the bytes past those loaded are the extension's now: an int that
+           was all loaded is the same int) */
+        bool whole = xi.type == vir::Type::I32 &&
+                     VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2;
+        if (!whole && sign != (xi.flags & vir::VirInsnFlagMs))
+            debug_values_forget(state, x);
+        if (xi.type == vir::Type::I32 && in.type == vir::Type::I64)
+            debug_values_widen(state, x);
         f->insns[x].type = in.type;
         f->insns[x].flags =
             static_cast<uint16_t>((xi.flags & ~vir::VirInsnFlagMs) | sign);
@@ -606,6 +614,9 @@ bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
     }
     if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
         state->use_counts[x] == 1 && VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) <= 2) {
+        /* (a long with its upper half gone is not that long) */
+        if (xi.type != vir::Type::I32)
+            debug_values_narrow(state, x);
         f->insns[x].type = vir::Type::I32;
         if (VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2)
             f->insns[x].flags &= static_cast<uint16_t>(~vir::VirInsnFlagMs);
@@ -1228,6 +1239,7 @@ bool mul_add_distribute(State *state, uint32_t q, const vir::Insn &in)
     use_count_increment(state, in.b), use_count_increment(state, constant);
     uint32_t multiplier = in.b, inner_value = in.a;
 
+    debug_values_forget(state, inner_value);
     f->insns[inner_value].op = in.op;
     f->insns[inner_value].b = multiplier;
     f->insns[inner_value].flags = 0;
