@@ -12,6 +12,7 @@
     "stockfish",
     "nlohmann-json-tests",
     "openttd",
+    "postgresql",
     "v8"
   ]
 }
