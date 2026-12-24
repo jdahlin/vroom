@@ -385,7 +385,7 @@ inline bool x64_indexed_load_is_folded(const Record *r)
     return r->opcode == X64OpLdx && r->registers[2] == X64IndexedLoadFolded;
 }
 
-/* the frame slot load k folded into its only reader as X64OpAlum (copies.cpp) */
+/* load k folded into its only reader, as X64OpAlum or X64OpCmpm (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 /* bits' index in the function's constant pool, added if new; the pool's size when full */
 inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)

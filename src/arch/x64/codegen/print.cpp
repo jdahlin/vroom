@@ -56,9 +56,8 @@ static constexpr auto x64_two_address_kind =
 VPRIV void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
-    /* (-O0 and -O1, as clang's -O0 instruction selection folds a load into its reader; at -O2
-       the loads left are mostly reloads, whose register is a variable's location for -g) */
-    bool folds = e->unit->options->opt < 2 && !e->unit->cleanups_disabled;
+    /* (as clang's instruction selection folds a load into its reader, at every level) */
+    bool folds = !e->unit->cleanups_disabled;
     X64LoweringContext *context = e->x64_context;
     uint32_t n = 0;
     Record *o = context->two_address_records;
