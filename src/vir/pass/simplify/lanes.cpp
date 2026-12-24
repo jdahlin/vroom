@@ -148,6 +148,24 @@ uint32_t complement_of(const State *state, uint32_t v)
     return 0;
 }
 
+/* whether q alone reads v, a value shortly before it, but for lanes taken out that nothing reads
+   (what promoting a class leaves of its copies, until the pass's end) */
+bool read_once(const State *state, uint32_t v, uint32_t q)
+{
+    constexpr uint32_t DISTANCE_MAX = 64;
+    uint32_t reads = state->use_counts[v];
+
+    if (reads == 1)
+        return true;
+    if (v >= q || q - v > DISTANCE_MAX || q >= state->value_count)
+        return false;
+    for (uint32_t i = v + 1; i < q; i++)
+        if (state->f->insns[i].op == vir::Op::Vextract &&
+            !state->use_counts[i] && state->f->insns[i].a == v)
+            reads--;
+    return reads == 1;
+}
+
 /* whether v is `value & ~mask`; the value */
 bool clear_side(const State *state, uint32_t v, uint32_t mask, uint32_t *value)
 {
@@ -250,7 +268,7 @@ bool mask_choice_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     }
     if (operation != Bitwise::Or || in.type == vir::Type::I16x8 ||
-        state->use_counts[side[0]] != 1 || state->use_counts[side[1]] != 1)
+        !read_once(state, side[0], q) || !read_once(state, side[1], q))
         return false;
     for (uint32_t s = 0; s < 2; s++) {
         const vir::Insn set = state->f->insns[side[s]];
