@@ -1,3 +1,3 @@
-_ZN7Visitor5visitI5FirstEEN2IfIXeqsrT_4kindL3$_01EEiE4typeES3_ weak
-_ZN7Visitor5visitI6SecondEEN2IfIXeqsrT_4kindL3$_02EEiE4typeES3_ weak
+_ZN7Visitor5visitI5FirstEEN2IfIXeqsrT_4kindL3$_01EEiE4typeES3_ weak comdat
+_ZN7Visitor5visitI6SecondEEN2IfIXeqsrT_4kindL3$_02EEiE4typeES3_ weak comdat
 main global
