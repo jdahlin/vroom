@@ -652,6 +652,13 @@ struct Expression {
     /* a number after a minus sign */
     bool is_negated = false;
     bool is_known = false;
+
+    /* all of its value is used: a Box<A> moves as it becomes a Box<dyn B> */
+    bool is_whole() const
+    {
+        return adjustment == Adjustment::None ||
+               adjustment == Adjustment::Unsize;
+    }
 };
 
 struct Statement {

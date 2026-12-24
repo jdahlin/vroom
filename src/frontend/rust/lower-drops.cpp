@@ -64,7 +64,7 @@ Owned *FunctionLowering::owned_local(Local *local, bool make)
     return local->owned;
 }
 
-static bool is_temporary(const Owned &place)
+bool is_temporary(const Owned &place)
 {
     const Owned *whole = &place;
     while (whole->parent)
@@ -77,7 +77,7 @@ static bool is_temporary(const Owned &place)
    for */
 Owned *FunctionLowering::owned_place(const Expression *e, bool make)
 {
-    if (e->adjustment != Adjustment::None)
+    if (!e->is_whole())
         return nullptr;
     if (e->kind == Expression::Kind::Path && e->local)
         return owned_local(e->local, make);
@@ -109,7 +109,7 @@ Owned *FunctionLowering::owned_place(const Expression *e, bool make)
 /* the function owns what e names, so that it can move from there */
 bool FunctionLowering::can_move(const Expression &e) const
 {
-    if (e.adjustment != Adjustment::None || !CrateLowering::is_place(e))
+    if (!e.is_whole() || !CrateLowering::is_place(e))
         return true;
     if (e.kind == Expression::Kind::Path)
         return e.local != nullptr;

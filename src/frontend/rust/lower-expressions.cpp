@@ -370,7 +370,7 @@ Value FunctionLowering::moved(Expression *e, Value into)
         refuse_move(e->at);
     if (program.needs_drop(t)) {
         Owned *place = owned_place(e);
-        if (place && !place->is_moved) {
+        if (place && !place->is_moved && is_temporary(*place)) {
             /* (a part of a temporary, which was made just now) */
             plan_move(place, e->at);
             set_flags(*place, true);

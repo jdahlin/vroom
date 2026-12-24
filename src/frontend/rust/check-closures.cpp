@@ -190,8 +190,7 @@ class CaptureWalk
     /* e moves, if it is a place whose value has a destructor */
     void note(const Expression *e)
     {
-        if (moves && e->adjustment == Adjustment::None &&
-            program.needs_drop(e->type))
+        if (moves && e->is_whole() && program.needs_drop(e->type))
             moves->moved.append(e);
     }
     void value(Expression *e);

@@ -7,7 +7,8 @@
  * `rust-run-level: N` keeps a program to one level: what rustc's debug build
  * checks is checked at -O0 only.  With --sysroot=DIR among the --vflags core's
  * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
- * program with `rust-run-needs: core` runs only then.
+ * program with `rust-run-needs: core` runs only then, and one with
+ * `rust-run-needs: std` only if the crates that std uses are there as well.
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
  * diagnostics of NAME.rs.stderr.
@@ -18,6 +19,7 @@
 #include <array>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "collect.h"
 #include "collector.h"
@@ -41,14 +43,23 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         size_t length = 0;
         char *source = file_text(path, &length);
         const char *only = directive_text(source, "rust-run-level");
-        bool needs_core = directive_text(source, "rust-run-needs") != nullptr;
+        const char *needs = directive_text(source, "rust-run-needs");
+        const bool needs_std = needs && strstr(needs, "std");
         free(source);
-        bool has_core = false;
+        const char *sysroot = nullptr;
         for (int k = 0; k < o.vflags.n; k++)
-            has_core = has_core || !strncmp(o.vflags.v[k],
-                                            "--sysroot=", strlen("--sysroot="));
-        if (needs_core && !has_core) {
+            if (!strncmp(o.vflags.v[k], "--sysroot=", strlen("--sysroot=")))
+                sysroot = o.vflags.v[k] + strlen("--sysroot=");
+        if (needs && !sysroot) {
             collector.drop(text_format("%s: needs core's sources", stem));
+            continue;
+        }
+        if (needs_std &&
+            access(text_format("%s/lib/rustlib/src/rust/vendor/hashbrown/src/"
+                               "lib.rs",
+                               sysroot),
+                   R_OK)) {
+            collector.drop(text_format("%s: needs std's crates", stem));
             continue;
         }
         if (only && !strchr(only, o.level[strlen(o.level) - 1])) {
