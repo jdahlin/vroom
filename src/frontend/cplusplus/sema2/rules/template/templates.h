@@ -1166,6 +1166,7 @@ class Substitution
                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> callee(Expression pattern);
     Analysed<Expression> waiting_callee(Expression target);
+    Analysed<Expression> member_of_instance(Expression callee);
     bool waits(Type named) const;
     Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);

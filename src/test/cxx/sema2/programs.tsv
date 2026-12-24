@@ -1103,6 +1103,7 @@ except.throw-catchable-rules	compiles
 except.throw-pointer-and-dynamic	compiles
 except.throw-unwind	compiles
 except.throw-virtual-bases	compiles
+except.throw-vla-stack-released	compiles
 exception-typeinfo-without-rtti	compiles
 exclude-from-explicit-instantiation	compiles
 expl-spec-attributes	compiles
@@ -3139,6 +3140,7 @@ temp.alias-mangle-non-dependent-in-value	compiles
 temp.alias-mangle-sizeof-pack-and	compiles
 temp.alias-mangle-sizeof-pack-folded	compiles
 temp.alias-mangle-sizeof-pack-in-value	compiles
+temp.alias-decltype-of-member-call	compiles
 temp.alias-mangle-sizeof-pack-parameter-type	compiles
 temp.alias-non-type-pack-of-template-parameter	compiles
 temp.alias-opaque-target-member-template	compiles
