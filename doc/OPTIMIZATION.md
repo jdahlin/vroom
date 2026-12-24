@@ -60,8 +60,7 @@ load of what a store just wrote to a compiler temporary is that value
 Most passes start here ("The passes" below).  Besides them:
 
 - **Front end** (C): constant folding across a function body
-  (`frontend/c/function-body-fold.cpp`), library calls known by their arguments
-  (`builtin-library-call.cpp`).
+  (`frontend/c/function-body-fold.cpp`), library calls known by their arguments.
 - **The C walker's choices on the AST** (`codegen/opt/`): division by
   constants as multiplies and shifts (`udivconst.cpp`, `sdivconst.cpp`,
   `divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
@@ -218,7 +217,7 @@ by v++ and vcc alike.  They work at every level.
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest vir-roundtrip` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
 | `-fno-vir-check` | without the allocation checker, which runs on every function at every level (`-fvir-check`, the default); a failure is an internal error (status 70) naming the function |
-| `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`src/scripts/vir-failures.py`) |
+| `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed |
 | `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes; `codegen/vir/pass-table.cpp` |
 | `-fvir-bisect-limit=N`, `-f[no-]vir-bisect-print`, `-fvir-bisect-function=NAME` | clang's `-opt-bisect-limit` for wrong code: a pass that offers items (slot promotion: each slot) transforms only the first N of a function, `-fvir-bisect-print` names each (`BISECT: running #k pass=P ...`), `-fvir-bisect-function` limits the count to one function; binary search N for the first bad item |
 | `-fvir-vectorize-report` | a line per innermost loop the vectorizer looked at: vectorized, or why not |

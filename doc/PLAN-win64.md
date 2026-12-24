@@ -1,5 +1,7 @@
 # Windows x64 as a target: MinGW-w64 (`x86_64-w64-mingw32`)
 
+(Scripts named here that are no longer in the tree: `vccrt-test.py`.)
+
 vcc compiles, assembles and links C for MinGW-w64 with nothing from LLVM or GCC: `vlink` writes the PE image, `libvccrt.a`
 (`src/runtime/`) stands in for compiler-rt and libgcc, and only the sysroot (headers, CRT, import libraries) comes from
 mingw-w64.  The sections below are the design as built, by the step names the source cites.  The MSVC flavour is
@@ -356,7 +358,7 @@ passes to `ld.lld` for MinGW and reproduces lld-link's MinGW mode:
 `src/runtime/build.sh` (`make -C src vccrt`; CC and AR are parameters,
 today clang for the target and vcc's `var`).  Written from the helpers'
 specifications, no compiler-rt or libgcc source; compiler-rt is only the
-oracle in `src/scripts/vccrt-test.py`.
+oracle in `vccrt-test.py`.
 
 Which helpers, from data (`vccrt-test.py needs`): 70.  The test objects
 (clang, -O0 and -O2, the 2012 reference-ok tests) need 41 of them (36 at

@@ -1,5 +1,7 @@
 # Builtin coverage for C and C++
 
+(Scripts named here that are no longer in the tree: `cxx-fe-bench.py`.)
+
 Implement the builtin and intrinsic families exposed for arm64 Linux and Darwin,
 x86-64 Linux and MinGW, in C and C++. Track wasm separately while it is disabled
 by default. Inventory pinned Clang and GCC releases, their public headers, and
@@ -322,7 +324,7 @@ to) and the `body` flag on the spelling's row in the builtin table.
   measured on sqlite3.c (`v++ -O2 -w -c`, user instructions, three runs each):
   3.9651 / 3.9654 / 3.9665 G before, 3.9680 / 3.9644 / 3.9643 G after (noise
   +-0.05 %); best-of-five wall time 453 ms both ways at -O2, 127 / 125 ms at
-  -O0.  `src/scripts/cxx-fe-bench.py` over the 764 common programs: -0.39 % (budget
+  -O0.  `cxx-fe-bench.py` over the 764 common programs: -0.39 % (budget
   +0.5 %).
 - **Moved so far.**  `__builtin_addc{,b,s,l,ll}` and `__builtin_subc*` (statement
   expression with an out-parameter; arm64 keeps its adds/adcs lowering),

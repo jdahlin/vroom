@@ -59,7 +59,7 @@ writes one file per example, never edited by hand:
   only the prose defines, needs a second TU, needs a module partition, ...),
   not guessed.  Module examples with several TUs (`module` has 11 multi-block
   examples) become one file per TU when the blocks name their files.
-- An overlay `src/test/cxx/spec/overlay.txt` (hand-written, small) can fix
+- An overlay `src/test/cxx/spec/overlay.tsv` (hand-written, small) can fix
   a verdict the regex misreads or add a check for a value stated in prose
   (`f` is 3 -> `static_assert(f == 3)`).  The overlay is the only
   hand-written input; each entry cites the paragraph.

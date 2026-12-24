@@ -196,7 +196,7 @@ src/scripts/vcc-diff.py lines -j 6        # -E without -P: line markers byte for
 src/scripts/vcc-sema.py run -j 6          # v++ -fsyntax-only on every C TU
 src/scripts/vcc-sema.py batch -j 6        # the same in one v++ --batch process: ~3 s instead of ~35 s
 src/scripts/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
-build/linux/src/vtest vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects: clang assembles, lld-link is the reference when present, the PE headers are read in process (<1 s)
+build/linux/src/vtest vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects; the PE headers are read in process (<1 s)
 build/linux/src/vtest msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest --msvc-run emit|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
 build/linux/src/vtest cfi     # -fasynchronous-unwind-tables over src/test/vcc and gcc-torture: .eh_frame per function (llvm-dwarfdump, llvm-nm), .text unchanged (~5 s; Python ~16 s)
 build/linux/src/vtest dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
@@ -242,7 +242,7 @@ build/linux/src/vtest debug-info   # -g's function signatures, C types and inlin
 build/linux/src/vtest debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
 build/linux/src/vtest debug-coverage   # how much of its function -g -O2 locates each variable for (src/test/debug-coverage floors, llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
-build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object; --clang: and in clang++'s, so the expectations are clang's (<2 s)
+build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
 vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler, and in sema/ none beyond src/scripts/cxx-syntax-audit.baseline (--bless) (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
 vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
@@ -293,8 +293,7 @@ Fast loop while iterating (cold numbers on a loaded machine, in brackets):
 `vcc-sema.py batch` (3 s [33 s]), `vcc-diff.py batch --cmp --kernel` (3 s
 [14 s]; `cmp` 16 s [40 s]: each reference's token-stream hash is kept in
 `work/ppref/X.i.th`, keyed by its size and mtime, so a match lexes only our
-side; `--vcc-cmp-nocache` compares in full), `vtest vcc -j 6` (5 s [32 s]: a vcc object byte-identical to one
-that passed is not linked or run again; `--no-cache` runs all) and
+side; `--vcc-cmp-nocache` compares in full), `vtest vcc -j 6` (5 s [32 s]: in process, x86-64) and
 `vcc-sema.py layout` (clang only rechecks TUs whose claims changed;
 `NOCACHE=1` rechecks all).  The batch modes share caches across TUs,
 so before a commit also run the per-process `cmp` and `run`.  The C

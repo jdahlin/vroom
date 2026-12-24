@@ -464,9 +464,8 @@ unsigned Parser::group_end(unsigned ahead)
 }
 
 /*
- * Scaffolding (doc/PLAN-cxx-parse.md, "opaque"): the tokens of one
- * declaration, kept as an unparsed node until the step that owns its
- * grammar is written.  Where the declaration ends is found without parsing
+ * Scaffolding: the tokens of one declaration, kept as an unparsed node
+ * until its grammar is written.  Where the declaration ends is found without parsing
  * it: brackets are balanced as in [dcl.attr.grammar]'s
  *
  *     balanced-token:

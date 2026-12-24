@@ -5,6 +5,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 ## Start here
 
 - [STATUS.md](STATUS.md): What vroom is and what it does today
+- [DECISIONS.md](DECISIONS.md): What the owner has decided, and what is still open
 - [PLAN-release.md](PLAN-release.md): Vcc 1.0: first release
 - [HOWTO-project-bringup.md](HOWTO-project-bringup.md): Bringing a real project up on vcc
 
@@ -35,6 +36,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-sema2-recovery.md](PLAN-sema2-recovery.md): Sema2 semantic recovery and poison propagation
 - [PLAN-spec-examples.md](PLAN-spec-examples.md): The standard's examples as a conformance suite
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
+- [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md): Sharing a header prefix between C++ files
 - [PLAN-pch.md](PLAN-pch.md): Precompiled headers with clang's command line
 
 ## VIR and code generation

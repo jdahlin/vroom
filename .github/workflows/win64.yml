@@ -1,4 +1,4 @@
-# Windows x64 (x86_64-w64-mingw32) target, doc/PLAN-win64.md WIN9.  One job:
+# Windows x64 (x86_64-w64-mingw32) target (doc/PLAN-win64.md).  One job:
 #
 #   wine    x86-64 Linux in the Debian container: Wine and the pinned
 #           llvm-mingw sysroot (.github/ci/setup-debian.sh win64), then

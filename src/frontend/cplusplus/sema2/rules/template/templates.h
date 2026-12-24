@@ -1,7 +1,7 @@
 /*
  * templates.h: the rules of [temp] that make specializations: argument
  * deduction ([temp.deduct]), substitution ([temp.inst], over the
- * pattern's sema nodes) and instantiation (doc/PLAN-sema2.md TS4, TS5).
+ * pattern's sema nodes) and instantiation (doc/PLAN-sema2.md, "Templates").
  *
  * A template is analysed once into its pattern: a declaration whose
  * types and expressions may be dependent ([temp.dep]).  A specialization

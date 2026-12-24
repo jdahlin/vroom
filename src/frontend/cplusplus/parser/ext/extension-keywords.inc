@@ -1,6 +1,6 @@
 /*
  * The keywords of the lexer's table that an extension gives a meaning in
- * the grammar (doc/PLAN-cxx-parse.md P9).  The parser maps each entry of
+ * the grammar.  The parser maps each entry of
  * the table that is one of these, when the extension is on; otherwise the
  * keyword stays standard_keyword::extension, which no production of the
  * standard accepts.

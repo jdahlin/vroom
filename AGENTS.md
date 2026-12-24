@@ -2,13 +2,14 @@
 
 vroom is a fast C and C++ toolchain in `src/`: lexer, preprocessor, front ends, code
 generator, assembler and linker, behind the programs `v++`, `vasm` and `vlink`.
-`vbuild` replaces ninja and compiles in its own process.  There is no compile server.
+`vbuild` replaces ninja and compiles in its own process.  There is no server; a
+compile server may come back on `vbuild`.
 
 **What is implemented, with numbers and gaps: `doc/STATUS.md`.**  In short:
 - The C++ front end is the primary focus.  It has two semantic analyses: `sema/`, the
   default, and `sema2/` (`-fsema2`, C++20 and later), a rewrite that is to replace it.
   New rules go into sema2.
-- The C front end is maintained, not extended.
+- The C front end is legacy: it is kept working, new work goes into C++.
 - All code generation goes through VIR, at every level; what VIR cannot compile is an
   error, there is no fallback.
 
@@ -24,15 +25,17 @@ generator, assembler and linker, behind the programs `v++`, `vasm` and `vlink`.
   `v++` and running its own tests: `vtest --tests --preset packages`.  Write no
   per-project build script and no hand-made tree; a project without a port gets one
   (`doc/HOWTO-project-bringup.md`).
-- The Linux kernel is the exception: do not replace make (kbuild).  For
-  Ninja-generated builds `vbuild` replaces ninja (`doc/PLAN-build.md`).
+- The Linux kernel is the exception: do not replace make (kbuild).  A cold arm64
+  kernel build that boots Debian stays one of the test projects.  For Ninja-generated builds `vbuild` replaces ninja (`doc/PLAN-build.md`).
 - The machine is shared: keep benchmarks short and use `-j 6`.
+- Work toward the release moves a gate of `doc/PLAN-release.md`; update its status there.
 
 ## Where things are
 - `src/README.md`: the tree, module by module, with a file map.  Each module has a
   `README.md`; update it when what it says changes.
 - `doc/README.md`: every document, by kind.  The ones to know:
-  `STATUS.md` (what exists), `PLAN-release.md` (the goal and its gates),
+  `STATUS.md` (what exists), `DECISIONS.md` (what the owner has decided),
+  `PLAN-release.md` (the goal and its gates),
   `STYLE.md` and `STYLE-sema.md` (how code is written; the second before any change
   under `sema2/`), `TESTING.md`, `BUILDING.md`, `OPTIMIZATION.md` (levels, passes,
   `-f` options), `SPEC-vir.md` (the VIR format), `STANDARDS.md` (what we follow and
@@ -106,9 +109,9 @@ run in the prebuilt image of `.github/ci/Dockerfile` (Debian 13, clang 23, qemu)
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
 Locally, as CI: `(cd src && cmake --workflow --preset arm64)`.  main is
-protected: a pull request is required, every job of
-`premerge.yml` is a required check (by name, `gh pr checks N`; a new or
-renamed job changes the list), admins are held to it, and the branch
+protected: a pull request is required, and every job of
+`premerge.yml` but the macOS ones is a required check (by name; a new or renamed job
+changes the list; look at the macOS result after landing), admins are held to it, and the branch
 need not be up to date.  Land with `gh pr merge N --merge` (`--auto` merges
 when the checks are green); there is no `premerge` branch.  A new harness belongs in
 `src/ci-tests.cmake` when it is fast and needs only the checkout.  The asan job also
@@ -122,7 +125,7 @@ sema2 replaces the analysis (2026-12-21).  The MinGW-w64 target's jobs in `win64
 (manual only; VIR has no MinGW long double yet), its CI steps are gone from
 src/ci-tests.cmake, and `libvccrt.a` is only built with `-DVCC_WIN64=ON`, so
 the MinGW harnesses and commands in this file do not run in CI.  How those
-jobs work is in doc/PLAN-win64.md WIN9.
+jobs work is in `.github/workflows/win64.yml`.
 
 ## Review comments (CodeRabbit)
 CodeRabbit no longer reviews by itself here (its free reviews need a repository with
@@ -162,6 +165,10 @@ argument in the thread.
   (exit status) built and run by vtest, listed as a `vcc_test()` line in
   `src/tests.cmake`; the glue is CMake and C++, not a script.  (The Python that is
   left stays until it is ported: `src/scripts/README.md`.)
+- **Running tests: one build, one run, never a process per test.**  A test that compiles
+  a program and runs it on the host is a case of a `vtest` suite (`src/bin/vtest`, one
+  `suite-NAME.cpp` each), judged against its checked-in expectation; no other compiler
+  runs (`doc/TESTING.md`).
 - All documentation, comments and messages are in English (prompts may be
   in Swedish).
 - Commit after each completed step (small, self-contained commits with a
@@ -173,7 +180,8 @@ argument in the thread.
 - C++ library: only the header-only, non-allocating headers that
   `vtest --check std-headers` allows (`<utility>`, `<bit>`, `<type_traits>`,
   `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`,
-  `<array>`, `<algorithm>`, `<atomic>`, `<ranges>`, `<string_view>`), and only in C++-only code (code that
+  `<array>`, `<algorithm>`, `<atomic>`, `<optional>`, `<source_location>`, `<ranges>`,
+  `<string_view>`), and only in C++-only code (code that
   is still C stays C).  Containers, strings, streams,
   `std::function`, smart pointers and `std::stable_sort` allocate and stay
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its

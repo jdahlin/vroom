@@ -36,7 +36,7 @@ Lines are source lines without tests.
 | `frontend/cplusplus/{vir-build,emit}` | 27,500 | the first analysis's code and data | goes with it |
 | `frontend/cplusplus/abi` | 10,400 | Itanium and Microsoft names and layouts | in use |
 | `codegen/walk`, `codegen/vir` | 26,900 | C's walker; the VIR builder and pass pipeline | in use |
-| `vir` | 25,300 and more | VIR: format, verifier, interpreter, passes, register allocator | in use |
+| `vir` | 40,000 | VIR: format, verifier, interpreter, passes, register allocator | in use |
 | `arch/x64`, `arch/a64` | 29,000 / 23,000 | lowering, assembler, relocations | in use |
 | `as`, `obj`, `ld` | 24,500 | GNU assembler syntax, objects, the ELF linker | in use |
 | `platform/win`, `platform/darwin` | 11,900 | COFF and PE; Mach-O | in use |
@@ -144,10 +144,15 @@ Then valid programs that are refused, slow paths, and dead code.
 ## Decisions that are open
 
 - When `sema2` becomes the default, and whether C++11 to C++17 move to it or keep the
-  first analysis in the tree.  Every new C++ rule is written twice until then.
+  first analysis in the tree.  New rules go into `sema2`; a bug that the default has
+  too is fixed in both until then.
 - Whether declaration replay (4,500 lines, off) and precompiled headers (no gain, no
   test) stay.
-- The gates of 1.0 for C++ and for the speed of compiled programs.
+- The gates of 1.0 for C++ and for the speed of compiled programs.  The goal set for
+  the latter, at most 1.05 times clang `-O2` on SQLite's `speedtest1`, is not reached.
+- Whether an unknown option is a warning or an error.
+
+[DECISIONS.md](DECISIONS.md) has what is decided.
 
 ## How much was read
 

@@ -1,5 +1,7 @@
 # Plan: a compiler that neither crashes nor miscompiles
 
+(Scripts named here that are no longer in the tree: `cxx-fe-bench.py`, `vir-alloc.py`.)
+
 From a review of 2026-12-06.  **Status (2026-12-24)**: R1 done; R0, R2 and R6
 in part (the allocation checker runs on every compile, the verifier in CI); R7
 done (every optimization is a VIR pass, compared with the interpreter by `vtest
@@ -38,9 +40,9 @@ Measure before changing anything, so that each later step has a number:
   build; the ASan run is open);
 - crashes on generated extremes of depth and width (a left-deep operator chain was one);
 - the cost of the C++ front end's checks when compiled in
-  (`src/scripts/cxx-fe-bench.py`);
+  (`cxx-fe-bench.py`);
 - the cost of the verifier and of the allocation checker per function at
-  each level (`src/scripts/vir-alloc.py time`, `-fvir-passes=time`);
+  each level (`vir-alloc.py time`, `-fvir-passes=time`);
 - how many functions of the suites the verifier rejects today at `-O1` and
   `-O2`.
 
@@ -230,9 +232,9 @@ R0 partial: the ASan mutant run and the generated depth and width extremes are s
   and 144 C++ mutants were accepted, so code generation ran).  The earlier
   review probe found 3 crash sites in C with other seeds (its mutant count
   was not recorded); the ASan run is still open (needs the ASan build).
-- Cost of the front end's checks: `src/scripts/cxx-fe-bench.py` baseline 11398.9 M
+- Cost of the front end's checks: `cxx-fe-bench.py` baseline 11398.9 M
   user instructions over 2504 programs (the number R1 compares against).
-- Allocator: `src/scripts/vir-alloc.py time` 55-125 ns per instruction (budget 200,
+- Allocator: `vir-alloc.py time` 55-125 ns per instruction (budget 200,
   target 60); the checker is not in that figure.
 - Verifier and checker: `src/scripts/vcc-ctests.py --suite vcc -O1 --vflags
   '-fvir-verify -fvir-check'` 29.4 s against 9.1 s wall without (cold cache for the first),
@@ -248,7 +250,7 @@ clang-based audits (it cost nothing measurable); `vspan_range::operator[]` is
 checked (one unsigned compare, so a negative index fails too) and `vspan`
 takes only an integer count.  The checked subscript found one at run
 time: `condition-merge.cpp` passed a block as the length, now a separate
-argument.  Cost: `src/scripts/cxx-fe-bench.py` +1.57 % instructions against the
+argument.  Cost: `cxx-fe-bench.py` +1.57 % instructions against the
 0.5 % budget, all of it `check_element` (with it off: +0.05 %); the
 out-of-line failure did not recover any.  Accepted in writing for now: one
 compare and branch per table access (a profile with `check_element` out of line, 3330 samples over 66 programs: 2.5 % of instructions in it, spread over ~60 callers with at most 4 samples each, so there is no hot site to fix; the way down is indices valid by construction, minted only by their table, with the check kept where a raw integer becomes an index); the way down is fewer subscripts in the
@@ -266,7 +268,7 @@ a reference into a temporary array.  The first ASan cxx-run found two
 VIR builder holds `const SemanticNode &` across constant evaluation, which
 adds nodes.  The semantic tree's nodes are a `StableArray` now (reserved,
 never moved), as the type and entity tables are, which fixes all 76 such
-references at once, and costs nothing: `src/scripts/cxx-fe-bench.py` -0.19 %
+references at once, and costs nothing: `cxx-fe-bench.py` -0.19 %
 (appends no longer copy).  ASan cxx-run -O0 and -O2 and cxx-sema over
 clang's tests report nothing else.
 
@@ -277,7 +279,7 @@ returns the run as a `CheckedSpan`, `OwnedArray::run` as a `TableRun`, which
 reads through the table on every access (the table may move under an
 append); each is checked once against the table, and
 `template_parameters_of(r)` gives a template's parameters; about
-40 loops iterate the run and 19 subscript it.  `src/scripts/cxx-fe-bench.py`
+40 loops iterate the run and 19 subscript it.  `cxx-fe-bench.py`
 +0.002 %: the range-for loops drop their per-element check.  About 480
 `x[first + i]` subscripts are left, most indexing two tables with one
 counter.

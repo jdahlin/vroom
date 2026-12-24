@@ -58,7 +58,7 @@ for any other standard below.
 
 | Standard | Code | Tests |
 | --- | --- | --- |
-| Arm A64 encodings, system registers | `arch/a64/as/` | `vas-enc` (vs llvm-mc), `vas-obj`, `vas-corpus` |
+| Arm A64 encodings, system registers | `arch/a64/as/` | `vas-obj` (clang's objects, checked in) |
 | x86-64 (REX, VEX, EVEX, x87, SSE, AVX) | `arch/x64/as/` | `vtest vas-obj`, `vtest x86-intrinsics` |
 | GNU as syntax and directives | `as/` | `vas-obj`, `vas-corpus`, `vas-mutate` |
 | IEEE 754 (binary128, x87 80-bit) | `include/common/softfloat.h` | `unit-common-*` |

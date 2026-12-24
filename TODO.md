@@ -161,6 +161,26 @@ reviewing agent reproduced and nobody repeated.
 - [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
 - [ ] **R24-19 [P] vtest suites ignore `VROOM_WORK`**, while `fetch-testsuites.sh` writes to the main checkout's `work/`.
 
+**Code that can go** (measured 2026-12-16; line counts are source lines, checked 2026-12-24 to be still there)
+
+- [ ] **R24-55 C optimizations on the AST that change no object**, about 2,000 lines: `codegen/opt/sibling-values.cpp`
+  with `flow/values`, `tail-borrow.cpp` and the sibling part of `tail.cpp` (keep `em_tail_caller_ok`,
+  `em_tail_target_ok`, `em_tail_returns_twice`), `control.cpp`, `mulconst.cpp`, and `arch/x64/codegen/dead.cpp` with its
+  flow files.  With each one off, SQLite, zlib, `src/test/vcc` and GCC's torture tests give the same bytes; VIR does the
+  same work.  *Validate:* one pass per commit, objects compared, FFmpeg and the kernel as well.
+- [ ] **R24-56 Code nothing uses**: `frontend/cplusplus/ext/clang/feature-checks.inc` (1,793 generated lines;
+  `tools/gen-cplusplus-data.py` writes it there and not to the copy in use, `parser/ext/clang/`),
+  `include/frontend/library-builtins.inc`, `frontend/c/builtin-sema.inc`, the AST nodes `AstNodeCallInto` and
+  `AstNodeResultObject`, and `vcc_catch`.
+- [ ] **R24-57 The C header cache costs a single compile a quarter to a third of its instructions** on small files
+  (547.8 M against 381.0 M; none on SQLite) and helps only `--batch` (360 M against 594 M for 40 files): turn it off
+  outside `--batch`, then decide whether 3,400 lines are worth it.
+- [ ] **R24-58 One answer table for `__has_*`**: `ppdata.inc`, `-x86` and `-win64` repeat each other (3,856 rows, no two
+  answers differ), and C++ has two more sets, for `-E` and for compiling, which disagreed on 1,021 of 3,611 questions.
+- [ ] **R24-59 VEX rows that follow from the SSE row**, 99 of 132 in `arch/x64/as`.  *Validate:* `vtest vas-obj`.
+- [ ] **R24-60 C through the shared VIR library**: the owner's decision of 2026-12-08 (doc/DECISIONS.md), 13,000 to 18,000
+  lines fewer by a rough estimate.
+
 ## Test infrastructure
 
 - [ ] **T-bisect-followups `-fvir-bisect-*` and the libstdc++ lookup, from PR 1396's review.**  The bisect counter is keyed
@@ -249,7 +269,7 @@ reviewing agent reproduced and nobody repeated.
   (Linux: the kernel only charges touched pages against `RLIMIT_AS` with
   `port/reserve.h`'s on-demand mapping).  On macOS `RLIMIT_AS` is not
   enforced by the kernel at all, so the test's assumption does not hold
-  there; the `unit-common-*` tests should skip `reserve-test` on Darwin (`.github/ci/macos.yml`)
+  there; the `unit-common-*` tests should skip `reserve-test` on Darwin (`.github/workflows/macos.yml`)
   until the test either checks Darwin's actual (non-)enforcement or is
   rewritten to assert something that holds on both.  Validated by: the skip
   reason naming this item; done when the test instead passes for a reason
@@ -772,8 +792,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   standard's (`src/test/cxx/spec/n4861/results.tsv`: `[class.inhctor.init]` 2,
   `[basic.namespace]` 1, `[format.formatter.spec]` 1 (two lines), and
   `[module.interface]` 4 and 6), and 17 refused; the older count of 31 (26
-  accepted error lines, 5 rejected valid examples) and its triage are in
-  doc/PLAN-spec-examples.md, "Triage".  *Validate:* the example's lines pass,
+  accepted error lines, 5 rejected valid examples) is fixed but for these.  *Validate:* the example's lines pass,
   `--check` then `--bless` in the fix's commit.
 - **C++: bound reference binding through converting constructors.**  The first
   front end overflowed its stack on Skia's bentleyottmann (1cdd55d5): binding a
@@ -871,7 +890,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   ldpsw (`src/test/vas/simd-ops.s` vs llvm-mc).  Left: FP16 vectors,
   saturating arithmetic (sqadd, sqdmull, ...), pairwise FP, crypto beyond
   AES/SHA, by-element forms of the long ops, ld1r variants.  *Validate:*
-  `vtest vas-obj` (`src/scripts/vas-enc.py` and `vas-corpus.py` are gone).
+  `vtest vas-obj` (`vas-enc.py` and `vas-corpus.py` are gone).
 - [ ] **SVE/SVE2/SME in the assembler** [P].  What clang generates assembles (`src/test/vas/sve.s`).  Left: SVE2
   non-temporal gathers, widening and narrowing, histogram, crypto; SME.
 - [ ] **Assembler directives**: `.arch` and `.cpu` do not gate instructions.  *Validate:* `vtest vas-obj`.
@@ -997,7 +1016,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   header is not a system one.  *Validate:* a diag test with the function in a
   header; `vtest diag`, `vtest vcc`.
 - [ ] **Invalid code accepted**: `void f(static int x)` (clang: invalid storage
-  class specifier in function declarator).  From the mutation runs of (`src/scripts/vcc-mutate.py`, since removed; `show missed`): `main` with wrong
+  class specifier in function declarator).  From the mutation runs of (`vcc-mutate.py`, since removed; `show missed`): `main` with wrong
   parameter types, an array of an incomplete element type, a call to a
   function with an incomplete return type (clang: "calling 'f' with incomplete
   return type"; a definition is an error now), a K&R definition whose
@@ -1024,8 +1043,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 - [ ] **Longer fuzz runs** and pp-diff over the whole fuzz corpus.  *Validate:* runs recorded in the plan, findings in
   `regress/`.
 - [ ] **PostgreSQL completeness**: TAP tests (`-Dtap_tests=enabled`) not
-  run; links still by ld64.  *Validate:* `src/scripts/pg/build.sh` with TAP,
-  same pass set as clang.
+  run.  *Validate:* the `postgresql` port in `packages/ports` with them on.
 - [ ] **One set of data structures in `common/`** (restructure 2026-11-09).
   Merged so far: `vreserve` (4 copies), `vregion` (as + object writer),
   `vbuffer` (pp diagnostics + fixdep).  Still side by side in `src/common/` and `src/include/common/`: the
@@ -1056,7 +1074,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 - [ ] `-g -O0` with `-fvir-cxx`: locals of a statement expression in a
   variable length array's bound are not described (CodeRabbit on #1147);
   validate with `vtest debug-values`.
-- [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with a `vtest vas-obj` case of the rejected forms (`src/scripts/vas-enc.py` is gone).
+- [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with a `vtest vas-obj` case of the rejected forms (`vas-enc.py` is gone).
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
 ## Inline asm limits (found by vtest asm-random, 2026-12-15)
@@ -1197,7 +1215,7 @@ undeclared-for-certain question while one `Unparsed` node exists (up to
 quadratic.  Keep the `Unparsed` nodes' indices as they are made and scan
 only those.  Validated: a generated TU (one unparsed declaration, 10 000
 template functions calling an undeclared name) parses in linear time;
-`src/scripts/cxx-fe-bench.py` no worse.
+its instructions (`perf stat`) no worse on a file without one.
 
 ## vir::emit's checks (2026-12-11, CodeRabbit on #1274, code of #1267)
 
@@ -1245,7 +1263,7 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
 - `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
   `--base`, so it checks that the 80 programs link and run, not that vld's
   output equals a reference's: build a base from the merge-base there once the macOS job's
-  checkout has history (`src/scripts/vbench.py mkbase` is gone).
+  checkout has history (`vbench.py mkbase` is gone).
 
 ## C++ sema: an implicit deduction guide can't see the class's own member alias templates (2026-12-11)
 

@@ -1524,7 +1524,7 @@ now than after more passes rely on it.
 
 The format in section 3 decides what is stored; this section decides what
 building and transforming it may cost. The numbers are budgets to be measured
-in V1 and V2 with `src/scripts/vbench.py`, not results.
+in instructions (`perf stat`), not results.
 
 ### 22.1 Budgets
 

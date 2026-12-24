@@ -18,7 +18,9 @@ per-project build scripts.
 
 **Decisions (2026-11-09, round of questions with Johan):**
 - Product: vcc as a C and C++ compiler (v++, vasm, vlink; vccd was dropped, see G8).
-- Quality bar: TODO.md tiers 1-3 empty (tier 4 may remain as known limitations).
+- Quality bar: TODO.md tiers 1-3 empty (tier 4 may remain as known limitations).  The
+  items of "Review of 2026-12-24" outside the tiers count: wrong code and programs that do
+  not build as tier 1, what is under "Speed" as tier 4, the rest as tier 3.
 - Language: C up to C23 with GNU extensions, and C++ (standard level to be defined).
 - Code: optimized code through VIR (target to be defined).
 - Diagnostics: better than clang; clang parity is the floor.
@@ -26,8 +28,8 @@ per-project build scripts.
   (ELF, SysV), macOS x86-64 (Mach-O), and Windows x64 (MinGW-w64, COFF/PE,
   cross-compiled from Linux; PLAN-win64.md).
 - Drop-in: `CC=vcc` is enough.  configure, meson and cmake get through, and
-  unknown gcc/clang flags give a warning, not an error.
-- vccd: default and transparent.  The shim starts the server itself.
+  unknown gcc/clang flags give a warning, not an error (a later decision says an error:
+  DECISIONS.md, "Open contradictions").
 - Speed: published comparison against tcc and clang.
 - Distribution: source code, prebuilt tarballs, Homebrew, Debian/apt, container.
 - License: MIT.
@@ -47,7 +49,7 @@ applies to.  Each gate must have a script with a clear green/red result
 | G2 | Corpus | The Linux kernel boots Debian to `running`; PostgreSQL `meson test`, SQLite (the TCL tests) and vcc self-built (stage 2 = stage 3; needs vcc's C++ front end since vcc builds as C++ only, 2026-11-27) green; the Debian selection builds and passes its own tests with `CC=vcc` |
 | G3 | Drop-in | autoconf, meson and cmake configure with `CC=vcc` for the whole corpus without project patches. Unknown flags give a warning. Flag table against gcc and clang (a vtest suite, to be written; `vcc-driver.py` is gone) |
 | G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (x86_64-pc-windows-msvc under Wine in premerge; x86_64-w64-mingw32 manual-only). ABI tests (`vtest abi`, `vtest cxx-abi`) clang/vcc × caller/callee on every target |
-| G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (metric and bound to be defined) |
+| G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (the suite to be defined; the bound set for SQLite's `speedtest1` is 1.05 times clang -O2) |
 | G6 | Diagnostics | `vtest diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `src/scripts/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), cold in its own process. The numbers are in the README |
 | G8 | ~~vccd as default~~ | Dropped: there is no compile server (removed before 1.0). Was: TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest stress --vccd` run for hours; works in CI and containers |
