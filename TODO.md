@@ -129,6 +129,16 @@ reviewing agent reproduced and nobody repeated.
 - [ ] **R24-52 [P] Casts to a reference that the default analysis still refuses** and clang accepts: to a known bound from an
   array of unknown bound (`extern const int u[]; (const int (&)[5])u`), `(int (&&)[5])c5` of a const array,
   `(const int *&&)ip`, and `(const int (&)[5])cv5` of a const volatile array.
+- [ ] **R24-53 [P] The requires-clause in symbols.**  A constrained member of a member class
+  (`A<int>::B::f() requires ...`) has none in its symbol, so it does not link with clang's objects.  Branch
+  `cxx/mangle-member-class-constraint` writes it, but then refuses programs that compile today: the mangler does not find
+  `A`'s own members (`requires ok`), and has no rule for an alias of an alias, `A::v`, enumerators, `sizeof(B)`,
+  `typename A::O`, `requires (B b) {...}` or `!requires {...}`; `static constexpr int w` of `B` gets the wrong prefix.  Direct
+  members have most of these gaps today, and `requires (fn())`, `sizeof(Tm<T>)`, `sizeof(m)` and constrained friends
+  defined in the class.  Lands when no program that compiled is refused (reviewer; `requires ok` reproduced).
+- [ ] **R24-54 [P] Explicit instantiation instantiates an unsatisfied member defined outside its class**
+  (`template <class T> void A<T>::h() requires (sizeof(T) > 9) { T::q(); }  template struct A<int>;`), whose body may be
+  invalid for `T`: refused, clang accepts ([temp.explicit]/10).
 - [ ] **R24-12 [R] sema2: `symbols_of` and `thunk_symbol`** (`lower/virtual-tables.cpp`) search all made so far.
 - [ ] **R24-13 [R] `slot-colouring.cpp` can take about 256 MB** (1M instructions, 1,024 slots).
 
