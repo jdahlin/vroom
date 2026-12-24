@@ -926,6 +926,75 @@ Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,
     return emit<vir::Op::X86Dot>(t, flag, a, b, c);
 }
 
+FunctionBuilder::Words FunctionBuilder::shift_words(bool left, bool is_signed,
+                                                    Words x, Value count)
+{
+    auto word = [&](uint64_t value) {
+        return integer(vir::Type::I64, static_cast<int64_t>(value));
+    };
+    auto op = [&](Binary o, Value l, Value r) {
+        return binary(o, l, r, false, false);
+    };
+    auto right = [&](Value v, Value n) {
+        return binary(Binary::Shr, v, n, is_signed, false);
+    };
+    uint64_t known = 0;
+    if (constant_bits(count, known)) {
+        const uint64_t n = known & 63;
+        if (known & 64) { /* (one word becomes the other) */
+            Value filled = word(0);
+            if (is_signed && !left)
+                filled = right(x.high, word(63));
+            Value moved = x.high;
+            if (left)
+                moved = x.low;
+            if (n && left)
+                moved = op(Binary::Shl, moved, word(n));
+            else if (n)
+                moved = right(moved, word(n));
+            if (left)
+                return {.low = filled, .high = moved};
+            return {.low = moved, .high = filled};
+        }
+        if (!n)
+            return x;
+        if (left)
+            return {.low = op(Binary::Shl, x.low, word(n)),
+                    .high = op(Binary::Or, op(Binary::Shl, x.high, word(n)),
+                               op(Binary::Shr, x.low, word(64 - n)))};
+        return {.low = op(Binary::Or, op(Binary::Shr, x.low, word(n)),
+                          op(Binary::Shl, x.high, word(64 - n))),
+                .high = right(x.high, word(n))};
+    }
+    Value by = convert(count, Scalar::I32, Scalar::U64);
+    Value within = op(Binary::And, by, word(63));
+    Value whole =
+        compare(Compare::Ne, op(Binary::And, by, word(64)), word(0), false);
+    Value rest = op(Binary::Sub, word(63), within);
+    /* (all ones when whole) */
+    Value mask =
+        op(Binary::Sub, word(0), convert(whole, Scalar::U32, Scalar::U64));
+    auto choose = [&](Value set, Value otherwise) {
+        return op(Binary::Or, op(Binary::And, set, mask),
+                  op(Binary::And, otherwise,
+                     op(Binary::Xor, mask, word(UINT64_MAX))));
+    };
+    if (left) {
+        Value carried = op(Binary::Shr, op(Binary::Shr, x.low, word(1)), rest);
+        Value shifted = op(Binary::Shl, x.low, within);
+        Value upper = op(Binary::Or, op(Binary::Shl, x.high, within), carried);
+        return {.low = choose(word(0), shifted),
+                .high = choose(shifted, upper)};
+    }
+    Value carried = op(Binary::Shl, op(Binary::Shl, x.high, word(1)), rest);
+    Value shifted = right(x.high, within);
+    Value lower = op(Binary::Or, op(Binary::Shr, x.low, within), carried);
+    Value filled = word(0);
+    if (is_signed)
+        filled = right(x.high, word(63));
+    return {.low = choose(shifted, lower), .high = choose(filled, shifted)};
+}
+
 bool FunctionBuilder::is_constant(Value v) const
 {
     /* constant_count is 0 until canon: ask the defining instruction */

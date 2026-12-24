@@ -412,6 +412,12 @@ class FunctionBuilder
     /* x86's operator code (vir::Op::X86) of vectors or of a vector and
        another, giving type t */
     Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* the two 64-bit words of an __int128 */
+    struct Words {
+        Value low, high;
+    };
+    /* x shifted by count, an i32 of 0 to 127, without branches */
+    Words shift_words(bool left, bool is_signed, Words x, Value count);
     /* ... of three operands (vir::Op::X86Dot), flag naming which */
     Value x86_dot(vir::Type t, uint32_t flag, Value a, Value b, Value c);
     /* v is a constant of the function (an address of a slot or symbol, a

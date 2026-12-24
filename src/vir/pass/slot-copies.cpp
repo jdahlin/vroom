@@ -17,7 +17,9 @@
  *     vectors from its start.  A function that uses the type has it, so no target is asked;
  *   - 16 bytes of a slot accessed as doubles, whose address is only an access's or a copy's: two
  *     doubles (a class returned in two vector registers; one memcpy is shorter when the slot
- *     stays in memory).
+ *     stays in memory);
+ *   - 16 bytes of such a slot accessed as words and pointers, eight bytes at a time: two words
+ *     (__int128, a pointer and a length).
  *
  * A pinned slot's copy stays as the source wrote it (SPEC-vir.md 6.4a).
  */
@@ -43,6 +45,7 @@ struct SlotAccess {
     uint8_t lane_log2;
     int64_t offset;
     bool shared; /* the slot's address is used as another operand */
+    bool narrow; /* an access of fewer than 8 bytes */
 };
 
 thread_local SlotAccess *slot_accesses;
@@ -52,6 +55,11 @@ uint64_t bytes_of(const SlotAccess &access)
     if (vir::type_is_vector(access.type))
         return vir::type_size(access.type);
     return uint64_t{1} << access.lane_log2;
+}
+
+bool is_word(vir::Type type)
+{
+    return type == vir::Type::I64 || type == vir::Type::Ptr;
 }
 
 /* marks the slots whose address instruction i uses for more than an access or a copy */
@@ -82,7 +90,8 @@ void slot_accesses_find(vir::Function *f)
         slot_accesses[s] = {.type = vir::Type::Void,
                             .lane_log2 = 0,
                             .offset = 0,
-                            .shared = false};
+                            .shared = false,
+                            .narrow = false};
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn &in = f->insns[i];
         uses_find(f, i);
@@ -93,15 +102,23 @@ void slot_accesses_find(vir::Function *f)
             type = f->insns[in.b].type;
         else if (in.op != vir::Op::Load)
             continue;
-        if ((!vir::type_is_vector(type) && type != vir::Type::F32 &&
-             type != vir::Type::F64) ||
-            in.flags & vir::VirInsnFlagVol ||
+        if (in.flags & vir::VirInsnFlagVol ||
             !vir::alias::slot_access(f, &in, &range) ||
             range.slot >= f->slot_count ||
             f->slot[range.slot].flags & vir::VirSlotFlagPinned)
             continue;
         SlotAccess &known = slot_accesses[range.slot];
-        if (known.type != vir::Type::Void && bytes_of(known) >= range.size)
+        known.narrow = known.narrow || range.size < 8;
+        const bool word = is_word(type) && range.size == 8;
+        if (word)
+            type = vir::Type::I64;
+        else if (!vir::type_is_vector(type) && type != vir::Type::F32 &&
+                 type != vir::Type::F64)
+            continue;
+        /* (a word only where there is no float or vector) */
+        if (known.type != vir::Type::Void &&
+            (word ||
+             (known.type != vir::Type::I64 && bytes_of(known) >= range.size)))
             continue;
         known.type = type;
         known.lane_log2 = static_cast<uint8_t>(in.flags & 3);
@@ -121,9 +138,10 @@ bool access_type(const vir::Function *f, uint32_t v, uint64_t length,
         return false;
     *out = slot_accesses[slot];
     const uint64_t size = bytes_of(*out);
-    const bool two_doubles =
-        out->type == vir::Type::F64 && length == 16 && !out->shared;
-    if (!vir::type_is_vector(out->type) && size != length && !two_doubles)
+    const bool two_halves = length == 16 && !out->shared &&
+                            (out->type == vir::Type::F64 ||
+                             (out->type == vir::Type::I64 && !out->narrow));
+    if (!vir::type_is_vector(out->type) && size != length && !two_halves)
         return false;
     const vir::alias::SlotRange copied = {
         .slot = slot, .offset = offset, .size = length};
