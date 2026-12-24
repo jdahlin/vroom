@@ -43,6 +43,8 @@ class AssemblyLowering
         /* a matching constraint's output */
         Optional<uint32_t> tied = none_value;
         codegen::gen::Value value;
+        /* an immediate, as the text has it */
+        int64_t printed = 0;
         codegen::gen::Place place{};
         /* [class.bit]: an output that is one, place its unit */
         Optional<DataMember> field = none_value;

@@ -234,14 +234,12 @@ bool AssemblyLowering::input_kind(const char *constraint,
         !codegen::gen::scalar_is_float(*scalar)) {
         auto held = lowering.constant(made.expression);
         if (held) {
-            const char *letter = constraint;
-            while (*letter && !codegen::gen::asm_immediate_letter(
-                                  target, *letter, *held,
-                                  codegen::gen::scalar_size(*scalar)))
-                letter++;
+            const bool taken = codegen::gen::asm_immediate(
+                target, constraint, *held,
+                codegen::gen::asm_constant_bits(*scalar), made.printed);
             if (!x64 && !*held && strchr(constraint, 'Z'))
                 made.kind = Kind::Zero;
-            else if (*letter)
+            else if (taken)
                 made.kind = Kind::Immediate;
             else if (!classes.in_register)
                 return refuse("an asm immediate out of its constraint's "
@@ -378,11 +376,7 @@ bool AssemblyLowering::immediate_operand(Operand &made)
 {
     auto scalar = lowering.scalar_of(made.expression.type());
     if (scalar && *scalar != Scalar::Ptr) {
-        auto held = lowering.constant(made.expression);
-        made.value =
-            b.integer(vir::Type::I64, codegen::gen::asm_constant_extended(
-                                          held.value_or(0),
-                                          codegen::gen::scalar_size(*scalar)));
+        made.value = b.integer(vir::Type::I64, made.printed);
         return true;
     }
     made.value = lowering.expression(made.expression, b);

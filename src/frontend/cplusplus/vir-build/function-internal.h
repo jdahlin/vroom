@@ -625,7 +625,6 @@ class Emitter
     OwnedArray<VariableArray> variable_arrays;
     bool asm_statement(const SemanticNode &n);
     bool asm_constant(SemanticIndex index, int64_t &out) const;
-    int64_t asm_printed(SemanticIndex index, int64_t value) const;
     bool asm_address_constant(SemanticIndex index) const;
     bool asm_register_operand(SemanticIndex index, AsmOperand &made);
     bool jump_allowed();
@@ -1509,6 +1508,8 @@ struct AsmOperand {
     /* a matching constraint's output, -1 none */
     int tied = -1;
     Value value;
+    /* an immediate, as the text has it */
+    int64_t printed = 0;
     Place place;
     Scalar scalar = Scalar::I64;
     /* a whole vector, type its lanes' */
