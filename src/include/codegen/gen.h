@@ -179,8 +179,14 @@ bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
 /* the descriptor bits (builder.h's VIR_ASM_STAND_IN) of an operand bound to
    general register reg when the allocator may not hold reg, 0 when it may */
 uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
-/* whether value suits the immediate constraint letter of target */
-bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
+/* [impl.clang] whether a letter of constraint takes an inline asm's integer
+   constant value, of a type of bits bits (_Bool: 1), as an immediate; printed:
+   what its text has, the bits sign-extended (an unsigned type's too), or for
+   arm64's I, K, L, M and N zero-extended (a signed type's too) */
+bool asm_immediate(vir::Target target, const char *constraint, int64_t value,
+                   uint64_t bits, int64_t &printed);
+/* the width of a constant of scalar s for asm_immediate */
+uint64_t asm_constant_bits(Scalar s);
 
 /* how large an object passed is.  natural_align: the alignment its members
    ask for, without the one the class's own declaration does, which AAPCS64
