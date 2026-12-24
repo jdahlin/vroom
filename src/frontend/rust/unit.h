@@ -1,0 +1,284 @@
+/*
+ * unit.h: a crate being compiled, and with it core (prelude.cpp): their
+ * source texts, modules, names, items and diagnostics.  A Location counts
+ * through all the texts, one after another.
+ */
+#ifndef VCC_FRONTEND_RUST_UNIT_H
+#define VCC_FRONTEND_RUST_UNIT_H
+
+#include <stdarg.h>
+
+#include <string_view>
+
+#include "common/attributes.h"
+#include "common/string-index.h"
+#include "syntax.h"
+
+namespace rust
+{
+
+struct SourceText {
+    const char *path = nullptr;
+    const char *text = nullptr; /* followed by a NUL */
+    uint32_t length = 0;
+    /* the Location of its first byte */
+    uint32_t base = 0;
+    /* which file it is, whatever path led to it; 0: none */
+    uint64_t device = 0, file = 0;
+    /* where its lines begin, once a place in it was asked for */
+    List<uint32_t> lines;
+};
+
+/* reference.names.namespaces */
+enum class Namespace : uint8_t { Type, Value };
+
+struct Import;
+
+/* how a module has one of its names */
+struct Binding {
+    Visibility visibility;
+    /* the `use` it comes from; null: an item of the module */
+    const Import *by = nullptr;
+    /* two `use m::*` have different ones */
+    bool is_ambiguous = false;
+};
+
+/* what a name is in a module, in each namespace */
+struct Definitions {
+    Name name;
+    Module *module = nullptr;
+    Definitions *next_of_hash = nullptr, *next_in_module = nullptr;
+
+    Adt *adt = nullptr;
+    Alias *alias = nullptr;
+    Trait *trait = nullptr;
+    Module *submodule = nullptr;
+    Variant *struct_variant = nullptr; /* V in `V { }`, as it is for V(x) */
+    Binding type;
+
+    /* (its visibility is not looked at) */
+    const MacroRules *macro = nullptr;
+
+    Function *function = nullptr;
+    Constant *constant = nullptr;
+    Variant *variant = nullptr;
+    /* a unit or tuple struct, as the value or function that makes it */
+    Adt *constructor = nullptr;
+    Binding value;
+
+    bool has(Namespace n) const
+    {
+        if (n == Namespace::Type)
+            return adt || alias || trait || submodule || struct_variant;
+        return function || constant || variant || constructor;
+    }
+    Binding &binding(Namespace n)
+    {
+        if (n == Namespace::Type)
+            return type;
+        return value;
+    }
+    const Binding &binding(Namespace n) const
+    {
+        if (n == Namespace::Type)
+            return type;
+        return value;
+    }
+};
+
+/* reference.items.use: `use path as name` or `use path::*` */
+struct Import {
+    Location at;
+    Module *in = nullptr;
+    Path *path = nullptr;
+    Name name; /* none: `as _` */
+    Visibility visibility;
+    bool all = false;
+    /* m::{self}: only the module */
+    bool type_only = false;
+    bool is_resolved = false;
+    /* no namespace could be given on as widely as asked */
+    bool is_narrowed = false;
+    Definitions *made = nullptr;
+};
+
+/* what the first `next` segments of a path name; found null: segment `next`
+   is not in the module `in`, or, `next` past the last, the path is `in` */
+struct Resolved {
+    const Definitions *found = nullptr;
+    Module *in = nullptr;
+    uint32_t next = 0;
+};
+
+struct NameEntry {
+    const char *text = nullptr;
+    uint32_t length = 0;
+    /* the methods and associated functions of the name (Function::same_name) */
+    Function *first_method = nullptr;
+    Constant *first_constant = nullptr; /* Constant::same_name */
+};
+
+/* a macro's call, and in what it became the tokens that expansion `outside`
+   had written into the macro */
+struct Expansion {
+    const MacroRules *macro = nullptr;
+    uint32_t outside = 0;
+    Location call;
+};
+
+/* #[lang = "add"], #[rustc_diagnostic_item = "debug_trait"]: how core says
+   which of its items the language means */
+struct LangItem {
+    Name name;
+    Trait *trait = nullptr;
+    Adt *adt = nullptr;
+};
+
+struct Place {
+    const SourceText *source = nullptr;
+    uint32_t line = 0, column = 0;
+};
+
+class Unit
+{
+  public:
+    Unit() = default;
+    Unit(const Unit &) = delete;
+    Unit &operator=(const Unit &) = delete;
+    ~Unit();
+
+    Pool pool;
+    /* by their bases */
+    OwnedArray<SourceText> sources;
+    /* the crate's root file among them, behind core's */
+    uint32_t main_source = 0;
+    /* what relative paths are read from; null: the process's */
+    const char *directory = nullptr;
+    /* what cfg() asks of the target */
+    int target = 0; /* pp::PpLinuxX8664, ... */
+    bool has_debug_assertions = false;
+    bool is_msvc = false;
+    int errfd = 2;
+    uint32_t errors = 0;
+
+    OwnedArray<Function *> functions;
+    OwnedArray<Adt *> adts;
+    OwnedArray<Constant *> constants;
+    OwnedArray<Impl *> impls;
+    OwnedArray<Trait *> traits;
+    OwnedArray<Alias *> aliases;
+    OwnedArray<Module *> modules;
+    OwnedArray<Import *> imports;
+    OwnedArray<LangItem> lang_items;
+
+    /* the crate; core; the library's items in it (prelude.cpp); what every
+       module has without a `use`; the crates' names */
+    Module *root = nullptr, *core = nullptr, *library = nullptr,
+           *std_prelude = nullptr, *externs = nullptr;
+    uint32_t blocks_numbered = 0;
+    /* the first is no expansion */
+    OwnedArray<Expansion> expansions;
+    uint32_t tokens_expanded = 0;
+    uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
+    /* #![no_main] */
+    bool no_main = false;
+
+    Name intern(const char *text, uint32_t length);
+    Name intern(const char *text);
+    NameEntry &entry(Name name)
+    {
+        return names[name.id];
+    }
+    /* for "%.*s" */
+    int length_of(Name name) const
+    {
+        return static_cast<int>(names[name.id].length);
+    }
+    const char *text_of(Name name) const
+    {
+        return names[name.id].text;
+    }
+    bool is_named(Name name, const char *text) const;
+
+    /* text added to the sources: its number.  The bytes are the caller's */
+    uint32_t add_source(const char *path, const char *text, size_t length);
+    /* the file added to the sources; false: it cannot be read (errno) */
+    bool load(const char *path, uint32_t &source);
+    bool is_readable(const char *path) const;
+    /* (once the crate's own text is there) */
+    bool is_in_core(Location at) const
+    {
+        return at.at < sources[main_source].base;
+    }
+    Place place_of(Location at);
+    /* a token as it is written */
+    std::string_view text_at(const Token &token) const;
+    /* the call in the crate's own text that led to what is at `at` */
+    Location outermost_call(Location at) const;
+
+    /* ---- names (names.cpp) ---- */
+    /* m's entry for the name, or null */
+    Definitions *definitions(const Module *m, Name name) const;
+    /* ... made if there is none; for no name, another one each time */
+    Definitions *define(Module *m, Name name);
+    /* what a name means where it is written: a block's, the module's, a
+       crate, the standard prelude's */
+    const Definitions *look_up(const Module *scope, Name name,
+                               Namespace n) const;
+    /* the path's first `segments` segments, the last in namespace n;
+       reports: what it may not name */
+    Resolved resolve(const Path &path, uint32_t segments, Namespace n,
+                     bool reports);
+    /* the trait a path names, or null, not reported */
+    Trait *trait_of_path(const Path &path);
+    /* whether a method of t can be called from scope by its name */
+    bool is_trait_in_scope(const Module *scope, const Trait &t) const;
+    /* i32, bool, str, ... */
+    bool is_primitive(Name name) const;
+
+    /* one error at `at`; code: rustc's number of it ("E0308"), or null */
+    VFORMAT(4, 5)
+    void error(Location at, const char *code, const char *format, ...);
+    /* a part of the language this front end does not have yet */
+    void unsupported(Location at, const char *what);
+
+  private:
+    const SourceText *place_of_source(Location at) const;
+    void grow_definitions();
+    Definitions **definitions_at(const Module *m, Name name) const;
+
+    void report(Location at, const char *code, const char *format,
+                va_list arguments);
+    struct Reported {
+        Location at;
+        const char *code = nullptr;
+    };
+    OwnedArray<Reported> reported;
+    OwnedArray<NameEntry> names;
+    /* by module and name */
+    OwnedArray<Definitions *> definition_buckets;
+    uint32_t definition_count = 0;
+    common::StringIndex index{};
+};
+
+/* whether code in `from` may name what is visible so */
+bool sees(const Module *from, Visibility visibility);
+
+/* the stand-in core's Rust source */
+/* has_core: the text for the directory of core's own sources, some of which
+   it has as modules */
+std::string_view prelude_source(bool has_core);
+
+/* the keywords' names, the first interned: by TokenKind */
+void intern_keywords(Unit &unit);
+/* the tokens of one of the unit's texts, ended by TokenKind::End */
+void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out);
+/* c in UTF-8 */
+void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c);
+/* a crate from its root file's text on, its modules' files too */
+void parse_crate(Unit &unit, uint32_t source, Module *root);
+/* every module's names bound to items, impls to their traits */
+void collect_items(Unit &unit);
+
+} // namespace rust
+#endif

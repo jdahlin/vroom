@@ -1,0 +1,15 @@
+generic-impls.rs:17:8: error: method `size` has an incompatible type for trait `Shape` [E0053]
+   17 |     fn size(&self) -> u8 {
+      |        ^
+generic-impls.rs:23:8: error: method `with` has an incompatible type for trait `Shape` [E0053]
+   23 |     fn with<V: Copy>(&self, x: V) -> T {
+      |        ^
+generic-impls.rs:16:11: error: const `N` has an incompatible type for trait `Shape` [E0326]
+   16 |     const N: bool = true;
+      |           ^
+generic-impls.rs:28:8: error: method `into2` has an incompatible type for trait `Into2` [E0053]
+   28 |     fn into2(self) -> B {
+      |        ^
+generic-impls.rs:33:23: error: cannot find type `Unknown` [E0412]
+   33 |     fn into2(self) -> Unknown {
+      |                       ^

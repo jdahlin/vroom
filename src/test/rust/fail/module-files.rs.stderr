@@ -1,0 +1,12 @@
+module-files.rs:2:5: error: file not found for module `gone`: gone.rs [E0583]
+    2 | mod gone;
+      |     ^
+module-files.rs:4:5: error: file not found for module `elsewhere`: nowhere/else.rs [E0583]
+    4 | mod elsewhere;
+      |     ^
+module-files.rs:6:5: error: circular modules: module-files.rs
+    6 | mod myself;
+      |     ^
+module-files.rs:7:36: error: visibilities can only be restricted to ancestor modules [E0742]
+    7 | mod outer { pub mod inner { pub(in crate::nowhere) fn x() {} } }
+      |                                    ^
