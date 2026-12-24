@@ -2536,6 +2536,7 @@ sema2-deduced-returns	compiles
 sema2-deduced-types	compiles
 sema2-deduced-value-packs	compiles
 sema2-deduction-constraint-names-member	compiles
+sema2-deduction-incomplete-argument	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-access	compiles
 sema2-default-argument-alias-first	compiles
@@ -2635,6 +2636,7 @@ sema2-forwarded-value	compiles
 sema2-friend-constrained-declaration	compiles
 sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
+sema2-friend-default-arguments	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-lookup	compiles
@@ -2740,6 +2742,7 @@ sema2-member-out-of-class	compiles
 sema2-member-partial-specialization-constraint	compiles
 sema2-member-partial-specialization	compiles
 sema2-member-pointer-folds	compiles
+sema2-member-pointer-incomplete	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-defaults-pack	compiles
 sema2-member-template-head-names-class	compiles

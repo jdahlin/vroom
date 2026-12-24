@@ -1,0 +1,4 @@
+sema2-default-argument-friends-ill-formed.cpp:3:28: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-argument-friends-ill-formed.cpp:4:41: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-argument-friends-ill-formed.cpp:5:60: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-argument-friends-ill-formed.cpp:5:116: error: missing default argument on parameter [dcl.fct.default]

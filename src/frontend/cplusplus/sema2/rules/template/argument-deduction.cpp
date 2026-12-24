@@ -135,6 +135,40 @@ Checked TemplateRules::complete_argument(Type parameter, Expression argument)
     return complete(type);
 }
 
+/* a reference to a specialization of a template, of which the argument's
+   class is one too: it is deduced without a base class */
+static bool same_template(const Context &context, Type parameter, Type argument)
+{
+    auto reference = parameter.as_reference();
+    if (!reference || reference->referred().as_array())
+        return false;
+    auto written =
+        reference->referred().unqualified().as_dependent_specialization();
+    auto c = argument.as_class();
+    if (!written || !c)
+        return false;
+    auto own = c->specialization();
+    return own && own->of() == context.specialization(*written).of();
+}
+
+Analysed<bool> TemplateRules::deduce_completing(Type parameter,
+                                                Expression argument,
+                                                ScratchFrame<Deduced> &deduced)
+{
+    if (same_template(context, parameter, argument.type())) {
+        OwnedArray<Deduced> before;
+        for (Deduced d : deduced)
+            before.append(d);
+        if (deduce_from_argument(parameter, argument, deduced))
+            return true;
+        for (uint32_t i = 0; i < before.size(); i++)
+            deduced.set(i, before[i]);
+    }
+    if (Checked complete = complete_argument(parameter, argument); !complete)
+        return complete.failure();
+    return deduce_from_argument(parameter, argument, deduced);
+}
+
 Analysed<Optional<Function>> TemplateRules::written_candidate(
     Template of, const ScratchFrame<Expression> &arguments,
     CheckedSpan<const TemplateArgument> written, Location at)
@@ -293,11 +327,11 @@ TemplateRules::call_candidate(Template of,
         if (i == arguments.size() && !repeated)
             break;
         if (!repeated) {
-            if (Checked complete =
-                    complete_argument(parameter.type, arguments[i]);
-                !complete)
-                return complete.failure();
-            if (!deduce_from_argument(parameter.type, arguments[i], deduced))
+            auto matches =
+                deduce_completing(parameter.type, arguments[i], deduced);
+            if (!matches)
+                return matches.failure();
+            if (!*matches)
                 return Optional<Function>();
             i++;
             continue;

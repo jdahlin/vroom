@@ -127,6 +127,9 @@ by its effect, whoever found it and however sure it is.
   `__builtin_matrix_*` functions are missing.  Also missing in C: `__scoped_atomic_*`, `__builtin_preserve_access_index`.
 - [ ] **R24-83 [P] sema2 accepts an ambiguous conversion that binds a reference**: `S` with `operator T()`, `T` with `T(S)`,
   `const T &r = s;`.  By value it is refused (reviewer).
+- [ ] **R24-92 [P] sema2 does not analyse `new auto(t)` of a type-dependent `t`**, nor `new auto(t...)`: a NewNode of a
+  template has no place for the placeholder its instantiations deduce (`rules/expression/new-expression.cpp`).  Validate:
+  `template <class... T> auto f(T... t) { return new auto(t...); }  int *p = f(1);`.
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.

@@ -292,6 +292,16 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
                 "new expression for type '{}' requires a constructor "
                 "argument",
                 parts.allocated);
+        /* [dcl.type.auto.deduct]/2.2: E is no braced-init-list here */
+        if (clauses[0].kind() == ExpressionKind::BracedList) {
+            const char *around = "parenthesized";
+            if (parts.form == NewInitializerForm::Braced)
+                around = "nested";
+            return context.ill_formed(clause_items[0], "dcl.type.auto.deduct",
+                                      "cannot deduce actual type for '{}' "
+                                      "from {} initializer list",
+                                      parts.allocated, around);
+        }
         if (clauses[0].is_type_dependent())
             return context.not_yet(named->placeholder, "dcl.type.auto.deduct",
                                    "a new-expression's placeholder deduced "

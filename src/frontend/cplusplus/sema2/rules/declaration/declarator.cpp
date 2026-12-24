@@ -1090,7 +1090,10 @@ static Analysed<Type> member_pointer(Context &context,
 {
     /* (GNU's placement for the pointer's class is a syntax error clang
        reports: "'N' does not point into a class") */
-    auto named = qualifier(context, of_class);
+    /* (the class need not be complete, [dcl.mptr], but where the size of the
+       pointer depends on its bases) */
+    auto named = qualifier(context, of_class, false, none_value, none_value,
+                           context.microsoft_layout());
     if (!named)
         return named.failure();
     Optional<Type> class_ = named->dependent;

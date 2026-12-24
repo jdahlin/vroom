@@ -2956,6 +2956,14 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
         return context.ill_formed(at, "temp.inst",
                                   "a data member's type invalid with the "
                                   "template's arguments");
+    /* [temp.spec]/8: "If a function declaration acquired its function type
+       through a dependent type without using the syntactic form of a function
+       declarator, the program is ill-formed." */
+    if (type->as_function_type())
+        return context.ill_formed(at, "temp.spec",
+                                  "data member instantiated with function "
+                                  "type '{}'",
+                                  *type);
     /* [class.mem]/15: "The type of a non-static data member shall not
        be an incomplete type": not this class, being defined */
     if (Checked complete_type = complete(*type); !complete_type)
@@ -3096,6 +3104,12 @@ Checked TemplateRules::instantiate_static_member(Substitution &substitution,
     if (type->is_void())
         return context.ill_formed(at, "basic.def",
                                   "variable has incomplete type '{}'", *type);
+    /* [temp.spec]/8 */
+    if (type->as_function_type())
+        return context.ill_formed(at, "temp.spec",
+                                  "static data member instantiated with "
+                                  "function type '{}'",
+                                  *type);
     /* [temp.inst]/3: a static data member's definition is instantiated
        where it is used: here an inline one's initialization that its
        class's constructor is to do, the class not complete yet */
