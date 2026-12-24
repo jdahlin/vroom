@@ -208,6 +208,8 @@ struct AllocOptions {
     bool
         private_spills; /* a resumed call can observe a spill after its ordinary live range */
     bool shrink; /* look for a save point (15.12) */
+    bool
+        shrink_spills; /* with shrink: again when the values are placed, for what only spills and saved registers need */
     const uint8_t *
         no_frame; /* with shrink, per instruction: a call that needs no frame (a sibling call); or NULL */
     /* Optional diagnostic observer, never consulted by allocation policy. v=0 is

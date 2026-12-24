@@ -617,6 +617,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         spframe && e->unit->options->optimize.shrink_wrap &&
         !x64_vir_context.has_returns_twice &&
         VIR_GROUP_KIND(f->extra[f->signature + 1]) != vir::VirGroupSret;
+    options.shrink_spills = options.shrink;
     const vir::AllocOptions *dopt = nullptr;
     if (options.shrink || x64_vir_context.map ||
         x64_vir_context.has_returns_twice) {
