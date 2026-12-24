@@ -81,14 +81,9 @@ class CrateLowering
     void lower_main();
 
     Checker checker;
-    /* an instance to be made, and how many of generic functions led to it */
-    struct Pending {
-        Type *definition;
-        uint32_t depth;
-    };
-    OwnedArray<Pending> pending;
-    uint32_t instance_depth = 0;
-    bool is_too_deep = false; /* the limit of it was reported */
+    OwnedArray<Type *> pending;
+    const Type *instance = nullptr; /* the one being made */
+    bool is_too_deep = false;       /* the limit of it was reported */
     uint32_t promoted_count = 0;
 };
 

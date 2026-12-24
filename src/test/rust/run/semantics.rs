@@ -123,6 +123,19 @@ fn guards() {
         _ => 99,
     };
     println!("{}", r);
+    /* the reference's example: both alternatives match */
+    let mut n = 0;
+    match 1 {
+        1 | _ if { n += 1; false } => {}
+        _ => {}
+    }
+    println!("{}", n);
+    let mut n = 0;
+    let r = match (3, Some(1)) {
+        (1 | 2 | 3, Some(0..=1) | None) if { n += 1; n > 1 } => 1,
+        _ => 2,
+    };
+    println!("{} {}", r, n);
 }
 
 struct Three {

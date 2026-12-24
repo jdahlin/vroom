@@ -71,12 +71,38 @@ bool Checker::is_in_scope(const Trait &t)
     return is_imported;
 }
 
+/* the function s names of a T by its bounds, which come before anything the
+   type T stands for has (reference.expressions.method.candidate-search) */
+Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
+                            SelfMode mode)
+{
+    Function *chosen = nullptr;
+    for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
+        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+            continue;
+        if (!f->trait || !program.is_bounded(*parameter, *f->trait))
+            continue;
+        if (chosen)
+            unit.error(s.at, "E0034", "multiple applicable items in scope");
+        chosen = f;
+    }
+    if (chosen)
+        return instance_of(chosen, {.items = &parameter, .count = 1}, s);
+    return nullptr;
+}
+
 /* the function s names of type `of`: of its own impls, else of a trait it
    implements; as a method, one that takes self by `mode` */
 Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
 {
+    Type *parameter = TypeTable::parameter_of(of);
+    if (parameter)
+        if (Type *found = find_bounded(parameter, s, mode))
+            return found;
     Function *first = unit.entry(s.name).first_method;
-    for (Function *f = first; f; f = f->same_name) {
+    /* (a T has none, but the stand-in core calls a number's on its T) */
+    bool has_own = !parameter || unit.in_prelude(s.at);
+    for (Function *f = first; f && has_own; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
         List<Type *> arguments;
@@ -132,6 +158,7 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
                    unit.length_of(first.name), unit.text_of(first.name));
         return types.unknown();
     }
+    Type *written = of;
     of = TypeTable::known(of);
     if (of->is(Type::Kind::Adt) && of->adt->is_enum)
         for (Variant &v : of->adt->variants)
@@ -147,7 +174,7 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
         return t;
     }
     if (!of->is(Type::Kind::Unknown))
-        if (Type *found = find_associated(of, last, SelfMode::Any))
+        if (Type *found = find_associated(written, last, SelfMode::Any))
             return found;
     Spelled spelled(types, of);
     unit.error(last.at, "E0599",
@@ -282,14 +309,19 @@ Type *Checker::find_method(Expression *e, Type *receiver)
     const PathSegment &s = *e->method;
     Type *t = receiver;
     for (;;) {
+        /* (what a T refers to is not known, only what it stands for here) */
+        Type *parameter = TypeTable::parameter_of(t);
         t = TypeTable::known(t);
+        Type *written = t;
+        if (parameter)
+            written = parameter;
         e->borrows = e->borrows_mutable = false;
-        if (Type *found = find_associated(t, s, SelfMode::Value))
+        if (Type *found = find_associated(written, s, SelfMode::Value))
             return found;
-        bool is_reference = t->is(Type::Kind::Reference);
+        bool is_reference = !parameter && t->is(Type::Kind::Reference);
         /* (a `self: &T` takes a &T as it is) */
         if (is_reference) {
-            Type *of = TypeTable::known(t->element);
+            Type *of = t->element;
             e->borrows = true;
             e->peeled++;
             if (Type *found = find_associated(of, s, SelfMode::Reference))
@@ -303,15 +335,16 @@ Type *Checker::find_method(Expression *e, Type *receiver)
         }
         e->borrows = true;
         e->borrows_mutable = false;
-        if (Type *found = find_associated(t, s, SelfMode::Reference))
+        if (Type *found = find_associated(written, s, SelfMode::Reference))
             return found;
         e->borrows_mutable = true;
-        if (Type *found = find_associated(t, s, SelfMode::MutableReference))
+        if (Type *found =
+                find_associated(written, s, SelfMode::MutableReference))
             return found;
         if (is_reference) {
             t = t->element;
             e->peeled++;
-        } else if (t->is(Type::Kind::Array)) {
+        } else if (!parameter && t->is(Type::Kind::Array)) {
             t = types.slice(t->element);
             e->unsizes = true;
         } else {
@@ -322,7 +355,8 @@ Type *Checker::find_method(Expression *e, Type *receiver)
 
 Type *Checker::check_method_call(Expression *e)
 {
-    Type *receiver = TypeTable::known(check(e->left, nullptr));
+    Type *written = check(e->left, nullptr);
+    Type *receiver = TypeTable::known(written);
     e->peeled = 0;
     e->borrows = e->borrows_mutable = e->unsizes = false;
     uint32_t count = 0;
@@ -330,7 +364,7 @@ Type *Checker::check_method_call(Expression *e)
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
     if (!is_open || of->unknown != Type::Unknown::Any)
-        found = find_method(e, receiver);
+        found = find_method(e, written);
     if (!found || (is_open && found->function->impl)) {
         for (Expression *item : e->items)
             check(item, nullptr);

@@ -56,6 +56,7 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
 
 bool Checker::coerce(Expression *e, Type *to)
 {
+    Type *written = to;
     Type *from = TypeTable::known(e->type);
     to = TypeTable::known(to);
     if (from == to)
@@ -83,7 +84,7 @@ bool Checker::coerce(Expression *e, Type *to)
         adjust(e, Adjustment::FunctionValue, to);
         return true;
     }
-    return types.unify(from, to);
+    return types.unify(e->type, written);
 }
 
 void Checker::demand(Expression *e, Type *to)

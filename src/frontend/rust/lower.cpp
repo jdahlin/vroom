@@ -180,11 +180,14 @@ Symbol CrateLowering::function_symbol(Type *definition)
     definition->symbol = object.define_function(name, is_global);
     /* (rustc's limit is its recursion_limit too) */
     constexpr uint32_t deepest = 128, most_parts = 1u << 16;
+    definition->asked_by = instance;
     uint32_t instances = 0;
-    if (!definition->arguments.empty())
-        instances = instance_depth + 1;
+    for (const Type *t = definition; t && !t->arguments.empty();
+         t = t->asked_by)
+        if (t->function == definition->function)
+            instances++;
     if (instances <= deepest && definition->parts <= most_parts) {
-        pending.append({.definition = definition, .depth = instances});
+        pending.append(definition);
     } else if (!is_too_deep) {
         is_too_deep = true;
         program.unit.error(
@@ -274,8 +277,8 @@ bool CrateLowering::run()
     /* (a function made adds those it calls, the next ones made: a chain of
        instances without an end is found before all its branches are) */
     while (!pending.empty() && !is_too_deep) {
-        Type *definition = pending[pending.size() - 1].definition;
-        instance_depth = pending[pending.size() - 1].depth;
+        Type *definition = pending[pending.size() - 1];
+        instance = definition;
         pending.resize(pending.size() - 1);
         if (!checker.check_function(definition))
             continue;

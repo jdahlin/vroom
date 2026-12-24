@@ -277,6 +277,54 @@ uint32_t Program::generic_count(const Function &f)
     return count;
 }
 
+bool Program::extends(const Trait &t, const Trait &wanted)
+{
+    if (&t == &wanted)
+        return true;
+    constexpr uint32_t deepest = 100;
+    if (depth > deepest)
+        return false;
+    depth++;
+    bool found = false;
+    for (const Path *super : t.supertraits) {
+        const Trait *of = trait_named(super->last().name);
+        found = found || (of && extends(*of, wanted));
+    }
+    depth--;
+    return found;
+}
+
+bool Program::is_bounded(const Type &parameter, const Trait &t)
+{
+    bool found = parameter.self_trait && extends(*parameter.self_trait, t);
+    for (const Path *bound : parameter.bounds) {
+        const Trait *of = trait_named(bound->last().name);
+        found = found || (of && extends(*of, t));
+    }
+    return found;
+}
+
+Type *Program::with_parameters(Type *definition)
+{
+    const Function &f = *definition->function;
+    OwnedArray<Type *> arguments;
+    for (Type *argument : definition->arguments) {
+        Type *made = types.unknown();
+        made->found = argument;
+        made->is_parameter = true;
+        arguments.append(made);
+    }
+    uint32_t next = 0;
+    if (f.trait)
+        arguments[next++]->self_trait = f.trait;
+    else if (f.impl)
+        for (const Generic &g : f.impl->generics)
+            arguments[next++]->bounds = g.bounds;
+    for (const Generic &g : f.generics)
+        arguments[next++]->bounds = g.bounds;
+    return types.definition(definition->function, unit.pool.list(arguments));
+}
+
 Environment Program::environment_of(Type *definition)
 {
     const Function &f = *definition->function;

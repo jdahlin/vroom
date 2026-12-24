@@ -755,9 +755,9 @@ impl<T: __Integer> Range<T> {
 }
 impl<T: Debug> Debug for Range<T> {
     fn fmt(&self, f: &mut Formatter) -> __FormatResult {
-        self.start.fmt(f)?;
+        Debug::fmt(&self.start, f)?;
         f.write_str("..")?;
-        self.end.fmt(f)
+        Debug::fmt(&self.end, f)
     }
 }
 
@@ -785,9 +785,9 @@ impl<T: PartialOrd> RangeInclusive<T> {
 }
 impl<T: Debug> Debug for RangeInclusive<T> {
     fn fmt(&self, f: &mut Formatter) -> __FormatResult {
-        self.start.fmt(f)?;
+        Debug::fmt(&self.start, f)?;
         f.write_str("..=")?;
-        self.end.fmt(f)
+        Debug::fmt(&self.end, f)
     }
 }
 
