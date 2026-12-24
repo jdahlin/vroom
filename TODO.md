@@ -112,6 +112,17 @@ by its effect, whoever found it and however sure it is.
   weak `_ZN1M3lamE` and `_ZNK1M3lamMUliE_clEi`.  The first analysis for every member; `-fsema2` only for a `constexpr` one.
   Setting `closure_variable` is not enough: the mangler then leaves out `1M`, and the closures of two classes get one name.
   *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-124 [R] C++: temporaries bound to a member of an extended aggregate are destroyed too early.**  With
+  `struct R { const D &r; };`, first analysis: `const R &l = R{D(9)};` and
+  `static const std::initializer_list<R> &m = {{D(3)}, {D(4)}};`; `static const R (&z)[2] = {{D(8)}, {D(9)}};` crashes the
+  program.  Both analyses: `static R s = c ? R{D(3)} : R{D(4)};`.  *Validate:* `cxx/run/class.temporary-subobject-extends-whole`.
+- [ ] **R24-128 [R] sema2: a trailing-return-type does not see the closure's copies**: `[x]() -> decltype((x))` returns
+  `int &` for `const int &` ([expr.prim.id.unqual]/2).  The first analysis is right.  *Validate:* a `cxx/run` program under `-fsema2`.
+- [ ] **R24-127 [R] C++, first analysis: an unnamed pack of a variadic class template in a lambda is C's ellipsis**:
+  `[]<class... T>(P<T>...) {}` with `template <class... T> struct P;` takes one argument and `...`, so two are refused.
+  With `P<T>... p`, with a one-parameter `P` and in a function template it is right.  *Validate:* a `cxx/run` program.
+- [ ] **R24-126 [R] sema2: internal error in `storage/model.cpp:4613`** for a function template whose lambdas capture a local
+  array by copy.  *Validate:* a `cxx/run` program under `-fsema2`.
 - [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
   `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
   `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
@@ -1365,9 +1376,6 @@ has the out-of-line definition and the calls (git history has the full test).
 Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
 `-fvir-cxx=only` plus skip-body became the default.
 - (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor).  Still refused: a throwing destructor in other positions, `destroying_subobjects` (`vir-build/cleanup.cpp`), array elements.)
-- (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
-  to the static; the C initializer refused it, the VIR initializer takes a
-  frame slot (wrong lifetime).
 - `src/test/builtins/consistency-failures.txt`: ~110 builtins (long double
   functions, `__sync_swap`, `__sync_fetch_and_min/max`, `__c11_atomic_fetch_min/max`,
   `__builtin_setjmp`, ...) are not compiled for C++ by the direct builder;

@@ -1581,8 +1581,10 @@ class Context : public Diagnostics
     Optional<LambdaBody &> lambda_body;
     /* [expr.prim.id.unqual]/2: the lambda-expression whose noexcept-specifier
        without a parameter list is being read, which names what a closure
-       with const members captures by copy */
+       with const members captures by copy; [impl.clang] in decltype((x))
+       alone (parenthesized_decltype), any other operand names the variable */
     Optional<LambdaBody &> const_lambda_head;
+    bool parenthesized_decltype = false;
     /* ... when the function being analysed is its operator() (not one
        instantiated within) */
     Optional<LambdaBody &> active_lambda() const

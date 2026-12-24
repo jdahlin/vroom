@@ -918,6 +918,7 @@ dcl.init.class-from-scalar-sfinae	compiles
 dcl.init.direct-explicit-conv	compiles
 dcl.init.list-backing-array-elements	compiles
 dcl.init.list-backing-array-tail-call	compiles
+dcl.init.list-braces-in-parentheses-of-a-mem-initializer	compiles
 dcl.init.list-static-destroyed	compiles
 dcl.init.list.enum-fixed-underlying	compiles
 dcl.init.list.explicit-conv-op	compiles
@@ -2359,6 +2360,7 @@ predefined-name-unnamed-template-parameter	compiles
 predefined-pretty-function-clang	compiles
 preserve-most-fallback	compiles
 pretty-function-generic-lambda	compiles
+pretty-function-lambda-outer-packs	compiles
 pretty-function-lambda-packs	compiles
 pretty-function-lambda-trailing-return	compiles
 pretty-function-member-lambda	compiles

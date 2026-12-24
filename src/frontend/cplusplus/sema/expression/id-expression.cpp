@@ -415,6 +415,21 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t,
     return !set.empty();
 }
 
+/* whether the name at t is all of a decltype((x)): [impl.clang] the one
+   operand in a lambda's noexcept-specifier that has the type of the capture;
+   any other names the variable outside */
+bool SemanticAnalysis::parenthesized_decltype_operand(TokenIndex t) const
+{
+    uint32_t depth = 0;
+    while (is_operator(tokens[t - depth - 1],
+                       PreprocessingOpOrPunc::LeftParenthesis) &&
+           is_operator(tokens[t + depth + 1],
+                       PreprocessingOpOrPunc::RightParenthesis))
+        depth++;
+    return depth > 1 && syntax_parser.keyword_of(tokens[t - depth - 1]) ==
+                            StandardKeyword::Decltype;
+}
+
 AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
                                               sema::Declared e_declared,
                                               ExpressionMeaning &m,
@@ -710,7 +725,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
         /* in the lambda-declarator, of the lambda-expression in the body
            of which the name will be a member's: the type as captured */
         if (declaring_lambda && unevaluated &&
-            s == index_of(function_state.function)) {
+            s == index_of(function_state.function) &&
+            (!declarator_lambda || parenthesized_decltype_operand(t))) {
             lambdas.append(*declaring_lambda);
             QualifiedType seen = enclosing_capture_type(
                 declared_of(e), lambdas.size(), lambda_captures.size());

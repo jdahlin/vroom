@@ -6512,6 +6512,7 @@ class SemanticAnalysis
         /* the scope the name was found bound in (LookupResult::found_in) */
         Optional<sema::Scope> found_in;
     };
+    bool parenthesized_decltype_operand(TokenIndex t) const;
     AnalysisResult named_entity(TokenIndex t, sema::Declared e_declared,
                                 ExpressionMeaning &m, bool record_use = true,
                                 FoundAs found_as = {});
@@ -12032,6 +12033,9 @@ class SemanticAnalysis
     /* the specialization whose template parameters' names are spelled as their
        arguments: a function around the one __PRETTY_FUNCTION__ names */
     Optional<sema::Function> pretty_substituted;
+    /* no template arguments in parameter lists: keep_pretty_function's second
+       attempt */
+    bool pretty_as_written = false;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
     struct PrettyText {

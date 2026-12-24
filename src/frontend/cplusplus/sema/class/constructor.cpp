@@ -2217,8 +2217,19 @@ AnalysisResult SemanticAnalysis::construct(
                the object */
             QualifiedType temporary =
                 QualifiedType::make(type.unqualified(), cv_none);
-            return list_initialization(written_arguments.value()[0], temporary,
-                                       false, result);
+            VTRY(r, list_initialization(written_arguments.value()[0], temporary,
+                                        false, result));
+            if (object && result.node &&
+                semantics[result.node].kind == SemanticNode::Kind::Construct &&
+                !semantics[result.node]
+                     .as<SemanticNode::Kind::Construct>()
+                     .object())
+                result.node =
+                    semantics.with(result.node, [&](SemanticNode &changed) {
+                        changed.edit<SemanticNode::Kind::Construct>()
+                            .set_object(object);
+                    });
+            return AnalysisResult::WellFormed;
         }
         bool ambiguous = false;
         Optional<sema::Class> from = class_or_none(arguments[0].type);

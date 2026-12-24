@@ -316,8 +316,8 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
     if (!own)
         innermost = lambda;
     const bool in_const_head =
-        context.const_lambda_head && variable &&
-        variable->storage_duration() == StorageDuration::Automatic;
+        context.const_lambda_head && context.parenthesized_decltype &&
+        variable && variable->storage_duration() == StorageDuration::Automatic;
     if (in_const_head)
         innermost = context.const_lambda_head;
     /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
