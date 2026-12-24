@@ -85,6 +85,17 @@ class LambdaRules
                                               Substitution &substitution);
     Analysed<Function> invoker(Closure closure, Function call);
     Function conversion(Class of, Function call);
+    Checked declarator_specifiers(LambdaDeclarator declared, LambdaBody &lambda,
+                                  syntax::LambdaSpecifiers &specifiers,
+                                  AttributeEffects &effects);
+    Checked object_parameter(LambdaExpression written, Closure closure,
+                             const syntax::LambdaSpecifiers &specifiers,
+                             FunctionParameters &list);
+    void declare_operator(LambdaBody &lambda,
+                          const ScratchFrame<TemplateParameter> &parameters,
+                          Type returns, const FunctionParameters &list,
+                          ConstexprKind constant,
+                          const TemplateConstraints &constraints);
     Checked captures(LambdaIntroducer written, LambdaBody &lambda);
     Checked explicit_capture(const syntax::CaptureParts &parts,
                              LambdaBody &lambda);

@@ -83,7 +83,35 @@ namespace
 struct OfUnit {
     int value = UNIT;
 };
+
+/* closures in the initializers of members and of an inline variable: their
+   names hold the unnamed namespace, so each unit keeps its own */
+struct Closures {
+    int (*member)(int) = [](int n) { return n + UNIT; };
+    static inline auto shared = [](int n) { return n + UNIT + 1; };
+};
+inline auto inline_closure = [](int n) { return n + UNIT + 2; };
+template <class F> int apply(F f)
+{
+    static int calls = 0;
+    return f(++calls);
+}
+inline int closures()
+{
+    return Closures().member(0) * 10000 + apply(Closures::shared) * 100 +
+           apply(inline_closure);
+}
 } // namespace
+
+/* the same static member in a class both units share: one closure type */
+struct SharedClosure {
+    static inline auto shared = [](int n) { return n + 1; };
+};
+template <class F> int applied(F f)
+{
+    static int calls = 0;
+    return f(++calls);
+}
 
 int member_in_callee();
 int variable_in_callee();
@@ -97,5 +125,7 @@ int named_in_callee();
 int partial_closure_in_callee();
 int read_in_callee();
 int counted_in_callee();
+int closures_in_callee();
+int shared_closure_in_callee();
 
 #endif

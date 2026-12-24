@@ -5341,6 +5341,17 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                                                            SyntaxElement init,
                                                            const Specified &s)
 {
+    /* [dcl.inline]/1 (C++17): "A function or static data member
+       declared with the constexpr specifier is implicitly an inline
+       function or variable" */
+    const bool inline_member =
+        s.inline_ || (s.constexpr_ && tokens.files.behavior.edition >=
+                                          StandardEdition::Cplusplus17);
+    if (inline_member)
+        entity_table[e].inline_ = true;
+    /* (a lambda-expression in it is named after the member) */
+    ScopedValue<Optional<sema::Variable>> initializing(initializing_variable,
+                                                       e);
     QualifiedType type = e.type();
     InitializedValue value;
     value.evaluation = Constness::Unknown;
@@ -5446,7 +5457,6 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         }
         Entity &x = entity_table[e];
         x.definition = value.node;
-        x.inline_ = true;
         x.defined = true;
         return AnalysisResult::WellFormed;
     }
@@ -5614,20 +5624,15 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         }
     }
     if (s.constexpr_ || s.inline_) {
-        /* [dcl.inline]/1 (C++17): "A function or static data member
-           declared with the constexpr specifier is implicitly an inline
-           function or variable"; this declaration (of it or of an inline
-           one) is its definition ([basic.def]/2.3), and an odr-use emits it
-           (COMDAT, [impl.clang] as clang) */
+        /* this declaration (of a constexpr or an inline member) is its
+           definition ([basic.def]/2.3), and an odr-use emits it (COMDAT,
+           [impl.clang] as clang) */
         x.constexpr_ = s.constexpr_;
         /* before C++17 it is not inline: the declaration in the class is not
            a definition, as for a const integral member ([class.static.data]/3,
            C++14) */
-        if (s.inline_ ||
-            tokens.files.behavior.edition >= StandardEdition::Cplusplus17) {
-            x.inline_ = true;
+        if (inline_member)
             x.defined = true;
-        }
     }
     return AnalysisResult::WellFormed;
 }

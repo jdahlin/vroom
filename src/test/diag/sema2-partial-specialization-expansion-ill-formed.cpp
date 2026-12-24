@@ -10,3 +10,6 @@ template <class A, class... B> struct W {};
 template <class T, class... U> struct W<T, U..., T> {};
 template <class T> struct W<int> {};
 template <class T> struct W<typename T::x> {};
+template <class T> struct Q {};
+template <class... U, class T> struct Q<int(U..., T)> {};
+template <class T, class... U> struct Q<long(T, U...)> {};

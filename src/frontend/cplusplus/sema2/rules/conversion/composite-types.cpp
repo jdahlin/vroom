@@ -24,13 +24,14 @@ static bool same_bound_or_unknown(ArrayType a, ArrayType b)
 }
 
 /* whether two similar types agree on which of their arrays have a bound */
-bool same_bounds(Type a, Type b)
+bool same_bounds(Type a, Type b, bool dropped)
 {
     while (true) {
         auto aa = a.as_array();
         auto ab = b.as_array();
         if (aa && ab) {
-            if (aa->has_bound() != ab->has_bound())
+            if (aa->has_bound() != ab->has_bound() &&
+                !(dropped && aa->has_bound()))
                 return false;
             a = aa->element();
             b = ab->element();
