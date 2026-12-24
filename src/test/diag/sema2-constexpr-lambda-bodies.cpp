@@ -127,3 +127,25 @@ namespace n24
 struct Q { static int i; };
 int decltype(Q())::i = 3;
 } // namespace n24
+/* [class.copy.ctor]/14: copying the closure copies its array's elements again
+   by their constructor (no error) */
+namespace copied
+{
+struct Counted {
+    int copies;
+    constexpr Counted() : copies(0)
+    {
+    }
+    constexpr Counted(const Counted &from) : copies(from.copies + 1)
+    {
+    }
+};
+constexpr int twice()
+{
+    Counted array[2];
+    auto one = [array](int i) { return array[i].copies; };
+    auto two = one;
+    return two(1);
+}
+static_assert(twice() == 2);
+} // namespace copied

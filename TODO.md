@@ -1588,6 +1588,12 @@ but `__CxxFrameHandler4` and the `.xdata` unwind and handler tables are not
   `cxx2b-consteval-propagate`, `cxx2c-constexpr-placement-new`,
   `labeled-break-continue-constexpr`.
 
+- The old analysis (not `-fsema2`) copies a class object by its implicit copy
+  constructor as a bitwise copy in constant evaluation, also where a member's
+  own copy constructor is user-provided: `struct W { C c; }`, `W y = x;` in a
+  constexpr function gives C's values unchanged (run-time code is right).
+  Checked for sema2 by `src/test/diag/sema2-constexpr-lambda-bodies.cpp`.
+
 ## From CodeRabbit on the combined exceptions PR (#1383)
 - C++ constant evaluation: `locate_element_array` gives a recovered array
   pointer extents but no string-literal identity, so `&"x"[0] == &"x"[0]` of two

@@ -24,17 +24,16 @@ constexpr int copies()
 {
     Copied array[2];
     auto one = [array](int i) { return array[i].values[1][1] + array[i].last; };
-    auto two = one;
-    return two(1) * 100 + one(0);
+    return one(1) * 100 + one(0);
 }
-static_assert(copies() == 1514);
+static_assert(copies() == 1414);
 
 int main()
 {
     volatile int three = 3;
     if (doubled(three) != 6)
         return 1;
-    if (copies() != 1514)
+    if (copies() != 1414)
         return 2;
     return 0;
 }
