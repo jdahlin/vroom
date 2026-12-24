@@ -214,6 +214,24 @@ void Mangler::type(Type *t)
         out.append('K');
         constant(*t);
         return;
+    case Type::Kind::Object: {
+        out.append('D');
+        if (t->trait) {
+            const uint32_t given = t->trait->generics.count;
+            const List<Name> names = program.object_types(*t->trait);
+            path(t->trait->name, *t->trait->module,
+                 {.items = t->arguments.items, .count = given});
+            for (uint32_t i = given; i < t->arguments.count; i++) {
+                const Name name = names[i - given];
+                out.append('p');
+                identifier(program.unit.text_of(name),
+                           static_cast<uint32_t>(program.unit.length_of(name)));
+                type(t->arguments[i]);
+            }
+        }
+        write("EL_");
+        return;
+    }
     case Type::Kind::Slice:
         out.append('S');
         type(t->element);

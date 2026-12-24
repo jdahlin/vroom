@@ -302,6 +302,7 @@ struct TypeSyntax {
         Never,
         Function,
         Opaque, /* a function's result: impl A + B */
+        Object, /* dyn A + B: bounds */
         Inferred,
         Constant, /* a const generic's argument that is no path: length */
     };
@@ -531,7 +532,7 @@ enum class LoopSource : uint8_t {
 enum class Adjustment : uint8_t {
     None,
     Read,          /* through `adjusted_count` references */
-    Unsize,        /* &[T; N] as &[T] */
+    Unsize,        /* &[T; N] as &[T], &T as &dyn Trait */
     FunctionValue, /* a function's name as a fn pointer */
     Diverges,      /* an expression of type ! as any type */
     Dereference,   /* &T as &Target by `steps`, then as Read */

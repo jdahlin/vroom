@@ -88,6 +88,11 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
 {
     if (definition->function->intrinsic != Intrinsic::None)
         return intrinsic(definition, arguments, into);
+    if (definition->function->trait &&
+        definition->arguments[0]->is(Type::Kind::Object) &&
+        program.object_ref(definition->arguments[0],
+                           *definition->function->trait))
+        return call_dispatched(definition, arguments, into);
     SignatureTypes signature = program.lowered_signature(definition);
     return call(b.symbol_address(crate.function_symbol(definition)),
                 signature.parameters, signature.result, arguments, into,
@@ -145,13 +150,17 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
               evaluate(e->items[i]));
     }
     std::array<Value, 2> arguments = {at.address, {}};
+    if (t->is(Type::Kind::Object))
+        arguments[0] = reference_to(at, {});
     if (e->calls_by == Use::Move)
         arguments[0] = load(t, at.address);
     if (given.id)
         arguments[1] = load(tuple, given);
     const std::array<Type *, 2> of = {t, tuple};
-    Type *called = program.implementation_of(
-        types.definition(trait->functions[0], unit.pool.list(of.data(), 2)));
+    Type *called =
+        types.definition(trait->functions[0], unit.pool.list(of.data(), 2));
+    if (!t->is(Type::Kind::Object))
+        called = program.implementation_of(called);
     VCHECK(called);
     return call_function(called, arguments.data(), into);
 }
@@ -190,7 +199,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
             t = t->element;
         if (t->is(Type::Kind::Closure))
             return call_closure(e, into);
-        if (t->is(Type::Kind::Adt))
+        if (t->is(Type::Kind::Adt) || t->is(Type::Kind::Object))
             return call_callable(e, into);
     }
     OwnedArray<Value> arguments;
@@ -413,6 +422,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return b.binary(Binary::Mul, open_fat(arguments[0]).length,
                             size_constant(element.size), false, false);
         }
+        if (t->is(Type::Kind::Object))
+            return table_part(Scalar::U64, arguments[0],
+                              2 - static_cast<uint32_t>(wants_size));
         if (t->is(Type::Kind::Str) && wants_size)
             return open_fat(arguments[0]).length;
         if (wants_size)

@@ -141,7 +141,8 @@ bool Program::needs_drop(Type *t)
     if (t->needs_drop)
         return *t->needs_drop;
     t->needs_drop = false;
-    t->needs_drop = has_destructor(t) || parts_need_drop(t);
+    t->needs_drop =
+        t->is(Type::Kind::Object) || has_destructor(t) || parts_need_drop(t);
     return *t->needs_drop;
 }
 
@@ -299,6 +300,23 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
 {
     by = nullptr;
     Type *self = types.resolve(wanted.self(), false);
+    if (self->is(Type::Kind::Object)) {
+        const TraitRef own = object_ref(self, *wanted.trait);
+        if (!own)
+            return Match::None;
+        const size_t mark = types.mark();
+        bool fits = true;
+        for (uint32_t i = 1; i < wanted.arguments.count; i++)
+            fits = fits && types.unify(own.arguments[i], wanted.arguments[i]);
+        if (!fits || !commits)
+            types.undo(mark);
+        if (!fits)
+            return Match::None;
+        auto *made = unit.pool.make<Bound>();
+        made->trait = own;
+        by = made;
+        return Match::One;
+    }
     /* (where f64: Mul<T>, of a literal too) */
     const bool may_be_subject = scope && (scope->in.outer.predicates.count ||
                                           scope->in.inner.predicates.count);
@@ -383,6 +401,9 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
 
 Type *Program::bounded_type(const Bound &by, Name name)
 {
+    const Type *self = TypeTable::known(by.trait.self());
+    if (self->is(Type::Kind::Object))
+        return object_type(*self, name);
     for (const Bound *same = &by; same; same = same->other)
         for (const Bound *b = same; b; b = b->by)
             if (b->path)
@@ -755,6 +776,7 @@ Use Program::use_of_call(Type *f)
     case Type::Kind::Closure:
         return f->closure->use;
     case Type::Kind::Parameter:
+    case Type::Kind::Object:
     case Type::Kind::Opaque: {
         const Bound *by = nullptr;
         if (match_bounds(open_ref(*call_shared_trait, f), false, by) !=

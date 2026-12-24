@@ -58,6 +58,13 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
         out = {.parameters = expected->arguments, .result = expected->element};
         return true;
     }
+    if (expected->is(Type::Kind::Object) && expected->trait &&
+        expected->trait->marker == Marker::Callable) {
+        out = {.parameters =
+                   TypeTable::known(expected->arguments[0])->arguments,
+               .result = expected->arguments[1]};
+        return true;
+    }
     if (!expected->is_open())
         return false;
     for (const Hidden &h : hidden)
@@ -515,6 +522,16 @@ void Checker::finish_closure_use(Expression *e)
         !e->type->closure->captures.empty()) {
         mismatch(e->at, e->adjusted, e->type);
         return;
+    }
+    if (e->adjustment == Adjustment::Unsize) {
+        Type *object = TypeTable::known(e->adjusted->element);
+        Type *f = TypeTable::known(e->type->element);
+        if (object->is(Type::Kind::Object) && object->trait &&
+            f->is(Type::Kind::Closure)) {
+            const TraitRef wanted = program.principal_of(*object, f);
+            if (program.satisfies(wanted, false) == Match::None)
+                unsatisfied(e->at, {.trait = wanted});
+        }
     }
     if (e->kind != Expression::Kind::Call || e->variant || e->callee)
         return;

@@ -414,7 +414,7 @@ static constexpr std::string_view replaced = R"rust(
 #[lang = "sync"] pub trait Sync {}
 #[lang = "copy"] pub trait Copy: Clone {}
 
-#[lang = "clone"] pub trait Clone { fn clone(&self) -> Self; }
+#[lang = "clone"] pub trait Clone: Sized { fn clone(&self) -> Self; }
 impl<T: __Primitive> Clone for T { fn clone(&self) -> T { *self } }
 impl<T: ?Sized> Clone for &T { fn clone(&self) -> &T { *self } }
 
@@ -498,8 +498,12 @@ pub fn max<T: Ord>(a: T, b: T) -> T { a.max(b) }
 /* ---- functions ---- */
 
 #[lang = "fn_once"] pub trait FnOnce<Args> { type Output; }
-#[lang = "fn_mut"] pub trait FnMut<Args>: FnOnce<Args> {}
-#[lang = "fn"] pub trait Fn<Args>: FnMut<Args> {}
+#[lang = "fn_mut"] pub trait FnMut<Args>: FnOnce<Args> {
+    fn call_mut(&mut self, args: Args) -> Self::Output;
+}
+#[lang = "fn"] pub trait Fn<Args>: FnMut<Args> {
+    fn call(&self, args: Args) -> Self::Output;
+}
 
 /* ---- arithmetic operators ---- */
 
@@ -702,12 +706,12 @@ pub trait Iterator {
     type Item;
     fn next(&mut self) -> Option<Self::Item>;
     fn size_hint(&self) -> (usize, Option<usize>) { (0, None) }
-    fn count(mut self) -> usize {
+    fn count(mut self) -> usize where Self: Sized {
         let mut n = 0;
         while let Some(_) = self.next() { n += 1; }
         n
     }
-    fn last(mut self) -> Option<Self::Item> {
+    fn last(mut self) -> Option<Self::Item> where Self: Sized {
         let mut found = None;
         while let Some(x) = self.next() { found = Some(x); }
         found
@@ -716,13 +720,13 @@ pub trait Iterator {
         for _ in 0..n { self.next()?; }
         self.next()
     }
-    fn enumerate(self) -> Enumerate<Self> { Enumerate { of: self, at: 0 } }
-    fn rev(self) -> Rev<Self> { Rev { of: self } }
-    fn zip<B>(self, other: B) -> Zip<Self, B> { Zip { a: self, b: other } }
-    fn chain(self, other: Self) -> Chain<Self> { Chain { a: self, b: other } }
-    fn take(self, n: usize) -> Take<Self> { Take { of: self, left: n } }
-    fn skip(self, n: usize) -> Skip<Self> { Skip { of: self, left: n } }
-    fn step_by(self, step: usize) -> StepBy<Self> {
+    fn enumerate(self) -> Enumerate<Self> where Self: Sized { Enumerate { of: self, at: 0 } }
+    fn rev(self) -> Rev<Self> where Self: Sized { Rev { of: self } }
+    fn zip<B>(self, other: B) -> Zip<Self, B> where Self: Sized { Zip { a: self, b: other } }
+    fn chain(self, other: Self) -> Chain<Self> where Self: Sized { Chain { a: self, b: other } }
+    fn take(self, n: usize) -> Take<Self> where Self: Sized { Take { of: self, left: n } }
+    fn skip(self, n: usize) -> Skip<Self> where Self: Sized { Skip { of: self, left: n } }
+    fn step_by(self, step: usize) -> StepBy<Self> where Self: Sized {
         assert!(step != 0);
         StepBy { of: self, skipped: step - 1, is_first: true }
     }

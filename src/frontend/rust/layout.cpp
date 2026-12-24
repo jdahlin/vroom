@@ -256,6 +256,7 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Parameter:
     case Type::Kind::Constant:
     case Type::Kind::Opaque:
+    case Type::Kind::Object:
     case Type::Kind::Unknown:
         return made;
     }

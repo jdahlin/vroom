@@ -1,0 +1,19 @@
+vtest-expect exit=0
+8
+4 3 2
+shape 16 32
+circle 27 54
+5 50 6 6
+12 1011 11
+4 true
+16 5 6
+30
+15 15
+circle 3
+10507 9
+(1, "x") Some((1, "x"))
+11
+12
+it 0
+it 1
+it 2

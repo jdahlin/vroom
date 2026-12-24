@@ -22,7 +22,9 @@ void FunctionLowering::drop_at(Type *t, Value address, Location at)
 {
     if (!program.needs_drop(t))
         return;
-    if (program.parts_need_drop(t))
+    if (t->is(Type::Kind::Object))
+        unit.unsupported(at, "dropping a trait object");
+    else if (program.parts_need_drop(t))
         unit.unsupported(at, "dropping a value whose parts have destructors");
     else
         call_function(program.method_named(*program.drop_trait, "drop", t),

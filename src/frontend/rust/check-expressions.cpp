@@ -20,6 +20,46 @@ void Checker::adjust(Expression *e, Adjustment how, Type *to)
     e->adjusted = to;
 }
 
+/* e, a reference or pointer to a value of type `from`, as one to the object
+   `to`; false: the type cannot be one, which is reported if it has not the
+   trait */
+bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
+{
+    if (!to->is(Type::Kind::Object) || from->is_open())
+        return false;
+    if (from->is(Type::Kind::Object)) {
+        /* (dyn A as dyn B, where trait A: B) */
+        const size_t mark = types.mark();
+        Type *super = nullptr;
+        if (to->trait != from->trait)
+            super = program.object_of_super(from, to->trait);
+        if (super && types.unify(super, to)) {
+            adjust(e, Adjustment::Unsize, whole);
+            return true;
+        }
+        types.undo(mark);
+        return false;
+    }
+    adjust(e, Adjustment::Unsize, whole);
+    Unmet missing{.trait = program.standard_ref(*program.sized_trait, from)};
+    bool holds = !from->is_unsized();
+    if (holds && to->trait) {
+        const TraitRef wanted = program.principal_of(*to, from);
+        missing.trait = wanted;
+        holds = program.satisfies(wanted, true) != Match::None;
+        const List<Name> names = program.object_types(*to->trait);
+        for (uint32_t i = 0; i < names.count && holds; i++) {
+            missing.binding = names[i];
+            missing.wanted = to->arguments[to->trait->generics.count + i];
+            Type *got = program.associated_type(wanted, names[i]);
+            holds = got && types.unify(got, missing.wanted);
+        }
+    }
+    if (!holds)
+        unsatisfied(e->at, missing);
+    return true;
+}
+
 /* &from as &to: a mutable reference as a shared one, &&T as &T, an array as
    a slice */
 bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
@@ -34,6 +74,8 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
         adjust(e, Adjustment::Unsize, to);
         return true;
     }
+    if (coerce_to_object(e, element, wanted, to))
+        return true;
     if (types.unify(element, wanted)) {
         adjust(e, Adjustment::None, to);
         return true;
@@ -110,6 +152,8 @@ bool Checker::coerce(Expression *e, Type *to)
             adjust(e, Adjustment::Unsize, to);
             return true;
         }
+        if (coerce_to_object(e, element, wanted, to))
+            return true;
         if (!types.unify(element, wanted))
             return false;
         adjust(e, Adjustment::None, to);

@@ -406,6 +406,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             result = convert(*syntax.element, in);
         return types.function(unit.pool.list(elements), result);
     }
+    case TypeSyntax::Kind::Object:
+        return converted_object(syntax, in);
     case TypeSyntax::Kind::Opaque:
         return types.opaque(syntax.function, in.arguments, syntax.number);
     case TypeSyntax::Kind::Constant:

@@ -237,6 +237,21 @@ class Program
     /* an impl of no trait, for t */
     bool match_self(Impl &i, Type *t, List<Type *> &arguments);
 
+    /* ---- trait objects (objects.cpp) ---- */
+    /* the types of the trait and its supertraits that `dyn` names */
+    List<Name> object_types(const Trait &of);
+    /* the trait `wanted` as the object's type has it; none: it has not */
+    TraitRef object_ref(Type *object, const Trait &wanted);
+    Type *object_type(const Type &object, Name name);
+    /* the object's type as one of the supertrait; null: it is none */
+    Type *object_of_super(Type *object, const Trait *super);
+    /* its trait as the type `self` has it */
+    TraitRef principal_of(const Type &object, Type *self);
+    /* the functions in its table, as those of self */
+    void object_functions(const TraitRef &of, OwnedArray<Type *> &out);
+    /* the supertraits, whose tables it has behind the functions */
+    void object_supers(const Trait &of, OwnedArray<const Trait *> &out);
+
     /* ---- constants ---- */
     /* an integer, bool or char constant's bits */
     /* the part of the checked e that is reached and overflows, or null */
@@ -314,6 +329,11 @@ class Program
     /* the unsized last field of the struct t, or null */
     const FieldSyntax *unsized_field(Type *t);
     Type *converted(const TypeSyntax &syntax, const Environment &in);
+    Type *converted_object(const TypeSyntax &syntax, const Environment &in);
+    void require_dispatched(const Trait &of, Location at);
+    Type *bound_by_super(const TraitRef &from, Name name);
+    bool is_dispatched(const Function &f);
+    TraitRef super_named(const TraitRef &from, const Trait &wanted);
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);

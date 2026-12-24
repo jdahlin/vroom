@@ -619,8 +619,8 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
         return v;
     }
     case Adjustment::Unsize:
-        return make_fat(evaluate_kind(e, {}),
-                        size_constant(e->type->element->length), into);
+        return unsize(evaluate_kind(e, {}), e->type->element,
+                      e->adjusted->element, into);
     case Adjustment::FunctionValue:
         if (e->type->is(Type::Kind::Closure))
             return b.symbol_address(crate.closure_symbol(e->type));

@@ -181,6 +181,9 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (definition->symbol)
         return definition->symbol;
     const Function &f = *definition->function;
+    if (f.trait && !f.body)
+        program.unit.unsupported(
+            f.at, "the address of this function of a trait object");
     OwnedArray<char> name;
     if (is_too_deep) {
         /* (nothing is written; a name may be long) */

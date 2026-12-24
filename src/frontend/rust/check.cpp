@@ -628,7 +628,9 @@ void Checker::finish_cast(Expression *e)
         good = from_integer || is_thin_pointer(from) ||
                from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function);
     else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
-        good = to.element->is_unsized() && from.element->is_unsized();
+        good = to.element->is_unsized() && from.element->is_unsized() &&
+               to.element->is(Type::Kind::Object) ==
+                   from.element->is(Type::Kind::Object);
     /* (a reference's coercion to the pointer has been tried) */
     if (from.is(Type::Kind::Reference))
         good = false;
@@ -968,7 +970,10 @@ void Checker::erase()
         Type *t = peel(f->type, count);
         e->peeled = count;
         /* (a type with impls of the Fn traits: core's own do) */
-        if (t->is(Type::Kind::Closure) || t->is(Type::Kind::Adt)) {
+        if (t->is(Type::Kind::Object))
+            e->calls_by = program.use_of_call(t);
+        if (t->is(Type::Kind::Closure) || t->is(Type::Kind::Adt) ||
+            t->is(Type::Kind::Object)) {
             /* (called where it is) */
             adjust(f, Adjustment::None, nullptr);
         } else if (count) {
