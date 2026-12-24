@@ -862,3 +862,17 @@ Template:
   `cxx/run/over.call.object-static-operator-and-surrogate.cpp`.
 - **Class**: B.
 - **Structure**: none; a rule of [over.match.funcs]/4 missed.
+
+### 2026-12-24 A volatile bit-field accessed in pieces (sema2)
+- **Symptom**: found in review: a store to a volatile `int a : 24` was a two-byte and a one-byte
+  store, a read of `{int a : 3; int b : 10; int c : 7;}`'s c an unaligned load of two bytes.
+- **Reduced**: `struct F { int a : 24; }; void f(volatile F *p, int v) { p->a = v; }` on x86-64.
+- **Root cause**: the fix of the entry above took a field's own bytes, and a wider unit only where
+  the run of bit-fields was itself an integer's size: the padding after it was not used.
+- **Why nothing caught it**: the values were right; no test counted a volatile access's pieces.
+- **Fix and test**: `sema2/lower/bit-field-units.cpp` divides a class's bit-fields as clang's
+  accumulateBitFields does; compared with clang's -fdump-record-layouts on random classes (20,000
+  fields on x86-64: no difference; arm64: only where clang's container holds a base's member).
+  `vir-shape/o1-bit-field-units.cpp`.
+- **Class**: A (the width of an access).
+- **Structure**: the units have a file of their own, computed once for a class.

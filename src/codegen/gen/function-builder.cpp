@@ -1082,12 +1082,11 @@ void FunctionBuilder::store(const Place &p, Value v)
             Place piece = unit_piece(p, done);
             uint32_t at = 8 * done;
             done += scalar_size(piece.scalar);
-            /* (a volatile field that is all of the piece is not read, as
-               clang's) */
+            /* (a field that is all of the piece is not read) */
             uint64_t whole =
                 ~uint64_t{0} >> (64 - 8 * scalar_size(piece.scalar));
             Value old = integer(vir::Type::I64, 0);
-            if (!p.is_volatile || ((mask >> at) & whole) != whole)
+            if (((mask >> at) & whole) != whole)
                 old = convert(load(piece), piece.scalar, Scalar::U64);
             Value kept = binary(
                 Binary::And, old,

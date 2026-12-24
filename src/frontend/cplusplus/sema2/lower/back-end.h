@@ -203,6 +203,8 @@ class BackEnd final : public codegen::gen::LaneTables
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
+    /* -mstrict-align */
+    bool aligns_accesses() const;
     /* the personality routine, __cxa_begin_catch and std::terminate */
     struct ExceptionSymbols {
         Symbol personality, begin_catch, terminate;

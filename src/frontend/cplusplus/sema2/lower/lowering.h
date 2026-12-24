@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "bit-field-units.h"
 #include "../context/context.h"
 #include "vtable-layout.h"
 #include "../context/evaluation/evaluator.h"
@@ -613,6 +614,7 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     static uint32_t alignment_in(DataMember member, uint32_t wanted);
     uint32_t alignment_of(Expression e, uint32_t wanted) const;
+    uint32_t access_alignment(Expression e, codegen::gen::Scalar scalar) const;
     uint32_t pointee_alignment(Expression e, uint32_t wanted) const;
     void aligned_object(DataMember member);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
@@ -800,15 +802,11 @@ class Lowering
     void store_packed_bit_field(DataMember field, codegen::gen::Value at,
                                 codegen::gen::Value value, bool is_volatile,
                                 codegen::gen::FunctionBuilder &b);
-    struct ByteRange {
-        uint64_t start = 0, bytes = 0;
-    };
-    ByteRange shared_unit(DataMember field, ByteRange own,
-                          bool is_volatile) const;
+    BitFieldUnit bit_field_unit(DataMember field);
     codegen::gen::Place bit_field_place(DataMember field,
                                         codegen::gen::Value unit,
                                         bool is_volatile,
-                                        codegen::gen::FunctionBuilder &b) const;
+                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value bit_field_value(DataMember field,
                                         codegen::gen::Value unit,
                                         bool is_volatile,
@@ -989,6 +987,8 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
+    /* ... a bit-field's unit, once its class is divided (none: no bytes) */
+    Table<DeclarationIndex, BitFieldUnit> bit_field_units;
     /* ... the locals that have one, which the next function forgets */
     OwnedArray<DeclarationIndex> placed_locals;
     void place_local(Declaration v, codegen::gen::Value at);

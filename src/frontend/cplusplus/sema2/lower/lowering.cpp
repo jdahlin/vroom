@@ -606,7 +606,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
             b.trap();
     }
     if (auto scalar = scalar_of(returns))
-        if (*scalar == Scalar::I32 || *scalar == Scalar::U32)
+        if (!codegen::gen::scalar_is_float(*scalar) && *scalar != Scalar::Ptr &&
+            scalar_bytes(*scalar) <= 4)
             back_end.returns_int32(symbol);
     bool made = finish_body(f.where(), built, b);
     /* ([temp.explicit]/2: an explicit instantiation's too, inline or not) */
@@ -2661,7 +2662,7 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
     Value at = address(glvalue, b);
     Value read = b.load({.address = at,
                          .scalar = scalar,
-                         .align = alignment_of(glvalue, scalar_bytes(scalar)),
+                         .align = access_alignment(glvalue, scalar),
                          .is_volatile = glvalue.type().is_volatile()});
     if (padded_width(glvalue.type()))
         return extended(glvalue.type(), read, b);
@@ -3195,8 +3196,14 @@ uint32_t Lowering::alignment_in(DataMember member, uint32_t wanted)
         wanted = static_cast<uint32_t>(
             std::min<uint64_t>(wanted, offset & (~offset + 1)));
     if (auto owner = member.scope().owner())
-        if (auto of = owner->as_class())
-            wanted = std::min(wanted, of->alignment());
+        if (auto of = owner->as_class()) {
+            /* ([abi:class-types]: as a base class subobject it is placed by
+               its alignment without its virtual bases) */
+            uint32_t of_class = of->alignment();
+            if (of->has_virtual_bases())
+                of_class = std::min(of_class, of->nonvirtual_alignment());
+            wanted = std::min(wanted, of_class);
+        }
     return wanted;
 }
 
@@ -3249,6 +3256,19 @@ uint32_t Lowering::alignment_of(Expression e, uint32_t wanted) const
     default:
         return std::min(wanted, pointee_alignment(e, wanted));
     }
+}
+
+/* what an access of the scalar object `e` designates may take its address to
+   be aligned to: a data member's may be more than its own type's, as its class
+   is laid out (two halves of an aligned class are one store then, under
+   -mstrict-align too) */
+uint32_t Lowering::access_alignment(Expression e, Scalar scalar) const
+{
+    uint32_t wanted = scalar_bytes(scalar);
+    if (e.kind() == ExpressionKind::Member &&
+        !e.accessed_member().type().as_reference())
+        wanted = std::max(wanted, 16u);
+    return alignment_of(e, wanted);
 }
 
 /* [ext:gnu_attributes] aligned of a typedef-name (SymbolAttributes'
@@ -3579,7 +3599,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     const codegen::gen::Place access = {
         .address = address(object, b),
         .scalar = *scalar,
-        .align = alignment_of(object, scalar_bytes(*scalar)),
+        .align = access_alignment(object, *scalar),
         .is_volatile = object.type().is_volatile()};
     Optional<Value> old_left;
     if (e.compound_operator())
@@ -3812,116 +3832,46 @@ void Lowering::store_wide_bit_field(DataMember field, Value at, Value from_,
     }
 }
 
-/* consecutive bit-fields, one memory location ([intro.memory]/3): the bytes
-   of the run that holds `field` */
-struct BitFieldRun {
-    uint64_t field = 0; /* the bit it begins at */
-    uint64_t low = 0, high = 0;
-    bool found = false, ended = false;
-    void end()
-    {
-        ended = found;
-        if (!found)
-            high = 0;
-    }
-    void add(uint64_t bit, uint32_t width)
-    {
-        if (ended)
-            return;
-        if (!width) {
-            end();
-            return;
-        }
-        if (!high)
-            low = bit / 8;
-        high = (bit + width + 7) / 8;
-        found = found || bit == field;
-    }
-};
-
-/* [impl.clang]: the bytes a bit-field is accessed in, more than its own: a
-   volatile one's on AAPCS64 its declared type's aligned container, where no
-   other memory location lies in it; else the run of adjacent bit-fields if
-   that is an integer's size */
-Lowering::ByteRange Lowering::shared_unit(DataMember field, ByteRange own,
-                                          bool is_volatile) const
+/* the unit of the class that `field` is accessed in */
+BitFieldUnit Lowering::bit_field_unit(DataMember field)
 {
-    Class c = *field.scope().owner()->as_class();
-    uint64_t at = field.offset() * 8 + field.bit_shift();
-    uint64_t class_size = context.layout(Type::of_class(c))->size;
-    uint64_t size = context.layout(field.type())->size;
-    uint64_t first = at / (size * 8) * size;
-    bool fits = is_volatile && context.unnamed_bit_fields_align() &&
-                !c.is_dynamic() &&
-                at + field.bit_width() <= (first + size) * 8 &&
-                first + size <= class_size;
-    BitFieldRun run{.field = at};
-    auto unnamed = c.first_unnamed_bit_field();
-    auto pass_unnamed = [&](Optional<DataMember> member) {
-        while (unnamed) {
-            auto next = unnamed;
-            UnnamedBitField one = c.next_unnamed_bit_field(next);
-            if (member && member->index().precedes(one.before))
-                break;
-            unnamed = next;
-            run.add(one.bit_offset, one.width);
-            /* [intro.memory]/3: one of width zero ends the location */
-            if (!one.width && one.bit_offset > first * 8 &&
-                one.bit_offset < (first + size) * 8)
-                fits = false;
-        }
-    };
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        pass_unnamed(*member);
-        if (member->bit_width()) {
-            run.add(member->offset() * 8 + member->bit_shift(),
-                    member->bit_width());
-            continue;
-        }
-        run.end();
-        auto layout = context.layout(member->type());
-        if (layout && member->offset() < first + size &&
-            member->offset() + layout->size > first)
-            fits = false;
-    }
-    pass_unnamed(none_value);
-    if (fits)
-        return {.start = first, .bytes = size};
-    /* (a union's members overlap: no run; the field's bytes rounded up to an
-       integer's size, where the union holds that) */
-    if (c.key() == ClassKey::Union) {
-        uint64_t whole = std::bit_ceil(own.bytes);
-        if (own.start + whole <= class_size)
-            own.bytes = whole;
-        return own;
-    }
-    uint64_t length = run.high - run.low;
-    if (run.found && std::has_single_bit(length) && length <= 8)
-        return {.start = run.low, .bytes = length};
-    return own;
+    DeclarationIndex at = field.index();
+    if (!at.precedes(bit_field_units.next()) ||
+        !bit_field_units[at].access.bytes)
+        divide_bit_fields(
+            context, *field.scope().owner()->as_class(),
+            {.unaligned_is_cheap = !back_end.aligns_accesses(),
+             .volatile_containers = context.unnamed_bit_fields_align()},
+            bit_field_units);
+    return bit_field_units[at];
 }
 
-/* [intro.memory]/3: a bit-field in the bytes its bits are in, and no others:
-   the ones after may be another memory location ("two or more threads of
-   execution can access separate memory locations without interfering with
-   each other"); `unit`: its address, offset() in the class */
+/* [intro.memory]/3: a bit-field in bytes no other memory location shares
+   ("two or more threads of execution can access separate memory locations
+   without interfering with each other"): a volatile one in its unit, any other
+   in its own bytes if they are an aligned integer, else in the unit too;
+   `unit`: its address, offset() in the class */
 codegen::gen::Place Lowering::bit_field_place(DataMember field, Value unit,
                                               bool is_volatile,
-                                              FunctionBuilder &b) const
+                                              FunctionBuilder &b)
 {
     uint64_t at = field.offset() * 8 + field.bit_shift();
     ByteRange range{.start = at / 8,
                     .bytes = (at % 8 + field.bit_width() + 7) / 8};
+    if (is_volatile || !std::has_single_bit(range.bytes) ||
+        range.start % range.bytes) {
+        BitFieldUnit known = bit_field_unit(field);
+        ByteRange whole = known.access;
+        if (is_volatile)
+            whole = known.volatile_access;
+        /* (wider than a register: the field's own) */
+        if (whole.bytes <= 8)
+            range = whole;
+    }
     uint32_t align = 1;
-    if (is_volatile || !std::has_single_bit(range.bytes))
-        range = shared_unit(field, range, is_volatile);
-    Type c = Type::of_class(*field.scope().owner()->as_class());
+    Class c = *field.scope().owner()->as_class();
     if (!field.is_packed_bit_field() && std::has_single_bit(range.bytes) &&
-        !(range.start % range.bytes) &&
-        context.layout(c)->alignment >= range.bytes)
+        !(range.start % range.bytes) && c.alignment() >= range.bytes)
         align = static_cast<uint32_t>(range.bytes);
     int64_t from = static_cast<int64_t>(range.start) -
                    static_cast<int64_t>(field.offset());
