@@ -45,6 +45,10 @@ Both analyses run on the same input; nothing is compared by reading.
 | `vtest sema2-run -O L` | those, built, run, clang's symbols | all pass |
 | `vtest sema2-claims` | types of declarations, resolved names and class layouts against sema1's, in partly refused files too | all agree |
 
+`sema2-run` and `sema2-claims` are not in `src/ci-tests.cmake`
+(found 2026-12-24): only `sema2`, `sema2-programs` and `sema2-model` are, so CI
+compiles the programs but does not run them.
+
 Outcomes are kept apart: agree, refused (`not-yet`, with the subclause),
 not parsed, rejected (clang compiles it: sema2 is wrong), crash, wrong
 result.  A refusal may become an agreement and nothing else: when lifting
@@ -124,34 +128,30 @@ functions or overloaded operators, structured bindings and implicit move
 (M2), braced-init-list ranges, variable length arrays outside a local's own
 type, `clang::musttail`, `clang::code_align`, register variables.
 
-## Checkpoint
+## Where it stands (2026-12-24)
 
-The rest of the port goes one package after another in one worktree
-(branch `sema2/port-rest`, started at `8012183c62`, 2026-12-22), in this
-order: verification, templates, names, expressions and conversions, constant
-evaluation, builtins and extensions, declarations and initialization, classes
-and overloads, statements with lambdas, exceptions, coroutines and recovery,
-ABI and lowering, a sweep of the whole inventory.  sema1's source decides
-what to implement, not the list of failing programs.  This section is kept
-current; it is where work resumes.
-
-- **Package**: the feature "dependent names" is done (checklist below).
-  Work goes by whole language features, not by comparing sema1 file by file.
-  Before it, templates part 1 of 3 (declaring, specializing, instantiating)
-  was compared with sema1.
-- **Groups done**: verification.  Templates groups 1-3 (member declarations
-  at class instantiation, members defined outside their templates, function
-  and variable template declarations); explicit specialization and
-  instantiation; compared with the manifest's rows judged:
-  `sema/instantiation.cpp`, `sema/template/specializations.cpp`,
-  `sema/template/member-definition.cpp`.  The other files of
-  `sema/template/` are not compared.
+- **Results**, x86-64 Linux: `vtest sema2` 677 of 1,017 agree, 313 not yet, 27 not
+  parsed, 0 wrong, 0 crash, 2,169 refusals; all 3,663 programs compile, and
+  `sema2-run -O 2` passes; `sema2-run -O 0`, which also compares symbols with
+  clang's, fails 24; `sema2-claims` 4,704 files, 0 differ.
+- **The refusals** by subclause: [dcl.pre] 227, [expr.const] 190,
+  [dcl.attr.grammar] 145, [lex.name] 144, [basic.scope.param] 89,
+  [module.interface] 65, [dcl.fct.def.coroutine] 63.
+- **Whole features missing**: modules; code for coroutines (they are analysed);
+  function multiversioning; `_BitInt` over 128 bits; blocks; structured exception
+  handling; on the Microsoft target exceptions and dynamic `thread_local`.
+- **The inventory**: 489 rows ported, 379 replaced, 395 partial, 182 missing, 40
+  obsolete, 22 out of scope and 2,418 not classified.  Many notes on "missing" rows
+  are out of date, so the counts say how much was compared, not how much works.
+- **V8** (15.9.135, `packages/` port, feature `sema2`; 2026-12-23): all 2,079
+  C++ files compile, `d8` links and runs.  Its own `mjsunit`: default 9,415
+  of 9,416, stress 9,358 of 9,359, jitless 7,957 of 7,958; the one,
+  `maglev/regress-569376794-1`, is stack use, not sema2's (TODO.md, "Stack
+  frames of large functions").  A clean build is about 30 minutes at `-j 5`.
 - **Known missing in templates** (each refuses):
   - `rules/class/class-specifier.cpp`: an explicit specialization written in
     a class template.  It needs the specialization kept with the template and
     looked for when the member template of a specialization is specialized.
-  - a member enumeration (any enumeration with a qualified enum-head-name)
-    defined outside its class (`rules/declaration/enum-specifier.cpp`).
   - a constrained member function template specialized for one
     specialization of its class: refused because clang rejects it, though
     [temp.expl.spec] seems to allow it.
@@ -163,15 +163,6 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next action**: `_BitInt` (B1 of "Arithmetic types" below); `_Complex`
-  (C1), long double, `__float128`, `_Float16`/`__bf16`, `__int128` and
-  atomics (A1) are done.  After the feature: builtins,
-  builtin templates, type traits, source location.
-- **Windows** (2026-12-22): Microsoft's bit-field layout is in
-  (`context/microsoft-layout.cpp`, classes without virtual bases; unnamed
-  bit-fields on both ABIs); `cxx-run --msvc-root -k sema2` has no failure at
-  -O0..3.  A test that needs a feature the target lacks is a program of its
-  own that says why ("Refused for the Microsoft ABI target" below).
 - **Instantiation depth**: `instantiation-depth-1000` passes with a few
   kilobytes of an 8 MB thread stack to spare; what grows a frame of
   `instantiate_class` or `instantiate_member` turns it into a refusal.
@@ -212,8 +203,7 @@ current; it is where work resumes.
   - parser: `T::T z = x;` as a statement is kept as tokens (ill-formed).
   - codegen: an explicit instantiation's constructors and destructors are
     not in clang's C5/D5 comdat groups.
-  - declarations: a qualified enum-head-name is refused outside an explicit
-    specialization; `operator new` with a dependent first parameter is
+  - declarations: `operator new` with a dependent first parameter is
     accepted; a second declaration of an aligned typedef-name is refused
     (`typedef-aligned-class-name`, the one file `sema2-claims` still fails).
   - names: an `extern "C"` variable declared in two namespaces is two
@@ -227,317 +217,6 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 552 agree, 0 wrong; 3,093 of 3,406 programs
-  compile, 312 not yet, 1 rejected; `sema2-run -O2` all pass (also with
-  VIR's verifiers), `-O0` 39 differ in symbols (the same 39);
-  `sema2-claims` 1 file differs; `diag` and `cxx-run` pass at -O0 and -O2;
-  `--check all`, spec-refs, spec-anchors and g++-14 clean.
-  `-fsyntax-only` against `baee9510ac`: instructions at most +0.23%, peak
-  memory the same.
-- **V8** (15.9.135, `packages/` port, feature `sema2`; 2026-12-23): all 2,079
-  C++ files compile, `d8` links and runs.  Its own `mjsunit`: default 9,415
-  of 9,416, stress 9,358 of 9,359, jitless 7,957 of 7,958; the one,
-  `maglev/regress-569376794-1`, is stack use, not sema2's (TODO.md, "Stack
-  frames of large functions").  A clean build is about 30 minutes at `-j 5`.
-- **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
-  3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
-  differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
-  sema1's lines judged done, 94,130 unclassified.
-
-## The remaining programs
-
-All of `cxx/run`'s C++20 programs compile with these packages done
-(2026-12-23: 3,429 of 3,429; at their start, `f725a7f69e`, 3,181 of 3,428,
-246 refused, 1 rejected).  A
-package is a whole feature: sema1's implementation of it read and ported
-through analysis, constant evaluation, lowering and mangling, not only what
-its programs need.  They go one after another on one branch, a commit each,
-in this order.  A program is listed under the last feature that blocks it as
-far as its refusals show; one that a later package's feature turns out to
-block moves there.
-
-A package is done when its programs are `compiles` in `programs.tsv`, pass
-`vtest sema2-run` at `-O0` and `-O2`, and `vtest sema2` lost nothing.
-
-| | package | what | programs | compile after it |
-|---|---|---|---|---|
-| R1 | Source locations | `__builtin_LINE`, `FILE`, `FILE_NAME`, `FUNCTION`, `FUNCSIG`, `COLUMN`, `source_location`: as default arguments and member initializers they take the caller's place; a default argument used before it is analysed | 10 | 10 |
-| R2 | Predefined names and type traits | `__func__`, `__FUNCTION__`, `__PRETTY_FUNCTION__` everywhere; every type trait sema1 has; `static_assert` of a class or pointer value; `__builtin_common_type` | 19 | 19 |
-| R3 | Attributes of declarations | `pass_object_size`, `pass_dynamic_object_size`, `diagnose_if`, `internal_linkage`, `init_priority`, `no_destroy`, `annotate`, visibility, attributes of class templates, forward declarations, deduction-guides and explicit specializations | 21 | 21 |
-| R4 | Attributes that change code | `cleanup`, `musttail`, `preserve_most`, `forceinline` and `noinline` statements | 14 | 14 |
-| R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | 18 |
-| R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | 8 |
-| R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | 9 |
-| R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | 12 |
-| R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | 6 |
-| R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | 12 |
-| R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | 18 |
-| R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | 15 |
-| R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | 17 |
-| R14 | Class template argument deduction | alias templates, constructor templates with template template-parameters | 5 | 5 |
-| R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | 13 |
-| R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | 9 |
-| R17 | Templates | local statics as template arguments, packs in non-type parameters, variadic conversion functions, constraints' substitution, friends' access, `_BitInt` widths | 12 | 12 |
-| R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | 9 |
-| R19 | Lambdas and expressions | captures of a generic lambda's instantiation, static and constrained lambdas, class operands of assignment and `->*`, `void *` arithmetic, casts to references, subscripts, literal operators, the address of an rvalue | 14 | 14 |
-| R20 | What is left | pack indexing, block pointers, `#pragma pack` of polymorphic classes, `try` without exceptions, computed gotos past destructors | 6 | 6 |
-
-Their programs:
-
-- R1: `builtin-source-location-values`, `constexpr-source-location-object`,
-  `ext.clang.source-location-object`, `source-location-stored`,
-  `vir-direct-default-argument-reference`, `builtin-source-location-type`,
-  `constexpr-source-location`, `old-builtins2`,
-  `source-location-allocation-function`, `vir-direct-source-location`
-- R2: `expr.const-predefined-function-name`, `predefined-func-name`,
-  `predefined-name-unnamed-template-parameter`,
-  `predefined-pretty-function-clang`, `pretty-function-generic-lambda`,
-  `pretty-function-lambda-trailing-return`, `vir-direct-variadic-strings`,
-  `type-traits-class-properties`, `assign-base-nonconst-operator`,
-  `ext.clang-cpp-relocatable-defaulted`,
-  `ext.clang-trivially-equality-comparable-captureless-lambda-member`,
-  `ext.clang-trivially-equality-comparable-class`,
-  `ext.clang.relocatable-constructor-template`, `gnu-builtin-virtual-base`,
-  `trivially-equality-comparable-user-operator`, `type-traits-relocatable`,
-  `builtin-common-type`, `expr.const-member-pointer`, `make-signedness`
-- R3: `ext.gnu.fortify-attributes`, `abi.mangle-overloadable-fortify`,
-  `ext.gnu-inline-overloadable-address`, `ext.gnu.overloadable-static-redecl`,
-  `over.match.best-fortify-wrapper`, `pass-object-size-leading-attribute`,
-  `pass-object-size-member-marker`, `diagnose-if`,
-  `gnu-diagnose-if-typedef-aligned`, `ext.clang-internal-linkage`,
-  `gnu-internal-linkage-empty-parentheses`,
-  `init-priority-static-member-definition`, `init-priority`,
-  `vir-direct-global-init`, `attribute-no-destroy`, `friend-gnu-attributes`,
-  `template-function-attribute-list`,
-  `class-template-declaration-hide-from-abi`, `dcl.align-forward-declaration`,
-  `deduction-guide-attributes`, `explicit-specialization-trailing-attribute`
-- R4: `cleanup-header-function`, `ext.gnu.cleanup-order`, `gnu-cleanup`,
-  `vir-direct-fallbacks`, `musttail-call-always-inline`,
-  `musttail-not-claimed`, `musttail-stack-args`, `musttail`,
-  `vir-direct-musttail`, `attribute-no-destroy-redeclaration`,
-  `musttail-preserve-most`, `preserve-most-fallback`,
-  `vir-direct-attributed-calls`, `statement-msvc-inline`
-- R5: `class.copy.assign-member-by-value-operator`,
-  `class.copy.assign-trivial-beside-templates`,
-  `functional-cast-braced-constructor-template`,
-  `class.base.init-direct-and-virtual-base`, `array-member-special-members`,
-  `array-temporary-destructors`, `class.copy.ctor-default-arguments`,
-  `class.copy.ctor-multidimensional-array-member`,
-  `old-aggregate-class-arrays`, `inherited-class-parameter`,
-  `vir-direct-object-copies`, `trivial-abi`, `class.inhctor.init-virtual-base`,
-  `lambda-invoker-parameter`, `expr.call-ellipsis-class-argument-unevaluated`,
-  `expr.call-ellipsis-class`, `temp.inst-implicit-move-forwarding-ctor`,
-  `temp.deduct.decl-default-deduced-from-return`
-- R6: `declspec-align-after-class`, `declspec-dllimport-variable`,
-  `declspec-property-compound`, `declspec-property-get-put`,
-  `declspec-property-implicit-this`, `unaligned-qualifier`,
-  `ms-calling-convention-abstract-declarator`, `ms-extra-qualification`
-- R7: `class.mem-flexible-array-only-size-zero`, `ext.zero-size-class`,
-  `anonymous-union-flexible`, `sizeof-flexible-array`,
-  `ext.flexible-array-of-class`, `zero-length-array-member`,
-  `zero-length-array-of-destructible-class`, `constexpr-flexible-array-member`,
-  `constant-data-nullptr-boolvector-empty`
-- R8: `auto-reference-to-variable-length-array`, `old-variable-length-array`,
-  `variable-template-specialization-auto`,
-  `alias-of-variably-modified-member-pointer`, `vla-type-ids`,
-  `variable-length-array`, `vir-direct-vla`, `cast-to-variably-modified-type`,
-  `new-parenthesized-array-type`, `vla-parameter`,
-  `mangle-decltype-sizeof-alignof`, `sizeof-extensions`
-- R9: `ext.gnu.typedef-lower-alignment`, `typedef-aligned`,
-  `typedef-aligned-class-name`,
-  `ext.gnu-vector-lax-integer-conversion-overload`,
-  `typedef-aligned-below-scalar`, `ext.gnu.scoped-attributes`
-- R10: `basic.fundamental-gnu-complex-copy`, `complex-initialized-from-call`,
-  `complex-list-initialization`, `constexpr-complex-part-reference`,
-  `gnu-builtin-complex`, `ms-direct-windows-abi`,
-  `temp.inst-member-template-complex-body`, `vir-direct-atomic-complex`,
-  `gnu-complex-arithmetic`, `complex-long-double-abi`, `gnu-complex-types`,
-  `sizeof-contexts`
-- R11: `ext.clang.intrinsic-headers`, `vir-direct-x86-builtins`,
-  `x86-header-calls`, `vir-direct-x86-operators`,
-  `builtin-c23-va-start-result-address`, `builtin-flt-rounds`,
-  `builtin-operator-new`, `ext-clang-builtin-thread-pointer`, `old-builtins`,
-  `vir-direct-builtin-leftovers`, `vir-direct-cpu-builtins`,
-  `vir-direct-vector-minmax`, `clear-padding`, `vir-direct-clear-padding`,
-  `gnu-builtin-eh-return-data-regno`, `gnu-builtin-bswapg`,
-  `volatile-vector-local`, `gnu-vector-casts`
-- R12: `constexpr-builtin-constant-p-speculative`,
-  `constant-member-pointer-through-base`, `constexpr-member-pointer-classes`,
-  `vir-direct-static-nested`, `constexpr-allocator-vector`,
-  `expr.typeid-static-type-and-constant-address`, `typeid-constant`,
-  `constexpr-float-pragma`, `builtin-align-pointer-constant`,
-  `constexpr-long-double-wide-arith`, `constexpr-signaling-nan`,
-  `float-conversion-quiets-snan`, `gnu-builtin-constexpr-strings`,
-  `gnu-builtin-fp-classify`, `vir-direct-builtin-values`
-- R13: `dcl.init.aggr.array-constructible`, `class.temporary-reference-member`,
-  `special-member-entities`, `designated-initializers`, `expr.new-array-list`,
-  `delete-atomic-pointer-conversion`, `expr.delete-class-operand`,
-  `delete-incomplete`, `delete-void-pointer`, `global-allocation-template`,
-  `class.base.init.base-pack-expansion`, `old-alias-pack-partial`,
-  `overload-using-bases-lambda-ctad`, `review-overload-cases`,
-  `string-literal-overloads`, `using-member-two-bases`, `structured-bindings`
-- R14: `alias-template-deduction-general`, `ctad-alias-template`,
-  `deduction-guide-non-template`,
-  `temp.alias-template-all-defaults-without-arguments`,
-  `deduce-template-template-from-template-id`
-- R15: `namespace.udecl-enumerator-access-binding`,
-  `using-enum-access-of-the-declaration`,
-  `using-enum-mixed-using-declarations`, `namespace.udecl-again-and-hidden`,
-  `old-using-operator`, `basic.scope.hiding-enum-beside-function-template`,
-  `basic.scope.hiding-class-then-function-template`,
-  `basic.lookup.classref-qualifier-found-in-object-class`, `opaque-enum`,
-  `qualified-names`, `hidden-class-forward-declaration`,
-  `partial-specialization-qualified-declaration`, `kept-tokens-declarations`
-- R16: `constrained-auto`, `constrained-placeholder`,
-  `explicit-specialization-constructor`,
-  `extern-template-member-specialization`,
-  `temp.expl.spec-member-of-member-class`, `dcl.spec.auto.alias-trailing`,
-  `dcl.spec.auto-trailing-return-placeholder`,
-  `dcl.spec.auto.postponed-hidden-friend-multi`,
-  `explicit-specialization-replaces-class-scope`
-- R17: `temp.arg.nontype-local-static-address`,
-  `template-argument-local-static-inline-function`,
-  `template-argument-local-static-specialization`,
-  `over.match.best-exact-constructor`, `old-template-overload-arity`,
-  `friend-specialization`, `temp-constr-atom-substitution-failure`,
-  `friend-default-argument-specialization`, `member-template-id-expanded-pack`,
-  `temp.variadic-nontype-param-pack-expansion`,
-  `class.conv.fct-template-hides-base-template`, `consteval-member-template`
-- R18: `abi.mangle-subscript-enumerator-qualified-cast`,
-  `class.default.ctor-deleted-new-and-copy-only`, `ctad-constrained-guide`,
-  `namespace.qual-operator-function-call`,
-  `mangle-parameter-in-parameter-type`,
-  `abi.mangle.requires-class-template-member`, `abi.mangle-local-enumeration`,
-  `abi.mangle-index-pack-call`, `rtti-fundamental-info`
-- R19: `expr.prim.lambda.capture-generic-lambda-names-this-by-member-template`,
-  `expr.prim.lambda.capture-this-through-generic-in-lambda`,
-  `temp.deduct.decl-overloaded-partial-explicit`,
-  `expr.prim.lambda.static-attributes`, `old-auto-members`,
-  `abi.mangle-lambda-constraint`, `compound-assignment-sfinae`,
-  `over.match.oper-compound-assignment-sfinae`,
-  `member-pointer-substitution-failure`,
-  `increment-requirement-non-object-pointer`,
-  `expr.static.cast-reference-to-temporary`, `subscript-braced-list`,
-  `lex.ext-raw-literal-operator`, `address_of_temporary`
-- R20: `ext.clang-pack-indexing`, `block-pointer-declarator`,
-  `ext.clang-pack-dynamic-class`, `catch-abstract-reference`, `constant-goto`,
-  `vir-direct-constant-goto`
-
-Left by the packages (refused):
-
-- R20: block literals, calls, casts and dependent forms of block pointers;
-  a block pointer without `-fblocks`.  A pack index that depends on a member
-  template's parameter where the pack is the class's, when only the class is
-  instantiated.  A `#pragma pack`ed class that is polymorphic under the
-  Microsoft layout, or `packed` by attribute.  Accepted but different: `try`
-  under `-fno-exceptions` is a warning (clang errors outside system headers;
-  sema1 accepts it too).
-
-- R19: a generic lambda in a template whose call, decided by the enclosing
-  template alone, chooses among static and non-static members; a generic
-  lambda in a template with a capture-default that names a member of a
-  dependent base by a qualified-id (`Base::at(i)` with `[&]`: `this` is
-  captured once the base is known, when the closure's layout is made and its
-  body is not yet substituted); a suffix with
-  literal operator templates and others.  Accepted but different (the closure's
-  size only, older): a constexpr local whose value alone a dependent
-  expression reads is captured by clang from a generic lambda, not by sema2; a
-  non-generic lambda of a template captures one that clang leaves out.
-- R18: a non-dependent `C(x)` or `new T(x)` of a dependent context's
-  signature (the model keeps no written form of them); what clang cannot
-  mangle (`offsetof`, `__builtin_bit_cast`, `__builtin_choose_expr`,
-  `__builtin_convertvector`); array designators, an overloaded `->` and a
-  rewritten operator call in a signature.
-
-- R16: an explicit specialization in a class template that is no function
-  definition, depends on the class's parameters in its signature or is
-  `constexpr` where its template is not; a constrained placeholder inside a
-  non-type template parameter's type (`C auto*`).
-- R15: a using-declaration of a destroying operator delete; an unscoped
-  enumeration of a namespace, or one of an inline namespace, defined outside
-  it; a partial specialization of a member template declared by a qualified
-  name; a member that several namespaces of an inline namespace set declare.
-- R17: deducing a template-parameter whose type expands an enclosing pack;
-  a `_BitInt` width that names a pack; a block's static variable named by a
-  template argument whose function the unit does not define; an access of a
-  class template's member, other than in a member function's body, that a
-  friend specialization would allow.
-
-- R14: deduction from a designated-initializer-list; a template
-  template-parameter that is constrained, or whose own parameters have
-  defaults or are templates.
-
-- R13: `decltype` of a statement expression in a template (a redeclaration
-  and a substitution of one differ from clang); a mem-initializer expanding
-  packs of an enclosing template, or a pack expanded in part.
-
-- R12: an operation in a directed rounding mode (`FE_UPWARD`, `FE_DOWNWARD`,
-  `FE_TOWARDZERO`; clang folds them); a `__builtin_constant_p` operand whose
-  value depends on an address's number; a pointer to a member that the
-  destination class would name twice; a static or thread_local variable in a
-  lambda's constant evaluation ([dcl.constexpr]/3 is not applied to lambdas);
-  a construction inside an element of `std::allocator`'s storage that is not
-  the element; an allocation whose size is no multiple of the element's.
-
-- R11: `__builtin_os_log_format` and its buffer size, a bare
-  `__builtin_counted_by_ref` and `__builtin_is_within_lifetime`; vector
-  builtins of an enumeration's lanes; `_Float16` and `__bf16` lanes in any
-  vector builtin but fma, sqrt, min and max; lowering AMX's `_internal`
-  builtins.
-- R10: arithmetic, comparisons and conversions of `_Complex _Float16`;
-  `_Complex` of `__int128` and `_BitInt`; a complex non-type template
-  argument; an imaginary literal in a signature's expression (mangling); a
-  use of `__imag__` of a real glvalue that needs an lvalue (assignment,
-  `&`, a reference bound to it: clang accepts and crashes or generates
-  broken code); an explicit cast of a complex value to an `_Atomic` type.
-- R1: `__builtin_FUNCSIG` and `__FUNCSIG__` (MSVC targets'); a member whose
-  default constructor, called for one subobject, takes a source location and
-  is used for another; a temporary a default member initializer binds that
-  must be destroyed in a constant expression.
-- R2: the printed signature of a function with a parameter of function type,
-  a return type written around the name, a trailing return type in a
-  template, or an inherited constructor's; a value category trait of a
-  dependent expression; the trivial relocatability of some unions; the errors
-  clang adds where it explains an unsatisfied `__is_assignable` (performing
-  the assignment again; refused, `[temp.constr.atomic]`, at a failed call,
-  class template-id or static_assert: the 3 runs of
-  `type-traits-unsatisfied-diags-std.cpp`).
-- R3: a reserved `init_priority` (below 101); a `pass_object_size` or
-  `annotate` argument that is not written as a literal (`annotate`: more than
-  the string); a `pass_object_size` allocation function; `internal_linkage`
-  on a class; attributes a class template is given after its definition;
-  comparing dependent alignments of a class's declarations.
-- R4: `preserve_none`; a cleanup function taking a reference or a `bool`,
-  returning a class, or named by a template parameter's dependent name, a
-  cleanup of a VLA, of a reference or in a constant evaluation; a musttail
-  call to a variadic or noreturn function, with a result or a class argument
-  in memory or a temporary argument.  Statement `noinline`, `always_inline`
-  and `forceinline` are hints vcc does not take per call.
-- R5: a variadic inherited constructor; an inherited constructor from a
-  virtual base still passes its parameters to the base-object constructor,
-  which clang's omits.
-- R6: `__vectorcall` and `__regcall` on x86-64, `__ptr32`; a compound
-  assignment or increment of a property whose object or right operand cannot
-  be evaluated twice and needs more than one value shared (a postfix
-  increment of `f()->p`); `__declspec(naked)`, `cpu_dispatch`, and the
-  Microsoft layout's `empty_bases`, `layout_version` and `code_seg`.
-- R7: a flexible array member of a union given elements, or one whose
-  elements are not constants (clang compiles no other; `long double` ones too
-  do not fold), a mem-initializer giving it elements, and pointer
-  arithmetic in a constant expression on objects of no bytes.
-- R8: a variably modified parameter of a template; a variable length array
-  captured by reference (and, in a lambda, a size of one it does not
-  evaluate); a value-dependent bound that is no constant where no one
-  evaluates it (a type trait's or a typeid's type-id).
-- R9 (types are canonical, so an alignment stays with declarations, and
-  with a dependent `typename T::name` or an alias template where a member,
-  variable, typedef or `alignof` takes it).  Refused where it would be
-  lost: `new` of a typedef-name aligned beyond 16; a for-range variable of
-  one; an alias template's argument or a builtin transformation of one; any
-  other dependent use (a parameter, a result, a cast); and a type deduced or
-  `decltype`, `typeof`, `__alignof__` of an expression that may carry one (a
-  call of a function that returns it, a cast, a dereference of a pointer to
-  it), where clang keeps the typedef-name.
 
 ## Conditional operator and composite types
 
@@ -829,7 +508,7 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
     `__fp16`, a type vcc lacks; sema1 has neither); the elementwise and
     reducing vector builtins of them; on arm64 a vector of 4 bytes
   - [x] Windows x64's passing of them (I4)
-- [ ] B1 `_BitInt(N)`
+- [x] B1 `_BitInt(N)` up to 128 bits (wider ones refuse)
 - [x] C1 `_Complex`, imaginary literals: of every integer and
   floating-point type, through analysis, constant evaluation, lowering,
   calls (`__va_arg`, exceptions) and mangling
@@ -999,10 +678,17 @@ a parameter (`ArgumentMatching`).
 
 ## Switching
 
-sema2 becomes the default when: every row is judged and none in scope is
-`missing` or `partial` without an accepted reason; `vtest cxx-run` and
-`cxx-sema` give at least sema1's results with `-fsema2`; the packages of
-`packages/` build and run; compile time and peak memory are at most
-sema1's on Stockfish and OpenTTD; and C++11 to C++26 are either in sema2 or
-kept on sema1 by a decision (C++23 and C++26 are taken, feature by feature:
-PLAN-sema2.md, "Scope").  Then sema1 is removed.
+sema2 becomes the default when all of this holds; then sema1 (`sema/`, `emit/`,
+`vir-build/`) is removed.
+
+| Criterion | Today (2026-12-24) |
+|---|---|
+| **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | a function and one line row; no locals, no types.  Not started |
+| **Editions**: C++11 to C++26 in sema2, or a written decision to keep some on sema1 | C++20 and later; an older edition, and a command without `-std=`, is an error.  **No decision** |
+| `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | C++20 programs: all.  clang's tests: 677 of 1,017 |
+| `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | not in CI; 24 symbol differences at `-O0` |
+| The packages of `packages/` build and run | V8 does; the others not recorded |
+| Compile time and peak memory at most sema1's on Stockfish and OpenTTD | Skia's files: 1,209 G instructions against 1,103 G (2026-12-23) |
+| The Microsoft target: names, layout with virtual bases, exceptions | Itanium names and layout there |
+| `-fcxx-prefix=` (`vbuild`'s prefixes) works, or goes | refused |
+| Every inventory row judged, none in scope `missing` or `partial` without a reason | 2,418 of 3,925 not classified; judge them or drop this criterion |

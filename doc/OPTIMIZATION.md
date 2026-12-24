@@ -1,13 +1,13 @@
 # Optimization levels
 
-vcc has one code generator, **VIR** (`PLAN-vir.md`, `SPEC-vir.md`): the
-shared walker builds an SSA function from the AST, VIR optimizes it,
-allocates registers and lowers it to machine records, which a few clean-up
-passes tidy.  Every function goes through VIR at every level; a function VIR
-cannot compile is an error naming the function and the reason
-(`vcc_cannot_compile_function`; the reasons are `codegen/vir/failure.h`).
-The direct emitter that used to compile those functions is gone.  There are
-no environment variables for optimization.
+vcc has one code generator, **VIR** (`SPEC-vir.md`).  C goes from its AST
+through the walker (`codegen/walk/`) and the VIR builder (`codegen/vir/`);
+C++ builds VIR directly through `codegen/gen/`.  From there both take the
+same way: the pass table (`codegen/vir/pass-table.cpp`), register allocation
+(checked on every compile), the target's lowering to machine records, and the
+clean-ups on those records.  A function VIR cannot compile is an error naming
+the function and the reason (`vcc_cannot_compile_function`; the reasons are
+`codegen/vir/failure.h`).  No environment variable selects an optimization.
 
 The levels are resolved in the driver (`src/driver/optimization.cpp`) into
 `cc_opts.opt` (0-3) and `cc_opts.optimize`.  The options a level turns on are
@@ -18,8 +18,8 @@ one table, `CC_OPTIMIZATIONS` in `src/include/frontend/c/cc.h`.
 | Option | Level | Code generator | `__OPTIMIZE__` |
 |---|---|---|---|
 | `-O0` (default) | 0 | VIR with required construction passes | no |
-| `-O1`, `-Og`, `-O` | 1 | VIR with the SSA clean-up passes (slot promotion, the simplifier, block joining, loop rotation and hoisting, address and increment rows) and local optimizations | yes |
-| `-O2`, `-Os` | 2 | VIR with its optimization passes and the loop vectorizer | yes |
+| `-O1`, `-Og`, `-O` | 1 | nearly every pass: slot promotion, the simplifier, full unrolling, if-conversion, loop hoisting, address and increment rows | yes |
+| `-O2`, `-Os` | 2 | `-O1`'s passes, and `aggregate-copy`, `vector-elements`, `x86-vector-elements`, `vectorize`, `unroll-two`; wider inlining | yes |
 | `-Oz` | 2 | as `-O2` without the loop vectorizer (`-fvectorize` turns it on) | yes |
 | `-O3`, `-O4` and up, `-Ofast` | 3 | as `-O2` (clang and GCC 12+ vectorize at `-O2` too) | yes |
 
@@ -32,8 +32,7 @@ clang, `-ffast-math` is its own option.  The last `-O` on the command line wins.
 
 VIR runs the passes required to construct and lower SSA. The optional
 SSA clean-up passes (`VirbuildPassFlagFromO1` in `codegen/vir/pass-table.cpp`) start at `-O1`, as
-clang's and GCC's do; unrolling, the vectorizer, `unroll-two` and the vector-element rows start at `-O2` (but `x86-vector-elements-below-o2` runs at `-O0` and `-O1`). The walker retains its existing
-`-O0` folding and inlining rules.  At `-O0` and `-O1` one more row,
+clang's and GCC's do.  At `-O0` and `-O1` one more row,
 `fold-constants` (`vir/pass/simplify.cpp`, the simplifier's rules alone),
 makes each pure instruction whose operands are all constants the constant it
 computes, as clang's IR builder folds at every level: `-2.0 + x * (4.0 /
@@ -58,21 +57,18 @@ load of what a store just wrote to a compiler temporary is that value
 
 ### -O1
 
-The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
+Most passes start here ("The passes" below).  Besides them:
 
-- **Front end**: constant folding across a function body
-  (`frontend/c/function-body-fold.c`), library calls known by their arguments
-  (`builtin-library-call.c`).
-- **Walker** (`codegen/walk/`, `codegen/opt/`): multiplication and division by
-  constants as shifts and multiplies (`mulconst.c`, `udivconst.c`,
-  `sdivconst.c`, `divpow2.c`), comparisons against zero and known bounds
-  (`cmpzero.c`, `cmpbounds.c`), repeated subexpressions (`repeated.c`),
-  `~x ^ y` and double unary operators, unused initializers (`unusedinit.c`),
-  values a sibling call can pass on (`sibling-values.c`); `switch` as a jump
-  table, a bit set or a balanced compare tree (`switch.c`, `switch-values.c`).
-- **Inlining**: static and `inline` functions of up to 40 AST nodes.
-- **Registers**: the six most used locals of a function (by loop depth, from
-  the prepass) live in callee-saved registers.
+- **Front end** (C): constant folding across a function body
+  (`frontend/c/function-body-fold.cpp`), library calls known by their arguments
+  (`builtin-library-call.cpp`).
+- **The C walker's choices on the AST** (`codegen/opt/`): division by
+  constants as multiplies and shifts (`udivconst.cpp`, `sdivconst.cpp`,
+  `divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
+  unused initializers; `switch` as a jump table, a bit set or a balanced
+  compare tree.  C++ does not go through the walker, so C++ still divides by a
+  constant with `div`/`idiv` (TODO.md).
+- **Inlining**, see `-O2`.
 - **Calls**: sibling calls as tail calls (`-fno-optimize-sibling-calls` turns
   them off; never at `-O0`).  A forwarding wrapper (`return f(args);` alone)
   jumps without a frame.  Any other call in tail position (`return f(...);`, or
@@ -91,126 +87,79 @@ The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
   slot's address that only loads, stores and copies use does not count.  A
   record result in two registers is passed on by a jump too, when the
   function returns exactly those, in order.
-- **Records** (`arch/a64/codegen/opt.c`, `func.c`): the clean-up passes over
+- **Records** (`arch/a64/codegen/opt.cpp`, `codegen/rec/`): the clean-up passes over
   each function's machine records: liveness, copies, slots, extensions, dead
   records, folds, flags, unreachable code and fall-throughs, a frame only when
-  needed, branch relaxation (`src/scripts/record-passes.py` counts what each
-  changes).
+  needed, branch relaxation.
 - **x86-64**: the frame pointer is omitted in leaves (`-fno-omit-frame-pointer`
   keeps it).
 
-### -O2: VIR
+### Inlining
 
-Every function goes through VIR (`codegen/vir/build-attempt.cpp`).  A
-function VIR cannot build or lower is an error; the reasons are in
-`codegen/vir/failure.h`, and `src/scripts/vir-failures.py` counts them over the
-suites, a kernel sample, PostgreSQL and SQLite.  `-g` changes no
-code: both lowerings write a line-table row at each block and wherever the
-source location of VIR's instructions changes (`vir_loc`, SPEC-vir.md 22.7;
-vtest dwarf -O 2`, `vtest opt-debug`).
+- **C**, in the walker, per call site.  At `-O1`: `static` and `inline`
+  functions of up to 40 AST nodes.  At `-O2`: a static function called once up
+  to 4000 nodes, other callees up to 150 nodes counting what they inline
+  themselves (600 when constant arguments fold them); a call in no loop takes a
+  callee of up to 40 only, unless it is declared `inline`.  An external function
+  of the unit is a candidate too, unless it is `weak` or `noinline`.
+- **C++**, on VIR (`vir/inline.cpp`, limits in
+  `codegen/vir/build-attempt.cpp`); `PLAN-vir-inline.md` is the plan to do the
+  same for C.
 
-What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
+### The passes
 
-1. **The walk**, with inlining per call site: a static function called once
-   is inlined up to 4000 AST nodes, other callees up to 150 nodes counting
-   what they inline themselves (600 when constant arguments fold them).  A
-   call in no loop takes a callee of up to 40 only, unless it is declared
-   `inline` or is a C++ template or in-class function. An external
-   function of the unit is a candidate too, as in clang, unless it is `weak`
-   or `noinline` (`-O1` inlines only `static` and `inline` ones).
-2. **The end of the walk** (`pipeline.cpp`): jumps to empty blocks that only
-   jump on are threaded, and a walker register read in another block than its
-   writer goes through a slot (`variables.cpp`), which `promote` turns into a
-   block parameter from `-O1`.
-3. **Canonical form** (`canon`): blocks in reverse postorder, unreachable
-   ones dropped.
-4. **Promotion and slot memory** on VIR, in this order: `promote`
-   (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
-   values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
-   bytes the value the last store wrote (at `-O2` also 0 for bytes a zero memset still
-   holds); `dead-stores` (`vir/pass/dead-stores.cpp`) removes a store none of whose bytes a
-   load of its slot reads, when the slot's address does not escape, except volatile stores
-   and stores to a pinned slot.  A dump after `canon` still has the stores `dead-stores`
-   removes.
-5. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
-   `simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp`, on VIR after `canon`):
-   algebraic rules, value numbering over the dominator tree (a load's entry is keyed by its
-   address, width and sign extension, not its result type: an i32 and an i64 load of the same
-   bytes with the same extension find each other, subject to the memory checks), loads forwarded from stores and
-   earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
-   simplification run a second time
-   when simplification freed a slot's address.
-   After it, on VIR, in this order: `aggregate-copy`
-   (`vir/pass/aggregate-copy.cpp`) copies records no further than needed: a
-   temporary filled and copied once is filled at the copy's destination, a
-   callee's memory result is written where it is copied to, and a zeroed
-   record with a few fields copies as the zero fill and those fields;
-   `vector-elements` (`vir/pass/vector-elements.cpp`) builds a vector that a slot's element
-   stores have just filled (the set intrinsics) with `vsplat` and `vinsert`, and on x86-64
-   `x86-vector-elements` (`arch/x64/vir/vector-elements.cpp`) the 256- and 512-bit ones
-   (vsplat, `vpbroadcast`, `vpblendd`; from 16-, 32- and 64-bit stores; at -O0 and -O1 too, as
-   `x86-vector-elements-below-o2`, where a set intrinsic's lanes are separate loads: a 32-byte
-   load of narrower stores is not forwarded and stalls);
-   `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
-   through a choice of slot addresses (a select or block parameter: an
-   inlined function returning a reference to an argument) into a choice of
-   the loaded values, so that the slots can be promoted; then the second
-   promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
-   `vir/alias.cpp`).
-   From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has
-   no effect and ends: its back edge is marked `finite` (C11 and later and C++ let a loop whose
-   condition is not constant be taken to end, as clang; `-f[no-]finite-loops`), or a counter
-   provably reaches a value from outside.  A value read after the loop is computed first
-   only when the loop counts in steps of one to its bound and the value grows by the same
-   amount each round.
-   Before `simplify`, `unroll` (`vir/pass/unroll.cpp`, on VIR after `canon`) unrolls in full a straight-line
-   loop without calls whose counter, step and bound are constants, up to 16
-   iterations and 640 instructions;
-   with `-fvectorize`, a loop of scalars only up to 8, longer ones being the
-   vectorizer's.  Then `unroll-branches` (`vir/pass/unroll-branches.cpp`)
-   unrolls in full a loop that branches or calls inside when a test of a
-   counter with a constant start and step, on every round's path, bounds it to
-   at most 8 rounds and 480 instructions (a LEB128 decoder's byte loop); the
-   values read after it go through slots that `promote-again` makes values
-   again.
-6. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
-   result is a value become one compare chain (arm64: `ccmp`).
-7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
-   arms become selects (`csel`, `cmov`).
-8b. **x86-64's operator rules** (`x86-operators`, `arch/x64/vir/operators.cpp`, a VIR pass of
-   the x86-64 target's own, after `join-blocks`): the elementwise max and min as `pmaxsw` and
-   `pminsw`, `x + (y - z)` on integer lanes as `(x + y) - z` with z's load behind the sum (each
-   load a memory operand), `pand` with all ones dropped, a shift by a constant vector count
-   by an immediate.
-8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
-   constant that several loads and stores use is added again in front of each,
-   so that every one folds it as its displacement instead of sharing an `lea`.
-9. **Carry placement** (`vir/pass/carry-placement.cpp`, on VIR): the compare that asks whether
-   an unsigned addition wrapped (`s < x` after `s = x + y`) or an unsigned
-   subtraction borrowed (`x < y` beside `x - y`) moves to right behind it, and
-   the lowerings read it from that instruction's flags (`adds`/`subs` and a
-   condition on arm64, `add`/`sub` and `setb`, `jb` or `cmovb` on x86-64)
-   instead of comparing again.  A multi-word addition written in C and the C
-   bodies of `__builtin_addc`/`__builtin_subc` are the shape.
-   On VIR after carry placement, in this order: **hoist-loop-loads** and **increment-sink**
-   (`vir/pass/`, both below): loads the loop never writes moved in front of it, and an addition
-   of a constant moved behind its base's last use in the block.  Then, once, `shift-counts`
-   (`codegen/vir/shift-counts.cpp`, a row of the builder's table after `increment-sink` and
-   before `compact` and `redundant-extensions`): a shift reads its count from in front of an
-   extension or truncation, which the simplifier's rules make; its dump is the first that
-   shows the narrowed counts.
-10. **Register allocation** (`vir/alloc.c`, `SPEC-vir.md` 15): greedy, in block
-   order, on SSA, with parallel moves on edges; callee-saved registers chosen
-   per function.
-11. **Lowering** (`arch/a64/vir/`, `arch/x64/vir/`): block layout with loop
-    rotation (the test at the bottom of a loop) and duplication of a loop's
-    entry test; on arm64, shrink-wrapping (the prologue only on the paths
-    that need a frame; not with `-fasynchronous-unwind-tables` on ELF).
-12. **Records**: the same clean-up passes as `-O1`.
+The rows of `codegen/vir/pass-table.cpp`, in the order they run.  Unless the
+place says otherwise a row is the pass of that name in `vir/pass/`.  "From" is
+the first level that runs it.  A row marked (*) runs only if a pass since the
+last unmarked one changed the function.
+
+| Row | From | What it does |
+|---|---|---|
+| `canon` | `-O0` | canonical form: blocks in reverse postorder, unreachable ones dropped (`vir/vir.cpp`) |
+| `tail-recursion` | `-O1` | a self call in tail position is a loop (today also with `-fno-optimize-sibling-calls`: TODO.md) |
+| `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`); block parameters with one value go |
+| `slot-forwarding` | `-O0` | a load of a slot is the value last stored there |
+| `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
+| `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands |
+| `address-sink` | `-O0`, `-O1` only | x86-64: an access's address computed right before it |
+| `delete-loops` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes |
+| `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
+| `loop-entry-fold` | `-O1` | a loop's test known on entry |
+| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`) |
+| `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
+| `aggregate-copy` | `-O2` | records copied no further than needed |
+| `vector-elements`, `x86-vector-elements` | `-O2` | a vector built from the element stores that filled its slot; the 256- and 512-bit ones on x86-64 (`arch/x64/vir/vector-elements.cpp`; at `-O0` and `-O1` as `x86-vector-elements-below-o2`) |
+| `slot-address-loads`, `promote-again`, then `trivial-again`*, `simplify-again`*, `dead-stores-again`* | `-O1` | a load through a choice of slot addresses is a choice of loaded values, so that the slots promote |
+| `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
+| `condition-merge`, `simplify-merged`* | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`) |
+| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`) |
+| `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
+| `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
+| `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop |
+| `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
+| `overwritten-stores` | `-O1` | a store another store covers before any read |
+| `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
+| `x86-operators` | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`) |
+| `address-clone`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement |
+| `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
+| `pointer-inductions`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together |
+| `hoist-loop-constants-again` | `-O1` | |
+| `unroll-two` | `-O2` | vector loops unrolled by two |
+| `hoist-loop-addresses`, `hoist-loop-loads` | `-O1` | see the options below |
+| `address-sink-late` | `-O1` only | x86-64 |
+| `increment-sink` | `-O1` | see the options below |
+| `rotate-form` | `-O1` | x86-64: rotates |
+| `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
+| `compact` | off | only with `-fvir-passes=+compact` |
+| `redundant-extensions` | `-O1` | see the options below |
+
+After the table: register allocation (`vir/register-allocation.cpp`,
+SPEC-vir.md 15), the lowering (`arch/*/vir/`: block layout, loop rotation, on
+arm64 shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
 
 ### The vectorizer (`-O2` and up)
 
-- **The loop vectorizer** (`vir/pass/vectorize.cpp`, on VIR, `RESEARCH-vectors.md`):
+- **The loop vectorizer** (`vir/pass/vectorize.cpp`, SPEC-vir.md 7.5):
   innermost loops of straight-line bodies with 4- and 8-byte elements at
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
@@ -221,7 +170,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
   or and xor, at forward unit strides.  An index `off + i` of 32-bit
   unsigned values counts as linear, behind a run-time test that it does not
   wrap in the vector iterations.
-- **Loop constants** (`codegen/vir/loop-constants.c`): in an innermost loop
+- **Loop constants** (`vir/pass/hoist-loop-constants.cpp`): in an innermost loop
   without calls, up to six constants that cost instructions each round (a
   symbol's address, a floating-point constant, a compare's bound that is not
   an immediate) are made once in front of the loop.
@@ -231,7 +180,7 @@ Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 ## Options for one optimization
 
 Each row of `CC_OPTIMIZATIONS` is `-fNAME` and `-fno-NAME`, on from its level
-up.  An option overrides the level whatever their order.  The VIR clean-up passes run from `-O1`, the rest from `-O2`.
+up.  An option overrides the level whatever their order.
 
 | Option | From | What it does |
 |---|---|---|
@@ -270,37 +219,14 @@ by v++ and vcc alike.  They work at every level.
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
 | `-fno-vir-check` | without the allocation checker, which runs on every function at every level (`-fvir-check`, the default); a failure is an internal error (status 70) naming the function |
 | `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`src/scripts/vir-failures.py`) |
-| `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes (at `-O1` only its required rows run, whatever the items); `codegen/vir/pass-table.c` |
+| `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes; `codegen/vir/pass-table.cpp` |
 | `-fvir-bisect-limit=N`, `-f[no-]vir-bisect-print`, `-fvir-bisect-function=NAME` | clang's `-opt-bisect-limit` for wrong code: a pass that offers items (slot promotion: each slot) transforms only the first N of a function, `-fvir-bisect-print` names each (`BISECT: running #k pass=P ...`), `-fvir-bisect-function` limits the count to one function; binary search N for the first bad item |
 | `-fvir-vectorize-report` | a line per innermost loop the vectorizer looked at: vectorized, or why not |
 | `-fvir-ccmp=select\|all\|none` | which compare pairs the condition merge joins: where if-conversion follows (default), every pair, none |
-| `-fvir-probe=MASK` | a `nop` after each allocator edit of the kinds in MASK (bits 0-7 on both targets; x86-64 adds 8 definition store, 9 lowering, 10 edge exchange), to count them by instructions retired (`arch/a64/vir/moves.c`, `arch/x64/vir/moves.c`) |
-| `-fvir-map` | x86-64: each allocator edit between `# vl-site` and `# vl-end` comments in the assembly, and the allocator's decisions (`vl-function`, `vl-entry`, `vl-slot`) on stderr (`src/scripts/sqlite/vir-edits.py`) |
+| `-fvir-probe=MASK` | a `nop` after each allocator edit of the kinds in MASK (bits 0-7 on both targets; x86-64 adds 8 definition store, 9 lowering, 10 edge exchange), to count them by instructions retired (`arch/a64/vir/moves.cpp`, `arch/x64/vir/moves.cpp`) |
+| `-fvir-map` | x86-64: each allocator edit between `# vl-site` and `# vl-end` comments in the assembly, and the allocator's decisions (`vl-function`, `vl-entry`, `vl-slot`) on stderr |
 | `-fvir-map-function=NAME` | x86-64: `-fvir-map` and `-fvir-probe` in function NAME alone; never changes another function's code |
 
-The harnesses take the level as an option: `src/scripts/vcc-ctests.py -O1|-O2|-O3`
-(vcc's level; clang's reference stays at `-O2`) and `--vflags` for vcc-only
-flags, `src/scripts/vir-failures.py --level`, `src/scripts/sched-measure.py emit -O`.
-The code-shape checks of `vtest asm-contracts` were written for the
-direct emitter and are off (it compiles and runs every level); VIR's gaps
-against their rules are in TODO.md.
-
-## Measurements (2026-11-13, M1 Pro, shared machine under load)
-
-| | `-O0` | `-O1` | `-O2` | `-O3` |
-|---|---|---|---|---|
-| C suites, `vcc-ctests.py` (2129 tests) | | 2129 pass | 2129 pass | 2129 pass |
-| TSVC_2 checksums (151) | | 151 | 151 | 151 |
-| TSVC_2, G cycles (clang -O3: 4.77) | | 23.76 | 9.30 | 6.35 |
-| sqlite3.c `-c`, wall, 1 thread | 0.17 s | 0.21 s | 0.68 s | 0.70 s |
-| sqlite3.c `__text` bytes | 1 216 396 | 933 500 | 1 252 108 | 1 253 268 |
-
-`-O2` code is larger than `-O1`'s because of the inliner.  Compile cost of
-the switch, `src/scripts/vbench.py gate` against the commit before it (the kernel
-corpus, `-c -O2`, one thread, instructions retired): the front end and the
-assembler unchanged, code generation +90 % (708 to 1348 M instructions),
-the whole compile +9.5 % (+18 % cycles).  PLAN-vir.md's V7 proposes at most
-+15 % for `-O2` compilation in total.  The arm64 kernel
-(`src/scripts/vccd-kbuild.sh`, `-O2`, now through VIR) builds in 17.1 s at `-j 6`
-on the loaded machine and boots Debian (`src/scripts/boot-test.py`); VIR lowers
-about half of its functions (inline assembly is most of the rest).
+The test suites take the level as an option (`vtest vcc -O 1`, TESTING.md).
+How fast the generated code is, against clang, is measured with
+llvm-test-suite; the order of the goal is clang's `-O0`, then `-O1`, then `-O2`.
