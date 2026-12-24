@@ -591,10 +591,12 @@ bool handle_fp_exceptions(Job *job, const char *, const char *behavior)
 
 bool handle_fp_model(Job *job, const char *, const char *model)
 {
-    const bool strict = !strcmp(model, "strict");
-    job->rounding_math = strict;
-    job->strict_exceptions = strict;
-    if (strict || !strcmp(model, "precise"))
+    const bool strict = !strcmp(model, "strict"),
+               precise = !strcmp(model, "precise");
+    /* (precise leaves what was asked of the environment, as clang does) */
+    if (!precise)
+        job->rounding_math = job->strict_exceptions = strict;
+    if (strict || precise)
         job->fast_math = 0;
     return true;
 }

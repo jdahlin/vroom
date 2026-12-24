@@ -58,6 +58,8 @@ Template:
 - **Root cause**: value numbering began to use floating-point values past calls, guarded by
   the function's `fenv` flag, which only `-frounding-math` and `FENV_ACCESS` set.  The other
   ways to ask were accepted and had no effect on it.
+  The first fix missed `clang fp contract(off) exceptions(strict)` in C++, which looked at the
+  pragma's first clause alone (`cxx/run/fp-exceptions-later-clause`).
 - **Why nothing caught it**: the pass came with a test of `-frounding-math` alone.
 - **Fix and test**: one flag for every spelling (`Options::fp_environment`,
   `pragma_reads_environment`).  `vcc/fp-exceptions-strict`, `vcc/float-control-except` and
