@@ -2428,14 +2428,19 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     continue;
                 uint32_t arg = f->extra[f->insns[t].c + j];
 
-                if (arg < q && ax.reg[arg] < 128 &&
-                    VIR_REGISTER_CLASS(ax.reg[arg]) == c &&
-                    (a->registers->callee[c] >>
-                         VIR_REGISTER_NUMBER(ax.reg[arg]) &
-                     1)) {
+                if (arg >= q || ax.reg[arg] >= 128 ||
+                    VIR_REGISTER_CLASS(ax.reg[arg]) != c)
+                    continue;
+                if (a->registers->callee[c] >>
+                        VIR_REGISTER_NUMBER(ax.reg[arg]) &
+                    1) {
                     h = ax.reg[arg];
                     break;
                 }
+                /* (a value passed to two parameters named its register to one: a loop's, and
+                   that of the way past the loop) */
+                if (h == vir::VirRegisterNone)
+                    h = ax.reg[arg];
             }
             int vr = vir::alloc_argument_register_vote(a, b, j, c, h);
 

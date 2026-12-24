@@ -1,6 +1,5 @@
 /*
- * rotate-loops: a loop that tests first tests at its end, behind a test in front of it, when a load can
- * then leave it.
+ * rotate-loops: a loop that tests first tests at its end, behind a test in front of it.
  *
  *     b0: br h(0)                              b0: brif 0 < n, g, x
  *     h(i): brif i < n, b, x                   g:  br b(0)
@@ -9,10 +8,14 @@
  *         br h(i + 1)                              br h(i + 1)
  *     x:                                       h(i'): brif i' < n, l, x     l: br b(i')
  *
+ * The loop is then entered without a jump to the test, and the first test often knows more: 0 < n is
+ * a test of n alone (n > 0), and one of two constants (0 < 2048) is not made.  Clang does this to
+ * every loop.
+ *
  * The body of a `for` or `while` may not run at all, so a load in it cannot go in front of the loop:
  * the program might not have made it.  With the first test in front the body is the header, which
  * runs whenever the loop is entered, and block g is entered only then: hoist-loop-loads and
- * loop-carried-loads work on that.  A first test of two constants (0 < 2048) is not made.
+ * loop-carried-loads work on that.
  *
  * The header becomes the block of the test at the end and keeps its parameters, so the latches stay
  * as they are; behind a single latch it needs none and joins it (join-blocks).  A value of it that the loop reads is a parameter of the body, one that is read
@@ -23,8 +26,10 @@
  *    ROTATE_INSNS_MAX instructions, none that writes memory, calls or is volatile;
  *  - nothing else goes to the block behind the test;
  *  - what the header computes is read only in the loop, and behind the exit when only the header goes there;
- *  - some load of it leaves the loop then (loop-accesses.h).
- * A loop at a time: each is an edit of its own, up to ROTATE_LOOPS_MAX.  -fno-rotate-loops leaves the pass out.
+ *  - its header is short (ROTATE_SHORT_MAX instructions with the branch), or some load leaves the
+ *    loop then (loop-accesses.h).
+ * A loop at a time: each is an edit of its own, up to ROTATE_LOOPS_MAX.  Behind them the
+ * blocks are put in order again: the way past a loop in front of it, its exit behind.  -fno-rotate-loops leaves the pass out.
  */
 #include "loop-accesses.h"
 #include "vir/edit.h"
@@ -36,8 +41,8 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t ROTATE_INSNS_MAX = 10, ROTATE_VALUES_MAX = 16,
-                   ROTATE_LOOPS_MAX = 32;
+constexpr uint32_t ROTATE_INSNS_MAX = 10, ROTATE_SHORT_MAX = 4,
+                   ROTATE_VALUES_MAX = 16, ROTATE_LOOPS_MAX = 32;
 
 struct ValueList {
     std::array<uint32_t, ROTATE_VALUES_MAX> value = {};
@@ -165,6 +170,15 @@ bool load_leaves(LoopAccesses *loop, const Rotation &r, uint32_t count)
     return false;
 }
 
+/* a header that is little more than the test: once more in front costs no more than the jump to a
+   test at the end, and the first one often knows more (0 < n: a test of n alone) */
+bool header_is_short(const vir::Function *f, const Rotation &r)
+{
+    const vir::Block &k = f->blocks[r.header];
+
+    return k.insn_count - k.parameter_count <= ROTATE_SHORT_MAX;
+}
+
 bool rotation_find(LoopAccesses *loop, uint32_t h, Rotation *r)
 {
     const vir::Function *f = loop->f;
@@ -186,7 +200,8 @@ bool rotation_find(LoopAccesses *loop, uint32_t h, Rotation *r)
         f->blocks[r->body].predecessor_count != 1 ||
         (f->blocks[r->exit].flags & vir::VirBlockFlagLpad))
         return false;
-    return load_leaves(loop, *r, count) && readers_find(*loop, r);
+    return (header_is_short(f, *r) || load_leaves(loop, *r, count)) &&
+           readers_find(*loop, r);
 }
 
 /* the header made once more: its values there, by their place in the header */
@@ -246,8 +261,25 @@ struct HeaderCopy {
                 }
                 in = decided(in);
             }
+            constant_to_the_right(&in);
             value[v - old.first] = ed->insert(in, v);
         }
+    }
+
+    /* 0 < n as n > 0: a compare takes a constant as its second operand */
+    void constant_to_the_right(vir::Insn *in) const
+    {
+        int64_t k = 0;
+
+        if (in->op != vir::Op::Icmp ||
+            !vir::alias::integer_constant(ed->f, in->a, &k) ||
+            vir::alias::integer_constant(ed->f, in->b, &k))
+            return;
+        std::swap(in->a, in->b);
+        in->flags = static_cast<uint16_t>(
+            (in->flags & ~15u) |
+            static_cast<uint32_t>(
+                vir::int_condition_swapped(vir::int_condition(in))));
     }
 
     /* the header's debug values in front of v, for the instruction made next */
@@ -464,9 +496,12 @@ bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx)
         if (!rotate(loop, r, ctx))
             return changed;
     }
-    /* (the test behind a single latch) */
-    if (changed)
+    /* (the test behind a single latch; an exit is behind its loop, not among the loop's blocks,
+       where the allocator would keep the loop's values over it) */
+    if (changed) {
         vir::join_blocks_run(f, ctx);
+        vir::blocks_reverse_postorder(f);
+    }
     return changed;
 }
 

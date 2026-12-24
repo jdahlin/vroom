@@ -71,7 +71,7 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
      {X64OpOri, X_DESC(X_D | X_U, X_P | X_W)},
      {X64OpXori, X_DESC(X_D | X_U, X_P | X_W)},
      {X64OpImuli, X_DESC(X_D | X_U, X_P | X_W)},
-     /* A zero (possibly variable) shift count preserves flags. */
+     /* A zero (possibly variable) shift count preserves flags: x64_record_effects. */
      {X64OpShli, X_DESC(X_D | X_U, X_P | X_R | X_W)},
      {X64OpShri, X_DESC(X_D | X_U, X_P | X_R | X_W)},
      {X64OpSari, X_DESC(X_D | X_U, X_P | X_R | X_W)},
@@ -169,9 +169,8 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
      {X64OpGot, X_DESC(X_D, RecordEffectLoad | RecordEffectTrap)},
      {X64OpXchg,
       X_DESC(X_D | RecordOperandUses0 | X_U, X_MEM | RecordEffectBarrier)},
-     {X64OpXadd,
-      X_DESC(X_D | RecordOperandUses0 | X_U, X_MEM | RecordEffectBarrier |
-                                                 X_W)},
+     {X64OpXadd, X_DESC(X_D | RecordOperandUses0 | X_U,
+                        X_MEM | RecordEffectBarrier | X_W)},
      {X64OpCmpxchg,
       {.registers = X_U | X_V,
        .flags = X_MEM | RecordEffectBarrier | X_W,
@@ -303,6 +302,11 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
         f.flags &= static_cast<uint16_t>(~RecordEffectWritesFlags);
         f.flags |= RecordEffectFloat;
     }
+
+    if ((i->opcode == X64OpShli || i->opcode == X64OpShri ||
+         i->opcode == X64OpSari) &&
+        (i->immediate & 31))
+        f.flags &= static_cast<uint16_t>(~RecordEffectReadsFlags);
 
     /* Only MOV and narrow ALU/atomic operations can leave GPR high bits.
 	 * SETCC and EXT contain a widening move; LD also always widens GPRs.

@@ -89,10 +89,10 @@ static void vx_target_label(void *ctx, uint32_t label)
     x64_label((static_cast<X64VirContext *>(ctx))->context, label);
 }
 
-/* 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
 static void vx_target_loop_align(void *ctx)
 {
-    x64_vir_text_append(static_cast<X64VirContext *>(ctx), "\t.p2align\t4\n");
+    x64_vir_text_append(static_cast<X64VirContext *>(ctx),
+                        codegen::x64_loop_alignment);
 }
 
 /* The epilogue in front of the cold blocks, so that the last block that returns falls into it: only

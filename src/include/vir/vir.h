@@ -422,6 +422,30 @@ enum class IntCondition : uint32_t {
     Ugt = 8,
     Uge = 9
 };
+/* the condition of b ? a that a ? b has */
+constexpr IntCondition int_condition_swapped(IntCondition condition)
+{
+    switch (condition) {
+    case IntCondition::Slt:
+        return IntCondition::Sgt;
+    case IntCondition::Sle:
+        return IntCondition::Sge;
+    case IntCondition::Sgt:
+        return IntCondition::Slt;
+    case IntCondition::Sge:
+        return IntCondition::Sle;
+    case IntCondition::Ult:
+        return IntCondition::Ugt;
+    case IntCondition::Ule:
+        return IntCondition::Uge;
+    case IntCondition::Ugt:
+        return IntCondition::Ult;
+    case IntCondition::Uge:
+        return IntCondition::Ule;
+    default:
+        return condition;
+    }
+}
 /* icmp in's condition */
 inline IntCondition int_condition(const struct Insn *in);
 
