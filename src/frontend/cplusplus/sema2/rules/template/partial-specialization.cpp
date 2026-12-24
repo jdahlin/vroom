@@ -36,6 +36,30 @@ arguments_of(const OwnedArray<TemplateArgument> &a)
 static void deducible(const Context &context, const TemplateArgument &argument,
                       uint16_t depth, OwnedArray<bool> &used);
 
+/* [temp.deduct.type]/9: "If the template argument list of P contains a pack
+   expansion that is not the last template argument, the entire template
+   argument list is a non-deduced context." */
+static bool expands_before_the_last(const Context &context,
+                                    Specialization written)
+{
+    bool expanded = false;
+    for (TemplateArgument argument : written.arguments()) {
+        if (expanded)
+            return true;
+        if (argument.kind != TemplateArgumentKind::Pack) {
+            expanded = argument.expansion;
+            continue;
+        }
+        for (TemplateArgument element :
+             context.elements(argument).arguments()) {
+            if (expanded)
+                return true;
+            expanded = element.expansion;
+        }
+    }
+    return false;
+}
+
 static void deducible(TemplateParameterPosition position, uint16_t depth,
                       OwnedArray<bool> &used)
 {
@@ -110,6 +134,8 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         Specialization s = context.specialization(*written);
         if (auto position = s.of().parameter_position())
             deducible(*position, depth, used);
+        if (expands_before_the_last(context, s))
+            return;
         for (TemplateArgument argument : s.arguments())
             deducible(context, argument, depth, used);
     }
@@ -311,6 +337,9 @@ names_reference_parameter(const Context &context, Template of,
 {
     uint32_t next = 0;
     for (TemplateArgument argument : arguments) {
+        /* (more than the parameters: one of them is an expansion) */
+        if (next == of.parameter_count())
+            break;
         TemplateParameter parameter = of.parameter(next++);
         if (argument.kind == TemplateArgumentKind::Pack &&
             context.elements(argument).argument_count())
@@ -339,10 +368,12 @@ static Checked parameters_deducible(
     for (uint32_t i = 0; i < parameters.size(); i++)
         used.append(false);
     deducible(context, specialized, depth, used);
-    bool any = false;
-    for (bool named : used)
-        any = any || named;
-    if (!any && !parameters.empty())
+    bool dependent = false;
+    for (TemplateArgument argument :
+         context.specialization(*specialized.as_dependent_specialization())
+             .arguments())
+        dependent = dependent || context.is_dependent(argument);
+    if (!dependent && !parameters.empty())
         return context.ill_formed(id.template_id().name(),
                                   "temp.class.spec.match",
                                   "partial specialization of '{}' does not "
