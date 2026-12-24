@@ -1,0 +1,11 @@
+sema2-non-addressable-library-functions.cpp:16:22: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:16:45: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:16:88: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:16:115: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:17:39: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:18:15: note: in instantiation of function template specialization 'g' requested here
+sema2-non-addressable-library-functions.cpp:19:46: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:21:16: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:22:17: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:22:43: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:22:85: error: taking address of non-addressable standard library function [namespace.std]

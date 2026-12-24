@@ -107,6 +107,10 @@ void virbuild_folded_note(const VirbuildLowering *d, uint32_t i,
     case vir::Op::Mul:
     case vir::Op::Shl:
     case vir::Op::Ext:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Icmp:
+    case vir::Op::Fcmp:
         d->folded[i] = 1;
         break;
     default:

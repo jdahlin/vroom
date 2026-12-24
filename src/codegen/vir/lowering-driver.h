@@ -103,6 +103,13 @@ struct VirbuildLowering {
     mutable uint32_t mark_depth = 0, mark_pending = UINT32_MAX;
 };
 
+/* -g: the lowering made value i in the flags or in memory alone: its register is never written */
+inline void virbuild_value_unwritten(const VirbuildLowering *d, uint32_t i)
+{
+    if (d->folded)
+        d->folded[i] = 1;
+}
+
 /* the chases, the layout, then each block in it that is not chased away, then after_blocks */
 VPRIV void virbuild_lower_body(const VirbuildLowering *d);
 /* shrink-wrapping (SPEC-vir.md 15.12): the layout with the blocks in front of the save point first,

@@ -210,6 +210,71 @@ Value Lowering::condition_value(Expression condition, bool only_tested,
     return value;
 }
 
+/* whether evaluating `e` makes no temporary object, so that nothing is
+   destroyed after it (false: it may) */
+static bool makes_no_temporary(Expression e)
+{
+    if (e.is_prvalue() && e.type().as_class())
+        return false;
+    switch (e.kind()) {
+    case ExpressionKind::Literal:
+    case ExpressionKind::Name:
+    case ExpressionKind::This:
+    case ExpressionKind::Enumerator:
+        return true;
+    case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Conversion:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Unary:
+    case ExpressionKind::Binary:
+    case ExpressionKind::Logical:
+    case ExpressionKind::Assignment:
+    case ExpressionKind::Member:
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+        break;
+    default:
+        return false;
+    }
+    for (uint32_t i = 0; i < e.operand_count(); i++)
+        if (!makes_no_temporary(e.operand(i)))
+            return false;
+    return true;
+}
+
+/* [impl.clang]: each operand of a condition's && and || is branched on: no
+   bool is stored and read back */
+void Lowering::branch_operands(Expression condition, bool only_tested,
+                               codegen::gen::Label yes, codegen::gen::Label no,
+                               FunctionBuilder &b)
+{
+    if (condition.kind() == ExpressionKind::Logical && !decided(condition) &&
+        !decided(condition.left()) && !decided(condition.right())) {
+        codegen::gen::Label right = b.label();
+        if (condition.is_logical_and())
+            branch_operands(condition.left(), true, right, no, b);
+        else
+            branch_operands(condition.left(), true, yes, right, b);
+        b.place(right);
+        branch_operands(condition.right(), only_tested, yes, no, b);
+        return;
+    }
+    b.branch_if(condition_value(condition, only_tested, b), yes, no);
+}
+
+void Lowering::branch_condition(Expression condition, bool only_tested,
+                                codegen::gen::Label yes, codegen::gen::Label no,
+                                FunctionBuilder &b)
+{
+    if (condition.kind() == ExpressionKind::Logical &&
+        makes_no_temporary(condition)) {
+        branch_operands(condition, only_tested, yes, no, b);
+        return;
+    }
+    b.branch_if(condition_value(condition, only_tested, b), yes, no);
+}
+
 /* [stmt.while]/1, [stmt.do]/2, [stmt.for]/1: the condition tested before
    each execution of the body (after it, of a do), a for's expression
    evaluated after the body and before the next test; continue jumps to
@@ -237,13 +302,12 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
     if (auto condition = s.loop_condition();
         condition && !constant(*condition).value_or(0)) {
         ends = true;
-        Value value = condition_value(*condition, false, b);
-        if (failed)
-            return;
         Label ended = exit;
         if (live.size() > iteration)
             ended = b.label();
-        b.branch_if(value, body, ended);
+        branch_condition(*condition, false, body, ended, b);
+        if (failed)
+            return;
         if (live.size() > iteration) {
             b.place(ended);
             destroy_live(iteration, live.size(), b);

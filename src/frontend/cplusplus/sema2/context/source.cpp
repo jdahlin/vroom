@@ -185,11 +185,9 @@ uint8_t SourceReader::alignment_limit(SyntaxRef written) const
 
 bool SourceReader::writes_bits(Location at) const
 {
-    std::array<char, 64> text{};
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, text.data(), text.size());
-    (void)tokens.spelling(at.token, &spelled);
-    return text[0] == '0' && text[1];
+    OwnedBuffer text;
+    size_t n = tokens.spelling(at.token, text.get());
+    return n > 1 && text.data()[0] == '0';
 }
 
 Optional<Name> SourceReader::target_features(SyntaxRef written,
@@ -209,6 +207,60 @@ Optional<Name> SourceReader::target_features(SyntaxRef written,
     }
     common::buffer_append(features.get(), "", 1);
     return name_of(features.data());
+}
+
+SymbolVisibility SourceReader::pragma_visibility(Location at)
+{
+    switch (tokens.visibility_pragma_at(at.token)) {
+    case PragmaVisibility::None:
+        break;
+    case PragmaVisibility::Default:
+        return SymbolVisibility::Default;
+    case PragmaVisibility::Protected:
+        return SymbolVisibility::Protected;
+    case PragmaVisibility::Hidden:
+        return SymbolVisibility::Hidden;
+    }
+    return SymbolVisibility::Unsaid;
+}
+
+void SourceReader::attributed_namespace(SyntaxRef written)
+{
+    tokens.attributed_namespace(written.first_token(), written.end_token());
+}
+
+size_t SourceReader::symbol_pragma_count() const
+{
+    return tokens.files.symbol_pragmas.size();
+}
+
+size_t SourceReader::symbol_pragmas_before(SyntaxRef written)
+{
+    return tokens.symbol_pragmas_before(written.first_token());
+}
+
+SymbolPragma SourceReader::symbol_pragma(size_t i) const
+{
+    return tokens.files.symbol_pragmas[i];
+}
+
+void SourceReader::report(const SymbolPragma &pragma, DiagnosticId id)
+{
+    size_t length = 0;
+    const char *name =
+        tokens.files.identifiers.spelling(pragma.name - 1, &length);
+    tokens.pp.diagnostics.issue(id, pragma.at).text(name, length);
+}
+
+void SourceReader::report_not_applied(const SymbolPragma &pragma, bool variable)
+{
+    size_t length = 0;
+    const char *name =
+        tokens.files.identifiers.spelling(pragma.name - 1, &length);
+    (tokens.pp.diagnostics.issue(DiagnosticId::RedefineExtnameNotApplied,
+                                 pragma.at)
+     << static_cast<int>(variable))
+        .text(name, length);
 }
 
 Location SourceReader::location(SyntaxRef written) const
@@ -247,11 +299,11 @@ Location SourceReader::closing_brace(Location open) const
 static size_t unreserved_spelling(TokenStream &tokens, TokenIndex token,
                                   std::array<char, 64> &out)
 {
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, out.data(), out.size() - 1);
-    size_t n = tokens.spelling(token, &spelled);
-    if (spelled.failed)
+    OwnedBuffer spelled;
+    size_t n = tokens.spelling(token, spelled.get());
+    if (n >= out.size())
         return 0;
+    memcpy(out.data(), spelled.data(), n);
     if (n > 4 && out[0] == '_' && out[1] == '_' && out[n - 1] == '_' &&
         out[n - 2] == '_') {
         memmove(out.data(), out.data() + 2, n - 4);
@@ -321,12 +373,10 @@ Name SourceReader::name(SyntaxElement identifier)
         SyntaxElement suffix = written.suffix_identifier();
         if (!suffix.is_token())
             suffix = written.literal();
-        std::array<char, 256> text{};
-        common::Buffer spelled{};
-        buffer_fixed(&spelled, text.data(), text.size());
-        size_t n = tokens.spelling(suffix.token(), &spelled);
+        OwnedBuffer text;
+        size_t n = tokens.spelling(suffix.token(), text.get());
         size_t from = n;
-        while (from > 0 && text[from - 1] != '"')
+        while (from > 0 && text.data()[from - 1] != '"')
             from--;
         return literal_operator_name({text.data() + from, n - from});
     }

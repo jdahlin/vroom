@@ -1,5 +1,5 @@
 /* ifuncs defined in the executable: a static and a global one, called, taken by address (code and data) and
-   compared; each is a PLT entry whose slot gets an R_AARCH64_IRELATIVE relocation */
+   compared; each is a PLT entry whose slot gets an IRELATIVE relocation */
 #include <stdio.h>
 
 static int impl_a(int x) { return x + 1; }

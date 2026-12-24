@@ -49,6 +49,7 @@ void Lowering::begin_unwinding(bool terminates)
     terminate_block = none_value;
     terminate_pad = none_value;
     function_terminates = terminates;
+    parameters_live = 0;
     stack_object = false;
     cleaning_up = false;
     unwinding_depth = none_value;
@@ -116,7 +117,8 @@ uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
         outer = live[i - 1].node;
     for (; i < depth; i++) {
         LiveObject &entry = live[i];
-        if (entry.kind == LiveObject::Kind::Done ||
+        if ((function_terminates && i < parameters_live) ||
+            entry.kind == LiveObject::Kind::Done ||
             (entry.kind == LiveObject::Kind::Object &&
              (!entry.of || trivially_destructible(*entry.of))))
             continue;

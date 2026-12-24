@@ -506,6 +506,9 @@ static_assert(sizeof(vir::DebugValue) == 32, "a debug value is 32 bytes");
 /* constant.flags of a debug value whose constant is a slotaddr: the variable is the memory at
    that address (a local left in its slot), not the address (D5b) */
 inline constexpr uint16_t VIR_DEBUG_VALUE_MEMORY = 1;
+/* constant.flags of a debug value that has a value: the variable is its low 32 bits, so the
+   value may lose the others (not in the text form) */
+inline constexpr uint16_t VIR_DEBUG_VALUE_LOW32 = 2;
 
 struct Function {
     uint32_t version; /* 1 */
@@ -920,6 +923,9 @@ void location_add(vir::Function *f,
                   uint32_t loc); /* a run starting at the next instruction */
 /* D5a: variable takes value v (0: none) from the next instruction on; a constant v is copied */
 void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v);
+/* instruction v is about to compute something else in place: a source variable that had its value
+   has none any more (optimized out), not the new one */
+void debug_values_forget(vir::Function *f, uint32_t v);
 /* the record's value as an operand of the function as it is: a constant record's is 0 */
 void debug_values_sort(
     vir::Function *f); /* by before, keeping the order of equal ones */

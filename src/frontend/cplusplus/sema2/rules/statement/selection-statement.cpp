@@ -179,7 +179,7 @@ StatementRules::consteval_if(SelectionStatement written,
     Expression evaluated = new (context)
         TypeTraitExpression(at, Type::fundamental(FundamentalType::Bool), 0,
                             TypeTraitKind::IsConstantEvaluated, {});
-    return new (context) IfNode(at, none_value, evaluated, *made[0], made[1]);
+    return new (context) ConstevalIfNode(at, evaluated, *made[0], made[1]);
 }
 
 Analysed<bool> StatementRules::constexpr_if_value(Expression condition)

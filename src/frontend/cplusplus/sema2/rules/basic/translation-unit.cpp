@@ -5,6 +5,7 @@
  *         declaration-seq_opt
  *         global-module-fragment_opt module-declaration declaration-seq_opt private-module-fragment_opt
  */
+#include "../declaration/symbol-pragmas.h"
 #include "../expression/constant-expression.h"
 #include "linkage.h"
 #include "../declaration/declarations.h"
@@ -37,7 +38,9 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
             declaration(d);
     }
+    SymbolPragmaRules(context).finish();
     TemplateRules(context).define_used();
+    ConstantExpressionRules(context).check_addressed(none_value);
     ConstantExpressionRules(context).check_awaited();
     LinkageRules(context).check_used();
 }

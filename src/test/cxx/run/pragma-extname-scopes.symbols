@@ -1,0 +1,10 @@
+_Z16overloaded_lateri global
+_Z5not_ci weak
+_ZN5names12in_namespaceEv global
+_ZN5names16overloaded_laterEv global
+defined_function global
+defined_inline weak comdat
+defined_variable global
+main global
+overloaded_later weak
+renamed_c global

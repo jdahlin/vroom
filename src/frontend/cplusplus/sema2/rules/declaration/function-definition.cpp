@@ -528,18 +528,16 @@ Analysed<Function>
 DeclarationRules::deleted_definition(syntax::FunctionBody written,
                                      Function function, bool redeclared)
 {
-    std::array<char, 512> text{':', ' '};
-    common::Buffer read{};
-    buffer_fixed(&read, text.data() + 2, text.size() - 3);
+    OwnedBuffer read;
+    common::buffer_append(read.get(), ": ", 2);
     Optional<Name> message;
     if (SyntaxElement literal = syntax::deleted_message(written)) {
-        if (!message_text(context, literal, &read) || read.failed)
+        if (!message_text(context, literal, read.get()))
             return context.not_yet(literal,
                                    "ext:clang_deleted_function_message",
                                    "a deleted function's message with a "
                                    "prefix or an escape");
-        text[read.n + 2] = '\0';
-        message = context.name_of(text.data());
+        message = context.name_of(read.data());
     }
     if (redeclared) {
         Failed failed = context.ill_formed(

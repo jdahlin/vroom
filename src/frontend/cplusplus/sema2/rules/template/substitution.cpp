@@ -42,7 +42,8 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
 {
     Location at = pattern.where();
     auto written = pattern.overload_arguments();
-    if ((!written || !pattern.is_type_dependent()) && instances.empty())
+    if ((!written || !pattern.is_type_dependent()) && instances.empty() &&
+        !outside_of)
         return pattern;
     /* ([temp.dep.type]/1: the current instantiation's members are the
        specialization's) */
@@ -570,18 +571,68 @@ used_again(Context &context, Expression made, bool same)
     return ConstantExpressionRules(context).used_again(made, same);
 }
 
+/* [temp.inst]/4: the objects an expression makes and destroys are the
+   instantiation's, the template's own definition made none; `made` may be the
+   template's expression, which nothing analyses again */
+void Substitution::mark_objects(Expression pattern, Expression made)
+{
+    Location at = pattern.where();
+    /* (a new-expression destroys no object, and a constructor the class
+       declares makes its subobjects where it is defined) */
+    bool of_new = new_initializer && *new_initializer == pattern;
+    if (made.is_prvalue())
+        if (auto c = made.type().as_class();
+            c && !(of_new && c->is_constructed_elsewhere()))
+            context.mark_constructed(*c, at, !of_new);
+    switch (made.kind()) {
+    case ExpressionKind::New: {
+        /* [expr.new]/24: the destructor is potentially invoked for the
+           elements of an array */
+        Type allocated = made.type().as_pointer()->pointee();
+        bool array = made.new_form().counted || allocated.as_array();
+        auto c = allocated.element_type().as_class();
+        if (c && (array || !c->is_constructed_elsewhere()))
+            context.mark_constructed(*c, at, array);
+        break;
+    }
+    case ExpressionKind::Delete: {
+        /* [expr.delete]/7: but by a destroying operator delete, of an object
+           whose destructor is not virtual */
+        DeleteForm form = made.delete_form();
+        auto pointer = made.operand().type().as_pointer();
+        if (!pointer || (form.usual.destroying && !form.virtual_))
+            break;
+        if (auto c = pointer->pointee().element_type().as_class())
+            context.mark_constructed(*c, at);
+        break;
+    }
+    case ExpressionKind::Destroy:
+        if (auto c = made.destroyed_type().as_class();
+            c && !c->is_pattern() && !c->is_destroyed_elsewhere())
+            context.mark_constructed(*c, at);
+        break;
+    default:
+        break;
+    }
+}
+
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     auto made = place(pattern);
+    bool named_again = made && *made == pattern &&
+                       made->kind() == ExpressionKind::Name &&
+                       made->named().as_function();
     if (made && !made->is_value_dependent() &&
-        (made->kind() == ExpressionKind::Call ||
+        (named_again || made->kind() == ExpressionKind::Call ||
          made->kind() == ExpressionKind::MemberCall ||
          made->kind() == ExpressionKind::Construct ||
-         made->kind() == ExpressionKind::AddressOf)) {
+         made->kind() == ExpressionKind::ValueInitialize)) {
         made = used_again(context, *made, *made == pattern);
         if (!made)
             return made;
     }
+    if (made && !context.within.unevaluated)
+        mark_objects(pattern, *made);
     /* [dcl.type.decltype]/1: a parenthesized id-expression or member access
        stays one, whatever it names with the arguments */
     if (made && pattern.parentheses() != 0 && made->parentheses() == 0 &&
@@ -907,6 +958,9 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
 {
     ScratchFrame<Expression> substituted(context.scratch);
     Restore<Optional<SharedOperand>> operand(shared, shared);
+    Restore<Optional<Expression>> object(new_initializer, none_value);
+    if (pattern.kind() == ExpressionKind::New)
+        new_initializer = pattern.object_initializer();
     bool assignment = pattern.kind() == ExpressionKind::Assignment;
     bool changed = false;
     /* (a call's callee, unresolved or a dependent member access, is

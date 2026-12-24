@@ -401,6 +401,131 @@ void Preprocessor::floating_point_pragma_directive(const PreprocessingToken *t,
     files.floating_point_pragma_seen = true;
 }
 
+/*
+ * [ext:gnu_pragmas] "GCC visibility push(default | hidden | internal |
+ * protected)" and "GCC visibility pop" (GCC manual, Visibility Pragmas):
+ * the visibility of what is declared until the matching pop.
+ */
+void Preprocessor::visibility_pragma_directive(const PreprocessingToken *t,
+                                               size_t count)
+{
+    SourceLocation end = t[count - 1].location + t[count - 1].extent;
+    if (count > 2 && spelled_as(files, t[2], "pop")) {
+        if (count > 3) {
+            diagnostics.issue(DiagnosticId::PragmaExtraTokens, t[3].location)
+                << "visibility";
+            return;
+        }
+        if (files.visibility_stack.empty()) {
+            diagnostics.issue(DiagnosticId::PragmaPopVisibilityMismatch,
+                              t[2].location);
+            return;
+        }
+        files.visibility_pragma = files.visibility_stack.back();
+        files.visibility_stack.resize(files.visibility_stack.size() - 1);
+        return;
+    }
+    if (count <= 2 || !spelled_as(files, t[2], "push")) {
+        SourceLocation at = end;
+        if (count > 2)
+            at = t[2].location;
+        diagnostics.issue(DiagnosticId::PragmaExpectedIdentifier, at)
+            << "visibility";
+        return;
+    }
+    if (count <= 3 || !punctuator_is(files, t[3], "(")) {
+        SourceLocation at = end;
+        if (count > 3)
+            at = t[3].location;
+        diagnostics.issue(DiagnosticId::PragmaExpectedLparen, at)
+            << "visibility";
+        return;
+    }
+    if (count <= 4 || !is_identifier(t[4])) {
+        SourceLocation at = end;
+        if (count > 4)
+            at = t[4].location;
+        diagnostics.issue(DiagnosticId::PragmaExpectedIdentifier, at)
+            << "visibility";
+        return;
+    }
+    if (count <= 5 || !punctuator_is(files, t[5], ")")) {
+        SourceLocation at = end;
+        if (count > 5)
+            at = t[5].location;
+        diagnostics.issue(DiagnosticId::PragmaExpectedRparen, at)
+            << "visibility";
+        return;
+    }
+    if (count > 6) {
+        diagnostics.issue(DiagnosticId::PragmaExtraTokens, t[6].location)
+            << "visibility";
+        return;
+    }
+    auto value = PragmaVisibility::None;
+    if (spelled_as(files, t[4], "default")) {
+        value = PragmaVisibility::Default;
+    } else if (spelled_as(files, t[4], "hidden") ||
+               spelled_as(files, t[4], "internal")) {
+        value = PragmaVisibility::Hidden;
+    } else if (spelled_as(files, t[4], "protected")) {
+        value = PragmaVisibility::Protected;
+    } else {
+        OwnedBuffer spelling;
+        files.spelling(t[4], spelling.get());
+        diagnostics
+            .issue(DiagnosticId::AttributeUnknownVisibility, t[1].location)
+            .text(spelling.data(), spelling.size());
+        return;
+    }
+    files.visibility_stack.append(files.visibility_pragma);
+    files.visibility_pragma = {.value = value,
+                               .push = ++files.visibility_pushes};
+}
+
+/*
+ * [ext:gnu_pragmas] "weak symbol", "weak symbol1 = symbol2" (GCC manual,
+ * Weak Pragmas) and "redefine_extname oldname newname" (Symbol-Renaming
+ * Pragmas): kept for the analysis, which knows the declarations.
+ */
+void Preprocessor::symbol_pragma_directive(const PreprocessingToken *t,
+                                           size_t count)
+{
+    SymbolPragma asked;
+    asked.weak = spelled_as(files, t[0], "weak");
+    const char *kind = "redefine_extname";
+    if (asked.weak)
+        kind = "weak";
+    size_t other = 2;
+    size_t end = 3;
+    if (asked.weak && count > 2 && punctuator_is(files, t[2], "=")) {
+        other = 3;
+        end = 4;
+    } else if (asked.weak) {
+        other = 0;
+        end = 2;
+    }
+    for (size_t i : {size_t{1}, other}) {
+        if (!i || (i < count && is_identifier(t[i])))
+            continue;
+        SourceLocation at = t[count - 1].location + t[count - 1].extent;
+        if (i < count)
+            at = t[i].location;
+        diagnostics.issue(DiagnosticId::PragmaExpectedIdentifier, at) << kind;
+        return;
+    }
+    if (count > end) {
+        diagnostics.issue(DiagnosticId::PragmaExtraTokens, t[end].location)
+            << kind;
+        return;
+    }
+    asked.name = identifier(t[1]) + 1;
+    if (other)
+        asked.other = identifier(t[other]) + 1;
+    asked.at = t[1].location;
+    files.symbol_pragmas.append(asked);
+}
+
 /* the pp-tokens of a pragma directive or of a _Pragma ([cpp.pragma.op]) */
 void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
                                   SourceLocation at)
@@ -433,6 +558,12 @@ void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
         spelled_as(files, t[1], "attribute") &&
         files.behavior.has(Extension::ClangPragmaAttribute))
         attribute_pragma_directive(t, count);
+    if (count > 1 && spelled_as(files, t[0], "GCC") &&
+        spelled_as(files, t[1], "visibility"))
+        visibility_pragma_directive(t, count);
+    if (spelled_as(files, t[0], "weak") ||
+        spelled_as(files, t[0], "redefine_extname"))
+        symbol_pragma_directive(t, count);
     if (!known_pragma(*this, t[0]))
         diagnostics.issue(DiagnosticId::WarnPragmaIgnored, t[0].location);
 }

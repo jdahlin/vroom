@@ -1112,6 +1112,12 @@ bool Statement::is_constexpr_if() const
     return record.kind == StatementKind::If && record.constant;
 }
 
+bool Statement::is_consteval_if() const
+{
+    const auto &record = home->statements[slot];
+    return record.kind == StatementKind::If && record.consteval_;
+}
+
 Optional<Statement> Statement::else_statement() const
 {
     return handle<Statement>(
@@ -1313,6 +1319,17 @@ uint32_t ParameterList::required() const
     while (n && home->parameters[list.first.after(n - 1)].has_default)
         n--;
     return n;
+}
+
+bool ParameterList::needs_no_argument() const
+{
+    uint32_t before_defaults = required();
+    uint32_t i = 0;
+    uint32_t needed = 0;
+    for (Parameter parameter : *this)
+        if (i++ < before_defaults && !parameter.type.as_pack_expansion())
+            needed++;
+    return needed == 0;
 }
 
 bool operator==(ParameterList a, ParameterList b)
@@ -3081,22 +3098,16 @@ bool Class::default_constructor_is_implicit() const
    constructor with no parameters)" */
 bool Class::has_default_constructor_template() const
 {
+    bool found = false;
     for (Declaration d : members()) {
         auto t = d.as_template();
-        if (!t || t->templated() != DeclarationKind::Function || !t->pattern())
+        if (found || !t || t->templated() != DeclarationKind::Function ||
+            !t->pattern())
             continue;
         Function f = *t->pattern()->as_function();
-        if (!f.is_constructor())
-            continue;
-        uint32_t needed = 0;
-        for (Parameter parameter : f.parameters())
-            needed +=
-                static_cast<uint32_t>(!parameter.default_argument &&
-                                      !parameter.type.as_pack_expansion());
-        if (needed == 0)
-            return true;
+        found = f.is_constructor() && f.parameters().needs_no_argument();
     }
-    return false;
+    return found;
 }
 
 Optional<Function> Class::provided_destructor() const
@@ -3297,8 +3308,11 @@ bool Class::lacks_subobject() const
 bool Class::is_destroyed_elsewhere() const
 {
     auto provided = provided_destructor();
-    return provided && !provided->is_defaulted() && !provided->body() &&
-           !provided->instantiated_from();
+    if (!provided || provided->is_defaulted() || provided->body())
+        return false;
+    /* (an instantiation's is defined here where its template's is) */
+    auto pattern = provided->instantiated_from();
+    return !pattern || !pattern->is_defined();
 }
 
 bool Class::is_constructed_elsewhere() const

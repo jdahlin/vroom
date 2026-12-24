@@ -78,11 +78,14 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         /* [stmt.dcl]/1: a static_assert-declaration declares nothing */
         [&](StaticAssertDeclaration s) -> Result {
             auto kept = DeclarationRules(context).static_assert_kept(s);
-            if (!kept)
+            /* (one that failed changes nothing of what the function computes:
+               it is defined for the constant expressions that call it) */
+            if (!kept && (kept.failure().why != Failure::Diagnosed ||
+                          context.is_trapping()))
                 return kept.failure();
             /* [temp.res]/8: a value-dependent one waits for each
                instantiation */
-            if (*kept)
+            if (kept && *kept)
                 return new (context) StaticAssertNode(
                     context.location(s), **kept, SyntaxRef(s).index().index());
             ScratchFrame<Variable> none(context.scratch);

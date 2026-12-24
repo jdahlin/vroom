@@ -1399,6 +1399,7 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
                         sizeof(Record));
             e->x64_context->record_count--;
             codegen::debug_rows_record_delete(e, context->setcc_record);
+            virbuild_value_unwritten(&context->drv, value);
         }
     } else {
         int size = x64_vir_type_size(context->function->insns[value].type);

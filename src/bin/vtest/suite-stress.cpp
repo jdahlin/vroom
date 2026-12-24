@@ -51,7 +51,7 @@ constexpr int internal_error_status = 70;
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 51> table = {{
+constexpr std::array<StressCase, 53> table = {{
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -160,6 +160,22 @@ constexpr std::array<StressCase, 51> table = {{
      .expect = Expect::Any,
      .args = "",
      .pattern = nullptr,
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
+    {.name = "pp-if-parens-200k-preprocess",
+     .expect = Expect::Error,
+     .args = "-E",
+     .pattern = "nested too deeply",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
+    {.name = "pp-embed-limit-parens-200k",
+     .expect = Expect::Error,
+     .args = "-std=c23 -E",
+     .pattern = "nested too deeply",
      .budget_seconds = 0,
      .closed_stdout = false,
      .address_space = 0,
@@ -601,7 +617,12 @@ void generate(const StressCase &c, const char *dir, const char *root)
         t.add("int x;");
         t.repeat("} x;", 100000);
         t.add("\n");
-    } else if (!strcmp(name, "pp-if-parens-200k")) {
+    } else if (!strcmp(name, "pp-embed-limit-parens-200k")) {
+        t.add("int x[] = {\n#embed __FILE__ limit(");
+        nest(t, "(", ")", 200000, "1");
+        t.add(")\n};\n");
+    } else if (!strcmp(name, "pp-if-parens-200k") ||
+               !strcmp(name, "pp-if-parens-200k-preprocess")) {
         t.add("#if ");
         nest(t, "(", ")", 200000, "1");
         t.add("\nint x;\n#endif\n");

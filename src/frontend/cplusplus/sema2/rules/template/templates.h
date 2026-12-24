@@ -704,6 +704,22 @@ class TemplateRules
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
+    /* ... each kind of member */
+    Checked instantiate_property(Substitution &substitution, Property pattern);
+    Checked instantiate_data_member(Substitution &substitution, Class made,
+                                    DataMember pattern);
+    Checked instantiate_using(Substitution &substitution, Class made,
+                              Declaration member);
+    Checked instantiate_static_assert(Substitution &substitution,
+                                      Declaration member);
+    Checked instantiate_static_member(Substitution &substitution,
+                                      Variable pattern);
+    Checked
+    initialize_static_member(Substitution &substitution, Variable pattern,
+                             Variable declared, Type type,
+                             Optional<Expression> converted_initializer);
+    Checked instantiate_member_alias(Substitution &substitution,
+                                     Declaration member);
     Checked returnable(Location at, Type returns);
     Checked instantiate_member_function(Substitution &substitution, Class made,
                                         Declaration member);
@@ -879,6 +895,7 @@ class Substitution
     /* ... a property named left unread (an operand written or
        subscripted) */
     Analysed<Expression> place(Expression pattern);
+    void mark_objects(Expression pattern, Expression made);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */
@@ -1061,6 +1078,9 @@ class Substitution
         Expression from, to;
     };
     Optional<SharedOperand> shared;
+    /* [expr.new]: the initializer of the object a new-expression around it
+       allocates, which destroys none */
+    Optional<Expression> new_initializer;
     /* [ext:clang_vla] each variable bound of the pattern, substituted once,
        so that the types and sizes of one instance share it */
     struct VariableBound {
@@ -1092,6 +1112,10 @@ class Substitution
     Optional<Outside> outside_of;
     bool within_outside(Declaration named) const;
     void instantiate_outside();
+    /* ... when `named` is that class or in it, and it is not done yet */
+    void map_outside(Declaration named);
+    /* ... and the class is known */
+    void known_outside(Declaration named);
     Substituted<Type> type_outside(Declaration named);
     /* the instance of the class or enumeration `pattern`: of a current
        instantiation, of its member at any depth ([temp.dep.type]/9.2), or
