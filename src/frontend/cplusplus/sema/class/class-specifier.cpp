@@ -4697,7 +4697,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
         /* [ext:gnu_attributes] a member of a typedef-name's type declared
            with aligned */
         uint32_t named = typedef_alignment_of(s, type);
-        VTRY(checked, array_element_alignment(declaration, type, named));
+        VTRY(checked,
+             array_element_alignment(declaration, type, s.type, named));
         e = make_data_member(c, name, type);
         entity_table[*e].mutable_member = s.mutable_;
         entity_table.set(entity_table[*e], &EntityDetails::alignment,

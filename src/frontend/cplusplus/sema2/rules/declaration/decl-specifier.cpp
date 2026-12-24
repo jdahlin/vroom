@@ -679,8 +679,8 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
         return checked.failure();
     if (abstract && named.alias) {
         named.alias = kept_alias(named.specified, named.type, named.alias);
-        if (Checked divides =
-                aligned_elements(abstract, named.type, named.alias);
+        if (Checked divides = aligned_elements(abstract, named.specified,
+                                               named.type, named.alias);
             !divides)
             return divides.failure();
     }
@@ -817,14 +817,23 @@ AliasAlignment kept_alias(Type specified, Type declared, AliasAlignment asked)
 }
 
 /* [impl.clang] "size of array element of type 'T' (N bytes) isn't a
-   multiple of its alignment (M bytes)" */
-Checked DeclarationRules::aligned_elements(SyntaxElement at, Type declared,
-                                           AliasAlignment alias)
+   multiple of its alignment (M bytes)": not for a typedef-name of an array,
+   whose alignment is the whole array's */
+Checked DeclarationRules::aligned_elements(SyntaxElement at, Type specified,
+                                           Type declared, AliasAlignment alias)
 {
     declared = declared.without_reference();
     auto array = declared.as_array();
     if (!array || !alias.bytes || declared.is_dependent())
         return done;
+    if (specified.as_array()) {
+        auto layout = context.layout(declared);
+        if (layout && layout->size % alias.bytes && !(declared == specified))
+            return context.not_yet(
+                at, "ext:gnu_attributes",
+                "an array padded to its element's alignment");
+        return done;
+    }
     return aligned_element(at, array->element().element_type(), alias.bytes);
 }
 
@@ -1474,7 +1483,8 @@ Checked DeclarationRules::take_alias(DeclaratorMeaning &meaning, Type specified,
     AliasAlignment kept = kept_alias(specified, meaning.type, alias);
     if (!kept)
         return done;
-    if (Checked divides = aligned_elements(meaning.id, meaning.type, kept);
+    if (Checked divides =
+            aligned_elements(meaning.id, specified, meaning.type, kept);
         !divides)
         return divides;
     SymbolAttributes &asked = meaning.effects.symbol;

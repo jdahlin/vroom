@@ -826,6 +826,9 @@ struct EntityDetails {
     /* a class: the alignment its alignment-specifiers ask for, 0 if none
        ([dcl.align]) */
     uint32_t requested_alignment = 0;
+    /* a variable: its alignment is that of a typedef-name of its type, not
+       one its own declaration asks for */
+    bool alignment_of_typedef = false;
     /* a class: the alignment an alignment-specifier of a declaration that
        is no definition asked for, which the definition must repeat
        ([dcl.align]/6); 0 if none */
@@ -4266,7 +4269,8 @@ class SemanticAnalysis
        ([dcl.typedef]/3) */
     void set_typedef_alignment(sema::Declared declared, uint32_t alignment);
     AnalysisResult typedef_name_alignment(SyntaxRef at, QualifiedType type,
-                                          uint64_t asked, uint32_t inherited,
+                                          uint64_t asked, QualifiedType named,
+                                          uint32_t inherited,
                                           uint32_t &alignment);
     /* [temp.pre], [temp.expl.spec], [temp.explicit], [temp.deduct.guide]
        (template/): the declarations of templates and of their
@@ -4349,7 +4353,9 @@ class SemanticAnalysis
     AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
-    void explicitly_instantiated_data_members(SyntaxRef n, sema::Class c);
+    void explicitly_instantiated_members(SyntaxRef n, sema::Class c);
+    AnalysisResult explicitly_instantiated_member_classes(SyntaxRef n,
+                                                          sema::Class c);
     void apply_instantiation_visibility(sema::Declared e, GnuFlags visibility);
     AnalysisResult explicitly_instantiate_class(SyntaxRef n, sema::Class c,
                                                 bool extern_, uint32_t prior,
@@ -5792,6 +5798,7 @@ class SemanticAnalysis
     AnalysisResult gnu_mode_type(SyntaxRef at, TokenIndex mode,
                                  QualifiedType &type);
     AnalysisResult array_element_alignment(SyntaxRef at, QualifiedType declared,
+                                           QualifiedType element,
                                            uint32_t through);
     uint32_t leading_gnu_attributes(SyntaxRef n) const;
     /* a variable's declaration whose one declarator has a

@@ -117,8 +117,10 @@ alias-template-redeclared	compiles
 alias-template-sfinae-parameter	compiles
 alias-template-type-constraint	compiles
 alias-unused-parameter-call	compiles
+aligned-array-typedef	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
+always-inline-static-local	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
@@ -322,6 +324,7 @@ call-of-objects-and-members-in-templates	compiles
 cast-class-prvalue-reference	compiles
 cast-function-to-reference	compiles
 cast-reference-reinterpret	compiles
+cast-to-const-reference	compiles
 cast-to-variably-modified-type	compiles
 casts-of-pointers-and-references	compiles
 casts	compiles
@@ -1100,6 +1103,7 @@ explicit-destructor-calls	compiles
 explicit-inline-constructor	compiles
 explicit-instantiation-enclosing-namespace	compiles
 explicit-instantiation-internal-linkage-structors	compiles
+explicit-instantiation-member-class	compiles
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	compiles
 explicit-instantiation-member-trailing-pack	compiles
@@ -1584,6 +1588,7 @@ llvm-2003-05-14-array-init	compiles
 llvm-2003-06-08-BaseType	compiles
 llvm-2003-09-29-NonPODsByValue	compiles
 llvm-global_type	compiles
+local-array-alignment	compiles
 local-class-decltype-member	compiles
 local-class-members	compiles
 local-class-virtual	compiles
@@ -2888,6 +2893,7 @@ static-destruction	compiles
 static-destructors	compiles
 static-inline-array-bound	compiles
 static-local-init-throws	compiles
+static-local-of-uncalled-function	not-yet	temp.arg.nontype
 static-local-unused-function	compiles
 static-member-array-bound-instantiated	compiles
 static-member-call-object-sequenced	compiles
@@ -3375,6 +3381,7 @@ type-traits-relocatable	compiles
 typedef-aligned-below-scalar	compiles
 typedef-aligned-class-name	compiles
 typedef-aligned	compiles
+typedef-of-defined-class	compiles
 typedef-of-specialization-with-argument	compiles
 typeid-constant	compiles
 typeid-polymorphic-glvalue	compiles

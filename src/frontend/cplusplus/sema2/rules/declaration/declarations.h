@@ -396,7 +396,7 @@ class DeclarationRules
     };
     Checked named_type(SyntaxElement specifiers, SyntaxElement abstract,
                        Optional<DeclSpecifiers &> allowed, NamedType &named);
-    Checked aligned_elements(SyntaxElement at, Type declared,
+    Checked aligned_elements(SyntaxElement at, Type specified, Type declared,
                              AliasAlignment alias);
     /* ... of an array of `element` */
     Checked aligned_element(SyntaxElement at, Type element, uint32_t alignment);
