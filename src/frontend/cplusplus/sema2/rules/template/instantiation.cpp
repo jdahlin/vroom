@@ -394,14 +394,13 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
     /* (a default argument's call may use a default argument) */
     if (Checked room = may_nest(used.where()); !room)
         return room.failure();
-    Restore<uint32_t> deeper(context.instantiation_depth,
-                             context.instantiation_depth + 1);
+    Deeper deeper(context.instantiation_depth);
     /* [class.access]/8: "The names in a default argument are bound at the
        point of declaration, and access is checked at that point rather than
        at any points of use of the default argument" */
     DeferredAccessCheck access(context);
-    context.access_as = Declaration(used);
-    context.access_from = used.scope();
+    context.used_by.entity = Declaration(used);
+    context.used_by.region = used.scope();
     /* [expr.const]/13: in an immediate function context */
     Restore<bool> immediate(context.nesting.immediate,
                             context.nesting.immediate ||
@@ -645,8 +644,7 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         in = owner->as_class();
     if (Checked room = may_nest(at); !room)
         return room;
-    Restore<uint32_t> deeper(context.instantiation_depth,
-                             context.instantiation_depth + 1);
+    Deeper deeper(context.instantiation_depth);
     Restore<OperandState> apart(context.within, {});
     Substitution substitution(context, at);
     if (!in || !enclose(*in, substitution))
@@ -823,8 +821,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
                                       "recursive template instantiation "
                                       "exceeded maximum depth of {}",
                                       context.template_depth());
-        Restore<uint32_t> deeper(context.instantiation_depth,
-                                 context.instantiation_depth + 1);
+        Deeper deeper(context.instantiation_depth);
         Restore<OperandState> apart(context.within, {});
         EnteredScope template_scope(context, pattern.scope());
         OwnedArray<uint32_t> counts;
@@ -1070,8 +1067,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         return checked;
     if (Checked room = may_nest(pattern.where()); !room)
         return room;
-    Restore<uint32_t> deeper(context.instantiation_depth,
-                             context.instantiation_depth + 1);
+    Deeper deeper(context.instantiation_depth);
     /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
        defaulted", for these arguments */
     if (pattern.is_defaulted_later())
@@ -2132,8 +2128,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     Diagnostics::Reported reported(context);
     if (Checked room = may_nest(pattern.where()); !room)
         return room;
-    Restore<uint32_t> deeper(context.instantiation_depth,
-                             context.instantiation_depth + 1);
+    Deeper deeper(context.instantiation_depth);
     /* [class.pre]/2: a specialization of a final class template is final */
     if (pattern.is_final())
         context.make_final(made);
@@ -2183,8 +2178,8 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         /* [class.access]/7: a base-specifier's names are used as from the
            class */
         DeferredAccessCheck access_check(context);
-        context.access_as = Declaration(made);
-        context.access_from = made.members();
+        context.used_by.entity = Declaration(made);
+        context.used_by.region = made.members();
         Restore<bool> of_class(substitution.names_class, true);
         Restore<Location> of_base(substitution.point, where);
         failed_bases.add(

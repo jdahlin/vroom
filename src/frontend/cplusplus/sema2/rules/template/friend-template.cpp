@@ -7,6 +7,7 @@
 #include "../class/access.h"
 #include "../declaration/attributes.h"
 #include "templates.h"
+#include "../../context/equivalence.h"
 #include "../../context/restore.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
@@ -121,11 +122,7 @@ void DeclarationRules::befriend_class_template(
 {
     /* (a friend declaration in a class template wrote its parameters below
        that template's) */
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (!parameters.empty() && parameters[0].position.depth != found.depth())
-        context.equivalent_depths = Context::Depths{
-            .a = found.depth(), .b = parameters[0].position.depth};
+    ComparedDepths compared(context, found, parameters);
     if (same_template_head(found, parameters) != Equivalence::Same) {
         (void)other_template_head(id, found, parameters);
         return;
