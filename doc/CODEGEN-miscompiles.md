@@ -335,6 +335,35 @@ Template:
 - **Class**: new: a rule of the language that was not known.
 - **Structure**: none known.
 
+### 2026-12-24 A returned structured binding is moved out of its object (sema2)
+- **Symptom**: `for (auto &[k, v] : map) if (k == key) return v;` leaves an empty string in the map; the
+  same for `return a;` and `throw a;` after `auto &[a, b] = object;`.  Every level and target; only
+  sema2, the default analysis copies.
+- **Reduced**:
+  ```cpp
+  std::string first(Pair &p) { auto &[a, b] = p; return a; }   // p.a is empty afterwards
+  ```
+- **Root cause**: sema2 holds a structured binding as a variable with a `binding()`.
+  `is_implicitly_movable` asked for a variable of automatic storage duration and got one; the name is of
+  a part of an object, which may be anyone's ([class.copy.elision]/3 has variables only).
+- **Why nothing caught it**: the tests of structured bindings return scalars or look at the binding, not
+  at the object after a return.
+- **Fix and test**: `cxx/run/dcl.struct.bind-returned-not-moved.cpp` (without the fix: exit code 1).
+- **Class**: a new one, an entity of another kind that answers as a variable.
+- **Structure**: a structured binding as a declaration kind of its own, so that `as_variable()` gives
+  none and each rule for variables has to say whether it takes one.
+
+### 2026-12-24 A condition of unsigned lanes never chooses (sema2)
+- **Symptom**: `m ? a : b` with an `ext_vector_type` condition of unsigned lanes gave `b` in every lane.
+  In whole registers at every width, lane by lane for lanes of 8 and 16 bits; only sema2.
+- **Root cause**: the sign bit was asked for as "less than zero" in the lane's own, unsigned type; lane
+  by lane, a narrow lane was loaded zero-extended and then compared as signed.
+- **Why nothing caught it**: the tests' conditions were results of comparisons, whose lanes are signed.
+- **Fix and test**: `cxx/run/vector-select-by-sign-bit.cpp` (without the fix: exit code 1), all widths,
+  2 to 16 lanes; also run on arm64.
+- **Class**: a fact kept in a type that a later step reads for another purpose.
+- **Structure**: none known.
+
 ### 2026-12-24 Rust: a guard sees only the first alternative that matches
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `match (1, 2) { (x, _) | (_, x) if x == 2 => x, _ => 99 }` gave 99, not 2.

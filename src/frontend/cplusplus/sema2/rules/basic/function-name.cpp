@@ -412,10 +412,12 @@ static void append_bindings(Context &context, const PrettyNames &names,
         }
         out.append(" = ");
         /* [impl.clang] a function template's may be overloaded by its
-           parameters' types */
+           parameters' types (a primary template only declared has no
+           pattern) */
+        auto pattern = of.pattern();
         names.append_argument(out, s, i,
                               s.typed_argument(i) ||
-                                  of.pattern()->as_function().has_value());
+                                  (pattern && pattern->as_function()));
     }
 }
 

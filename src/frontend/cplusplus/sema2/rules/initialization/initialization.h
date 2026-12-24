@@ -114,6 +114,8 @@ class InitializationRules
     /* [class.copy.elision]/3: the variable of automatic storage duration
        the operand of a return, co_return or throw names is moved from */
     static bool is_implicitly_movable(Expression operand);
+    /* the xvalue such an operand is then */
+    static Expression moved(Context &context, Expression operand);
     /* initializing `entity`: what a diagnostic of no conversion names */
     InitializationRules(Context &context, InitializedEntity entity)
         : context(context), constants(context), entity(entity)

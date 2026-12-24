@@ -80,13 +80,18 @@ void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
 }
 
 /* the class or enumeration of a block that `entity` is or is in; a closure
-   type is named by its context */
+   type is named by its context: in the initializer of a data member of a
+   local class it is in that class, _ZZ1fvEN1S1mMUlvE_E */
 static Optional<Declaration> local_class(Declaration entity)
 {
     auto local = entity.local_type();
     if (local)
-        if (auto c = local->as_class(); c && c->is_closure())
+        if (auto c = local->as_class(); c && c->is_closure()) {
+            auto within = c->closure()->context();
+            if (within && within->as_data_member())
+                return local_class(*within);
             return none_value;
+        }
     return local;
 }
 
@@ -1216,7 +1221,10 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
            namespace's) */
         if (within && !(c->closure()->default_argument_of() &&
                         !Context::closure_numbered(*c->closure()))) {
-            nested_name(entity, dependent);
+            if (auto local = local_class(entity))
+                local_name(entity, *local, dependent);
+            else
+                nested_name(entity, dependent);
             return;
         }
     }

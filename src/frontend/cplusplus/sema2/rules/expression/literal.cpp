@@ -142,13 +142,8 @@ ExpressionRules::string_argument(SyntaxElement token, const LookupResult &found,
  */
 Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
 {
-    std::array<char, 256> text{};
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, text.data(), text.size());
-    size_t length = context.spelling(token, &spelled);
-    if (spelled.failed || !length)
-        return context.not_yet(token, "lex.ext",
-                               "a user-defined-literal this long");
+    OwnedBuffer text;
+    size_t length = context.spelling(token, text.get());
     std::string_view spelling(text.data(), length);
     bool numeric =
         spelling[0] == '.' || (spelling[0] >= '0' && spelling[0] <= '9');
@@ -181,13 +176,12 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
     Optional<CheckedSpan<const TemplateArgument>> substituted;
     if (numeric) {
         /* the literal without its ud-suffix and separators */
-        std::array<char, 256> digits{};
-        size_t count = 0;
+        OwnedBuffer digits;
         for (char c : before)
             if (c != '\'')
-                digits[count++] = c;
-        std::string_view n(digits.data(), count);
-        bool hex = count > 1 && (n[1] == 'x' || n[1] == 'X');
+                common::buffer_append(digits.get(), &c, 1);
+        std::string_view n(digits.data(), digits.size());
+        bool hex = n.size() > 1 && (n[1] == 'x' || n[1] == 'X');
         std::string_view exponent = "eE.";
         if (hex)
             exponent = "pP.";

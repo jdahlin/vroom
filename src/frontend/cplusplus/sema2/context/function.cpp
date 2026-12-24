@@ -203,16 +203,18 @@ void Function::define(Context &context, Statement body,
     record.parameter_scope = parameter_scope.index();
     record.defined_before = context.next_declaration();
     /* (its class's virtual tables are used by a constructor or destructor,
-       or emitted with a key function) */
+       or emitted with a key function; not by a template's pattern: what it
+       defines uses them when it is instantiated, [temp.inst]/5) */
     bool structor = is_constructor() || name().is_destructor();
     auto of = object_class();
     /* (but a constructor destroys no object of its class,
        [class.base.init]/12 its subobjects alone) */
-    if (of && (structor || is_virtual()))
+    if (of && !is_pattern() && (structor || is_virtual()))
         context.mark_constructed(*of, where(), name().is_destructor());
     /* (those of a class that was marked while this was only declared;
        [class.base.init]/6: a delegating constructor's target makes them) */
-    if (of && structor && !(is_constructor() && member_initializer(*of)))
+    if (of && !is_pattern() && structor &&
+        !(is_constructor() && member_initializer(*of)))
         context.mark_subobjects(*of);
 }
 

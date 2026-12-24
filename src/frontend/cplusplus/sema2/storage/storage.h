@@ -640,6 +640,9 @@ struct Storage {
             bool tail{};
             /* RangeFor: [ext:clang_for_co_await] */
             bool awaits;
+            /* If: if consteval, whose first substatement is an immediate
+               function context */
+            bool consteval_;
         };
         Location where;
         /* Binary: the operands and the operator */
