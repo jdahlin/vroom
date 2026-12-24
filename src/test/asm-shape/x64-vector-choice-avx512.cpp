@@ -20,7 +20,7 @@ typedef float F16 __attribute__((vector_size(64)));
 typedef int I16 __attribute__((vector_size(64)));
 F16 pick(F16 a, F16 b)
 {
-    I16 c = a < b;
+    I16 c = a <= b;
     return (F16)(((I16)a & c) | ((I16)b & ~c));
 }
 F16 positive(F16 a)

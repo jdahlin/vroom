@@ -6,6 +6,9 @@
  *
  *   - y ^ ((x ^ y) & (a > b)), words, {a, b} = {x, y}: pmaxsw or pminsw (the front end's
  *     elementwise max and min, _mm_max_epi16);
+ *   - a < b ? a : b and b < a ? a : b of float lanes, a strict compare whose mask chooses
+ *     between the values it compares: minps a, b and maxps a, b, whose second operand is the
+ *     result where the two are equal or unordered, as the choice's (Skia's min and max);
  *   - x + (y - z) as (x + y) - z, integer lanes: the sum takes y from memory and the
  *     difference z, with no register for y - z (Stockfish's accumulator updates fit the 16
  *     vector registers); z's load moves behind the sum when it is right before it;
@@ -134,6 +137,57 @@ bool minmax_combine(Operators &operators, uint32_t q)
     f->insns[q].a = x;
     f->insns[q].b = y;
     f->insns[q].c = x64_x86_operator_code(mnemonic);
+    return true;
+}
+
+/* the value whose bits v is */
+uint32_t bits_of(const vir::Function *f, uint32_t v)
+{
+    while (f->insns[v].op == vir::Op::Bitcast)
+        v = f->insns[v].a;
+    return v;
+}
+
+bool float_minmax_combine(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    const vir::Insn in = f->insns[q];
+
+    if (in.op != vir::Op::Vbitsel)
+        return false;
+    const uint32_t mask = bits_of(f, in.a);
+    const vir::Insn compare = f->insns[mask];
+    uint32_t less = 0, less_double = 0;
+    if (compare.op != vir::Op::X86 || compare.type != in.type ||
+        !x64_operator_with_immediate("cmpps", 1, &less) ||
+        !x64_operator_with_immediate("cmppd", 1, &less_double) ||
+        (compare.c != less && compare.c != less_double))
+        return false;
+    const char *mnemonic = nullptr;
+    uint32_t first = compare.a, second = compare.b;
+    if (bits_of(f, in.b) == bits_of(f, first) &&
+        bits_of(f, in.c) == bits_of(f, second)) {
+        mnemonic = "minps";
+        if (compare.c == less_double)
+            mnemonic = "minpd";
+    } else if (bits_of(f, in.b) == bits_of(f, second) &&
+               bits_of(f, in.c) == bits_of(f, first)) {
+        std::swap(first, second);
+        mnemonic = "maxps";
+        if (compare.c == less_double)
+            mnemonic = "maxpd";
+    } else {
+        return false;
+    }
+    if (f->insns[first].type != in.type || f->insns[second].type != in.type)
+        return false;
+    operators.uses[in.a]--;
+    use_moved(operators, in.b, first), use_moved(operators, in.c, second);
+    f->insns[q] = {.op = vir::Op::X86,
+                   .type = in.type,
+                   .a = first,
+                   .b = second,
+                   .c = x64_x86_operator_code(mnemonic)};
     return true;
 }
 
@@ -761,7 +815,8 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
                 operators.uses[*o]++;
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
-        if (floats_join(operators, q) || blend_by_lanes(operators, q))
+        if (floats_join(operators, q) || blend_by_lanes(operators, q) ||
+            float_minmax_combine(operators, q))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (f->insns[q].op == vir::Op::X86 &&

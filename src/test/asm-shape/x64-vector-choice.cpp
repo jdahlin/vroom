@@ -16,7 +16,7 @@ typedef float F4 __attribute__((vector_size(16)));
 typedef int I4 __attribute__((vector_size(16)));
 F4 pick(F4 a, F4 b)
 {
-    I4 c = a < b;
+    I4 c = a <= b;
     return (F4)(((I4)a & c) | ((I4)b & ~c));
 }
 F4 positive(F4 a)
