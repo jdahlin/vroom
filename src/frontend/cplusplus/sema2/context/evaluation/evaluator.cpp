@@ -392,6 +392,9 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
         Type type = call.type();
         Evaluated object = make(call.where(), type);
         uint32_t mark = memory.top();
+        Restore<Optional<uint32_t>> result(result_object, none_value);
+        if (object)
+            result_object = object.address().number();
         if (!object || !initialize(object.address(), type, call) ||
             !end_full_expression(mark, call))
             return Evaluated{};

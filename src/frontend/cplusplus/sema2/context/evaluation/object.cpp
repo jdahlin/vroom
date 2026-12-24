@@ -264,6 +264,8 @@ Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
     (void)violated(Violation::Uninitialized, at);
     if (from.base() != Base::Object)
         return {};
+    if (memory.part_ended(from.number(), from.offset(), 1))
+        failure.violation = Violation::OutsideLifetime;
     auto name = memory.named_by(*memory.find(from.number()));
     if (!name)
         return {};
@@ -1193,7 +1195,7 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
             stated(at, "assignment to temporary is not allowed in a constant "
                        "expression outside the expression that created the "
                        "temporary"));
-    if (!alive(to)) {
+    if (!alive(to) || memory.part_ended(to.number(), to.offset(), 1)) {
         (void)misallocated(at, "assignment to object outside its lifetime is "
                                "not allowed in a constant expression");
         return false;

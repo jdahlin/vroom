@@ -197,7 +197,6 @@ static const auto builtins_not_had = std::to_array<const char *const>({
 
 /* ... and of those what -fsema2 does not have either */
 static const auto sema2_builtins_not_had = std::to_array<const char *const>({
-    "__builtin_is_within_lifetime",
     "__builtin_ms_va_copy",
     "__builtin_ms_va_end",
     "__builtin_ms_va_start",
@@ -260,6 +259,10 @@ static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
     /* folded by the front end itself ([meta.const.eval]), not an evaluator */
     if (length == 31 && !memcmp(name, "__builtin_is_constant_evaluated", 31))
         return true;
+    /* (sema2's alone: the table's answer) */
+    if (b.sema2 && length == 28 &&
+        !memcmp(name, "__builtin_is_within_lifetime", 28))
+        return answer(b, CheckKind::ConstexprBuiltin, name, length) != 0;
     int claim = vfold_claim(name, length, 1);
     if (claim >= 0)
         return claim != 0;

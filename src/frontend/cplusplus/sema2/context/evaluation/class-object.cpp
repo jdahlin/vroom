@@ -131,6 +131,18 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
             scalar = locate(init.operand(), extend);
         else
             scalar = prvalue(init);
+        /* [bit.cast]/2: the bits without a value of an unsigned ordinary
+           character or std::byte: the object's is indeterminate */
+        if (!scalar && init.kind() == ExpressionKind::BitCast &&
+            failure.violation == Violation::Uninitialized && !bit_field &&
+            type.representation() == FundamentalType::UnsignedChar) {
+            auto at = memory.find(place.number());
+            if (place.base() != Base::Object || !at)
+                return false;
+            failure = {};
+            memory.view(*at).mask[place.offset()] = 0;
+            return true;
+        }
         return scalar && store(init, place, type, scalar.constant(), bit_field);
     }
     switch (init.kind()) {

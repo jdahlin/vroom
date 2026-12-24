@@ -150,7 +150,12 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     uint32_t explained = context.false_assignments.size();
-    auto analysed = ExpressionRules(context).expression(condition);
+    auto analysed = [&] {
+        /* (manifestly constant-evaluated, [expr.const]/14: its consteval
+           calls are no immediate invocations of their own) */
+        Restore<bool> constant(context.within.constant_condition, true);
+        return ExpressionRules(context).expression(condition);
+    }();
     if (!analysed)
         return analysed.failure();
     if (Checked checked =

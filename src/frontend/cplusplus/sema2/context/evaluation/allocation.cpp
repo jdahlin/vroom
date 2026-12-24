@@ -54,6 +54,9 @@ Evaluator::construction_place(Expression e, ConstantAddress at, Type type)
                 held.as_array()->element().unqualified() == type.unqualified())
                 memory.lifetime(*place, *element) = 1;
         }
+    if (auto layout = context.layout(type); layout && place)
+        memory.begin_part(at.number(), at.offset(),
+                          static_cast<uint32_t>(layout->size));
     if (!ready(at, e) || !modifiable(e, at))
         return none_value;
     ConstantView in = memory.view(*place);
@@ -402,6 +405,8 @@ Evaluated Evaluator::end_lifetime(Expression e)
     if (Optional<uint32_t> element = memory.element_of(place, at.offset()))
         if (layout->size == memory.allocation(place).stride)
             memory.lifetime(place, *element) = 0;
+    memory.end_part(at.number(), at.offset(),
+                    static_cast<uint32_t>(layout->size));
     /* (a whole object's, not a member's at its start) */
     Type held = context.bound_type(memory[place].block.type);
     if (!at.offset() && !held.as_array() &&
@@ -414,6 +419,110 @@ Evaluated Evaluator::end_lifetime(Expression e)
             memory.end(place);
     }
     return value(0);
+}
+
+/* ... of a pointer the question has no answer for; the library's function is
+   what its caller called */
+Evaluated Evaluator::no_lifetime(Expression call, LifetimeQuestion why)
+{
+    struct Refused {
+        const char *builtin;
+        const char *library;
+    };
+    static constexpr auto refused = std::to_array<Refused>({
+        {.builtin = "'__builtin_is_within_lifetime' cannot be called with a "
+                    "null pointer",
+         .library = "'std::is_within_lifetime' cannot be called with a null "
+                    "pointer"},
+        {.builtin = "'__builtin_is_within_lifetime' cannot be called with a "
+                    "one-past-the-end pointer",
+         .library = "'std::is_within_lifetime' cannot be called with a "
+                    "one-past-the-end pointer"},
+        {.builtin = "'__builtin_is_within_lifetime' cannot be called with a "
+                    "pointer to an object whose lifetime has not yet begun",
+         .library = "'std::is_within_lifetime' cannot be called with a "
+                    "pointer to an object whose lifetime has not yet begun"},
+    });
+    const Refused &message = refused[static_cast<size_t>(why)];
+    if (!frame.function || !of_std(*frame.function))
+        return stated(call, message.builtin);
+    (void)stated(call, message.library);
+    if (frame.call)
+        return noted_at(frame.call->where());
+    return {};
+}
+
+/* P2641R4 [meta.const.eval], [impl.clang]: whether the object the argument
+   points to is within its lifetime.  "Pointers that are ... null or past
+   the end", or to what this evaluation initializes, have no answer */
+Evaluated Evaluator::within_lifetime(Expression call)
+{
+    Expression argument = *call.arguments().begin();
+    Evaluated given = prvalue(argument);
+    if (!given)
+        return given;
+    ConstantAddress at = given.address();
+    if (at.is_null())
+        return no_lifetime(call, LifetimeQuestion::Null);
+    if (at.is_past_end())
+        return no_lifetime(call, LifetimeQuestion::PastEnd);
+    Type type = argument.without_conversions().type();
+    if (auto pointer = type.as_pointer())
+        type = pointer->pointee();
+    else if (auto array = type.as_array())
+        type = array->element();
+    type = context.unqualified(type);
+    auto layout = context.layout(type);
+    uint32_t size = 0;
+    if (layout && !type.is_void())
+        size = static_cast<uint32_t>(layout->size);
+    ConstantView in;
+    switch (at.base()) {
+    case Base::Object: {
+        if ((initializing && initializing->object.number() == at.number()) ||
+            result_object == Optional<uint32_t>(at.number()))
+            return no_lifetime(call, LifetimeQuestion::NotBegun);
+        auto place = memory.find(at.number());
+        /* (destroyed, its storage still there) */
+        if (!place && memory.type_ended(at.number()))
+            return value(0);
+        if (!place) {
+            (void)violated(Violation::OutsideLifetime, call);
+            return {};
+        }
+        if (!alive(at) || memory.part_ended(at.number(), at.offset(), size))
+            return value(0);
+        in = memory.view(*place);
+        break;
+    }
+    case Base::Variable: {
+        Variable variable =
+            *context.declaration(at.declaration()).as_variable();
+        if (variable.constant_state() == ConstantState::Evaluating)
+            return no_lifetime(call, LifetimeQuestion::NotBegun);
+        Evaluated known = variable_value(call, variable);
+        if (!known)
+            return known;
+        if (!variable.type().element_type().as_class())
+            return value(1);
+        if (size && reads_mutable(context, variable.type(), at.offset(), type))
+            return mutable_read(call);
+        in = memory.kept(static_cast<uint32_t>(known.value));
+        break;
+    }
+    case Base::Temporary:
+        in = memory.kept(at.number());
+        if (!context.bound_type(in.type).is_const())
+            return stated(call, "read of temporary is not allowed in a "
+                                "constant expression outside the expression "
+                                "that created the temporary");
+        break;
+    default:
+        return stated(call, "read of object whose value is not known");
+    }
+    if (!in.unions || !size)
+        return value(1);
+    return value(static_cast<uint64_t>(active(in, at, type)));
 }
 
 } // namespace cplusplus::sema2

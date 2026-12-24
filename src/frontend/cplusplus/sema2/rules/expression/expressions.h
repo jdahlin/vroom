@@ -327,6 +327,7 @@ class ExpressionRules
     friend class InitializationRules;
     friend class DeclarationRules;
     friend class StatementRules;
+    friend class StructDump;
     friend class ComparisonRules;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);

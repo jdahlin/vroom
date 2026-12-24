@@ -9,6 +9,7 @@
 #include <string_view>
 #include "expressions.h"
 #include "builtin-signatures.h"
+#include "dump-struct.h"
 #include "constant-expression.h"
 #include "../template/templates.h"
 #include "../initialization/initialization.h"
@@ -84,6 +85,7 @@ bool ExpressionRules::builtin_waits(Name name,
     auto builtin = spelled_builtin(context, name);
     return builtin && (builtin->id == BuiltinId::ShuffleVector ||
                        builtin->id == BuiltinId::Invoke ||
+                       builtin->id == BuiltinId::DumpStruct ||
                        builtin->id == BuiltinId::EhReturnDataRegno);
 }
 
@@ -580,6 +582,12 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return made.failure();
         return Optional<Expression>(*made);
     }
+    case BuiltinId::DumpStruct: {
+        auto made = StructDump(context, place, arguments).made();
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     case BuiltinId::OperatorNew:
     case BuiltinId::OperatorDelete: {
         auto made = replaceable_allocation(*builtin, callee, place, name,
@@ -714,8 +722,16 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         if (failed)
             return failed.failed();
     }
-    return Optional<Expression>(new (context)
-                                    CallExpression(place, *best, converted));
+    Expression call = new (context) CallExpression(place, *best, converted);
+    /* [impl.clang]: the one consteval builtin */
+    if (builtin->id == BuiltinId::IsWithinLifetime) {
+        auto invoked =
+            ConstantExpressionRules(context).immediate(place, call, *best);
+        if (!invoked)
+            return invoked.failure();
+        call = *invoked;
+    }
+    return Optional<Expression>(call);
 }
 
 /* [ext:gnu_library_builtins]: __builtin_complex (x, y), of two values of

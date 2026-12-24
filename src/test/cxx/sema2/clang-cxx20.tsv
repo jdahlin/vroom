@@ -251,10 +251,10 @@ SemaCXX/bug149071318.cpp	agree
 SemaCXX/builtin-assume-separate-storage.cpp	agree
 SemaCXX/builtin-bit-cast.cpp	agree
 SemaCXX/builtin-constant-p.cpp	agree
-SemaCXX/builtin-dump-struct.cpp	not-yet	lex.name
+SemaCXX/builtin-dump-struct.cpp	agree
 SemaCXX/builtin-get-vtable-pointer.cpp	agree
 SemaCXX/builtin-is-constant-evaluated.cpp	agree
-SemaCXX/builtin-is-within-lifetime.cpp	not-yet	lex.name
+SemaCXX/builtin-is-within-lifetime.cpp	agree
 SemaCXX/builtin-object-size-cxx14.cpp	agree
 SemaCXX/builtin-overload-resolution.cpp	agree
 SemaCXX/builtin-std-move-nobuiltin.cpp	agree
@@ -276,7 +276,7 @@ SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx14.cpp	agree
 SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx2b.cpp	agree
-SemaCXX/consteval-builtin.cpp	not-yet	lex.name
+SemaCXX/consteval-builtin.cpp	not-parsed
 SemaCXX/consteval-cleanup.cpp	not-yet	ext:clang_blocks
 SemaCXX/consteval-operators.cpp	agree
 SemaCXX/consteval-return-void.cpp	agree

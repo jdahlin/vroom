@@ -83,12 +83,14 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
         if (variable.type().is_dependent() || is_literal(variable.type()))
             continue;
         if (auto function = constexpr_function();
-            function && !function->is_templated())
+            function && !function->is_templated()) {
+            Function(*function).mark_non_literal_variable(context);
             return context.ill_formed(
                 variable.where(), "dcl.constexpr",
                 "variable of non-literal type '{}' cannot be defined in "
                 "a constexpr function before C++23",
                 variable.type());
+        }
     }
     if (typedef_bounds) {
         if (!declared.empty() || type)

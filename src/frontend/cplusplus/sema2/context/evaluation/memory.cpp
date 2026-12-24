@@ -85,8 +85,10 @@ uint32_t ConstantMemory::keep(uint32_t object)
 
 void ConstantMemory::restart()
 {
-    if (objects.empty())
-        places.clear();
+    if (!objects.empty())
+        return;
+    places.clear();
+    ended_parts.clear();
 }
 
 } // namespace cplusplus::sema2

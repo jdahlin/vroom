@@ -495,6 +495,9 @@ class Evaluator
     Optional<ConstantAddress> construction_place(Expression e,
                                                  ConstantAddress at, Type type);
     Evaluated end_lifetime(Expression e);
+    Evaluated within_lifetime(Expression call);
+    enum class LifetimeQuestion : uint8_t { Null, PastEnd, NotBegun };
+    Evaluated no_lifetime(Expression call, LifetimeQuestion why);
 
     /* ---- complex values (complex.cpp) ---- */
     /* an operand's parts: `imag` none of a real one, whose type is `type` */
@@ -741,6 +744,8 @@ class Evaluator
        `common` */
     Evaluated share_common(Expression conditional);
     Optional<Initializing> initializing;
+    /* the object an evaluated class prvalue is (evaluate_result) */
+    Optional<uint32_t> result_object;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
     static constexpr uint32_t depth_limit = 512;
     static constexpr uint32_t step_limit = 1048576;

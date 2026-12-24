@@ -865,6 +865,8 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
     ConstexprKind constexpr_kind = ConstexprKind::None;
     if (builtin.constexpr_)
         constexpr_kind = ConstexprKind::Constexpr;
+    if (builtin.id == BuiltinId::IsWithinLifetime)
+        constexpr_kind = ConstexprKind::Consteval;
     Function made = declare_hidden_function(global, at, name, returns, list,
                                             constexpr_kind);
     storage

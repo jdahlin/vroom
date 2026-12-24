@@ -1841,6 +1841,11 @@ bool Function::is_ill_formed_comparison() const
     return record().ill_formed_comparison;
 }
 
+bool Function::has_non_literal_variable() const
+{
+    return record().non_literal_variable;
+}
+
 bool Function::has_failed_body() const
 {
     return record().body_failed;
@@ -3176,7 +3181,8 @@ bool Class::is_aggregate() const
     for (BaseClass base : bases())
         aggregate =
             aggregate && base.access == MemberAccess::Public && !base.virtual_;
-    return aggregate;
+    /* ([impl.clang]: nor an indirect one) */
+    return aggregate && !has_virtual_bases();
 }
 
 Optional<bool> Class::is_nontrivial_for_calls() const

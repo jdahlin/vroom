@@ -384,6 +384,25 @@ Analysed<Type> BuiltinSignatures::object_pointer()
     return Type::fundamental(FundamentalType::Void);
 }
 
+/* bool __builtin_is_within_lifetime(pointer), [impl.clang]: P2641R4's
+   std::is_within_lifetime, a consteval function */
+Analysed<Type> BuiltinSignatures::lifetime_query()
+{
+    const char *refused = "";
+    auto pointer = passed(0).as_pointer();
+    if (!pointer)
+        refused = "non-pointer argument to '{}' is not allowed";
+    else if (pointer->pointee().as_function_type())
+        refused = "function pointer argument to '{}' is not allowed";
+    else if (pointer->pointee().is_variably_sized())
+        refused = "variable length arrays are not supported in '{}'";
+    if (*refused)
+        return context.ill_formed(place, "expr.call", refused,
+                                  builtin.spelling);
+    parameters.append(passed(0));
+    return Type::fundamental(FundamentalType::Bool);
+}
+
 /* void *__builtin_trivially_relocate(to, from, count): pointers to one
    object type, trivially relocatable */
 Analysed<Type> BuiltinSignatures::relocation()
@@ -534,6 +553,8 @@ Analysed<Type> BuiltinSignatures::signature()
         return virtual_table_pointer();
     case BuiltinId::TriviallyRelocate:
         return relocation();
+    case BuiltinId::IsWithinLifetime:
+        return lifetime_query();
     case BuiltinId::VaStart:
     case BuiltinId::VaEnd:
     case BuiltinId::VaCopy:

@@ -87,6 +87,9 @@ class ConstantExpressionRules
     Analysed<Optional<ConstantValue>>
     answered(Expression e, const EvaluationResult &result, Report report);
     Optional<uint32_t> lost_initializer(const EvaluationResult &result) const;
+    /* whether what is not constant is so for an error diagnosed in the
+       function called */
+    static bool diagnosed_function(const EvaluationResult &result);
     /* `kind`: "consteval", or "immediate" of one that escalated */
     Failed not_constant(Location place, Function f,
                         const EvaluationResult &result,

@@ -50,6 +50,13 @@ ConstantExpressionRules::lost_initializer(const EvaluationResult &result) const
     return context.refused(result.variable->scope(), result.variable->name());
 }
 
+bool ConstantExpressionRules::diagnosed_function(const EvaluationResult &result)
+{
+    return result.status == EvaluationStatus::NotConstant &&
+           result.violation == Violation::UndefinedFunction &&
+           result.function && result.function->has_non_literal_variable();
+}
+
 Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
                                   Report report)
@@ -64,6 +71,8 @@ ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
     }
     if (auto origin = lost_initializer(result))
         return context.refused_quietly(*origin);
+    if (diagnosed_function(result))
+        return Failed{Failure::Diagnosed};
     failed = e;
     failure = result;
     if (report == Report::Notes)
@@ -401,7 +410,7 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
     /* /13: a subexpression of an immediate function context is none; a
        dependent one is made again at instantiation ([temp.inst]) */
     auto enclosing = context.enclosing_function();
-    if (context.nesting.immediate ||
+    if (context.nesting.immediate || context.within.constant_condition ||
         (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return call;
     if (call.is_value_dependent())
@@ -470,6 +479,8 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
     if (result.status == EvaluationStatus::Unsupported)
         return context.not_yet(result.unsupported_at.value_or(place),
                                result.subclause, result.what);
+    if (diagnosed_function(result))
+        return Failed{Failure::Diagnosed};
     if (escalates(context.enclosing_function()))
         return call;
     /* (in a default member initializer or a default argument: where it is
@@ -480,7 +491,12 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
             {.call = call.index(), .member = {}});
         return call;
     }
-    return not_constant(place, f, result);
+    Failed never = not_constant(place, f, result);
+    /* ([impl.clang]: reported, it stays a call, so that what contains it
+       is still defined; an instantiation fails, which notes its place) */
+    if (context.is_trapping() || context.instantiation_depth)
+        return never;
+    return call;
 }
 
 Failed ConstantExpressionRules::not_constant(Location place, Function f,
@@ -645,6 +661,8 @@ Analysed<bool> ConstantExpressionRules::variable(Variable variable,
                                result.subclause, result.what);
     if (auto origin = lost_initializer(result))
         return context.refused_quietly(*origin);
+    if (diagnosed_function(result))
+        return Failed{Failure::Diagnosed};
     failed = init;
     failure = result;
     return false;

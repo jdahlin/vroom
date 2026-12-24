@@ -410,6 +410,10 @@ class Function : public Declaration
     bool is_defaulted_later() const;
     /* whether it was defined, by a body that failed */
     bool has_failed_body() const;
+    /* [dcl.constexpr]/3, [impl.clang]: ... since it defines a variable of
+       non-literal type: the function is not constexpr after all, and what
+       needs it to be is not diagnosed again */
+    bool has_non_literal_variable() const;
     /* its declaration says virtual, or override */
     bool is_virtual_written() const;
     bool is_override_written() const;
@@ -567,6 +571,7 @@ class Function : public Declaration
     void mark_deleted(Context &context, Optional<Name> message = none_value);
     void mark_defaulted_later(Context &context);
     void body_failed(Context &context);
+    void mark_non_literal_variable(Context &context);
     void mark_virtual_written(Context &context, bool virtual_, bool override_);
     void mark_comparison_reported(Context &context);
     void mark_comparison_redeclared(Context &context);

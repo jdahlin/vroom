@@ -266,6 +266,11 @@ void Function::mark_ill_formed_comparison(Context &context, bool ill_formed)
     mutable_record(context).ill_formed_comparison = ill_formed;
 }
 
+void Function::mark_non_literal_variable(Context &context)
+{
+    mutable_record(context).non_literal_variable = true;
+}
+
 void Function::body_failed(Context &context)
 {
     mutable_record(context).body_failed = true;

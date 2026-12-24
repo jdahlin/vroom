@@ -653,6 +653,8 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         return carried(call, builtin == BuiltinId::SubCarry);
     /* [ptr.launder]: "A pointer of type T* that points to an object of
        type T" */
+    case BuiltinId::IsWithinLifetime:
+        return within_lifetime(call);
     case BuiltinId::Launder:
         return prvalue(*call.arguments().begin());
     case BuiltinId::Library:

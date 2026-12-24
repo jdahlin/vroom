@@ -2529,6 +2529,7 @@ sema2-destructors-where-defined	compiles
 sema2-destructors	compiles
 sema2-diagnose-if-warning-group	compiles
 sema2-discarded-uses-nothing	compiles
+sema2-dump-struct	compiles
 sema2-elementwise-builtins-of-long-double	compiles
 sema2-elementwise-math	compiles
 sema2-ellipsis-constructors	compiles
@@ -3485,6 +3486,7 @@ va-list-classes-and-copies	compiles
 vague-linkage	compiles
 value-init-aggregate-mixed-members	compiles
 value-init-base-with-assignment	compiles
+value-init-indirect-virtual-base	compiles
 value-initialization	compiles
 value-initialized-member-pointer	compiles
 variable-length-array	compiles

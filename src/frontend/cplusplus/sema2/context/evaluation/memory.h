@@ -76,6 +76,29 @@ class ConstantMemory
         names[at] = none_value;
     }
     /* the variable the object is, when it is one */
+    /* [basic.life]: the subobject in `size` bytes of `object` from `offset`
+       on is destroyed, or begins again */
+    void end_part(uint32_t object, uint32_t offset, uint32_t size)
+    {
+        ended_parts.append(
+            {.object = object, .offset = offset, .end = offset + size});
+    }
+    void begin_part(uint32_t object, uint32_t offset, uint32_t size)
+    {
+        for (EndedPart &part : ended_parts)
+            if (part.object == object && part.offset >= offset &&
+                part.end <= offset + size)
+                part.end = part.offset;
+    }
+    /* whether those bytes are of a destroyed subobject */
+    bool part_ended(uint32_t object, uint32_t offset, uint32_t size) const
+    {
+        bool ended = false;
+        for (const EndedPart &part : ended_parts)
+            ended = ended || (part.object == object && part.offset <= offset &&
+                              part.end > offset && part.end >= offset + size);
+        return ended;
+    }
     Optional<DeclarationIndex> named_by(uint32_t at) const
     {
         if (at & heap_bit)
@@ -294,6 +317,10 @@ class ConstantMemory
     {
         return 2 * words(size) + words(2 * unions);
     }
+    struct EndedPart {
+        uint32_t object = 0, offset = 0, end = 0;
+    };
+    OwnedArray<EndedPart> ended_parts;
     /* (in step: names apart, so that looking for one reads nothing else) */
     OwnedArray<Object> objects;
     OwnedArray<Optional<DeclarationIndex>> names;
