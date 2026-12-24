@@ -75,6 +75,8 @@ bool link_requested(int argc, char **argv, const char **triple);
 /* the compile options whose value is the next argument, and the arguments that are sources: what the
  * links tell from the link's own (driver/link-request.cpp) */
 bool link_option_takes_value(const char *a);
+/* ... or an option that vcc ignores does */
+bool option_takes_value(const char *a);
 bool link_is_source(const char *a);
 /* x86_64 Linux without -c/-S/-E: compile the sources and link them with vlink on clang's GNU toolchain
  * line (driver/link-linux.cpp); LINK runs the linker as for mingw_link_run */

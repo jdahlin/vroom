@@ -91,7 +91,7 @@ template <size_t N> int run(const char *const (&words)[N])
     std::array<char *, N + 2> argv{};
     std::array<char, 5> name{"v++"};
 
-    for (const char *old : {"a.o", "b.o", "x.o", "out", "messages"})
+    for (const char *old : {"a.o", "b.o", "c.o", "x.o", "out", "messages"})
         remove_here(old);
     argv[0] = name.data();
     for (size_t i = 0; i < N; i++)
@@ -125,7 +125,13 @@ void several_inputs()
     CHECK(run({LINUX, "-c", "a.c", "b.c", "-o", "x.o"}) != 0);
     CHECK(contains("messages", "cannot specify -o when generating multiple"));
     CHECK(object_machine("x.o") == 0);
+    CHECK(run({LINUX, "-S", "a.c", "b.c", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "cannot specify -o when generating multiple"));
     CHECK(run({LINUX, "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
+    /* -fsyntax-only wins over -c and -S */
+    CHECK(run({LINUX, "-c", "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-S", "-fsyntax-only", "a.c", "-o", "x.o"}) == 0);
+    CHECK(!contains("x.o", "in_"));
 
     /* -x is for the inputs after it */
     CHECK(run({LINUX, "-c", "-x", "c++", "a.c", "-x", "c", "b.c"}) == 0);
@@ -141,6 +147,18 @@ void several_inputs()
     CHECK(run({LINUX, "-c", "-xc++", "a.c"}) == 0);
     CHECK(contains("a.o", "_Z4in_av"));
 
+    /* ... and an -x with none after it does nothing */
+    CHECK(run({LINUX, "-c", "a.c", "-xc++"}) == 0);
+    CHECK(object_machine("a.o") == machine_x64 && !contains("a.o", "_Z4in_av"));
+    CHECK(contains("messages", "'-x c++' after last input file"));
+    CHECK(run({LINUX, "-c", "-x", "c", "a.c", "-x", "none", "c.s"}) == 0);
+    CHECK(contains("c.o", "in_c"));
+    CHECK(run({LINUX, "-c", "-x", "c++", "-x", "none", "a.c"}) == 0);
+    CHECK(object_machine("a.o") == machine_x64 && !contains("a.o", "_Z4in_av"));
+    CHECK(run({LINUX, "-c", "-xfoo", "a.c"}) != 0);
+    CHECK(contains("messages", "language not recognized: 'foo'"));
+    CHECK(object_machine("a.o") == 0);
+
     CHECK(run({LINUX, "-E", "a.c", "b.c"}) == 0);
     CHECK(contains("out", "in_a") && contains("out", "in_b"));
 
@@ -149,17 +167,32 @@ void several_inputs()
     CHECK(object_machine("a.o") == machine_x64);
     CHECK(run({LINUX, "-c", "-include", "b.c", "a.c", "-o", "x.o"}) == 0);
     CHECK(contains("x.o", "in_a") && contains("x.o", "in_b"));
+    /* ... after -x too, where any word may be an input, and with an option
+       that vcc ignores */
+    for (const char *option :
+         {"-iframework", "-F", "-MJ", "-ivfsoverlay", "-T", "-isysroot", "-L",
+          "-working-directory", "--serialize-diagnostics", "-framework"}) {
+        CHECK(run({LINUX, "-x", "c", option, "value", "-c", "a.c", "-o",
+                   "x.o"}) == 0);
+        CHECK(contains("x.o", "in_a"));
+        CHECK(run({LINUX, "-x", "c", "-c", "a.c", "-o", "x.o", option,
+                   "value"}) == 0);
+        CHECK(contains("x.o", "in_a"));
+    }
 }
 
 void targets()
 {
-    CHECK(run({"--target=amd64-linux-gnu", "-c", "a.c"}) == 0);
-    CHECK(object_machine("a.o") == machine_x64);
+    for (const char *target : {"--target=amd64", "--target=amd64-linux-gnu"}) {
+        CHECK(run({target, "-c", "a.c"}) == 0);
+        CHECK(object_machine("a.o") == machine_x64);
+    }
     CHECK(run({"--target=aarch64-linux-gnu", "-c", "a.c"}) == 0);
     CHECK(object_machine("a.o") == machine_arm64);
     for (const char *target :
          {"--target=riscv64-linux-gnu", "--target=i386-linux-gnu",
           "--target=x86_64-apple-macos", "--target=x86_64-linux-gnux32",
+ "--target=x86_64-linux-muslx32", "--target=x86_64-pc-cygwin", "--target=x86_64-unknown-uefi",
           "--target=aarch64_be-linux-gnu", "--target=aarch64-w64-mingw32"}) {
         CHECK(run({target, "-c", "a.c"}) != 0);
         CHECK(contains("messages", "unsupported target"));
@@ -178,8 +211,10 @@ int main(int argc, char **argv)
         return 2;
     }
     directory = argv[1];
+    port::path_make_directory(directory); /* (it may be there) */
     write_text("a.c", "int in_a(void) { return 1; }\n");
     write_text("b.c", "int in_b(void) { return 2; }\n");
+    write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
     several_inputs();
     targets();

@@ -118,7 +118,8 @@ struct Job {
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int version; /* --version: the same banner on stdout, whatever else is given */
     int linker_version; /* -Wl,--version: with no input, the linker's banner */
-    const char *target_name;  /* --target=T as given */
+    const char *target_name; /* --target=T as given */
+    int syntax_only_given; /* -fsyntax-only; syntax_only is also -S and others */
     bool target_without_code; /* ... and vcc generates no code for it */
     InputWords *input_words;  /* filled when the inputs are counted */
     char sysroot_directories

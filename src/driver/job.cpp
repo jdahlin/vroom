@@ -787,8 +787,9 @@ static void pch_boundary(void *context, driver::Files *files)
     files->delta_argv = given->delta_argv;
 }
 
-/* the arguments that look like inputs; an option's value may be among them */
-static int input_candidates(int argc, char **argv)
+/* more than one job may be asked for: several arguments look like inputs (an
+   option's value may be among them), or an -x comes after one */
+static bool several_inputs_possible(int argc, char **argv)
 {
     int count = 0;
 
@@ -797,10 +798,12 @@ static int input_candidates(int argc, char **argv)
 
         if (a[0] != '-' || !a[1])
             count++;
-        else if (driver::link_option_takes_value(a))
+        else if (count && !strncmp(a, "-x", 2))
+            return true;
+        else if (driver::option_takes_value(a))
             i++;
     }
-    return count;
+    return count > 1;
 }
 
 /* a job for each input, as clang: the options are for all of them, an -x for
@@ -813,7 +816,9 @@ static int job_run_inputs(InputWords *given, const driver::Environment *env)
 
     if (!arguments)
         common::out_of_memory();
-    cplusplus::process_ends_after_job = false;
+    /* (only read where it is false: other threads may run jobs then) */
+    if (cplusplus::process_ends_after_job)
+        cplusplus::process_ends_after_job = false;
     for (int input = 1; input < given->count; input++) {
         int language = 0, n = 0;
 
@@ -846,7 +851,7 @@ static int job_run_inputs(InputWords *given, const driver::Environment *env)
 static bool job_run_several(int argc, char **argv,
                             const driver::Environment *env, int *status)
 {
-    if (input_candidates(argc, argv) < 2)
+    if (!several_inputs_possible(argc, argv))
         return false;
     /* only the parser knows what every option takes */
     common::AutoFree words = static_cast<char **>(
@@ -866,16 +871,33 @@ static bool job_run_several(int argc, char **argv,
     driver::searchpath_alloc(&job, argc, env);
     bool ended = driver::cmdline_parse(&job, argc, argv) != 0;
     bool one_output =
-        job.output_file && (job.preprocess_explicit || !job.syntax_only);
+        job.output_file && (job.preprocess_explicit || !job.syntax_only_given);
     int parse_status = job.status;
     driver::job_cleanup(&job, regions);
     if (ended) {
         *status = parse_status;
         return true;
     }
-    if (given.inputs < 2)
+    int last = 0, unused = 0; /* the last input, and an -x after it */
+    for (int i = 1; i < given.count; i++) {
+        if (given.kinds[i] == InputWordKind::Input)
+            last = i;
+        else if (given.kinds[i] == InputWordKind::Language && last < i &&
+                 !strncmp(given.words[i], "-x", 2))
+            unused = i;
+    }
+    if (!last || (given.inputs < 2 && unused < last))
         return false;
-    if (one_output) {
+    if (unused > last) {
+        const char *language = given.words[unused] + 2;
+
+        if (!*language)
+            language = given.words[unused + 1];
+        dprintf(env->errfd,
+                "vcc: warning: '-x %s' after last input file has no effect\n",
+                language);
+    }
+    if (given.inputs > 1 && one_output) {
         dprintf(env->errfd, "vcc: error: cannot specify -o when generating "
                             "multiple output files\n");
         *status = 1;
@@ -986,6 +1008,10 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         job->object_mode = 0;
         job->emit_assembly = 0;
         job->syntax_only = 1;
+    }
+    if (job->syntax_only_given) { /* (and -fsyntax-only over -c and -S) */
+        job->object_mode = 0;
+        job->emit_assembly = 0;
     }
     if (job->target_without_code &&
         (job->object_mode || job->emit_assembly == 1)) {

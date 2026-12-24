@@ -200,6 +200,13 @@ constexpr OptionDef opt_help(OptionGroup g, const char *s, const char *mv,
  * Custom option handlers (for options that set multiple fields or validate)
  * ------------------------------------------------------------------------- */
 
+bool handle_syntax_only(Job *job, const char *, const char *)
+{
+    job->syntax_only = 1;
+    job->syntax_only_given = 1;
+    return true;
+}
+
 bool handle_emit_assembly(Job *job, const char *, const char *)
 {
     job->syntax_only = 1;
@@ -228,8 +235,64 @@ bool handle_tokcount(Job *job, const char *, const char *)
     return true;
 }
 
+/* the names clang has for -x; vcc takes those of other languages as C */
+bool language_known(const char *lang)
+{
+    static constexpr std::array names{"c",
+                                      "cpp-output",
+                                      "c-header",
+                                      "c++",
+                                      "c++-cpp-output",
+                                      "c++-header",
+                                      "c++-module",
+                                      "c++-user-header",
+                                      "c++-system-header",
+                                      "c++-header-unit-header",
+                                      "assembler",
+                                      "assembler-with-cpp",
+                                      "none",
+                                      "objective-c",
+                                      "objc-cpp-output",
+                                      "objective-c-cpp-output",
+                                      "objective-c-header",
+                                      "objective-c++",
+                                      "objc++-cpp-output",
+                                      "objective-c++-cpp-output",
+                                      "objective-c++-header",
+                                      "cl",
+                                      "clcpp",
+                                      "cl-header",
+                                      "cuda",
+                                      "cuda-cpp-output",
+                                      "hip",
+                                      "hip-cpp-output",
+                                      "hlsl",
+                                      "ir",
+                                      "ast",
+                                      "pcm",
+                                      "api-information",
+                                      "f95",
+                                      "f95-cpp-input",
+                                      "ada",
+                                      "java",
+                                      "treelang",
+                                      "ifs",
+                                      "cir"};
+
+    bool found = false;
+    for (const char *name : names)
+        found = found || !strcmp(lang, name);
+    return found;
+}
+
 bool handle_language_x(Job *job, const char *, const char *lang)
 {
+    if (!language_known(lang)) {
+        dprintf(job->errfd, "vcc: error: language not recognized: '%s'\n",
+                lang);
+        job->status = 1;
+        return false;
+    }
     job->asm_mode = !strcmp(lang, "assembler-with-cpp");
     job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
                      !strcmp(lang, "c++-header");
@@ -237,12 +300,13 @@ bool handle_language_x(Job *job, const char *, const char *lang)
         !strcmp(lang, "c++-cpp-output")) {
         if (!job->cxx)
             job->cxx = -1;
-    } else if (strcmp(lang, "none")) {
-        if (!job->cxx_given)
-            job->cxx = 0;
+    } else if (!job->cxx_given) {
+        job->cxx = 0;
     }
     job->raw_assembler = static_cast<int>(!strcmp(lang, "assembler"));
     job->language_given = strcmp(lang, "none") != 0;
+    if (!job->language_given)
+        job->raw_assembler = -1; /* by the input's suffix, as without -x */
     return true;
 }
 
@@ -584,26 +648,36 @@ bool is_linux_gnu_triple(const char *target)
 }
 #endif
 
+/* the triple's architecture is NAME */
+bool target_architecture_is(const char *triple, const char *name)
+{
+    size_t length = strcspn(triple, "-");
+
+    return strlen(name) == length && !strncmp(triple, name, length);
+}
+
 /* vcc generates code for the target.  The preprocessor and the analysis take
    others (clang's tests name them), as the nearest target there is */
 bool target_has_code(const char *triple)
 {
     static constexpr std::array x64{"x86_64", "amd64"};
     static constexpr std::array arm64{"aarch64", "arm64"};
-    size_t length = strcspn(triple, "-");
-    const char *system = triple + length;
+    static constexpr std::array others{
+        "x32", "ilp32", /* (the ABIs with 32-bit pointers) */
+        "cygwin", "cygnus", "uefi"};
+    const char *system = triple + strcspn(triple, "-");
     bool windows = strstr(system, "mingw32") || strstr(system, "windows") ||
                    strstr(system, "win32");
     bool darwin = strstr(system, "darwin") || strstr(system, "apple");
 
-    /* (the ABIs with 32-bit pointers) */
-    if (strstr(system, "gnux32") || strstr(system, "ilp32"))
-        return false;
+    for (const char *other : others)
+        if (strstr(system, other))
+            return false;
     for (const char *name : x64)
-        if (strlen(name) == length && !strncmp(triple, name, length))
+        if (target_architecture_is(triple, name))
             return !darwin;
     for (const char *name : arm64)
-        if (strlen(name) == length && !strncmp(triple, name, length))
+        if (target_architecture_is(triple, name))
             return !windows;
     return false;
 }
@@ -623,7 +697,7 @@ bool handle_target(Job *job, const char *, const char *triple)
     }
     job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
     job->target_x64 = !job->darwin && (strstr(triple, "x86_64") ||
-                                       !strncmp(triple, "amd64-", 6));
+                                       target_architecture_is(triple, "amd64"));
     job->target_without_code = !driver::target_has_code(triple);
     job->target_win64 = job->target_x64 &&
                         (strstr(triple, "mingw32") ||
@@ -778,9 +852,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     /* Compilation modes and output */
     opt_flag(OptionGroup::Modes, "-E", "Run only the preprocessor.",
              &Job::preprocess_explicit, 1),
-    opt_flag(OptionGroup::Modes, "-fsyntax-only",
-             "Check syntax and semantics without generating code.",
-             &Job::syntax_only, 1),
+    opt_fn(OptionGroup::Modes, "-fsyntax-only", nullptr,
+           "Check syntax and semantics without generating code.", ArgKind::Flag,
+           handle_syntax_only),
     opt_fn(OptionGroup::Modes, "-S", nullptr, "Compile to assembly.",
            ArgKind::Flag, handle_emit_assembly),
     opt_flag(OptionGroup::Modes, "-c", "Compile and assemble to an object.",
@@ -1808,14 +1882,16 @@ static const char *selected_triple(const driver::Job &job)
 /* 0 to continue; 1 to end the job (job->status is set). */
 VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {
-    /* Unwrap -Xclang X into X (CMake PCH passes -Xclang -include -Xclang F). */
+    /* Unwrap -Xclang X into X (CMake PCH passes -Xclang -include -Xclang F),
+       and -Xpreprocessor X. */
     common::AutoFree unwrapped = static_cast<char **>(
         calloc(static_cast<size_t>(argc) + 1, sizeof(char *)));
     if (!unwrapped)
         common::out_of_memory();
     int unwrapped_count = 0;
     for (int k = 0; k < argc; k++) {
-        if (k && !strcmp(argv[k], "-Xclang") && k + 1 < argc)
+        if (k && k + 1 < argc &&
+            (!strcmp(argv[k], "-Xclang") || !strcmp(argv[k], "-Xpreprocessor")))
             k++;
         unwrapped[unwrapped_count++] = argv[k];
     }
@@ -1888,7 +1964,13 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         if (driver::optimization_option(job, a))
             continue;
 
-        /* 5. Input file path or '-'. */
+        /* 5. An option vcc does not know, with its value. */
+        if (driver::option_takes_value(a)) {
+            i++;
+            continue;
+        }
+
+        /* 6. Input file path or '-'. */
         if (parse_input_file(job, a) && job->input_words) {
             job->input_words->kinds[i] = InputWordKind::Input;
             job->input_words->inputs++;
