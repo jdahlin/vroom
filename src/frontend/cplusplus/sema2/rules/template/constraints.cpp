@@ -92,12 +92,13 @@ TemplateRules::concept_satisfied(Template concept_,
        so a scratch frame's span is read while it is valid) */
     uint32_t errors = context.errors();
     /* (what it declares, a closure type, is of the concept, not of the
-       template that may name it) */
+       template that names it with arguments that are known; elsewhere it is
+       asked where a class being completed is in scope) */
     Scope from = context.scope();
-    bool dependent = false;
+    bool apart = from.is_templated();
     for (TemplateArgument argument : arguments)
-        dependent = dependent || context.is_dependent(argument);
-    if (!dependent)
+        apart = apart && !context.is_dependent(argument);
+    if (apart)
         from = concept_.scope().outside_template_parameters();
     EnteredScope asked(context, from);
     auto result = constraint_satisfied(*pattern->as_variable()->initializer(),
