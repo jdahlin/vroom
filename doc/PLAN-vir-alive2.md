@@ -104,12 +104,13 @@ more time decides a few more.
 
 | Corpus | Functions | Changes | Proved | Bounded | Assumed | Vacuous | Refuted | Unknown | Unsupported |
 |---|---|---|---|---|---|---|---|---|---|
-| vir-shape | 168 | 747 | 319 | 101 | 35 | 5 | 0 | 271 | 16 |
-| C suites, sample | 224 | 882 | 388 | 31 | 64 | 2 | 0 | 361 | 36 |
+| vir-shape | 168 | 747 | 320 | 101 | 36 | 3 | 0 | 271 | 16 |
+| C suites, sample | 224 | 882 | 385 | 36 | 64 | 2 | 0 | 359 | 36 |
+| `atomic*.c` of vcc | 22 | 186 | 16 | 1 | 3 | 0 | 0 | 139 | 27 |
 
 Proved or bounded: 56% and 48%; another 5% and 7% rest on an assumption, 45 of the C sample's 64 on slots
 that share bytes.  What is unknown is nearly all Z3's time, not missing translation, so the numbers move by a
-few percent with the machine's load.
+few percent with the machine's load.  Atomics are the weak spot: Z3 has to follow all of memory through each.
 
 By pass, both corpora, passes with at least 10 changes (checked is proved + bounded + assumed):
 
@@ -117,24 +118,24 @@ By pass, both corpora, passes with at least 10 changes (checked is proved + boun
 |---|---|---|---|---|---|---|
 | `delete-loops` | 21 | 18 (86%) | 0 | 0 | 3 | 0 |
 | `overwritten-stores-early` | 14 | 12 (86%) | 6 | 0 | 2 | 0 |
-| `if-conversion` | 33 | 27 (82%) | 0 | 0 | 6 | 0 |
+| `if-conversion` | 33 | 26 (79%) | 0 | 0 | 7 | 0 |
 | `join-blocks` | 70 | 51 (73%) | 0 | 0 | 18 | 1 |
 | `demanded-bytes` | 18 | 13 (72%) | 0 | 0 | 5 | 0 |
 | `redundant-extensions` | 14 | 10 (71%) | 0 | 0 | 4 | 0 |
 | `join-blocks-inlined` | 342 | 244 (71%) | 11 | 0 | 92 | 6 |
 | `narrow-parameters` | 12 | 8 (67%) | 0 | 0 | 4 | 0 |
 | `dead-params` | 33 | 21 (64%) | 0 | 0 | 11 | 1 |
-| `promote` | 374 | 235 (63%) | 43 | 3 | 126 | 10 |
+| `promote` | 374 | 236 (63%) | 44 | 2 | 126 | 10 |
 | `promote-again` | 42 | 26 (62%) | 7 | 0 | 14 | 2 |
-| `simplify-again` | 29 | 17 (59%) | 0 | 0 | 11 | 1 |
-| `simplify` | 272 | 142 (52%) | 21 | 3 | 119 | 8 |
-| `slot-forwarding` | 57 | 28 (49%) | 6 | 0 | 24 | 5 |
+| `simplify-again` | 29 | 16 (55%) | 0 | 0 | 12 | 1 |
+| `simplify` | 272 | 143 (53%) | 21 | 2 | 119 | 8 |
+| `slot-forwarding` | 57 | 27 (47%) | 6 | 0 | 25 | 5 |
 | `slot-forwarding-joined` | 10 | 4 (40%) | 0 | 0 | 5 | 1 |
-| `load-sink` | 18 | 6 (33%) | 0 | 0 | 12 | 0 |
+| `load-sink` | 18 | 7 (39%) | 0 | 0 | 11 | 0 |
+| `unroll` | 10 | 3 (30%) | 0 | 0 | 6 | 1 |
 | `vectorize` | 16 | 4 (25%) | 0 | 0 | 11 | 1 |
 | `increment-sink` | 10 | 1 (10%) | 0 | 0 | 9 | 0 |
 | `induction-offsets` | 20 | 2 (10%) | 0 | 0 | 17 | 1 |
-| `unroll` | 10 | 1 (10%) | 0 | 0 | 8 | 1 |
 | `x86-operators` | 17 | 0 (0%) | 0 | 0 | 17 | 0 |
 
 ## Found
