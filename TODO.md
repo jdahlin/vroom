@@ -747,6 +747,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
+  1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
+  insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
+  Validated by `residue` of `test/vcc/vir_vector_stride.c` in `vir-x86`'s `vectorized` list.
 - [ ] **`-mstrict-align` on arm64 only keeps the optimizer from widening**: `merge-stores` and
   `pair-stores` respect it, but the lowering copies a 4-aligned `struct { int a, b, c, d; }` with
   `ldr x16`/`str x16`, and an 8-byte load of claimed alignment 1 is one `ldr`, at every level

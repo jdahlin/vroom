@@ -1,0 +1,49 @@
+; FORMAT: diff
+-; PASSES: canon,condition-merge
+-; CHANGES: yes
+-; EQUIV: @f 3 1
+-; the same loop entered from b1 alone: its header is b5 then, and it is still one loop
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+-sig %s = (int, int) -> int
+-sig %g = (int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++sig %s1 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.slt v0, 5
+-  brif v2, b1, b2
++  brif v2, b2, b1
+b1:
+-  v20:i64 = call @h %g (v0)
+-  br b3(1)
++  ret v0
+b2:
+-  ret v0
+-b3(v4:i64):
+-  br b4(v4)
+-b4(v6:i64):
+-  v8:i32 = icmp.eq v6, 0
+-  brif v8, b6, b5
++  v3:i64 = call @h %s1 (v0)
++  br b3
++b3:
++  v4:i64 = call @g %s1 (v1)
++  br b4
++b4:
++  br b5
+b5:
+-  v9:i64 = call @g %g (v1)
+-  br b3(v9)
++  v5:i32 = icmp.eq v4, 0
++  brif v5, b6, b3
+b6:
+  ret v1
+}
++; pass condition-merge @f: changed, 9 instructions

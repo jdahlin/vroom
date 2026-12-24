@@ -363,8 +363,10 @@ Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
                 ways_found[(*count)++] = {.block = from, .constant = constant};
                 continue;
             }
+            /* (past a relay that heads a loop is into the loop, as past m) */
             bool seen = nasked == RELAYS || block_of[v] != from ||
-                        f->insns[v].op != vir::Op::Bparam || !is_relay(from);
+                        f->insns[v].op != vir::Op::Bparam || !is_relay(from) ||
+                        is_shared_loop_header(from);
             for (uint32_t k = 0; k < nasked && !seen; k++)
                 seen = asked[k].block == from;
             if (!seen)

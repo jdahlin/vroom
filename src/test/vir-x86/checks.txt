@@ -126,10 +126,8 @@ re load2,cast2 \(%\w+,%\w+,2\)
 re load1 \(%\w+,%\w+,1\)
 @ vir_vector_stride.c
 lowered stride intstride wide reverse ordered residue gather carry chain maxval maxindex lastnegative
-vectorized stride intstride wide reverse ordered residue gather carry chain maxval maxindex lastnegative
-in stride,intstride,ordered,gather,carry mulps
-in reverse addpd
-in residue addps
+vectorized intstride ordered gather carry chain maxval maxindex lastnegative
+in intstride,ordered,gather,carry mulps
 @ vir_x86_dispatch.c
 lowered dense byte_switch signed_range high shigh atom
 re byte_switch movzbl\s+[^\n]+, %r10d

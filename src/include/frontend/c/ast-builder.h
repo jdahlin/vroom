@@ -281,6 +281,9 @@ const cc::Options *ast_builder_options(const cc::Context *c);
    attribute and the command line) */
 bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
                                         const char *name);
+/* caller has all the x86 features that callee has (true for another target) */
+bool ast_builder_x86_features_within(const cc::Context *c, uint32_t callee,
+                                     uint32_t caller);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
 struct AstBuilderCatch {

@@ -123,6 +123,7 @@ allocation-default-placement-delete	compiles
 always-inline-by-address	compiles
 always-inline-static-local	compiles
 always-inline-static-locals-printed	compiles
+always-inline-target-by-address	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
@@ -1315,6 +1316,7 @@ extern-template-members	compiles
 extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
+float-control-except	compiles
 float-conversion-quiets-snan	compiles
 float-equality	compiles
 float128-literal-and-cast	compiles
