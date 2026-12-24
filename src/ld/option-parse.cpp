@@ -63,7 +63,9 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         if (a[0] != '-' || !a[1]) {
             VVEC_PUSH(ctx->options.inputs,
                       (VCC_LITERAL(ld::InputArgument, .path = a, .whole = whole,
-                                   .as_needed = ctx->options.as_needed)),
+                                   .as_needed = ctx->options.as_needed,
+                                   .static_only =
+                                       ctx->options.static_libraries_only)),
                       ld::region_alloc);
             continue;
         }
@@ -293,7 +295,9 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 VVEC_PUSH(
                     ctx->options.inputs,
                     (VCC_LITERAL(ld::InputArgument, .path = f, .whole = whole,
-                                 .as_needed = ctx->options.as_needed)),
+                                 .as_needed = ctx->options.as_needed,
+                                 .static_only =
+                                     ctx->options.static_libraries_only)),
                     ld::region_alloc);
             else
                 ld::error_report(ctx, "unable to find library -l%s", v);
