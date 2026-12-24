@@ -2144,6 +2144,7 @@ over.match.class.deduct-aggregate-elements	compiles
 over.match.class.deduct-braced-and-abbreviated	compiles
 over.match.class.deduct-braced-list-argument	compiles
 over.match.class.deduct-constrained-guide	compiles
+over.match.class.deduct-constraint-names-member-template	compiles
 over.match.class.deduct-copy-candidate-beside-guides	compiles
 over.match.class.deduct-copy-candidate-beside-other-templates	compiles
 over.match.class.deduct-copy-candidate-beside-pack-guide	compiles
