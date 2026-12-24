@@ -841,7 +841,7 @@ bool Checker::settle_once()
             program.fails(f.impl->generics, 0, in, missing);
         }
         program.fails(f.generics, in.outer.count, in, missing);
-        if (types.resolve(definition, false)->has_unknown)
+        if (is_open(definition))
             open_instances[kept++] = instance;
     }
     open_instances.resize(kept);

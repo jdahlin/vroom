@@ -150,11 +150,17 @@ static bool names_self(const Unit &unit, const TypeSyntax *t)
 }
 
 /* (one `where Self: Sized` is not called through an object, and a self by
-   value has no size) */
+   value has no size: only FnOnce's is given by its address) */
+/* self, not &self */
+bool Program::takes_value(const Function &f)
+{
+    return f.parameters[0].type->kind != TypeSyntax::Kind::Reference;
+}
+
 bool Program::is_dispatched(const Function &f)
 {
     return !f.constant && f.has_self && f.generics.empty() &&
-           f.parameters[0].type->kind == TypeSyntax::Kind::Reference &&
+           (!takes_value(f) || f.trait->marker == Marker::Callable) &&
            !asks_size(f.generics, unit.intern("Self"));
 }
 
@@ -311,10 +317,10 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     for (uint32_t i = 0; i < functions.size(); i++) {
         Type *own = program.implementation_of(functions[i]);
         Symbol symbol = 0;
-        if (own)
+        if (own && !Program::takes_value(*functions[i]->function))
             symbol = function_symbol(own);
         else
-            symbol = callable_symbol(of, functions[i]);
+            symbol = callable_symbol(functions[i]);
         write_address(data, (first + i) * word, symbol);
     }
     for (uint32_t i = 0; i < supers.size(); i++)
@@ -325,22 +331,55 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     return made;
 }
 
-/* the function `call` of what is called without an impl: a function, a pointer
-   to one, a closure or a reference to one of these */
-Symbol CrateLowering::callable_symbol(Type *of, Type *definition)
+/* a function of the Fn traits, with its self's address in place of a self by
+   value */
+SignatureTypes Program::callable_signature(Type *definition)
 {
-    vir::ContextScope inner;
-    const Symbol made = private_function(".Lcall.%u");
-    lower_body(of, made, Role::Callable, program.lowered_signature(definition),
-               definition->function->at);
+    SignatureTypes made = lowered_signature(definition);
+    if (!takes_value(*definition->function))
+        return made;
+    OwnedArray<Type *> parameters;
+    for (Type *t : made.parameters)
+        parameters.append(t);
+    parameters[0] = types.pointer(types.unit_type, true);
+    made.parameters = unit.pool.list(parameters);
     return made;
 }
 
-void FunctionLowering::run_callable(Type *of, const SignatureTypes &signature)
+/* the function `call`, `call_mut` or `call_once` of what is called without an
+   impl: a function, a pointer to one, a closure or a reference to one of
+   these; or call_once of an impl, by its self's address */
+Symbol CrateLowering::callable_symbol(Type *definition)
+{
+    if (definition->symbol)
+        return definition->symbol;
+    vir::ContextScope inner;
+    definition->symbol = private_function(".Lcall.%u");
+    lower_body(definition, definition->symbol, Role::Callable,
+               program.callable_signature(definition),
+               definition->function->at);
+    return definition->symbol;
+}
+
+void FunctionLowering::run_callable(Type *definition,
+                                    const SignatureTypes &signature)
 {
     OwnedArray<Value> received;
     receive(signature, received);
     Value at = load_scalar(Scalar::Ptr, received[0]);
+    Type *of = definition->arguments[0];
+    if (Type *own = program.implementation_of(definition)) {
+        const std::array<Value, 2> arguments = {
+            load(of, at), load(signature.parameters[1], received[1])};
+        return_value(call_function(own, arguments.data(), result_address));
+        return;
+    }
+    /* (a closure that is moved out of when it is called drops the rest) */
+    Type *dropped = nullptr;
+    if (Program::takes_value(*definition->function) &&
+        of->is(Type::Kind::Closure) && of->closure->use != Use::Move)
+        dropped = of;
+    const Value self_address = at;
     while (of->is(Type::Kind::Reference)) {
         at = load(of, at);
         of = of->element;
@@ -366,8 +405,12 @@ void FunctionLowering::run_callable(Type *of, const SignatureTypes &signature)
         arguments.append(
             load(field.type,
                  b.offset(received[1], static_cast<int64_t>(field.offset))));
-    return_value(call(callee, parameters, signature.result, arguments.data(),
-                      result_address, nullptr));
+    const Value made = call(callee, parameters, signature.result,
+                            arguments.data(), result_address, nullptr);
+    if (dropped)
+        drop_at(dropped, self_address);
+    if (!b.is_terminated())
+        return_value(made);
 }
 
 /* ---- calls ---- */

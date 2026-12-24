@@ -361,7 +361,13 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
 Value FunctionLowering::moved(Expression *e, Value into)
 {
     Type *t = e->type;
-    Value v = load(t, reach_place(e).address);
+    const Reached at = reach_place(e);
+    Value v;
+    /* (*self of a Box<F: ?Sized>, for FnOnce: where it is) */
+    if (t->is_unsized())
+        v = reference_to(at, {});
+    else
+        v = load(t, at.address);
     if (program.needs_drop(t) && !can_move(*e))
         refuse_move(e->at);
     if (program.needs_drop(t)) {

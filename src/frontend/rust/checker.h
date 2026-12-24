@@ -189,6 +189,8 @@ class Checker
     void make_constructor(Expression *e);
     Type *use_variant(Expression *e, Variant *v, Type *of);
     Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
+    bool has_open_closure(Type *t);
+    bool is_open(Type *definition);
     Type *instance(Type *definition);
     Type *check_trait_item(Expression *e, const TraitRef &from);
     Type *use_constant(Expression *e, Type *definition);
@@ -198,11 +200,15 @@ class Checker
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
-    Type *check_method_call(Expression *e);
+    Type *call_through(Expression *e, uint32_t count, Type *t);
+    Type *check_method_call(Expression *e, Type *expected);
+    List<Type *> expected_parameters(const SignatureTypes &signature,
+                                     Type *expected);
+    void check_argument(Expression *e, Type *parameter, Type *hint);
     void no_method(const Expression *e, const char *type);
     Type *find_method(Expression *e, Type *receiver);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
-                         bool is_variadic);
+                         bool is_variadic, List<Type *> hints = {});
 
     /* ---- closures (check-closures.cpp) ---- */
     Type *closure_type(Expression *e);

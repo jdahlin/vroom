@@ -93,6 +93,20 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
         program.object_ref(definition->arguments[0],
                            *definition->function->trait))
         return call_dispatched(definition, arguments, into);
+    if (definition->function->trait &&
+        definition->function->trait->marker == Marker::Callable &&
+        !program.implementation_of(definition)) {
+        std::array<Value, 2> given = {arguments[0], arguments[1]};
+        if (Program::takes_value(*definition->function)) {
+            Type *of = definition->arguments[0];
+            given[0] = spill(of, given[0]);
+            if (form_of(of) == Form::Nothing)
+                given[0] = b.slot(1, 1);
+        }
+        const SignatureTypes own = program.callable_signature(definition);
+        return call(b.symbol_address(crate.callable_symbol(definition)),
+                    own.parameters, own.result, given.data(), into, nullptr);
+    }
     SignatureTypes signature = program.lowered_signature(definition);
     return call(b.symbol_address(crate.function_symbol(definition)),
                 signature.parameters, signature.result, arguments, into,
@@ -176,8 +190,13 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     std::array<Value, 2> arguments = {at.address, {}};
     if (t->is(Type::Kind::Object))
         arguments[0] = reference_to(at, {});
-    if (e->calls_by == Use::Move)
+    else if (e->calls_by == Use::Move) {
         arguments[0] = load(t, at.address);
+        if (program.needs_drop(t) && !can_move(*e->left))
+            refuse_move(e->left->at);
+        if (Owned *place = owned_place(e->left); place && !e->peeled)
+            moved_from(place);
+    }
     arguments[1] = load(tuple, given);
     const std::array<Type *, 2> of = {t, tuple};
     Type *called =

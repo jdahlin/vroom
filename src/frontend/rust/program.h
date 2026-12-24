@@ -319,6 +319,8 @@ class Program
     Adt *box = nullptr;
     Function *box_free = nullptr, *box_allocate = nullptr;
     /* a pointer to a `from`, in a struct that can be made one to a `to` */
+    static bool takes_value(const Function &f);
+    SignatureTypes callable_signature(Type *definition);
     bool is_coercible(const Type &t) const;
     Type *box_of(Type *content);
     const Trait *coerce_trait = nullptr;

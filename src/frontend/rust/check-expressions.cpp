@@ -596,6 +596,14 @@ Type *Checker::check_cast(Expression *e)
         expected = types.u8;
     else if (to->is(Type::Kind::Pointer))
         expected = types.usize;
+    /* (f(x) as u8 says nothing of what f returns) */
+    const Expression *value = e->left;
+    while (value->kind == Expression::Kind::Negate ||
+           value->kind == Expression::Kind::Not)
+        value = value->left;
+    if (value->kind == Expression::Kind::Call ||
+        value->kind == Expression::Kind::MethodCall)
+        expected = nullptr;
     Type *from = TypeTable::known(check(e->left, expected));
     /* (a number's type is not decided by what it is cast to) */
     if (!from->is(Type::Kind::Unknown) && !from->is_number()) {
@@ -1096,8 +1104,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         Type *element = nullptr;
         if (expected) {
             expected = TypeTable::known(expected);
-            if (program.is_box(*expected) &&
-                !TypeTable::known(expected->arguments[0])->is_unsized())
+            if (program.is_box(*expected))
                 element = expected->arguments[0];
         }
         if (!program.box) {
@@ -1167,7 +1174,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     case Expression::Kind::Call:
         return check_call(e, expected);
     case Expression::Kind::MethodCall:
-        return check_method_call(e);
+        return check_method_call(e, expected);
     case Expression::Kind::Field:
         return check_field(e);
     case Expression::Kind::Index:

@@ -68,6 +68,8 @@ class CrateLowering
     /* the functions of `of` that the object's type calls, behind its
        destructor, size and alignment (objects.cpp) */
     Symbol table_symbol(Type *of, Type *as);
+    /* the function of a call through the Fn traits (objects.cpp) */
+    Symbol callable_symbol(Type *definition);
     /* the function that drops a t at its parameter */
     Symbol drop_symbol(Type *of);
     /* where a constant's value is, a run's result */
@@ -117,7 +119,6 @@ class CrateLowering
     Symbol constant_data(const StaticData &data, uint32_t align);
     void report_cycle(const Constant &c);
     static void write_address(StaticData &out, uint64_t at, Symbol symbol);
-    Symbol callable_symbol(Type *of, Type *definition);
     Symbol private_function(const char *format);
     void make_drop(Type *of);
     bool write_constant(Expression &e, Type *t, uint64_t at, StaticData &out);
@@ -133,8 +134,8 @@ class CrateLowering
     void make(Type *definition, Checker &with);
     void make_closures(Checker &with);
     void make_closure(Type *closure);
-    /* an instance's function, a closure's, one that calls a value of the type
-       (callable_symbol), or one that drops it */
+    /* an instance's function, a closure's, one of the Fn traits' for what has
+       no impl (callable_symbol), or one that drops a value */
     enum class Role : uint8_t { Function, Closure, Callable, Drop };
     void lower_body(Type *of, Symbol symbol, Role role,
                     const SignatureTypes &types, Location at);
@@ -227,7 +228,7 @@ class FunctionLowering
     void run_closure(const SignatureTypes &signature);
     /* calls the value of type `of` at its first parameter with the elements
        of the tuple that is the second */
-    void run_callable(Type *of, const SignatureTypes &signature);
+    void run_callable(Type *definition, const SignatureTypes &signature);
     void run_drop(Type *of);
     /* writes e's value, or what `called` returns, to its parameter */
     void run_constant(Expression *e, Type *called, Type *t);

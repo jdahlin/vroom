@@ -11,9 +11,32 @@ namespace rust
 
 /* a definition, kept until its arguments are known: what its bounds say of
    them is used then */
+/* what a closure in t takes or returns is not known yet.  (That is no part of
+   its type: Map<I, {closure}>) */
+bool Checker::has_open_closure(Type *t)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Closure)) {
+        bool is_open = types.resolve(t->closure->result, false)->has_unknown;
+        for (Type *parameter : t->closure->parameters)
+            is_open = is_open || types.resolve(parameter, false)->has_unknown;
+        return is_open;
+    }
+    bool found = t->element && has_open_closure(t->element);
+    for (Type *argument : t->arguments)
+        found = found || has_open_closure(argument);
+    return found;
+}
+
+bool Checker::is_open(Type *definition)
+{
+    return types.resolve(definition, false)->has_unknown ||
+           (!closures.empty() && has_open_closure(definition));
+}
+
 Type *Checker::instance(Type *definition)
 {
-    if (types.resolve(definition, false)->has_unknown)
+    if (is_open(definition))
         open_instances.append(definition);
     return definition;
 }
@@ -373,9 +396,41 @@ Type *Checker::check_path(Expression *e, Type *expected)
 
 /* ---- calls ---- */
 
+/* what the parameters are if the call's result is to be an `expected`, which it
+   need not be: Box::new(x) for a Box<dyn A> */
+List<Type *> Checker::expected_parameters(const SignatureTypes &signature,
+                                          Type *expected)
+{
+    if (!expected || TypeTable::known(expected)->is_open())
+        return {};
+    OwnedArray<Type *> found;
+    const size_t mark = types.mark();
+    if (types.unify(signature.result, expected))
+        for (Type *t : signature.parameters)
+            found.append(types.resolve(t, false));
+    types.undo(mark);
+    return unit.pool.list(found);
+}
+
+void Checker::check_argument(Expression *e, Type *parameter, Type *hint)
+{
+    if (!hint || TypeTable::known(hint)->is_open()) {
+        demand(e, parameter);
+    } else if (TypeTable::known(hint)->is_unsized()) {
+        check(e, hint);
+        if (!coerce(e, parameter))
+            mismatch(e->at, parameter, e->type);
+    } else {
+        demand(e, hint);
+        if (!types.unify(parameter, hint))
+            mismatch(e->at, parameter, hint);
+    }
+}
+
 /* e's arguments for a function's parameters from the first-th on */
 void Checker::check_arguments(Expression *e, List<Type *> parameters,
-                              uint32_t first, bool is_variadic)
+                              uint32_t first, bool is_variadic,
+                              List<Type *> hints)
 {
     uint32_t wanted = parameters.count - first;
     const char *code = "E0061";
@@ -390,6 +445,9 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
     for (uint32_t i = 0; i < e->items.count; i++) {
         if (e->items[i]->kind == Expression::Kind::Closure)
             later.append(i);
+        else if (i < wanted && !hints.empty())
+            check_argument(e->items[i], parameters[first + i],
+                           hints[first + i]);
         else if (i < wanted)
             demand(e->items[i], parameters[first + i]);
         else
@@ -399,7 +457,10 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
         return;
     settle();
     for (uint32_t i : later) {
-        if (i < wanted)
+        if (i < wanted && !hints.empty())
+            check_argument(e->items[i], parameters[first + i],
+                           hints[first + i]);
+        else if (i < wanted)
             demand(e->items[i], parameters[first + i]);
         else
             check(e->items[i], nullptr);
@@ -428,8 +489,41 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
     return of;
 }
 
+/* f(a), where f, a t behind `count` references, is of a type with an impl of
+   the Fn traits, or dereferences to one: Box<dyn Fn()>, Rc<dyn Fn()> */
+Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
+{
+    uint32_t peeled = count;
+    while (t->is(Type::Kind::Adt)) {
+        TraitRef callable = program.open_ref(*program.call_trait, t);
+        if (program.satisfies(callable, true) != Match::None) {
+            settle();
+            check_arguments(e,
+                            TypeTable::known(callable.arguments[1])->arguments,
+                            0, false);
+            if (peeled) {
+                adjust(e->left, Adjustment::Read, t);
+                e->left->adjusted_count = peeled;
+            }
+            return program.associated_type(callable, unit.intern("Output"));
+        }
+        if (!dereference(e->left, peeled, t))
+            return nullptr;
+        t = peel(t, peeled);
+    }
+    TraitRef callable = program.open_ref(*program.call_trait, t);
+    const Bound *by = nullptr;
+    if (!t->is_bounded() ||
+        program.match_bounds(callable, true, by) != Match::One)
+        return nullptr;
+    check_arguments(e, TypeTable::known(callable.arguments[1])->arguments, 0,
+                    false);
+    return program.associated_type(callable, unit.intern("Output"));
+}
+
 Type *Checker::check_call(Expression *e, Type *expected)
 {
+    without_implicit(e->left);
     Expression *callee = e->left;
     if (callee->kind == Expression::Kind::Path) {
         expressions.append(callee);
@@ -459,7 +553,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
         if (t->function->is_unsafe)
             require_unsafe(e->at, "call to unsafe function");
         SignatureTypes signature = program.signature_of(t);
-        check_arguments(e, signature.parameters, 0, t->function->is_variadic);
+        check_arguments(e, signature.parameters, 0, t->function->is_variadic,
+                        expected_parameters(signature, expected));
         return signature.result;
     }
     if (t->is(Type::Kind::Function)) {
@@ -484,6 +579,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
                         0, false);
         return program.associated_type(callable, unit.intern("Output"));
     }
+    if (Type *made = call_through(e, count, t))
+        return made;
     for (Expression *item : e->items)
         check(item, nullptr);
     if (!t->is_open()) {
@@ -575,7 +672,7 @@ void Checker::no_method(const Expression *e, const char *type)
                    unit.length_of(e->name), unit.text_of(e->name), type);
 }
 
-Type *Checker::check_method_call(Expression *e)
+Type *Checker::check_method_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
     Type *written = check(e->left, nullptr);
@@ -633,7 +730,8 @@ Type *Checker::check_method_call(Expression *e)
                        "reference");
     }
     SignatureTypes signature = program.signature_of(found);
-    check_arguments(e, signature.parameters, 1, false);
+    check_arguments(e, signature.parameters, 1, false,
+                    expected_parameters(signature, expected));
     return signature.result;
 }
 

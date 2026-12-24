@@ -820,6 +820,15 @@ Use Program::use_of_call(Type *f)
             return Use::Write;
         return Use::Move;
     }
+    case Type::Kind::Adt: {
+        TraitRef wanted = open_ref(*call_shared_trait, f);
+        if (satisfies(wanted, false) != Match::None)
+            return Use::Read;
+        wanted.trait = call_mutable_trait;
+        if (satisfies(wanted, false) != Match::None)
+            return Use::Write;
+        return Use::Move;
+    }
     default:
         return Use::Read;
     }
