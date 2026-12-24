@@ -75,16 +75,10 @@ struct ListCursor {
     }
 };
 
-struct UserConversion;
+struct ViableConversion;
 
-/* [over.match.copy], [over.match.list]/1.1: the constructor of one
-   argument overload resolution chooses, if one is viable */
-struct OneArgumentConstructor {
-    Optional<Function> best;
-    bool ambiguous = false;
-    /* of the argument to its parameter */
-    ConversionSequence sequence;
-};
+/* [over.match.copy], [over.match.list]/1.1: the constructors of one argument
+   that are candidates */
 enum class OneArgument : uint8_t {
     Converting,     /* [class.conv.ctor]/1: declared without explicit */
     Direct,         /* [over.match.ctor]/1: any */
@@ -271,9 +265,11 @@ class InitializationRules
     /* [dcl.init]/7: an object of type `type`, a class's or an array's */
     Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
                                                       Location at, Type type);
-    /* the constructor of `c` chosen for `argument` alone */
-    Analysed<OneArgumentConstructor>
-    one_argument_constructor(Class c, Expression argument, OneArgument which);
+    /* the constructors of `c` viable for `argument` alone, appended to
+       `viable` */
+    Checked one_argument_constructors(Class c, Expression argument,
+                                      OneArgument which,
+                                      OwnedArray<ViableConversion> &viable);
     /* [over.best.ics]: the initialization is only tried, to know whether
        there is a conversion: a narrowing one is one
        ([over.ics.list]) */

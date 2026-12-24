@@ -28,9 +28,12 @@ ArgumentDependentLookup::ArgumentDependentLookup(
 {
     if (!performed)
         return;
-    for (auto entry = unqualified.begin(); entry != unqualified.end(); ++entry)
+    for (auto entry = unqualified.begin(); entry != unqualified.end();
+         ++entry) {
         if (entry.entry().is_block_declaration())
             return;
+        note_redeclared(entry.entry());
+    }
     /* /2: "if the argument is the name or address of a set of overloaded
        functions and/or function templates, its associated entities and
        namespaces are the union of those associated with each of the
@@ -179,8 +182,24 @@ void ArgumentDependentLookup::associate_arguments(Specialization list)
     }
 }
 
+void ArgumentDependentLookup::note_redeclared(LookupEntry entry)
+{
+    redeclared = redeclared || entry.is_using() ||
+                 entry.target().has_c_language_linkage();
+}
+
 bool ArgumentDependentLookup::found_before(Declaration d) const
 {
+    if (in_order && unqualified.declares(d))
+        return true;
+    for (uint32_t i = 0; i + 1 < searched; i++)
+        if (namespaces[i] == d.scope())
+            return true;
+    if (in_order && !redeclared && !unqualified.of_several_scopes())
+        return false;
+    for (Declaration earlier : unqualified)
+        if (NameLookup::same_entity(earlier, d))
+            return true;
     for (uint32_t i = 0; i + 1 < searched; i++)
         if (namespaces[i].kind() == ScopeKind::Namespace)
             for (Declaration earlier : context.lookup_in(namespaces[i], name))
@@ -233,17 +252,18 @@ Optional<Declaration> ArgumentDependentLookup::next()
                 break;
             }
             at = context.lookup_in(region, name).begin();
+            latest = none_value;
         }
         if (befriending)
             continue;
         Declaration d = *at;
+        note_redeclared(at.entry());
+        DeclarationIndex introduced = at.entry().introduction().index();
+        in_order = !latest || (*latest).precedes(introduced);
+        if (in_order)
+            latest = introduced;
         ++at;
-        if (!d.as_function() && !d.as_template())
-            continue;
-        bool seen = false;
-        for (Declaration earlier : unqualified)
-            seen = seen || NameLookup::same_entity(earlier, d);
-        if (!seen && !found_before(d))
+        if ((d.as_function() || d.as_template()) && !found_before(d))
             return d;
     }
 }

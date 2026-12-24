@@ -42,9 +42,10 @@ class ArgumentDependentLookup
     /* the class `c`, alone, an associated entity; whether it was one */
     bool associate_members(Class c);
     void associate_namespace_of(Declaration entity);
-    /* a searched namespace before the current one has `d` too (through a
-       using-declaration) */
+    /* X, or a searched namespace before the current one, has `d` too: as
+       its own member, or `redeclared` */
     bool found_before(Declaration d) const;
+    void note_redeclared(LookupEntry entry);
     /* an associated class's friend yielded already is `d`: one function,
        befriended by several of them ([basic.lookup.argdep]/4.3) */
     bool befriended_before(Declaration d) const;
@@ -56,6 +57,16 @@ class ArgumentDependentLookup
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;
+    /* a declaration met so far is a using-declaration or of C language
+       linkage: one function may be found in two scopes.  Else a function is
+       found in its own scope alone, and none is compared with the others
+       (a call is linear in its candidates) */
+    bool redeclared = false;
+    /* the latest declaration met in the namespace searched now, and whether
+       the current one was declared after it.  A friend that its namespace
+       declares later ([namespace.memdef]/3) was not: X may lack it */
+    Optional<DeclarationIndex> latest;
+    bool in_order = true;
     /* of an associated class searched now, the next friend to look at */
     Optional<Class> befriending;
     Optional<FriendIndex> friend_at;

@@ -314,10 +314,9 @@ Checked ComparisonRules::declare_equality(Class of)
         }
         bool before = false;
         for (Declaration d : from.scope())
-            before =
-                before ||
-                (d.name() == equality && d.as_function() &&
-                 OverloadResolution::same_parameters(*d.as_function(), from));
+            before = before ||
+                     (d.name() == equality && d.as_function() &&
+                      BetterFunction::same_parameters(*d.as_function(), from));
         if (before) {
             failed.add(context.not_yet(from.where(), "class.compare.default",
                                        "the operator== of an operator<=>, "

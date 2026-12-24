@@ -365,9 +365,13 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     OverloadResolution resolution(context, at, name, operands);
     resolution.operands();
     TemplateRules templates(context);
+    for (Declaration d : found->found)
+        resolution.foresee(d);
     for (auto it = found->found.begin(); it != found->found.end(); ++it) {
         Declaration d = *it;
         if (auto t = d.as_template()) {
+            if (!resolution.deduces_templates())
+                continue;
             auto candidate = templates.call_candidate(*t, arguments);
             if (!candidate)
                 return candidate.failure();

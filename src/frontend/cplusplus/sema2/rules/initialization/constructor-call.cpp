@@ -5,7 +5,6 @@
 #include "../expression/source-location.h"
 #include "../overload/enable-if.h"
 #include "../overload/user-conversion.h"
-#include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include "../expression/constant-expression.h"
 #include "initialization.h"
@@ -18,34 +17,6 @@
 
 namespace cplusplus::sema2
 {
-
-/* [over.match.best]/2.4: whether the non-template constructor `f` takes each
-   argument by an exact match no specialization can better: a value of the
-   parameter's own type, or a reference of the argument's value category
-   binding its type, unconstrained */
-static bool takes_exactly(Function f, const ScratchFrame<Expression> &arguments)
-{
-    ParameterList parameters = f.parameters();
-    if (parameters.size() != arguments.size() || f.trailing_requires_clause() ||
-        EnableIfRules::has_conditions(f))
-        return false;
-    uint32_t i = 0;
-    for (Parameter parameter : parameters) {
-        Expression argument = arguments[i++];
-        if (argument.kind() == ExpressionKind::BracedList)
-            return false;
-        Type type = parameter.type;
-        if (auto reference = type.as_reference()) {
-            if (reference->referred() != argument.type() ||
-                reference->is_lvalue() != argument.is_lvalue())
-                return false;
-        } else if (!argument.is_prvalue() ||
-                   type.unqualified() != argument.type().unqualified()) {
-            return false;
-        }
-    }
-    return true;
-}
 
 /* a cv-qualified or unqualified `c` (an array has no unqualified type a
    Type alone can make) */
@@ -265,16 +236,13 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
     TemplateRules templates(context);
-    /* ([impl.clang]: beside a constructor that takes the arguments as they
-       are, no template's specialization is deduced, nor its constraints
-       checked) */
-    bool exact = false;
     for (Declaration d : context.lookup_in(c.members(), name))
-        if (auto f = d.as_function(); f && !(converting && f->is_explicit()))
-            exact = exact || takes_exactly(*f, arguments);
+        if (auto f = d.as_function(); f && !(converting && f->is_explicit()) &&
+                                      !takes_itself_by_value(*f, c))
+            resolution.foresee(d);
     for (Declaration d : context.lookup_in(c.members(), name)) {
         if (auto t = d.as_template()) {
-            if (exact)
+            if (!resolution.deduces_templates())
                 continue;
             /* [temp.over]/1: its specialization of the arguments */
             auto candidate = templates.call_candidate(*t, arguments);
@@ -539,11 +507,10 @@ Checked InitializationRules::default_initialize_subobjects(
    initializer list as a single argument."  [over.best.ics]/4: no
    user-defined conversion converts the argument to the constructor's
    parameter */
-Analysed<OneArgumentConstructor>
-InitializationRules::one_argument_constructor(Class c, Expression argument,
-                                              OneArgument which)
+Checked InitializationRules::one_argument_constructors(
+    Class c, Expression argument, OneArgument which,
+    OwnedArray<ViableConversion> &viable)
 {
-    OneArgumentConstructor chosen;
     ConversionSequenceRules ranking(context);
     ranking.user_defined = which != OneArgument::Converting;
     TemplateRules templates(context);
@@ -612,42 +579,21 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
             return sequence.failure();
         if (sequence->form == ConversionSequence::Form::Bad)
             continue;
-        EnableIfRules conditions(context);
         if (EnableIfRules::has_conditions(*candidate)) {
-            auto failed =
-                conditions.unsatisfied(argument.where(), *candidate, arguments);
+            auto failed = EnableIfRules(context).unsatisfied(
+                argument.where(), *candidate, arguments);
             if (!failed)
                 return failed.failure();
             if (*failed)
                 continue;
         }
-        int order = -1;
-        if (chosen.best) {
-            order = ranking.compare(*sequence, chosen.sequence);
-            /* [over.match.best]/2.4, /2.5 */
-            auto other = chosen.best->specialization();
-            if (order == 0 && from && other)
-                order = static_cast<int>(
-                            templates.more_specialized(other->of(), *from, 1)) -
-                        static_cast<int>(
-                            templates.more_specialized(*from, other->of(), 1));
-            else if (order == 0 && from)
-                order = 1;
-            else if (order == 0 && other)
-                order = -1;
-            else if (order == 0)
-                order =
-                    ConstraintOrder(context).compare(*candidate, *chosen.best);
-            if (order == 0)
-                order = conditions.order(*chosen.best, *candidate);
-        }
-        if (order < 0) {
-            chosen = {.best = *candidate, .sequence = *sequence};
-        } else if (order == 0) {
-            chosen.ambiguous = true;
-        }
+        ConversionSequence identity;
+        identity.form = ConversionSequence::Form::Standard;
+        identity.target = Type::of_class(c);
+        viable.append(
+            {.function = *candidate, .first = *sequence, .second = identity});
     }
-    return chosen;
+    return done;
 }
 
 /* [dcl.init]/17.6.3: "Otherwise (i.e., for the remaining
@@ -801,27 +747,31 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     }
     /* [over.match.list]/1: "overload resolution selects the constructor in
        two phases" */
-    auto from_list =
-        one_argument_constructor(c, list, OneArgument::InitializerList);
+    OwnedArray<ViableConversion> takes_list;
+    if (Checked found = one_argument_constructors(
+            c, list, OneArgument::InitializerList, takes_list);
+        !found)
+        return found.failure();
+    auto from_list = UserConversionRules(context, true).best(takes_list);
     if (!from_list)
         return from_list.failure();
-    if (from_list->best && from_list->ambiguous)
+    if (from_list->ambiguous)
         return context.ill_formed(at, "over.match.list",
                                   "call to constructor of '{}' is ambiguous",
                                   Declaration(c));
     Analysed<Expression> made(list);
-    if (from_list->best) {
-        if (from_list->best->is_deleted())
+    if (from_list->function) {
+        if (from_list->function->is_deleted())
             return context.ill_formed(at, "dcl.fct.def.delete",
                                       "call to deleted constructor of '{}'",
                                       Declaration(c));
         if (Checked checked = object_made(at, c); !checked)
             return checked.failure();
-        if (Checked defined = use_constructor(*from_list->best); !defined)
+        if (Checked defined = use_constructor(*from_list->function); !defined)
             return defined.failure();
         arguments.append(list);
         ScratchFrame<ConversionSequence> unranked(context.scratch);
-        made = constructor_call(written, at, c, *from_list->best, arguments,
+        made = constructor_call(written, at, c, *from_list->function, arguments,
                                 unranked, true);
     } else {
         for (Expression clause : list.arguments())
@@ -838,7 +788,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
                                            "copy-initialization");
         return failed;
     }
-    if (from_list->best)
+    if (from_list->function)
         return made;
     /* [dcl.init.list]/3.7: "If a narrowing conversion (see below) is
        required to convert any of the arguments, the program is

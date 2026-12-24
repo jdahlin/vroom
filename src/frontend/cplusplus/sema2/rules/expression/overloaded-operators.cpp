@@ -106,6 +106,8 @@ Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
        others) */
     bool member = static_cast<bool>(form.of);
     if (auto t = d.as_template()) {
+        if (!resolution.deduces_templates())
+            return done;
         bool apart = member;
         if (auto pattern = t->pattern();
             pattern && pattern->as_function() &&
@@ -286,6 +288,9 @@ ExpressionRules::consider_member_operators(OverloadResolution &resolution,
     if (!found)
         return found.failure();
     TemplateRules templates(context);
+    if (!form.rewritten)
+        for (Declaration d : found->found)
+            resolution.foresee(d);
     for (auto it = found->found.begin(); it != found->found.end(); ++it)
         if (Checked considered =
                 consider_operator(resolution, templates, *it, form, operands,
@@ -377,19 +382,20 @@ Checked ExpressionRules::built_in_converted(Location at,
 }
 
 /* [over.match.oper]/3: the candidates of the operator functions named
-   `form.name`: the members of the first operand's class, `unqualified`,
-   and those of argument-dependent lookup; for each a synthesized one of
-   the operands reversed too when `reversed` (/3.4) */
-Checked ExpressionRules::consider_operators(OverloadResolution &resolution,
-                                            OperatorForm form, bool reversed,
-                                            const LookupResult &unqualified,
-                                            ArgumentDependentLookup &dependent,
-                                            const OperandOrder &forwards,
-                                            const OperandOrder &backwards)
+   `form.name`: the members of the first operand's class, and the non-member
+   `functions`; for each a synthesized one of the operands reversed too when
+   `reversed` (/3.4) */
+Checked ExpressionRules::consider_operators(
+    OverloadResolution &resolution, OperatorForm form, bool reversed,
+    const ScratchFrame<Declaration> &functions, const OperandOrder &forwards,
+    const OperandOrder &backwards)
 {
     OperatorForm other = form;
     other.rewritten = true;
     other.reversed = true;
+    if (!form.rewritten)
+        for (Declaration d : functions)
+            resolution.foresee(d);
     if (Checked considered =
             consider_member_operators(resolution, form, forwards);
         !considered)
@@ -400,28 +406,19 @@ Checked ExpressionRules::consider_operators(OverloadResolution &resolution,
             !considered)
             return considered.failure();
     TemplateRules templates(context);
-    LookupResult::Iterator found = unqualified.begin();
-    for (;;) {
-        Optional<Declaration> d;
-        if (found == unqualified.end())
-            d = dependent.next();
-        else
-            d = *found;
-        if (!d)
-            return done;
-        if (!(found == unqualified.end()))
-            ++found;
+    for (Declaration d : functions) {
         if (Checked considered =
-                consider_operator(resolution, templates, *d, form, forwards);
+                consider_operator(resolution, templates, d, form, forwards);
             !considered)
             return considered.failure();
         if (!reversed)
             continue;
         if (Checked considered =
-                consider_operator(resolution, templates, *d, other, backwards);
+                consider_operator(resolution, templates, d, other, backwards);
             !considered)
             return considered.failure();
     }
+    return done;
 }
 
 /* [over.match.oper]/3: "If T1 is a complete class type or a class
@@ -496,19 +493,28 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     }
     ArgumentDependentLookup rewritten_dependent(
         context, rewritten_name, rewritten_found, operands, of_another_name);
+    /* (found before the resolution, whose candidates grow) */
+    ScratchFrame<Declaration> functions(context.scratch);
+    for (Declaration d : *unqualified)
+        functions.append(d);
+    while (Optional<Declaration> d = dependent.next())
+        functions.append(*d);
+    ScratchFrame<Declaration> rewritten_functions(context.scratch);
+    for (Declaration d : rewritten_found)
+        rewritten_functions.append(d);
+    while (Optional<Declaration> d = rewritten_dependent.next())
+        rewritten_functions.append(*d);
     OverloadResolution resolution(context, at, name, operands);
     resolution.operands();
-    if (Checked considered =
-            consider_operators(resolution, {.name = primary, .of = {}},
-                               rewritten && !of_another_name, *unqualified,
-                               dependent, forwards, backwards);
+    if (Checked considered = consider_operators(
+            resolution, {.name = primary, .of = {}},
+            rewritten && !of_another_name, functions, forwards, backwards);
         !considered)
         return considered.failure();
     if (of_another_name)
         if (Checked considered = consider_operators(
                 resolution, {.name = *rewritten, .rewritten = true, .of = {}},
-                true, rewritten_found, rewritten_dependent, forwards,
-                backwards);
+                true, rewritten_functions, forwards, backwards);
             !considered)
             return considered.failure();
     if (!resolution.has_candidates())
