@@ -290,6 +290,7 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
         cc::CcFnabiMs;
     context->winframe = CODEGEN_IS_WIN64(e->compile_context) || context->msfn;
     context->csmask = 0;
+    context->allocated_callee_saved = 0;
     context->wsave = 0;
     context->stack_pointer_frame = false;
     context->frame_size = context->stack_pointer_delta = 0;
@@ -355,6 +356,19 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
                 walk_slot_permanent(e, context->vector_save_bytes, 16);
 }
 
+/* the save slots of the allocator's callee-saved registers, once the records are final */
+static void x64_allocated_registers_save(CodegenContext *e)
+{
+    const uint64_t saved = e->x64_context->allocated_callee_saved;
+
+    if (!saved)
+        return;
+    const uint64_t written = x64_registers_written(e);
+    for (int r = 0; r < 32; r++)
+        if (saved & written & UINT64_C(1) << r)
+            x64_callee_save_use(e, r);
+}
+
 VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
 {
     static const RecordLayout layout = {
@@ -389,6 +403,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     x64_two_address_convert(e);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_zero_idioms(e);
+    x64_allocated_registers_save(e);
     b->n = (b->n + 7) & ~static_cast<size_t>(7);
     start = b->n;
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);

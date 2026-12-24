@@ -271,6 +271,9 @@ struct X64LoweringContext {
     int64_t vector_save_slots[16]{};
     uint32_t vector_save_bytes{};
     uint64_t csmask{};
+    /* the callee-saved registers the allocator gave to values: x64_finish saves those that a
+       record still writes (a value folded into its reader's operand has no register) */
+    uint64_t allocated_callee_saved{};
     int64_t wsave{};
 };
 
@@ -291,6 +294,7 @@ VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
                                   const CodegenLvalue *l, bool sgn);
 VPRIV void x64_mov(CodegenContext *e, int rd, int rs);
 VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v);
+VPRIV uint64_t x64_registers_written(CodegenContext *e);
 VPRIV void x64_callee_save_use(
     CodegenContext *e,
     int r); /* a callee-saved register used: the prologue saves it */

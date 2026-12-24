@@ -372,28 +372,37 @@ static uint64_t x64w_textregs(const char *p, size_t n)
     return m;
 }
 
-/* the callee-saved registers (of the function's convention) the body writes: the Windows
-   prologue saves them; a call writes what its callee's convention does not preserve */
-static uint64_t x64w_saves(CodegenContext *e)
+/* the registers the body's records write; a call writes what its callee's convention does not
+   preserve */
+VPRIV uint64_t x64_registers_written(CodegenContext *e)
 {
     X64LoweringContext *context = e->x64_context;
-    uint64_t def = context->csmask;
+    uint64_t written = 0;
 
     for (const auto &entry :
          common::vspan(context->records, context->record_count)) {
         const Record *i = &entry;
-        RecordEffects f;
 
         if (i->opcode == X64OpRaw) {
-            def |= x64w_textregs(e->raw.p + i->offset, i->reference);
+            written |= x64w_textregs(e->raw.p + i->offset, i->reference);
             continue;
         }
-        f = x64_record_effects(e, i);
+        const RecordEffects f = x64_record_effects(e, i);
         if ((f.flags & RecordEffectCall) &&
             (i->opcode == X64OpCall || i->opcode == X64OpCallr) && i->shift)
             continue; /* a Microsoft callee keeps them all */
-        def |= f.defines;
+        written |= f.defines;
     }
+    return written;
+}
+
+/* the callee-saved registers (of the function's convention) the body writes: the Windows
+   prologue saves them */
+static uint64_t x64w_saves(CodegenContext *e)
+{
+    X64LoweringContext *context = e->x64_context;
+    uint64_t def = context->csmask | x64_registers_written(e);
+
     if (e->walk_state->frame_alignment > 16)
         def |= XW_BIT(R12); /* the realigned frame base */
     return def & (context->msfn ? XW_MS_CS : XW_SYSV_CS);
