@@ -2378,7 +2378,7 @@ uint16_t Template::depth_without_parameters() const
 
 uint32_t Specialization::written_argument_count() const
 {
-    return argument_count() - home->specializations[slot].defaulted;
+    return argument_count() - home->specializations[slot].default_arguments;
 }
 
 Type Specialization::argument_type(uint32_t i) const

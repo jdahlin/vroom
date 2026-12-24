@@ -1106,7 +1106,7 @@ struct Storage {
         bool written = false;
         /* ... how many of its last arguments are default ones, not written
            (a concept's or a variable template's) */
-        uint16_t defaulted = 0;
+        uint16_t default_arguments = 0;
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
         Optional<Satisfaction> satisfied;

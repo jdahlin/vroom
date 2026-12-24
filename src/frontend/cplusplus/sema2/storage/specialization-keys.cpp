@@ -107,7 +107,8 @@ SpecializationKeys::find(const Storage &storage, DeclarationIndex of,
          s; s = storage.specializations[*s].next) {
         const Storage::SpecializationRecord &r = storage.specializations[*s];
         if (r.hash == key && r.of == of && r.written == written &&
-            r.defaulted == defaulted && same_arguments(storage, r, arguments))
+            r.default_arguments == defaulted &&
+            same_arguments(storage, r, arguments))
             return *s;
     }
     return none_value;
@@ -129,7 +130,7 @@ SpecializationKeys::add(Storage &storage, DeclarationIndex of,
                                         .arguments = run,
                                         .made = made,
                                         .written = written,
-                                        .defaulted = defaulted,
+                                        .default_arguments = defaulted,
                                         .hash = key});
     grow(storage);
     uint32_t buckets = storage.specialization_keys.size();
