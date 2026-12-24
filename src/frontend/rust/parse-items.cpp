@@ -690,8 +690,7 @@ void Parser::function_parameters(Function *f)
 /* const, unsafe and extern "..." before `fn` */
 void Parser::function_qualifiers(Function *f)
 {
-    if (at(TokenKind::Const))
-        advance();
+    f->is_constant = take(TokenKind::Const);
     f->is_unsafe = take(TokenKind::Unsafe);
     if (!take(TokenKind::Extern))
         return;
@@ -1303,6 +1302,7 @@ void Parser::trait_members(Trait *t, Members &out)
         function_qualifiers(&qualified);
         Function *f = function(true);
         f->is_unsafe = qualified.is_unsafe;
+        f->is_constant = qualified.is_constant;
         f->is_c = qualified.is_c;
         f->trait = t;
         if (!end_item(start))
@@ -1406,6 +1406,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         Function *f = function(false);
         f->visibility = visible;
         f->is_unsafe = qualified.is_unsafe;
+        f->is_constant = qualified.is_constant;
         f->is_c = qualified.is_c;
         f->keeps_name = given.keeps_name;
         f->impl = i;
@@ -1518,8 +1519,13 @@ void Parser::known_item(const Attributes &given)
         return;
     }
     Visibility visible = visibility();
-    if (at(TokenKind::Const) && ahead(1).kind != TokenKind::Identifier)
-        advance(); /* const fn: any function */
+    const TokenKind after = ahead(1).kind;
+    const bool is_constant =
+        at(TokenKind::Const) &&
+        (after == TokenKind::Fn || after == TokenKind::Unsafe ||
+         after == TokenKind::Extern);
+    if (is_constant)
+        advance();
     /* pub macro Copy($item:item) { }: what `derive` is, for one */
     if (scope->in_core && at_word("macro")) {
         advance();
@@ -1557,6 +1563,7 @@ void Parser::known_item(const Attributes &given)
         Function *f = function(false);
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
+        f->is_constant = is_constant;
         f->is_c = is_c;
         f->keeps_name = given.keeps_name;
         if (f->has_self)

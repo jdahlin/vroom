@@ -47,6 +47,7 @@ class CrateLowering
     CrateLowering(Program &of, ObjectUnit &to)
         : program(of), object(to), checker(of)
     {
+        program.lowering = this;
     }
     /* false: errors were reported */
     bool run();
@@ -60,8 +61,8 @@ class CrateLowering
     Symbol c_function(const char *name);
     Symbol static_symbol(Constant &c);
     /* a promoted constant's memory (reference.destructors.scope.const-
-       promotion), or 0: e is none */
-    Symbol promoted(const Expression &e, Type *t);
+       promotion), or 0: e is none.  is_run: any value is, by running it */
+    Symbol promoted(Expression &e, Type *t, bool is_run = false);
     /* a constant checked, for its value to be lowered */
     bool ready(Constant &c);
     /* before c's value is lowered in the place of its name; false: it already
@@ -73,23 +74,34 @@ class CrateLowering
     void add_parameter(Signature &signature, Type *t, bool is_unnamed);
     void add_result(Signature &signature, Type *t);
 
+    /* ---- run at compile time (evaluate.cpp) ---- */
+    /* the value of e, checked, of type t, or what `called` returns, into
+       out's zeros */
+    Evaluation run(Expression *e, Type *called, Type *t, StaticData &out,
+                   uint64_t at);
+    Evaluation run_scalar(Expression *e, Type *called, Type *t, Bits &bits);
+    void evaluate(Constant &c);
+    /* a function that waits to be made, if symbol is one's */
+    void make_now(Symbol symbol);
+
     Program &program;
     ObjectUnit &object;
+    Symbol panic_symbol = 0; /* what every panic calls */
 
   private:
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
-    bool write_constant(const Expression &e, Type *t, uint64_t at,
-                        StaticData &out);
-    bool write_static(const Expression &e, Type *t, uint64_t at,
-                      StaticData &out);
-    bool write_static_value(const Expression &e, Type *t, uint64_t at,
+    bool write_constant(Expression &e, Type *t, uint64_t at, StaticData &out);
+    bool write_static(Expression &e, Type *t, uint64_t at, StaticData &out);
+    bool write_adjusted(Expression &e, Type *t, uint64_t at, StaticData &out);
+    bool write_static_value(Expression &e, Type *t, uint64_t at,
                             StaticData &out);
-    bool write_fields(const Expression &e, Type *t, uint64_t at,
-                      StaticData &out);
+    bool write_fields(Expression &e, Type *t, uint64_t at, StaticData &out);
     static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
     void lower_main();
+    /* an instance, checked with `with`, and its closures */
+    void make(Type *definition, Checker &with);
     /* an instance's function, or a closure's */
     void lower_body(Type *of, const SignatureTypes &types, Location at);
 
@@ -99,7 +111,7 @@ class CrateLowering
     OwnedArray<Type *> pending_closures;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
-    uint32_t promoted_count = 0;
+    uint32_t promoted_count = 0, run_count = 0;
 };
 
 /* memory: where it is, and how many elements a slice or str there has */
@@ -124,11 +136,13 @@ class FunctionLowering
                      FunctionBuilder &builder)
         : crate(of), program(of.program), unit(of.program.unit),
           types(of.program.types), instance(definition), self(symbol),
-          b(builder)
+          b(builder), checks_overflow(of.object.is_unoptimized())
     {
     }
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
+    /* writes e's value, or what `called` returns, to its parameter */
+    void run_constant(Expression *e, Type *called, Type *t);
 
   private:
     /* the parameters' values, each in memory of its own */
@@ -297,6 +311,7 @@ class FunctionLowering
     Type *instance;
     Symbol self;
     FunctionBuilder &b;
+    bool checks_overflow;
     Type *result = nullptr;
     Value result_address;
     LoopTarget *loops = nullptr;

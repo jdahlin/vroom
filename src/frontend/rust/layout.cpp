@@ -71,8 +71,8 @@ void Program::number_variants(Adt &a)
     for (Variant &v : a.variants) {
         if (v.discriminant) {
             Bits bits = 0;
-            if (evaluate(*v.discriminant, types.isize, {}, bits) !=
-                Evaluation::Done)
+            if (evaluate_whole(*v.discriminant, types.isize,
+                               {.module = a.module}, bits) != Evaluation::Done)
                 unit.unsupported(v.discriminant->at,
                                  "this expression as a discriminant");
             next = static_cast<int64_t>(bits);

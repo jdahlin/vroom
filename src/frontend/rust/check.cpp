@@ -84,6 +84,7 @@ bool Checker::check_body(Type *of)
     enter(program.environment_of(viewed));
     checked = of;
     checked_constant = f.constant;
+    is_constant = f.constant || f.is_constant;
     SignatureTypes signature = program.signature_of(viewed);
     result = signature.result;
     for (uint32_t i = 0; i < f.opaques.count; i++) {
@@ -111,6 +112,11 @@ bool Checker::check_body(Type *of)
 
 bool Checker::check_constant(Constant &c)
 {
+    return check_value(c, program.environment_of(c));
+}
+
+bool Checker::check_value(Constant &c, const Environment &in)
+{
     if (c.state == Constant::State::Checked || !c.value)
         return true;
     if (c.state == Constant::State::Checking) {
@@ -120,10 +126,11 @@ bool Checker::check_constant(Constant &c)
     }
     uint32_t before = unit.errors;
     c.state = Constant::State::Checking;
-    enter(program.environment_of(c));
+    enter(in);
     program.open_scope(environment);
     checked = nullptr;
     checked_constant = &c;
+    is_constant = true;
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
@@ -545,6 +552,12 @@ void Checker::finish_call(Expression *e)
     /* (a call's path is checked as one) */
     if (e->kind == Expression::Kind::MethodCall)
         check_bounds(e->at, e->callee);
+    /* (which of core's are not const, its version says) */
+    if (is_constant && !f.is_constant && !f.module->in_core &&
+        !environment.module->in_core)
+        unit.error(e->at, "E0015",
+                   "cannot call non-const function `%.*s` in a constant",
+                   unit.length_of(f.name), unit.text_of(f.name));
     switch (f.intrinsic) {
     case Intrinsic::EqualParts:
         check_parts(e->callee->arguments[0], *program.equal_trait);

@@ -180,6 +180,16 @@ Value FunctionLowering::evaluate_number(const Expression *e)
 
 Value FunctionLowering::evaluate_constant(Constant &c, Type *t, Value into)
 {
+    Bits bits = 0;
+    switch (program.evaluate_constant(c, bits)) {
+    case Evaluation::Done:
+        return number(t, bits);
+    case Evaluation::Overflow:
+        /* (reported with the constant) */
+        return anything(t, into);
+    case Evaluation::NotConstant:
+        break;
+    }
     if (!crate.open(c))
         return anything(t, into);
     Value v = evaluate(c.value, into);
@@ -478,7 +488,7 @@ Value FunctionLowering::evaluate_unary(Expression *e, Value into)
     Value v = evaluate(e->left);
     if (t->is(Type::Kind::Float))
         return b.negate(v);
-    if (crate.object.is_unoptimized())
+    if (checks_overflow)
         panic_if(
             compare_numbers(Compare::Eq, t, v, number(t, integer_least(*t))),
             e->at, "attempt to negate with overflow");

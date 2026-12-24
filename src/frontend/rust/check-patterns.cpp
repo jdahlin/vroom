@@ -412,8 +412,7 @@ void Checker::finish_pattern(Pattern *p)
         return;
     }
     if (p->constant) {
-        if (!p->constant->value || program.evaluate(*p->constant->value, t, {},
-                                                    p->low) != Evaluation::Done)
+        if (program.evaluate_constant(*p->constant, p->low) != Evaluation::Done)
             unit.unsupported(p->at, "this constant as a pattern");
         p->high = p->low;
         return;

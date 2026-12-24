@@ -96,11 +96,10 @@ struct AssociatedConstant {
     double floating = 0;
 };
 
-/* a constant is evaluated, or not one, or its arithmetic overflows */
-enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
-
 /* bits as type keeps them: extended from its width by its signedness */
 Bits integer_wrapped(Bits bits, const Type &type);
+
+class CrateLowering;
 
 class Program
 {
@@ -245,6 +244,13 @@ class Program
     Evaluation evaluate(const Expression &e, Type *type, const Environment &in,
                         Bits &bits);
     /* the constant or static a path names, or null */
+    /* ... whatever it calls: by running it (evaluate.cpp).  An error in it
+       is reported, and its value is Done */
+    Evaluation evaluate_constant(Constant &c, Bits &bits);
+    Evaluation evaluate_whole(Expression &e, Type *type, const Environment &in,
+                              Bits &bits);
+    /* what runs them; null: nothing does */
+    CrateLowering *lowering = nullptr;
     Constant *constant_of_path(const Path &path);
     /* T::NAME, for a path to one or a type and its name; false: none */
     bool associated_constant(const Path &path, const Environment &in,
@@ -257,12 +263,12 @@ class Program
     /* where a constant's type and value are written */
     Environment environment_of(const Constant &c);
     /* an array's length */
-    Type *length_of(const Expression &e, const Environment &in)
+    Type *length_of(Expression &e, const Environment &in)
     {
         return constant_of(e, types.usize, in);
     }
     /* e as a const parameter's argument, whose type is `of` */
-    Type *constant_of(const Expression &e, Type *of, const Environment &in);
+    Type *constant_of(Expression &e, Type *of, const Environment &in);
     Type *constant_type(Name name, const Environment &in);
     /* what stands for the const parameter that path names, or null */
     Type *constant_parameter(const Path &path, const Environment &in);
@@ -334,6 +340,9 @@ class Program
                       Layout &in);
     Type *stated_type(const Expression &e, const Environment &in);
     Type *stated_by_kind(const Expression &e, const Environment &in);
+    class Suspended;
+    /* what a function without parameters returns */
+    Evaluation evaluate_call(Type *definition, Type *type, Bits &bits);
     Evaluation evaluate_binary(const Expression &e, Type *type,
                                const Environment &in, Bits &bits);
     /* the impl being matched names a type that is not there */

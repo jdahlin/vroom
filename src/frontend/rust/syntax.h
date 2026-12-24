@@ -690,7 +690,9 @@ struct Function {
     const Type *checked_for = nullptr;
     Block *body = nullptr;
     bool is_unsafe = false;
-    bool is_c = false; /* extern "C" */
+    bool is_constant = false;   /* const fn */
+    bool is_being_made = false; /* an instance of it is being lowered */
+    bool is_c = false;          /* extern "C" */
     bool is_variadic = false;
     bool keeps_name = false; /* #[no_mangle] */
     bool has_self = false;
@@ -751,6 +753,9 @@ struct Adt {
 /* An associated constant's value may differ by its impl's arguments: it is a
    function without parameters that returns it.  One of an impl without
    arguments is also checked and used as any other constant is */
+/* a constant is evaluated, or not one, or its arithmetic overflows */
+enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
+
 struct Constant {
     Name name;
     Location at;
@@ -763,6 +768,10 @@ struct Constant {
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked;
     bool is_lowering = false; /* its value is */
+    /* Program::evaluate_constant's answer */
+    bool is_evaluated = false, is_evaluating = false;
+    Evaluation evaluation{};
+    Bits bits = 0;
     Type *type = nullptr;
     uint32_t symbol = 0;
     Function *function = nullptr;

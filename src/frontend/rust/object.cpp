@@ -79,6 +79,23 @@ void ObjectUnit::function_body(Symbol function, const vir::Function &body,
         ->add(function, &body, named);
 }
 
+const vir::Function *ObjectUnit::function(Symbol symbol) const
+{
+    return cc::ast_builder_prebuilt_functions(&unit, target())->find(symbol);
+}
+
+bool ObjectUnit::data(Symbol symbol, cc::RawData &out) const
+{
+    return cc::ast_builder_data(&unit, symbol, &out);
+}
+
+std::string_view ObjectUnit::name(Symbol symbol) const
+{
+    if (const char *helper = codegen::gen::runtime_name(symbol))
+        return helper;
+    return cc::ast_builder_symbol_name(&unit, symbol);
+}
+
 Symbol ObjectUnit::string(List<uint8_t> text)
 {
     OwnedArray<uint8_t> bytes;

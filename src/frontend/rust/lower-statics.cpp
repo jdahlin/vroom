@@ -46,7 +46,7 @@ void CrateLowering::write_bytes(StaticData &out, uint64_t at, Bits bits,
 }
 
 /* e names a constant, or not one with a value */
-bool CrateLowering::write_constant(const Expression &e, Type *t, uint64_t at,
+bool CrateLowering::write_constant(Expression &e, Type *t, uint64_t at,
                                    StaticData &out)
 {
     Constant *c = e.constant;
@@ -60,20 +60,24 @@ bool CrateLowering::write_constant(const Expression &e, Type *t, uint64_t at,
     }
     if (!c || c->is_static || !open(*c))
         return false;
+    /* (a constant is evaluated, whatever it is in) */
+    const bool is_run = out.is_run;
+    out.is_run = true;
     bool is_written = write_static(*c->value, t, at, out);
+    out.is_run = is_run;
     c->is_lowering = false;
     return is_written;
 }
 
 /* a tuple's, an array's or a variant's */
-bool CrateLowering::write_fields(const Expression &e, Type *t, uint64_t at,
+bool CrateLowering::write_fields(Expression &e, Type *t, uint64_t at,
                                  StaticData &out)
 {
     const Layout &layout = program.layout_of(t);
     if (t->is(Type::Kind::Array)) {
         uint64_t stride = program.layout_of(t->element).size;
         for (uint64_t i = 0; i < t->length; i++) {
-            const Expression *item = e.left;
+            Expression *item = e.left;
             if (e.kind == Expression::Kind::Array)
                 item = e.items[static_cast<uint32_t>(i)];
             if (!write_static(*item, t->element, at + i * stride, out))
@@ -90,7 +94,7 @@ bool CrateLowering::write_fields(const Expression &e, Type *t, uint64_t at,
     }
     const List<FieldLayout> &fields = layout.variants[variant];
     for (uint32_t i = 0; i < fields.count; i++) {
-        const Expression *item = nullptr;
+        Expression *item = nullptr;
         if (e.kind == Expression::Kind::Struct) {
             for (const FieldValue &f : e.fields)
                 if (f.name == e.variant->fields[i].name)
@@ -107,8 +111,34 @@ bool CrateLowering::write_fields(const Expression &e, Type *t, uint64_t at,
 
 /* e's value as t, after its coercion, at `at` in out; false: it is not one
    that can be written as bytes */
-bool CrateLowering::write_static(const Expression &e, Type *t, uint64_t at,
+bool CrateLowering::write_static(Expression &e, Type *t, uint64_t at,
                                  StaticData &out)
+{
+    const uint32_t errors = program.unit.errors;
+    const size_t addresses = out.addresses.size();
+    if (write_adjusted(e, t, at, out))
+        return true;
+    if (!out.is_run || program.unit.errors != errors)
+        return false;
+    out.addresses.resize(addresses);
+    for (uint64_t i = 0; i < program.layout_of(t).size; i++)
+        out.bytes[at + i] = 0;
+    switch (run(&e, nullptr, t, out, at)) {
+    case Evaluation::Done:
+        break;
+    case Evaluation::NotConstant:
+        return false;
+    case Evaluation::Overflow:
+        program.unit.error(e.at, "E0080",
+                           "evaluation of constant value failed");
+        break;
+    }
+    return true;
+}
+
+/* ... without running it */
+bool CrateLowering::write_adjusted(Expression &e, Type *t, uint64_t at,
+                                   StaticData &out)
 {
     switch (e.adjustment) {
     case Adjustment::None:
@@ -134,8 +164,8 @@ bool CrateLowering::write_static(const Expression &e, Type *t, uint64_t at,
     }
 }
 
-bool CrateLowering::write_static_value(const Expression &e, Type *t,
-                                       uint64_t at, StaticData &out)
+bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
+                                       StaticData &out)
 {
     uint64_t size = program.layout_of(t).size;
     Bits bits = 0;
@@ -177,7 +207,7 @@ bool CrateLowering::write_static_value(const Expression &e, Type *t,
     case Expression::Kind::Borrow:
         if (e.is_mutable)
             return false;
-        address = promoted(*e.left, used_type(e.left));
+        address = promoted(*e.left, used_type(e.left), out.is_run);
         if (!address)
             return false;
         break;
@@ -232,13 +262,14 @@ static void resize_to_zeros(StaticData &data, uint64_t size)
         b = 0;
 }
 
-Symbol CrateLowering::promoted(const Expression &e, Type *t)
+Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
 {
     const Layout &layout = program.layout_of(t);
     /* (what has no bytes needs no memory) */
     if (!layout.size)
         return 0;
     StaticData data;
+    data.is_run = is_run;
     resize_to_zeros(data, layout.size);
     if (!write_static(e, t, 0, data))
         return 0;
@@ -266,6 +297,7 @@ Symbol CrateLowering::static_symbol(Constant &c)
         return c.symbol;
     }
     StaticData data;
+    data.is_run = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,

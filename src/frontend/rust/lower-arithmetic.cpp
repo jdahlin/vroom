@@ -127,7 +127,7 @@ Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
     if (op == Operator::ShiftRight)
         message = "attempt to shift right with overflow";
     /* (a negative one is too far too, by its top bits) */
-    if (crate.object.is_unoptimized())
+    if (checks_overflow)
         panic_if(compare_numbers(
                      Compare::Ne, amount,
                      integer_arithmetic(
@@ -202,7 +202,7 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
     }
     if (is_float)
         return b.binary(how, x, y, true, false);
-    if (!crate.object.is_unoptimized())
+    if (!checks_overflow)
         return integer_arithmetic(how, t, x, y, nullptr);
     Value overflows;
     Value v = integer_arithmetic(how, t, x, y, &overflows);

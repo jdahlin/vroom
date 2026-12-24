@@ -202,6 +202,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
     definition->symbol = object.define_function(name, is_global);
     /* (rustc's limit is its recursion_limit too) */
     constexpr uint32_t deepest = 128, most_parts = 1u << 16;
+    if (f.module->in_core && program.unit.is_named(f.name, "__open_panic"))
+        panic_symbol = definition->symbol;
     definition->asked_by = instance;
     uint32_t instances = 0;
     for (const Type *t = definition; t && !t->arguments.empty();
@@ -317,6 +319,15 @@ bool CrateLowering::run()
             }
     if (unit.errors)
         return false;
+    for (Constant *c : unit.constants)
+        if (!c->module->in_core)
+            evaluate(*c);
+    for (const Impl *i : unit.impls)
+        for (Constant *c : i->constants)
+            if (!i->module->in_core && i->generics.empty())
+                evaluate(*c);
+    if (unit.errors)
+        return false;
     /* (the last is made first: errors come in the source's order) */
     for (size_t n = unit.impls.size(); n-- > 0;) {
         const Impl &i = *unit.impls[n];
@@ -344,25 +355,35 @@ bool CrateLowering::run()
             continue;
         }
         Type *definition = pending[pending.size() - 1];
-        instance = definition;
         pending.resize(pending.size() - 1);
-        if (!checker.check_function(definition))
-            continue;
+        make(definition, checker);
+    }
+    return !unit.errors;
+}
+
+void CrateLowering::make(Type *definition, Checker &with)
+{
+    Function &f = *definition->function;
+    const Type *outer = instance;
+    instance = definition;
+    f.is_being_made = true;
+    if (with.check_function(definition)) {
         SignatureTypes types = program.lowered_signature(definition);
         program.layout_of(types.result);
         for (Type *t : types.parameters)
             program.layout_of(t);
-        if (program.has_infinite_type)
-            continue;
-        lower_body(definition, types, definition->function->at);
-        /* (now: the next instance's types replace those in the tree) */
-        for (Type *closure : checker.own_closures()) {
-            closure_symbol(closure);
-            lower_body(closure, program.closure_signature(closure),
-                       closure->closure->expression->at);
+        if (!program.has_infinite_type) {
+            lower_body(definition, types, f.at);
+            /* (now: the next instance's types replace those in the tree) */
+            for (Type *closure : with.own_closures()) {
+                closure_symbol(closure);
+                lower_body(closure, program.closure_signature(closure),
+                           closure->closure->expression->at);
+            }
         }
     }
-    return !unit.errors;
+    f.is_being_made = false;
+    instance = outer;
 }
 
 void CrateLowering::lower_body(Type *of, const SignatureTypes &types,
@@ -584,6 +605,21 @@ void FunctionLowering::run(const SignatureTypes &signature)
     Value v = evaluate_block(f.body, into);
     if (!b.is_terminated())
         return_value(v);
+}
+
+void FunctionLowering::run_constant(Expression *e, Type *called, Type *t)
+{
+    checks_overflow = true;
+    Value into = b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
+    Value v;
+    if (e)
+        v = evaluate(e, into);
+    else
+        v = call_function(called, nullptr, into);
+    if (b.is_terminated())
+        return;
+    store(t, into, v);
+    b.return_void();
 }
 
 void FunctionLowering::run_closure(const SignatureTypes &signature)

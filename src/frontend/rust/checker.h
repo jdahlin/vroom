@@ -58,6 +58,8 @@ class Checker
     /* false: errors were reported */
     bool check_function(Type *of);
     bool check_constant(Constant &c);
+    /* ... whose value is written where the names are in's */
+    bool check_value(Constant &c, const Environment &in);
     /* the closures in what was checked, one in another after it */
     const OwnedArray<Type *> &own_closures() const
     {
@@ -218,6 +220,8 @@ class Checker
     /* what is being checked, as it is instantiated; null: a constant */
     Type *checked = nullptr;
     const Constant *checked_constant = nullptr;
+    /* it is evaluated at compile time: it calls only const functions */
+    bool is_constant = false;
     /* the closure whose body is being checked, or null */
     Type *closure = nullptr;
     OwnedArray<Type *> closures;

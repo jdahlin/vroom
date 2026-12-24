@@ -1,0 +1,3 @@
+cycles-in-generics.rs:4:11: error: cycle detected when evaluating `M` [E0391]
+    4 |     const M: u32 = Self::N;
+      |           ^

@@ -1,0 +1,18 @@
+const-evaluation.rs:28:21: error: evaluation of constant value failed [E0080]
+   28 | const PANICS: u32 = checked(5);
+      |                     ^
+const-evaluation.rs:30:23: error: evaluation of constant value failed [E0080]
+   30 | const OVERFLOWS: u8 = sum(100);
+      |                       ^
+const-evaluation.rs:31:29: error: evaluation of constant value failed [E0080]
+   31 | const DIVIDES: (i32, i32) = (1, quotient(1, 0));
+      |                             ^
+const-evaluation.rs:32:24: error: evaluation of constant value failed [E0080]
+   32 | const OUTSIDE: usize = item(7);
+      |                        ^
+const-evaluation.rs:33:21: error: constant evaluation is taking a long time
+   33 | const LONG: usize = endless();
+      |                     ^
+const-evaluation.rs:34:7: error: cycle detected when evaluating `LOOPS` [E0391]
+   34 | const LOOPS: usize = again();
+      |       ^

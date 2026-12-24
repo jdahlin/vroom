@@ -419,9 +419,7 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
             break;
         }
         if (Constant *c = constant_of_path(path)) {
-            if (!c->is_static && c->value)
-                done = evaluate(*c->value, constant_type(*c),
-                                environment_of(*c), bits);
+            done = evaluate_constant(*c, bits);
             break;
         }
         AssociatedConstant found;
@@ -470,6 +468,8 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
     Type *own = implementation_of(definition);
     if (!own || !own->function->constant->value)
         return Evaluation::NotConstant;
+    if (own->arguments.empty())
+        return evaluate_constant(*own->function->constant, bits);
     Type *type = TypeTable::known(signature_of(own).result);
     /* (in a trait, Self::N is the trait's, whatever else the type has) */
     GenericScope *outer = scope;
@@ -477,6 +477,8 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
     in.is_stale = !own->arguments.empty();
     Evaluation done = evaluate(*own->function->constant->value, type, in, bits);
     scope = outer;
+    if (done == Evaluation::NotConstant)
+        return evaluate_call(own, type, bits);
     return done;
 }
 
@@ -551,7 +553,7 @@ bool Program::associated_constant(const Path &path, const Environment &in,
     return out.definition != nullptr;
 }
 
-Type *Program::constant_of(const Expression &e, Type *of, const Environment &in)
+Type *Program::constant_of(Expression &e, Type *of, const Environment &in)
 {
     const Expression *named = &e;
     while (named->kind == Expression::Kind::Block &&
@@ -569,7 +571,7 @@ Type *Program::constant_of(const Expression &e, Type *of, const Environment &in)
             return t;
     uses_parameter = false;
     Bits value = 0;
-    Evaluation done = evaluate(e, of, in, value);
+    Evaluation done = evaluate_whole(e, of, in, value);
     if (uses_parameter) {
         unit.error(e.at, nullptr,
                    "generic parameters may not be used in const operations");
