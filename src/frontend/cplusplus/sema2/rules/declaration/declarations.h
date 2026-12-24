@@ -812,6 +812,17 @@ class DeclarationRules
                                          FunctionParameters &list,
                                          ScratchFrame<Name> &names,
                                          bool adjoining);
+    /* ... its steps */
+    struct WrittenParameter;
+    Checked declared_parameter(WrittenParameter &p,
+                               const DeclSpecifiers &specifiers);
+    Checked invented_parameter(WrittenParameter &p, SyntaxElement generic,
+                               bool adjoining);
+    Checked parameter_adjusted(WrittenParameter &p, SyntaxElement object,
+                               bool adjoining);
+    Checked parameter_attributes(WrittenParameter &p);
+    void name_parameter(WrittenParameter &p, ScratchFrame<Name> &names);
+    Checked parameter_default(WrittenParameter &p, uint32_t position);
     /* [dcl.fct]/18: the placeholders of the function template whose
        declarator is analysed, and its template parameters, until its
        trailing_constraint adds their type-constraints */
@@ -1474,6 +1485,20 @@ class DeclarationRules
                          const syntax::MemberDeclaratorParts &parts);
     void member_declarator(SyntaxElement member, SyntaxElement requires_clause,
                            Type type, const DeclSpecifiers &flags);
+    /* ... each kind of member */
+    void member_bit_field(SyntaxElement member, SyntaxElement gnu,
+                          AttributeEffects own,
+                          const syntax::MemberDeclaratorParts &parts, Type type,
+                          const DeclSpecifiers &flags);
+    void member_function_declarator(const DeclaratorMeaning &meaning,
+                                    const DeclSpecifiers &flags,
+                                    const VirtualSpecifiers &virtuals);
+    void static_member_declarator(const DeclaratorMeaning &meaning,
+                                  const syntax::MemberDeclaratorParts &parts,
+                                  const DeclSpecifiers &flags);
+    void data_member_declarator(const DeclaratorMeaning &meaning,
+                                const syntax::MemberDeclaratorParts &parts,
+                                const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */

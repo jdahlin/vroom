@@ -1984,6 +1984,201 @@ DeclarationRules::names_parameter_type(syntax::ParameterDeclaration written)
                               context.name(id.identifier()));
 }
 
+/* a parameter-declaration, as it is analysed */
+struct DeclarationRules::WrittenParameter {
+    syntax::ParameterDeclaration written;
+    syntax::ParameterDeclarationParts parts;
+    /* the type its decl-specifiers specify */
+    Type specified;
+    AliasAlignment alias;
+    /* what its attributes ask */
+    AttributeEffects &taken;
+    /* its declarator-id, and whether it declares a parameter pack */
+    SyntaxElement id;
+    bool pack = false;
+    Parameter made;
+};
+
+/* a declarator other than an identifier alone: the parameter's type and
+   declarator-id ([dcl.meaning]) */
+Checked DeclarationRules::declared_parameter(WrittenParameter &p,
+                                             const DeclSpecifiers &specifiers)
+{
+    /* (a nested declarator's parameters invent none) */
+    auto meaning = [&] {
+        Restore<Optional<TemplateParameterPosition>> own(invented, none_value);
+        return parameter_declarator(p.parts.declarator, p.specified);
+    }();
+    if (!meaning)
+        return meaning.failure();
+    if (Checked checked = attributes(context, meaning->attributes,
+                                     AttributeSubject::Parameter, p.taken);
+        !checked)
+        return checked;
+    ScratchFrame<SyntaxElement> after(context.scratch);
+    syntax::trailing_gnu_attributes(p.parts.declarator, &after);
+    for (SyntaxElement e : after)
+        if (Checked checked =
+                attributes(context, e, AttributeSubject::Parameter, p.taken);
+            !checked)
+            return checked;
+    /* a function declarator: the parameter's type is the function
+       type, its parameters' names gone with it ([basic.scope.param]:
+       their region is the declarator's) */
+    if (meaning->trailing_return)
+        if (Checked checked = return_placeholder(specifiers, *meaning);
+            !checked)
+            return checked;
+    p.made.type = meaning->type;
+    p.id = meaning->id;
+    p.pack = p.pack || meaning->pack || syntax::declares_pack(p.written);
+    if (!p.id && !p.parts.declarator.is_token())
+        if (SyntaxElement unnamed =
+                syntax::parenthesized_pack(SyntaxRef(p.parts.declarator)))
+            context.warning(context.location(unnamed), "anonymous-pack-parens",
+                            "ISO C++11 requires a parenthesized pack "
+                            "declaration to have a name");
+    return done;
+}
+
+/* [dcl.fct]/18: the template parameter that the placeholder `generic`
+   invents is the parameter's type */
+Checked DeclarationRules::invented_parameter(WrittenParameter &p,
+                                             SyntaxElement generic,
+                                             bool adjoining)
+{
+    carry_alias(p.made.type, p.alias);
+    if (!p.made.type.has_placeholder())
+        return context.not_yet(generic, "dcl.spec.auto",
+                               "this declared type with auto");
+    TemplateParameterPosition next = *invented;
+    next.pack = p.pack || adjoining;
+    p.made.type = with_placeholder(context, p.made.where, p.made.type,
+                                   context.template_parameter_type(next));
+    next.index++;
+    invented = next;
+    return done;
+}
+
+/* the type the function has the parameter with */
+Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
+                                             SyntaxElement object,
+                                             bool adjoining)
+{
+    /* [dcl.fct]/5 (Context::adjusted_parameter).  The parameter's
+       top-level cv-qualifiers stay on it, for the function body; the
+       function's parameter-type-list is "after ... deleting any top-level
+       cv-qualifiers", which ParameterList's comparison and the mangling
+       read unqualified */
+    if (Checked checked =
+            unqualified_function(SyntaxElement(p.written), p.made.type,
+                                 "non-member function of type");
+        !checked)
+        return checked;
+    Type before_adjustment = p.made.type;
+    p.made.type = context.adjusted_parameter(p.made.type);
+    /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
+       ellipsis shall only be used in a parameter-declaration.  When it is
+       part of a parameter-declaration-clause, the parameter-declaration
+       declares a function parameter pack" ("whose type T contains"
+       a template parameter pack, else ill-formed): its type the expansion
+       of the declared one */
+    bool names_pack = has_unexpanded_pack(context, p.made.type);
+    /* (the pack is in the array bound the adjustment drops: each element
+       is adjusted) */
+    if (!names_pack && has_unexpanded_pack(context, before_adjustment)) {
+        names_pack = true;
+        p.made.type = before_adjustment;
+    }
+    if (!p.pack && adjoining && names_pack && !p.id)
+        p.pack = true;
+    if (p.pack && !names_pack)
+        return context.ill_formed(p.written, "dcl.fct",
+                                  "type '{}' of function parameter pack does "
+                                  "not contain any unexpanded parameter "
+                                  "packs",
+                                  p.made.type);
+    if (p.pack && object)
+        return context.ill_formed(object, "dcl.fct",
+                                  "the explicit object parameter cannot be a "
+                                  "function parameter pack");
+    if (p.pack)
+        p.made.type = context.pack_expansion(p.made.type);
+    return done;
+}
+
+Checked DeclarationRules::parameter_attributes(WrittenParameter &p)
+{
+    p.made.object_size = std::exchange(p.taken.object_size, uint8_t{0});
+    /* [ext:gnu_attributes] the object's alignment, or of a pointer, its
+       pointee's (Lowering::pointee_alignment) */
+    if (auto pointer = p.made.type.as_pointer();
+        (pointer && pointer->pointee() == p.specified) ||
+        kept_alias(p.specified, p.made.type, p.alias).bytes)
+        p.made.alias_alignment = p.alias.bytes;
+    if (!(p.taken.symbol == SymbolAttributes()) || p.taken.mode ||
+        p.taken.vector.at || p.taken.condition_count || p.taken.diagnose_count)
+        if (Checked checked = no_effects(context, p.taken); !checked)
+            return checked;
+    if (p.made.object_size && !p.made.type.is_dependent() &&
+        !p.made.type.as_pointer())
+        return context.ill_formed(
+            p.written, "ext:gnu_attributes",
+            "'pass_object_size' attribute only applies to constant pointer "
+            "arguments");
+    return done;
+}
+
+/* [basic.scope.param]/1, [basic.scope.pdecl]/1: in scope after its
+   declarator, before its default argument */
+void DeclarationRules::name_parameter(WrittenParameter &p,
+                                      ScratchFrame<Name> &names)
+{
+    Name name = context.name(p.id);
+    /* [basic.scope.declarative]/4: two parameters of one name are two
+       entities of one name in one region */
+    for (Name earlier : names)
+        if (earlier == name) {
+            /* (the function is declared all the same, for the errors of
+               its body) */
+            (void)context.ill_formed(p.id, "basic.scope.declarative",
+                                     "two parameters of one name");
+            name = Name(0);
+        }
+    names.append(name);
+    p.made.where = context.location(p.id);
+    p.made.name = name;
+    Variable declared =
+        context.declare_variable(p.made.where, name, p.made.type,
+                                 {.duration = StorageDuration::Automatic,
+                                  .constexpr_ = false,
+                                  .internal = false,
+                                  .defined = true,
+                                  .inline_ = false});
+    context.align_parameter(declared, p.made.type, p.made.alias_alignment);
+}
+
+/* [dcl.fct.default]: ... of the function's `position`th parameter */
+Checked DeclarationRules::parameter_default(WrittenParameter &p,
+                                            uint32_t position)
+{
+    p.made.has_default = true;
+    /* [class.mem]/7: a member's is a complete-class context */
+    if (deferred_defaults)
+        deferred_defaults->append({.initializer = p.parts.default_argument,
+                                   .list = context.scope().index(),
+                                   .parameter = position,
+                                   .function = none_value,
+                                   .around = none_value});
+    else {
+        auto value = default_argument(p.parts.default_argument, p.made.type);
+        if (!value)
+            return value.failure();
+        p.made.default_argument = *value;
+    }
+    return done;
+}
+
 Analysed<bool> DeclarationRules::parameter_declaration(
     syntax::ParameterDeclaration written, FunctionParameters &list,
     ScratchFrame<Name> &names, bool adjoining)
@@ -2038,170 +2233,38 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         taken.merge(specifiers.effects);
     if (!type)
         return type.failure();
-    /* (an unnamed parameter is where its omitted declarator would be) */
-    Parameter parameter{.type = *type,
-                        .where = context.location_after(
-                            SyntaxRef(written.decl_specifier_seq())),
-                        .explicit_object = static_cast<bool>(object)};
-    syntax::ParameterDeclarationParts parts =
-        syntax::parameter_declaration_parts(written);
-    /* a declarator other than the identifier: its type and declarator-id
-       ([dcl.meaning]) */
-    SyntaxElement id = parts.identifier;
-    bool pack = static_cast<bool>(parts.ellipsis);
-    if (parts.declarator) {
-        /* (a nested declarator's parameters invent none) */
-        auto meaning = [&] {
-            Restore<Optional<TemplateParameterPosition>> own(invented,
-                                                             none_value);
-            return parameter_declarator(parts.declarator, *type);
-        }();
-        if (!meaning)
-            return meaning.failure();
-        if (Checked checked = attributes(context, meaning->attributes,
-                                         AttributeSubject::Parameter, taken);
+    WrittenParameter p{.written = written,
+                       .parts = syntax::parameter_declaration_parts(written),
+                       .specified = *type,
+                       .alias = alias,
+                       .taken = taken,
+                       .id = {},
+                       /* (an unnamed parameter is where its omitted declarator
+                          would be) */
+                       .made = {.type = *type,
+                                .where = context.location_after(
+                                    SyntaxRef(written.decl_specifier_seq())),
+                                .explicit_object = static_cast<bool>(object)}};
+    p.id = p.parts.identifier;
+    p.pack = static_cast<bool>(p.parts.ellipsis);
+    if (p.parts.declarator)
+        if (Checked checked = declared_parameter(p, specifiers); !checked)
+            return checked.failure();
+    if (generic)
+        if (Checked checked = invented_parameter(p, generic, adjoining);
             !checked)
             return checked.failure();
-        ScratchFrame<SyntaxElement> after(context.scratch);
-        syntax::trailing_gnu_attributes(parts.declarator, &after);
-        for (SyntaxElement e : after)
-            if (Checked checked =
-                    attributes(context, e, AttributeSubject::Parameter, taken);
-                !checked)
-                return checked.failure();
-        /* a function declarator: the parameter's type is the function
-           type, its parameters' names gone with it ([basic.scope.param]:
-           their region is the declarator's) */
-        if (meaning->trailing_return)
-            if (Checked checked = return_placeholder(specifiers, *meaning);
-                !checked)
-                return checked.failure();
-        parameter.type = meaning->type;
-        id = meaning->id;
-        pack = pack || meaning->pack || syntax::declares_pack(written);
-        if (!id && !parts.declarator.is_token())
-            if (SyntaxElement unnamed =
-                    syntax::parenthesized_pack(SyntaxRef(parts.declarator)))
-                context.warning(context.location(unnamed),
-                                "anonymous-pack-parens",
-                                "ISO C++11 requires a parenthesized pack "
-                                "declaration to have a name");
-    }
-    if (generic) {
-        carry_alias(parameter.type, alias);
-        if (!parameter.type.has_placeholder())
-            return context.not_yet(generic, "dcl.spec.auto",
-                                   "this declared type with auto");
-        TemplateParameterPosition next = *invented;
-        next.pack = pack || adjoining;
-        parameter.type =
-            with_placeholder(context, parameter.where, parameter.type,
-                             context.template_parameter_type(next));
-        next.index++;
-        invented = next;
-    }
-    /* [dcl.fct]/5 (Context::adjusted_parameter).  The parameter's
-       top-level cv-qualifiers stay on it, for the function body; the
-       function's parameter-type-list is "after ... deleting any top-level
-       cv-qualifiers", which ParameterList's comparison and the mangling
-       read unqualified */
-    if (Checked checked =
-            unqualified_function(SyntaxElement(written), parameter.type,
-                                 "non-member function of type");
-        !checked)
+    if (Checked checked = parameter_adjusted(p, object, adjoining); !checked)
         return checked.failure();
-    Type before_adjustment = parameter.type;
-    parameter.type = context.adjusted_parameter(parameter.type);
-    /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
-       ellipsis shall only be used in a parameter-declaration.  When it is
-       part of a parameter-declaration-clause, the parameter-declaration
-       declares a function parameter pack" ("whose type T contains"
-       a template parameter pack, else ill-formed): its type the expansion
-       of the declared one */
-    bool names_pack = has_unexpanded_pack(context, parameter.type);
-    /* (the pack is in the array bound the adjustment drops: each element
-       is adjusted) */
-    if (!names_pack && has_unexpanded_pack(context, before_adjustment)) {
-        names_pack = true;
-        parameter.type = before_adjustment;
-    }
-    if (!pack && adjoining && names_pack && !id)
-        pack = true;
-    if (pack && !names_pack)
-        return context.ill_formed(written, "dcl.fct",
-                                  "type '{}' of function parameter pack does "
-                                  "not contain any unexpanded parameter "
-                                  "packs",
-                                  parameter.type);
-    if (pack && object)
-        return context.ill_formed(object, "dcl.fct",
-                                  "the explicit object parameter cannot be a "
-                                  "function parameter pack");
-    if (pack)
-        parameter.type = context.pack_expansion(parameter.type);
-    parameter.object_size = std::exchange(taken.object_size, uint8_t{0});
-    /* [ext:gnu_attributes] the object's alignment, or of a pointer, its
-       pointee's (Lowering::pointee_alignment) */
-    if (auto pointer = parameter.type.as_pointer();
-        (pointer && pointer->pointee() == *type) ||
-        kept_alias(*type, parameter.type, alias).bytes)
-        parameter.alias_alignment = alias.bytes;
-    if (!(taken.symbol == SymbolAttributes()) || taken.mode ||
-        taken.vector.at || taken.condition_count || taken.diagnose_count)
-        if (Checked checked = no_effects(context, taken); !checked)
+    if (Checked checked = parameter_attributes(p); !checked)
+        return checked.failure();
+    if (p.id)
+        name_parameter(p, names);
+    if (p.parts.equal)
+        if (Checked checked = parameter_default(p, list.count); !checked)
             return checked.failure();
-    if (parameter.object_size && !parameter.type.is_dependent() &&
-        !parameter.type.as_pointer())
-        return context.ill_formed(
-            written, "ext:gnu_attributes",
-            "'pass_object_size' attribute only applies to constant pointer "
-            "arguments");
-    if (id) {
-        Name name = context.name(id);
-        /* [basic.scope.declarative]/4: two parameters of one name are two
-           entities of one name in one region */
-        for (Name earlier : names)
-            if (earlier == name) {
-                /* (the function is declared all the same, for the errors of
-                   its body) */
-                (void)context.ill_formed(id, "basic.scope.declarative",
-                                         "two parameters of one name");
-                name = Name(0);
-            }
-        names.append(name);
-        parameter.where = context.location(id);
-        parameter.name = name;
-        /* [basic.scope.param]/1, [basic.scope.pdecl]/1: in scope after its
-           declarator, before its default argument */
-        Variable declared =
-            context.declare_variable(parameter.where, name, parameter.type,
-                                     {.duration = StorageDuration::Automatic,
-                                      .constexpr_ = false,
-                                      .internal = false,
-                                      .defined = true,
-                                      .inline_ = false});
-        context.align_parameter(declared, parameter.type,
-                                parameter.alias_alignment);
-    }
-    if (parts.equal) {
-        parameter.has_default = true;
-        /* [class.mem]/7: a member's is a complete-class context */
-        if (deferred_defaults)
-            deferred_defaults->append({.initializer = parts.default_argument,
-                                       .list = context.scope().index(),
-                                       .parameter = list.count,
-                                       .function = none_value,
-                                       .around = none_value});
-        else {
-            auto value =
-                default_argument(parts.default_argument, parameter.type);
-            if (!value)
-                return value.failure();
-            parameter.default_argument = *value;
-        }
-    }
-    context.add_parameter(list, parameter);
-    return pack;
+    context.add_parameter(list, p.made);
+    return p.pack;
 }
 
 /* [ext:clang_vla] clang's and GCC's variable length array in C++: the

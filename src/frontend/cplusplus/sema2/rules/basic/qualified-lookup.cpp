@@ -482,6 +482,7 @@ QualifierNames::template_component(const Component &c, Declaration found,
             "'{}' cannot be used prior to '::' because it has no "
             "members",
             *named);
+    /* [temp.inst]/2: its members are looked up */
     if (Checked made = completed_qualifier(context, *named->as_class(), c.id);
         !made)
         return made;
@@ -535,7 +536,8 @@ bool QualifierNames::dependent_component(const Component &c, Declaration found)
     return false;
 }
 
-/* a name of a namespace, class or enumeration, or a typedef-name of one */
+/* a name of a namespace, class or enumeration, or a typedef-name of one;
+   [temp.dep.type]/1: a class template's own name inside it is a class's */
 Checked
 QualifierNames::region_component(const Component &c, Declaration found,
                                  const Optional<QualifiedRegion> &searched)

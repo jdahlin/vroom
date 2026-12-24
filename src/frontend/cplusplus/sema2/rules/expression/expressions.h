@@ -783,6 +783,15 @@ class ExpressionRules
     {
         return explicit_conversion(context.location(at), to, operand, kinds);
     }
+    /* ... its cases, by the type cast to and the operand's */
+    Analysed<Expression> array_cast(Location at, Type to, Expression operand,
+                                    WrittenCast kinds);
+    Analysed<Expression> cast_from_class(Location at, Type to,
+                                         Expression operand);
+    Analysed<Expression> null_pointer_cast(Location at, Type to,
+                                           Expression value, WrittenCast kinds);
+    Analysed<Expression> scalar_cast(Location at, Type to, Expression operand,
+                                     WrittenCast kinds);
     [[gnu::cold, gnu::noinline]] Failed no_cast(Location at, WrittenCast kinds,
                                                 Expression operand, Type to);
     /* the casts that convert a pointer or a glvalue (pointer-casts.cpp) */
