@@ -409,8 +409,12 @@ static int x64_stack_register(as::Context *a, int size, bool pop,
     /* %fs and %gs, the segment registers 64-bit mode has them for */
     if (r->cls == as::XrSeg && (r->reg == 0x64 || r->reg == 0x65) &&
         size != 4) {
-        std::array<uint8_t, 2> opcode = {
-            0x0f, static_cast<uint8_t>(0xa0 | (r->reg & 1) << 3 | pop)};
+        std::array<uint8_t, 2> opcode = {0x0f, 0xa0};
+
+        if (r->reg == 0x65)
+            opcode[1] |= 8;
+        if (pop)
+            opcode[1] |= 1;
 
         return as::x64_emit_form(
             a, F(.opsz16 = size == 2, .op = opcode.data(), .nop = 2));
