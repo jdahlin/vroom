@@ -37,7 +37,8 @@ bool is_structural(Type type)
         return reference->is_lvalue();
     if (auto c = type.as_class())
         return is_structural(*c);
-    return !type.is_void() && !type.as_array() && !type.as_function_type();
+    return !type.is_void() && !type.as_array() && !type.as_function_type() &&
+           !type.as_atomic();
 }
 
 bool is_structural(Class c)
@@ -135,6 +136,11 @@ Checked TemplateRules::structural(Type type, Location at)
         return context.ill_formed(
             at, "temp.param",
             "non-type template parameter has rvalue reference type '{}'", type);
+    /* ([ext:clang_atomic]: an atomic type is no scalar type) */
+    if (type.as_atomic())
+        return context.ill_formed(
+            at, "temp.param",
+            "a non-type template parameter cannot have type '{}'", type);
     auto c = type.as_class();
     if (!c)
         return done;

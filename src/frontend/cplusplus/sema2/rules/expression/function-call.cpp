@@ -673,8 +673,12 @@ Analysed<Expression> ExpressionRules::template_id_call(
         template_argument_items(written_id.arguments, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     ExplicitEnds ends{};
+    bool others = argument_dependent && !dependent &&
+                  ArgumentDependentLookup(context, name, found, arguments)
+                      .next()
+                      .has_value();
     if (Checked checked = explicit_arguments(context.location(id), template_id,
-                                             found, items, given, ends);
+                                             found, items, given, ends, others);
         !checked)
         return checked.failure();
     for (TemplateArgument argument : given)
@@ -1258,7 +1262,7 @@ Failed ExpressionRules::also_items(Failed failed, SyntaxElement list)
 Checked ExpressionRules::explicit_arguments(
     Location place, Optional<SyntaxElement> specified,
     const LookupResult &found, const ScratchFrame<SyntaxElement> &items,
-    ScratchFrame<TemplateArgument> &given, ExplicitEnds &ends)
+    ScratchFrame<TemplateArgument> &given, ExplicitEnds &ends, bool others)
 {
     if (!specified)
         return done;
@@ -1281,7 +1285,7 @@ Checked ExpressionRules::explicit_arguments(
         {
             ScratchFrame<TemplateArgument> its(context.scratch);
             DeclarationRules rules(context);
-            if (overloads == 1) {
+            if (overloads == 1 && !others) {
                 if (Checked checked = rules.template_arguments(
                         *t, items, *specified, &its, true);
                     !checked)

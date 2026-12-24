@@ -572,6 +572,22 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
     return failed;
 }
 
+Checked AccessRules::befriended(Location at, Declaration member)
+{
+    auto owner = member.scope().owner();
+    if (!owner || !owner->as_class())
+        return done;
+    Class of = *owner->as_class();
+    if (named_accessible(here(), member, of, Optional<Class>()))
+        return done;
+    MemberAccess access = member.member_access();
+    Failed failed = context.ill_formed(
+        at, "class.friend", "friend function '{}' is a {} member of '{}'",
+        MemberName{member}, spelled(access), Declaration(of));
+    declared_here(member, access);
+    return failed;
+}
+
 /* [class.pre]/2: "For purposes of access checking, the injected-class-name
    is treated as if it were a public member name." */
 Checked AccessRules::injected_accessible(Location at, Class c, Class naming)

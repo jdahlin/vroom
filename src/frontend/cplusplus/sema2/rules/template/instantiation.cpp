@@ -2427,12 +2427,15 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
 {
     bool dependent = false;
     for (TemplateParameter parameter : declared.parameters())
-        dependent = dependent ||
-                    (parameter.kind == TemplateParameterKind::NonType &&
-                     context.bound_type(parameter.type).is_dependent()) ||
-                    (parameter.kind == TemplateParameterKind::Type &&
-                     parameter.default_type != StoredType() &&
-                     context.bound_type(parameter.default_type).is_dependent());
+        /* (a member class or enumeration of the pattern is no dependent
+           type) */
+        dependent =
+            dependent ||
+            (parameter.kind == TemplateParameterKind::NonType &&
+             !context.bound_type(parameter.type).is_arithmetic()) ||
+            (parameter.kind == TemplateParameterKind::Type &&
+             parameter.default_type != StoredType() &&
+             !context.bound_type(parameter.default_type).is_arithmetic());
     if (!dependent)
         return done;
     ScratchFrame<TemplateParameter> parameters(context.scratch);
@@ -2929,6 +2932,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     }
     if (auto aliased = member.as_type_alias()) {
         AliasAlignment named;
+        Restore<Location> written_at(substitution.point, at);
         auto type_substituted = substitution.type_keeping(*aliased, named);
         if (!type_substituted)
             return type_substituted.failure();

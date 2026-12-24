@@ -119,7 +119,7 @@ struct Qualifier {
 };
 /* [expr.prim.id.dtor], [basic.lookup.qual]/6: what `I::~J` names of a
    scalar: the type `I`, and the region it was looked up in, where `J` is
-   too (none: by unqualified lookup) */
+   too (none: by unqualified lookup); of a class the region alone */
 struct QualifyingScalar {
     Optional<Type> named;
     Optional<QualifiedRegion> searched;

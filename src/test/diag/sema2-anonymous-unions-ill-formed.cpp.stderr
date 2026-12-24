@@ -21,7 +21,7 @@ sema2-anonymous-unions-ill-formed.cpp:25:43: error: member of anonymous union re
 sema2-anonymous-unions-ill-formed.cpp:25:25: note: previous declaration is here
 sema2-anonymous-unions-ill-formed.cpp:26:36: error: a member declared twice [class.mem]
 sema2-anonymous-unions-ill-formed.cpp:27:25: error: member of anonymous union redeclares 'C5' [class.union.anon]
-sema2-anonymous-unions-ill-formed.cpp:28:22: error: -fsema2 does not analyse a member-declaration without decl-specifiers that declares no constructor yet [class.mem]
+sema2-anonymous-unions-ill-formed.cpp:28:23: error: expected the class name after '~' to name the enclosing class [class.dtor]
 sema2-anonymous-unions-ill-formed.cpp:29:27: error: types cannot be declared in an anonymous union [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:31:39: error: member of anonymous union redeclares 'T' [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:31:20: note: previous declaration is here

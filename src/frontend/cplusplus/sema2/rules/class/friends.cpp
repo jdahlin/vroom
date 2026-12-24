@@ -359,8 +359,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
         EnteredScope in(context, *region);
         if (!names_typeless(flags.typeless, *meaning)) {
             context.drop_parameters(meaning->parameters);
-            context.not_yet(id, "class.friend",
-                            "a friend declaration without a type-specifier");
+            (void)no_constructor(*meaning);
             return;
         }
     }
@@ -370,11 +369,15 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     if (!chosen)
         return;
     if (!*chosen) {
-        if (!befriends_implicit_constructor(id, *meaning, *region))
+        if (!befriends_implicit_member(id, *meaning, *region,
+                                       flags.constexpr_.kind))
             (void)unmatched(id, *meaning, *region);
         return;
     }
     Function befriended = **chosen;
+    if (!AccessRules(context).befriended(context.location(meaning->id),
+                                         befriended))
+        return;
     if (of_region)
         context.access_from = *region;
     context.access_as = befriended;
@@ -383,13 +386,25 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     befriended.add_symbol_attributes(context, meaning->effects.symbol);
 }
 
-/* [class.default.ctor]/1: the implicitly declared default constructor of the
-   class of `region`, no function of the model: it names nothing that being a
+/* [class.default.ctor]/1, [class.dtor]/2: the implicitly declared default
+   constructor or destructor of the class of `region`, no function of the model: it names nothing that being a
    friend lets it name */
-bool DeclarationRules::befriends_implicit_constructor(
-    SyntaxElement id, const DeclaratorMeaning &meaning, Scope region)
+bool DeclarationRules::befriends_implicit_member(
+    SyntaxElement id, const DeclaratorMeaning &meaning, Scope region,
+    ConstexprKind written)
 {
     auto owner = region.owner();
+    if (syntax::destructor_declarator_id(meaning.id) && owner)
+        if (auto of = owner->as_class();
+            of && of->is_defined() && !of->destructor()) {
+            if (written == ConstexprKind::None &&
+                of->has_constexpr_destructor())
+                context.ill_formed(id, "dcl.constexpr",
+                                   "non-constexpr declaration of '~{}' follows "
+                                   "constexpr declaration",
+                                   owner->name());
+            return true;
+        }
     if (!meaning.names_constructor || meaning.parameters.count ||
         meaning.parameters.variadic || !owner || !owner->as_class())
         return false;
@@ -754,6 +769,9 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
                                    "a friend class of dependent type");
         return **found;
     }
+    if (Checked checked = no_template_parameter(context, written.identifier());
+        !checked)
+        return checked.failure();
     Name name = context.name(written.identifier());
     /* [namespace.memdef]/3: "the lookup to determine whether the entity
        has been previously declared shall not consider any scopes outside

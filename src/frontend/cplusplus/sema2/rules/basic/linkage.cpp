@@ -39,8 +39,9 @@ static bool is_unnamed(Type type)
     if (auto c = named->as_class(); c && c->is_closure())
         return !Context::closure_numbered(*c->closure());
     auto local = named->local_type();
+    /* (one that is a class's member has the class's) */
     if (!local)
-        return true;
+        return named->scope().kind() != ScopeKind::Class;
     auto function = local->scope().function();
     return !function ||
            (!function->is_inline() && !function->specialization() &&
@@ -172,6 +173,9 @@ void LinkageRules::undefined(Declaration entity, Location at,
    outside of a discarded statement; no diagnostic required." */
 void LinkageRules::check_used()
 {
+    /* (after an error the definition may be one that was not made) */
+    if (context.errors())
+        return;
     for (uint32_t i = 0; i < context.undefined_uses.size(); i++) {
         Context::UndefinedUse use = context.undefined_uses[i];
         Declaration entity = context.declaration(use.entity);
@@ -188,10 +192,7 @@ void LinkageRules::check_used()
             inline_ = function->is_inline();
         if (auto variable = entity.as_variable())
             inline_ = variable->is_inline();
-        /* (after an error the definition may be one that was not made) */
-        bool error = without_linkage || (inline_ && entity.as_variable());
-        if (error ||
-            (!context.errors() && (inline_ || entity.has_internal_linkage())))
+        if (without_linkage || inline_ || entity.has_internal_linkage())
             undefined(entity, use.at, without_linkage);
     }
 }

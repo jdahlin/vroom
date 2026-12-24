@@ -1,18 +1,10 @@
-sema2-linkage-ill-formed.cpp:39:10: error: destroying operator delete can have only an optional size and optional alignment parameter [basic.stc.dynamic.deallocation]
-sema2-linkage-ill-formed.cpp:38:28: error: cannot cast 'C' to its private base class 'A' [class.access.base]
-sema2-linkage-ill-formed.cpp:41:12: note: constrained by private inheritance here
-sema2-linkage-ill-formed.cpp:45:13: note: while checking implicit 'delete this' for virtual destructor
-sema2-linkage-ill-formed.cpp:50:10: error: 'operator delete' cannot take a dependent type as its 1st parameter; use 'void *' instead [basic.stc.dynamic.deallocation]
-sema2-linkage-ill-formed.cpp:51:11: error: 'operator new' cannot take a dependent type as its 1st parameter; use 'unsigned long' instead [basic.stc.dynamic.deallocation]
-sema2-linkage-ill-formed.cpp:55:18: error: 'mutable' cannot be applied to references [dcl.stc]
-sema2-linkage-ill-formed.cpp:56:23: error: 'mutable' and 'const' cannot be mixed [dcl.stc]
-sema2-linkage-ill-formed.cpp:57:9: error: non-friend class member 'qualified' cannot have a qualified name [dcl.meaning]
-sema2-linkage-ill-formed.cpp:58:5: error: 'auto' not allowed in non-static struct member [dcl.spec.auto]
-sema2-linkage-ill-formed.cpp:9:19: error: function 'no_linkage1' is used but not defined in this translation unit, and cannot be defined in any other translation unit because its type does not have linkage [basic.link]
-sema2-linkage-ill-formed.cpp:24:5: note: used here
-sema2-linkage-ill-formed.cpp:10:19: error: function 'no_linkage2' is used but not defined in this translation unit, and cannot be defined in any other translation unit because its type does not have linkage [basic.link]
-sema2-linkage-ill-formed.cpp:25:5: note: used here
-sema2-linkage-ill-formed.cpp:18:10: error: function 'internal' is used but not defined in this translation unit, and cannot be defined in any other translation unit because its type does not have linkage [basic.link]
-sema2-linkage-ill-formed.cpp:27:5: note: used here
-sema2-linkage-ill-formed.cpp:20:19: error: inline variable 'not_defined' is not defined [dcl.inline]
-sema2-linkage-ill-formed.cpp:28:5: note: used here
+sema2-linkage-ill-formed.cpp:11:10: error: destroying operator delete can have only an optional size and optional alignment parameter [basic.stc.dynamic.deallocation]
+sema2-linkage-ill-formed.cpp:10:28: error: cannot cast 'C' to its private base class 'A' [class.access.base]
+sema2-linkage-ill-formed.cpp:13:12: note: constrained by private inheritance here
+sema2-linkage-ill-formed.cpp:17:13: note: while checking implicit 'delete this' for virtual destructor
+sema2-linkage-ill-formed.cpp:22:10: error: 'operator delete' cannot take a dependent type as its 1st parameter; use 'void *' instead [basic.stc.dynamic.deallocation]
+sema2-linkage-ill-formed.cpp:23:11: error: 'operator new' cannot take a dependent type as its 1st parameter; use 'unsigned long' instead [basic.stc.dynamic.deallocation]
+sema2-linkage-ill-formed.cpp:27:18: error: 'mutable' cannot be applied to references [dcl.stc]
+sema2-linkage-ill-formed.cpp:28:23: error: 'mutable' and 'const' cannot be mixed [dcl.stc]
+sema2-linkage-ill-formed.cpp:29:9: error: extra qualification on member 'qualified' [dcl.meaning]
+sema2-linkage-ill-formed.cpp:30:5: error: 'auto' not allowed in non-static struct member [dcl.spec.auto]

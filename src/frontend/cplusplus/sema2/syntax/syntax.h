@@ -925,6 +925,12 @@ inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
     return {id};
 }
 
+/* ... the name after its ~ */
+inline SyntaxElement destroyed_name(DestructorTypeId destructor)
+{
+    return destructor[1];
+}
+
 /* [except.pre]/1: a handler-seq's handlers, in order (one handler alone is
    the node itself) */
 template <class Frame> void handlers(SyntaxElement seq, Frame *out)

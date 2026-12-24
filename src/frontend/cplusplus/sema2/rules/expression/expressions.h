@@ -705,6 +705,8 @@ class ExpressionRules
     Analysed<Type> second_type_name(syntax::DestructorName name,
                                     const QualifyingScalar &first);
     Analysed<Type> destroyed_qualified(const Qualifier &qualifier,
+                                       SyntaxElement last,
+                                       Optional<QualifiedRegion> searched,
                                        SyntaxElement name);
     /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
        no destructor */
@@ -962,12 +964,13 @@ class ExpressionRules
     /* ... unless value-dependent, at most `most` */
     Checked constant_argument(const BuiltinDescriptor &builtin, Location place,
                               Expression argument, uint64_t most);
+    /* (`others`: argument-dependent lookup finds templates beside `found`) */
     Checked explicit_arguments(Location place,
                                Optional<SyntaxElement> specified,
                                const LookupResult &found,
                                const ScratchFrame<SyntaxElement> &items,
                                ScratchFrame<TemplateArgument> &given,
-                               ExplicitEnds &ends);
+                               ExplicitEnds &ends, bool others = false);
     static CheckedSpan<const TemplateArgument>
     explicit_of(CheckedSpan<const TemplateArgument> given,
                 const ExplicitEnds &ends, uint32_t i);

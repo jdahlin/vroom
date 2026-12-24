@@ -19,6 +19,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
+#include "../class/local-class.h"
 #include "../class/access.h"
 #include "../class/defaulted-comparison.h"
 #include "templates.h"
@@ -975,6 +976,19 @@ Checked DeclarationRules::explicitly_instantiated_function(
             }
             return done;
         }
+        if (meaning->id.is_token())
+            if (auto found = target.find(context.name(meaning->id)))
+                if (auto of = found->as_template();
+                    of && of->templated() == DeclarationKind::Variable) {
+                    Failed failed = context.ill_formed(
+                        meaning->id, "temp.explicit",
+                        "explicit instantiation of '{}' must specify a "
+                        "template argument list",
+                        of->name());
+                    context.note(Declaration(*of).where(),
+                                 "explicit instantiation refers here");
+                    return failed;
+                }
         return context.not_yet(meaning->id, "temp.explicit",
                                "an explicit instantiation of a variable");
     }
@@ -1699,7 +1713,7 @@ defaults_in_order(Context &context,
 Optional<SyntaxElement>
 DeclarationRules::sole_class_specifier(syntax::DeclSpecifierSeq specifiers)
 {
-    SyntaxElement only;
+    SyntaxElement only, constant;
     uint32_t others = 0;
     for (SyntaxElement specifier : syntax::decl_specifiers(specifiers)) {
         if (!specifier.is_token() &&
@@ -1715,8 +1729,35 @@ DeclarationRules::sole_class_specifier(syntax::DeclSpecifierSeq specifiers)
             }
             continue;
         }
+        if (specifier.is(StandardKeyword::Constexpr) ||
+            specifier.is(StandardKeyword::Consteval) ||
+            specifier.is(StandardKeyword::Constinit)) {
+            constant = specifier;
+            continue;
+        }
         only = specifier;
         others++;
+    }
+    /* [dcl.constexpr]/1 */
+    if (constant && others == 1 && !only.is_token()) {
+        Optional<ClassKey> key;
+        if (ClassSpecifier::accepts(only.kind()))
+            key =
+                class_key(syntax::class_key(ClassSpecifier(only).class_head()));
+        else if (syntax::ElaboratedClassSpecifier::accepts(only.kind()))
+            key = class_key(
+                syntax::class_key(syntax::ElaboratedClassSpecifier(only)));
+        const char *kind = "enum";
+        if (key)
+            kind = class_key_spelling(*key);
+        const char *written = "constexpr";
+        if (constant.is(StandardKeyword::Consteval))
+            written = "consteval";
+        else if (constant.is(StandardKeyword::Constinit))
+            written = "constinit";
+        context.ill_formed(constant, "dcl.constexpr", "{} cannot be marked {}",
+                           kind, written);
+        return none_value;
     }
     if (others != 1)
         return SyntaxElement();
@@ -2183,6 +2224,94 @@ static Checked one_default_each(Context &context,
     return done;
 }
 
+static const char *parameter_kind(TemplateParameterKind kind)
+{
+    switch (kind) {
+    case TemplateParameterKind::Type:
+        return "template type parameter";
+    case TemplateParameterKind::NonType:
+        return "non-type template parameter";
+    case TemplateParameterKind::Template:
+        return "template template parameter";
+    }
+    VBUG("no kind of template-parameter");
+}
+
+/* [temp.param]/13, [temp.class]: how the template-head of a redeclaration
+   of `earlier` differs from its own (clang's words) */
+Failed DeclarationRules::other_template_head(
+    SyntaxElement id, Template earlier,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    static constexpr const char *label = "temp.over.link";
+    if (earlier.parameter_count() != parameters.size()) {
+        const char *many = "few";
+        if (parameters.size() > earlier.parameter_count())
+            many = "many";
+        Location head = context.location(id);
+        if (!parameters.empty())
+            head = parameters[0].where;
+        Failed failed = context.ill_formed(
+            head, label, "too {} template parameters in template redeclaration",
+            many);
+        context.note(Declaration(earlier).where(),
+                     "previous template declaration is here");
+        return failed;
+    }
+    Failures failed;
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        TemplateParameter mine = parameters[i];
+        TemplateParameter before = earlier.parameter(i);
+        if (mine.kind != before.kind) {
+            failed.add(context.ill_formed(mine.where, label,
+                                          "template parameter has a different "
+                                          "kind in template redeclaration"));
+            context.note(before.where, "previous template declaration is here");
+            continue;
+        }
+        const char *kind = parameter_kind(mine.kind);
+        if (mine.pack != before.pack) {
+            const char *mine_pack = "";
+            const char *before_pack = " pack";
+            if (mine.pack) {
+                mine_pack = " pack";
+                before_pack = "";
+            }
+            failed.add(context.ill_formed(mine.where, label,
+                                          "{}{} conflicts with previous {}{}",
+                                          kind, mine_pack, kind, before_pack));
+            context.note(before.where, "previous {}{} declared here", kind,
+                         before_pack);
+            continue;
+        }
+        if (TemplateRules(context).equivalent(before, mine) !=
+            Equivalence::Different)
+            continue;
+        if (mine.kind == TemplateParameterKind::Template) {
+            failed.add(context.ill_formed(mine.where, label,
+                                          "template parameter has a different "
+                                          "kind in template template parameter "
+                                          "redeclaration"));
+            context.note(before.where,
+                         "previous template template parameter is here");
+            continue;
+        }
+        failed.add(context.ill_formed(
+            mine.where, label,
+            "template non-type parameter has a different type '{}' in template "
+            "redeclaration",
+            context.bound_type(mine.type)));
+        context.note(before.where,
+                     "previous non-type template parameter with type '{}' is "
+                     "here",
+                     context.bound_type(before.type));
+    }
+    if (failed)
+        return failed.failed();
+    return context.not_yet(id, label,
+                           "a redeclaration with another template-head");
+}
+
 Analysed<Template> DeclarationRules::template_named(
     SyntaxElement id, DeclarationKind templated,
     const ScratchFrame<TemplateParameter> &parameters,
@@ -2227,14 +2356,8 @@ Analysed<Template> DeclarationRules::template_named(
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
                                   "entity");
-    if (earlier->parameter_count() != parameters.size())
-        return context.ill_formed(id, "temp.over.link",
-                                  "a redeclaration of '{}' with another "
-                                  "number of template parameters",
-                                  name);
     if (same_template_head(*earlier, parameters) != Equivalence::Same)
-        return context.not_yet(id, "temp.over.link",
-                               "a redeclaration with another template-head");
+        return other_template_head(id, *earlier, parameters);
     /* [temp.over.link]/6: its constraints too (the first declaration's
        having none is part of it) */
     Equivalence same =

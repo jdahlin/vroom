@@ -1,4 +1,6 @@
 sema2-vector-size-wide.cpp:5:36: error: vector size too large [ext:clang_ext_vector_type]
 sema2-vector-size-wide.cpp:6:37: error: vector must have non-negative size [ext:clang_ext_vector_type]
 sema2-vector-size-wide.cpp:8:17: error: a member typedef's type invalid with the template's arguments [temp.inst]
+sema2-vector-size-wide.cpp:10:1: note: in instantiation of template class 'Lanes' requested here
 sema2-vector-size-wide.cpp:8:17: error: a member typedef's type invalid with the template's arguments [temp.inst]
+sema2-vector-size-wide.cpp:11:1: note: in instantiation of template class 'Lanes' requested here

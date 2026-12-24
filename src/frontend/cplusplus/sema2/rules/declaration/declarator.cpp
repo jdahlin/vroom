@@ -76,6 +76,10 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     DestructorTypeId destructor = syntax::destructor_declarator_id(written);
     if (destructor)
         identifier = destructor.identifier();
+    if (destructor && !identifier &&
+        syntax::is_template_id(syntax::destroyed_name(destructor)))
+        identifier =
+            syntax::unqualified_name(syntax::destroyed_name(destructor)).name;
     /* [over.oper]/1 (of co_await not yet) */
     if (OperatorFunctionId op = syntax::operator_declarator_id(written);
         op && (syntax::operator_function_operator(op) ||
@@ -101,6 +105,22 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                           "a constructor's declarator-id "
                                           "shall not be a template-id");
         }
+    }
+    if (SyntaxElement id = syntax::template_declarator_id(written);
+        !identifier && id && context.in_template() &&
+        syntax::unqualified_name(id).name) {
+        SyntaxElement name = syntax::unqualified_name(id).name;
+        auto region = nested_name_specifier(
+            context, written.nested_name_specifier(), true);
+        if (!region)
+            return region.failure();
+        auto found = QualifiedNameRules(context).lookup(
+            *region, context.name(name), name);
+        Optional<Template> of;
+        if (found && found->first())
+            of = found->first()->as_template();
+        if (!of || of->templated() == DeclarationKind::Function)
+            return unspecialized(id, name);
     }
     if (!identifier)
         return context.not_yet(written, "dcl.meaning",
@@ -130,10 +150,19 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                   "incomplete type '{}' named in nested name "
                                   "specifier",
                                   *region->members().owner());
-    if (region->kind() == QualifiedRegion::Kind::Enumeration)
-        return context.not_yet(written, "dcl.meaning",
-                               "a qualified declarator-id naming an "
-                               "enumerator");
+    if (region->kind() == QualifiedRegion::Kind::Enumeration) {
+        Declaration enumeration = *region->owner();
+        if (!enumeration.as_enumeration()->is_defined())
+            return context.ill_formed(written, "dcl.meaning",
+                                      "incomplete type '{}' named in nested "
+                                      "name specifier",
+                                      enumeration);
+        return context.ill_formed(identifier, "dcl.meaning",
+                                  "nested name specifier '{}' for declaration "
+                                  "does not refer into a class, class template "
+                                  "or class template partial specialization",
+                                  enumeration);
+    }
     Scope nominated = region->members();
     /* [dcl.meaning]/1: a friend's may be a member of any class or
        namespace */
@@ -166,6 +195,11 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                            "declarative nested name specifier");
     if (region->kind() == QualifiedRegion::Kind::Class)
         member_not_exported(context, identifier);
+    if (here.is_block())
+        return context.ill_formed(identifier, "dcl.meaning",
+                                  "definition or redeclaration of '{}' not "
+                                  "allowed inside a function",
+                                  context.name(identifier));
     if (here.kind() != ScopeKind::Namespace)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id outside namespace "
@@ -511,12 +545,14 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                 if (SyntaxElement own = extra_qualification(d))
                     return composed_declarator(own, specified, composed);
                 /* [dcl.meaning]/1 (clang's words) */
-                if (SyntaxElement member = d.identifier();
-                    member && context.scope().kind() == ScopeKind::Class)
-                    return context.ill_formed(d, "dcl.meaning",
-                                              "non-friend class member '{}' "
-                                              "cannot have a qualified name",
-                                              context.name(member));
+                if (context.scope().outside_template_parameters().kind() ==
+                    ScopeKind::Class)
+                    return qualified_member(d);
+                if (declarator_of == DeclaratorOf::Typedef)
+                    return context.ill_formed(d.nested_name_specifier(),
+                                              "dcl.typedef",
+                                              "typedef declarator cannot be "
+                                              "qualified");
                 return context.not_yet(d, "dcl.meaning", "a qualified name");
             }
             SyntaxElement id = d.identifier();
@@ -546,7 +582,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                          .type = specified,
                                          .function = false,
                                          .parameters = {}};
-            return context.not_yet(d, "temp.names", "a template-id");
+            return unspecialized(d, d.template_id().name());
         },
         [&](OperatorTemplateId d) -> Analysed<DeclaratorMeaning> {
             if (reads_template_id())
@@ -554,9 +590,28 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                          .type = specified,
                                          .function = false,
                                          .parameters = {}};
-            return context.not_yet(d, "temp.names", "a template-id");
+            return unspecialized(d, syntax::unqualified_name(d).name);
         },
     });
+}
+
+/* [temp.class.spec], [temp.expl.spec]/1: a declarator-id `id` that is a
+   template-id of `name` where nothing is specialized (clang's words) */
+Failed DeclarationRules::unspecialized(SyntaxElement id, SyntaxElement name)
+{
+    Optional<Template> of;
+    if (auto found = NameLookup(context).unqualified(context.name(name), name);
+        found && found->first())
+        of = found->first()->as_template();
+    if (context.in_template() && of &&
+        of->templated() != DeclarationKind::Function)
+        return context.not_yet(id, "temp.names", "a template-id");
+    if (context.in_template())
+        return context.ill_formed(id, "temp.class.spec",
+                                  "function template partial specialization is "
+                                  "not allowed");
+    return context.ill_formed(id, "temp.expl.spec",
+                              "template specialization requires 'template<>'");
 }
 
 /* [dcl.array]/1: in `T D1 [ constant-expression_opt ]` D1's type is
@@ -1103,6 +1158,39 @@ SyntaxElement DeclarationRules::extra_qualification(QualifiedId written)
     return identifier;
 }
 
+/* [dcl.meaning]/1: a member declared in its class by a qualified name (clang's
+   words) */
+Failed DeclarationRules::qualified_member(QualifiedId written)
+{
+    const char *tilde = "";
+    SyntaxElement name = written.identifier();
+    if (DestructorTypeId destructor =
+            syntax::destructor_declarator_id(written)) {
+        tilde = "~";
+        name = syntax::destroyed_name(destructor);
+    } else if (!name) {
+        name = syntax::unqualified_name(written.unqualified_id()).name;
+    }
+    if (!name || !name.is_identifier())
+        return context.ill_formed(
+            written, "dcl.meaning",
+            "a class member cannot have a qualified name");
+    auto region =
+        nested_name_specifier(context, written.nested_name_specifier(), true);
+    if (!region)
+        return region.failure();
+    Scope here = context.scope().outside_template_parameters();
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        *region->members().owner() == *here.owner())
+        return context.ill_formed(written, "dcl.meaning",
+                                  "extra qualification on member '{}{}'", tilde,
+                                  context.name(name));
+    return context.ill_formed(written, "dcl.meaning",
+                              "non-friend class member '{}{}' cannot have a "
+                              "qualified name",
+                              tilde, context.name(name));
+}
+
 bool DeclarationRules::declares_function(SyntaxElement d1)
 {
     if (!qualified_declarator && !d1.is_token() &&
@@ -1242,8 +1330,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         if (reads_template_id() && !id)
             id = syntax::template_declarator_id(d1);
     } else if (!d1.is_token() && QualifiedId::accepts(d1.kind())) {
-        if (SyntaxElement own = extra_qualification(QualifiedId(d1)))
+        if (SyntaxElement own = extra_qualification(QualifiedId(d1))) {
             id = own;
+        } else if (context.scope().outside_template_parameters().kind() ==
+                   ScopeKind::Class) {
+            context.drop_parameters(parameters);
+            return qualified_member(QualifiedId(d1));
+        }
     }
     /* [class.dtor]/1: ~ class-name names a destructor */
     if (DestructorTypeId destructor = syntax::destructor_declarator_id(d1))
@@ -1308,10 +1401,12 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                                   "whose decl-specifier-seq is not auto");
     SyntaxElement inner = syntax::declarator_before_trailing_return(written);
     if (inner.is_token() || !SuffixedDeclarator::accepts(inner.kind()) ||
-        !SuffixedDeclarator(inner).parameters_and_qualifiers())
-        return context.not_yet(written, "dcl.fct",
-                               "a trailing-return-type of a declarator other "
-                               "than a function's");
+        !SuffixedDeclarator(inner).parameters_and_qualifiers()) {
+        const char *expected = "expected ';' after top level declarator";
+        if (syntax::declared_parameters(inner))
+            expected = "expected function body after function declarator";
+        return context.ill_formed(written, "dcl.fct", "{}", expected);
+    }
     SuffixedDeclarator function(inner);
     ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
     syntax::declarator_suffixes(function, &suffixes);
@@ -1773,6 +1868,34 @@ DeclarationRules::explicit_object_member(const DeclaratorMeaning &meaning,
     return done;
 }
 
+/* [temp.res]/5: `const T::type` declares a parameter T::type of no type:
+   clang's words of the typename left out */
+Checked
+DeclarationRules::names_parameter_type(syntax::ParameterDeclaration written)
+{
+    for (SyntaxElement specifier :
+         syntax::decl_specifiers(written.decl_specifier_seq()))
+        if (!specifier.is(StandardKeyword::Const) &&
+            !specifier.is(StandardKeyword::Volatile))
+            return done;
+    SyntaxElement declared =
+        syntax::parameter_declaration_parts(written).declarator;
+    if (!declared || declared.is_token() ||
+        !QualifiedId::accepts(declared.kind()))
+        return done;
+    QualifiedId id(declared);
+    auto region = qualifier(context, id.nested_name_specifier());
+    if (!region)
+        return region.failure();
+    if (!region->dependent || !id.identifier())
+        return done;
+    return context.ill_formed(id, "temp.res",
+                              "missing 'typename' prior to dependent type name "
+                              "'{}::{}'",
+                              *region->dependent,
+                              context.name(id.identifier()));
+}
+
 Analysed<bool> DeclarationRules::parameter_declaration(
     syntax::ParameterDeclaration written, FunctionParameters &list,
     ScratchFrame<Name> &names, bool adjoining)
@@ -1808,6 +1931,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         return context.ill_formed(defined, "dcl.fct",
                                   "a type cannot be defined in a parameter "
                                   "type");
+    if (Checked named = names_parameter_type(written); !named)
+        return named.failure();
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;

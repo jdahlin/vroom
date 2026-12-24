@@ -104,6 +104,8 @@ sema2-trailing-returns-and-constructor-names.cpp:458:109: error: friends can onl
 sema2-trailing-returns-and-constructor-names.cpp:458:140: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
 sema2-trailing-returns-and-constructor-names.cpp:458:153: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
 sema2-trailing-returns-and-constructor-names.cpp:458:192: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:458:189: error: declaration of 'T' shadows template parameter [temp.local]
+sema2-trailing-returns-and-constructor-names.cpp:458:16: note: template parameter is declared here
 sema2-trailing-returns-and-constructor-names.cpp:457:65: error: a friend's type invalid with the template's arguments [temp.inst]
 sema2-trailing-returns-and-constructor-names.cpp:459:9: note: in instantiation of template class 'friends::G<friends::A, friends::B>' requested here
 sema2-trailing-returns-and-constructor-names.cpp:460:20: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]

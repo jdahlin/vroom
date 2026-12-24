@@ -330,9 +330,14 @@ Name SourceReader::name(SyntaxElement identifier)
         return literal_operator_name({text.data() + from, n - from});
     }
     /* [class.dtor]/1: ~ class-name, a destructor's name */
-    if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
-        return Name::destructor_of(
-            name(DestructorTypeId(identifier).identifier()));
+    if (!identifier.is_token() &&
+        DestructorTypeId::accepts(identifier.kind())) {
+        DestructorTypeId destructor(identifier);
+        SyntaxElement of = destructor.identifier();
+        if (!of && syntax::is_template_id(destructor[1]))
+            of = syntax::unqualified_name(destructor[1]).name;
+        return Name::destructor_of(name(of));
+    }
     return Name(tokens.identifier(identifier.token()));
 }
 

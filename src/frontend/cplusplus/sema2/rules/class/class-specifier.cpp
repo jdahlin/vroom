@@ -446,8 +446,7 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         if (!region)
             return region.failure();
         if (region->kind() == QualifiedRegion::Kind::Enumeration)
-            return context.not_yet(written.class_head(), "class.pre",
-                                   "this class-head-name");
+            return not_found_in(context, id, *region, class_key_spelling(key));
         auto found = QualifiedNameRules(context).lookup(*region, name, id);
         if (!found)
             return found.failure();
@@ -896,11 +895,34 @@ Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
     return named;
 }
 
+/* [temp.local]/6: "The name of a template-parameter shall not be redeclared
+   within its scope (including nested scopes)" (clang's words) */
+Checked no_template_parameter(Context &context, SyntaxElement id)
+{
+    Name name = context.name(id);
+    for (Optional<Scope> around = context.scope().enclosing(); around;
+         around = around->enclosing()) {
+        if (!around->is_template_parameters())
+            continue;
+        auto outer = around->find(name);
+        if (!outer || !outer->as_template_parameter())
+            continue;
+        Failed failed = context.ill_formed(
+            id, "temp.local", "declaration of '{}' shadows template parameter",
+            name);
+        context.note(outer->where(), "template parameter is declared here");
+        return failed;
+    }
+    return done;
+}
+
 static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
                                    SyntaxElement id, ClassKey key,
                                    bool definition)
 {
     Name name = context.name(id);
+    if (Checked checked = no_template_parameter(context, id); !checked)
+        return checked.failure();
     auto previous = context.scope().find(name);
     /* [basic.scope.hiding]/2: another name of the scope hides the class's,
        declared before it or now */
@@ -929,10 +951,15 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
        refers to a type other than the class or enumeration itself" */
     if (auto aliased = previous->as_type_alias()) {
         auto aliased_class = aliased->as_class();
-        if (!aliased_class)
-            return context.ill_formed(id, "dcl.typedef",
-                                      "a class with the name of a "
-                                      "typedef-name of another type");
+        if (!aliased_class || aliased_class->name() != name) {
+            Failed failed = context.ill_formed(
+                id, "dcl.typedef",
+                "definition of type '{}' conflicts with typedef of the same "
+                "name",
+                name);
+            context.note(previous->where(), "'{}' declared here", name);
+            return failed;
+        }
         earlier = aliased_class;
     }
     if (!earlier)
@@ -1460,6 +1487,8 @@ void DeclarationRules::member_declaration(
         (void)anonymous_object(*type, flags);
         return;
     }
+    if (declarators.empty() && !constexpr_nothing(flags, *type))
+        return;
     /* [class.mem]/1: a member-declaration of a class and no declarator
        declares the class alone */
     if (declarators.empty() && (type->as_class() || type->is_enumeration()))
@@ -2024,9 +2053,7 @@ void DeclarationRules::member_function_definition(
     if (!meaning)
         return;
     if (!names_typeless(specifiers.typeless, *meaning)) {
-        context.not_yet(written, "class.ctor",
-                        "a function definition without decl-specifiers "
-                        "that declares no constructor");
+        (void)no_constructor(*meaning);
         return;
     }
     if (specifiers.typedef_) {
@@ -2376,6 +2403,8 @@ static bool names_destructor(Context &context, const DeclaratorMeaning &meaning)
         around = *around.enclosing();
     auto owner = around.owner();
     SyntaxElement id = destructor.identifier();
+    if (!id && syntax::is_template_id(syntax::destroyed_name(destructor)))
+        id = syntax::unqualified_name(syntax::destroyed_name(destructor)).name;
     return owner && owner->as_class() && id && id.is_identifier() &&
            context.name(id) == owner->name();
 }
@@ -2430,9 +2459,7 @@ void DeclarationRules::constructor_declaration(
         if (!meaning)
             continue;
         if (!names_typeless(true, *meaning)) {
-            context.not_yet(member, "class.mem",
-                            "a member-declaration without decl-specifiers "
-                            "that declares no constructor");
+            (void)no_constructor(*meaning);
             continue;
         }
         meaning = constrained(requires_clause, *meaning);
@@ -2455,7 +2482,7 @@ DeclarationRules::declarator_of_member(const DeclSpecifiers &specifiers)
     if (specifiers.friend_)
         return DeclaratorOf::Friend;
     if (specifiers.typedef_)
-        return DeclaratorOf::Other;
+        return DeclaratorOf::Typedef;
     if (specifiers.storage.kind == StorageClass::Static)
         return DeclaratorOf::StaticMember;
     return DeclaratorOf::NonStaticMember;
@@ -2545,7 +2572,8 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
     if (conversion)
         return conversion_specifiers(specifiers, meaning.id);
     /* (or a destructor) */
-    bool constructor = specifiers.typeless && names_typeless(true, meaning);
+    bool constructor = specifiers.typeless && !specifiers.only_qualifiers &&
+                       names_typeless(true, meaning);
     if (constructor && static_) {
         const char *what = "constructor";
         if (context.name(meaning.id).is_destructor())
@@ -2558,11 +2586,72 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
         return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
                                   "'explicit' can only appear on non-static "
                                   "member functions");
+    if (specifiers.only_qualifiers)
+        return context.ill_formed(meaning.id, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
     if (specifiers.typeless && !constructor &&
         !(meaning.function && context.name(meaning.id).is_destructor()))
-        return context.not_yet(meaning.id, "dcl.type",
-                               "a declaration without a type-specifier");
+        return no_constructor(meaning);
     return done;
+}
+
+/* [class.ctor]/1, [class.dtor]/1: a declaration without a type-specifier
+   whose declarator-id is no constructor's or destructor's of the class */
+Failed DeclarationRules::no_constructor(const DeclaratorMeaning &meaning)
+{
+    if (DestructorTypeId destructor =
+            syntax::destructor_declarator_id(meaning.id))
+        return context.ill_formed(syntax::destroyed_name(destructor),
+                                  "class.dtor",
+                                  "expected the class name after '~' to name "
+                                  "the enclosing class");
+    return context.ill_formed(meaning.id, "dcl.type",
+                              "a type specifier is required for all "
+                              "declarations");
+}
+
+/* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to the
+   definition of a variable or variable template or the declaration of a
+   function or function template" (clang's words of a declaration with no
+   declarator) */
+Checked DeclarationRules::constexpr_nothing(const DeclSpecifiers &specifiers,
+                                            Type type)
+{
+    const char *written = "";
+    const char *what = "";
+    SyntaxElement at = specifiers.constexpr_.at;
+    switch (specifiers.constexpr_.kind) {
+    case ConstexprKind::None:
+        if (!specifiers.constinit_)
+            return done;
+        at = specifiers.constinit_;
+        written = "constinit";
+        what = "variable";
+        break;
+    case ConstexprKind::Constexpr:
+        written = "constexpr";
+        what = "variable and function";
+        break;
+    case ConstexprKind::Consteval:
+        written = "consteval";
+        what = "function";
+        break;
+    }
+    const char *kind = "";
+    if (auto c = type.as_class())
+        kind = class_key_spelling(c->key());
+    else if (auto e = type.as_enumeration()) {
+        kind = "enum";
+        if (e->is_scoped())
+            kind = "enum class";
+    }
+    if (*kind)
+        return context.ill_formed(at, "dcl.constexpr", "{} cannot be marked {}",
+                                  kind, written);
+    return context.ill_formed(at, "dcl.constexpr",
+                              "{} can only be used in {} declarations", written,
+                              what);
 }
 
 void DeclarationRules::bind_default_arguments(Function declared,

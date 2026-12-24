@@ -67,6 +67,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                               .placeholder_allowed = true,
                               .class_template_allowed = true,
                               .thread_allowed = true,
+                              .register_allowed = true,
                               .anonymous_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
@@ -114,6 +115,9 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                "thread_local where no variable is declared");
     if (specifiers.anonymous)
         return anonymous_object(*type, specifiers);
+    if (!list)
+        if (Checked checked = constexpr_nothing(specifiers, *type); !checked)
+            return checked;
     /* [dcl.pre]/5: a class it declares is the whole declaration */
     if (!list && type->as_class())
         return done;
@@ -140,6 +144,10 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     /* (each declarator is analysed, after a failure too: its
        diagnostics are its own; the first failure is the declaration's) */
     Checked result = done;
+    if (specifiers.register_ &&
+        !syntax::gnu_asm_label(
+            syntax::init_declarator_parts(declarators[0]).gnu))
+        unused_register(specifiers.register_);
     for (SyntaxElement written_declarator : declarators) {
         Checked declared = done;
         if (specifiers.typedef_)
@@ -200,6 +208,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
                                "requires-clause");
     }
     Type specified = type;
+    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Typedef);
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();

@@ -54,6 +54,7 @@ struct VirtualSpecifiers {
 /* [class.pre]/1: class-key ::= class | struct | union (none: another
    keyword) */
 Optional<ClassKey> class_key(SyntaxElement keyword);
+Checked no_template_parameter(Context &context, SyntaxElement id);
 
 struct MemberFunctionBody {
     Function function;
@@ -90,6 +91,7 @@ struct DeferredException {
    Other a typedef-name's too */
 enum class DeclaratorOf : uint8_t {
     Other,
+    Typedef,
     Friend,
     NonStaticMember,
     StaticMember,
@@ -695,6 +697,7 @@ class DeclarationRules
     void overriders_no_laxer(Class of);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
        declarator-id, so that a function is declared */
+    [[gnu::cold]] Failed qualified_member(QualifiedId written);
     SyntaxElement extra_qualification(QualifiedId written);
     bool declares_function(SyntaxElement d1);
     /* [expr.prim.this]/2: the type of `*this` in a declarator of
@@ -1219,9 +1222,9 @@ class DeclarationRules
     void friend_declaration(syntax::MemberSimpleDeclaration written, Type type,
                             const DeclSpecifiers &flags,
                             const ScratchFrame<SyntaxElement> &declarators);
-    bool befriends_implicit_constructor(SyntaxElement id,
-                                        const DeclaratorMeaning &meaning,
-                                        Scope region);
+    bool befriends_implicit_member(SyntaxElement id,
+                                   const DeclaratorMeaning &meaning,
+                                   Scope region, ConstexprKind written);
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
                                        const DeclSpecifiers &flags);
@@ -1346,6 +1349,8 @@ class DeclarationRules
     /* (member-definition.cpp) */
     Analysed<QualifiedRegion>
     member_region(syntax::NestedNameSpecifier written);
+    Failures
+    no_member_defaults(const ScratchFrame<TemplateParameter> &parameters);
     Analysed<bool> own_head(QualifiedRegion region, SyntaxElement at);
     Checked function_template_storage(const DeclSpecifiers &specifiers);
     Scope head_scope(Scope target);
@@ -1467,6 +1472,14 @@ class DeclarationRules
        without a type-specifier (`typeless`); false: this one declares none
        of them */
     bool names_typeless(bool typeless, const DeclaratorMeaning &meaning);
+    [[gnu::cold]] Failed no_constructor(const DeclaratorMeaning &meaning);
+    Checked constexpr_nothing(const DeclSpecifiers &specifiers, Type type);
+    [[gnu::cold]] Failed unspecialized(SyntaxElement id, SyntaxElement name);
+    void unused_register(SyntaxElement specifier);
+    Checked names_parameter_type(syntax::ParameterDeclaration written);
+    [[gnu::cold]] Failed
+    other_template_head(SyntaxElement id, Template earlier,
+                        const ScratchFrame<TemplateParameter> &parameters);
     /* a declaration of the conversion function to `type`: that type */
     Analysed<Type> conversion_function(ConversionFunctionId written, Type type,
                                        FunctionParameters parameters);

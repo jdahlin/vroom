@@ -601,6 +601,21 @@ Substituted<Type> Substitution::member_type(Type written)
     }
     /* [dcl.type.elab]: "enum" names an enumeration, a class-key a class of
        its kind, neither a typedef-name */
+    if (parts->keyword != ElaboratedKeyword::None && first->as_type_alias() &&
+        !parts->arguments && !context.is_trapping()) {
+        const char *keyword = "struct";
+        if (parts->keyword == ElaboratedKeyword::Enum)
+            keyword = "enum";
+        else if (parts->keyword == ElaboratedKeyword::Union)
+            keyword = "union";
+        Failed failed =
+            context.ill_formed(point, "dcl.type.elab",
+                               "typedef '{}' cannot be referenced with the "
+                               "'{}' specifier",
+                               parts->name, keyword);
+        context.note(first->where(), "declared here");
+        return failed;
+    }
     switch (parts->keyword) {
     case ElaboratedKeyword::None:
         break;

@@ -189,6 +189,19 @@ static Analysed<LookupResult> object_class_name(Context &context, Type object,
     return LookupResult();
 }
 
+/* [temp.inst]/2: the class a nested-name-specifier names at `at`, whose
+   members are looked up */
+static Checked completed_qualifier(Context &context, Class c, SyntaxElement at)
+{
+    uint32_t errors = context.errors();
+    Checked made = TemplateRules(context).complete(c);
+    if (!made && context.errors() != errors)
+        context.note(context.location(at),
+                     "in instantiation of template class '{}' requested here",
+                     Declaration(c));
+    return made;
+}
+
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               bool declarator,
                               Optional<QualifyingScalar &> scalar,
@@ -269,6 +282,8 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         if (!region && !context.friend_declarator &&
             SyntaxRef(written).has(SyntaxFact::GlobalNamespace))
             searched = QualifiedRegion::global(context.global_scope());
+        if (scalar)
+            scalar->searched = searched;
         auto looked_up = qualifier_lookup(context, searched, name, id);
         if (!looked_up)
             return looked_up.failure();
@@ -385,7 +400,9 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                     "members",
                     *named);
             /* [temp.inst]/2: its members are looked up */
-            if (Checked made = TemplateRules(context).complete(*named); !made)
+            if (Checked made =
+                    completed_qualifier(context, *named->as_class(), id);
+                !made)
                 return made.failure();
             region = QualifiedRegion::of_class(*named->as_class());
             before.levels++;
@@ -455,8 +472,8 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         /* [temp.inst]/2: a class template specialization named by a
            typedef-name, its members looked up */
         if (next->kind() == QualifiedRegion::Kind::Class)
-            if (Checked made =
-                    TemplateRules(context).complete(*next->owner()->as_class());
+            if (Checked made = completed_qualifier(
+                    context, *next->owner()->as_class(), id);
                 !made)
                 return made.failure();
         region = *next;
@@ -465,7 +482,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
            class of one, whose members are looked up */
         if (Optional<Declaration> owner = region->owner())
             if (auto c = owner->as_class())
-                if (Checked made = TemplateRules(context).complete(*c); !made)
+                if (Checked made = completed_qualifier(context, *c, id); !made)
                     return made.failure();
     }
     /* (a nested-name-specifier is :: or names one at least) */

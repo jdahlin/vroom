@@ -330,9 +330,11 @@ Analysed<Type> DeclarationRules::specified_type(
         /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
            since C++17 (an unused keyword, [lex.key]) */
         case StandardKeyword::Register:
-            return context.ill_formed(specifier, "dcl.stc",
-                                      "register is not a "
-                                      "storage-class-specifier since C++17");
+            if (specifiers && specifiers->register_allowed)
+                specifiers->register_ = specifier;
+            else
+                unused_register(specifier);
+            continue;
         /* [dcl.fct.spec] */
         case StandardKeyword::Virtual:
             if (!specifiers)
@@ -609,6 +611,13 @@ Analysed<Type> DeclarationRules::specified_type(
          specifiers->storage.kind == StorageClass::Static ||
          specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
+        return Type::fundamental(FundamentalType::Void);
+    }
+    if (!type && specifiers && (cv.const_ || cv.volatile_) &&
+        context.scope().outside_template_parameters().kind() ==
+            ScopeKind::Class) {
+        specifiers->typeless = true;
+        specifiers->only_qualifiers = true;
         return Type::fundamental(FundamentalType::Void);
     }
     if (!type)
@@ -928,6 +937,11 @@ DeclarationRules::simple_type_specifier(SyntaxElement written,
     if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))
         return TypeTransformationRules(context).written(
             ClangTypeTransformation(written));
+    /* [dcl.spec.auto]/4 (clang's words) */
+    if (written.is(SyntaxKind::PlaceholderTypeSpecifier) &&
+        syntax::is_decltype_auto(PlaceholderTypeSpecifier(written)))
+        return context.ill_formed(written, "dcl.spec.auto",
+                                  "'decltype(auto)' not allowed here");
     if (written.is_node())
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));
@@ -1205,6 +1219,17 @@ Checked DeclarationRules::no_constructor_name(SyntaxElement identifier,
     if (context.is_trapping())
         return Failed{Failure::Diagnosed};
     return done;
+}
+
+/* (analysis goes on; clang's words, of its extension that a system header
+   may use) */
+void DeclarationRules::unused_register(SyntaxElement specifier)
+{
+    Location at = context.location(specifier);
+    if (!context.in_system_header(at))
+        context.ill_formed(at, "dcl.stc",
+                           "ISO C++17 does not allow 'register' storage class "
+                           "specifier");
 }
 
 bool names_own_class(const LookupResult &found, Class c)

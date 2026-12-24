@@ -890,10 +890,17 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
        refers to a type other than the class or enumeration itself" */
     if (auto aliased = previous->as_type_alias()) {
         auto aliased_enumeration = aliased->as_enumeration();
-        if (!aliased_enumeration)
-            return context.ill_formed(head.name, "dcl.typedef",
-                                      "typedef redefinition with different "
-                                      "types");
+        if (!aliased_enumeration ||
+            aliased_enumeration->name() != context.name(head.name)) {
+            Failed failed = context.ill_formed(
+                head.name, "dcl.typedef",
+                "definition of type '{}' conflicts with typedef of the same "
+                "name",
+                context.name(head.name));
+            context.note(previous->where(), "'{}' declared here",
+                         context.name(head.name));
+            return failed;
+        }
         earlier = aliased_enumeration;
     }
     /* [dcl.type.elab]/3: the name of a class declared again as an
@@ -976,8 +983,14 @@ Checked DeclarationRules::opaque_enum_declaration(OpaqueEnumDeclaration written)
         Optional<Enumeration> earlier;
         if (previous)
             earlier = previous->as_enumeration();
-        if (!earlier || earlier->is_scoped() ||
-            earlier->underlying_type() == FundamentalType::None)
+        if (earlier && earlier->is_scoped()) {
+            Failed failed =
+                context.ill_formed(head.name, "dcl.enum",
+                                   "enumeration previously declared as scoped");
+            context.note(earlier->where(), "previous declaration is here");
+            return failed;
+        }
+        if (!earlier || earlier->underlying_type() == FundamentalType::None)
             return context.not_yet(written, "dcl.enum",
                                    "an opaque-enum-declaration of an "
                                    "unscoped enumeration without an "

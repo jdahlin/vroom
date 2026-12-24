@@ -4,6 +4,7 @@
  * and a class template's friend function templates, made for each of its
  * specializations.
  */
+#include "../class/access.h"
 #include "../declaration/attributes.h"
 #include "templates.h"
 #include "../../context/restore.h"
@@ -270,6 +271,9 @@ void DeclarationRules::qualified_friend_template(
             matched = t;
     }
     context.drop_parameters(meaning.parameters);
+    if (matched && !AccessRules(context).befriended(
+                       context.location(meaning.id), *matched))
+        return;
     EnteredScope in(context, region);
     if (matched)
         context.befriend(befriending, *matched);

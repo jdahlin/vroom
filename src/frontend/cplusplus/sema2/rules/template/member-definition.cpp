@@ -105,6 +105,19 @@ DeclarationRules::member_region(NestedNameSpecifier written)
     return *named->region;
 }
 
+Failures DeclarationRules::no_member_defaults(
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    Failures defaulted;
+    for (TemplateParameter parameter : parameters)
+        if (parameter.default_argument)
+            defaulted.add(context.ill_formed(
+                parameter.where, "temp.param",
+                "cannot add a default template argument to the definition of "
+                "a member of a class template"));
+    return defaulted;
+}
+
 /* [temp.mem]/1: "A member template that is defined outside of its class
    template definition shall be specified with the template-parameters of
    the class template followed by the template-parameters of the member
@@ -129,6 +142,14 @@ Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
                                   *region.owner());
     bool own = written > levels;
     auto head = heads;
+    /* [temp.param]/12: "A default template-argument shall not be specified in
+       the template-parameter-lists of the definition of a member of a class
+       template that appears outside of the member's class." */
+    if (own && levels) {
+        Failures defaulted = no_member_defaults(head->parameters);
+        if (defaulted)
+            return defaulted.failed();
+    }
     if (own)
         head = head->outer;
     Optional<Class> around;
@@ -155,13 +176,7 @@ Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
                                           "of '{}'",
                                           c);
             /* [temp.param]/12 */
-            Failures defaulted;
-            for (TemplateParameter parameter : head->parameters)
-                if (parameter.default_argument)
-                    defaulted.add(context.ill_formed(
-                        parameter.where, "temp.param",
-                        "cannot add a default template argument to the "
-                        "definition of a member of a class template"));
+            Failures defaulted = no_member_defaults(head->parameters);
             if (defaulted)
                 return defaulted.failed();
             head = head->outer;

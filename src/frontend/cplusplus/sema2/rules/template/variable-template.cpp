@@ -233,9 +233,10 @@ Checked DeclarationRules::explicit_variable_specialization(
        a declaration that the specialization's definition follows) */
     if (specifiers.storage.kind != StorageClass::None &&
         specifiers.storage.kind != StorageClass::Extern)
-        return context.not_yet(specifiers.storage.at, "dcl.stc",
-                               "an explicit specialization with a storage "
-                               "class");
+        context.extension_warning(
+            context.location(specifiers.storage.at),
+            "explicit-specialization-storage-class",
+            "explicit specialization cannot have a storage class");
     ScratchFrame<TemplateArgument> arguments(context.scratch);
     {
         ScratchFrame<SyntaxElement> items(context.scratch);

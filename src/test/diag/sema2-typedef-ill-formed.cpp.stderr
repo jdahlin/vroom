@@ -1,4 +1,5 @@
 sema2-typedef-ill-formed.cpp:4:14: error: a typedef-name redeclared as another type [dcl.typedef]
 sema2-typedef-ill-formed.cpp:6:13: error: redefinition as a different kind of entity [basic.scope.declarative]
-sema2-typedef-ill-formed.cpp:8:8: error: a class with the name of a typedef-name of another type [dcl.typedef]
+sema2-typedef-ill-formed.cpp:8:8: error: definition of type 'C' conflicts with typedef of the same name [dcl.typedef]
+sema2-typedef-ill-formed.cpp:7:13: note: 'C' declared here
 sema2-typedef-ill-formed.cpp:12:17: error: a member declared twice [class.mem]

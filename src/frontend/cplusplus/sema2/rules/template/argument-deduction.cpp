@@ -1243,6 +1243,11 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (wanted && !member->member_type().is_dependent() &&
             (!given || !(wanted->qualifiers() == given->qualifiers())))
             return false;
+        /* (/4 of [temp.deduct.call] allows no conversion to a derived
+           class's) */
+        if (!member->class_type().is_dependent() &&
+            member->class_type().unqualified() != a->class_type().unqualified())
+            return false;
         return deduce_type(member->class_type(), a->class_type(), deduced) &&
                deduce_type(member->member_type(), a->member_type(), deduced);
     }

@@ -384,10 +384,11 @@ Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
     /* [temp.deduct.conv]: a conversion function template, deduced for the
        type named */
     Optional<Function> deduced;
+    Optional<Template> best;
     TemplateRules templates(context);
     for (Declaration d : found) {
         auto of = d.as_template();
-        if (!of)
+        if (!of || type.has_placeholder())
             continue;
         templates.called_at = at;
         auto made = templates.conversion_candidate(*of, type);
@@ -395,10 +396,14 @@ Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
             return made.failure();
         if (!*made || (*made)->declared_return_type() != type)
             continue;
-        if (deduced)
+        /* [temp.func.order]/2 */
+        if (best && templates.more_specialized_conversion(*best, *of))
+            continue;
+        if (best && !templates.more_specialized_conversion(*of, *best))
             return context.not_yet(at, "temp.deduct.conv",
                                    "a conversion-function-id that several "
                                    "templates match");
+        best = *of;
         deduced = **made;
     }
     if (deduced)

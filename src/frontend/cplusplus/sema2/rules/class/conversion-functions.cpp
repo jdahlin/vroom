@@ -94,6 +94,11 @@ DeclarationRules::conversion_specifiers(const DeclSpecifiers &specifiers,
         return context.ill_formed(id, "class.conv.fct",
                                   "conversion function must be a non-static "
                                   "member function");
+    if (specifiers.only_qualifiers)
+        return context.ill_formed(id, "class.conv.fct",
+                                  "cannot specify any part of a return type in "
+                                  "the declaration of a conversion function; "
+                                  "put the complete type after 'operator'");
     if (!specifiers.typeless)
         return context.ill_formed(id, "class.conv.fct",
                                   "conversion function cannot have a return "

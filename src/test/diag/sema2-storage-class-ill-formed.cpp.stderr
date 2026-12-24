@@ -9,5 +9,5 @@ sema2-storage-class-ill-formed.cpp:16:5: error: a non-static declaration after a
 sema2-storage-class-ill-formed.cpp:18:5: error: an extern member [dcl.stc]
 sema2-storage-class-ill-formed.cpp:19:5: error: a mutable member function [dcl.stc]
 sema2-storage-class-ill-formed.cpp:23:5: error: a static function declared in a block [dcl.stc]
-sema2-storage-class-ill-formed.cpp:27:5: error: register is not a storage-class-specifier since C++17 [dcl.stc]
+sema2-storage-class-ill-formed.cpp:27:5: error: ISO C++17 does not allow 'register' storage class specifier [dcl.stc]
 sema2-storage-class-ill-formed.cpp:29:1: error: main declared static [basic.start.main]
