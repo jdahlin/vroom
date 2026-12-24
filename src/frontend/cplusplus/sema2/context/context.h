@@ -1572,6 +1572,20 @@ class Context : public Diagnostics
     /* ... such a template-id is the type AliasNamed: a parameter's
        declaration is read again for its symbol */
     bool keeps_aliases = false;
+    /* the values among the arguments of the concept-ids being analysed, as
+       written; those from `first` on are `id`'s
+       (Storage::written_values) */
+    struct WrittenValue {
+        uint32_t position = 0;
+        ExpressionIndex value;
+    };
+    OwnedArray<WrittenValue> written_values;
+    Expression keep_written_values(Expression id, uint32_t first);
+    /* ... `made`, a copy of `id`, has its */
+    Expression copy_written_values(Expression made, Expression id);
+    Optional<Expression> written_value(Expression id, uint32_t position) const;
+    Optional<Expression> written_value(SpecializationIndex id,
+                                       uint32_t position) const;
     /* ... of the parameters declared `where`, in that order */
     struct WrittenParameter {
         Location where;

@@ -104,14 +104,18 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     bool dependent = false;
     for (TemplateArgument argument : made)
         dependent = dependent || context.is_dependent(argument);
-    if (dependent || (keep_concepts && of.is_concept()))
-        return new (context) VariableTemplateIdNode(
+    if (dependent || (keep_concepts && of.is_concept())) {
+        Expression kept = new (context) VariableTemplateIdNode(
             at, pattern.type(),
             Specializations(context).written(
                 of, made.span(),
                 static_cast<uint16_t>(id.argument_count() -
                                       id.written_argument_count())),
             pattern.category(), pattern.written_qualifier());
+        if (of.is_concept())
+            return context.copy_written_values(kept, pattern);
+        return kept;
+    }
     if (of.is_concept()) {
         auto satisfied =
             TemplateRules(context).concept_satisfied(of, made.span(), at);

@@ -1418,6 +1418,16 @@ struct Storage {
        function it was instantiated for: [temp.inst] once, so that each call
        has the same closure types */
     IndexMap<ExpressionIndex> closure_arguments;
+    /* [impl.clang]: the expression a concept-id's argument for a non-type
+       parameter was written as, by the concept-id and the parameter: its
+       symbol says Li1E of 1, whatever the parameter's type */
+    struct ArgumentPosition {
+        uint32_t number;
+    };
+    IndexMap<ExpressionIndex> written_values;
+    /* ... by the template-id's arguments, as first written: a constrained
+       placeholder type keeps those alone */
+    IndexMap<ExpressionIndex> first_written_values;
     /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
        of a definition's parameters (by their scope), evaluated where the
        declaration or the function is */

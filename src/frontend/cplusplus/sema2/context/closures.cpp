@@ -177,6 +177,46 @@ Optional<Class> Context::closure_in(Class instance, Closure pattern) const
     return none_value;
 }
 
+Expression Context::keep_written_values(Expression id, uint32_t first)
+{
+    for (uint32_t i = first; i < written_values.size(); i++) {
+        Storage::ArgumentPosition at{written_values[i].position};
+        storage.written_values.add(id.index(), at, written_values[i].value);
+        storage.first_written_values.add(id.written_variable(), at,
+                                         written_values[i].value);
+    }
+    written_values.resize(first);
+    return id;
+}
+
+Expression Context::copy_written_values(Expression made, Expression id)
+{
+    uint32_t count = specialization(id.written_variable()).argument_count();
+    for (uint32_t i = 0; i < count; i++)
+        if (auto value = written_value(id, i))
+            storage.written_values.add(
+                made.index(), Storage::ArgumentPosition{i}, value->index());
+    return made;
+}
+
+Optional<Expression> Context::written_value(Expression id,
+                                            uint32_t position) const
+{
+    if (auto kept = storage.written_values.find(
+            id.index(), Storage::ArgumentPosition{position}))
+        return Expression(storage, *kept);
+    return none_value;
+}
+
+Optional<Expression> Context::written_value(SpecializationIndex id,
+                                            uint32_t position) const
+{
+    if (auto kept = storage.first_written_values.find(
+            id, Storage::ArgumentPosition{position}))
+        return Expression(storage, *kept);
+    return none_value;
+}
+
 Optional<Expression> Context::closure_argument(Expression pattern,
                                                Function of) const
 {

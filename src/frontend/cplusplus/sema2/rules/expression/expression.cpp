@@ -233,6 +233,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (SyntaxElement list = written.template_id().arguments())
         template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
+    uint32_t values = context.written_values.size();
     if (Checked checked = DeclarationRules(context).template_arguments(
             *of, items, written, &given, false);
         !checked)
@@ -243,13 +244,16 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     /* [temp.names]/8: a concept-id is a bool prvalue, its satisfaction */
     if (of->is_concept()) {
         Type bool_ = Type::fundamental(FundamentalType::Bool);
-        if (dependent || in_constraint)
-            return new (context) VariableTemplateIdNode(
+        if (dependent || in_constraint) {
+            Expression id = new (context) VariableTemplateIdNode(
                 written, bool_,
                 Specializations(context).written(
                     *of, given.span(),
                     DeclarationRules::defaulted_arguments(*of, items)),
                 ValueCategory::Prvalue, qualifier);
+            return context.keep_written_values(id, values);
+        }
+        context.written_values.resize(values);
         auto satisfied = TemplateRules(context).concept_satisfied(
             *of, given.span(), context.location(written));
         if (!satisfied)

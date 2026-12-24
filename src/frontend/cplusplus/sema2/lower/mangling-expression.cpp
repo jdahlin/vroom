@@ -1032,7 +1032,7 @@ void Mangler::expression(Expression e)
         Specialization written = context.specialization(e.written_variable());
         written_scope(written.of().scope(), e.written_qualifier());
         source_name(written.of().name());
-        written_args(written);
+        written_args(written, 0, UINT32_MAX, e);
         return;
     }
     case ExpressionKind::Requires:

@@ -857,6 +857,10 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
         auto made = templates.non_type_argument(**type, *value, where);
         if (!made)
             return made.failure();
+        if (of->is_concept() && !element &&
+            made->kind == TemplateArgumentKind::Value)
+            context.written_values.append(
+                {.position = i, .value = value->index()});
         out.append(*made);
         return done;
     }

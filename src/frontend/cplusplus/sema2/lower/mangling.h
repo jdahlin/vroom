@@ -120,7 +120,8 @@ class Mangler
        written, those of a pack not J <template-arg>* E */
     /* (`count`: those written, the rest default arguments) */
     void written_args(Specialization written, uint32_t from = 0,
-                      uint32_t count = UINT32_MAX);
+                      uint32_t count = UINT32_MAX,
+                      Optional<Expression> id = none_value);
     /* a DependentName's <unqualified-name> and its <template-args> */
     void dependent_unqualified(const Type::DependentNameParts &parts);
     void template_arg(TemplateArgument argument, bool exact = false);
@@ -164,7 +165,9 @@ class Mangler
     uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
-    void concept_name(Specialization written);
+    /* (`id`: the concept-id it is written as) */
+    void concept_name(Specialization written,
+                      Optional<Expression> id = none_value);
     void expr_primary(Type of, ConstantValue held);
     void expr_primary(Type of, uint64_t value)
     {

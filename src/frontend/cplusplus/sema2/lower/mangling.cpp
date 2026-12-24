@@ -734,6 +734,8 @@ static bool is_primary(Expression e)
         e = e.operand();
     return e.kind() == ExpressionKind::Literal ||
            e.kind() == ExpressionKind::Enumerator ||
+           (e.kind() == ExpressionKind::SizeOf && !e.is_value_dependent() &&
+            !e.counts_pack()) ||
            (e.kind() == ExpressionKind::Name && e.named().as_variable() &&
             e.named().scope().kind() != ScopeKind::Block);
 }
@@ -1048,12 +1050,21 @@ void Mangler::dependent_unqualified(const Type::DependentNameParts &parts)
 }
 
 void Mangler::written_args(Specialization written, uint32_t from,
-                           uint32_t count)
+                           uint32_t count, Optional<Expression> id)
 {
     common::keep_min(count, written.written_argument_count());
     writer.write(itanium::Terminal::ITemplateArgs);
     for (uint32_t i = from; i < count; i++) {
         TemplateArgument argument = written.argument(i);
+        if (argument.kind == TemplateArgumentKind::Value &&
+            written.of().is_concept()) {
+            auto value = context.written_value(written.index(), i);
+            if (id)
+                value = context.written_value(*id, i);
+            if (value && encodable(context, *value))
+                argument = TemplateArgument::of_expression(value->type(),
+                                                           value->index());
+        }
         if (argument.kind != TemplateArgumentKind::Pack) {
             template_arg(argument);
             continue;
@@ -1138,10 +1149,11 @@ void Mangler::template_args(Specialization specialization,
    namespace's), the arguments after the constrained parameter */
 void Mangler::concept_name(Expression constraint)
 {
-    concept_name(context.specialization(constraint.written_variable()));
+    concept_name(context.specialization(constraint.written_variable()),
+                 constraint);
 }
 
-void Mangler::concept_name(Specialization written)
+void Mangler::concept_name(Specialization written, Optional<Expression> id)
 {
     Template concept_ = written.of();
     Scope region = concept_.scope();
@@ -1165,7 +1177,7 @@ void Mangler::concept_name(Specialization written)
             candidates.append({.declaration = named.index()});
     }
     if (any)
-        written_args(written, 1);
+        written_args(written, 1, UINT32_MAX, id);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
 }
@@ -1378,6 +1390,19 @@ void Mangler::nested_name(Declaration entity,
  * is written as any other.  Each prefix is a substitution candidate: one
  * written before is its <substitution>.
  */
+/* the template-id of the partial specialization `c` is the pattern of */
+static Optional<Type> partial_specialization(Class c)
+{
+    auto primary = c.class_template();
+    if (!primary)
+        return none_value;
+    for (auto partial = primary->first_partial(); partial;
+         partial = partial->next_partial())
+        if (partial->pattern() == Declaration(c))
+            return partial->partial_of();
+    return none_value;
+}
+
 void Mangler::prefix(Declaration enclosing)
 {
     Scope region = enclosing_region(enclosing);
@@ -1389,6 +1414,12 @@ void Mangler::prefix(Declaration enclosing)
         writer.write(itanium::Terminal::StStdPrefix);
         return;
     }
+    /* (a partial specialization's own members: its template-id) */
+    if (auto c = enclosing.as_class())
+        if (auto of = partial_specialization(*c)) {
+            nested_prefix(*of);
+            return;
+        }
     if (substitution(enclosing))
         return;
     /* (a closure type or a class of a function: the <local-name>'s first) */
