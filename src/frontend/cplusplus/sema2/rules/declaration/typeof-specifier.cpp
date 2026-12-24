@@ -36,8 +36,8 @@ DeclarationRules::typeof_specifier(SyntaxElement written,
                                   "bit-field");
     /* (one of a type only the instantiation says) */
     if (e->type() == context.dependent_type())
-        return context.not_yet(operand, "ext:gnu_typeof",
-                               "typeof of this dependent expression");
+        return context.type_transformation(TypeTransformation::Typeof,
+                                           context.dependent_decltype(*e));
     if (alias) {
         auto carried = expression_alias(context, *e);
         if (!carried)

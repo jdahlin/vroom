@@ -54,7 +54,8 @@ Type InitializationRules::element_type(Declaration element)
    ([basic.fundamental]), char8_t array, char16_t array, char32_t array,
    or wchar_t array can be initialized by an ordinary string literal,
    UTF-8 string literal, UTF-16 string literal, UTF-32 string literal, or
-   wide string literal, respectively" */
+   wide string literal, respectively"; P2513R4, a defect report against
+   C++20: an array of char or unsigned char by a UTF-8 string literal too */
 bool InitializationRules::initializes_from_string(Type destination,
                                                   Expression initializer)
 {
@@ -67,6 +68,9 @@ bool InitializationRules::initializes_from_string(Type destination,
         return false;
     FundamentalType from = unit.unqualified().fundamental_type();
     FundamentalType to = element.unqualified().fundamental_type();
+    if (from == FundamentalType::Char8T &&
+        (to == FundamentalType::Char || to == FundamentalType::UnsignedChar))
+        return true;
     if (from != FundamentalType::Char)
         return from == to;
     return to == FundamentalType::Char || to == FundamentalType::SignedChar ||
@@ -107,13 +111,15 @@ Analysed<Expression> InitializationRules::string_initialize(Type destination,
    element."; /4.2: "Otherwise, the element is copy-initialized from the
    corresponding initializer-clause" */
 Analysed<Expression> InitializationRules::aggregate_element(Type type,
-                                                            ListCursor &cursor)
+                                                            ListCursor &cursor,
+                                                            bool itself)
 {
     Expression clause = cursor.clause();
     if (clause.kind() == ExpressionKind::Designated)
         clause = clause.operand();
     if (clause.kind() == ExpressionKind::BracedList) {
         cursor.next++;
+        braced_scalar(type, clause);
         return list_initialize(type, clause, true);
     }
     if (initializes_from_string(type, clause)) {
@@ -156,6 +162,15 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
     if (type.as_vector() && !clause.type().as_vector() &&
         !clause.type().as_class())
         return vector_lanes(type, cursor, true);
+    /* [ext:gnu_designated_initializers] (clang: neither a conversion nor a
+       substitution has it) */
+    if (elided && itself) {
+        static constexpr const char *message =
+            "brace elision for designated initializer is a C99 extension";
+        if (context.errors_trapped())
+            return context.ill_formed(clause.where(), "dcl.init.aggr", message);
+        context.extension_warning(clause.where(), "c99-designator", message);
+    }
     if (elided && c)
         return aggregate_class(*c, cursor, true);
     if (elided)
@@ -222,7 +237,7 @@ Analysed<Expression> InitializationRules::designated_element(Type type,
     }
     ListCursor taken{.list = new (context)
                          BracedListNode(cursor.list.where(), own)};
-    auto value = aggregate_element(type, taken);
+    auto value = aggregate_element(type, taken, true);
     cursor.next += taken.next;
     return value;
 }
@@ -321,6 +336,16 @@ Analysed<uint32_t> InitializationRules::designated_member(
                               designator.member, Type::of_class(c));
 }
 
+/* [impl.clang] `{1}` for a scalar element or parameter (-Wbraced-scalar-init) */
+void InitializationRules::braced_scalar(Type type, Expression list)
+{
+    if (type.is_scalar() && list.argument_count() == 1 &&
+        list.argument(0).kind() != ExpressionKind::BracedList &&
+        !context.errors_trapped())
+        context.warning(list.where(), "braced-scalar-init",
+                        "braces around scalar initializer");
+}
+
 /* [ext:gnu_designated_initializers] a designator names an element already
    initialized: the later initializer is the element's, the earlier one not
    evaluated (-Winitializer-overrides) */
@@ -336,27 +361,67 @@ Checked InitializationRules::overridden(Expression earlier, Expression clause)
     return done;
 }
 
+/* ... a part of it, or another member of a union: an error unless
+   -Wno-error or -Wno-initializer-overrides */
+Checked InitializationRules::partially_overridden(Expression earlier,
+                                                  Expression clause)
+{
+    static constexpr const char *message =
+        "initializer partially overrides prior initialization of this "
+        "subobject";
+    Location at = clause.where();
+    if (context.errors_trapped())
+        return context.ill_formed(at, "dcl.init.aggr", message);
+    if (context.is_error(DiagnosticId::SemaInitializerOverrides, at)) {
+        Failed failed = context.ill_formed(at, "dcl.init.aggr", message);
+        context.note(earlier.where(), "previous initialization is here");
+        return failed;
+    }
+    if (context.is_warning(DiagnosticId::SemaInitializerOverrides, at)) {
+        context.warning(at, "initializer-overrides", message);
+        context.note(earlier.where(), "previous initialization is here");
+    }
+    return done;
+}
+
 /* /3.1: "the ordered identifiers in the designators of the
    designated-initializer-list shall form a subsequence of the ordered
    identifiers in the direct non-static data members of T": [impl.clang] a
    warning unless -Werror (-Wreorder-init-list), `member` being designated
    after the later `before` */
-Checked InitializationRules::reordered(Name before, Name member,
+Checked InitializationRules::reordered(Declaration before, Declaration member,
                                        Expression earlier, Expression clause)
 {
-    /* (clang: a substitution failure, which an overload candidate's
-       conversion is not) */
-    if (context.errors_trapped())
-        return context.not_yet(clause.where(), "dcl.init.aggr",
-                               "designators out of order in a substitution");
+    /* ([over.ics.list]/2: no conversion's concern) */
+    if (tried)
+        return done;
     static constexpr const char *message =
         "ISO C++ requires field designators to be specified in declaration "
         "order; field '{}' will be initialized after field '{}'";
     static constexpr const char *previous =
         "previous initialization for field '{}' is here";
-    context.extension_warning(clause.where(), "reorder-init-list", message,
-                              before, member);
-    context.note(earlier.where(), previous, before);
+    /* (clang: a substitution failure) */
+    if (context.errors_trapped())
+        return context.ill_formed(clause.where(), "dcl.init.aggr", message,
+                                  before.name(), member.name());
+    /* (an anonymous union, by its class) */
+    Location at = clause.where();
+    if (member.name() == Name(0)) {
+        at = clause.operand().where();
+        member = *member.as_data_member()->type().as_class();
+        context.extension_warning(at, "reorder-init-list", message,
+                                  before.name(), member);
+    } else if (before.name() == Name(0)) {
+        before = *before.as_data_member()->type().as_class();
+        context.extension_warning(at, "reorder-init-list", message, before,
+                                  member.name());
+        context.note(earlier.where(), previous, before);
+        return done;
+    } else {
+        context.extension_warning(at, "reorder-init-list", message,
+                                  before.name(), member.name());
+    }
+    context.note(earlier.where(), previous, before.name());
     return done;
 }
 
@@ -399,16 +464,10 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             if (!named)
                 return named.failure();
             /* (`position` is past the clause before's) */
-            if (*named + 1 < position && given[position - 1] &&
-                (elements[*named].name() == Name(0) ||
-                 elements[position - 1].name() == Name(0)))
-                return context.not_yet(clause.where(), "dcl.init.aggr",
-                                       "a designator of an anonymous union's "
-                                       "member out of order");
             if (*named + 1 < position && given[position - 1])
-                if (Checked ordered = reordered(elements[position - 1].name(),
-                                                elements[*named].name(),
-                                                *given[position - 1], clause);
+                if (Checked ordered =
+                        reordered(elements[position - 1], elements[*named],
+                                  *given[position - 1], clause);
                     !ordered)
                     return ordered.failure();
             position = *named;
@@ -417,22 +476,40 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
         }
         if (position == elements.size())
             break;
-        /* (clang's error: -Winitializer-overrides of a part) */
-        if (given[position] && elements[position].name() == Name(0))
-            return context.ill_formed(clause.where(), "dcl.init.aggr",
-                                      "initializer partially overrides prior "
-                                      "initialization of this subobject");
+        bool partly = given[position] && elements[position].name() == Name(0);
+        if (partly)
+            if (Checked replaced =
+                    partially_overridden(*given[position], clause);
+                !replaced)
+                return replaced.failure();
         bool nested = clause.kind() == ExpressionKind::Designated &&
                       clause.operand().kind() == ExpressionKind::Designated;
         if (nested && !itself)
             return context.not_yet(clause.where(), "dcl.init.aggr",
                                    "several designators of an anonymous "
                                    "union's member");
+        /* [impl.clang]: the object made before would not be destroyed */
+        if (nested && given[position] && !parts[position] &&
+            given[position]->kind() == ExpressionKind::Call) {
+            Type made = element_type(elements[position]);
+            auto of = made.as_class();
+            if (of && of->has_nontrivial_destructor()) {
+                Failed failed = context.ill_formed(
+                    clause.where(), "dcl.init.aggr",
+                    "initializer would partially override prior "
+                    "initialization of object of type '{}' with non-trivial "
+                    "destruction",
+                    made);
+                context.note(given[position]->where(),
+                             "previous initialization is here");
+                return failed;
+            }
+        }
         /* (an element designated in part and as a whole) */
         if (given[position] && (nested || parts[position]))
             return context.not_yet(clause.where(), "dcl.init.aggr",
                                    "an element designated in parts and again");
-        if (given[position])
+        if (given[position] && !partly)
             if (Checked replaced = overridden(*given[position], clause);
                 !replaced)
                 return replaced.failure();
@@ -468,6 +545,8 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     /* /7: "An initializer-list is ill-formed if the number of
        initializer-clauses exceeds the number of elements of the
        aggregate." (clang's words) */
+    if (!elided && !cursor.done() && c.lacks_subobject())
+        return Failed{Failure::Diagnosed};
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
                                   "excess elements in struct initializer");
@@ -563,6 +642,31 @@ InitializationRules::aggregate_union(Class c, ListCursor &cursor, bool elided)
         value = aggregate_element(member->type(), cursor);
     if (!value)
         return value.failure();
+    /* [ext:gnu_designated_initializers] the last member designated is the
+       one initialized */
+    while (!elided && !cursor.done() &&
+           cursor.clause().kind() == ExpressionKind::Designated) {
+        Expression later = cursor.clause();
+        auto named = designated_member(c, elements, later);
+        if (!named)
+            return named.failure();
+        DataMember other = *elements[*named].as_data_member();
+        bool same = Declaration(other) == Declaration(*member);
+        Checked replaced = done;
+        if (same)
+            replaced = overridden(*value, later);
+        else
+            replaced = partially_overridden(*value, later);
+        if (!replaced)
+            return replaced.failure();
+        member = other;
+        if (other.name() == later.designator().member)
+            value = designated_element(other.type(), cursor);
+        else
+            value = aggregate_element(other.type(), cursor);
+        if (!value)
+            return value.failure();
+    }
     if (fills_flexible(member->type(), *value))
         return context.not_yet(clause.where(), "ext:gnu_zero_length_array",
                                "a flexible array member of a union given "

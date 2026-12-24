@@ -1,0 +1,15 @@
+sema2-packs-and-using.cpp:23:7: error: call to member function 'f' is ambiguous [over.match.best]
+sema2-packs-and-using.cpp:8:10: note: candidate function
+sema2-packs-and-using.cpp:12:10: note: candidate function
+sema2-packs-and-using.cpp:24:7: error: call to member function 'g' is ambiguous [over.match.best]
+sema2-packs-and-using.cpp:9:29: note: candidate function [with T = int]
+sema2-packs-and-using.cpp:13:29: note: candidate function [with T = int]
+sema2-packs-and-using.cpp:28:18: error: non-type template parameter type contains unexpanded parameter pack 'Ts' [temp.variadic]
+sema2-packs-and-using.cpp:32:5: error: expression contains unexpanded parameter pack 'Ts' [temp.variadic]
+sema2-packs-and-using.cpp:35:7: error: reference to type 'int[2]' could not bind to an rvalue of type 'int[1]' [dcl.init.ref]
+sema2-packs-and-using.cpp:38:19: error: C-style cast from 'S' to 'char[]' is not allowed [expr.cast]
+sema2-packs-and-using.cpp:39:17: error: C-style cast from 'S' to 'int ()' is not allowed [expr.cast]
+sema2-packs-and-using.cpp:45:22: error: initialization of flexible array member is not allowed [ext:gnu_zero_length_array]
+sema2-packs-and-using.cpp:49:5: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+sema2-packs-and-using.cpp:50:5: error: no member named 'missing' in 'S' [basic.lookup.qual]
+sema2-packs-and-using.cpp:52:15: note: in instantiation of function template specialization 'recovers' requested here

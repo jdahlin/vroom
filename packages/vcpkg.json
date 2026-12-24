@@ -12,6 +12,8 @@
     "stockfish",
     "nlohmann-json-tests",
     "openttd",
+    "postgresql",
+    "skia",
     "v8"
   ]
 }

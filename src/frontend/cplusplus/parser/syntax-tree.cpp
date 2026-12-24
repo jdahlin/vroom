@@ -80,6 +80,7 @@ bool syntax_kind_is_expression(SyntaxKind kind)
     case SyntaxKind::GnuVaArgExpression:
     case SyntaxKind::ClangBitCastExpression:
     case SyntaxKind::ClangConvertvectorExpression:
+    case SyntaxKind::ClangGenericSelection:
     case SyntaxKind::ClangSourceLocationExpression:
         return true;
     default:
@@ -114,7 +115,10 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
         child_lists.append(child);
     nodes.append(n);
     kind_counts[kind]++;
-    return static_cast<NodeIndex>((nodes.size() - 1));
+    auto made = static_cast<NodeIndex>((nodes.size() - 1));
+    if (kind == SyntaxKind::Unparsed)
+        unparsed_nodes.append(made);
+    return made;
 }
 
 /* the Unparsed node of `at`, itself or its child, is out of the tree: no
@@ -131,6 +135,14 @@ void SyntaxTree::retire_unparsed(NodeIndex at)
     }
     kind_counts[SyntaxKind::Unparsed]--;
     nodes[gone.index()].kind = SyntaxKind::Count;
+    /* (dropped a few at a time: retiring one costs no pass over the rest) */
+    if (unparsed_nodes.size() <= 2 * count(SyntaxKind::Unparsed) + 32)
+        return;
+    size_t kept = 0;
+    for (NodeIndex node : unparsed_nodes)
+        if (nodes[node.index()].kind == SyntaxKind::Unparsed)
+            unparsed_nodes[kept++] = node;
+    unparsed_nodes.resize(kept);
 }
 
 void SyntaxTree::replace_unparsed(NodeIndex at, SyntaxChild with)
@@ -161,6 +173,9 @@ void SyntaxTree::truncate(size_t node_count)
     for (size_t i = node_count; i < nodes.size(); i++)
         if (nodes[i].kind != SyntaxKind::Count)
             kind_counts[nodes[i].kind]--;
+    while (!unparsed_nodes.empty() &&
+           unparsed_nodes.back().index() >= node_count)
+        unparsed_nodes.resize(unparsed_nodes.size() - 1);
     /* a node's children come before the next node's */
     child_lists.resize(nodes[node_count].first_child);
     nodes.resize(node_count);

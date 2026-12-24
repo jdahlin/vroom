@@ -76,6 +76,31 @@ class ConstantMemory
         names[at] = none_value;
     }
     /* the variable the object is, when it is one */
+    /* [basic.life]: the subobject in `size` bytes of `object` from `offset`
+       on is destroyed, or begins again */
+    void end_part(uint32_t object, uint32_t offset, uint32_t size)
+    {
+        ended_parts.append(
+            {.object = object, .offset = offset, .end = offset + size});
+    }
+    void begin_part(uint32_t object, uint32_t offset, uint32_t size)
+    {
+        uint32_t kept = 0;
+        for (EndedPart part : ended_parts)
+            if (part.object != object || part.offset < offset ||
+                part.end > offset + size)
+                ended_parts[kept++] = part;
+        ended_parts.resize(kept);
+    }
+    /* whether those bytes are of a destroyed subobject */
+    bool part_ended(uint32_t object, uint32_t offset, uint32_t size) const
+    {
+        bool ended = false;
+        for (const EndedPart &part : ended_parts)
+            ended = ended || (part.object == object && part.offset <= offset &&
+                              part.end > offset && part.end >= offset + size);
+        return ended;
+    }
     Optional<DeclarationIndex> named_by(uint32_t at) const
     {
         if (at & heap_bit)
@@ -112,6 +137,15 @@ class ConstantMemory
     {
         places[(*this)[at].serial] = 0;
     }
+    /* the type of the object on the stack with this serial, when its
+       lifetime ended */
+    Optional<StoredType> type_ended(uint32_t serial) const
+    {
+        for (const Object &object : objects)
+            if (object.serial == serial && !places[serial])
+                return object.block.type;
+        return none_value;
+    }
     /* [basic.life]: an object on the stack whose lifetime ended, its
        place still there, begins again */
     void revive(uint32_t serial)
@@ -136,6 +170,8 @@ class ConstantMemory
         bool array = false;
         /* its destructor runs */
         bool deleting = false;
+        /* [basic.life]: a destructor named ended the object, not the storage */
+        bool destroyed = false;
         /* [allocator.members]: std::allocator's storage, `elements` objects
            of `stride` bytes whose lifetimes begin one by one */
         bool storage = false;
@@ -254,6 +290,8 @@ class ConstantMemory
     /* one evaluation inside another (a variable's initializer) leaves the
        serials alone; the outermost starts them again */
     uint32_t evaluations = 0;
+    /* the string-literals evaluated */
+    uint32_t strings = 0;
     void restart();
 
   private:
@@ -281,6 +319,10 @@ class ConstantMemory
     {
         return 2 * words(size) + words(2 * unions);
     }
+    struct EndedPart {
+        uint32_t object = 0, offset = 0, end = 0;
+    };
+    OwnedArray<EndedPart> ended_parts;
     /* (in step: names apart, so that looking for one reads nothing else) */
     OwnedArray<Object> objects;
     OwnedArray<Optional<DeclarationIndex>> names;

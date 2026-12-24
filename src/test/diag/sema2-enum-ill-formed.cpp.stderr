@@ -20,4 +20,6 @@ sema2-enum-ill-formed.cpp:33:12: error: 'T' (aka 'int') is not an enumerated typ
 sema2-enum-ill-formed.cpp:36:28: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]
 sema2-enum-ill-formed.cpp:43:16: error: using-enum cannot name a dependent type [enum.udecl]
 sema2-enum-ill-formed.cpp:48:16: error: using-enum cannot name a dependent type [enum.udecl]
+sema2-enum-ill-formed.cpp:53:30: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
 sema2-enum-ill-formed.cpp:53:30: error: enumerator value evaluates to 300, which cannot be narrowed to type 'unsigned char' [dcl.init.list]
+sema2-enum-ill-formed.cpp:55:30: note: in instantiation of template class 'DependentBase<unsigned char>' requested here

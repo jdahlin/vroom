@@ -65,11 +65,10 @@ bool LocalNames::local_argument(Specialization of, uint32_t i)
             return local_type(type);
         if (!type.as_pointer() && !type.as_reference())
             return false;
-        ConstantAddress address = ConstantAddress::from_value(argument.kept());
-        if (address.base() != ConstantAddress::Base::Variable &&
-            address.base() != ConstantAddress::Base::Function)
+        if (!argument.kept())
             return false;
-        return entity(of.argument_referent(i));
+        auto referent = of.argument_referent(i);
+        return referent && entity(*referent);
     }
     case TemplateArgumentKind::Template:
         return entity(of.argument_template(i));

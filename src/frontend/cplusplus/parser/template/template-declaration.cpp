@@ -281,14 +281,16 @@ NodeIndex Parser::constraint_logical_or_expression()
            whatever the names are: in a declarator, a trailing-return-type
            after the requires-clause is clang's "trailing return type must
            appear before trailing requires clause" ([dcl.decl]/1) */
+        if (at(PreprocessingOpOrPunc::Arrow))
+            return violates_whatever_the_names(
+                "a trailing-return-type before the requires-clause", "dcl.decl",
+                position);
         if (at(PreprocessingOpOrPunc::Dot) ||
-            at(PreprocessingOpOrPunc::Arrow) ||
             at(PreprocessingOpOrPunc::PlusPlus) ||
             at(PreprocessingOpOrPunc::MinusMinus))
             return violates_whatever_the_names(
                 "parentheses around a postfix-expression in a "
-                "requires-clause; a trailing-return-type comes before "
-                "the requires-clause",
+                "requires-clause",
                 "temp.pre", at_first);
         if ((binary_operator_follows() &&
              !at(PreprocessingOpOrPunc::AmpersandAmpersand) &&

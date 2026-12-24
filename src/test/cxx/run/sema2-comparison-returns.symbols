@@ -1,0 +1,14 @@
+_Z5localI6MemberEbRKT_S3_ weak comdat
+_Z6nestedI6MemberEbRKT_S3_ weak comdat
+_ZL5calls local
+_ZNSt15strong_ordering4lessE weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZNSt15strong_ordering7greaterE weak comdat
+_ZNSt16partial_ordering10equivalentE weak comdat
+_ZNSt16partial_ordering4lessE weak comdat
+_ZNSt16partial_ordering7greaterE weak comdat
+_ZNSt16partial_ordering9unorderedE weak comdat
+_ZZ5localI6MemberEbRKT_S3_ENK6HoldereqERKS4_ weak comdat
+_ZZ6nestedI6MemberEbRKT_S3_ENK6Holder4sameERKS0_ weak comdat
+_ZeqRK6MemberS1_ global
+main global

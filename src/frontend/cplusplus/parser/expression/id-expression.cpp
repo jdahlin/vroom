@@ -554,21 +554,13 @@ NodeIndex Parser::id_expression(bool member)
                             "prefixed by template",
                             "temp.names");
         }
-        /* [temp.names]/4: after a dependent nested-name-specifier a name
-           without template is no template-name, so its < is an operator,
-           and a < int > ... is no expression whatever the names are
-           (clang: "use 'template' keyword to treat 'f' as a dependent
-           template name") */
-        if (dependent_qualifier && !template_keyword &&
-            at(PreprocessingOpOrPunc::Less) &&
-            is_simple_type_keyword(keyword_of(peek(1))) &&
-            at(PreprocessingOpOrPunc::Greater, 2))
-            return violates_whatever_the_names(
-                "template before a dependent template-name", "temp.names",
-                id_first);
         if (at(PreprocessingOpOrPunc::Less)) {
+            /* [temp.names]/4: (a dependent name's < is an operator without
+               the keyword, which analysis asks for before a type) */
             if (template_keyword ||
-                (known && !member && is_template_kind(kind))) {
+                (known && !member && is_template_kind(kind)) ||
+                ((dependent_qualifier || (member && !qualifier)) &&
+                 type_argument_follows())) {
                 template_id_rest(id_mark, id_first,
                                  SyntaxKind::SimpleTemplateId);
                 if (failed())
@@ -766,16 +758,9 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
        a declarator may declare, [dcl.meaning]/1; A<T>:: may be the
        current instantiation) */
     if (at(PreprocessingOpOrPunc::Less) && dependent_qualifier &&
-        !template_keyword && !facts.has_member_of) {
-        if (tokens[first].kind == TokenKind::Identifier &&
-            is_operator(tokens[first + 1], PreprocessingOpOrPunc::ColonColon) &&
-            names.finds_template_parameter(tokens.identifier(first)))
-            return violates_whatever_the_names(
-                "template before a dependent template-name", "temp.names",
-                position - 1);
+        !template_keyword && !facts.has_member_of && !type_argument_follows())
         return violates("template before a dependent template-name",
                         "temp.names", position - 1);
-    }
     if (at(PreprocessingOpOrPunc::Less)) {
         /* a template-id: an explicit specialization's or a partial
            specialization's name ([temp.expl.spec], [temp.spec.partial]),

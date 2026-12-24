@@ -1,0 +1,96 @@
+vtest-expect exit=0
+V<struct S>::m
+static void __cdecl V<S>::m(void) [T = S, U = int]
+V<struct V<struct S>>::m
+static void __cdecl V<V<S>>::m(void) [T = V<S>, U = int]
+V<struct V<struct S>::I>::m
+static void __cdecl V<V<S>::I>::m(void) [T = V<S>::I, U = int]
+V<union W &>::m
+static void __cdecl V<W &>::m(void) [T = W &, U = int]
+V<const enum E>::m
+static void __cdecl V<const E>::m(void) [T = const E, U = int]
+V<enum F (struct S)>::m
+static void __cdecl V<F (S)>::m(void) [T = F (S), U = int]
+V<struct S S::*>::m
+static void __cdecl V<S S::*>::m(void) [T = S S::*, U = int]
+V<struct (anonymous namespace)::U>::m
+static void __cdecl V<(anonymous namespace)::U>::m(void) [T = (anonymous namespace)::U, U = int]
+V<struct Q>::m
+static void __cdecl V<Q>::m(void) [T = Q, U = int]
+(anonymous namespace)::U::f
+void __cdecl (anonymous namespace)::U::f(void)
+(anonymous namespace)::z
+void __cdecl (anonymous namespace)::z(void)
+Q::f
+static void __cdecl Q::f(void)
+X<e>::m
+static void __cdecl X<e>::m(void) [N = e]
+X<F::g>::m
+static void __cdecl X<F::g>::m(void) [N = F::g]
+X<&g>::m
+static void __cdecl X<&g>::m(void) [N = &g]
+X<3U>::m
+static void __cdecl X<3U>::m(void) [N = 3U]
+Y<V>::m
+static void __cdecl Y<V>::m(void) [TT = V]
+Z<struct S, enum E>::m
+static void __cdecl Z<S, E>::m(void) [Ts = <S, E>]
+Z<>::m
+static void __cdecl Z<>::m(void) [Ts = <>]
+Z<struct Z<struct S *>>::m
+static void __cdecl Z<Z<S *>>::m(void) [Ts = <Z<S *>>]
+V<const struct Z<struct S> *>::m
+static void __cdecl V<const Z<S> *>::m(void) [T = const Z<S> *, U = int]
+X<nullptr>::m
+static void __cdecl X<nullptr>::m(void) [N = nullptr]
+V<struct L>::m
+static void __cdecl V<L>::m(void) [T = L, U = int]
+V<class (lambda at names.cpp:11:35)>::m
+static void __cdecl V<(lambda at names.cpp:11:35)>::m(void) [T = (lambda at names.cpp:11:35), U = int]
+classes
+void __cdecl members::main_(void)
+__cdecl members::S::S(int)
+members::S::S
+int __cdecl members::S::f(const char *, ...) const &
+static void __cdecl members::S::s(S *, const S &, int *)
+int __cdecl members::S::operator int(void)
+members::S::operator int
+bool __cdecl members::S::operator==(int)
+members::S::operator==
+virtual void __cdecl members::S::v(void) volatile
+void __cdecl members::n::V<members::S *, 3>::m(W, V<T, N> *, E) [T = members::S *, N = 3, W = members::E]
+members::n::V<struct members::S *, 3>::m
+void members::n::V<members::S *, 3>::m(W, V<T, N> *, E) [T = members::S *, N = 3, W = members::E]
+void __cdecl members::n::h(U)
+void __cdecl members::g(T, T *) [T = members::S, f = members::F::g]
+members::g
+void members::g(T, T *) [T = members::S, f = members::F::g]
+__cdecl members::S::~S(void)
+members::S::~S
+void __cdecl members::g(T, T *) [T = members::E, f = members::F::g]
+members::g
+void members::g(T, T *) [T = members::E, f = members::F::g]
+void __cdecl members::A::(unnamed struct)::f(void)
+members::A::(unnamed struct)::f
+void __cdecl members::tt(void) [T = members::n::V<int, 3>]
+void __cdecl members::tt(void) [T = int (*)(members::S)]
+void __cdecl members::tt(void) [T = members::A::K]
+void __cdecl members::tt(void) [T = members::S &]
+void __cdecl members::tt(void) [T = const char[3]]
+void __cdecl members::fp(int (*)(S), int S::*, void (S::*)(E))
+auto __cdecl members::main_()::(lambda)::operator()(int) const
+members::main_()::(lambda)::operator()
+void __cdecl members::main_()::L::m(void)
+members::main_()::L::m
+auto __cdecl members::main_()::(lambda)::operator()(auto) const [x:auto = members::S]
+members::main_()::(lambda)::operator()
+__cdecl members::S::~S(void)
+members::S::~S
+__cdecl members::S::~S(void)
+members::S::~S
+
+
+
+top level
+globals::f
+void __cdecl globals::f(void) [T = int]

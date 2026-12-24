@@ -319,6 +319,8 @@ struct FunctionRequest {
     /* Windows x64 (the Microsoft convention; target is X8664linux for the
        instruction set): signatures say so, aggregates by address */
     bool windows = false;
+    /* the Microsoft C++ ABI: a Windows target that is not MinGW */
+    bool microsoft_abi = false;
     /* a population count instruction may be used (x86-64: POPCNT) */
     bool popcount = true;
     /* the widest vector register's bytes */

@@ -25,35 +25,6 @@ namespace
 
 using Base = ConstantAddress::Base;
 
-/* /7: "a literal class type with the following properties: all base
-   classes and non-static data members are public and non-mutable and the
-   types of all bases classes and non-static data members are structural
-   types or (possibly multi-dimensional) array thereof" */
-bool is_structural(Class c);
-
-bool is_structural(Type type)
-{
-    if (auto reference = type.as_reference())
-        return reference->is_lvalue();
-    if (auto c = type.as_class())
-        return is_structural(*c);
-    return !type.is_void() && !type.as_array() && !type.as_function_type();
-}
-
-bool is_structural(Class c)
-{
-    bool structural = c.has_constexpr_destructor();
-    for (BaseClass base : c.bases())
-        structural = structural && base.access == MemberAccess::Public &&
-                     is_structural(base.base);
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            structural =
-                structural && member->member_access() == MemberAccess::Public &&
-                !member->is_mutable() && is_structural(member->element_type());
-    return structural;
-}
-
 /* the values of an object, subobject by subobject in the order of
    Variable::parameter_object() */
 class ObjectValues
@@ -71,16 +42,27 @@ class ObjectValues
             return;
         }
         if (auto array = type.as_array()) {
-            Type element = array->element();
-            auto size = static_cast<uint32_t>(context.layout(element)->size);
-            for (uint32_t i = 0; i < array->bound(); i++)
-                append(element, offset + i * size);
+            append(array->element(), offset, array->bound());
+            return;
+        }
+        if (auto complex = type.as_complex()) {
+            append(complex->part(), offset, 2);
+            return;
+        }
+        if (auto vector = type.as_vector()) {
+            append(vector->element(), offset, vector->lanes());
             return;
         }
         append_scalar(type, value_at(context, view, offset, type, none_value));
     }
 
   private:
+    void append(Type element, uint32_t offset, uint64_t count)
+    {
+        auto size = static_cast<uint32_t>(context.layout(element)->size);
+        for (uint32_t i = 0; i < count; i++)
+            append(element, offset + i * size);
+    }
     void append(Class c, uint32_t offset)
     {
         Optional<uint16_t> active;
@@ -135,6 +117,11 @@ Checked TemplateRules::structural(Type type, Location at)
         return context.ill_formed(
             at, "temp.param",
             "non-type template parameter has rvalue reference type '{}'", type);
+    /* ([ext:clang_atomic]: an atomic type is no scalar type) */
+    if (type.as_atomic())
+        return context.ill_formed(
+            at, "temp.param",
+            "a non-type template parameter cannot have type '{}'", type);
     auto c = type.as_class();
     if (!c)
         return done;
@@ -144,7 +131,7 @@ Checked TemplateRules::structural(Type type, Location at)
         return context.ill_formed(
             at, "temp.param",
             "non-type template parameter has incomplete type '{}'", type);
-    if (!is_structural(*c))
+    if (!c->is_structural())
         return context.ill_formed(at, "temp.param",
                                   "type '{}' of non-type template parameter "
                                   "is not a structural type",
@@ -230,9 +217,10 @@ Checked TemplateRules::designated(ConstantAddress address, Type type,
         break;
     }
     case Base::TypeInfo:
-        return context.not_yet(at, "temp.arg.nontype",
-                               "a template argument that designates a "
-                               "type_info object");
+        return context.ill_formed(at, "temp.arg.nontype",
+                                  "{} to type_info object is not allowed in a "
+                                  "template argument",
+                                  what);
     case Base::Label:
         return context.not_yet(at, "ext:gnu_labels_as_values",
                                "a template argument that designates a label");
@@ -241,11 +229,6 @@ Checked TemplateRules::designated(ConstantAddress address, Type type,
     case Base::VirtualTable:
         break;
     }
-    /* (its union-selectors, [abi:expressions]) */
-    if (address.union_path())
-        return context.not_yet(at, "temp.arg.nontype",
-                               "a template argument that designates a "
-                               "member of a union");
     return done;
 }
 
@@ -343,7 +326,7 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
             return chosen.failure();
         value = *chosen;
     }
-    Type to = type.unqualified();
+    Type to = context.unqualified(type);
     InitializationRules initialization(context);
     static constexpr const char *not_constant =
         "non-type template argument is not a constant expression";
@@ -357,12 +340,21 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
         return context.value_argument(to, **constant);
     }
     if (to.as_array() || to.as_function_type() || to.is_void() ||
-        (!is_scalar_value(to) && !to.as_class() && !to.as_reference()))
+        (!is_scalar_value(to) && !is_object_value(to) && !to.as_reference()) ||
+        (to.as_vector() && is_bool_vector(*to.as_vector())))
         return context.not_yet(at, "temp.arg.nontype",
                                "a non-type template argument of this type");
     if (auto c = to.as_class())
         if (Checked checked = complete(*c); !checked)
             return checked.failure();
+    /* [temp.param]/8: naming a parameter object is not a copy of it */
+    if (value.kind() == ExpressionKind::Name)
+        if (auto named = value.named().as_variable();
+            named && named->parameter_object() &&
+            context.unqualified(named->type()) == to)
+            return context.value_argument(
+                to, ConstantValue::of(
+                        ConstantAddress::of_variable(named->index()).value()));
     auto converted = initialization.copy_initialize(to, value);
     if (!converted)
         return converted.failure();
@@ -388,10 +380,10 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
         constants.explain(*converted, none_value);
         return failed;
     }
-    if (to.as_class()) {
+    if (is_object_value(to)) {
         /* [expr.const]/11, [temp.param]/8: "constant destruction" too, as
            a constexpr variable's */
-        if (to.as_class()->has_nontrivial_destructor()) {
+        if (to.as_class() && to.as_class()->has_nontrivial_destructor()) {
             Variable probe = context.declare_hidden_variable(
                 context.global_scope(), at, context.name_of(""),
                 context.qualified(to, {.const_ = true}),
@@ -416,6 +408,10 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
             to, ConstantValue::of(
                     ConstantAddress::of_variable(object->index()).value()));
     }
+    /* [impl.clang]: no reference past the end of an object */
+    if (to.as_reference() &&
+        ConstantAddress::from_value((**result).low).is_past_end())
+        return context.ill_formed(at, "temp.arg.nontype", not_constant);
     if (to.as_pointer() || to.as_reference())
         if (designates_templated_local(
                 ConstantAddress::from_value((**result).low)))
@@ -440,7 +436,7 @@ Expression TemplateRules::argument_expression(const TemplateArgument &argument,
     Type type = context.bound_type(argument.type);
     ConstantValue value = context.value_of(argument);
     auto reference = type.as_reference();
-    if (!reference && !type.as_pointer() && !type.as_class()) {
+    if (!reference && !type.as_pointer() && !is_object_value(type)) {
         LiteralCategory category = LiteralCategory::Integer;
         if (type.fundamental_type() == FundamentalType::Bool)
             category = LiteralCategory::Boolean;
@@ -476,6 +472,9 @@ Expression TemplateRules::argument_expression(const TemplateArgument &argument,
     Expression name = new (context) VariableName(at, *named.as_variable());
     if (type.as_class())
         return name;
+    /* (the value of one that is no class's: "a prvalue") */
+    if (is_object_value(type))
+        return new (context) LvalueToRvalue(name);
     if (reference && address.offset() == 0 &&
         name.type() == reference->referred())
         return name;

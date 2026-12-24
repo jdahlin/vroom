@@ -62,6 +62,10 @@ void virtual_members(const SubobjectPlace &at, OwnedArray<VirtualMember> &out);
    base and a derived class; destructors all are one function (/13) */
 bool same_virtual_signature(Function a, Function b);
 
+/* the virtual function `c` itself declares that has the signature of `f`,
+   found by its name */
+Optional<Function> same_virtual_function(Class c, Function f);
+
 /* [class.virtual]/8: how the result of the overrider `f` becomes that of
    the function `overridden`: a pointer or reference to a class, to one of
    its base classes, at `found` in the class `from` */

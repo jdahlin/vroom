@@ -2,6 +2,7 @@
  * base-initialization.cpp: [class.base.init] Initializing bases and
  * members: a constructor's ctor-initializer.
  */
+#include "../template/unexpanded-packs.h"
 #include "../expression/source-location.h"
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
@@ -82,6 +83,16 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                     constructor.where());
             !used)
             return used;
+    if (judged)
+        if (Checked outlived = InitializationRules(context).subobjects_outlive(
+                of,
+                CheckedSpan<const Declaration>(initialized.data(),
+                                               initialized.size()),
+                CheckedSpan<const Expression>(initializers.data(),
+                                              initializers.size()),
+                constructor.where());
+            !outlived)
+            return outlived;
     /* (the members left to their default member initializers) */
     if (!context.pending_invocations.empty())
         for (Declaration d : of.members()) {
@@ -284,6 +295,11 @@ Checked DeclarationRules::mem_initializer(
     if (!value)
         return value.failure();
     checks.keep(*value);
+    if (!parts.expansion)
+        if (Checked checked =
+                expanded(context, *value, value->where(), "initializer");
+            !checked)
+            return checked.failure();
     /* [temp.variadic]/5.3: the bases of each element of the packs the
        mem-initializer names, made in each specialization */
     if (parts.expansion) {

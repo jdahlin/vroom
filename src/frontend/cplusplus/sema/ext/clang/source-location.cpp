@@ -108,6 +108,9 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
         {.name = "__builtin_LINE", .builtin = SourceLocationBuiltin::Line},
         {.name = "__builtin_COLUMN", .builtin = SourceLocationBuiltin::Column},
     };
+    if (spelling.size() == 17 &&
+        !memcmp(spelling.data(), "__builtin_FUNCSIG", 17))
+        return not_supported_because(n, "ext.clang", "__builtin_FUNCSIG");
     bool found = false;
     SourceLocationBuiltin which = SourceLocationBuiltin::File;
     for (const auto &b : builtins)

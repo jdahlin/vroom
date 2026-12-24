@@ -167,6 +167,12 @@ static bool convention_not_had(const ImplementationDefinedBehavior &b,
     return length == 12 && !memcmp(name, "preserve_all", 12);
 }
 
+bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
+                                  const char *name, size_t length)
+{
+    return answer(b, CheckKind::Attribute, name, length) != 0;
+}
+
 int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                           const char *name, size_t length)
 {
@@ -195,19 +201,40 @@ static const auto builtins_not_had = std::to_array<const char *const>({
     "__is_trivially_relocatable",
 });
 
-bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                 size_t length)
+/* ... and of those what -fsema2 does not have either */
+static const auto sema2_builtins_not_had = std::to_array<const char *const>({
+    "__builtin_ms_va_copy",
+    "__builtin_ms_va_end",
+    "__builtin_ms_va_start",
+});
+
+static bool is_among(CheckedSpan<const char *const> names, const char *name,
+                     size_t length)
 {
-    for (const char *n : builtins_not_had)
+    size_t found = 0;
+    for (const char *n : names)
         if (strlen(n) == length && !memcmp(n, name, length))
-            return false;
+            found++;
+    return found != 0;
+}
+
+int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
+                    size_t length)
+{
+    CheckedSpan<const char *const> not_had(builtins_not_had.data(),
+                                           builtins_not_had.size());
+    if (b.sema2)
+        not_had = {sema2_builtins_not_had.data(),
+                   sema2_builtins_not_had.size()};
+    if (is_among(not_had, name, length))
+        return 0;
     /* the table is aarch64's: an arm builtin is none on x86-64
        (__builtin_sponentry, __builtin_arm_*), as clang answers there */
     if (b.x86_64 &&
         ((length == 19 && !memcmp(name, "__builtin_sponentry", 19)) ||
          (length > 14 && !memcmp(name, "__builtin_arm_", 14))))
-        return false;
-    return answer(b, CheckKind::Builtin, name, length) != 0;
+        return 0;
+    return answer(b, CheckKind::Builtin, name, length);
 }
 
 bool clang_has_builtin(const ImplementationDefinedBehavior &b, const char *name,
@@ -238,6 +265,10 @@ static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
     /* folded by the front end itself ([meta.const.eval]), not an evaluator */
     if (length == 31 && !memcmp(name, "__builtin_is_constant_evaluated", 31))
         return true;
+    /* (sema2's alone: the table's answer) */
+    if (b.sema2 && length == 28 &&
+        !memcmp(name, "__builtin_is_within_lifetime", 28))
+        return answer(b, CheckKind::ConstexprBuiltin, name, length) != 0;
     int claim = vfold_claim(name, length, 1);
     if (claim >= 0)
         return claim != 0;
@@ -302,6 +333,7 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
         b.char8_t_keyword = (o->cxx_dialect & pp::CxxDialectChar8) != 0;
     b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);
     b.rtti = !(o->cxx_dialect & pp::CxxDialectNoRtti);
+    b.sema2 = (o->cxx_dialect & pp::CxxDialectSema2) != 0;
     b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
     b.claims_musttail = o->target == pp::PpLinuxX8664;
     b.claims_preserve_most = o->target != pp::PpWin64;
@@ -358,6 +390,8 @@ void cplusplus_feature_checks(pp::Opts *o, bool gnu,
     for (int i = 0; i < count; i++)
         if (!strcmp(arguments[i], "-fms-extensions"))
             dialect |= pp::CxxDialectMicrosoft;
+        else if (!strcmp(arguments[i], "-fsema2"))
+            dialect |= pp::CxxDialectSema2;
         else if (!strcmp(arguments[i], "-fchar8_t"))
             dialect |= pp::CxxDialectChar8;
         else if (!strcmp(arguments[i], "-fno-char8_t"))

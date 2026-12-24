@@ -222,6 +222,14 @@ bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
         common::keep_max(align, requested);
+        /* the x86-64 System V ABI, 3.1.2: a local array of at least 16 bytes
+           has 16-byte alignment, unless its own declaration asks for another
+           [impl.clang]; MinGW's too, not the Microsoft ABI's */
+        bool own_alignment =
+            requested && !a.entity_table[*e].details().alignment_of_typedef;
+        if (k == Type::Kind::Array && size >= 16 && !own_alignment &&
+            r.target == vir::Target::X8664linux && !r.microsoft_abi)
+            common::keep_max(align, 16U);
         l.entity = e;
         l.object = true;
         l.referee = t;
@@ -667,12 +675,6 @@ bool Emitter::declared_variable(const SemanticNode &n)
     if (x.kind != Entity::Kind::Variable)
         return refuse("a declaration that is not of a variable");
     if (!x.automatic) {
-        /* the static is defined with its function ([basic.stc.static]/3), so
-           a body inlined here is a use of the function: one with internal
-           linkage that is only ever inlined would leave it undefined, zeros */
-        if (!inlined.empty() &&
-            !r.unit.symbol_of(a.declared_of(inlined.back().function)))
-            return refuse("a static local of a function without a symbol");
         /* [stmt.dcl]/3: a static initialized before the program runs and
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;

@@ -70,6 +70,13 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
 
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
 {
+    IndexSet<DeclarationIndex> without;
+    return visible(c, out, without);
+}
+
+Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
+                                     IndexSet<DeclarationIndex> &without)
+{
     if (c.is_closure()) {
         LambdaRules(context).declare_conversion(c);
         /* (a generic one's are a template's specializations: functions()) */
@@ -83,8 +90,12 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
     uint32_t own = out.size();
     for (BaseClass base : c.bases()) {
         OwnedArray<Declaration> inherited;
-        if (Checked found = visible(base.base, inherited); !found)
+        if (without.contains(base.base.index()))
+            continue;
+        if (Checked found = visible(base.base, inherited, without); !found)
             return found;
+        if (inherited.empty())
+            without.insert(base.base.index());
         for (Declaration d : inherited)
             if (!is_known(out, own, d))
                 out.append(d);
@@ -199,6 +210,7 @@ UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
     struct Order {
         Context &context;
         const OwnedArray<ViableConversion> &candidates;
+        bool direct;
         static bool candidate(uint32_t)
         {
             return true;
@@ -210,14 +222,18 @@ UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
             BetterFunction order(context, 1);
             order.argument(first.first, second.first);
             /* /2.2 (of two conversion functions) */
-            if (!first.function.is_constructor() &&
-                !second.function.is_constructor())
+            bool constructor = first.function.is_constructor();
+            if (constructor != second.function.is_constructor()) {
+                if (direct)
+                    order.constructs(constructor);
+            } else if (!constructor) {
                 order.result(first.second, second.second);
+            }
             return order.better({.function = first.function},
                                 {.function = second.function});
         }
     };
-    Order order{.context = context, .candidates = candidates};
+    Order order{.context = context, .candidates = candidates, .direct = direct};
     auto choice = best_choice(order, candidates.size());
     if (!choice)
         return choice.failure();
@@ -270,7 +286,7 @@ Analysed<UserConversion> UserConversionRules::to_class(Expression a, Type to)
 {
     OwnedArray<ViableConversion> candidates;
     OneArgument which = OneArgument::Converting;
-    if (direct)
+    if (direct && !by_converting_constructor)
         which = OneArgument::Direct;
     if (Checked found = InitializationRules(
                             context, {.kind = InitializedEntity::Kind::Variable,

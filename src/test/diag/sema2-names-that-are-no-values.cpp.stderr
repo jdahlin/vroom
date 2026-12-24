@@ -1,0 +1,41 @@
+sema2-names-that-are-no-values.cpp:16:9: error: 'A' does not refer to a value [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:6:7: note: declared here
+sema2-names-that-are-no-values.cpp:17:10: error: 'E' does not refer to a value [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:7:6: note: declared here
+sema2-names-that-are-no-values.cpp:18:9: error: unexpected type name 'I': expected expression [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:19:9: error: unexpected namespace name 'N': expected expression [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:20:9: error: use of class template 'C' requires template arguments [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:12:27: note: template is declared here
+sema2-names-that-are-no-values.cpp:21:9: error: use of variable template 'v' requires template arguments [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:13:34: note: template is declared here
+sema2-names-that-are-no-values.cpp:22:9: error: use of alias template 'L' requires template arguments [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:14:26: note: template is declared here
+sema2-names-that-are-no-values.cpp:23:9: error: use of concept 'K' requires template arguments [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:15:28: note: template is declared here
+sema2-names-that-are-no-values.cpp:26:12: error: 'T' does not refer to a value [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:24:17: note: declared here
+sema2-names-that-are-no-values.cpp:26:16: error: use of class template 'TT' requires template arguments [expr.prim.id.unqual]
+sema2-names-that-are-no-values.cpp:24:43: note: template is declared here
+sema2-names-that-are-no-values.cpp:41:13: error: argument to __builtin_vectorelements must be of vector type [ext:clang_type_traits]
+sema2-names-that-are-no-values.cpp:42:14: error: type 'int' cannot be bound [ext:clang_type_traits]
+sema2-names-that-are-no-values.cpp:43:14: error: type 'builtins::U' cannot be bound [ext:clang_type_traits]
+sema2-names-that-are-no-values.cpp:44:16: error: 'hidden' is a private member of 'builtins::P' [class.access]
+sema2-names-that-are-no-values.cpp:39:9: note: implicitly declared private here
+sema2-names-that-are-no-values.cpp:55:14: warning: structured binding packs are a C++2c extension  [-Wc++26-extensions]
+sema2-names-that-are-no-values.cpp:55:14: error: pack declaration outside of template [dcl.struct.bind]
+sema2-names-that-are-no-values.cpp:59:11: warning: structured binding packs are a C++2c extension  [-Wc++26-extensions]
+sema2-names-that-are-no-values.cpp:59:18: warning: structured binding packs are a C++2c extension  [-Wc++26-extensions]
+sema2-names-that-are-no-values.cpp:59:18: error: multiple packs in structured binding declaration [dcl.struct.bind]
+sema2-names-that-are-no-values.cpp:59:11: note: previous binding pack specified here
+sema2-names-that-are-no-values.cpp:64:11: warning: structured binding packs are a C++2c extension  [-Wc++26-extensions]
+sema2-names-that-are-no-values.cpp:65:12: error: expression contains unexpanded parameter pack 'x' [temp.variadic]
+sema2-names-that-are-no-values.cpp:69:23: warning: structured binding packs are a C++2c extension  [-Wc++26-extensions]
+sema2-names-that-are-no-values.cpp:69:10: error: type 'packs::S' binds to 3 elements, but 5 names were provided [dcl.struct.bind]
+sema2-names-that-are-no-values.cpp:78:9: error: redefinition of 'p' [basic.scope.block]
+sema2-names-that-are-no-values.cpp:75:12: note: previous definition is here
+sema2-names-that-are-no-values.cpp:79:28: error: redefinition of 'b' [basic.scope.block]
+sema2-names-that-are-no-values.cpp:79:15: note: previous definition is here
+sema2-names-that-are-no-values.cpp:92:38: error: substitution into constraint expression resulted in a non-constant expression [temp.constr.atomic]
+sema2-names-that-are-no-values.cpp:96:5: note: while checking constraint satisfaction for template 'constraints::f' required here
+sema2-names-that-are-no-values.cpp:96:5: error: no matching function for call to 'f' [over.match.viable]
+sema2-names-that-are-no-values.cpp:102:15: error: static assertion failed [dcl.pre]

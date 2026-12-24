@@ -1,7 +1,9 @@
 sema2-constexpr-ill-formed.cpp:4:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
 sema2-constexpr-ill-formed.cpp:5:1: error: a consteval variable [dcl.constexpr]
-sema2-constexpr-ill-formed.cpp:7:15: error: a redeclaration that differs in constexpr or consteval [dcl.constexpr]
-sema2-constexpr-ill-formed.cpp:9:15: error: a redeclaration that differs in constexpr or consteval [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:7:15: error: constexpr declaration of 'c' follows non-constexpr declaration [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:6:5: note: previous declaration is here
+sema2-constexpr-ill-formed.cpp:9:15: error: consteval declaration of 'd' follows constexpr declaration [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:8:15: note: previous declaration is here
 sema2-constexpr-ill-formed.cpp:11:5: error: a non-static data member declared constexpr [dcl.constexpr]
 sema2-constexpr-ill-formed.cpp:13:1: error: main declared constexpr or consteval [basic.start.main]
 sema2-constexpr-ill-formed.cpp:20:20: error: constexpr variable 'twice' must be initialized by a constant expression [dcl.constexpr]

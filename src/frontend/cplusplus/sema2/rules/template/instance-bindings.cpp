@@ -146,6 +146,19 @@ Checked Substitution::member_specialization(Declaration named)
         /* [temp.inst]/2: a type of a member class, named by it before
            anything else needed that complete */
         auto around = instance_of(*owner);
+        /* ([temp.inst]/2: its members are declared in order, and this one's
+           place is not reached) */
+        if (around && around->as_class() && !(*around == *owner) &&
+            named.as_variable() &&
+            !Type::of_class(*around->as_class()).is_complete()) {
+            Failed failed = context.ill_formed(
+                point, "temp.inst",
+                "no member '{}' in '{}'; it has not yet been instantiated",
+                named.name(), *around);
+            context.note(named.where(),
+                         "not-yet-instantiated member is declared here");
+            return failed;
+        }
         if (!around || !around->as_class() || *around == *owner ||
             (!c && !named.as_enumeration()))
             return done;

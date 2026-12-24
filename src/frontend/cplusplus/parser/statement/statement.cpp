@@ -192,8 +192,13 @@ NodeIndex Parser::statement_alternative()
         return with_attributes(*this, [&] { return compound_statement(); });
     if (at(PreprocessingOpOrPunc::Semicolon, after))
         return with_attributes(*this, [&] { return expression_statement(); });
+    /* (a name alone that is no known type: sema2 says what it is) */
+    Reading reading = reading_at(after);
+    if (reading == Reading::Unknown && tokens.files.behavior.sema2 &&
+        at_identifier(after) && at(PreprocessingOpOrPunc::Semicolon, after + 1))
+        reading = Reading::Expression;
     return declaration_or_expression(
-        reading_at(after), [&] { return block_declaration(); },
+        reading, [&] { return block_declaration(); },
         [&] {
             return with_attributes(*this,
                                    [&] { return expression_statement(); });
@@ -254,8 +259,9 @@ NodeIndex Parser::statement()
        error even when it names something the parser does not know, as for
        a declaration) */
     if (!unterminated && !failed_with.whatever_the_names &&
-        (failed_with.beyond_step || unknown ||
-         statement_uses_later_grammar(*this, first, position))) {
+        (failed_with.beyond_step ||
+         (!tokens.files.behavior.sema2 &&
+          (unknown || statement_uses_later_grammar(*this, first, position))))) {
         counters.beyond_step++;
         return n;
     }

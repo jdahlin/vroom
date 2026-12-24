@@ -1,0 +1,22 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-specialization-mismatches.cpp:10:43: error: missing 'typename' prior to dependent type name 'type-parameter-0-0::type' [temp.res]
+sema2-specialization-mismatches.cpp:20:28: error: constexpr declaration of 'n4::ft' follows non-constexpr declaration [dcl.constexpr]
+sema2-specialization-mismatches.cpp:18:25: note: previous declaration is here
+sema2-specialization-mismatches.cpp:22:20: error: no function template matches function template specialization 'f' [temp.expl.spec]
+sema2-specialization-mismatches.cpp:23:30: error: no function template matches function template specialization 'g' [temp.expl.spec]
+sema2-specialization-mismatches.cpp:25:21: error: no function template matches function template specialization 'g' [temp.expl.spec]
+sema2-specialization-mismatches.cpp:38:15: error: static assertion failed [dcl.pre]
+sema2-specialization-mismatches.cpp:43:30: error: variable has incomplete type 'n7::incomplete' [basic.def]
+sema2-specialization-mismatches.cpp:43:55: error: variable has incomplete type 'n7::incomplete' [basic.def]
+sema2-specialization-mismatches.cpp:43:72: error: variable has incomplete type 'n7::incomplete' [basic.def]
+sema2-specialization-mismatches.cpp:47:38: error: field has incomplete type 'n8::incomplete' [class.mem]
+sema2-specialization-mismatches.cpp:31:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
+   31 | C<> f();
+      | ^
+sema2-specialization-mismatches.cpp:32:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
+   32 | C g();
+      | ^
+sema2-specialization-mismatches.cpp:33:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
+   33 | C<int> h();
+      | ^
+3 errors generated.

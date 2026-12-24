@@ -268,9 +268,11 @@ Checked Substitution::bind_declared_parameters(Declaration named)
         return done;
     Restore<Optional<uint32_t>> outside(element, none_value);
     EnteredScope in(context, context.parameter_region());
+    /* (CWG2770: the types of the others may be invalid with arguments the
+       constraint does not accept) */
     for (Declaration parameter : named.scope()) {
         auto written = parameter.as_variable();
-        if (!written)
+        if (!written || !(parameter == named))
             continue;
         ScratchFrame<Type> types(context.scratch);
         auto valid = expand_parameter(written->type(), types);
@@ -448,6 +450,9 @@ Analysed<Expression> Substitution::folded(Location at, FoldOperator operation,
         return expressions.logical_values(at, operation.op != 0, left, right);
     if (operation.form == DependentForm::Comma)
         return expressions.comma_values(at, left, right);
+    if (operation.form == DependentForm::MemberPointer)
+        return expressions.member_pointer_values(at, operation.op != 0, left,
+                                                 right);
     if (operation.form == DependentForm::Assignment) {
         Optional<BinaryOperator> compound;
         if (operation.op != 0)
@@ -456,6 +461,28 @@ Analysed<Expression> Substitution::folded(Location at, FoldOperator operation,
     }
     return expressions.binary_values(
         at, static_cast<BinaryOperator>(operation.op), left, right);
+}
+
+/* [impl.clang] (an error by default): a comparison of a comparison's
+   result, or of what may be one ("a fold of two elements too") */
+static void warn_comparison_fold(Context &context, FoldOperator operation,
+                                 Expression made)
+{
+    if (operation.form != DependentForm::Binary ||
+        made.kind() != ExpressionKind::Binary)
+        return;
+    auto op = static_cast<BinaryOperator>(operation.op);
+    if (op < BinaryOperator::Less || op > BinaryOperator::NotEqual)
+        return;
+    constexpr std::array<const char *, 6> spellings{
+        "<", ">", "<=", ">=", "==", "!="};
+    const char *spelling =
+        spellings[operation.op - static_cast<uint8_t>(BinaryOperator::Less)];
+    context.ill_formed(made.where(), "temp.variadic",
+                       "comparison in fold expression would evaluate to '(X "
+                       "{} Y) {} Z' which does not behave the same as a "
+                       "mathematical expression",
+                       spelling, spelling);
 }
 
 /* [temp.variadic]/9: "The instantiation of a fold-expression produces:
@@ -536,6 +563,7 @@ Analysed<Expression> Substitution::fold(Expression pattern)
     if (elements.size() == 1 && !init && repeated.parentheses() &&
         !elements[0].parentheses())
         context.parenthesized(elements[0]);
+    bool warned = false;
     if (operation.left) {
         Expression value = elements[0];
         uint32_t next = 1;
@@ -548,6 +576,9 @@ Analysed<Expression> Substitution::fold(Expression pattern)
             if (!one)
                 return one.failure();
             value = *one;
+            if (!warned)
+                warn_comparison_fold(context, operation, value);
+            warned = true;
         }
         return value;
     }
@@ -562,6 +593,9 @@ Analysed<Expression> Substitution::fold(Expression pattern)
         if (!one)
             return one.failure();
         value = *one;
+        if (!warned)
+            warn_comparison_fold(context, operation, value);
+        warned = true;
     }
     return value;
 }

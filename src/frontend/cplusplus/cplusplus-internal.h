@@ -139,7 +139,7 @@ VPRIV size_t format_code_point(uint32_t code_point, char out[12]);
 /* clang's extension: white space other than [lex.charset]/1's (U+00A0 ...) */
 VPRIV bool is_unicode_white_space(uint32_t code_point);
 /* [ext:gnu_asm_labels] the general register a local register variable's
-   asm label names (sema/ext/gnu/asm-statement.cpp): its number, or one of
+   asm label names (ext/gnu/register-names.cpp): its number, or one of
    these */
 constexpr int gnu_register_unknown = -1;
 constexpr int gnu_register_other = -2;
@@ -213,6 +213,10 @@ VPRIV void string_literal_of(const char *s, common::Buffer *out);
 /* [ext.clang]: clang's __has_feature (extension false) and __has_extension */
 VPRIV bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
                        size_t length, bool extension);
+/* ... whether clang has the GNU attribute, also where __has_attribute's
+   answer is no because vcc lacks it on the target */
+VPRIV bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
+                                        const char *name, size_t length);
 VPRIV int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                                 const char *name, size_t length);
 VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
@@ -220,8 +224,8 @@ VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                         bool c_attribute);
 VPRIV int64_t clang_declspec_attribute_value(
     const ImplementationDefinedBehavior &b, const char *name, size_t length);
-VPRIV bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                       size_t length);
+VPRIV int64_t has_builtin(const ImplementationDefinedBehavior &b,
+                          const char *name, size_t length);
 /* whether clang has a builtin (function, type trait or keyword) of this
    name, by clang's own __has_builtin answers (this front end's not
    counted) */

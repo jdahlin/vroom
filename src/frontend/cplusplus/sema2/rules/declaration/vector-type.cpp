@@ -33,9 +33,14 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
     if (type.is_placeholder() || type.is_decltype_auto())
         return context.not_yet(asked.at, subclause,
                                "a vector of a placeholder type");
-    if (!type.is_dependent() && !is_lane_type(element, asked.extended))
-        return context.ill_formed(asked.at, subclause,
-                                  "invalid vector element type '{}'", type);
+    if (type.as_array() ||
+        (!type.is_dependent() && !is_lane_type(element, asked.extended))) {
+        Failed failed = context.ill_formed(
+            asked.at, subclause, "invalid vector element type '{}'", type);
+        if (context.is_trapping())
+            return failed;
+        return type;
+    }
     auto written = ExpressionRules(context).expression(asked.size);
     if (!written)
         return written.failure();
@@ -47,6 +52,10 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
             .qualified(cv);
     auto lanes = vector_lanes(context, context.location(asked.at), element,
                               *written, asked.extended);
+    /* ([impl.clang]: an ill-formed attribute, reported, makes no vector) */
+    if (!lanes && lanes.failure().why == Failure::Diagnosed &&
+        !context.is_trapping())
+        return type;
     if (!lanes)
         return lanes.failure();
     return context.vector_of(element, *lanes, asked.extended).qualified(cv);

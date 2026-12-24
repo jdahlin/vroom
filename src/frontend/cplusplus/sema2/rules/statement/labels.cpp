@@ -47,19 +47,54 @@ Analysed<Label> StatementRules::placed_label(Name name, Location at)
     return *found;
 }
 
+/* [dcl.constexpr]/3: no goto statement and no identifier label before C++23
+   ([ext:clang_later_edition_features]: a warning) */
+void StatementRules::jumps_in_constexpr(Location at)
+{
+    if (context.has(LanguageFeature::NonLiteralConstexprVariables))
+        return;
+    auto function = constexpr_function();
+    if (!function || context.jumps_reported)
+        return;
+    context.jumps_reported = true;
+    if (function->instantiation() == Instantiation::NotBegun)
+        context.extension_warning(at, "c++23-extensions",
+                                  "use of this statement in a constexpr "
+                                  "function is a C++23 extension");
+}
+
+/* [ext:clang_later_edition_features] C++23's [dcl.attr.assume]: a label is
+   no null statement ([impl.clang]: a declaration) */
+struct LabelAssumptions {
+    Context &context;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        auto rule = attribute_rule(context, a);
+        if (rule && rule->meaning == AttributeMeaning::Assume)
+            context.ill_formed(a.name, "ext:clang_later_edition_features",
+                               "'assume' attribute cannot be applied to a "
+                               "declaration");
+    }
+};
+
 Analysed<Statement>
 StatementRules::identifier_label(LabeledStatement written,
                                  const syntax::LabelKind &parts)
 {
-    if (parts.attributes)
+    if (parts.attributes) {
         if (Checked checked = attributes(context, parts.attributes,
                                          AttributeSubject::Statement);
             !checked)
             return checked.failure();
+        LabelAssumptions refused{.context = context};
+        syntax::each_attribute(parts.attributes, refused);
+    }
     Location at = context.location(parts.identifier);
     auto label = placed_label(context.name(parts.identifier), at);
     if (!label)
         return label.failure();
+    jumps_in_constexpr(at);
     auto labeled = statement(written.statement());
     if (!labeled)
         return labeled.failure();
@@ -79,6 +114,7 @@ Analysed<Statement> StatementRules::goto_statement(syntax::Jump written)
 
 Statement StatementRules::jump_to(Location at, Label to)
 {
+    jumps_in_constexpr(at);
     context.pending_jumps.append({.at = at,
                                   .from = context.scope(),
                                   .before = context.next_declaration(),
@@ -93,11 +129,7 @@ Analysed<Statement> StatementRules::computed_goto(GnuComputedGoto written)
     /* [impl.clang]: no statement of a constexpr function (a
        lambda-expression's only when it is written constexpr: else it is none,
        [expr.prim.lambda.closure]/4) */
-    auto function = context.enclosing_function();
-    auto lambda = context.active_lambda();
-    bool implied = lambda && lambda->call == function && !lambda->constexpr_;
-    if (function && !implied &&
-        function->constexpr_kind() != ConstexprKind::None)
+    if (constexpr_function())
         return context.ill_formed(written, "dcl.constexpr",
                                   "statement not allowed in constexpr "
                                   "function");

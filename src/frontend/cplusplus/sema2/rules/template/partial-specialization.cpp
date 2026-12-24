@@ -9,9 +9,11 @@
  * arguments when its parameters are deduced from them and substituting
  * them into that template-id gives the specialization again.
  */
+#include "unexpanded-packs.h"
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "templates.h"
+#include "../../context/equivalence.h"
 #include "constraint-order.h"
 #include "../overload/best-choice.h"
 #include "../../context/specializations.h"
@@ -146,33 +148,6 @@ static void deducible(const Context &context, const TemplateArgument &argument,
     }
 }
 
-/* the template parameter `argument` is by itself (`const T` is another
-   type), a pack's the expansion of its name; none: it is anything else */
-static Optional<TemplateParameterPosition>
-bare_parameter(const Context &context, TemplateArgument argument)
-{
-    if (argument.kind == TemplateArgumentKind::Pack) {
-        Specialization elements = context.elements(argument);
-        if (elements.argument_count() != 1 || !elements.argument(0).expansion)
-            return none_value;
-        argument = elements.argument(0);
-    }
-    if (argument.kind == TemplateArgumentKind::Template)
-        return context.named_template(argument).parameter_position();
-    if (argument.kind == TemplateArgumentKind::Type) {
-        Type type = context.bound_type(argument.type);
-        if (!(type.qualifiers() == CvQualifiers{}))
-            return none_value;
-        return type.as_template_parameter();
-    }
-    if (argument.kind != TemplateArgumentKind::Expression)
-        return none_value;
-    Expression e = context.expression(*argument.dependent);
-    if (e.kind() != ExpressionKind::TemplateParameterValue)
-        return none_value;
-    return e.template_parameter();
-}
-
 bool TemplateRules::own_arguments(
     uint16_t of_depth, uint32_t count,
     CheckedSpan<const TemplateArgument> arguments) const
@@ -295,6 +270,12 @@ Analysed<Template> DeclarationRules::partial_specialization(
     const char *kind = "class";
     if (of.templated() == DeclarationKind::Variable)
         kind = "variable";
+    /* (one a class template keeps is checked as an explicit one) */
+    if (of.scope().kind() == ScopeKind::Class && !parameters.empty())
+        if (Checked checked = specialized_in_scope(of, name_written,
+                                                   "partial specialization");
+            !checked)
+            return checked.failure();
     /* [temp.class.spec]/9: "The template parameter list of a
        specialization shall not contain default template argument
        values." */
@@ -319,6 +300,11 @@ Analysed<Template> DeclarationRules::partial_specialization(
             !checked)
             return checked.failure();
     }
+    for (TemplateArgument argument : arguments)
+        if (Checked checked = expanded(context, argument, context.location(id),
+                                       "partial specialization");
+            !checked)
+            return checked.failure();
     /* [temp.class.spec]/8.3 (C++20's /9 bullet 3 as clang words it): the
        primary template's own arguments in order specialize nothing */
     uint16_t depth = 0;
@@ -342,19 +328,36 @@ Analysed<Template> DeclarationRules::partial_specialization(
                                   "template, remove the template argument "
                                   "list",
                                   kind);
+    /* [temp.class.spec]/9.1: "The type of a template parameter corresponding to
+       a specialized non-type argument shall not be dependent on a parameter of
+       the specialization." (clang: nor the argument's own) */
+    for (TemplateArgument argument : arguments.span()) {
+        if (argument.kind != TemplateArgumentKind::Expression)
+            continue;
+        Expression e = context.expression(*argument.dependent);
+        while (e.kind() == ExpressionKind::Conversion)
+            e = e.operand();
+        if (e.kind() != ExpressionKind::TemplateParameterValue &&
+            e.is_type_dependent())
+            return context.ill_formed(
+                id, "temp.class.spec",
+                "type of specialized non-type template argument depends on a "
+                "template parameter of the partial specialization");
+    }
     /* [impl.clang]: clang 23 has template <bool &v> struct X<bool &, v> no
        more specialized than template <class T, T v> struct X, later ones
        do */
     uint32_t next = 0;
     for (TemplateArgument argument : arguments.span()) {
         TemplateParameter parameter = of.parameter(next++);
+        if (argument.kind == TemplateArgumentKind::Pack &&
+            context.elements(argument).argument_count())
+            argument = context.elements(argument).argument(0);
         if (parameter.kind == TemplateParameterKind::NonType &&
             context.bound_type(parameter.type).is_dependent() &&
             argument.kind == TemplateArgumentKind::Expression &&
             context.expression(*argument.dependent).names_reference_parameter())
-            return context.not_yet(id, "temp.class.spec",
-                                   "a reference parameter as the argument of "
-                                   "a parameter of dependent type");
+            general = true;
     }
     Type specialized = Specializations(context).written(of, arguments.span());
     /* [temp.class.spec.match]/3: "If the template arguments of a partial
@@ -368,7 +371,7 @@ Analysed<Template> DeclarationRules::partial_specialization(
     bool any = false;
     for (bool named : used)
         any = any || named;
-    if (!any)
+    if (!any && !parameters.empty())
         return context.ill_formed(name_written, "temp.class.spec.match",
                                   "partial specialization of '{}' does not "
                                   "use any of its template parameters",
@@ -419,15 +422,22 @@ Analysed<Template> DeclarationRules::partial_specialization(
        than the primary template": of the primary's own arguments, by its
        constraints alone, and in their order ([temp.func.order]/6: the
        parameters of the same types) */
-    if (general &&
+    auto matches = TemplateRules(context).general_as_primary(of, partial);
+    if (!matches)
+        return matches.failure();
+    /* (an expansion where the primary has no pack: more than its parameter
+       may be deduced from, so not even as specialized) */
+    bool spread = false;
+    for (TemplateArgument argument : arguments.span())
+        spread = spread || argument.expansion;
+    if ((general || *matches || spread) &&
         (!own || !ConstraintOrder(context).more_constrained(partial, of))) {
-        Failed failed =
-            context.ill_formed(id, "temp.class.spec",
-                               "{} template partial specialization is not "
-                               "more specialized than the primary template",
-                               kind);
+        /* (it is one all the same) */
+        context.ill_formed(id, "temp.class.spec",
+                           "{} template partial specialization is not more "
+                           "specialized than the primary template",
+                           kind);
         context.note(of.where(), "template is declared here");
-        return failed;
     }
     return partial;
 }
@@ -507,6 +517,19 @@ TemplateRules::partial_matches(Template of, Template partial,
         if (!found[i].found)
             return false;
         TemplateParameter parameter = partial.parameter(i);
+        /* (ordering: `auto *` from another parameter's `auto`) */
+        if (ordering &&
+            found[i].argument.kind == TemplateArgumentKind::Expression &&
+            context.bound_type(parameter.type).has_placeholder() &&
+            !(context.bound_type(parameter.type).as_deduced_class() &&
+              stands_for_class(context.bound_type(parameter.type).unqualified(),
+                               context.expression(*found[i].argument.dependent)
+                                   .type()
+                                   .unqualified())) &&
+            !placeholder_part(
+                context, context.bound_type(parameter.type),
+                context.expression(*found[i].argument.dependent).type()))
+            return false;
         if (found[i].argument.kind == TemplateArgumentKind::Value &&
             context.bound_type(parameter.type).has_placeholder()) {
             /* [temp.arg.nontype]/1: a value the declared type can be
@@ -559,6 +582,18 @@ TemplateRules::partial_matches(Template of, Template partial,
     if (!satisfied)
         return satisfied.failure();
     return holds(*satisfied);
+}
+
+/* [temp.class.spec]/9.2, [temp.func.order]: whether the primary template's
+   own template-id, its parameters as unique types, matches `partial` */
+Analysed<bool> TemplateRules::general_as_primary(Template of, Template partial)
+{
+    ScratchFrame<TemplateArgument> own(context.scratch);
+    for (TemplateParameter parameter : of.parameters())
+        own.append(Specializations(context).naming(parameter));
+    OwnedArray<TemplateArgument> deduced;
+    Restore<bool> partials(ordering, true);
+    return partial_matches(partial, partial, own.span(), deduced);
 }
 
 /* [temp.class.order]/1's order over the matching partial
@@ -670,6 +705,10 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
             return matches.failure();
         if (!*matches)
             continue;
+        /* [temp.expl.spec]/3: an explicit specialization in the class
+           template, of the very arguments */
+        if (!partial.parameter_count())
+            return Optional<Template>(partial);
         matched.append(partial);
         counts.append(mine.size());
         for (TemplateArgument argument : mine)
@@ -701,6 +740,21 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
     return Optional<Template>(chosen);
 }
 
+/* whether `a` is as long as `b`, which has no pack expansion, but for a
+   last argument that is one */
+bool TemplateRules::ends_beyond(Specialization a, Specialization b)
+{
+    OwnedArray<TemplateArgument> longer;
+    OwnedArray<TemplateArgument> shorter;
+    flatten(a, longer);
+    flatten(b, shorter);
+    bool expands = false;
+    for (TemplateArgument argument : shorter)
+        expands = expands || argument.expansion;
+    return !expands && longer.size() == shorter.size() + 1 &&
+           longer[longer.size() - 1].expansion;
+}
+
 /*
  * [temp.class.order]/1: `a` is more specialized than `b` when `b` matches
  * `a`'s template-id ([temp.func.order]: deduction from a's arguments,
@@ -714,6 +768,23 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
     OwnedArray<TemplateArgument> mine;
     for (TemplateArgument argument : arguments.arguments())
         mine.append(argument);
+    /* [temp.deduct.type]/9: "During partial ordering, if Ai was originally a
+       pack expansion: if P does not contain a template argument corresponding
+       to Ai then Ai is ignored" */
+    if (ends_beyond(arguments,
+                    context.specialization(
+                        *b.partial_of()->as_dependent_specialization()))) {
+        ignored_expansion = true;
+        TemplateArgument last = mine[mine.size() - 1];
+        mine.truncate(mine.size() - 1);
+        if (last.kind == TemplateArgumentKind::Pack) {
+            Specialization elements = context.elements(last);
+            OwnedArray<TemplateArgument> kept;
+            for (uint32_t i = 0; i + 1 < elements.argument_count(); i++)
+                kept.append(elements.argument(i));
+            mine.append(Specializations(context).pack(arguments_of(kept)));
+        }
+    }
     OwnedArray<TemplateArgument> deduced;
     Restore<bool> partial(ordering, true);
     return partial_matches(b, b, arguments_of(mine), deduced);

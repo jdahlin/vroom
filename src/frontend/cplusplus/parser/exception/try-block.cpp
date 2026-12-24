@@ -106,6 +106,7 @@ NodeIndex Parser::exception_declaration()
         return 0;
     DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
+    specifiers.definitions_parsed = true;
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;

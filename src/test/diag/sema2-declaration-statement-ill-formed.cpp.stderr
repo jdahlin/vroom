@@ -1,6 +1,8 @@
-sema2-declaration-statement-ill-formed.cpp:7:9: error: a parameter redeclared in the function's outermost block [basic.scope.block]
+sema2-declaration-statement-ill-formed.cpp:7:9: error: redefinition of 'a' [basic.scope.block]
+sema2-declaration-statement-ill-formed.cpp:5:11: note: previous definition is here
 sema2-declaration-statement-ill-formed.cpp:13:9: error: redefinition of 'b' [basic.def.odr]
 sema2-declaration-statement-ill-formed.cpp:12:9: note: previous definition is here
 sema2-declaration-statement-ill-formed.cpp:18:7: error: variable has incomplete type 'S' [basic.def]
-sema2-declaration-statement-ill-formed.cpp:23:18: error: a parameter redeclared in the function's outermost block [basic.scope.block]
+sema2-declaration-statement-ill-formed.cpp:23:18: error: redefinition of 'c' [basic.scope.block]
+sema2-declaration-statement-ill-formed.cpp:21:11: note: previous definition is here
 sema2-declaration-statement-ill-formed.cpp:28:19: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]

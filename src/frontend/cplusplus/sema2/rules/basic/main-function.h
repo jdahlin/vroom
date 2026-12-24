@@ -24,6 +24,9 @@ class MainFunction
     /* [basic.start.main]/2: its forms, (), (int, char **) and the
        environment clang takes after them */
     Checked check_parameters(Location at, ParameterList parameters);
+    /* /3: "The function main shall not be used within a program."
+       [impl.clang]: an extension */
+    void used(Location at);
 
   private:
     Context &context;

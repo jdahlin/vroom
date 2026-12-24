@@ -16,6 +16,7 @@
 #include "statements.h"
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
+#include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
 {
@@ -23,6 +24,7 @@ namespace cplusplus::sema2
 Analysed<Statement> StatementRules::statement(syntax::Statement written)
 {
     using Result = Analysed<sema2::Statement>;
+    PackNames own(context);
     return written.visit(Overloaded{
         [&](syntax::Statement s) -> Result {
             if (auto untyped = syntax::untyped_declaration(s); untyped.first) {
@@ -41,6 +43,19 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                         context.name(untyped.first),
                         context.name(untyped.name));
             }
+            /* [temp.names]/2: "name lookup finds ... one or more functions":
+               the name is a template's, and the `<` begins its arguments */
+            if (SyntaxElement name = syntax::name_before_less(s)) {
+                auto found =
+                    NameLookup(context).unqualified(context.name(name), name);
+                if (!found)
+                    return found.failure();
+                if (found->first() && found->first()->as_function())
+                    return context.ill_formed(s, "temp.names", "expected '>'");
+            }
+            /* (the parser's error) */
+            if (context.after_syntax_errors && syntax::in_error(s))
+                return Failed{Failure::Diagnosed};
             return context.not_yet(s, "stmt.pre", "this statement");
         },
         [&](CompoundStatement s) -> Result { return compound_statement(s); },
@@ -126,6 +141,11 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](GnuLocalLabelDeclaration s) -> Result { return local_labels(s); },
         [&](GnuComputedGoto s) -> Result { return computed_goto(s); },
         [&](MicrosoftSehTryStatement s) -> Result {
+            /* (Windows' exception handling) */
+            if (!context.is_windows())
+                return context.ill_formed(
+                    s, "ext:microsoft_seh",
+                    "SEH '__try' is not supported on this target");
             return context.not_yet(s, "ext:microsoft_seh", "__try");
         },
         [&](MicrosoftSehLeaveStatement s) -> Result {

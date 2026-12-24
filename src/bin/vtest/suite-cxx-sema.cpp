@@ -16,6 +16,7 @@
 // clang's canonical types recorded per place in clang-types-*.tsv (sema-claims.cpp), the lowering with the
 // recorded -O0 symbols; no clang runs here.
 #include "check.h"
+#include "sema2-corpus.h"
 #include "collector.h"
 #include "port/tree.h"
 #include "sema-claims.h"
@@ -29,6 +30,28 @@
 
 namespace vtest_suite
 {
+
+/* clang's resource include directory: the first lib/clang/N/include below $LLVM (default /usr/lib/llvm-23) */
+char *clang_resource_find()
+{
+    const char *llvm = getenv("LLVM");
+    if (!llvm || !*llvm)
+        llvm = "/usr/lib/llvm-23";
+    char *base = text_format("%s/lib/clang", llvm);
+    port::DirList entries(base);
+    if (!entries)
+        return nullptr;
+    char *found = nullptr;
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
+            continue;
+        char *candidate = text_format("%s/%s/include", base, name);
+        struct stat st = {};
+        if (!stat(candidate, &st))
+            found = candidate;
+    }
+    return found;
+}
 
 namespace
 {
@@ -1434,28 +1457,6 @@ void by_std_print()
            all.unsupported, all.we_reject, all.we_accept, all.not_parsed);
 }
 
-/* clang's resource include directory: the first lib/clang/N/include below $LLVM (default /usr/lib/llvm-23) */
-char *resource_find()
-{
-    const char *llvm = getenv("LLVM");
-    if (!llvm || !*llvm)
-        llvm = "/usr/lib/llvm-23";
-    char *base = text_format("%s/lib/clang", llvm);
-    port::DirList entries(base);
-    if (!entries)
-        return nullptr;
-    char *found = nullptr;
-    while (const char *name = entries.next()) {
-        if (name[0] == '.')
-            continue;
-        char *candidate = text_format("%s/%s/include", base, name);
-        struct stat st = {};
-        if (!stat(candidate, &st))
-            found = candidate;
-    }
-    return found;
-}
-
 /* rewrite clang-failures.txt (every kind) and
    clang-accepted.txt from what the runs produced */
 void lists_bless(const char *base)
@@ -1551,7 +1552,7 @@ int run_sema(const Host &h, const Options &o)
     if (!absolute)
         return 1;
     sema.scratch = absolute;
-    sema.resource = resource_find();
+    sema.resource = clang_resource_find();
     if (!sema.resource) {
         fprintf(stderr, "no clang resource include directory (LLVM=DIR: "
                         "DIR/lib/clang/N/include)\n");
@@ -1591,8 +1592,10 @@ int run_sema(const Host &h, const Options &o)
         for (int i = 0; i < sema.runs.n; i++)
             sema.slots.add();
     }
+    /* the slots are read here: a child process's would be lost with it */
+    bool isolated = !o.bless && !o.by_std;
     int status =
-        collector_run("cxx-sema", collector, judge_sema, nullptr, o, !o.bless);
+        collector_run("cxx-sema", collector, judge_sema, nullptr, o, isolated);
     if (o.bless)
         lists_bless(base);
     if (o.by_std)

@@ -246,6 +246,8 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
         return 0;
     if (!specifiers.node)
         return expected("a decl-specifier-seq", "dcl.fct");
+    if (specifiers.auto_type)
+        return auto_type_misplaced(specifiers.auto_type);
     if (placeholder && specifiers.placeholder)
         placeholder.value() = true;
     /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq of
@@ -256,6 +258,11 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Either, facts);
     if (failed())
+        return 0;
+    if (at(StandardKeyword::Requires) &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
         return 0;
     if (facts.name && !facts.qualified_id)
         names.declare_in(names.current(), facts.name, NameKind::Other);

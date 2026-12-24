@@ -161,12 +161,22 @@ class ConstantAddress
     }
     constexpr bool same_object(ConstantAddress other) const
     {
-        return ((bits ^ other.bits) & ~(past_end_bit | UINT32_MAX)) == 0;
+        return ((bits ^ other.bits) & ~(past_end_bit | UINT32_MAX)) == 0 &&
+               same_evaluation(other);
     }
     /* "represent the same address" ([basic.compound]/3) */
     constexpr bool same_place(ConstantAddress other) const
     {
-        return ((bits ^ other.bits) & ~(past_end_bit | path_mask)) == 0;
+        return ((bits ^ other.bits) & ~(past_end_bit | path_mask)) == 0 &&
+               same_evaluation(other);
+    }
+    /* [lex.string]/9: "whether successive evaluations of a string-literal
+       yield the same or a different object is unspecified": a
+       StringLiteral's union_path counts them */
+    constexpr bool same_evaluation(ConstantAddress other) const
+    {
+        return base() != Base::StringLiteral ||
+               union_path() == other.union_path();
     }
     /* (serials and positions past this are not kept) */
     static constexpr uint32_t index_mask = (1U << 27) - 1;

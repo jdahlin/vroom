@@ -1,8 +1,8 @@
 cxx-import-header-missing.cpp:2:7: error: 'int' file not found
     2 | import<int> f();
       |       ^
-cxx-import-header-missing.cpp:2:1: error: the rules of [temp.names] are not implemented yet: __preprocessed_import has no declaration the analysis knows: no scope has it
+cxx-import-header-missing.cpp:2:1: error: the C++ front end does not handle a declaration the parser kept as tokens yet
     2 | import<int> f();
-      | ^ refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:1997 (template_type)
-cxx-import-header-missing.cpp:2:1: note: refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:1997 (template_type)
+      | ^     - the parser stopped at '<': expected an identifier in the module-name ([module.unit])
+cxx-import-header-missing.cpp:2:7: note: the parser stopped at '<': expected an identifier in the module-name ([module.unit])
 2 errors generated.

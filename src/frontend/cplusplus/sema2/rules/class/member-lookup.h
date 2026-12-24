@@ -9,6 +9,7 @@
 
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
+#include "../../model/index-set.h"
 
 namespace cplusplus::sema2
 {
@@ -46,7 +47,10 @@ class MemberLookupRules
   private:
     struct LookupSet;
     static bool is_hidden(const LookupSet &set, uint32_t hidden);
-    void lookup_set(Class c, Name name, LookupSet &set);
+    /* `shared`: the virtual base classes searched, whose subobjects are in
+       a set to be merged already ([class.mi]/4: each is one) */
+    void lookup_set(Class c, Name name, LookupSet &set,
+                    IndexSet<DeclarationIndex> &shared);
     Context &context;
     Optional<const NameLookup &> by;
 };

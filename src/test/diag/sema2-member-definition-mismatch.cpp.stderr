@@ -4,5 +4,6 @@ sema2-member-definition-mismatch.cpp:9:25: error: nested name specifier 'A<type-
 sema2-member-definition-mismatch.cpp:13:28: error: out-of-line definition of 'g' does not match any declaration in 'C' [dcl.meaning]
 sema2-member-definition-mismatch.cpp:21:26: error: expected the class name after '~' to name a destructor [class.dtor]
 sema2-member-definition-mismatch.cpp:22:26: error: a constructor's declarator-id shall not be a template-id [class.ctor]
-sema2-member-definition-mismatch.cpp:23:61: error: a redeclaration of 'B' with another number of template parameters [temp.over.link]
+sema2-member-definition-mismatch.cpp:23:36: error: too many template parameters in template redeclaration [temp.over.link]
+sema2-member-definition-mismatch.cpp:19:31: note: previous template declaration is here
 sema2-member-definition-mismatch.cpp:25:25: error: a member defined outside a class template that has no definition [temp.mem.func]

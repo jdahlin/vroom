@@ -1,0 +1,52 @@
+sema2-kept-specializations.cpp:7:23: error: class template specialization of 'C' not in class 'A' or an enclosing namespace [temp.expl.spec]
+sema2-kept-specializations.cpp:3:31: note: explicitly specialized declaration is here
+sema2-kept-specializations.cpp:8:21: error: no function template matches function template specialization 'f' [temp.expl.spec]
+sema2-kept-specializations.cpp:9:20: error: variable template specialization of 'N' not in class 'A' or an enclosing namespace [temp.expl.spec]
+sema2-kept-specializations.cpp:5:35: note: explicitly specialized declaration is here
+sema2-kept-specializations.cpp:10:33: error: class template partial specialization of 'C' not in class 'A' or an enclosing namespace [temp.expl.spec]
+sema2-kept-specializations.cpp:3:31: note: explicitly specialized declaration is here
+sema2-kept-specializations.cpp:11:37: error: variable template partial specialization of 'N' not in class 'A' or an enclosing namespace [temp.expl.spec]
+sema2-kept-specializations.cpp:5:35: note: explicitly specialized declaration is here
+sema2-kept-specializations.cpp:12:26: error: non-friend class member 'C' cannot have a qualified name [dcl.meaning]
+sema2-kept-specializations.cpp:13:21: error: non-friend class member 'f' cannot have a qualified name [dcl.meaning]
+sema2-kept-specializations.cpp:14:20: error: non-friend class member 'N' cannot have a qualified name [dcl.meaning]
+sema2-kept-specializations.cpp:15:36: error: non-friend class member 'C' cannot have a qualified name [dcl.meaning]
+sema2-kept-specializations.cpp:16:37: error: non-friend class member 'N' cannot have a qualified name [dcl.meaning]
+sema2-kept-specializations.cpp:21:48: error: redefinition of a template [basic.def.odr]
+sema2-kept-specializations.cpp:26:34: error: class template partial specialization of 'C' not in class 'A' or an enclosing namespace [temp.class.spec]
+sema2-kept-specializations.cpp:27:31: error: cannot define or redeclare 'N' here because namespace 'C' does not enclose namespace 'A' [namespace.memdef]
+sema2-kept-specializations.cpp:29:78: error: no candidate function template was found for dependent member function template specialization [temp.expl.spec]
+sema2-kept-specializations.cpp:30:22: error: destructor cannot be declared consteval [dcl.constexpr]
+sema2-kept-specializations.cpp:33:16: error: constexpr variable 'q3' must be initialized by a constant expression [dcl.constexpr]
+sema2-kept-specializations.cpp:33:22: note: dereferencing a null pointer is not allowed in a constant expression
+sema2-kept-specializations.cpp:34:16: error: constexpr variable 'q4' must be initialized by a constant expression [dcl.constexpr]
+sema2-kept-specializations.cpp:34:23: note: cannot perform pointer arithmetic on null pointer
+sema2-kept-specializations.cpp:37:16: error: constexpr variable 'q5' must be initialized by a constant expression [dcl.constexpr]
+sema2-kept-specializations.cpp:37:27: note: cannot access field of null pointer or of one past the end of an object
+sema2-kept-specializations.cpp:38:16: error: constexpr variable 'q6' must be initialized by a constant expression [dcl.constexpr]
+sema2-kept-specializations.cpp:38:22: note: dereferencing a null pointer is not allowed in a constant expression
+sema2-kept-specializations.cpp:41:50: error: static data member 'u' already has an initializer [class.static.data]
+sema2-kept-specializations.cpp:39:92: note: previous initialization is here
+sema2-kept-specializations.cpp:48:21: error: duplicate member 'v1' [class.mem]
+sema2-kept-specializations.cpp:47:21: note: previous declaration is here
+sema2-kept-specializations.cpp:51:24: error: redefinition of 'Collision::S2<int>' [basic.def.odr]
+sema2-kept-specializations.cpp:50:24: note: previous definition is here
+sema2-kept-specializations.cpp:53:21: note: in instantiation of template class 'Collision<int, int>' requested here
+sema2-kept-specializations.cpp:56:31: error: explicit specialization cannot have a trailing requires clause unless it declares a function template [dcl.decl]
+sema2-kept-specializations.cpp:59:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:60:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:61:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:62:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:64:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:64:12: error: static data member definition cannot specify a storage class [dcl.stc]
+sema2-kept-specializations.cpp:65:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:65:12: error: static data member definition cannot specify a storage class [dcl.stc]
+sema2-kept-specializations.cpp:66:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:67:19: error: static data member definition cannot specify a storage class [dcl.stc]
+sema2-kept-specializations.cpp:68:19: error: static data member definition cannot specify a storage class [dcl.stc]
+sema2-kept-specializations.cpp:71:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:71:12: error: static data member definition cannot specify a storage class [dcl.stc]
+sema2-kept-specializations.cpp:72:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:72:12: error: static data member definition cannot specify a storage class [dcl.stc]
+sema2-kept-specializations.cpp:73:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+sema2-kept-specializations.cpp:74:19: error: static data member definition cannot specify a storage class [dcl.stc]

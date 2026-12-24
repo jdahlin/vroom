@@ -1,0 +1,11 @@
+sema2-friend-specifiers.cpp:5:19: error: 'const' is invalid in friend declarations [class.friend]
+sema2-friend-specifiers.cpp:6:16: error: 'friend' must appear first in a non-function declaration [class.friend]
+sema2-friend-specifiers.cpp:8:25: error: typedef 'I' cannot be referenced with the 'class' specifier [dcl.type.elab]
+sema2-friend-specifiers.cpp:7:13: note: declared here
+sema2-friend-specifiers.cpp:10:19: error: use of 'U' with tag type that does not match previous declaration [dcl.type.elab]
+sema2-friend-specifiers.cpp:9:7: note: previous use is here
+sema2-friend-specifiers.cpp:12:20: error: non-constexpr declaration of 'A' follows constexpr declaration [dcl.constexpr]
+sema2-friend-specifiers.cpp:13:30: error: exception specification in declaration does not match previous declaration [except.spec]
+sema2-friend-specifiers.cpp:14:23: error: 'volatile' is invalid in friend declarations [class.friend]
+sema2-friend-specifiers.cpp:14:49: error: 'const' is invalid in friend declarations [class.friend]
+sema2-friend-specifiers.cpp:14:55: error: 'friend' must appear first in a non-function declaration [class.friend]

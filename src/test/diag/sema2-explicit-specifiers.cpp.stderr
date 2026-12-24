@@ -1,0 +1,16 @@
+sema2-explicit-specifiers.cpp:5:39: error: explicit specifier argument is not a constant expression [except.spec]
+sema2-explicit-specifiers.cpp:5:39: note: negative shift count -1
+sema2-explicit-specifiers.cpp:6:7: note: in instantiation of template class 'E<-1>' requested here
+sema2-explicit-specifiers.cpp:6:7: error: excess elements in struct initializer [dcl.init]
+sema2-explicit-specifiers.cpp:7:45: error: cannot create object of function type 'void ()' [dcl.init]
+sema2-explicit-specifiers.cpp:8:12: note: in instantiation of template class 'F<void ()>' requested here
+sema2-explicit-specifiers.cpp:8:12: error: no viable conversion from 'int' to 'F<void ()>' [dcl.init]
+sema2-explicit-specifiers.cpp:10:24: error: explicit specifier argument is not a constant expression [except.spec]
+sema2-explicit-specifiers.cpp:10:26: note: negative shift count -1
+sema2-explicit-specifiers.cpp:11:29: error: explicit specifier argument is not a constant expression [except.spec]
+sema2-explicit-specifiers.cpp:11:29: note: read of non-const variable 'n' is not allowed in a constant expression
+sema2-explicit-specifiers.cpp:11:5: note: declared here
+sema2-explicit-specifiers.cpp:12:30: error: noexcept specifier argument is not a constant expression [except.spec]
+sema2-explicit-specifiers.cpp:12:32: note: negative shift count -1
+sema2-explicit-specifiers.cpp:13:29: error: duplicate 'explicit' declaration specifier [dcl.fct.spec]
+sema2-explicit-specifiers.cpp:13:56: warning: duplicate 'explicit' declaration specifier [-Wduplicate-decl-specifier]

@@ -26,6 +26,7 @@
 #include "range-for.h"
 #include "../basic/argument-dependent-lookup.h"
 #include "../class/member-lookup.h"
+#include "../declaration/coroutine-definition.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -160,7 +161,8 @@ Checked RangeForRules::class_ends(Expression object, Class c)
    the statement declares */
 Analysed<bool> RangeForRules::ends_wait(Expression initializer)
 {
-    if (initializer.is_type_dependent())
+    if (initializer.is_type_dependent() ||
+        (awaits && context.coroutine.templated))
         return true;
     auto c = initializer.type().as_class();
     if (!c || !c->is_pattern())
@@ -249,6 +251,10 @@ Checked RangeForRules::ends(Analysed<Expression> begin_expr,
         return begin_expr.failure();
     if (!end_expr)
         return end_expr.failure();
+    if (awaits)
+        begin_expr = CoroutineRules(context, where).await_value(*begin_expr);
+    if (!begin_expr)
+        return begin_expr.failure();
     auto made_first = exposition(*begin_expr, Type::placeholder());
     if (!made_first)
         return made_first.failure();
@@ -272,6 +278,8 @@ Checked RangeForRules::ends(Analysed<Expression> begin_expr,
                                   differ->type());
     condition = **tested;
     auto next = expressions.increment_values(where, 0, named(*first));
+    if (next && awaits)
+        next = CoroutineRules(context, where).await_value(*next);
     if (!next)
         return next.failure();
     increment = *next;
