@@ -10166,6 +10166,10 @@ E	174:31-174:32	prvalue	int	0
 @	SemaCXX/builtin-structured-binding-size.cpp	-std=c++2c
 D	7:37	int
 D	76:5	int
+D	104:6	void (int *, int)
+D	108:16	int[14]
+D	237:5	int
+D	245:5	int
 E	9:19-9:20	prvalue	int	1
 E	9:29-9:30	prvalue	int	2
 E	10:18-10:19	prvalue	int	1
@@ -10176,6 +10180,9 @@ E	69:53-69:64	-
 E	70:49-70:50	-
 E	70:49-70:64	-
 E	70:53-70:64	-
+E	104:21-104:23	-
+E	108:22-108:24	-
+E	134:37-134:38	-
 @	SemaCXX/builtin-type-order.cpp	-std=c++20 -DITANIUM
 D	40:7	int
 E	73:15-73:73	prvalue	bool
@@ -10193,9 +10200,21 @@ E	13:19-13:25	lvalue	void *
 D	4:7	unsigned long
 E	4:24-4:35	prvalue	unsigned long	4
 @	SemaCXX/builtin_vectorelements.cpp	-std=c++20 -isystem @RESOURCE@
+D	16:6	void ()
+D	23:9	int
+D	38:17	const int
+D	39:17	const int
+D	46:5	int
+D	49:5	int
+D	50:5	int
+D	51:5	int
+D	54:5	int
 D	60:5	int
 D	61:5	int
+E	17:42-17:44	-
 E	48:46-48:48	-
+E	60:9-60:19	prvalue	int
+E	61:9-61:21	prvalue	int
 @	SemaCXX/builtins-arm.cpp	-std=gnu++17
 D	4:5	int (const std::__va_list &)
 @	SemaCXX/builtins-elementwise-math.cpp	-std=c++17 -pedantic

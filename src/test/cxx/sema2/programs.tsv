@@ -2350,6 +2350,7 @@ sema2-base-conversions	compiles
 sema2-base-specifier-access	compiles
 sema2-befriended-twice	compiles
 sema2-binary-operators	compiles
+sema2-binding-packs	compiles
 sema2-bit-cast-values	compiles
 sema2-bit-field-layouts	compiles
 sema2-bit-field-of-dependent-width	compiles

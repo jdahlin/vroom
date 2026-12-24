@@ -343,12 +343,26 @@ Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
     if (block.kind() != ScopeKind::Block)
         return done;
     Scope around = *block.enclosing();
-    if (around.kind() != ScopeKind::FunctionParameters ||
-        !around.find(context.name(id)))
+    if (around.kind() != ScopeKind::FunctionParameters)
         return done;
-    return context.ill_formed(id, "basic.scope.block",
-                              "a parameter redeclared in the function's "
-                              "outermost block");
+    Name name = context.name(id);
+    auto earlier = around.find(name);
+    /* [expr.prim.lambda.capture]/6: an init-capture's "declarative region is
+       the lambda-expression's compound-statement" */
+    if (auto body = context.lambda_body; !earlier && body) {
+        Closure closure = *body->closure.closure();
+        for (auto c = closure.first_capture(); c; c = closure.next_capture(*c))
+            if (Capture capture = closure.capture(*c);
+                capture.kind.declared &&
+                Declaration(capture.member).name() == name)
+                earlier = Declaration(capture.member);
+    }
+    if (!earlier)
+        return done;
+    Failed failed = context.ill_formed(id, "basic.scope.block",
+                                       "redefinition of '{}'", name);
+    context.note(earlier->where(), "previous definition is here");
+    return failed;
 }
 
 /* [basic.scope.block]/3: "Names declared in the init-statement, the

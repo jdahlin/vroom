@@ -461,6 +461,9 @@ TemplateRules::deduced_specialization(Template of,
                          "while checking constraint satisfaction for template "
                          "'{}' required here",
                          Declaration(of));
+        /* ([impl.clang]: the error made, the candidate is not viable) */
+        if (!satisfied && called_at && context.errors() != errors)
+            return Optional<Function>();
         if (!satisfied)
             return satisfied.failure();
         if (!holds(*satisfied)) {

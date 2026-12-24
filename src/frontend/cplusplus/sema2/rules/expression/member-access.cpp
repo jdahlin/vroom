@@ -561,12 +561,10 @@ ExpressionRules::member_expression(const MemberLookup &member)
         named = *function;
     }
     if (named) {
-        /* (in an instantiation its definition's access held, [temp.res]) */
-        if (member.member)
-            if (Checked checked = AccessRules(context).accessible_found(
-                    member.member, member.found);
-                !checked)
-                return checked.failure();
+        if (Checked checked = AccessRules(context).accessible_found(
+                member.place, member.found);
+            !checked)
+            return checked.failure();
         /* (an object named, or *this, has nothing to evaluate) */
         Expression object = member.object;
         while (object.kind() == ExpressionKind::Member &&

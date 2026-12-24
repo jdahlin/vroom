@@ -521,6 +521,52 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
     return new (context) FunctionName(at, function);
 }
 
+static const char *kind_of_template(Template t)
+{
+    if (t.is_concept())
+        return "concept";
+    if (t.templated() == DeclarationKind::Variable)
+        return "variable template";
+    if (t.templated() == DeclarationKind::TypeAlias)
+        return "alias template";
+    return "class template";
+}
+
+/* the declaration of a name that is no expression (clang's words) */
+Failed ExpressionRules::names_no_value(SyntaxElement at, Declaration named)
+{
+    static constexpr const char *label = "expr.prim.id.unqual";
+    const char *kind = "";
+    const char *declared = "declared here";
+    Failed failed{Failure::Diagnosed};
+    if (named.as_namespace())
+        return context.ill_formed(at, label,
+                                  "unexpected namespace name '{}': expected "
+                                  "expression",
+                                  named.name());
+    if (named.as_type_alias())
+        return context.ill_formed(at, label,
+                                  "unexpected type name '{}': expected "
+                                  "expression",
+                                  named.name());
+    if (named.as_template_parameter() == TemplateParameterKind::Template)
+        kind = "template template parameter";
+    else if (auto t = named.as_template())
+        kind = kind_of_template(*t);
+    if (*kind) {
+        failed = context.ill_formed(at, label,
+                                    "use of {} '{}' requires template "
+                                    "arguments",
+                                    kind, named.name());
+        declared = "template is declared here";
+    } else {
+        failed = context.ill_formed(at, label, "'{}' does not refer to a value",
+                                    named.name());
+    }
+    context.note(named.where(), "{}", declared);
+    return failed;
+}
+
 /* [expr.prim.id]/2: "An id-expression that denotes a non-static data member
    or non-static member function of a class can only be used" in a class
    member access, to form a pointer to member, ...; [expr.ref]/6.3.2: "The
@@ -592,9 +638,7 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
             continue;
         }
         if (!function)
-            return context.not_yet(at, "expr.prim.id.unqual",
-                                   "a name of anything but a variable or "
-                                   "functions");
+            return names_no_value(at, d);
         if (function->object_class())
             of_objects++;
         /* [temp.dep.expr]/3: a template-id of a member template of the

@@ -282,6 +282,9 @@ PRODUCTION(clang_generic_selection, "primary-expression", "clang-generic-selecti
 /* clang: auto [] = e; */
 PRODUCTION(clang_empty_structured_binding, "simple-declaration",
            "attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ ] initializer ;")
+/* P1061R10 [dcl.pre] sb-identifier */
+PRODUCTION(clang_structured_binding_packs, "identifier-list", "... identifier")
+PRODUCTION(clang_structured_binding_packs, "identifier-list", "identifier-list , ... identifier")
 /* N4775 [stmt.ranged] */
 PRODUCTION(clang_for_co_await, "iteration-statement",
            "for co_await ( init-statement_opt for-range-declaration : for-range-initializer ) statement")

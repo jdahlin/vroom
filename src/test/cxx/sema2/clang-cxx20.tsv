@@ -2,7 +2,7 @@
 CXX/basic/basic.def.odr/p2-typeid.cpp	agree
 CXX/basic/basic.def.odr/p2.cpp	agree
 CXX/basic/basic.link/p8.cpp	agree
-CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	expr.prim.id.unqual
+CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	stmt.pre
 CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	agree
 CXX/class.derived/class.virtual/p6.cpp	agree
 CXX/class/class.bit/p1.cpp	agree
@@ -106,7 +106,7 @@ CXX/drs/cwg439.cpp	agree
 CXX/drs/cwg441.cpp	agree
 CXX/drs/cwg462.cpp	agree
 CXX/drs/cwg492.cpp	agree
-CXX/drs/cwg4xx.cpp	not-yet	expr.prim.id.unqual
+CXX/drs/cwg4xx.cpp	not-yet	class.friend
 CXX/drs/cwg519.cpp	agree
 CXX/drs/cwg563.cpp	agree
 CXX/drs/cwg571.cpp	agree
@@ -134,7 +134,7 @@ CXX/expr/expr.const/p6-2a.cpp	not-yet	expr.const
 CXX/expr/expr.const/p8-2a.cpp	agree
 CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	agree
 CXX/expr/expr.prim/expr.prim.id/mixed-constraints.cpp	agree
-CXX/expr/expr.prim/expr.prim.id/p3.cpp	not-yet	expr.prim.id.unqual
+CXX/expr/expr.prim/expr.prim.id/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.id/p4.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p17.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p5.cpp	agree
@@ -261,8 +261,8 @@ SemaCXX/builtin-std-move-nobuiltin.cpp	agree
 SemaCXX/builtin-std-move-nobuiltin.cpp#2	agree
 SemaCXX/builtin-std-move.cpp	agree
 SemaCXX/builtin-std-move.cpp#2	agree
-SemaCXX/builtin-type-order.cpp	not-yet	expr.prim.id.unqual
-SemaCXX/builtin-type-order.cpp#2	not-yet	expr.prim.id.unqual
+SemaCXX/builtin-type-order.cpp	not-parsed
+SemaCXX/builtin-type-order.cpp#2	not-parsed
 SemaCXX/builtin_vectorelements.cpp	not-parsed
 SemaCXX/c99.cpp	not-yet	dcl.init.aggr
 SemaCXX/char8_t.cpp	agree
@@ -348,7 +348,7 @@ SemaCXX/cxx11-attributes-on-using-declaration.cpp	not-yet	namespace.udecl
 SemaCXX/cxx11-default-member-initializers.cpp	not-yet	class.mem
 SemaCXX/cxx17-compat.cpp	agree
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
-SemaCXX/cxx1y-variable-templates_top_level.cpp	not-yet	expr.prim.id.unqual
+SemaCXX/cxx1y-variable-templates_top_level.cpp	not-yet	temp.over.link
 SemaCXX/cxx1z-constexpr-lambdas.cpp	agree
 SemaCXX/cxx1z-decomposition.cpp	agree
 SemaCXX/cxx20-c99-designator.cpp	agree
@@ -515,7 +515,7 @@ SemaCXX/warn-global-constructors.cpp	agree
 SemaCXX/warn-implicit-unicode-conversions.cpp	agree
 SemaCXX/warn-maybe-unused-private-field.cpp	agree
 SemaCXX/warn-self-comparisons.cpp	agree
-SemaCXX/warn-shadow-in-lambdas.cpp	not-yet	expr.prim.id.unqual
+SemaCXX/warn-shadow-in-lambdas.cpp	agree
 SemaCXX/warn-thread-safety-analysis.cpp	not-yet	basic.scope.param
 SemaCXX/warn-thread-safety-analysis.cpp#2	not-yet	basic.scope.param
 SemaCXX/warn-thread-safety-late-parsing-instantiation.cpp	not-yet	basic.scope.param
@@ -657,8 +657,8 @@ SemaTemplate/operator-template.cpp	agree
 SemaTemplate/pr52909.cpp	agree
 SemaTemplate/pr52970.cpp	agree
 SemaTemplate/recovery-crash-cxx20.cpp	agree
-SemaTemplate/sort-types-builtin.cpp	not-yet	expr.prim.id.unqual
-SemaTemplate/sort-types-builtin.cpp#2	not-yet	expr.prim.id.unqual
+SemaTemplate/sort-types-builtin.cpp	not-yet	lex.name
+SemaTemplate/sort-types-builtin.cpp#2	not-yet	lex.name
 SemaTemplate/subst-into-subst.cpp	agree
 SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
 SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	temp.arg.nontype
@@ -994,7 +994,7 @@ SemaCXX/builtin-operator-new-delete.cpp	agree
 SemaCXX/builtin-ptrtomember-ambig.cpp	agree
 SemaCXX/builtin-ptrtomember-overload-1.cpp	agree
 SemaCXX/builtin-ptrtomember-overload.cpp	agree
-SemaCXX/builtin-structured-binding-size.cpp	not-parsed
+SemaCXX/builtin-structured-binding-size.cpp	not-yet	ext:clang_vla
 SemaCXX/builtin_objc_msgSend.cpp	agree
 SemaCXX/builtin_templates_invalid_parameters.cpp	agree
 SemaCXX/builtins-arm.cpp	agree

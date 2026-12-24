@@ -388,6 +388,8 @@ class DeclarationRules
     struct BoundName {
         Name name;
         Location where;
+        /* [ext:clang_structured_binding_packs]: `... name` */
+        bool pack = false;
     };
     Analysed<Type> range_bindings(cplusplus::ForRangeDeclaration written,
                                   ScratchFrame<BoundName> *names);
@@ -875,10 +877,20 @@ class DeclarationRules
     void declare_binding(BoundName name, Type type, Expression lvalue,
                          const VariableSpecifics &specifics);
     Checked as_many_names(Location at, Type type, uint64_t count,
-                          uint32_t names);
+                          const ScratchFrame<BoundName> &written,
+                          ScratchFrame<BoundName> &each);
+    Checked known_bindings(Location at, Expression initial,
+                           const ScratchFrame<BoundName> &names);
     Checked bind_elements(Variable e, const VariableSpecifics &specifics,
                           const ScratchFrame<BoundName> &names);
     static Optional<Class> class_of_members(Class c, Optional<Class> &other);
+    Analysed<Optional<Class>> members_bound(Location at, Type type, Class c,
+                                            ScratchFrame<DataMember> &members);
+
+  public:
+    Analysed<Optional<uint64_t>> binding_size(Location at, Type type);
+
+  private:
     Checked bind_members(Variable e, Class c,
                          const VariableSpecifics &specifics,
                          const ScratchFrame<BoundName> &names);

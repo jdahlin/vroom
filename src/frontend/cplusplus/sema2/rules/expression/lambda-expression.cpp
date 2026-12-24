@@ -114,6 +114,8 @@ Checked LambdaRules::captures_not_shadowed(
     Closure closure, FunctionParameters list,
     const ScratchFrame<TemplateParameter> &parameters)
 {
+    /* (each capture's error is its own) */
+    Failures shadowing;
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
          c = closure.next_capture(*c)) {
         Capture capture = closure.capture(*c);
@@ -135,17 +137,18 @@ Checked LambdaRules::captures_not_shadowed(
             return failed;
         }
         for (TemplateParameter parameter : parameters) {
-            if (!parameter.name || !(*parameter.name == named.name()) ||
-                !capture.kind.declared)
+            if (!parameter.name || !(*parameter.name == named.name()))
                 continue;
-            Failed failed = context.ill_formed(
-                named.where(), "temp.local",
-                "declaration of '{}' shadows template parameter", named.name());
+            shadowing.add(context.ill_formed(
+                Declaration(capture.member).where(), "temp.local",
+                "declaration of '{}' shadows template parameter",
+                named.name()));
             context.note(parameter.where, "template parameter is declared "
                                           "here");
-            return failed;
         }
     }
+    if (shadowing)
+        return shadowing.failed();
     return done;
 }
 

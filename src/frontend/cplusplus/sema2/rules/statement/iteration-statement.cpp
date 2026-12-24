@@ -133,6 +133,9 @@ namespace
 /* records the names of a structured binding as refused */
 struct RefusedBindings {
     Context &context;
+    void ellipsis(SyntaxElement)
+    {
+    }
     void append(SyntaxElement identifier)
     {
         context.declarator_refused(identifier);

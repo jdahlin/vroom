@@ -1124,7 +1124,8 @@ void structured_binding_pointers(Written d, Out *out)
     }
 }
 
-/* its identifiers, in order, and its ref-qualifier */
+/* its identifiers, in order, each pack's after its `...`, and its
+   ref-qualifier */
 struct StructuredBindingParts {
     bool lvalue_reference = false, rvalue_reference = false;
     /* a ptr-operator that is no reference, before its [ */
@@ -1149,13 +1150,18 @@ StructuredBindingParts structured_binding_parts(Written d, Out *out)
             (!inside &&
              (e.is(PreprocessingOpOrPunc::Star) ||
               (!e.is_token() && e.kind() == SyntaxKind::PtrOperator)));
+        if (inside && e.is(PreprocessingOpOrPunc::Ellipsis))
+            out->ellipsis(e);
         if (inside && e.is_identifier())
             out->append(e);
     }
     if (auto list = d.identifier_list())
-        for (SyntaxElement e : list.elements())
+        for (SyntaxElement e : list.elements()) {
+            if (e.is(PreprocessingOpOrPunc::Ellipsis))
+                out->ellipsis(e);
             if (e.is_identifier())
                 out->append(e);
+        }
     return parts;
 }
 

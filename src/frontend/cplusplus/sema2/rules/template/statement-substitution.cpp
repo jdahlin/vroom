@@ -638,7 +638,9 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
     }
     ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
     for (Variable binding : bound)
-        names.append({.name = binding.name(), .where = binding.where()});
+        names.append({.name = binding.name(),
+                      .where = binding.where(),
+                      .pack = names_pack(binding)});
     if (names.empty()) {
         auto one_element = loop.element(again);
         if (!one_element)
@@ -648,11 +650,12 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
         if (Checked made = loop.bindings(variable.where(), **declared, names);
             !made)
             return made.failure();
-        uint32_t next = 0;
+        ScratchFrame<Variable> made_here(context.scratch);
         for (Declaration d : context.scope().members_after(none_value))
             if (auto instance = d.as_variable();
                 instance && instance->binding())
-                rename(bound[next++], *instance);
+                made_here.append(*instance);
+        rename_bindings(bound, made_here);
     }
     auto body = substatement(pattern.body(), ScopeEntry::Free);
     if (!body)
@@ -690,7 +693,9 @@ Checked Substitution::bind(Statement pattern, Variable e)
         if (after && !variable.binding())
             break;
         if (after)
-            names.append({.name = variable.name(), .where = variable.where()});
+            names.append({.name = variable.name(),
+                          .where = variable.where(),
+                          .pack = names_pack(variable)});
         after = after || variable == e;
     }
     Scope block = context.scope();
@@ -706,22 +711,37 @@ Checked Substitution::bind(Statement pattern, Variable e)
         return bound.failure();
     /* (the pattern's binding of each new one, by its name) */
     after = false;
-    ScratchFrame<Variable> bound_here(context.scratch);
-    for (Declaration d : block.members_after(before))
-        if (auto variable = d.as_variable())
-            bound_here.append(*variable);
-    uint32_t next = 0;
+    ScratchFrame<Variable> bound(context.scratch);
     for (Variable variable : pattern.variables()) {
         if (after && !variable.binding())
             break;
-        if (after) {
-            while (!bound_here[next].binding())
-                next++;
-            rename(variable, bound_here[next++]);
-        }
+        if (after)
+            bound.append(variable);
         after = after || variable == e;
     }
+    ScratchFrame<Variable> bound_here(context.scratch);
+    for (Declaration d : block.members_after(before))
+        if (auto variable = d.as_variable(); variable && variable->binding())
+            bound_here.append(*variable);
+    rename_bindings(bound, bound_here);
     return done;
+}
+
+/* the pattern's bindings `from` are the instance's `to`, a pack the ones the
+   others leave ([ext:clang_structured_binding_packs]) */
+void Substitution::rename_bindings(const ScratchFrame<Variable> &from,
+                                   const ScratchFrame<Variable> &to)
+{
+    uint32_t next = 0;
+    for (Variable variable : from) {
+        if (!names_pack(variable)) {
+            rename(variable, to[next++]);
+            continue;
+        }
+        rename_pack(variable);
+        for (uint32_t i = to.size() + 1 - from.size(); i > 0; i--)
+            pack_element(to[next++]);
+    }
 }
 
 /* [dcl.constexpr]/10, [dcl.constinit]/2: a local variable's initializer,

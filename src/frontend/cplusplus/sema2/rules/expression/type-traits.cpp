@@ -365,6 +365,13 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         if (argument[i].is(PreprocessingOpOrPunc::Ellipsis))
             continue;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
+        if (!id && trait == TypeTraitKind::VectorElements) {
+            auto operand = operand_type(argument[i]);
+            failures.add(operand);
+            if (operand)
+                types.append(*operand);
+            continue;
+        }
         if (!id) {
             failures.add(context.ill_formed(
                 argument[i], "ext:clang_type_traits", "expected a type"));
@@ -393,6 +400,20 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                        {types.data(), types.size()});
 }
 
+/* the type of an unevaluated operand (its reference gone, as in typeof) */
+Analysed<Type> ExpressionRules::operand_type(SyntaxElement written)
+{
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
+    auto e = expression(written);
+    if (!e)
+        return e.failure();
+    if (e->type() == context.dependent_type())
+        return context.type_transformation(TypeTransformation::Typeof,
+                                           context.dependent_decltype(*e));
+    return e->type();
+}
+
 /* [ext:clang_type_traits] `which` asked about `types`; of a dependent
    type, a value-dependent expression, asked again at each instantiation
    ([temp.dep.constexpr]) */
@@ -401,7 +422,9 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
                                                   CheckedSpan<const Type> types)
 {
     Type result = Type::fundamental(FundamentalType::Bool);
-    if (which == TypeTraitKind::ArrayRank)
+    if (which == TypeTraitKind::ArrayRank ||
+        which == TypeTraitKind::VectorElements ||
+        which == TypeTraitKind::StructuredBindingSize)
         result = Type::fundamental(context.size_type());
     bool dependent = false;
     for (Type type : types)
@@ -420,6 +443,25 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
                                   "type trait requires {} arguments; have {}",
                                   common::Int128{shape.arity},
                                   common::Int128{types.size()});
+    if (which == TypeTraitKind::VectorElements) {
+        auto vector = types[0].as_vector();
+        if (!vector)
+            return context.ill_formed(at, "ext:clang_type_traits",
+                                      "argument to __builtin_vectorelements "
+                                      "must be of vector type");
+        return new (context)
+            TypeTraitExpression(at, result, vector->lanes(), which, types);
+    }
+    if (which == TypeTraitKind::StructuredBindingSize) {
+        auto size = DeclarationRules(context).binding_size(at, types[0]);
+        if (!size)
+            return size.failure();
+        if (!*size)
+            return context.ill_formed(at, "ext:clang_type_traits",
+                                      "type '{}' cannot be bound", types[0]);
+        return new (context) TypeTraitExpression(
+            at, result, static_cast<uint32_t>(**size), which, types);
+    }
     if (which == TypeTraitKind::IsSame)
         return new (context)
             TypeTraitExpression(at, result, types[0] == types[1], which, types);

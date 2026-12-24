@@ -196,6 +196,9 @@ EXTENSION(ClangDeductionGuideAttributes, "clang_deduction_guide_attributes", Cla
 EXTENSION(ClangEmptyStructuredBinding, "clang_empty_structured_binding", Clang,
           "clang: a structured binding declaration of no identifiers, auto [] = e, "
           "warned of (-Wempty-decomposition)")
+EXTENSION(ClangStructuredBindingPacks, "clang_structured_binding_packs", Clang,
+          "C++26's structured binding packs (P1061R10) before C++26: "
+          "auto [x, ...rest] = e in a template, warned of (-Wc++26-extensions)")
 EXTENSION(ClangForCoAwait, "clang_for_co_await", Clang,
           "the Coroutines TS (N4775) [stmt.ranged]: for co_await, a range-based for "
           "statement that awaits its begin-expr and each increment, deprecated")

@@ -348,6 +348,7 @@ class ExpressionRules
     overload_set(SyntaxElement at, LookupResult found,
                  Optional<SyntaxElement> written,
                  Optional<Location> address_of_member = {});
+    Failed names_no_value(SyntaxElement at, Declaration named);
     Failed non_static_named(SyntaxElement at);
     Analysed<Expression> function_value(Location at, Function function);
     Checked not_being_deduced(SyntaxElement identifier, Name name,
@@ -631,6 +632,7 @@ class ExpressionRules
     /* [expr.ass] */
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
+    Analysed<Type> operand_type(SyntaxElement written);
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
     Analysed<Expression> value_category_trait(
         ClangTypeTraitExpression written, SyntaxElement keyword, bool lvalue,

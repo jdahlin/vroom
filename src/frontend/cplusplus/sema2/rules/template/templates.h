@@ -920,6 +920,8 @@ class Substitution
        an expansion), and the value of each */
     Analysed<Optional<uint32_t>> elements_of(Expression pattern);
     Analysed<Expression> element_of(Expression pattern, uint32_t i);
+    void rename_bindings(const ScratchFrame<Variable> &from,
+                         const ScratchFrame<Variable> &to);
     void record_local(Variable pattern, Variable instance);
     Optional<Variable> enclosing_instance(Variable pattern) const;
     /* ... the last binding of `from`, if one */

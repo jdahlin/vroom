@@ -160,6 +160,15 @@ Analysed<bool> TemplateRules::eligible_member(Substitution &substitution,
     return true;
 }
 
+/* where the expression begins */
+static Location leftmost(Expression e)
+{
+    while (e.operand_count() &&
+           SourceReader::precedes(e.operand(0).where(), e.where()))
+        e = e.operand(0);
+    return e.where();
+}
+
 static bool names_diagnosed(Expression e)
 {
     if (e.kind() != ExpressionKind::Name || !e.declaration())
@@ -443,7 +452,7 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
         return context.not_yet(point, "temp.constr.atomic",
                                "a constraint on an ill-formed variable");
     if (!*constant)
-        return context.ill_formed(point, "temp.constr.atomic",
+        return context.ill_formed(leftmost(constraint), "temp.constr.atomic",
                                   "substitution into constraint expression "
                                   "resulted in a non-constant expression");
     if (!(**constant == ConstantValue{}))
