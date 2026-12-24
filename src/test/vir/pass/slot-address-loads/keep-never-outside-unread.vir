@@ -2,7 +2,7 @@
 -; PASSES: canon,slot-address-loads
 -; CHANGES: no
 -; EQUIV: @f 3
--; one of the two is no slot: its load could trap where it is not chosen
+-; one of the two is no slot, and these bytes of it were not read: the load could trap where it is not chosen
 vir 1
 target x86_64-linux
 -sig %s = (int, int) -> none

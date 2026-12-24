@@ -62,12 +62,12 @@ b1(v8:i64, v9:i64):                     ; loop to b2 depth 1; v8 r0, v9 r1
   v10:i32 = icmp.slt v8, v0             ; r0, r4 -> r3
   brif v10, b2, b3                      ; r3
 b2:
-  v11:i64 = and v9, v4                  ; r1, r5 -> r1
-  v12:i64 = add v11, v5                 ; r1, r2 -> r1
-  ; reload r3 <- v6 (ss4)
-  v13:i64 = xor v12, v6                 ; r1, r3 -> r1
+  v11:i64 = and v9, v4                  ; r1, r5 -> r3
+  v12:i64 = add v11, v5                 ; r3, r2 -> r3
+  ; reload r1 <- v6 (ss4)
+  v13:i64 = xor v12, v6                 ; r3, r1 -> r3
   v14:i64 = add v8, 1                   ; r0, - -> r0
-  br b1(v14, v13)                       ; r0, r1
+  br b1(v14, v13)                       ; r0, r3
 b3:
   ; reload r2 <- v7 (ss1)
   v15:i64 = add v9, v7                  ; r1, r2 -> r0
@@ -76,8 +76,9 @@ b3:
   ret v16                               ; r0
 }
 ; edge b0.0 -> b1: ss1 <- r0 (v7); ss5 <- r5 (v1); r2 <- ss3 (v5); r1 <- 0; r0 <- 0; r5 <- ss2 (v4)
+; edge b2.0 -> b1: r1 <- r3 (v13)
 ; spill slots: ss0(8): v3 ss1(8): v2 v7 ss2(8): v4 ss3(8): v5 ss4(8): v6 ss5(8): v1
 ; callee-saved: r4 (b0) r5 (b0)
-; spills 7 reloads 5 remats 0 moves 4 swaps 0 stores 5; edges 1: moves 0 reloads 2 remats 2 stores 2 xchg 0; slots 6 callee 2
+; spills 7 reloads 5 remats 0 moves 4 swaps 0 stores 5; edges 2: moves 1 reloads 2 remats 2 stores 2 xchg 0; slots 6 callee 2
 ; sweep @f: 144 configurations, 0 failed
-; mutants @f: parameter 3/3 moved 8/8 slot 6/6 caught
+; mutants @f: parameter 3/3 moved 9/9 slot 6/6 caught

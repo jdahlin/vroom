@@ -75,9 +75,6 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
         for (uint32_t p : with_vtt)
             parameters.append(p);
     }
-    /* (the inliners do not follow the result object) */
-    if (built_in_place(f.operand) && result_in_memory(f.operand))
-        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
     /* [impl.clang] the parameters destroyed here, not by the caller: their
        address is taken.  An inheriting constructor hands its own on to the
        constructor it inherits, which destroys them */

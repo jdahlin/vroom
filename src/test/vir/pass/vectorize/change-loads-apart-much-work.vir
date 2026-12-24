@@ -109,28 +109,27 @@ b3:
 +b7:
 +  br b6(v27, v28, v65, v66)
 +b8:
-+  v68:i64 = mul v8, 1
-+  v69:i64 = add 0, v68
-+  br b9(v69)
-+b9(v70:i64):
-+  br b10(v70)
-+b10(v71:i64) short:
-+  v72:i32 = icmp.sge v71, v2
-+  brif v72, b12, b11
++  v68:i64 = add 0, v8
++  br b9(v68)
++b9(v69:i64):
++  br b10(v69)
++b10(v70:i64) short:
++  v71:i32 = icmp.sge v70, v2
++  brif v71, b12, b11
 +b11:
-+  v73:i64 = mul v71, 4
-+  v74:i64 = mul v71, 8
-+  v75:ptr = ptradd v0, v73
-+  v76:ptr = ptradd v1, v74
-+  v77:i32 = load.4u v76
-+  v78:i32 = add v77, v3
-+  v79:i32 = xor v78, 77
-+  v80:i32 = sub v79, v3
-+  v81:i32 = and v80, 4095
-+  store.4 v75, v81
-+  v82:i64 = add v71, 1
-+  br b10(v82)
++  v72:i64 = mul v70, 4
++  v73:i64 = mul v70, 8
++  v74:ptr = ptradd v0, v72
++  v75:ptr = ptradd v1, v73
++  v76:i32 = load.4u v75
++  v77:i32 = add v76, v3
++  v78:i32 = xor v77, 77
++  v79:i32 = sub v78, v3
++  v80:i32 = and v79, 4095
++  store.4 v74, v80
++  v81:i64 = add v70, 1
++  br b10(v81)
 +b12:
   ret
 }
-+; pass vectorize @f: changed, 103 instructions
++; pass vectorize @f: changed, 102 instructions

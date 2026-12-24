@@ -205,6 +205,8 @@ VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int low, int high);
 VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int a);
+VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f,
+                                    const vir::Insn &in);
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b);
 /* a vconst: loaded from the function's vector constants */

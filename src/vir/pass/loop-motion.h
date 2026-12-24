@@ -60,7 +60,7 @@ inline uint32_t motion_equal(const vir::Editor &ed, uint32_t v)
     const vir::Block &k = ed.f->blocks[ed.open];
     const uint32_t end = k.first + k.insn_count;
     uint32_t first = k.first + k.parameter_count;
-    vir::Insn wanted, other;
+    vir::Insn wanted = {}, other = {};
 
     if (end > first + LAST)
         first = end - LAST;
