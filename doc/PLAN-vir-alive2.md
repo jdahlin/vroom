@@ -53,7 +53,9 @@ What an "assumed" proof rests on, all of it printed:
   uses one has no proof to find (unknown or refuted), but one that sets a wrong
   tag looks as if it changed nothing.  Not printed where the source has only that
   tag on the accesses of the same operation, type and width, or on those at the
-  same address.
+  same address, where both functions write that address with constants only.
+- *the caller reads as little of the result as the pass says*: the pass made the
+  return's flag or the result's size narrower.
 - *slots that share bytes are apart*: slots with overlapping hints are separate
   objects to Alive2.
 - *outside memory is below 2^63*: Alive2 puts a slot of its own above and
@@ -77,7 +79,7 @@ VIR has no undef or poison (SPEC-vir.md R1), Alive2's IR has both.
 | A pointer in memory | Its address, when either function has an `i2p` or mixes pointer and word accesses |
 | Alignment flag | A promise: a misaligned access is undefined.  A symbol has the alignment that the source function claims on every path before anything that may not return; a larger claim is assumed of the address where the access is made |
 | An integer of at most 4 bytes in a register | Its low half: the upper is unspecified (9), in arguments and results |
-| Volatile, atomic, `barrier` | Calls that both functions make in the same order with the same arguments; they may not return, so none can be left out |
+| Volatile, atomic, `barrier` | Calls that both functions make in the same order with the same arguments; they may not return, so none can be left out.  An atomic operation or `barrier` reads and writes everything others can reach (SPEC-vir 10.3), a volatile access what it points at |
 | An exposed slot or argument in memory, in a function with a call or one of those | A named object of outside memory, by the id the dump gives the slot or the argument's number: the call may change it, and must find the same bytes in it.  Alive2 by itself lets no call touch a slot, and does not compare the function's own argument |
 | An argument in memory | Its bytes |
 | `memcpy`, `memmove`, `memset`, `memcmp`, `strlen` calls | What they do |
@@ -164,4 +166,4 @@ up at every bound tried (1, 2 and 4 rounds, up to 250 s).
 | A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | open |
 | A4 | Generated single-instruction units for each rule in `simplify/rules.cpp`, as Alive2 is used on InstCombine: the only way here to cover a rule for all constants | open |
 | A5 | A `vtest` suite, run where `virprove` was built: wrong changes never proved, right ones proved | done (2026-12-24) |
-| A6 | Settle in SPEC-vir.md whether a plain load may be moved over an `aload`: 7.3 lets other threads change memory between any two instructions, 10.3 does not count `aload` as a possible write.  `virprove` follows 10.3: `load @a; aload @b; load @a` with both loads made one is proved | open |
+| A6 | Whether a plain load may take an older value across an `aload` | done (2026-12-24): no, as in LLVM; SPEC-vir 10.3 says so, and the passes already asked for it |

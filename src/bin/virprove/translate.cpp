@@ -290,6 +290,7 @@ class Translator
     Value *value_translate(const vir::Insn &in, uint32_t v);
     Value *vector_translate(const vir::Insn &in);
     Value &division(const vir::Insn &in, BinOp::Op op);
+    void assume_aligned(uint32_t v, uint64_t claim);
     uint64_t aligned(uint32_t v, uint64_t claim);
     Value &load(const vir::Insn &in);
     void store(const vir::Insn &in);
@@ -581,7 +582,7 @@ FnAttrs pure_attributes()
 }
 
 /* ... of an observable event on the memory its pointer argument points at (volatile, atomic) */
-FnAttrs event_attributes()
+FnAttrs event_attributes(bool is_atomic)
 {
     /* (not WillReturn: such a call may be left out) */
     FnAttrs attributes;
@@ -589,6 +590,9 @@ FnAttrs event_attributes()
     attributes.set(FnAttrs::NoFree);
     attributes.mem.setCanOnlyAccess(IR::MemoryAccess::Args);
     attributes.mem.setCanAlsoAccess(IR::MemoryAccess::Inaccessible);
+    /* (another thread's writes may be seen from here on, and ours by it: 10.3) */
+    if (is_atomic)
+        attributes.mem.setFullAccess();
     return attributes;
 }
 
@@ -683,6 +687,19 @@ void Translator::slots_make()
 
 /* ---- memory ---- */
 
+/* undefined here, on this path, unless the address v is so aligned */
+void Translator::assume_aligned(uint32_t v, uint64_t claim)
+{
+    if (claim > 1) {
+        IR::Type &word = int_type(64);
+        Value &address =
+            make<ConversionOp>(word, use(v), ConversionOp::Ptr2Addr);
+        Value &low = binary(BinOp::And, address, integer(word, claim - 1));
+        effect<IR::Assume>(compare(IR::ICmp::EQ, low, integer(word, 0)),
+                           IR::Assume::AndNonPoison);
+    }
+}
+
 /* An access at v claims this alignment: a promise, undefined where it is false.  Returns the claim to put on
    the access.  Alive2 settles it from the declared alignment of a slot, and from the number of an address
    that is raw (`exposed`).  Of a symbol's address it takes the declared alignment to be the exact one,
@@ -713,14 +730,7 @@ uint64_t Translator::aligned(uint32_t v, uint64_t claim)
                 return claim;
         }
     }
-    if (claim > 1) {
-        IR::Type &word = int_type(64);
-        Value &address =
-            make<ConversionOp>(word, use(v), ConversionOp::Ptr2Addr);
-        Value &low = binary(BinOp::And, address, integer(word, claim - 1));
-        effect<IR::Assume>(compare(IR::ICmp::EQ, low, integer(word, 0)),
-                           IR::Assume::AndNonPoison);
-    }
+    assume_aligned(v, claim);
     return 1;
 }
 
@@ -789,13 +799,15 @@ void Translator::store(const vir::Insn &in)
 Value *Translator::atomic(const vir::Insn &in, uint32_t v)
 {
     const unsigned width = 8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    /* (else a volatile access) */
+    const bool is_atomic = in.op != vir::Op::Load && in.op != vir::Op::Store;
     std::string name = "@vir.";
     name += vir::opcode_info(in.op).name;
     name += "." + std::to_string(in.flags & 15u);
     ParamAttrs address;
     address.set(ParamAttrs::NoCapture);
     if (in.op != vir::Op::Afence)
-        aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
+        assume_aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
     std::vector<std::pair<Value *, ParamAttrs>> arguments;
     IR::Type *type = &type_of(in.type);
     const std::array operands{in.a, in.b, in.c};
@@ -815,7 +827,8 @@ Value *Translator::atomic(const vir::Insn &in, uint32_t v)
         in.type == vir::Type::I32 || in.type == vir::Type::I64;
     if (is_integer)
         type = &int_type(width);
-    Value &result = call(*type, std::move(name), event_attributes(), arguments);
+    Value &result =
+        call(*type, std::move(name), event_attributes(is_atomic), arguments);
     if (in.type == vir::Type::Void)
         return nullptr;
     if (!is_integer)
@@ -1827,7 +1840,10 @@ void Interface::tag_add(const vir::Function &f, const vir::Unit &u,
         return;
     }
     const std::set<uint32_t> only{tag};
-    if (tag && source_tags[any] != only && source_tags[here] != only)
+    /* (an address that is not all known, "?", may be another one) */
+    const bool is_known = std::get<3>(here).find('?') == std::string::npos;
+    if (tag && source_tags[any] != only &&
+        !(is_known && source_tags[here] == only))
         has_new_tag = true;
 }
 
@@ -1903,8 +1919,12 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
             else if (results != types)
                 throw Unsupported("result of two types");
             has_results = true;
-            if (is_source && types.size() == 1 && types[0] == vir::Type::I64)
-                result_bits = std::max(result_bits, bits_returned(f, in));
+            if (types.size() == 1 && types[0] == vir::Type::I64) {
+                unsigned *bits = &target_result_bits;
+                if (is_source)
+                    bits = &result_bits;
+                *bits = std::max(*bits, bits_returned(f, in));
+            }
         }
         if (in.op == vir::Op::Memcpy || in.op == vir::Op::Memset)
             one_width = false;
@@ -1988,6 +2008,9 @@ std::vector<std::string_view> Interface::assumptions() const
     std::vector<std::string_view> all;
     if (has_overlaid_slots)
         all.push_back("slots that share bytes are apart");
+    if (target_result_bits < result_bits)
+        all.push_back("the caller reads as little of the result as the pass "
+                      "says");
     if (has_new_tag)
         all.push_back("the alias tags the pass set are right");
     /* (Alive2 puts its own slots above 2^63 and everything else below, once a function has one) */

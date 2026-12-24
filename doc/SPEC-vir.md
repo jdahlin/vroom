@@ -772,7 +772,12 @@ exposed memory at return, a `trap`, and non-termination.
 10.3 **Possible write** to a location L between two points: any `store`,
 `memcpy`, `memset`, atomic write or `va_start`/`va_arg` whose pointer may
 access L under 6.3-6.5 and whose byte range is not provably disjoint; any
-call or asm with memory effects, and `barrier`, if L is exposed. Two accesses
+call or asm with memory effects, any atomic operation (`aload` and `afence`
+too) and `barrier`, if L is exposed: these are possible reads of L as well. An
+atomic operation is one wherever its own address points, since it is
+sequentially consistent (7.3) and what another thread wrote before it may be
+seen from there on; LLVM has the same rule for every ordering above relaxed.
+Two accesses
 based on the same slot or symbol with constant offsets are disjoint when their
 ranges do not overlap, and so are two accesses whose addresses are the same
 value plus constant offsets with ranges that do not overlap. Everything else
