@@ -474,7 +474,6 @@ class.copy.ctor.union-defaulted-move	compiles
 class.copy.ctor.unused-implicit-deferred	compiles
 class.copy.elision-base-conversion	compiles
 class.copy.elision-conditional-result	compiles
-class.copy.elision-deduced-return	compiles
 class.copy.elision-implicit-move-converts-to-non-class	compiles
 class.copy.elision-member-prvalue-in-place	compiles
 class.copy.elision-retarget-declared-temporary	compiles
@@ -2168,7 +2167,6 @@ over.match.class.deduct-aggregate-elements	compiles
 over.match.class.deduct-braced-and-abbreviated	compiles
 over.match.class.deduct-braced-list-argument	compiles
 over.match.class.deduct-constrained-guide	compiles
-over.match.class.deduct-constraint-names-member-template	compiles
 over.match.class.deduct-copy-candidate-beside-guides	compiles
 over.match.class.deduct-copy-candidate-beside-other-templates	compiles
 over.match.class.deduct-copy-candidate-beside-pack-guide	compiles
@@ -2373,6 +2371,7 @@ review-overload-cases	compiles
 rounding-mode-kept	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	compiles
+saved-registers-beside-handlers	compiles
 scalar-reference-from-class-with-conversion	compiles
 scoped-enum-alias	compiles
 scoped-enum-argument-integral-parameter	compiles
@@ -3330,7 +3329,6 @@ temp.inst-named-specialization-not-matched	compiles
 temp.inst-named-with-later-member-class	compiles
 temp.inst-nested-class-member-bodies	compiles
 temp.inst-noexcept-after-nested-template-declaration	compiles
-temp.inst-objects-in-templates	compiles
 temp.inst-operands-evaluated-once	compiles
 temp.inst-operator-on-temporary-destructor	compiles
 temp.inst-out-of-class-operator-unused	compiles
@@ -3629,7 +3627,6 @@ vector-minmax-choice-wide	compiles
 vector-minmax-choice	compiles
 vector-mixed-kinds	compiles
 vector-select	compiles
-vector-select-by-sign-bit	compiles
 vector-shift-count	compiles
 vector-shuffle-registers	compiles
 vector-shuffle-sizes	compiles

@@ -365,8 +365,11 @@ static void x64_allocated_registers_save(CodegenContext *e)
         return;
     const uint64_t written = x64_registers_written(e);
     for (int r = 0; r < 32; r++)
-        if (saved & written & UINT64_C(1) << r)
+        if (saved & written & UINT64_C(1) << r) {
             x64_callee_save_use(e, r);
+            /* (x64_two_address_convert judged the body before there was a slot) */
+            e->x64_context->frame_free = false;
+        }
 }
 
 VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
