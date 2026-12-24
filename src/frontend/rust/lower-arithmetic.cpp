@@ -249,7 +249,7 @@ Value FunctionLowering::float_to_integer(Value v, Type *from, Type *to)
 
 /* ---- comparisons ---- */
 
-static bool compares_directly(const Type &t)
+static bool compares_directly(Program &program, const Type &t)
 {
     switch (t.kind) {
     case Type::Kind::Bool:
@@ -259,7 +259,7 @@ static bool compares_directly(const Type &t)
     case Type::Kind::Function:
         return true;
     case Type::Kind::Pointer:
-        return !t.element->is_unsized();
+        return !program.unsized_tail(t.element);
     default:
         return false;
     }
@@ -272,12 +272,12 @@ Value FunctionLowering::equals(Type *t, Value x, Value y, bool is_negated)
     Compare how = Compare::Eq;
     if (is_negated)
         how = Compare::Ne;
-    if (compares_directly(*t))
+    if (compares_directly(program, *t))
         return compare_numbers(how, t, x, y);
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
-        if (compares_directly(*t) || t->is(Type::Kind::Reference))
+        if (compares_directly(program, *t) || t->is(Type::Kind::Reference))
             return equals(t, load(t, x), load(t, y), is_negated);
     } else {
         arguments = {spill(t, x), spill(t, y)};
@@ -315,7 +315,7 @@ Value FunctionLowering::tuples_differ(Type *t, Value x, Value y)
 /* <, <=, > or >= */
 Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
 {
-    if (compares_directly(*t)) {
+    if (compares_directly(program, *t)) {
         Compare how = Compare::Lt;
         if (op == Operator::LessEqual)
             how = Compare::Le;
@@ -328,7 +328,7 @@ Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
-        if (compares_directly(*t) || t->is(Type::Kind::Reference))
+        if (compares_directly(program, *t) || t->is(Type::Kind::Reference))
             return compares(op, t, load(t, x), load(t, y));
     } else {
         arguments = {spill(t, x), spill(t, y)};

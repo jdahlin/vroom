@@ -362,7 +362,7 @@ Value FunctionLowering::moved(Expression *e, Value into)
     const Reached at = reach_place(e);
     Value v;
     /* (*self of a Box<F: ?Sized>, for FnOnce: where it is) */
-    if (t->is_unsized())
+    if (program.unsized_tail(t))
         v = reference_to(at, {});
     else
         v = load(t, at.address);
@@ -618,7 +618,7 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
     }
     /* (what == is given it borrows) */
     Value left, right;
-    if (t->is_unsized()) {
+    if (program.unsized_tail(t)) {
         t = types.reference(t, false);
         left = borrow(e->left, false, {});
         right = borrow(e->right, false, {});

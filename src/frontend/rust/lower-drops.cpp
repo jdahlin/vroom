@@ -371,7 +371,7 @@ Owned *FunctionLowering::own(Type *t, Value address)
 /* an operand, until the expression it is of has all of them */
 void FunctionLowering::hold(Type *t, Value v)
 {
-    if (b.is_terminated() || !program.needs_drop(t) || t->is_unsized())
+    if (b.is_terminated() || !program.needs_drop(t) || program.unsized_tail(t))
         return;
     own(t, spill(t, v));
     scheduled[scheduled.size() - 1].is_operand = true;

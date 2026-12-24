@@ -194,6 +194,8 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
     if (of->is_bounded())
         if (Type *found = find_bounded(of, s, mode))
             return found;
+    Function *chosen = nullptr;
+    List<Type *> chosen_arguments;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
@@ -204,9 +206,14 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
                 private_method = f;
                 continue;
             }
-            return instance_of(f, arguments, s);
+            chosen = f;
+            chosen_arguments = arguments;
+            if (!may_have_twin(*f->impl))
+                break;
         }
     }
+    if (chosen)
+        return instance_of(chosen, chosen_arguments, s);
     return nullptr;
 }
 
@@ -309,6 +316,17 @@ Type *Checker::check_associated(Expression *e, Type *expected)
             of_trait.segments.count = prefix;
             from = program.convert_trait(of_trait, self, environment, true);
         }
+        /* (Any::is::<T>(self) of core, which is of an edition where a trait's
+           name is also the type dyn Any) */
+        bool is_own = environment.module->in_core && trait->generics.empty();
+        for (const Function *f : trait->functions)
+            is_own = is_own && f->name != last.name;
+        for (const Constant *c : trait->constants)
+            is_own = is_own && c->name != last.name;
+        if (is_own)
+            if (Type *found =
+                    find_own(types.object(trait, {}), last, SelfMode::Any))
+                return found;
         return check_trait_item(e, from);
     }
     Type *written = of;
@@ -671,12 +689,20 @@ Type *Checker::find_method(Expression *e, Type *receiver)
         e->borrows_mutable = false;
         if (Type *found = find_associated(t, s, SelfMode::Reference))
             return found;
+        for (bool of_trait : {false, true})
+            if (Type *found =
+                    find_wrapped(types.reference(t, false), s, of_trait))
+                return found;
         if (Type *found =
                 find_of_trait(types.reference(t, false), s, SelfMode::Value))
             return found;
         e->borrows_mutable = true;
         if (Type *found = find_associated(t, s, SelfMode::MutableReference))
             return found;
+        for (bool of_trait : {false, true})
+            if (Type *found =
+                    find_wrapped(types.reference(t, true), s, of_trait))
+                return found;
         if (Type *found =
                 find_of_trait(types.reference(t, true), s, SelfMode::Value))
             return found;

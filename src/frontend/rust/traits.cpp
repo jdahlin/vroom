@@ -771,16 +771,15 @@ bool Program::is_part_of(Impl &a, Impl &b)
     return is;
 }
 
-/* Box<dyn A> and Box<dyn A + Send> are one type here, and may have an impl
-   each */
-static bool may_have_twin(const Impl &i)
+bool may_have_twin(const Impl &i)
 {
     const TypeSyntax &t = *i.self_type;
+    if (t.kind == TypeSyntax::Kind::Object)
+        return true;
     if (t.kind != TypeSyntax::Kind::Path || t.path->of)
         return false;
     const List<TypeSyntax *> &arguments = t.path->last().arguments;
-    return arguments.count == 1 &&
-           arguments[0]->kind == TypeSyntax::Kind::Object;
+    return !arguments.empty() && arguments[0]->kind == TypeSyntax::Kind::Object;
 }
 
 /* whether two impls of a trait are for the same types and arguments */

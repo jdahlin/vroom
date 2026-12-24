@@ -149,12 +149,16 @@ static bool names_self(const Unit &unit, const TypeSyntax *t)
     return found;
 }
 
-/* self: Box<Self>, self: Pin<&mut Self>: a pointer that some type has */
+/* self: Box<Self>, self: Pin<&mut Self>, self: &Rc<Self>: not Self or a
+   reference to it */
 bool Program::is_wrapped(const Function &f) const
 {
-    const TypeSyntax &t = *f.parameters[0].type;
-    return t.path && (t.path->of || t.path->segments.count != 1 ||
-                      !unit.is_named(t.path->segments[0].name, "Self"));
+    const TypeSyntax *whole = f.parameters[0].type;
+    if (whole->kind == TypeSyntax::Kind::Reference)
+        whole = whole->element;
+    const TypeSyntax &t = *whole;
+    return !t.path || (t.path->of || t.path->segments.count != 1 ||
+                       !unit.is_named(t.path->segments[0].name, "Self"));
 }
 
 /* self, not &self */
@@ -169,6 +173,9 @@ bool Program::takes_value(const Function &f) const
 
 bool Program::is_dispatched(const Function &f)
 {
+    if (!f.constant && f.has_self && is_wrapped(f) &&
+        f.parameters[0].type->kind == TypeSyntax::Kind::Reference)
+        return false;
     return !f.constant && f.has_self && f.generics.empty() &&
            (!takes_value(f) || f.trait->marker == Marker::Callable) &&
            !asks_size(f.generics, unit.intern("Self"));

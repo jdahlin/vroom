@@ -105,7 +105,7 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
     }
     adjust(e, Adjustment::Unsize, whole);
     Unmet missing{.trait = program.standard_ref(*program.sized_trait, from)};
-    bool holds = !from->is_unsized();
+    bool holds = !program.unsized_tail(from);
     if (holds && to->trait) {
         const TraitRef wanted = program.principal_of(*to, from);
         missing.trait = wanted;

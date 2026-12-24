@@ -108,6 +108,11 @@ Bits integer_wrapped(Bits bits, const Type &type);
 
 class CrateLowering;
 
+/* Box<dyn A> and Box<dyn A + Send> are one type here, and may have an impl
+   each.  The first of them is meant, which is the last in the lists: std
+   writes the second in terms of it */
+bool may_have_twin(const Impl &i);
+
 class Program
 {
   public:
