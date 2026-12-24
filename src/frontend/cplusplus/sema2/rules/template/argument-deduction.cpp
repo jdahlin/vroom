@@ -18,6 +18,7 @@
 #include "../overload/user-conversion.h"
 #include "../class/access.h"
 #include <string.h>
+#include "../../context/equivalence.h"
 #include "../../context/specializations.h"
 #include "../../context/unexpanded.h"
 
@@ -434,7 +435,8 @@ TemplateRules::deduced_specialization(Template of,
     /* [temp.deduct]/8: "Access checking is done as part of the
        substitution process." */
     Restore<Optional<Declaration>> used_by(
-        context.access_as, of.guide_of().value_or(Declaration(origin(of))));
+        context.used_by.entity,
+        of.guide_of().value_or(Declaration(origin(of))));
     ScratchFrame<TemplateArgument> found(context.scratch);
     for (uint32_t k = 0; k < deduced.size(); k++) {
         Deduced d = deduced[k];
@@ -1721,11 +1723,7 @@ bool TemplateRules::more_specialized(Template a, Template b, uint32_t count,
 bool TemplateRules::more_constrained_alike(Template a, Template b,
                                            uint32_t count, bool reversed)
 {
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (a.depth() != b.depth())
-        context.equivalent_depths =
-            Context::Depths{.a = a.depth(), .b = b.depth()};
+    ComparedDepths compared(context, a.depth(), b.depth());
     if (equivalent_parameters(a, b) != Equivalence::Same)
         return false;
     /* (of the parameters the call's arguments are for: [temp.func.order]/5;
@@ -1786,8 +1784,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     /* (its types may call the template itself) */
     if (Checked room = may_nest(pattern.where()); !room)
         return room.failure();
-    Restore<uint32_t> deeper(context.instantiation_depth,
-                             context.instantiation_depth + 1);
+    Deeper deeper(context.instantiation_depth);
     /* [class.access]/6: the types name members as the template does, a
        friend template defined in a class as one of its members
        ([class.friend]/2) */
@@ -1795,7 +1792,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     /* [temp.pre]/6: no template has C linkage, wherever it is used */
     LinkageSpecified linkage(context, false, false);
     Restore<Optional<Declaration>> used_by(
-        context.access_as, of.guide_of().value_or(Declaration(origin(of))));
+        context.used_by.entity,
+        of.guide_of().value_or(Declaration(origin(of))));
     Scope used_in = context.scope();
     Optional<Class> of_object;
     if (auto owner = of.scope().owner()) {

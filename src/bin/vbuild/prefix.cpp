@@ -97,7 +97,7 @@ void write_prefix(const std::string &path,
 // Whether an object defines nothing a program would load.  A header with a
 // variable that is emitted wherever it is included (its initializer may call
 // what the file never links) must not reach files that did not include it
-// (PLAN-cxx-snapshot.md 3.2, 5).
+// (doc/PLAN-build.md, "What a prefix changes for a TU").
 bool emits_nothing(const std::string &object)
 {
     std::string o = slurp(object);

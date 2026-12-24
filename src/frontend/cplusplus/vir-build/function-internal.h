@@ -1,6 +1,6 @@
 /*
  * function-internal.h: what the files of function.cpp's split share: the
- * emitter of one function (doc/PLAN-cxx-vir.md CV2) and its helper types.
+ * emitter of one function and its helper types.
  */
 #pragma once
 #include "codegen/lane-operations.h"

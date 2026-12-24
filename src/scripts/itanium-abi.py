@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""The Itanium C++ ABI as the C++ front end cites it (doc/PLAN-cxx-sema.md,
-section 2): `[abi:LABEL]`, one label per section.
+"""The Itanium C++ ABI as the C++ front end cites it: `[abi:LABEL]`, one label per section.
 
 The ABI's text has no licence that lets it be copied into the tree, so it
 is fetched (src/scripts/fetch-testsuites.sh itanium-abi: abi.html and

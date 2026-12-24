@@ -1,6 +1,5 @@
 /*
- * sema.h: semantic analysis of a translation unit's syntax tree
- * (doc/PLAN-cxx-sema.md): [lex.phases]/1.7 "syntactically and semantically
+ * sema.h: semantic analysis of a translation unit's syntax tree: [lex.phases]/1.7 "syntactically and semantically
  * analyzed".
  *
  * Analysis does not annotate the syntax tree.  It builds the semantic
@@ -2459,7 +2458,7 @@ class SemanticNode
   public:
     /*
      * The operations the standard describes, typed, with every implicit step
-     * explicit (doc/PLAN-cxx-sema.md 3.2): what lowering reads.  An expression
+     * explicit: what lowering reads.  An expression
      * node has the type and value category analysis gave the expression; a
      * statement node none.
      */
@@ -9480,8 +9479,7 @@ class SemanticAnalysis
        ([basic.start.static]/2) */
     uint32_t constexpr_calls = 0;
 
-    /* ---- instantiation (sema/instantiation.cpp, doc/PLAN-cxx-sema.md
-       3.5) ----
+    /* ---- instantiation (sema/instantiation.cpp) ----
        An instantiation's result with its key and everything it read from
        outside itself, which is what a cache would check before reusing
        it.  Nothing is instantiated yet. */

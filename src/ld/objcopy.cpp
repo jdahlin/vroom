@@ -1783,7 +1783,7 @@ static char nm_symbol_type_letter(const ObjcopyElf *e, const ld::ElfSymbol *y)
 }
 
 /*
- * COFF objects (Windows x64 through MinGW-w64, PLAN-win64.md WIN8: FFmpeg's
+ * COFF objects (Windows x64 through MinGW-w64: FFmpeg's
  * configure reads `nm test.o` for the symbol prefix): the symbols llvm-nm 23
  * lists and its letters (COFFObjectFile::getSymbolFlags, llvm-nm's
  * getSymbolNMTypeChar), addresses 8 hex digits wide.  Not handled: bigobj and

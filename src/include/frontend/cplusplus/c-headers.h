@@ -1,7 +1,6 @@
 /*
  * c-headers.h: the shared headers written in C's style that the front end
- * includes.  The front end is built with -Wold-style-cast
- * (doc/RESEARCH-cxx-style.md, rule 19); these headers are not its code, so
+ * includes.  The front end is built with -Wold-style-cast; these headers are not its code, so
  * the warning is off while they are read.  The front end includes them only
  * through this file: a direct include fails the build.
  */

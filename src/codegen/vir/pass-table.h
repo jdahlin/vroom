@@ -1,7 +1,7 @@
 /*
  * The VIR builder's passes as one table (pass-table.c), in the order virbuild_function_emit
- * (pipeline.c) runs them, and -fvir-passes, the switch that times, skips
- * and checks them by name (doc/quality/WORK-vir.md step 2b, SPEC-vir.md 16).
+ * (pipeline.cpp) runs them, and -fvir-passes, the switch that times, skips
+ * and checks them by name (SPEC-vir.md 16).
  */
 #ifndef VCC_CODEGEN_VIR_PASS_TABLE_H
 #define VCC_CODEGEN_VIR_PASS_TABLE_H

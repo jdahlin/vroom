@@ -92,8 +92,7 @@ bool ExpressionRules::may_have_side_effects(Context &context, Expression e)
 Analysed<Expression>
 ExpressionRules::noexcept_expression(NoexceptExpression written)
 {
-    Restore<uint32_t> operand_of(context.within.unevaluated,
-                                 context.within.unevaluated + 1);
+    Deeper operand_of(context.within.unevaluated);
     SyntaxElement written_operand = syntax::noexcept_operand(written);
     if (!written_operand)
         return context.not_yet(written, "expr.unary.noexcept",

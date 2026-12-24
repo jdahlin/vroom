@@ -1,6 +1,5 @@
 /*
- * semantic-tree.cpp: the semantic tree of a translation unit
- * (doc/PLAN-cxx-sema.md 3.2).
+ * semantic-tree.cpp: the semantic tree of a translation unit.
  *
  * Analysis builds it as it checks: each expression's node is made where
  * its meaning is, and each conversion analysis applies to an operand wraps
