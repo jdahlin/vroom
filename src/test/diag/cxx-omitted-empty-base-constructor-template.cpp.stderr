@@ -1,5 +1,0 @@
-cxx-omitted-empty-base-constructor-template.cpp:6:7: error: the rules of [dcl.init.aggr] are not implemented yet: an empty base with non-trivial special members
-    6 | Of one{};
-      |       ^ refused by vcc's frontend/cplusplus/sema/declaration/initializer.cpp:2855 (empty_base_element)
-cxx-omitted-empty-base-constructor-template.cpp:6:7: note: refused by vcc's frontend/cplusplus/sema/declaration/initializer.cpp:2855 (empty_base_element)
-1 error generated.
