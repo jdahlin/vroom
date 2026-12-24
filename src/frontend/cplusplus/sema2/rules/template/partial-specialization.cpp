@@ -521,6 +521,11 @@ TemplateRules::partial_matches(Template of, Template partial,
         if (ordering &&
             found[i].argument.kind == TemplateArgumentKind::Expression &&
             context.bound_type(parameter.type).has_placeholder() &&
+            !(context.bound_type(parameter.type).as_deduced_class() &&
+              stands_for_class(context.bound_type(parameter.type).unqualified(),
+                               context.expression(*found[i].argument.dependent)
+                                   .type()
+                                   .unqualified())) &&
             !placeholder_part(
                 context, context.bound_type(parameter.type),
                 context.expression(*found[i].argument.dependent).type()))

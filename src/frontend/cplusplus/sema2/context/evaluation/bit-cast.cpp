@@ -59,7 +59,11 @@ bool Evaluator::castable(Expression at, Type type, bool from)
     for (BaseClass base : c->bases())
         if (!castable(at, Type::of_class(base.base), from))
             return false;
-    bool every = true;
+    bool every = !c->first_unnamed_bit_field();
+    /* [impl.clang] */
+    if (!every)
+        (void)stated(at, "constexpr bit_cast involving bit-field is not yet "
+                         "supported");
     for (Declaration d : c->members()) {
         auto member = d.as_data_member();
         if (!member || !every)

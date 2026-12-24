@@ -1200,6 +1200,10 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
     /* (a closure type of a default argument that no function scopes) */
     if (region.kind() == ScopeKind::FunctionParameters)
         region = region.namespace_or_block();
+    /* (the function a template declares, around a local entity that a
+       constraint in its body names) */
+    while (region.kind() == ScopeKind::TemplateParameters)
+        region = *region.enclosing();
     /* [impl.clang]: a constrained friend, "member-like"
        ([temp.friend]/9), is F <unqualified-name> of its class (a
        template's: specialization_encoding) */
@@ -1228,6 +1232,8 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
         variable && region.is_block() && variable->is_defined()) {
         function_scope(*region.function());
         unqualified_name(entity);
+        if (variable->storage_duration() == StorageDuration::Automatic)
+            return;
         if (uint32_t earlier = context.local_static_number(*variable))
             writer.discriminator(earlier - 1);
         return;
@@ -1318,6 +1324,8 @@ void Mangler::nested_name(Declaration entity,
         writer.write(itanium::Terminal::HExplicitObject);
     }
     Scope region = enclosing_region(entity);
+    if (region.is_template_parameters())
+        region = *region.enclosing();
     /* (a <template-prefix> written before stands for the whole of it) */
     if (auto with = written_specialization(entity, dependent);
         with && is_candidate(with->of())) {

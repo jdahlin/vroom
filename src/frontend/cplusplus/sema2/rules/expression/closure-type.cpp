@@ -77,6 +77,7 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
         context.closure_written_captures(closure, from.capture_default());
     if (from.is_written_constexpr())
         context.closure_written_constexpr(closure);
+    substitution.instantiates_closure(closure);
     substitution.current_instantiation(from.type(), made_class);
     LambdaBody lambda{.closure = made_class,
                       .call = none_value,
@@ -205,6 +206,24 @@ LambdaRules::instantiated_body(Function call, Optional<LambdaBody &> outer)
                       .constexpr_ = closure.is_written_constexpr()};
 }
 
+/* [temp.inst]: `closure` is made in this substitution: it keeps the arguments
+   that the function it is written in does not say */
+void Substitution::instantiates_closure(Closure closure)
+{
+    if (!arguments.size())
+        return;
+    if (auto in = closure.context())
+        if (auto function = in->as_function())
+            if (auto made = function->specialization();
+                made && made->of().depth() == depth)
+                return;
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    for (uint32_t i = 0; i < arguments.size(); i++)
+        given.append(arguments[i]);
+    context.closure_arguments(
+        closure, depth, Specializations(context).pack(given.span()).pack());
+}
+
 bool TemplateRules::enclose(Closure closure, Substitution &substitution)
 {
     auto pattern = closure.pattern();
@@ -214,6 +233,8 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
     /* (the innermost's expansion is the one its packs are in) */
     if (!substitution.element)
         substitution.element = closure.element();
+    if (auto arguments = closure.arguments())
+        substitution.enclosing(closure.depth(), *arguments);
     /* (a capture made in the instantiation alone is after the others) */
     Optional<CaptureIndex> made = closure.first_capture();
     for (Optional<CaptureIndex> c = pattern->first_capture(); c;

@@ -1621,6 +1621,11 @@ bool Variable::is_inline() const
     return variable_record(*home, slot).inline_;
 }
 
+bool is_object_value(Type type)
+{
+    return type.as_class() || type.as_vector() || type.as_complex();
+}
+
 Optional<SpecializationIndex> Variable::parameter_object() const
 {
     return record().parameter_object;

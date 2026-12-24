@@ -281,6 +281,17 @@ bool LambdaRules::const_copy(Declaration entity, LambdaBody &innermost)
     return false;
 }
 
+/* whether `member`, a closure type's, is named in its lambda-expression's
+   head: none of the bodies being analysed, `lambda` the innermost, is its */
+static bool in_head(DataMember member, Optional<Context::LambdaBody &> lambda)
+{
+    Declaration closure = *Declaration(member).scope().owner();
+    bool head = true;
+    for (; lambda; lambda = lambda->outer)
+        head = head && !(Declaration(lambda->closure) == closure);
+    return head;
+}
+
 Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
 {
     auto variable = entity.as_variable();
@@ -309,7 +320,7 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
     /* (an init-capture outside its lambda-expression's body: in its
        lambda-declarator) */
     if (auto member = entity.as_data_member();
-        member && !lambda && context.within.unevaluated > 0 &&
+        member && in_head(*member, lambda) && context.within.unevaluated > 0 &&
         context.lambda_closure &&
         context.lambda_closure->members() == entity.scope()) {
         Type object = Type::of_class(*context.lambda_closure);

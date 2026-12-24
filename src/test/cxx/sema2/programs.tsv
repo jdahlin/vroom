@@ -2630,6 +2630,7 @@ sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
 sema2-key-function-inline-later	compiles
 sema2-kept-specializations	compiles
+sema2-lambda-constraints	compiles
 sema2-lambda-copies	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-target-pragma	compiles
@@ -2702,6 +2703,7 @@ sema2-non-dependent-parameter-before-constraints	compiles
 sema2-nullability-of-a-dependent-type	compiles
 sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
+sema2-object-arguments	compiles
 sema2-object-of-a-class-never-completed	compiles
 sema2-operator-template-id-ends-in-two-angles	compiles
 sema2-ordering-and-friends	compiles

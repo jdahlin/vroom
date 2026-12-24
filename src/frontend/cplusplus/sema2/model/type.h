@@ -1030,6 +1030,10 @@ inline Optional<ComplexType> Type::as_complex() const
 }
 
 /* [ext:clang_ext_vector_type]: an extended vector of bool, a bit a lane */
+/* a value of the type is an object's, of several parts: a class's, a
+   vector's or a complex number's */
+bool is_object_value(Type type);
+
 inline bool is_bool_vector(VectorType vector)
 {
     Type element = vector.element();

@@ -100,6 +100,13 @@ void Context::closure_pattern(Closure closure, Closure pattern,
     storage.closures[closure.index()].pattern = pattern.index();
 }
 
+void Context::closure_arguments(Closure closure, uint16_t depth,
+                                SpecializationIndex arguments)
+{
+    storage.closures[closure.index()].depth = depth;
+    storage.closures[closure.index()].arguments = arguments;
+}
+
 void Context::add_capture(Closure closure, const Capture &capture)
 {
     CaptureRecord record{.entity = {},

@@ -182,6 +182,7 @@ class Mangler
     void written_scope(Scope region, WrittenQualifier written);
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);
+    bool init_capture(Expression member);
     void member_object(Expression object, bool arrow);
     bool parameter_qualifier(Type qualifier);
     /* a DependentMember: [sr <qualifier> E] <base-unresolved-name> */

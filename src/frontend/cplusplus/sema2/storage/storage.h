@@ -268,6 +268,10 @@ struct ClosureRecord {
     /* [temp.variadic]/7: one made of `pattern` for an element of the packs
        of an expansion around it: which */
     Optional<uint32_t> element;
+    /* ... and of these arguments of the template of depth `depth` it is
+       in, when `context` does not say them (Closure::arguments()) */
+    Optional<SpecializationIndex> arguments;
+    uint16_t depth = 0;
     /* the first closure type of its context (none: this one) */
     Optional<ClosureIndex> first_in_context;
 };

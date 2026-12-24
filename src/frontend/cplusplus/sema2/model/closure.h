@@ -96,6 +96,11 @@ class Closure
     /* [temp.variadic]/7: ... made for this element of the packs of an
        expansion around it */
     Optional<uint32_t> element() const;
+    /* [temp.inst]: ... of a template that is not the function it is written
+       in (a concept, a variable template): that one's arguments, and its
+       depth */
+    Optional<Specialization> arguments() const;
+    uint16_t depth() const;
 
   private:
     const Storage *home{};

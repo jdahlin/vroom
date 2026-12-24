@@ -46,6 +46,16 @@ class ValueElements
                 element(array->element(), next, none_value);
             return;
         }
+        if (auto vector = type.as_vector()) {
+            for (uint32_t i = 0; i < vector->lanes(); i++)
+                element(vector->element(), next, none_value);
+            return;
+        }
+        if (auto complex = type.as_complex()) {
+            element(complex->part(), next, none_value);
+            element(complex->part(), next, none_value);
+            return;
+        }
         Class c = *type.as_class();
         Optional<uint64_t> active;
         if (c.key() == ClassKey::Union)
@@ -78,7 +88,7 @@ class ValueElements
     /* every value is zero, and a union's first member the active one */
     bool is_zero(Type type, uint32_t &next)
     {
-        if (!type.as_class() && !type.as_array())
+        if (!is_object_value(type) && !type.as_array())
             return values.argument_value(next++) == ConstantValue{};
         bool zero = true;
         if (auto c = type.as_class(); c && c->key() == ClassKey::Union)
@@ -126,7 +136,7 @@ Mangler::Referent Mangler::referent(ConstantAddress address,
 void Mangler::value_argument(Type of, ConstantValue held, bool exact)
 {
     uint64_t value = held.low;
-    bool compound = static_cast<bool>(of.as_class());
+    bool compound = is_object_value(of);
     if (of.as_pointer() || of.as_member_pointer())
         compound = value != 0;
     if (auto reference = of.as_reference()) {
@@ -136,7 +146,7 @@ void Mangler::value_argument(Type of, ConstantValue held, bool exact)
     }
     if (compound)
         writer.write(itanium::Terminal::XTemplateArgExpression);
-    if (of.as_class()) {
+    if (is_object_value(of)) {
         Variable object =
             *context
                  .declaration(ConstantAddress::from_value(value).declaration())
@@ -271,7 +281,7 @@ void Mangler::object_value(Type of, Specialization values, uint32_t first)
             writer.write(itanium::Terminal::DiDesignator);
             source_name(*e.designated);
         }
-        if (e.type.as_class() || e.type.as_array())
+        if (is_object_value(e.type) || e.type.as_array())
             object_value(e.type, values, e.first);
         else
             scalar_value(e.type.unqualified(), values.argument_value(e.first),

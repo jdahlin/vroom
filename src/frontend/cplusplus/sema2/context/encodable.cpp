@@ -274,6 +274,9 @@ bool encodable(const Context &context, Expression e)
         return encodable(context, e.identified_type());
     case ExpressionKind::DynamicCast:
         return encodable(context, e.type()) && encodable(context, e.operand());
+    case ExpressionKind::Constant:
+        return e.operand().kind() == ExpressionKind::Requires &&
+               encodable(context, e.operand());
     case ExpressionKind::Requires: {
         bool all = true;
         for (Parameter parameter :

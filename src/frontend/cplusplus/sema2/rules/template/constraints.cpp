@@ -27,6 +27,7 @@
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../../context/expression-printer.h"
 #include "../../context/expression-nodes.h"
 #include "../../syntax/syntax.h"
 #include "../../context/specializations.h"
@@ -338,6 +339,28 @@ TemplateConstraints TemplateRules::enclosed_constraints(Template of)
     return found;
 }
 
+/* [temp.constr.atomic]/3: whether the check of `constraint` for `of` and
+   these arguments is under way, and asks for itself.  [impl.clang]: seen
+   at an atomic constraint, not at the concept-id that names it */
+static bool depends_on_itself(Context &context, Expression constraint,
+                              Template of,
+                              CheckedSpan<const TemplateArgument> arguments)
+{
+    if (constraint.kind() == ExpressionKind::VariableTemplateId)
+        return false;
+    bool found = false;
+    for (const Context::ActiveConstraint &active : context.active_constraints) {
+        if (!(Declaration(active.of) == Declaration(of)) ||
+            active.arguments.size() != arguments.size())
+            continue;
+        bool same = true;
+        for (size_t i = 0; i < arguments.size(); i++)
+            same = same && active.arguments[i] == arguments[i];
+        found = found || same;
+    }
+    return found;
+}
+
 Analysed<Satisfaction> TemplateRules::constraint_satisfied(
     Expression constraint, Template of,
     CheckedSpan<const TemplateArgument> arguments, Location at,
@@ -360,8 +383,24 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
         port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
+    if (depends_on_itself(context, constraint, of, arguments)) {
+        /* (no substitution failure) */
+        Diagnostics::Reported reported(context);
+        DiagnosticText written;
+        ExpressionPrinter(context, written).print_written(constraint, 99);
+        (void)context.ill_formed(constraint.where(), "temp.constr.atomic",
+                                 "satisfaction of constraint '{}' depends on "
+                                 "itself",
+                                 written.text());
+        /* (asked once more by the same check, the answer is known) */
+        published.satisfied(of, {asked.data(), asked.size()},
+                            Satisfaction::Unsatisfied);
+        return Satisfaction::Unsatisfied;
+    }
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
+    context.active_constraints.append(
+        {.of = of, .arguments = {asked.data(), asked.size()}});
     Substitution substitution(context, at, of.depth(), arguments);
     Template enclosed = of;
     if (member)
@@ -369,6 +408,7 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
     (void)enclose(enclosed, substitution);
     uint32_t diagnosed = context.constraints_on_diagnosed;
     auto result = substitution.satisfied(constraint);
+    context.active_constraints.truncate(context.active_constraints.size() - 1);
     /* (nor an answer an error before gave) */
     if (result && !member && context.constraints_on_diagnosed == diagnosed)
         published.satisfied(of, {asked.data(), asked.size()}, *result);

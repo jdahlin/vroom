@@ -109,6 +109,16 @@ Optional<uint32_t> Closure::element() const
     return home->closures[at].element;
 }
 
+Optional<Specialization> Closure::arguments() const
+{
+    return handle<Specialization>(*home, home->closures[at].arguments);
+}
+
+uint16_t Closure::depth() const
+{
+    return home->closures[at].depth;
+}
+
 Optional<Closure> Closure::pattern() const
 {
     return handle<Closure>(*home, home->closures[at].pattern);

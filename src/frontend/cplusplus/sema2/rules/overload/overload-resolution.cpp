@@ -71,7 +71,8 @@ bool OverloadResolution::takes_exactly(Function f) const
 {
     ParameterList parameters = f.parameters();
     uint32_t i = object_operand(f);
-    if (parameters.size() + i != arguments.size() || f.is_ignored() ||
+    if (parameters.size() + i < arguments.size() ||
+        parameters.required() + i > arguments.size() || f.is_ignored() ||
         f.has_explicit_object() || f.trailing_requires_clause() ||
         EnableIfRules::has_conditions(f))
         return false;
@@ -82,6 +83,8 @@ bool OverloadResolution::takes_exactly(Function f) const
          implied->type().as_class() != f.object_class()))
         return false;
     for (Parameter parameter : parameters) {
+        if (i == arguments.size())
+            break;
         Expression argument = arguments[i++];
         if (argument.kind() == ExpressionKind::BracedList)
             return false;

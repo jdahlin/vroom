@@ -767,6 +767,7 @@ class TemplateRules
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
     bool deduce_from_list(Type parameter, Expression list,
                           ScratchFrame<Deduced> &deduced);
+    bool stands_for_class(Type placeholder, Type given) const;
     Optional<bool>
     agrees_with_specified(Expression p, TemplateArgument a,
                           const ScratchFrame<Deduced> &deduced) const;
@@ -986,6 +987,7 @@ class Substitution
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
+    void instantiates_closure(Closure closure);
     void enclosing(uint16_t outer_depth, Specialization outer_arguments)
     {
         outers.append({.depth = outer_depth, .arguments = outer_arguments});

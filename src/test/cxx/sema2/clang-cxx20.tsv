@@ -415,7 +415,7 @@ SemaCXX/enum-scoped.cpp	not-parsed
 SemaCXX/explicit.cpp	agree
 SemaCXX/extended-usual-deallocation-functions.cpp	agree
 SemaCXX/extra-semi.cpp	agree
-SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.dep.constexpr
+SemaCXX/fold_lambda_with_variadics.cpp	agree
 SemaCXX/friend-default-parameters.cpp	agree
 SemaCXX/gh113468.cpp	agree
 SemaCXX/gh134265.cpp	agree
@@ -465,7 +465,7 @@ SemaCXX/opaque-enum-declaration-in-class-template.cpp	agree
 SemaCXX/os_log.cpp	not-yet	lex.name
 SemaCXX/overload-ary-bind.cpp	agree
 SemaCXX/overload-bitint.cpp	agree
-SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	temp.constr.atomic
+SemaCXX/overload-resolution-deferred-templates.cpp	agree
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	agree
 SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
 SemaCXX/paren-list-agg-init.cpp	agree
@@ -613,11 +613,11 @@ SemaTemplate/concepts-GH86757.cpp	agree
 SemaTemplate/concepts-PR54629.cpp	agree
 SemaTemplate/concepts-friends.cpp	agree
 SemaTemplate/concepts-inherited-ctor.cpp	agree
-SemaTemplate/concepts-lambda.cpp	not-yet	temp.dep.constexpr
+SemaTemplate/concepts-lambda.cpp	agree
 SemaTemplate/concepts-no-early-substitution.cpp	agree
 SemaTemplate/concepts-out-of-line-def.cpp	agree
 SemaTemplate/concepts-recovery-expr.cpp	agree
-SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.constr.atomic
+SemaTemplate/concepts-recursive-inst.cpp	agree
 SemaTemplate/concepts-using-decl.cpp	agree
 SemaTemplate/concepts.cpp	not-yet	temp.dep.constexpr
 SemaTemplate/constraints.cpp	agree
@@ -661,7 +661,7 @@ SemaTemplate/sort-types-builtin.cpp	not-yet	lex.name
 SemaTemplate/sort-types-builtin.cpp#2	not-yet	lex.name
 SemaTemplate/subst-into-subst.cpp	agree
 SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
-SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	temp.arg.nontype
+SemaTemplate/temp_arg_nontype_cxx20.cpp	agree
 SemaTemplate/temp_arg_nontype_ref.cpp	agree
 SemaTemplate/temp_arg_string_printing.cpp	agree
 SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.arg.template

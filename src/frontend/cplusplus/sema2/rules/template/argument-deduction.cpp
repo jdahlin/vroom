@@ -180,6 +180,8 @@ Analysed<bool> TemplateRules::converts_by_user(Type from, Type to)
                 return true;
             first = false;
         }
+        if (first && f->parameters().variadic())
+            return true;
     }
     return false;
 }
@@ -220,6 +222,27 @@ TemplateRules::non_dependent_convert(Template of,
             return false;
     }
     return true;
+}
+
+/* [class.copy.ctor]/5: "A member function template is never instantiated to
+   produce a constructor signature of the form X(X)": seen of the arguments
+   deduction matched, before a default argument is instantiated */
+static bool copies_by_value(Context &context, Function constructor,
+                            const ScratchFrame<Expression> &arguments)
+{
+    if (!constructor.is_constructor() || arguments.size() != 1 ||
+        constructor.parameters().empty())
+        return false;
+    Class of = *constructor.object_class();
+    if (context.unqualified(arguments[0].type()) != Type::of_class(of))
+        return false;
+    Type parameter = (*constructor.parameters().begin()).type;
+    if (parameter.as_template_parameter())
+        return true;
+    auto written = parameter.as_dependent_specialization();
+    auto made = of.specialization();
+    return written && made &&
+           context.specialization(*written).of() == made->of();
 }
 
 /* [temp.deduct.call]/1: "Template argument deduction is done by comparing
@@ -309,6 +332,8 @@ TemplateRules::call_candidate(Template of,
        replaced with the corresponding deduced or default argument
        values"; one neither is a failure (default arguments not yet) */
     /* (CWG1391: a parameter whose type has none of them is checked first) */
+    if (copies_by_value(context, function, arguments))
+        return Optional<Function>();
     auto convert = non_dependent_convert(of, arguments);
     if (!convert)
         return convert.failure();
@@ -473,7 +498,14 @@ TemplateRules::deduced_specialization(Template of,
         uint32_t errors = context.errors();
         /* [class.access]/1: what it names is checked as the template's
            declaration does */
-        EnteredScope declared_in(context, of.scope());
+        /* [expr.prim.this]/2: this in its trailing requires-clause
+           ([impl.clang]: a static member's too, never evaluated) */
+        Optional<Type> object;
+        if (auto owner = of.scope().owner())
+            if (auto c = owner->as_class())
+                object = Type::of_class(*c).qualified(
+                    of.pattern()->as_function()->object_qualifiers());
+        DeclaratorScope declared_in(context, of.scope(), object);
         auto satisfied =
             constraint_satisfied(*constraint, of, found.span(), of.where());
         if (!satisfied && called_at && context.errors() != errors)
@@ -1022,6 +1054,17 @@ bool TemplateRules::deduce_parameter(TemplateParameterPosition position,
     return true;
 }
 
+/* [dcl.type.class.deduct]/1: `given` is the placeholder for a deduced class
+   `placeholder`, or a class it can be deduced as */
+bool TemplateRules::stands_for_class(Type placeholder, Type given) const
+{
+    if (auto c = given.as_class())
+        if (auto made = c->specialization())
+            return context.deduced_class(made->of()) == placeholder;
+    /* (a parameter so declared is an expression of no type yet) */
+    return given == placeholder || given == context.dependent_type();
+}
+
 /* a non-type parameter P alone (each other expression a non-deduced
    context, /5.3) against the value `found`; /13: "When the value of the
    argument corresponding to a non-type template parameter P that is
@@ -1058,9 +1101,18 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
     /* (of a placeholder type: the value's, matched when all are deduced) */
     if (own == context.dependent_type())
         return deduce_parameter(parameter.template_parameter(), value, deduced);
+    /* ([dcl.type.class.deduct]/1: a placeholder for a class, the class of
+       the value or the same placeholder) */
+    if (auto of = own.as_deduced_class(); of && !of->parameter_position()) {
+        if (!stands_for_class(own, given))
+            return false;
+        return deduce_parameter(parameter.template_parameter(), value, deduced);
+    }
     if (own.is_dependent()) {
         if (!deduce_type(own, given, deduced))
             return false;
+    } else if (ordering && own.as_class() && !(own == given)) {
+        return false;
     } else if (!given.is_dependent() && !(own == given)) {
         if (!array_bound && !matching_partial)
             return false;

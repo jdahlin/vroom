@@ -278,6 +278,18 @@ void Mangler::function_parameter(Variable variable)
             }
             position++;
         }
+    /* [impl.clang]: a function's around the lambda-expression whose
+       constraint names it, as if of the same level */
+    if (auto around = variable.scope().function()) {
+        position = 0;
+        for (Parameter parameter : around->parameters()) {
+            if (parameter.name && *parameter.name == variable.name()) {
+                parameter_number(0, position, parameter.type);
+                return;
+            }
+            position++;
+        }
+    }
     context.not_yet(variable.where(), "abi:mangle.function-param",
                     "a parameter of a function type in a signature");
 }
@@ -394,6 +406,41 @@ void Mangler::member_access(Expression object, Name name, bool arrow)
 {
     member_object(object, arrow);
     base_unresolved_name(name);
+}
+
+/* [expr.prim.lambda.capture]/6: "An init-capture ... behaves as if it
+   declares and explicitly captures a variable": named in the head of its
+   lambda-expression, that variable of the function around it, numbered as
+   its local entities are; whether `member` names one */
+bool Mangler::init_capture(Expression member)
+{
+    if (member.object().kind() != ExpressionKind::Indirection ||
+        member.object().operand().kind() != ExpressionKind::This)
+        return false;
+    DataMember named = member.accessed_member();
+    auto owner = Declaration(named).scope().owner();
+    if (!owner || !owner->as_class() || !owner->as_class()->is_closure())
+        return false;
+    Closure closure = *owner->as_class()->closure();
+    writer.write(itanium::Terminal::LZExternalName);
+    auto around = closure.context();
+    bool local = around && around->as_function();
+    if (local)
+        function_scope(*around->as_function());
+    source_name(Declaration(named).name());
+    uint32_t earlier = 0;
+    for (auto other = closure.previous(); local && other;
+         other = other->previous())
+        for (auto c = other->first_capture(); c; c = other->next_capture(*c)) {
+            Capture capture = other->capture(*c);
+            if (capture.kind.declared &&
+                Declaration(capture.member).name() == Declaration(named).name())
+                earlier++;
+        }
+    if (earlier)
+        writer.discriminator(earlier - 1);
+    writer.write(itanium::Terminal::EEnd);
+    return true;
 }
 
 void Mangler::dependent_member_access(Expression member)
@@ -886,7 +933,13 @@ void Mangler::expression(Expression e)
             type(argument);
         writer.write(itanium::Terminal::EEnd);
         return;
+    /* (a requires-expression of no template argument, as written) */
+    case ExpressionKind::Constant:
+        expression(e.operand());
+        return;
     case ExpressionKind::Member:
+        if (init_capture(e))
+            return;
         member_access(e.object(), e.accessed_member().name(),
                       e.through_arrow());
         return;

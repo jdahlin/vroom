@@ -724,6 +724,12 @@ class Context : public Diagnostics
     bool in_template() const;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
+    /* ... those of templates, with their arguments */
+    struct ActiveConstraint {
+        Template of;
+        CheckedSpan<const TemplateArgument> arguments;
+    };
+    OwnedArray<ActiveConstraint> active_constraints;
     /* the value of the concept-id or the requires-expression `at`, a literal
        that keeps why it is false */
     Expression satisfaction_value(Location at, Satisfaction found);
@@ -1606,6 +1612,8 @@ class Context : public Diagnostics
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
     void closure_pattern(Closure closure, Closure pattern,
                          Optional<uint32_t> element);
+    void closure_arguments(Closure closure, uint16_t depth,
+                           SpecializationIndex arguments);
     /* [expr.prim.lambda.capture]/10: its next capture */
     void add_capture(Closure closure, const Capture &capture);
     /* [expr.prim.lambda.capture]/17: the pack capture `at` is of every
