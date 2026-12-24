@@ -2,7 +2,7 @@
 -; PASSES: canon,loop-carried-loads
 -; CHANGES: no
 -; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5
--; the store is in front: the load reads this round's value (slot-forwarding's work, not a carried one)
+-; the store is in front, but one through another pointer is in the loop: behind the load it does not matter to this round, which is not told apart
 vir 1
 target x86_64-linux
 -sig %s = (int, int, int) -> none

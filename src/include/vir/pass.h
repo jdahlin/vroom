@@ -219,6 +219,7 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
+bool unroll_counted_run(vir::Function *f, vir::PassContext *ctx);
 /* a self call returned as it is becomes a jump to the start (vir/pass/tail-recursion.cpp) */
 bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
@@ -257,6 +258,7 @@ bool fold_constants_run(vir::Function *f, vir::PassContext *ctx);
 /* not a pass: the blocks in reverse postorder, then canon (pass/block-order.cpp); false if
    canon failed */
 bool blocks_reverse_postorder(vir::Function *f);
+void blocks_reorder(vir::Function *f, const uint32_t *order);
 /* not a pass: trivial block parameters removed (pass/trivial-parameters.cpp), for the passes
    whose pre-IR rows were flagged ThenTrivial */
 bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);

@@ -1046,6 +1046,8 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
             vir::print_append(p, " cold");
         if (k->flags & vir::VirBlockFlagLpad)
             vir::print_append(p, " lpad");
+        if (k->flags & vir::VirBlockFlagShort)
+            vir::print_append(p, " short");
         vir::print_append(p, ":\n");
         {
             uint32_t skip = np, dv = vir::debug_value_first(f, k->first);

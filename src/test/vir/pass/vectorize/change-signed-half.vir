@@ -77,7 +77,7 @@ b4:
 +  br b9(v35)
 +b9(v36:i64):
 +  br b10(v36)
-+b10(v37:i64):
++b10(v37:i64) short:
 +  v38:i32 = icmp.sge v37, v2
 +  brif v38, b13, b11
 +b11:

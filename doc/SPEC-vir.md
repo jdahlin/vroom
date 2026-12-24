@@ -809,7 +809,7 @@ fflag     = "nofp" | "fenv" | "nullinvalid" | "noreturn" | "local" | "exposure"
 slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" | "early" } NL .
 block     = BLOCK [ "(" bp { "," bp } ")" ] { bflag } ":" NL { instr NL } term NL .
 bp        = VALUE ":" TYPE .
-bflag     = "loop" | "addr" | "cold" | "lpad" .
+bflag     = "loop" | "addr" | "cold" | "lpad" | "short" .
 instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
             (* a constant op (`iconst`, `fconst`, `symaddr`, `slotaddr`, `labeladdr`) written as an
                instruction, `v7:i32 = iconst 5`, names a constant of the constant region as written:
@@ -822,6 +822,9 @@ const     = INT | FLOAT | SYM [ addend ] | SLOT [ addend ] | "&" BLOCK .
 iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" INT
           | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" | "finite" .
 ```
+
+`short` on a loop's header is a hint, no semantics: the loop runs few rounds, what a loop of several
+rounds at a time (`vectorize`, `unroll-counted`) leaves over, so unrolling it gains nothing.
 
 A `call musttail` (C's `musttail`) is lowered as the frame's end and a jump to the callee: nothing
 after it in its block runs. Its arguments are in registers and none points into the frame; a lowering

@@ -371,7 +371,10 @@ enum {
     VirBlockFlagLoop = 1,
     VirBlockFlagAddr = 2,
     VirBlockFlagCold = 4,
-    VirBlockFlagLpad = 8 /* a landing pad: reached by unwind edges only (8.8) */
+    VirBlockFlagLpad =
+        8, /* a landing pad: reached by unwind edges only (8.8) */
+    VirBlockFlagShort =
+        16 /* a loop's header: few rounds, the rest of a loop that takes several at a time */
 };
 enum {
     VirSlotFlagParam = 1,

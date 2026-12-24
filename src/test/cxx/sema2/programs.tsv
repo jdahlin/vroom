@@ -3476,6 +3476,7 @@ union-variant-member-copy-deleted	compiles
 unions	compiles
 unnamed-class-default-member-initializer	compiles
 unrestricted-union-member	compiles
+unrolled-counts	compiles
 unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	compiles
 unused-member-needs	compiles

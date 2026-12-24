@@ -24,10 +24,47 @@ thread_local vir::Block *placed_blocks;
 namespace vir
 {
 
-bool blocks_reverse_postorder(vir::Function *f)
+/* the blocks in this order, all of them: what names a block follows (canon is the caller's).  bs[3]
+   then has each old block's place */
+void blocks_reorder(vir::Function *f, const uint32_t *order)
 {
     using vir::block_order::placed_blocks;
 
+    const uint32_t n = f->block_count;
+    uint32_t *renumbered = vir::context_get()->bs[3];
+
+    if (!placed_blocks)
+        placed_blocks = static_cast<vir::Block *>(port::vreserve(
+            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
+            "vir: block order"));
+    for (uint32_t i = 0; i < n; i++) {
+        renumbered[order[i]] = i;
+        placed_blocks[i] = f->blocks[order[i]];
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        f->blocks[i] = placed_blocks[i];
+        const vir::Block *k = &f->blocks[i];
+
+        for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
+            vir::OperandIterator it;
+
+            if (f->insns[q].op == vir::Op::Nop)
+                continue;
+            vir::operand_iterator_init(&it, f, &f->insns[q], true);
+            for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
+                if (*p < n)
+                    *p = renumbered[*p];
+        }
+    }
+    /* a labeladdr names its block too, from the constant region */
+    for (uint32_t q = 0; q < f->constant_count; q++)
+        if (f->insns[q].op == vir::Op::Labeladdr && f->insns[q].a < n)
+            f->insns[q].a = renumbered[f->insns[q].a];
+    vir::analyses_invalidate(f);
+}
+
+bool blocks_reverse_postorder(vir::Function *f)
+{
     vir::Context *x = vir::context_get();
     uint32_t n = f->block_count, *stack = x->bs[0], *iterator = x->bs[1],
              *order = x->bs[2], *renumbered = x->bs[3], *seen = x->bs[4],
@@ -38,10 +75,6 @@ bool blocks_reverse_postorder(vir::Function *f)
        time the walk comes back to it) */
     if (!vir::cfg_build(f) || !vir::successors_build(f, off, succ))
         return false;
-    if (!placed_blocks)
-        placed_blocks = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
-            "vir: unroll"));
     for (uint32_t b = 0; b < n; b++)
         seen[b] = 0;
     seen[0] = 1;
@@ -71,28 +104,7 @@ bool blocks_reverse_postorder(vir::Function *f)
         order[m++] = renumbered[i];
     if (m != n)
         return true; /* (a block it did not place: left in canon's order) */
-    for (uint32_t i = 0; i < n; i++) {
-        renumbered[order[i]] = i;
-        placed_blocks[i] = f->blocks[order[i]];
-    }
-    for (uint32_t i = 0; i < n; i++) {
-        f->blocks[i] = placed_blocks[i];
-        const vir::Block *k = &f->blocks[i];
-
-        for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
-            vir::OperandIterator it;
-
-            vir::operand_iterator_init(&it, f, &f->insns[q], true);
-            for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
-                if (*p < n)
-                    *p = renumbered[*p];
-        }
-    }
-    /* a labeladdr names its block too, from the constant region */
-    for (uint32_t q = 0; q < f->constant_count; q++)
-        if (f->insns[q].op == vir::Op::Labeladdr && f->insns[q].a < n)
-            f->insns[q].a = renumbered[f->insns[q].a];
-    vir::analyses_invalidate(f);
+    vir::blocks_reorder(f, order);
     return vir::canon(f);
 }
 

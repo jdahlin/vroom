@@ -530,6 +530,8 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
       1) /* the prologue moves to the paths that need a frame */                \
     X(vectorize, "vectorize",                                                   \
       2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                     \
+    X(unroll_loops, "unroll-loops",                                             \
+      2) /* VIR: small counted loops run several rounds at a time */            \
     X(hoist_loop_constants, "hoist-loop-constants",                             \
       1) /* a loop's constants are made once in front of it */                  \
     X(address_clone, "address-clone",                                           \

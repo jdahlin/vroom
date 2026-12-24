@@ -69,7 +69,7 @@ b3:
 +b7(v32:i64, v33:i32):
 +  v34:f32 = bitcast 1065353216
 +  br b8(v32, v33)
-+b8(v35:i64, v36:i32):
++b8(v35:i64, v36:i32) short:
 +  v37:i32 = icmp.sge v35, v2
 +  brif v37, b11, b9
 +b9:

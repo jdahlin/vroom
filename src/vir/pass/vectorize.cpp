@@ -125,9 +125,7 @@ struct Arrays {
     uint32_t *
         replacement; /* pairs: a value of the loop, the splat in front that replaces it */
     uint32_t *block_order; /* per block: the blocks in their new order */
-    vir::Block
-        *blocks; /* per block: the blocks while they are put in that order */
-    uint32_t *variables; /* -g: the variables a vectorized loop assigns */
+    uint32_t *variables;   /* -g: the variables a vectorized loop assigns */
 };
 thread_local Arrays vectorize_arrays;
 
@@ -135,7 +133,7 @@ void vectorize_arrays_init()
 {
     Arrays *a = &vectorize_arrays;
 
-    if (a->blocks) /* (the last reservation: a failed one is tried again) */
+    if (a->variables) /* (the last reservation: a failed one is tried again) */
         return;
     a->infos = static_cast<Info *>(port::vreserve(
         static_cast<size_t>(VIR_MAX_INS) * sizeof(Info), "vir: vectorize"));
@@ -153,9 +151,6 @@ void vectorize_arrays_init()
         port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: vectorize"));
     a->variables = static_cast<uint32_t *>(port::vreserve(
         static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 4, "vir: vectorize"));
-    a->blocks = static_cast<vir::Block *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
-                       "vir: vectorize"));
 }
 
 /* an instruction's operands a, b, c and their records */
@@ -3944,8 +3939,7 @@ void loop_report(const State *state, uint32_t h, const char *what)
 void blocks_place(State *state)
 {
     vir::Function *f = state->f;
-    uint32_t n = f->block_count, m = 0, *order = vectorize_arrays.block_order,
-             *renumbered = vir::context_get()->bs[7];
+    uint32_t n = f->block_count, m = 0, *order = vectorize_arrays.block_order;
 
     if (n == state->old_block_count)
         return;
@@ -3963,30 +3957,7 @@ void blocks_place(State *state)
     }
     if (m != n) /* (every new block is a loop's) */
         VBUG("vectorize: a new block that no loop placed");
-    for (uint32_t i = 0; i < n; i++) {
-        renumbered[order[i]] = i;
-        vectorize_arrays.blocks[i] = f->blocks[order[i]];
-    }
-    /* a labeladdr is a constant, in no block: its block too (computed goto) */
-    for (uint32_t v = 1; v < f->constant_count; v++)
-        if (f->insns[v].op == vir::Op::Labeladdr && f->insns[v].a < n)
-            f->insns[v].a = renumbered[f->insns[v].a];
-    for (uint32_t i = 0; i < n; i++) {
-        f->blocks[i] = vectorize_arrays.blocks[i];
-        const vir::Block *k = &f->blocks[i];
-
-        for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
-            vir::OperandIterator it;
-            uint32_t *p = nullptr;
-
-            if (f->insns[q].op == vir::Op::Nop)
-                continue;
-            vir::operand_iterator_init(&it, f, &f->insns[q], true);
-            while ((p = vir::operand_iterator_next(&it)))
-                if (*p < n)
-                    *p = renumbered[*p];
-        }
-    }
+    vir::blocks_reorder(f, order);
 }
 
 /* where a staged instruction goes in its block: parameters, the rest, the terminator (a loop
@@ -4199,8 +4170,10 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
             /* (a loop it left is the constants pass's) */
             if (!ctx->no_hoist_loop_constants && done)
                 loop_constants_pin(&state, state.join_block);
-            if (done)
+            if (done) {
                 debug_values_cleared(&state, mark_insns, mark_blocks);
+                f->blocks[h].flags |= vir::VirBlockFlagShort;
+            }
             if (!ctx->no_vectorize) {
                 if (done) {
                     loop_report(&state, h, "vectorized");

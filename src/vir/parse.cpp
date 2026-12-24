@@ -2248,6 +2248,9 @@ static void parse_block_header(vir::ParseState *p)
         else if (vir::parse_token_is_identifier(t, "lpad"))
             p->parsed_block.v[p->parsed_block.n - 1].flags |=
                 vir::VirBlockFlagLpad;
+        else if (vir::parse_token_is_identifier(t, "short"))
+            p->parsed_block.v[p->parsed_block.n - 1].flags |=
+                vir::VirBlockFlagShort;
         else
             break;
         p->position++;

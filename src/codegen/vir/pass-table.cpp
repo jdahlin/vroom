@@ -577,6 +577,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = 0,
      .vir = vir::pass_find("unroll-two", 10)},
+    /* several rounds at a time of a small loop whose count is known when it starts */
+    {.name = "unroll-counted",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("unroll-counted", 14),
+     .option =
+         &cc::Optimizations::unroll_loops}, /* vir/pass/unroll-counted.cpp */
     {.name = "hoist-loop-addresses",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
