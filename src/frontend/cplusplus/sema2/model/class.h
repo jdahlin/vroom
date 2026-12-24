@@ -72,6 +72,7 @@ struct ClassProperties {
     bool constexpr_default_constructor = false;
     bool nothrow_destruction = false;
     bool literal = false;
+    bool structural = false;
 };
 
 /* [class.bit]/2: an unnamed bit-field: no member, only what layout reads.
@@ -225,6 +226,9 @@ class Class : public Declaration
     /* [class.mem]/10: a non-static data member of it has a default member
        initializer (analysed or not) */
     bool has_default_member_initializer() const;
+    /* [ext:clang_source_location]: one names the place of the constructor
+       that uses it */
+    bool initializers_name_place() const;
     /* [class.default.ctor]/3: its default constructor is trivial: no
        default member initializer, in it or in a member of class type */
     bool has_trivial_default_constructor() const;
@@ -306,6 +310,9 @@ class Class : public Declaration
     bool has_restricted_destructor() const;
     /* SpecialMemberRules::is_plain's answer, once asked */
     Optional<bool> is_plain() const;
+    /* ... and SpecialMemberRules::default_constructible's, of its implicit
+       default constructor */
+    Optional<bool> is_default_constructible() const;
     /* [special]/1: its implicit copy and move members are declared
        (SpecialMemberRules::declare_copies) */
     bool copies_declared() const;
@@ -348,6 +355,9 @@ class Class : public Declaration
        noexcept-specifier, so that none throws (once it is complete) */
     bool has_nothrow_destruction() const;
     bool is_literal() const;
+    /* [temp.param]/7: its bases and members are public, not mutable and of
+       structural types: it is one too when it is a literal type */
+    bool is_structural() const;
     /* [class.virtual]/1: "A class that declares or inherits a virtual
        function is called a polymorphic class" */
     bool is_polymorphic() const;

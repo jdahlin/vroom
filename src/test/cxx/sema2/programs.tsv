@@ -1072,6 +1072,7 @@ except.handle-dependent-type	compiles
 except.handle-many-values	compiles
 except.handle-switch-inside-try	compiles
 except.pre-function-try-block	compiles
+except.spec-callee-operand	compiles
 except.spec-complete-class-context	compiles
 except.spec-constructor-noexcept-later-member	compiles
 except.spec-defaulted-scalar-comparison	compiles
@@ -1260,6 +1261,7 @@ ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	compiles
 ext.clang.intrinsic-headers	compiles
 ext.clang.relocatable-constructor-template	compiles
+ext.clang.source-location-constructor-template	compiles
 ext.clang.source-location-object	compiles
 ext.flexible-array-of-class	compiles
 ext.gnu-attribute-uninitialized	compiles
@@ -2065,6 +2067,7 @@ over.ass-virtual	compiles
 over.best.ics-ambiguous-trait	compiles
 over.best.ics-float128-to-double-overload	compiles
 over.best.ics-member-pointer-to-pointer	compiles
+over.best.ics-nested-list	compiles
 over.best.ics.ambiguous-base-candidate	compiles
 over.built-class-several-scoped-enumerations	compiles
 over.built-class-two-conversions-compared-with-pointer	compiles

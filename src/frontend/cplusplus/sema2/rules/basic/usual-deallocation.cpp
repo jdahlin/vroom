@@ -2,6 +2,7 @@
  * usual-deallocation.cpp: [basic.stc.dynamic.deallocation] (the header's).
  */
 #include "usual-deallocation.h"
+#include "../../model/index-set.h"
 
 namespace cplusplus::sema2
 {
@@ -101,21 +102,28 @@ Optional<Function> virtual_destructor(Class c)
             return declared;
         return none_value;
     }
+    /* (a base's is known: only one that has it is looked into) */
     for (BaseClass base : c.bases())
-        if (auto inherited = virtual_destructor(base.base))
-            return inherited;
+        if (base.base.virtual_destructor_slot())
+            return virtual_destructor(base.base);
     return none_value;
+}
+
+/* (a class once, however many paths lead to it) */
+static LookupResult deallocation_functions(Context &context, Class c, Name name,
+                                           IndexSet<DeclarationIndex> &searched)
+{
+    LookupResult found = context.lookup_in(c.members(), name);
+    for (BaseClass base : c.bases())
+        if (found.empty() && searched.insert(base.base.index()))
+            found = deallocation_functions(context, base.base, name, searched);
+    return found;
 }
 
 LookupResult class_deallocation_functions(Context &context, Class c, Name name)
 {
-    LookupResult found = context.lookup_in(c.members(), name);
-    for (BaseClass base : c.bases()) {
-        if (!found.empty())
-            break;
-        found = class_deallocation_functions(context, base.base, name);
-    }
-    return found;
+    IndexSet<DeclarationIndex> searched;
+    return deallocation_functions(context, c, name, searched);
 }
 
 } // namespace cplusplus::sema2

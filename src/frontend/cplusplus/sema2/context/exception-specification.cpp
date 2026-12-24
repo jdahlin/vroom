@@ -1,13 +1,33 @@
 /* exception-specification.cpp: [except.spec] (exception-specification.h) */
 #include "exception-specification.h"
 #include "../storage/storage.h"
+#include "../model/index-set.h"
 #include "../model/statement.h"
 #include "../model/template.h"
 
 namespace cplusplus::sema2
 {
 
-static OperandEffects construction_effects(Class c);
+/* what an evaluation does.  Each class's default construction and its
+   destruction are looked into once, however many subobjects are of it: what
+   it adds, it added the first time */
+class Effects
+{
+  public:
+    OperandEffects operand_effects(Expression e);
+    OperandEffects temporary_effects(Expression e);
+    OperandEffects call_effects(Function f);
+    OperandEffects construction_effects(Class c);
+    OperandEffects destructor_effects(Class c);
+    OperandEffects destruction_effects(Class c);
+    OperandEffects object_destruction(Type type);
+
+  private:
+    OperandEffects subobject_construction(Class c, Optional<Class> but);
+    OperandEffects subobject_destruction(Class c);
+    IndexSet<DeclarationIndex> constructed;
+    IndexSet<DeclarationIndex> destroyed;
+};
 
 static bool may_throw(const OperandEffects &found)
 {
@@ -16,14 +36,14 @@ static bool may_throw(const OperandEffects &found)
 
 bool potentially_throwing(Expression e)
 {
-    return may_throw(operand_effects(e));
+    return may_throw(Effects().operand_effects(e));
 }
 
 /* [except.spec]/7: the implicit default constructor of `c` is
    potentially-throwing when a subobject's default construction or a
    default member initializer is (/8: an inherited constructor's, but for
    the base class `but`) */
-static OperandEffects subobject_construction(Class c, Optional<Class> but)
+OperandEffects Effects::subobject_construction(Class c, Optional<Class> but)
 {
     OperandEffects found;
     for (BaseClass base : c.bases())
@@ -51,7 +71,7 @@ static OperandEffects subobject_construction(Class c, Optional<Class> but)
    its potentially constructed subobjects is potentially-throwing or the
    destructor is virtual and the destructor of any virtual base class is
    potentially-throwing." */
-static OperandEffects subobject_destruction(Class c)
+OperandEffects Effects::subobject_destruction(Class c)
 {
     OperandEffects found;
     for (BaseClass base : c.bases())
@@ -65,7 +85,7 @@ static OperandEffects subobject_destruction(Class c)
 
 /* what a call of `f` does; GNU's nothrow says it of the call, not of its
    type */
-static OperandEffects call_effects(Function f)
+OperandEffects Effects::call_effects(Function f)
 {
     OperandEffects found;
     ParameterList parameters = f.parameters();
@@ -101,8 +121,10 @@ static bool callable_without_arguments(Function f)
     return callable;
 }
 
-static OperandEffects construction_effects(Class c)
+OperandEffects Effects::construction_effects(Class c)
 {
+    if (!constructed.insert(c.index()))
+        return {};
     if (auto declared = c.default_constructor())
         return call_effects(*declared);
     /* [class.default.ctor]/1: a constructor template's specialization */
@@ -121,9 +143,9 @@ static OperandEffects construction_effects(Class c)
     return subobject_construction(c, none_value);
 }
 
-OperandEffects destructor_effects(Class c)
+OperandEffects Effects::destructor_effects(Class c)
 {
-    if (c.has_nothrow_destruction())
+    if (c.has_nothrow_destruction() || !destroyed.insert(c.index()))
         return {};
     if (auto declared = c.destructor())
         return call_effects(*declared);
@@ -132,7 +154,7 @@ OperandEffects destructor_effects(Class c)
 
 /* ([impl.clang]: a trivial destructor is not called, whatever its exception
    specification) */
-static OperandEffects destruction_effects(Class c)
+OperandEffects Effects::destruction_effects(Class c)
 {
     if (!c.has_nontrivial_destructor())
         return {};
@@ -141,23 +163,23 @@ static OperandEffects destruction_effects(Class c)
 
 bool default_construction_throws(Class c)
 {
-    return may_throw(construction_effects(c));
+    return may_throw(Effects().construction_effects(c));
 }
 
 bool destruction_throws(Class c)
 {
-    return may_throw(destruction_effects(c));
+    return may_throw(Effects().destruction_effects(c));
 }
 
 bool non_throwing(Function f)
 {
-    return !may_throw(call_effects(f));
+    return !may_throw(Effects().call_effects(f));
 }
 
 /* of a statement expression's statements, those of its expressions (a
    variable without an initializer: its implicit constructor does not
    throw) and its variables' destructors */
-static OperandEffects object_destruction(Type type)
+OperandEffects Effects::object_destruction(Type type)
 {
     type = type.element_type();
     if (auto c = type.as_class())
@@ -166,7 +188,7 @@ static OperandEffects object_destruction(Type type)
 }
 
 /* [class.temporary]/4: destroyed at the end of the full-expression */
-OperandEffects temporary_effects(Expression e)
+OperandEffects Effects::temporary_effects(Expression e)
 {
     OperandEffects found = operand_effects(e);
     if (e.is_prvalue())
@@ -175,11 +197,12 @@ OperandEffects temporary_effects(Expression e)
 }
 
 struct StatementEffects {
+    Effects &effects;
     OperandEffects found;
     void add(Optional<Expression> e)
     {
         if (e)
-            found.add(operand_effects(*e));
+            found.add(effects.operand_effects(*e));
     }
     void operator()(Statement s)
     {
@@ -188,7 +211,7 @@ struct StatementEffects {
             for (Variable v : s.variables()) {
                 add(v.initializer());
                 if (v.storage_duration() == StorageDuration::Automatic)
-                    found.add(object_destruction(v.type()));
+                    found.add(effects.object_destruction(v.type()));
             }
             break;
         case StatementKind::Try: {
@@ -215,7 +238,7 @@ struct StatementEffects {
     }
 };
 
-OperandEffects operand_effects(Expression e)
+OperandEffects Effects::operand_effects(Expression e)
 {
     OperandEffects found;
     switch (e.kind()) {
@@ -276,7 +299,7 @@ OperandEffects operand_effects(Expression e)
         found.calls = true;
         return found;
     case ExpressionKind::StatementExpression: {
-        StatementEffects statements;
+        StatementEffects statements{.effects = *this, .found = {}};
         statements(e.body());
         statements.found.calls = true;
         return statements.found;
@@ -292,7 +315,7 @@ OperandEffects operand_effects(Expression e)
        is not non-throwing is potentially-throwing */
     case ExpressionKind::IndirectCall:
         found = operand_effects(e.callee());
-        found.throwing = !e.callee_type().is_noexcept();
+        found.throwing = found.throwing || !e.callee_type().is_noexcept();
         found.calls = true;
         for (Expression argument : e.arguments())
             found.add(temporary_effects(argument));
@@ -414,6 +437,21 @@ OperandEffects operand_effects(Expression e)
         return found;
     }
     return found;
+}
+
+OperandEffects operand_effects(Expression e)
+{
+    return Effects().operand_effects(e);
+}
+
+OperandEffects temporary_effects(Expression e)
+{
+    return Effects().temporary_effects(e);
+}
+
+OperandEffects destructor_effects(Class c)
+{
+    return Effects().destructor_effects(c);
 }
 
 } // namespace cplusplus::sema2

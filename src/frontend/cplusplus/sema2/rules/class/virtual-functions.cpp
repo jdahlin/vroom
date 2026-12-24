@@ -8,6 +8,7 @@
 #include "../template/templates.h"
 #include "../../context/exception-specification.h"
 #include "../../context/overriders.h"
+#include "../../model/index-set.h"
 #include "access.h"
 #include <ranges>
 
@@ -28,52 +29,54 @@ void DeclarationRules::virt_specifiers(SyntaxElement seq,
     }
 }
 
+/* the virtual function of `c` that `f` differs from in having a
+   ref-qualifier, or in having none, alone ([over.load]/2.3) */
+static Optional<Function> hidden_by_ref_qualifier(Class c, Function f)
+{
+    if (f.name().is_destructor())
+        return none_value;
+    ParameterList mine = f.parameters();
+    bool unqualified = mine.object_qualifiers().ref == RefQualifier::None;
+    LookupResult named = LookupResult::in(c.members(), f.name());
+    for (auto at = named.begin(); at != named.end(); ++at) {
+        auto candidate = (*at).as_function();
+        if (at.entry().is_using() || !candidate || !candidate->is_virtual())
+            continue;
+        ParameterList theirs = candidate->parameters();
+        if (theirs.same_types(mine) &&
+            unqualified !=
+                (theirs.object_qualifiers().ref == RefQualifier::None))
+            return candidate;
+    }
+    return none_value;
+}
+
 /* [class.virtual]/2: "If a virtual member function vf is declared in a
    class Base and in a class Derived, derived directly or indirectly from
    Base, a member function vf with the same name, parameter-type-list,
    cv-qualification, and ref-qualifier (or absence of same) as Base::vf is
    declared, then Derived::vf overrides Base::vf"; [class.dtor]/13: a
    destructor overrides a base's virtual destructor: the nearest one of
-   each path into the bases of `of`, added to `out`.  Gives a virtual
-   function met that `f` is an overload of only by [over.load]/2.3's rule,
-   one with a ref-qualifier and the other without */
-static Optional<Function> overridden_functions(Function f, Class of,
-                                               OwnedArray<Function> &out)
+   each path into the bases of `of`, added to `out` (a class once, however
+   many paths lead to it).  Gives a virtual function met that `f` is an
+   overload of only by [over.load]/2.3's rule, one with a ref-qualifier and
+   the other without */
+static Optional<Function>
+overridden_functions(Function f, Class of, OwnedArray<Function> &out,
+                     IndexSet<DeclarationIndex> &searched)
 {
     Optional<Function> hidden;
-    Name name = f.name();
-    bool destroys = name.is_destructor();
-    ParameterList mine = f.parameters();
-    bool unqualified = mine.object_qualifiers().ref == RefQualifier::None;
     for (BaseClass base : of.bases()) {
-        if (!base.base.is_polymorphic())
+        if (!base.base.is_polymorphic() || !searched.insert(base.base.index()))
             continue;
-        Optional<Function> found;
-        for (Declaration d : base.base.members()) {
-            auto candidate = d.as_function();
-            if (!candidate || !candidate->is_virtual() ||
-                (!destroys && candidate->name() != name))
-                continue;
-            if (same_virtual_signature(*candidate, f)) {
-                found = candidate;
-                continue;
-            }
-            ParameterList theirs = candidate->parameters();
-            if (!destroys && theirs.same_types(mine) &&
-                unqualified !=
-                    (theirs.object_qualifiers().ref == RefQualifier::None))
-                hidden = candidate;
-        }
-        if (!found) {
-            if (auto deeper = overridden_functions(f, base.base, out))
-                hidden = deeper;
-            continue;
-        }
-        bool known = false;
-        for (const Function &earlier : out)
-            known = known || earlier == *found;
-        if (!known)
+        if (auto found = same_virtual_function(base.base, f)) {
             out.append(*found);
+            continue;
+        }
+        if (auto here = hidden_by_ref_qualifier(base.base, f))
+            hidden = here;
+        if (auto deeper = overridden_functions(f, base.base, out, searched))
+            hidden = deeper;
     }
     return hidden;
 }
@@ -101,6 +104,13 @@ static Optional<Function> overridden_functions(Function f, Class of,
                                FunctionQualifiers{.ref = theirs});
     context.note(hidden.where(), "previous declaration is here");
     return failed;
+}
+
+static Optional<Function> overridden_functions(Function f, Class of,
+                                               OwnedArray<Function> &out)
+{
+    IndexSet<DeclarationIndex> searched;
+    return overridden_functions(f, of, out, searched);
 }
 
 /* [class.virtual]/8: a pointer or reference to a class, as a covariant

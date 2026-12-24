@@ -311,7 +311,7 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
                                     bool type_name)
 {
     /* (the scan of the tree's unparsed declarations last: it costs a
-       pass over the tree) */
+       pass over their tokens) */
     if ((!type_name && collecting_members && !deferring) ||
         lookup_in_member_scope ||
         (!type_name && names.within_class_template_member()) ||
@@ -335,8 +335,8 @@ bool Parser::unparsed_may_declare(uint32_t name) const
        through) */
     if (tree.count(SyntaxKind::Unparsed) > 32)
         return true;
-    for (uint32_t i = 1; i < tree.size(); i++) {
-        const SyntaxNode &s = tree[NodeIndex(i)];
+    for (NodeIndex node : tree.unparsed()) {
+        const SyntaxNode &s = tree[node];
         if (s.kind != SyntaxKind::Unparsed)
             continue;
         for (TokenIndex t = s.first_token; t < s.end_token; t++) {

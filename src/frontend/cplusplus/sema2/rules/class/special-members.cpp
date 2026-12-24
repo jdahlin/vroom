@@ -234,7 +234,12 @@ bool SpecialMemberRules::default_constructible(Class c)
         return false;
     if (!c.default_constructor_is_implicit())
         return selected_default_constructor(c).has_value();
-    return !uninitialized_subobject(c, {}, true);
+    if (auto known = c.is_default_constructible())
+        return *known;
+    bool constructible = !uninitialized_subobject(c, {}, true);
+    if (c.is_defined())
+        context.set_default_constructible(c, constructible);
+    return constructible;
 }
 
 /* [class.base.init]/9: "if the entity is an anonymous union or a variant

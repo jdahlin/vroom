@@ -10,6 +10,7 @@
 #pragma once
 
 #include "../../context/context.h"
+#include "../../model/index-set.h"
 
 namespace cplusplus::sema2
 {
@@ -158,6 +159,11 @@ class AccessRules
        every path passes a private member of a base) */
     static Optional<MemberAccess> as_member_of(Class n, Class owner,
                                                MemberAccess declared);
+    /* `owner` is a base of `n` (or `n` itself) by a path of bases none of
+       which is less accessible than `least`; `met`: the classes that are
+       known to have none */
+    static bool reaches(Class n, Class owner, MemberAccess least,
+                        IndexSet<DeclarationIndex> &met);
     /* R occurs in a member or friend of class `n`
        ([class.access.base]/4) */
     bool in_member_or_friend(const Site &r, Class n) const;
@@ -179,6 +185,12 @@ class AccessRules
                           Optional<Class> object) const;
     /* [class.access.base]/4: `base` is an accessible base of `derived` */
     bool is_base_accessible(const Site &r, Class derived, Class base) const;
+    /* (`refused`: the classes known not to do) */
+    bool named_through(const Site &r, Declaration member, Class naming,
+                       Optional<Class> object,
+                       IndexSet<DeclarationIndex> &refused) const;
+    bool base_through(const Site &r, Class derived, Class base,
+                      IndexSet<DeclarationIndex> &refused) const;
     template <typename At>
     Checked destructor_access(At at, Class c, Destroyed what);
     void declared_here(Declaration member, MemberAccess access);

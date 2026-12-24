@@ -2169,9 +2169,30 @@ void Context::defined_with_key(Class defined, ClassKey key)
         .key = key;
 }
 
+/* [class.prop]/9 ([meta.unary.prop] is_empty): each base's and member's
+   class is complete before it, so its answer is already known */
+static bool holds_nothing(Class c)
+{
+    if (c.is_dynamic() ||
+        (c.data_member_access() && !c.has_overlapping_members()))
+        return false;
+    /* ([impl.clang]: an unnamed bit-field of a width takes bits) */
+    bool empty = !c.has_unnamed_bits();
+    for (BaseClass direct : c.bases())
+        empty = empty && direct.base.is_empty();
+    /* ([impl.clang]: a member that takes no bytes of its own) */
+    if (c.data_member_access())
+        for (Declaration d : c.members())
+            if (auto member = d.as_data_member())
+                empty = empty && member->is_overlapping() &&
+                        member->type().as_class()->is_empty();
+    return empty;
+}
+
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
+    get_record(defined).empty = holds_nothing(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
     if (!get_record(defined).member_refused) {
         /* (virtual bases are placed as the Itanium ABI says on every
@@ -2550,7 +2571,8 @@ Class Context::declare_va_list_class(Location at, VaListForm form)
     define_class(made);
     made.record_properties(*this, {.standard_layout = true,
                                    .constexpr_destructor = true,
-                                   .literal = true});
+                                   .literal = true,
+                                   .structural = true});
     current = outer;
     c_language = language;
     return made;

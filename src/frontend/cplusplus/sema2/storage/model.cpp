@@ -4,6 +4,7 @@
 #include "expression-shape.h"
 #include "storage.h"
 #include "constant-address.h"
+#include "../model/index-set.h"
 #include "member-pointer-value.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
@@ -2917,19 +2918,23 @@ Optional<BaseClass> Class::virtual_base(Class base) const
 /* [class.base.init]/13.1: "virtual base classes are initialized in the
    order they appear on a depth-first left-to-right traversal of the
    directed acyclic graph of base classes", each after its own bases */
-void construction_order(Class c, OwnedArray<Class> &out)
+static void construction_order(Class c, OwnedArray<Class> &out,
+                               IndexSet<DeclarationIndex> &walked,
+                               IndexSet<DeclarationIndex> &ordered)
 {
     for (BaseClass base : c.bases()) {
-        if (base.base.has_virtual_bases())
-            construction_order(base.base, out);
-        if (!base.virtual_)
-            continue;
-        bool known = false;
-        for (const Class &earlier : out)
-            known = known || Declaration(earlier) == Declaration(base.base);
-        if (!known)
+        if (base.base.has_virtual_bases() && walked.insert(base.base.index()))
+            construction_order(base.base, out, walked, ordered);
+        if (base.virtual_ && ordered.insert(base.base.index()))
             out.append(base.base);
     }
+}
+
+void construction_order(Class c, OwnedArray<Class> &out)
+{
+    IndexSet<DeclarationIndex> walked;
+    IndexSet<DeclarationIndex> ordered;
+    construction_order(c, out, walked, ordered);
 }
 
 /* the subobjects of class `base` in `c`'s non-virtual part */
@@ -3020,19 +3025,12 @@ bool Class::is_pod_for_layout() const
 
 bool Class::is_empty() const
 {
-    if (is_dynamic() || (data_member_access() && !has_overlapping_members()))
-        return false;
-    /* ([impl.clang]: an unnamed bit-field of a width takes bits) */
-    bool empty = !has_unnamed_bits();
-    for (BaseClass direct : bases())
-        empty = empty && direct.base.is_empty();
-    /* ([impl.clang]: a member that takes no bytes of its own) */
-    if (data_member_access())
-        for (Declaration d : members())
-            if (auto member = d.as_data_member())
-                empty = empty && member->is_overlapping() &&
-                        member->type().as_class()->is_empty();
-    return empty;
+    return record().empty;
+}
+
+bool Class::is_structural() const
+{
+    return record().structural;
 }
 
 bool Class::has_overlapping_members() const
@@ -3226,6 +3224,13 @@ Optional<bool> Class::is_plain() const
     return record().plain;
 }
 
+Optional<bool> Class::is_default_constructible() const
+{
+    if (!record().default_constructible_known)
+        return none_value;
+    return record().default_constructible;
+}
+
 bool Class::has_restricted_destructor() const
 {
     return record().restricted_destructor;
@@ -3352,6 +3357,11 @@ uint32_t Class::natural_alignment() const
 uint32_t Class::nonvirtual_alignment() const
 {
     return record().nonvirtual_alignment;
+}
+
+bool Class::initializers_name_place() const
+{
+    return record().initializers_name_place;
 }
 
 bool Class::has_default_member_initializer() const
@@ -3527,12 +3537,13 @@ Optional<Expression> DataMember::default_initializer() const
 Optional<Expression>
 DataMember::initializer_in(Optional<Function> constructor) const
 {
-    Optional<DeclarationIndex> key;
+    Optional<ExpressionIndex> bound;
     if (constructor)
-        key = constructor->index();
-    for (const BoundInitializer &bound : home->bound_initializers)
-        if (bound.member == index() && bound.of == key)
-            return Expression(*home, bound.value);
+        bound = home->bound_initializers.find(index(), constructor->index());
+    else
+        bound = home->bound_initializers.find(index());
+    if (bound)
+        return Expression(*home, *bound);
     return default_initializer();
 }
 

@@ -103,6 +103,12 @@ class OverloadResolution
     {
         object = implied;
     }
+    /* [over.best.ics]/4: the constructors of `c` are called with the one
+       element of an initializer list, itself an initializer list */
+    void nested_list_for(Class c)
+    {
+        listed = c;
+    }
     /* [over.match.oper]/7: "The argument list contains all of the
        operands of the operator": a member candidate's implicit object
        parameter is matched by the first ([over.match.funcs]/2) */
@@ -289,6 +295,12 @@ class OverloadResolution
     Location at;
     Name name;
     const ScratchFrame<Expression> &arguments;
+    /* `argument` to the first parameter (or, not `first`, another) */
+    Analysed<ConversionSequence> to_parameter(Expression argument,
+                                              Type parameter, bool first);
+    /* `parameter` is `listed` or a reference to it */
+    bool takes_listed(Type parameter) const;
+    Optional<Class> listed;
     Optional<Expression> object;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};

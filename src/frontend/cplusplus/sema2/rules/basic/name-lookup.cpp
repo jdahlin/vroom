@@ -59,17 +59,15 @@ Optional<Declaration> NameLookup::considered(Scope region, Name name) const
 }
 
 void NameLookup::nominations(Scope directive, Scope region,
-                             ScratchFrame<Nominated> &nominated)
+                             Nominations &nominated)
 {
     for (auto cursor = region.first_directive(); cursor;) {
         Scope named = context.next_directive(cursor).members();
-        bool known = named == directive;
-        for (Nominated n : nominated)
-            known = known || n.region == named;
-        if (known)
+        if (named == directive || !nominated.known.insert(named.index()))
             continue;
-        nominated.append({.region = named,
-                          .appears_in = common_namespace(directive, named)});
+        nominated.list.append(
+            {.region = named,
+             .appears_in = common_namespace(directive, named)});
         /* /4: "The using-directive is transitive: if a scope contains a
            using-directive that nominates a second namespace that itself
            contains using-directives, the effect is as if the
@@ -110,7 +108,7 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
 
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
-    ScratchFrame<Nominated> nominated(context.scratch);
+    Nominations nominated(context.scratch);
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
         /* /10: "a name used in the function declarator and not part
@@ -125,7 +123,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
         }
         if (region->first_directive() || region->has_inline_namespaces())
             nominations(namespace_around(*region), *region, nominated);
-        if (region->kind() != ScopeKind::Namespace || nominated.empty()) {
+        if (region->kind() != ScopeKind::Namespace || nominated.list.empty()) {
             auto found = in_scope(*region, name, at);
             if (!found)
                 return found.failure();
@@ -142,20 +140,20 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
                     return context.refused_quietly(*origin);
             continue;
         }
-        ScratchFrame<Declaration> found(context.scratch);
+        Found found(context.scratch);
         collect(*region, name, found);
-        for (Nominated n : nominated)
+        for (Nominated n : nominated.list)
             if (n.appears_in == *region)
                 collect(n.region, name, found);
-        if (!found.empty() || (outermost && *outermost == *region))
-            return resolved(context, together(found, name, at), name, at);
+        if (!found.list.empty() || (outermost && *outermost == *region))
+            return resolved(context, together(found.list, name, at), name, at);
     }
     /* [impl.sema2]: a name whose declaration was refused */
     Optional<uint32_t> held;
     for (Optional<Scope> region = context.scope(); region && !held;
          region = region->enclosing())
         held = refused(*region, name);
-    for (Nominated n : nominated)
+    for (Nominated n : nominated.list)
         if (!held)
             held = refused(n.region, name);
     if (held)
@@ -209,9 +207,9 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
         }
     if (which == LookupFor::Any && !region.has_inline_namespaces())
         return context.lookup_in(region, name);
-    ScratchFrame<Declaration> found(context.scratch);
+    Found found(context.scratch);
     collect(region, name, found);
-    return together(found, name, at);
+    return together(found.list, name, at);
 }
 
 /* a namespace a qualified lookup searches, and whether it declares the
@@ -220,15 +218,6 @@ struct Searched {
     Scope region;
     bool declares;
 };
-
-/* (each once) */
-static void search(Scope next, ScratchFrame<Searched> &searched)
-{
-    for (Searched s : searched)
-        if (s.region == next)
-            return;
-    searched.append({.region = next, .declares = false});
-}
 
 /* [namespace.qual]/2: "Let S'(X, m) be the set of all declarations of m in
    X and the inline namespace set of X ([namespace.def]) ... If S'(X, m) is
@@ -243,6 +232,8 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
         return own;
     ScratchFrame<Searched> searched(context.scratch);
     searched.append({.region = region, .declares = false});
+    IndexSet<ScopeIndex> known;
+    known.insert(region.index());
     for (uint32_t i = 0; i < searched.size(); i++) {
         Scope in = searched[i].region;
         if (considered(in, name)) {
@@ -251,11 +242,16 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
         }
         for (auto inner = in.first_inline_namespace(); inner;
              inner = inner->next_inline())
-            search(inner->members(), searched);
-        for (auto cursor = in.first_directive(); cursor;)
-            search(context.next_directive(cursor).members(), searched);
+            if (known.insert(inner->members().index()))
+                searched.append(
+                    {.region = inner->members(), .declares = false});
+        for (auto cursor = in.first_directive(); cursor;) {
+            Scope named = context.next_directive(cursor).members();
+            if (known.insert(named.index()))
+                searched.append({.region = named, .declares = false});
+        }
     }
-    ScratchFrame<Declaration> found(context.scratch);
+    Found found(context.scratch);
     Optional<uint32_t> held;
     for (Searched s : searched) {
         if (!held)
@@ -263,9 +259,9 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
         if (s.declares)
             collect(s.region, name, found);
     }
-    if (found.empty() && held)
+    if (found.list.empty() && held)
         return context.refused_quietly(*held);
-    return together(found, name, at);
+    return together(found.list, name, at);
 }
 
 /* the type a class's, enumeration's or typedef-name's declaration names */
@@ -300,19 +296,29 @@ bool NameLookup::same_entity(Declaration a, Declaration b)
     return one && other && *one == *other;
 }
 
-void NameLookup::add(Declaration introduction, ScratchFrame<Declaration> &found)
+static bool function_or_template(Declaration target)
+{
+    if (auto t = target.as_template())
+        return t->templated() == DeclarationKind::Function;
+    return static_cast<bool>(target.as_function());
+}
+
+void NameLookup::add(Declaration introduction, Found &found)
 {
     if (horizon && !introduction.index().precedes(*horizon))
         return;
     Declaration target = LookupEntry(introduction).target();
-    for (Declaration earlier : found)
-        if (same_entity(LookupEntry(earlier).target(), target))
-            return;
-    found.append(introduction);
+    if (!found.targets.insert(target.index()))
+        return;
+    /* (an overload is one entity with itself alone) */
+    if (!function_or_template(target) || target.has_c_language_linkage())
+        for (Declaration earlier : found.list)
+            if (same_entity(LookupEntry(earlier).target(), target))
+                return;
+    found.list.append(introduction);
 }
 
-void NameLookup::collect(Scope region, Name name,
-                         ScratchFrame<Declaration> &found)
+void NameLookup::collect(Scope region, Name name, Found &found)
 {
     if (which == LookupFor::Any) {
         LookupResult here = context.lookup_in(region, name);
@@ -324,13 +330,6 @@ void NameLookup::collect(Scope region, Name name,
     for (auto inner = region.first_inline_namespace(); inner;
          inner = inner->next_inline())
         collect(inner->members(), name, found);
-}
-
-static bool function_or_template(Declaration target)
-{
-    if (auto t = target.as_template())
-        return t->templated() == DeclarationKind::Function;
-    return static_cast<bool>(target.as_function());
 }
 
 /* "A class name or enumeration name can be hidden by the name of a
@@ -376,12 +375,10 @@ NameLookup::together(const ScratchFrame<Declaration> &found, Name name,
    namespace ([namespace.def]), its enclosing namespace is also included in
    the set.  If an associated namespace directly contains inline
    namespaces, those inline namespaces are also included in the set." */
-void NameLookup::associated_namespace(Scope region, ScratchFrame<Scope> &set)
+void NameLookup::associated_namespace(Scope region, AssociatedScopes &set)
 {
-    for (Scope known : set)
-        if (known == region)
-            return;
-    set.append(region);
+    if (!set.add(region))
+        return;
     for (auto inner = region.first_inline_namespace(); inner;
          inner = inner->next_inline())
         associated_namespace(inner->members(), set);

@@ -8,6 +8,7 @@
 #pragma once
 
 #include "implicit-conversion-sequence.h"
+#include "../../model/index-set.h"
 
 namespace cplusplus::sema2
 {
@@ -87,6 +88,9 @@ class UserConversionRules
     /* [class.conv.fct]/4: the conversion functions of `c`, and those of its
        base classes its own do not hide: functions and templates */
     Checked visible(Class c, OwnedArray<Declaration> &out);
+    /* `without`: the classes known to have none */
+    Checked visible(Class c, OwnedArray<Declaration> &out,
+                    IndexSet<DeclarationIndex> &without);
     /* [over.match.best]/3 of these */
     Analysed<UserConversion>
     best(const OwnedArray<ViableConversion> &candidates);

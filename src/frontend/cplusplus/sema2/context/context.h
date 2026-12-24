@@ -1151,6 +1151,8 @@ class Context : public Diagnostics
     bool mark_copies_declared(Class c);
     void set_class_calls(Class c, ClassCalls calls);
     void set_plain(Class c, bool plain);
+    void set_default_constructible(Class c, bool constructible);
+    void mark_initializers_name_place(Class c);
     void mark_constructed(Class c, Location at, bool destroyed = true);
     /* the subobjects of `c`, which a constructor or destructor of `c`
        defined here potentially destroys ([class.base.init]/12,
@@ -1591,9 +1593,6 @@ class Context : public Diagnostics
     /* [temp.variadic]/7: whether a pack was named in the declaration or
        statement analysed now (what asks for the walk; PackNames) */
     bool pack_named = false;
-    /* [basic.lookup.argdep]/2: the types whose entities the lookups under way
-       have, each lookup's after those of the one it is made for */
-    OwnedArray<Type> associated_types;
     /* [basic.def.odr]/4: the names in lambda bodies of enclosing variables
        usable in constant expressions: whether each is an odr-use, which
        captures the variable, is known at the end of its body */

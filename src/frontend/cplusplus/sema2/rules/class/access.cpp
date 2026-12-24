@@ -200,19 +200,36 @@ Optional<Function> AccessRules::local_in(Scope s)
    accessible as protected members of the derived class." (and so on for
    protected and private: the more restrictive of the two; a private
    member of the base is no member of the derived class's to name) */
+bool AccessRules::reaches(Class n, Class owner, MemberAccess least,
+                          IndexSet<DeclarationIndex> &met)
+{
+    if (n == owner)
+        return true;
+    if (!met.insert(n.index()))
+        return false;
+    for (BaseClass edge : n.bases())
+        if (edge.access <= least && reaches(edge.base, owner, least, met))
+            return true;
+    return false;
+}
+
 Optional<MemberAccess> AccessRules::as_member_of(Class n, Class owner,
                                                  MemberAccess declared)
 {
     if (Declaration(n) == Declaration(owner))
         return declared;
+    /* (what is private in a direct base is no member of `n` to name) */
     Optional<MemberAccess> best;
-    for (BaseClass edge : n.bases()) {
-        auto inner = as_member_of(edge.base, owner, declared);
-        if (!inner || *inner == MemberAccess::Private)
+    for (MemberAccess inner : {MemberAccess::Public, MemberAccess::Protected}) {
+        if (inner < declared || (best && *best <= inner))
             continue;
-        MemberAccess access = std::max(*inner, edge.access);
-        if (!best || access < *best)
-            best = access;
+        for (BaseClass edge : n.bases()) {
+            MemberAccess access = std::max(inner, edge.access);
+            IndexSet<DeclarationIndex> met;
+            if ((!best || access < *best) &&
+                reaches(edge.base, owner, inner, met))
+                best = access;
+        }
     }
     return best;
 }
@@ -263,6 +280,16 @@ bool AccessRules::within_derived(Optional<Scope> from, Class n,
 bool AccessRules::named_accessible(const Site &r, Declaration member,
                                    Class naming, Optional<Class> object) const
 {
+    IndexSet<DeclarationIndex> refused;
+    return named_through(r, member, naming, object, refused);
+}
+
+bool AccessRules::named_through(const Site &r, Declaration member, Class naming,
+                                Optional<Class> object,
+                                IndexSet<DeclarationIndex> &refused) const
+{
+    if (!refused.insert(naming.index()))
+        return false;
     auto class_ = member_class(member);
     if (!class_)
         return true;
@@ -270,18 +297,14 @@ bool AccessRules::named_accessible(const Site &r, Declaration member,
     auto access = as_member_of(naming, owner, member.member_access());
     if (access && granted(r, *access, naming, object))
         return true;
-    uint32_t through = 0;
-    for (BaseClass edge : naming.bases()) {
-        bool reaches = Declaration(edge.base) == Declaration(owner) ||
-                       edge.base.derives_from(owner);
-        /* (a non-static member's object is asked on the way too: it is a
-           protected member of the class it is named in,
-           [class.protected]/1) */
-        through += static_cast<uint32_t>(
-            reaches && granted(r, edge.access, naming, object) &&
-            named_accessible(r, member, edge.base, object));
-    }
-    return through != 0;
+    /* (a non-static member's object is asked on the way too: it is a
+       protected member of the class it is named in, [class.protected]/1) */
+    for (BaseClass edge : naming.bases())
+        if ((edge.base == owner || edge.base.derives_from(owner)) &&
+            granted(r, edge.access, naming, object) &&
+            named_through(r, member, edge.base, object, refused))
+            return true;
+    return false;
 }
 
 /* [class.access.base]/4: "A base class B of N is accessible at R, if" ...
@@ -295,16 +318,24 @@ bool AccessRules::named_accessible(const Site &r, Declaration member,
 bool AccessRules::is_base_accessible(const Site &r, Class derived,
                                      Class base) const
 {
+    IndexSet<DeclarationIndex> refused;
+    return base_through(r, derived, base, refused);
+}
+
+bool AccessRules::base_through(const Site &r, Class derived, Class base,
+                               IndexSet<DeclarationIndex> &refused) const
+{
+    if (!refused.insert(derived.index()))
+        return false;
     auto invented = as_member_of(derived, base, MemberAccess::Public);
     if (invented && granted(r, *invented, derived, Optional<Class>()))
         return true;
-    uint32_t through = 0;
     for (BaseClass edge : derived.bases())
-        through += static_cast<uint32_t>(
-            edge.base.derives_from(base) &&
+        if (edge.base.derives_from(base) &&
             granted(r, edge.access, derived, Optional<Class>()) &&
-            is_base_accessible(r, edge.base, base));
-    return through != 0;
+            base_through(r, edge.base, base, refused))
+            return true;
+    return false;
 }
 
 static const char *spelled(MemberAccess access)

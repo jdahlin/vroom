@@ -2,6 +2,8 @@
  * overriders.cpp: the final overriders of a class (overriders.h).
  */
 #include "overriders.h"
+#include "../model/index-set.h"
+#include "../model/lookup.h"
 #include "../storage/storage.h"
 
 namespace cplusplus::sema2
@@ -49,6 +51,26 @@ bool same_virtual_signature(Function a, Function b)
            (!a.name().is_conversion() || a.return_type() == b.return_type());
 }
 
+Optional<Function> same_virtual_function(Class c, Function f)
+{
+    if (f.name().is_destructor()) {
+        auto destructor = c.destructor();
+        if (destructor && destructor->is_virtual())
+            return destructor;
+        return none_value;
+    }
+    LookupResult named = LookupResult::in(c.members(), f.name());
+    for (auto at = named.begin(); at != named.end(); ++at) {
+        if (at.entry().is_using())
+            continue;
+        auto candidate = (*at).as_function();
+        if (candidate && candidate->is_virtual() &&
+            same_virtual_signature(*candidate, f))
+            return candidate;
+    }
+    return none_value;
+}
+
 /* the class a return type points or refers to */
 static Optional<Class> covariant_class(Type type)
 {
@@ -78,50 +100,82 @@ ReturnAdjustment return_adjustment(Function f, Function overridden)
             .repeated = none.repeated};
 }
 
+/* the virtual base classes a walk of the subobjects has been in: each is
+   one subobject, however many paths lead to it ([class.mi]/4) */
+using VirtualBasesMet = IndexSet<DeclarationIndex>;
+
 /* the subobject at `inner` is in the one at `outer`, or is it */
-static bool contains(const SubobjectPlace &outer, const SubobjectPlace &inner)
+static bool contains(const SubobjectPlace &outer, const SubobjectPlace &inner,
+                     VirtualBasesMet &met)
 {
     bool found = outer == inner;
     for (BaseClass base : outer.of.bases())
-        found = found || contains(base_place(outer, base), inner);
+        if (!found && (!base.virtual_ || met.insert(base.base.index())))
+            found = contains(base_place(outer, base), inner, met);
     return found;
 }
 
-/* the overrider of `member` in the subobject at `at`, when that one has
-   the subobject of `member`: the declaration of the most derived class on
-   the way; of two along different bases, the one that hides the other */
-static Optional<VirtualMember> overrider_in(const SubobjectPlace &at,
-                                            const VirtualMember &member)
+/* the search for the overrider of one virtual function */
+class OverriderSearch
 {
-    if (at == member.at)
-        return member;
-    Optional<VirtualMember> found;
-    for (BaseClass base : at.of.bases()) {
-        auto below = overrider_in(base_place(at, base), member);
-        if (!below)
-            continue;
-        if (!found || contains(below->at, found->at))
-            found = below;
+  public:
+    explicit OverriderSearch(const VirtualMember &member) : member(member)
+    {
     }
-    if (!found)
-        return none_value;
-    for (Declaration d : at.of.members()) {
-        auto f = d.as_function();
-        if (f && f->is_virtual() &&
-            same_virtual_signature(*f, *member.function))
+    /* the overrider in the subobject at `at`, when that one has the
+       subobject of `member`: the declaration of the most derived class on
+       the way; of two along different bases, the one that hides the
+       other */
+    Optional<VirtualMember> in(const SubobjectPlace &at)
+    {
+        if (at == member.at)
+            return member;
+        Optional<VirtualMember> found;
+        for (BaseClass base : at.of.bases()) {
+            auto below = in_base(at, base);
+            if (!below)
+                continue;
+            VirtualBasesMet met;
+            if (!found || contains(below->at, found->at, met))
+                found = below;
+        }
+        if (!found)
+            return none_value;
+        if (auto f = same_virtual_function(at.of, *member.function))
             return VirtualMember{.function = f,
                                  .destructor = false,
                                  .slot = f->vtable_slot(),
                                  .at = at};
+        return found;
     }
-    return found;
-}
+
+  private:
+    struct Known {
+        DeclarationIndex base;
+        Optional<VirtualMember> found;
+    };
+    Optional<VirtualMember> in_base(const SubobjectPlace &at,
+                                    const BaseClass &base)
+    {
+        if (!base.virtual_)
+            return in(base_place(at, base));
+        for (const Known &each : known)
+            if (each.base == base.base.index())
+                return each.found;
+        auto found = in(base_place(at, base));
+        known.append({.base = base.base.index(), .found = found});
+        return found;
+    }
+    const VirtualMember &member;
+    /* the virtual base classes searched, each one subobject */
+    OwnedArray<Known> known;
+};
 
 VirtualMember final_overrider(Class most_derived, const VirtualMember &member)
 {
     SubobjectPlace whole{.of = most_derived, .in = none_value, .within = 0};
     if (!member.destructor)
-        return *overrider_in(whole, member);
+        return *OverriderSearch(member).in(whole);
     /* (each class has a destructor, which overrides its bases') */
     Optional<Function> declared = most_derived.destructor();
     return {.function = declared,
@@ -130,8 +184,9 @@ VirtualMember final_overrider(Class most_derived, const VirtualMember &member)
             .at = whole};
 }
 
-/* each class subobject of `at`, the virtual ones along every path */
-static bool any_pure(Class most_derived, const SubobjectPlace &at)
+/* each class subobject of `at`, once */
+static bool any_pure(Class most_derived, const SubobjectPlace &at,
+                     VirtualBasesMet &met)
 {
     OwnedArray<VirtualMember> members;
     virtual_members(at, members);
@@ -144,14 +199,16 @@ static bool any_pure(Class most_derived, const SubobjectPlace &at)
     }
     bool pure = false;
     for (BaseClass base : at.of.bases())
-        pure = pure || (base.base.is_polymorphic() &&
-                        any_pure(most_derived, base_place(at, base)));
+        if (!pure && base.base.is_polymorphic() &&
+            (!base.virtual_ || met.insert(base.base.index())))
+            pure = any_pure(most_derived, base_place(at, base), met);
     return pure;
 }
 
 bool contains_pure_overrider(Class c)
 {
-    return any_pure(c, {.of = c, .in = none_value, .within = 0});
+    VirtualBasesMet met;
+    return any_pure(c, {.of = c, .in = none_value, .within = 0}, met);
 }
 
 } // namespace cplusplus::sema2

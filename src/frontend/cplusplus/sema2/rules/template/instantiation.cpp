@@ -1148,7 +1148,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                                              of, with_values, used.where());
                     !called)
                     return called;
-            /* (the default member initializers are instantiated now) */
+            /* (their default member initializers are instantiated now) */
             if (Checked bound =
                     SourceLocationRules(context).bind_constructor(used);
                 !bound)
@@ -2288,14 +2288,6 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked laid_out = DeclarationRules(context).close_layout(made);
         !laid_out)
         return laid_out.failure();
-    ClassCompletion(context).complete(made);
-    AllocationRules(context).completed_class_deallocation(made);
-    DeclarationRules::overriders_deleted_alike(context, made);
-    if (Checked aligned =
-            strict_enough(context, made.where(), made.symbol_attributes(),
-                          Type::of_class(made));
-        !aligned)
-        return aligned.failure();
     /* [class.mem]/10: the default member initializers, the template's until
        an initialization uses them ([temp.inst]/3: "declarations, but not of
        the definitions"; [impl.clang]) */
@@ -2313,6 +2305,14 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         context.default_member_initializer(*data, *initializer);
         Specializations(context).instantiation(*data, Instantiation::Used);
     }
+    ClassCompletion(context).complete(made);
+    AllocationRules(context).completed_class_deallocation(made);
+    DeclarationRules::overriders_deleted_alike(context, made);
+    if (Checked aligned =
+            strict_enough(context, made.where(), made.symbol_attributes(),
+                          Type::of_class(made));
+        !aligned)
+        return aligned.failure();
     if (Checked checked = DeclarationRules::exceptions_no_laxer(context, made);
         !checked)
         return checked;
@@ -2386,7 +2386,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
         LocalClassRules(context).initializer(*value, member.type());
     context.default_member_initializer(member, *value);
     Specializations(context).instantiation(member, Instantiation::Defined);
-    return SourceLocationRules(context).bind_member_initializers(of);
+    return SourceLocationRules(context).bind_initializer(member);
 }
 
 /* what the explicit-specifier of `pattern` is with the arguments */

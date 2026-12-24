@@ -43,13 +43,4 @@ struct SourceLocationUse {
     Optional<DeclarationIndex> in;
 };
 
-/* a default member initializer as the constructor `of` uses it (none:
-   the implicit default constructor), its builtins naming the
-   constructor */
-struct BoundInitializer {
-    Optional<DeclarationIndex> of;
-    DeclarationIndex member;
-    ExpressionIndex value;
-};
-
 } // namespace cplusplus::sema2

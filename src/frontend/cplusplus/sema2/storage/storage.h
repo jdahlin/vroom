@@ -951,6 +951,9 @@ struct Storage {
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;
+        /* Class::is_empty (before it is laid out), Class::is_structural */
+        bool empty : 1 = false;
+        bool structural : 1 = false;
         /* a member's declaration was refused: its layout is not known */
         bool member_refused : 1 = false;
         /* a member-declaration declared nothing, or not all it says */
@@ -969,6 +972,13 @@ struct Storage {
            program declared (known: found once) */
         bool plain_known : 1 = false;
         bool plain : 1 = false;
+        /* Class::is_default_constructible (known: found once) */
+        bool default_constructible_known : 1 = false;
+        bool default_constructible : 1 = false;
+        /* a default member initializer of it, or of an anonymous union or
+           struct in it, names the place of the constructor using it
+           (SourceLocationRules::bind_initializer) */
+        bool initializers_name_place : 1 = false;
         /* [class.dtor]/7, /15: its destructor, or one that it calls, is
            deleted or not public: its uses are checked */
         bool restricted_destructor : 1 = false;
@@ -1373,10 +1383,10 @@ struct Storage {
        (storage/specialization-keys.h), open hashing: the first record of
        each bucket, chained through SpecializationRecord::next */
     OwnedArray<Optional<SpecializationIndex>> specialization_keys;
-    /* [class.base.init]/9: the default member initializers that name their
-       constructor's place (model/source-location.h); the last of a
-       constructor and member counts */
-    OwnedArray<BoundInitializer> bound_initializers;
+    /* [class.base.init]/9: a default member initializer that names its
+       constructor's place, as the constructor uses it, by the member and
+       the constructor (the member alone: the implicit default one) */
+    IndexMap<ExpressionIndex> bound_initializers;
     /* [temp.names]/7: what an initializer, default argument or
        noexcept-specifier's constrained aliases require, to be true where
        it is instantiated */
