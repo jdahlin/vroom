@@ -50,6 +50,56 @@ Template:
 
 ## Entries
 
+### 2026-12-24 C ignores the FP_CONTRACT and FENV_ACCESS pragmas
+- **Symptom**: none in a project; found by the review of 2026-12-24.  C, every level: with
+  `#pragma STDC FP_CONTRACT OFF`, `a * b + c` is still one fused operation (arm64); with
+  `#pragma STDC FENV_ACCESS ON`, `1.0 / 3.0` is folded in the default rounding mode, and an
+  unused division raises no exception.
+- **Reduced**: `double f(double a, double b, double c) { _Pragma("STDC FP_CONTRACT OFF") return a * b + c; }`
+  with `f(1 + 0x1p-30, 1 - 0x1p-30, -1)`: `-0x1p-60` for 0.
+- **Root cause**: the C front end skipped every `STDC` pragma.  The back end had both properties
+  (a function's flags, for C++ and for `-ffp-contract=`), and nothing told it.
+- **Why nothing caught it**: the pragma's tests were C++ ones, and a skipped pragma has no
+  diagnostic.
+- **Fix and test**: the commit that adds this entry; `src/test/vcc/pragma-stdc.c` and
+  `src/test/asm-shape/a64-fp-contract-pragma.c` fail without it.
+- **Class**: new: a construct that is accepted and dropped.
+- **Structure**: a pragma that changes what a program means is to be handled or reported, not skipped.
+  C++ still skips FENV_ACCESS, in both analyses (TODO.md, R24-101).  The flags are a function's: OFF in
+  one block counts for all of it, ON only when it holds at every statement.
+
+### 2026-12-24 The tags of an inline namespace are missing from symbols
+- **Symptom**: none in a project; found by the review of 2026-12-24.  The default C++ analysis:
+  a function that returns `std::string`, or a variable of its type, has a symbol without
+  libstdc++'s `B5cxx11`, so it does not link with what another compiler built; and a static variable
+  of a template or inline function is another one than the other compiler's.
+- **Reduced**: `#include <string>` and `std::string f() { return {}; }`: `_Z1fv` for `_Z1fB5cxx11v`.
+- **Root cause**: a namespace's `abi_tag` was dropped, on the belief that clang never writes it.
+  It is not written after the namespace's name, but it is a tag of the classes in it, which a
+  name outside must have.
+- **Why nothing caught it**: the test of `abi_tag` had the belief as its expectation, for
+  functions of the namespace itself; the projects are built with libc++, which has no such tag.
+  The first fix then guessed which tags a name has already from the types of the function, where
+  the symbol of a specialization writes its template's (`Da`, `T_`): found by review before it
+  reached main.
+- **Fix and test**: the commit that adds this entry, and the one that finds the tags by writing the
+  name and taking it back, as clang does; `src/test/cxx/mangle/abi-tag.cpp` and
+  `cxx/run/abi-tag-written-names.cpp`, whose symbols are clang's.
+- **Class**: new: a rule of the ABI believed, not checked.
+- **Structure**: none known; an expectation of a symbol is to be another compiler's answer.
+
+### 2026-12-24 `__is_target_arch` and its like answer 0
+- **Symptom**: none in a project; found by the review of 2026-12-24.  C and C++, every target:
+  `#if __is_target_arch(x86_64)` is false, so the program takes the branch of another target.
+- **Reduced**: `int x = __is_target_os(linux);` is 0.
+- **Root cause**: the answers were taken from clang once, for a list of operands which had none
+  that is true, and an operand that is not in the table is 0.
+- **Why nothing caught it**: no test asked, and a query of an unknown operand is valid.
+- **Fix and test**: the commit that adds this entry; `driver-target-queries-*` in
+  `src/tests.cmake`, nine triples.
+- **Class**: new: a table's missing row is an answer.
+- **Structure**: what depends on the target is computed from the target, not looked up.
+
 ### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `u64::MAX > 5` was false, `!(5 > 3) as i32` was -2; and `const X: i32 = i32::MAX + 1`

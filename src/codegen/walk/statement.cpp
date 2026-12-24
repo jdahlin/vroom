@@ -2166,6 +2166,12 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
     /* (fmin and its like mean the library's function: math-calls computes the call) */
     if (codegen_math_function(e->unit, c, s))
         return false;
+    /* #pragma STDC FENV_ACCESS ON holds for a whole VIR function: no copy of such a body in
+       one without it, as LLVM's inliner refuses it (strictfp) */
+    if ((codegen_body_flags(c, s) & cc::AstBodyFlagFenvAccess) &&
+        !(codegen_body_flags(c, e->walk_state->function_symbol) &
+          cc::AstBodyFlagFenvAccess))
+        return false;
     if ((ft->flags & cc::AstTypeFlagNoPrototype) &&
         !codegen::walk_unprototyped_call_fits(c, y, call))
         return false;

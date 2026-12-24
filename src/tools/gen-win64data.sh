@@ -48,7 +48,7 @@ exec 3> "$D/ppdata-win64.inc"
 	echo "#endif"
 } >&3
 
-Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)|__is_target_(arch|os|vendor|environment|variant_os|variant_environment)'
+Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)'
 grep -rhoE "($Q)[[:space:]]*\\([[:space:]]*[A-Za-z_0-9:-]+" --include='*.h' $INC 2>/dev/null | tr -d ' \t' > $T/lit
 sed -n 's/^	{ "\([^"]*\)", "\([^"]*\)", .*/\1(\2/p' $D/ppdata.inc $D/ppdata-x86.inc >> $T/lit
 {
@@ -60,7 +60,6 @@ LC_ALL=C comm -23 $T/ids0 $T/macros | grep -vE '^(__has_|__is_target_|__building
 for q in __has_builtin __has_attribute __has_feature __has_extension __has_c_attribute __has_declspec_attribute __has_constexpr_builtin; do
 	sed "s/.*/\"$q\" \"&\" $q(&)/" $T/ids
 done > $T/q.c
-sed -n 's/^\(__is_target_[a-z_]*\)(\(.*\)$/"\1" "\2" \1(\2)/p' $T/lit | LC_ALL=C sort -u >> $T/q.c
 sed -n 's/^\(__has_[a-z_]*\)(\(.*::.*\)$/"\1" "\2" \1(\2)/p' $T/lit | LC_ALL=C sort -u >> $T/q.c
 {
 	echo "#ifdef PPDATA_WIN64_HAS	/* frontend/pp/builtin.cpp */"

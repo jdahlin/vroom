@@ -767,6 +767,9 @@ VPRIV void prefix_macro_used(pp::Context *p, uint32_t id);
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */
 extern size_t header_cache_memory_limit;
+/* clang's __is_target_*(operand): query a pp::PpBuiltinIsTarget* */
+VPRIV int target_query_answer(const pp::Opts *options, int query,
+                              const char *operand);
 VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
                                        uint32_t *psig);
 VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,

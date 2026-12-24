@@ -155,6 +155,7 @@ class Evaluator
     /* a prvalue's value (one of class type: none, only whether it has
        one) */
     EvaluationResult evaluate(Expression prvalue);
+    void mark_long_chain(Expression e);
     /* ... of a condition evaluated at run time: [meta.const.eval]: not
        manifestly constant-evaluated */
     EvaluationResult evaluate_condition(Expression prvalue);

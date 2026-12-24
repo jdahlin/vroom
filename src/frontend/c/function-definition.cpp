@@ -7,6 +7,7 @@ namespace cc
 CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
                                           const cc::Declarator *d)
 {
+    uint8_t fp_state = 0;
     bool clean = false;
     uint32_t body = 0, first_label = c->nlabel;
     uint32_t object_sym0 = c->nsym, object_node0 = c->nnode;
@@ -65,7 +66,10 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
     {
         int errs = c->errors;
 
+        c->fp_state_seen = c->fp_state;
+        c->fp_state_throughout = UINT8_MAX;
         body = cc::compound_statement_parse(c, nullptr);
+        fp_state = c->fp_state_block;
         clean =
             c->errors ==
             errs; /* after an error the body is incomplete: no flow warnings */
@@ -143,6 +147,7 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
     /* for the emitter: the parameter syms, on the body block */
     AST_NODE(body)->a = d->psyms;
     AST_NODE(body)->aux = static_cast<uint16_t>(d->npsyms);
+    AST_NODE(body)->flags = fp_state; /* (cc::AstBodyFlag*) */
     c->fn = saved_fn;
     c->fnerr = saved_fnerr, c->fnconv = saved_fnconv;
 }

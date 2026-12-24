@@ -221,15 +221,32 @@ class Mangler
     void sizeof_value(Expression e, Type type);
     void parameter(Variable of);
     /* [abi:mangle.abi-tag]: the tags written after `entity`'s name, its
-       own and ([impl.clang]) those of its type that the rest of its name
-       does not have */
-    struct AbiTags;
-    AbiTags tags_of(Declaration entity) const;
+       own and derived_tags */
     void abi_tags(Declaration entity);
     void unqualified_name_without_tags(Declaration entity);
-    void declared_tags(Declaration entity, AbiTags &tags) const;
-    void argument_tags(Specialization made, AbiTags &tags) const;
-    void type_tags(Type type, AbiTags &tags) const;
+    /* [impl.clang]: the tags of the names written: `used` has a namespace's
+       too, which is not spelled */
+    struct AbiTags {
+        OwnedArray<Name> used, spelled;
+        void truncate(size_t used_count, size_t spelled_count)
+        {
+            used.truncate(used_count);
+            spelled.truncate(spelled_count);
+        }
+    };
+    AbiTags written_tags;
+    /* the tags that the entity being encoded has from its type, until the
+       name of `derived_for` (its template, when it is a specialization) is
+       written */
+    OwnedArray<Name> derived_tags;
+    Optional<Declaration> derived_for;
+    /* a trial encoding finds what tags are written: no name has any from
+       its type in it */
+    bool finding_tags = false;
+    /* the entity's encoding, or in `local_to` (local_symbol) its name there */
+    void find_derived_tags(Declaration entity, Optional<Function> local_to);
+    void encoding_with_tags(Declaration entity);
+    bool type_has_tags(Type of) const;
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
