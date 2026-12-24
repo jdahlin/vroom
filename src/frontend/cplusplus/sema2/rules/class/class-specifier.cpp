@@ -1945,7 +1945,7 @@ static Checked default_member_initializer(Context &context,
     checks.keep(*value);
     context.default_member_initializer(deferred.member, *value);
     context.closures_written_in(closures, deferred.member, 0);
-    return SourceLocationRules(context).bind_member_initializers(declaring);
+    return SourceLocationRules(context).bind_initializer(deferred.member);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class

@@ -29,10 +29,11 @@ class SourceLocationRules
     /* [temp.inst]: a builtin's value of a template's pattern, in the
        function being instantiated; none: `pattern` is no builtin's */
     Analysed<Optional<Expression>> substituted(Expression pattern);
-    /* [class.base.init]/9: the default member initializers naming a place
-       that constructors of `c` (of its enclosing class, of an anonymous
-       union or struct) use, made for each */
-    Checked bind_member_initializers(Class c);
+    /* [class.base.init]/9: a default member initializer naming a place is
+       made for each constructor that uses it: `member`'s, now known, for
+       those of its class (its enclosing class, of an anonymous union or
+       struct); and those of its class for `constructor`, now defined */
+    Checked bind_initializer(DataMember member);
     Checked bind_constructor(Function constructor);
 
   private:
@@ -50,10 +51,9 @@ class SourceLocationRules
                                 const SourcePosition &position,
                                 Optional<DeclarationIndex> in);
     Analysed<Class> implementation_class(Location written);
-    /* (`implicit`: the defaulted default constructor whose place the
-       implicit one's are) */
-    Checked bind_members(Class of, Class inner, Optional<Function> constructor,
-                         Optional<Function> implicit = {});
+    Checked bind(DataMember member, Class of, Optional<Function> constructor,
+                 Optional<Function> implicit = {});
+    Checked bind_members(Class inner, Function constructor);
     Context &context;
 };
 

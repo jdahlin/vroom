@@ -125,6 +125,12 @@ list follow [over.best.ics]/4, which also refuses what was accepted wrongly
 all of them, of argument-dependent lookup and of using-directives, which
 were cubic.  `vtest sema2-growth` holds each shape to its growth.
 
+V8's eight largest sources showed two more, fixed the same day: every
+default member initializer bound all of its class's again for every
+constructor once a source location builtin was used anywhere (cubic, and
+worse with several that name a place), and the parser passed over the whole
+tree for its unparsed nodes at a name declared nowhere.
+
 ## Smaller
 
 - "Inline or constexpr" ([dcl.constexpr]/1) is spelled out for functions in

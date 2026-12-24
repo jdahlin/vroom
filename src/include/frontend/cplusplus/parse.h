@@ -407,6 +407,12 @@ class SyntaxTree
     {
         return kind_counts[kind];
     }
+    /* its Unparsed nodes, in their order, among some that are none any
+       more */
+    CheckedSpan<const NodeIndex> unparsed() const
+    {
+        return {unparsed_nodes.data(), unparsed_nodes.size()};
+    }
     /* a tentative parse that failed takes back what it built: the tree as
        it was with node_count nodes */
     void truncate(size_t node_count);
@@ -440,6 +446,7 @@ class SyntaxTree
         child_lists.clone_from(base.child_lists);
         split_tokens.clone_from(base.split_tokens);
         template_names_as_types.clone_from(base.template_names_as_types);
+        unparsed_nodes.clone_from(base.unparsed_nodes);
         kind_counts = base.kind_counts;
         root = base.root;
     }
@@ -448,6 +455,7 @@ class SyntaxTree
     void retire_unparsed(NodeIndex at);
     OwnedArray<SyntaxNode> nodes;
     OwnedArray<SyntaxChild> child_lists;
+    OwnedArray<NodeIndex> unparsed_nodes;
     EnumArray<SyntaxKind, size_t> kind_counts;
 };
 

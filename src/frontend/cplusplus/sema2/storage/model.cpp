@@ -3212,6 +3212,11 @@ uint32_t Class::nonvirtual_alignment() const
     return record().nonvirtual_alignment;
 }
 
+bool Class::initializers_name_place() const
+{
+    return record().initializers_name_place;
+}
+
 bool Class::has_default_member_initializer() const
 {
     return record().member_initialized;
@@ -3379,12 +3384,13 @@ Optional<Expression> DataMember::default_initializer() const
 Optional<Expression>
 DataMember::initializer_in(Optional<Function> constructor) const
 {
-    Optional<DeclarationIndex> key;
+    Optional<ExpressionIndex> bound;
     if (constructor)
-        key = constructor->index();
-    for (const BoundInitializer &bound : home->bound_initializers)
-        if (bound.member == index() && bound.of == key)
-            return Expression(*home, bound.value);
+        bound = home->bound_initializers.find(index(), constructor->index());
+    else
+        bound = home->bound_initializers.find(index());
+    if (bound)
+        return Expression(*home, *bound);
     return default_initializer();
 }
 

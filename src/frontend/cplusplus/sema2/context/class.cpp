@@ -31,13 +31,11 @@ void DataMember::bind_initializer(Context &context,
                                   Expression value) const
 {
     check_element(home == &context.storage);
-    for (BoundInitializer &bound : context.storage.bound_initializers)
-        if (bound.member == index() && bound.of == constructor) {
-            bound.value = value.index();
-            return;
-        }
-    context.storage.bound_initializers.append(
-        {.of = constructor, .member = index(), .value = value.index()});
+    if (constructor)
+        context.storage.bound_initializers.replace(index(), *constructor,
+                                                   value.index());
+    else
+        context.storage.bound_initializers.replace(index(), value.index());
 }
 
 void DataMember::mark_overlapping(Context &context) const
@@ -90,6 +88,11 @@ void Context::set_default_constructible(Class c, bool constructible)
 {
     get_record(c).default_constructible_known = true;
     get_record(c).default_constructible = constructible;
+}
+
+void Context::mark_initializers_name_place(Class c)
+{
+    get_record(c).initializers_name_place = true;
 }
 
 void Context::mark_constructed(Class c, Location at, bool destroyed)

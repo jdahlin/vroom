@@ -2199,7 +2199,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
         LocalClassRules(context).initializer(*value, member.type());
     context.default_member_initializer(member, *value);
     Specializations(context).instantiation(member, Instantiation::Defined);
-    return SourceLocationRules(context).bind_member_initializers(of);
+    return SourceLocationRules(context).bind_initializer(member);
 }
 
 Checked TemplateRules::instantiate_explicit(Substitution &substitution,
