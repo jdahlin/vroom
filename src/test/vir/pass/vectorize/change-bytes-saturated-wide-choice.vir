@@ -24,10 +24,9 @@ b0:
 +  br b1
 +b1:
 +  v6:i32 = icmp.slt 0, v2
-+  v7:i64 = sub v2, 0
-+  v8:i32 = icmp.sge v7, 16
-+  v9:i32 = and v8, v6
-+  brif v9, b3, b2
++  v7:i32 = icmp.sge v2, 16
++  v8:i32 = and v7, v6
++  brif v8, b3, b2
 b2:
 -  v13:ptr = ptradd v0, v10
 -  v14:ptr = ptradd v1, v10
@@ -41,49 +40,47 @@ b2:
 -  br b1(v31)
 +  br b7(0)
 b3:
-+  v10:i64 = and v7, -16
-+  v11:ptr = ptradd v0, 0
-+  v12:i16x8 = vsplat v5
-+  br b4(v10, 0, 0)
-+b4(v13:i64, v14:i64, v15:i64):
-+  v16:ptr = ptradd v11, v15
-+  v17:f64 = load.8 v16
-+  v18:i16x8 = vwiden v17
-+  v19:i16x8 = add v18, v12
-+  v20:f64 = vnarrow v19
-+  store.8 v16, v20
-+  v21:i64 = add v15, 8
-+  v22:ptr = ptradd v11, v21
-+  v23:f64 = load.8 v22
-+  v24:i16x8 = vwiden v23
-+  v25:i16x8 = add v24, v12
-+  v26:f64 = vnarrow v25
-+  store.8 v22, v26
-+  v27:i64 = add v15, 16
-+  v28:i32 = icmp.ne v27, v10
-+  brif v28, b5, b6
++  v9:i64 = and v2, -16
++  v10:i16x8 = vsplat v5
++  br b4(v9, 0, 0)
++b4(v11:i64, v12:i64, v13:i64):
++  v14:ptr = ptradd v0, v13
++  v15:f64 = load.8 v14
++  v16:i16x8 = vwiden v15
++  v17:i16x8 = add v16, v10
++  v18:f64 = vnarrow v17
++  store.8 v14, v18
++  v19:i64 = add v13, 8
++  v20:ptr = ptradd v0, v19
++  v21:f64 = load.8 v20
++  v22:i16x8 = vwiden v21
++  v23:i16x8 = add v22, v10
++  v24:f64 = vnarrow v23
++  store.8 v20, v24
++  v25:i64 = add v13, 16
++  v26:i32 = icmp.ne v25, v9
++  brif v26, b5, b6
 +b5:
-+  br b4(v13, v14, v27)
++  br b4(v11, v12, v25)
 +b6:
-+  v29:i64 = add 0, v10
-+  br b7(v29)
-+b7(v30:i64):
-+  br b8(v30)
-+b8(v31:i64) short:
-+  v32:i32 = icmp.sge v31, v2
-+  brif v32, b10, b9
++  br b7(v9)
++b7(v27:i64):
++  br b8(v27)
++b8(v28:i64) short:
++  v29:i32 = icmp.sge v28, v2
++  brif v29, b10, b9
 +b9:
-+  v33:ptr = ptradd v0, v31
-+  v34:ptr = ptradd v1, v31
-+  v35:i32 = load.1u v33
-+  v36:i32 = add v35, v5 nsw
-+  v37:i32 = icmp.sge v36, 255
-+  v38:i64 = ext.4u v36
-+  v39:i64 = select v37, 255, v38
-+  store.1 v33, v39
-+  v40:i64 = add v31, 1
-+  br b8(v40)
++  v30:ptr = ptradd v0, v28
++  v31:ptr = ptradd v1, v28
++  v32:i32 = load.1u v30
++  v33:i32 = add v32, v5 nsw
++  v34:i32 = icmp.sge v33, 255
++  v35:i64 = ext.4u v33
++  v36:i64 = select v34, 255, v35
++  store.1 v30, v36
++  v37:i64 = add v28, 1
++  br b8(v37)
 +b10:
   ret
 }
-+; pass vectorize @f: changed, 48 instructions
++; pass vectorize @f: changed, 45 instructions

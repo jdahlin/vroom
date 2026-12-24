@@ -1462,18 +1462,12 @@ bool dependences_check(State *state)
 /* ---- staging ---- */
 
 /* a new instruction at the end of the array, in block b; 0 when the array is full */
-uint32_t insn_append(State *state, uint32_t b, vir::Op op, vir::Type ty,
-                     uint32_t fl, uint32_t a, uint32_t bb, uint32_t c)
+uint32_t insn_make(State *state, uint32_t b, vir::Op op, vir::Type ty,
+                   uint32_t fl, uint32_t a, uint32_t bb, uint32_t c)
 {
     vir::Function *f = state->f;
     uint32_t v = f->insn_count;
-    int64_t k = 0;
 
-    /* (a step of one element, elements of one byte) */
-    if (((op == vir::Op::Mul && integer_constant(f, bb, &k) && k == 1) ||
-         (op == vir::Op::Shl && integer_constant(f, bb, &k) && !k)) &&
-        !vir::type_is_vector(ty) && f->insns[a].type == ty)
-        return a;
     if (v >= VIR_MAX_INS) {
         state->out_of_memory = true;
         return vectorize_reject_value(state, "the function is too large");
@@ -1497,8 +1491,37 @@ uint32_t constant_integer(State *state, uint32_t b, vir::Type ty, int64_t k)
 
     if (ty != vir::Type::I32)
         hi = static_cast<uint32_t>(u >> 32);
-    return insn_append(state, b, vir::Op::Iconst, ty, 0, 0,
-                       static_cast<uint32_t>(u), hi);
+    return insn_make(state, b, vir::Op::Iconst, ty, 0, 0,
+                     static_cast<uint32_t>(u), hi);
+}
+
+/* the same, or the value it is known to be: a loop that starts at 0 and steps by one element of
+   one byte would else compute with both on each way in */
+uint32_t insn_append(State *state, uint32_t b, vir::Op op, vir::Type ty,
+                     uint32_t fl, uint32_t a, uint32_t bb, uint32_t c)
+{
+    const vir::Function *f = state->f;
+    int64_t left = 0, right = 0;
+
+    if (vir::type_is_vector(ty))
+        return insn_make(state, b, op, ty, fl, a, bb, c);
+    if (op == vir::Op::Ext && integer_constant(f, a, &left) && !left)
+        return constant_integer(state, b, ty, 0);
+    if (op == vir::Op::Mul || op == vir::Op::Shl) {
+        if (integer_constant(f, a, &left) && !left && f->insns[a].type == ty)
+            return a;
+        if (integer_constant(f, bb, &right) && f->insns[a].type == ty &&
+            right == (op == vir::Op::Mul))
+            return a;
+    }
+    if (op == vir::Op::Add || op == vir::Op::Sub || op == vir::Op::Ptradd) {
+        if (integer_constant(f, bb, &right) && !right && f->insns[a].type == ty)
+            return a;
+        if (op == vir::Op::Add && integer_constant(f, a, &left) && !left &&
+            f->insns[bb].type == ty)
+            return bb;
+    }
+    return insn_make(state, b, op, ty, fl, a, bb, c);
 }
 
 /* a parameter of new block b with its operands per predecessor */
@@ -4012,16 +4035,17 @@ bool byte_or_reduce(State *state)
  * -fhoist-loop-constants, on at -O2 */
 
 /* the value in block pre that stands for constant v */
+/* (insn_make: the sum with 0 is what keeps the constant in a register here) */
 uint32_t constant_pin_make(State *state, uint32_t pre, uint32_t v)
 {
     vir::Insn c = state->insn(v);
 
     if (c.op == vir::Op::Symaddr)
-        return insn_append(state, pre, vir::Op::Ptradd, vir::Type::Ptr, 0, v,
-                           constant_integer(state, pre, vir::Type::I64, 0), 0);
+        return insn_make(state, pre, vir::Op::Ptradd, vir::Type::Ptr, 0, v,
+                         constant_integer(state, pre, vir::Type::I64, 0), 0);
     if (c.op == vir::Op::Iconst)
-        return insn_append(state, pre, vir::Op::Add, c.type, 0, v,
-                           constant_integer(state, pre, c.type, 0), 0);
+        return insn_make(state, pre, vir::Op::Add, c.type, 0, v,
+                         constant_integer(state, pre, c.type, 0), 0);
     if (c.type == vir::Type::F32)
         return insn_append(state, pre, vir::Op::Bitcast, vir::Type::F32, 0,
                            constant_integer(state, pre, vir::Type::I32,
