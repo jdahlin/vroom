@@ -26,16 +26,16 @@ if(VCPKG AND NOT MSVC)
   endfunction()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests, openttd, postgresql and v8 test inside their install (the port runs the project's
-  # tests / `openttd -h` / `make check-world` / `d8 -e`)
+  # projects; nlohmann-json-tests, openttd, postgresql, skia and v8 test inside their install (the port runs the project's
+  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e`)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql v8)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   vcc_test_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc
-    packages.postgresql.${pkg_arch}-linux-vcc
+    packages.postgresql.${pkg_arch}-linux-vcc packages.skia.${pkg_arch}-linux-vcc
     PROPERTIES DEPENDS packages.zlib.${pkg_arch}-linux-vcc)
 
   # package_smoke(NAME SOURCE LIBRARY...): a program linked with each build's static libraries runs and prints PASS_RE
