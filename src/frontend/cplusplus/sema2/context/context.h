@@ -21,7 +21,7 @@
 #include "../storage/storage.h"
 #include "analysed.h"
 #include "diagnostics.h"
-#include "evaluation/member-pointer-value.h"
+#include "../storage/member-pointer-value.h"
 #include "measurement.h"
 #include "restore.h"
 #include "source.h"
@@ -125,12 +125,19 @@ struct OperandState {
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> initializer_class;
+    /* [ext:gnu_attributes]: the initializer of an unavailable declaration
+       is, where others may be used */
+    bool unavailable = false;
     /* the place a default argument's builtins name where it is not
        the diagnostics' of the call: where a callee that is no member access
        begins, the parenthesis of an object's call, the type-id of a
        new-expression */
     Optional<Location> callee_start;
     Optional<Location> constructed_at;
+    /* [over.match.class.deduct]/1: the aggregate deduction candidate of the
+       deduction being made, whose trailing pack may have more elements than
+       there are arguments */
+    Optional<DeclarationIndex> aggregate_candidate;
 };
 
 class Context : public Diagnostics
@@ -407,6 +414,9 @@ class Context : public Diagnostics
         Optional<const TemplateHeads &> member_heads;
     };
     Nesting nesting;
+    /* [dcl.constexpr]/3: a goto or label of the constexpr function whose body
+       is analysed was warned of, once a function */
+    bool jumps_reported = false;
     /* the case labels whose constant-expression was ill-formed, so far: a
        switch with one checks its other labels all the same, then fails */
     uint32_t ill_formed_cases = 0;
@@ -415,6 +425,8 @@ class Context : public Diagnostics
         /* its promise type and h's std::coroutine_handle<P>, once a
            co_await, co_yield or co_return is met */
         Optional<Class> promise, handle;
+        /* a template's coroutine: its promise is each instantiation's */
+        bool templated = false;
         /* why it can be no coroutine: reported once */
         Optional<Failed> failed;
         /* its first return statement and variable length array, which a
@@ -454,6 +466,9 @@ class Context : public Diagnostics
     Optional<Expression> parameter_bounds(Scope parameters) const;
     /* [ext:gnu_labels_as_values]: each && of the functions being analysed */
     OwnedArray<Location> label_addresses;
+    /* [temp.param]/11: the template parameters whose type-constraint was
+       refused, each of another type than any other declaration's */
+    OwnedArray<Location> refused_constraints;
     /* [basic.lookup.unqual]/10: while a friend's qualified declarator is
        read in the class granting friendship: the region it names, whose
        names come first */
@@ -488,6 +503,10 @@ class Context : public Diagnostics
        class it is a friend of */
     Optional<Declaration> access_as;
     Optional<Scope> access_from;
+    /* [impl.clang]: the classes of the parameters being copy-initialized by
+       a constructor: one that needs a copy of its own parameter's class
+       never ends */
+    OwnedArray<Type> parameter_copies;
     /* [stmt.label]: the label of this name visible here, if one is
        declared or used in the function so far; one made, of the function
        or (`local`, [ext:gnu_local_labels]) of this block; its labeled
@@ -556,9 +575,16 @@ class Context : public Diagnostics
     /* [abi:mangle.template-param]: while the types of a mangled name are
        compared, whose template parameters are written by their index */
     bool equivalent_by_index = false;
+    /* ... one of the two compared was made by substitution, which keeps
+       neither redundant parentheses nor where an array bound is evaluated */
+    bool equivalent_to_substituted = false;
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
+    /* [temp.expl.spec]/3: the explicit specializations class templates keep
+       of their member function templates, of arguments that depend on the
+       class template's parameters */
+    OwnedArray<DeclarationIndex> kept_specializations;
     /* [namespace.udecl]/1, [enum.udecl]/2: a class's
        using-enum-declarations and its using-declarations of enumerators,
        in the order written: what says one is repeated, and what each
@@ -643,6 +669,33 @@ class Context : public Diagnostics
         uint32_t within = 0;
     };
     OwnedArray<UsedInstantiation> used_instantiations;
+    /* [basic.def.odr]/10: the functions and variables used before a
+       definition (rules/basic/linkage.cpp) */
+    struct UndefinedUse {
+        DeclarationIndex entity;
+        Location at;
+    };
+    OwnedArray<UndefinedUse> undefined_uses;
+    /* ... each once, its first use */
+    void used_undefined(Declaration entity, Location at);
+    /* the using-declarations of the classes analysed now, by class: each
+       name with the class or type its nested-name-specifier names; and the
+       typedef-names of classes of the same name, which declare nothing */
+    struct ClassUsing {
+        DeclarationIndex of;
+        Name name;
+        Type qualifier;
+        bool typename_ = false;
+    };
+    OwnedArray<ClassUsing> class_usings;
+    /* `one` is the first of its class (and is kept) */
+    bool first_in_class(const ClassUsing &one);
+    /* the unnamed classes a used function's template arguments name: their
+       linkage is known, and no typedef-name gives them another */
+    OwnedArray<DeclarationIndex> linkage_computed;
+    /* [impl.clang] the classes with a friend declaration that clang does not
+       support: their members are accessible everywhere */
+    OwnedArray<DeclarationIndex> open_classes;
     /* ... of the entry being defined */
     uint32_t defining_use = 0;
     /* [class.compare.default]: what the definition of a defaulted
@@ -654,6 +707,17 @@ class Context : public Diagnostics
         bool taken = false;
     };
     OwnedArray<ComparisonUse> comparison_uses;
+    /* [basic.scope.block]: the functions of a dependent type that blocks of
+       templates declare, which each specialization declares again */
+    OwnedArray<DeclarationIndex> block_functions;
+    /* ... one defaulted in its class, at `at`, that was declared before it;
+       `implicit`: the operator== of a defaulted operator<=> there */
+    struct ComparisonDeclaredBefore {
+        DeclarationIndex comparison;
+        Location at;
+        bool implicit = false;
+    };
+    OwnedArray<ComparisonDeclaredBefore> comparisons_declared_before;
     Optional<DeclarationIndex> comparing;
     /* ... or a substitution of one is under way: the declarations met are
        the specialization's, no longer the template's */
@@ -672,6 +736,12 @@ class Context : public Diagnostics
     bool in_template() const;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
+    /* ... those of templates, with their arguments */
+    struct ActiveConstraint {
+        Template of;
+        CheckedSpan<const TemplateArgument> arguments;
+    };
+    OwnedArray<ActiveConstraint> active_constraints;
     /* the value of the concept-id or the requires-expression `at`, a literal
        that keeps why it is false */
     Expression satisfaction_value(Location at, Satisfaction found);
@@ -679,10 +749,23 @@ class Context : public Diagnostics
     /* the literals satisfaction_value() made for UnsatisfiedByAssignment, as
        they were made: ascending */
     OwnedArray<ExpressionIndex> false_by_assignment;
-    /* the function template deductions that failed by a constraint
-       unsatisfied by assignment, among the candidates of the overload
-       resolution under way (OverloadResolution sets it back) */
-    uint32_t deductions_failed_by_assignment = 0;
+    /* why constraints were not satisfied, since the operation that asks
+       (ConstraintFailuresSince) began: what its diagnostic says */
+    struct ConstraintFailures {
+        /* the assignments that made those constraints false, at the atomic
+           constraint (TemplateRules::explain_assignments) */
+        struct Assignment {
+            Location at;
+            Type to, from;
+        };
+        OwnedArray<Assignment> assignments;
+        /* the function template deductions that failed by such a constraint */
+        uint32_t deductions = 0;
+        /* the atomic constraints found unsatisfied for a variable whose
+           ill-formed initializer was reported before: with one among its
+           candidates a call has none that is viable ([impl.clang]) */
+        uint32_t on_diagnosed = 0;
+    } constraint_failures;
     /* [temp.inst]/4: the definition of a function "needed for constant
        evaluation" ([basic.def.odr]) and not instantiated yet, made by the
        layer above, which sets this */
@@ -707,6 +790,9 @@ class Context : public Diagnostics
     struct Obliged {
         Type type;
         Optional<uint32_t> default_of;
+        /* [dcl.typedef]/6: the type an earlier declaration gave the
+           typedef-name declared as `type` */
+        Optional<Type> redeclares = none_value;
     };
     OwnedArray<Obliged> obligations;
     /* [temp.names]/7: in a class template's member declaration or a
@@ -714,6 +800,15 @@ class Context : public Diagnostics
        constrained alias: the checks go to `saved_checks` */
     bool saves_checks = false;
     OwnedArray<Obliged> saved_checks;
+    /* [ext:gnu_attributes]: in a templated body's statement, the dependent
+       arguments of annotate attributes, each to be a constant expression
+       where the statement is instantiated (StaticAssertNode) */
+    struct StatementAssertion {
+        Expression condition;
+        uint32_t written = 0;
+        Location at;
+    };
+    OwnedArray<StatementAssertion> statement_assertions;
     /* ... those of an initializer, default argument or noexcept-specifier,
        which is instantiated apart from the declaration it is in: `held` is
        to be true where `initializer` is instantiated */
@@ -732,8 +827,24 @@ class Context : public Diagnostics
     void add_parameter(FunctionParameters &list, Parameter parameter);
     /* [dcl.fct.default]/4: `function`'s i-th parameter given a default
        argument, its expression when analysed */
+    /* [dcl.fct.default]/4: "Declarations in different scopes have completely
+       distinct sets of default arguments": those `function`, declared again
+       in the current block, has around it are set aside until the block ends;
+       `all`: none of them is this declaration's (its first one's are) */
+    void hide_default_arguments(Function function, bool all);
+    void restore_default_arguments(uint32_t from);
+    struct HiddenDefault {
+        Function function;
+        uint32_t parameter = 0;
+        bool has_default = false;
+        Optional<ExpressionIndex> value;
+    };
+    OwnedArray<HiddenDefault> hidden_defaults;
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
+    /* the same, of parameters no function has yet */
+    void set_default_argument(FunctionParameters list, uint32_t i,
+                              Expression value);
     void drop_parameters(FunctionParameters list);
     /* [ext:clang_deleted_function_message]: ": message" of the deleted
        function `f`, or nothing */
@@ -915,6 +1026,13 @@ class Context : public Diagnostics
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);
+    /* std, declared at `at` if the program has not: lookup finds that one
+       once a namespace-definition declares it */
+    Namespace std_namespace(Location at);
+    Optional<Namespace> undeclared_std() const
+    {
+        return implicit_std;
+    }
     /* [temp.local]/6: the region of a template-declaration's parameters,
        in the current scope, its named parameters declared in it */
     Scope
@@ -987,6 +1105,10 @@ class Context : public Diagnostics
         storage.expressions[call.index()].operator_syntax = true;
         storage.expressions[call.index()].rewritten_operator = rewritten;
     }
+    void mark_subscript(Expression subscript)
+    {
+        storage.expressions[subscript.index()].operator_syntax = true;
+    }
     void mark_array_element(Expression subscript)
     {
         storage.expressions[subscript.index()].array_element = true;
@@ -1029,6 +1151,8 @@ class Context : public Diagnostics
     bool mark_copies_declared(Class c);
     void set_class_calls(Class c, ClassCalls calls);
     void set_plain(Class c, bool plain);
+    void set_default_constructible(Class c, bool constructible);
+    void mark_initializers_name_place(Class c);
     void mark_constructed(Class c, Location at, bool destroyed = true);
     /* the subobjects of `c`, which a constructor or destructor of `c`
        defined here potentially destroys ([class.base.init]/12,
@@ -1066,6 +1190,11 @@ class Context : public Diagnostics
        `entities`: they are numbered, not their declarations */
     uint32_t local_number(Declaration local, bool entities) const;
     /* ... among those a symbol names, in the order they are asked for */
+    /* [abi:mangle.name], [impl.clang]: the name a symbol gives `entity`: the
+       binding's for the variable that holds its element */
+    static bool is_bound_variable(Declaration entity);
+    static Name symbol_name(Declaration entity);
+    static bool same_symbol_name(Declaration left, Declaration right);
     uint32_t local_unit_number(Declaration local) const;
     /* ... `local` is declared again */
     void declared_again(Class local)
@@ -1113,6 +1242,17 @@ class Context : public Diagnostics
     /* [basic.link]/6: `target`, a member of the innermost enclosing
        namespace, named by a block-scope declaration in the current scope */
     Declaration declare_in_block(Location at, Declaration target);
+    /* [dcl.array]/8: a block-scope extern declaration of an array: its bound
+       is what that scope's own declarations specify */
+    struct BlockArray {
+        Scope scope;
+        Variable variable;
+        bool bounded = false;
+    };
+    OwnedArray<BlockArray> block_arrays;
+    /* whether the declaration of the array `variable` that is in scope here
+       has no bound, though another one's has */
+    bool declared_unbounded(Variable variable) const;
     /* what a record of a constant of `type` keeps, and the value it stands
        for (storage/wide-constants.h) */
     uint64_t kept_constant(Type type, ConstantValue value)
@@ -1291,8 +1431,20 @@ class Context : public Diagnostics
     /* [impl.sema2] a declaration whose analysis was refused declares
        nothing: the names it would have declared in the current scope are
        kept, so that a lookup that finds nothing of one is refused too, and
-       not reported as ill-formed (an undeclared name) */
-    void names_refused(SyntaxElement e);
+       not reported as ill-formed (an undeclared name); [impl.clang] an
+       ill-formed alias-declaration's name is undeclared, and an ill-formed
+       function template no candidate of a call */
+    struct Lost {
+        Failure why = Failure::Unsupported;
+        bool of_template = false;
+    };
+    void names_refused(SyntaxElement e)
+    {
+        names_refused(e, {});
+    }
+    void names_refused(SyntaxElement e, Lost lost);
+    /* `name`, which no lookup finds, is of an ill-formed template */
+    bool is_ill_formed_template(Name name) const;
     /* ... and a class whose definition was, never complete */
     void definition_refused(Class c);
     /* a member of `of`, a specialization, that could not be made: its name
@@ -1322,9 +1474,51 @@ class Context : public Diagnostics
     {
         return c_language;
     }
+    /* ... in a linkage-specification that says "C++" */
+    bool cxx_linkage_written() const
+    {
+        return cxx_language;
+    }
     bool linkage_directly() const
     {
         return linkage_direct;
+    }
+
+    /* [module.unit]: the part of the translation unit analysed now, and the
+       module it is of (none: no module unit) */
+    void enter_module(ModuleUnitPart part, Name module)
+    {
+        unit_part = part;
+        named_module = module;
+        attached = true;
+    }
+    ModuleUnitPart module_part() const
+    {
+        return unit_part;
+    }
+    /* [basic.link]/3.2: a "non-template variable of non-volatile
+       const-qualified type" has internal linkage unless exported; in a module
+       interface unit or a partition none has it, exported or not
+       ([impl.clang]) */
+    bool const_is_internal() const
+    {
+        return unit_part != ModuleUnitPart::Interface &&
+               unit_part != ModuleUnitPart::Partition;
+    }
+    Optional<Name> module_name() const
+    {
+        return named_module;
+    }
+    /* [module.unit]/7: a declaration made now is attached to the named
+       module */
+    bool attaches_to_module() const
+    {
+        return attached;
+    }
+    /* [module.interface]/1: ... and exported, when a namespace's member */
+    bool exports() const
+    {
+        return exporting;
     }
 
     /* [dcl.fct.def.general]: the function whose body is being analysed */
@@ -1376,6 +1570,29 @@ class Context : public Diagnostics
             return none_value;
         return lambda_body;
     }
+    /* [temp.variadic]/5: the closure type of the innermost lambda-expression
+       being analysed, past its captures */
+    Optional<Class> lambda_closure;
+    /* ... if the current scope is in it */
+    Optional<Class> lambda_around() const
+    {
+        if (!lambda_closure || !lambda_closure->members().encloses(scope()))
+            return none_value;
+        return lambda_closure;
+    }
+    /* what follows the parameters in a member function's declarator (static
+       or not) is being analysed */
+    bool in_member_declarator = false;
+    /* [dcl.fct.default]/5: the parameter whose default argument is being
+       analysed at the end of its class */
+    struct DefaultArgumentOf {
+        Function function;
+        uint32_t parameter = 0;
+    };
+    Optional<DefaultArgumentOf> argument_of;
+    /* [temp.variadic]/7: whether a pack was named in the declaration or
+       statement analysed now (what asks for the walk; PackNames) */
+    bool pack_named = false;
     /* [basic.def.odr]/4: the names in lambda bodies of enclosing variables
        usable in constant expressions: whether each is an odr-use, which
        captures the variable, is known at the end of its body */
@@ -1386,6 +1603,13 @@ class Context : public Diagnostics
         bool value_read = false;
     };
     OwnedArray<ConstantName> constant_names;
+    /* [class.inhctor.init]/1: the constructor `made` that passes the arguments
+       of a call of `inherited`, one with an ellipsis */
+    struct EllipsisConstructor {
+        Function inherited;
+        Function made;
+    };
+    OwnedArray<EllipsisConstructor> ellipsis_constructors;
     /* ... `value_read` of those from `first` on set by the expressions made
        since `from` */
     void find_value_reads(ExpressionIndex from, uint32_t first);
@@ -1401,8 +1625,15 @@ class Context : public Diagnostics
        named as the operator()'s specialization `call` is */
     void closure_invoker(Function invoker, Function call);
     void closure_written_captures(Closure closure, CaptureDefault by);
+    void closure_written_constexpr(Closure closure);
+    /* [temp.variadic]/5: a construct in the lambda-expression names `pack`,
+       declared outside it, unexpanded */
+    void closure_names_pack(Closure closure, const ClosurePack &pack);
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
-    void closure_pattern(Closure closure, Closure pattern);
+    void closure_pattern(Closure closure, Closure pattern,
+                         Optional<uint32_t> element);
+    void closure_arguments(Closure closure, uint16_t depth,
+                           SpecializationIndex arguments);
     /* [expr.prim.lambda.capture]/10: its next capture */
     void add_capture(Closure closure, const Capture &capture);
     /* [expr.prim.lambda.capture]/17: the pack capture `at` is of every
@@ -1456,8 +1687,23 @@ class Context : public Diagnostics
         /* (none until the initializer is `member`'s) */
         Optional<DeclarationIndex> member;
         bool reported = false;
+        /* [dcl.fct.default]: ... or in this default argument: ill-formed
+           where a call uses that */
+        Optional<ExpressionIndex> argument;
     };
     OwnedArray<PendingInvocation> pending_invocations;
+    /* [expr.const]/13: a call of a constexpr specialization, or its address
+       taken, in `enclosing` before its definition is made, which may make it
+       an immediate function */
+    struct AwaitedImmediate {
+        Expression use;
+        Function called;
+        Optional<Function> enclosing;
+        bool checked = false;
+    };
+    OwnedArray<AwaitedImmediate> awaited_immediates;
+    /* those from `first` on are of the default argument `value` */
+    void invocations_of_argument(uint32_t first, Expression value);
 
     /* [impl.clang]: the names of the library's functions that are builtins
        (library-identity.cpp), made at the first question */
@@ -1497,9 +1743,10 @@ class Context : public Diagnostics
         Name name;
         /* the refusal that lost it (Diagnostics::failure_record) */
         uint32_t origin;
+        bool ill_formed_template = false;
     };
     OwnedArray<RefusedName> refused_names;
-    bool name_refused(SyntaxElement d);
+    bool name_refused(SyntaxElement d, bool ill_formed_template = false);
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
@@ -1518,6 +1765,7 @@ class Context : public Diagnostics
     friend class Template;
     friend class EnteredScope;
     friend class LinkageSpecified;
+    friend class ExportedDeclarations;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
     {
         check_element(declaration.stored_in(storage));
@@ -1611,8 +1859,8 @@ class Context : public Diagnostics
         Carried by = Carried::Result;
     };
     OwnedArray<CarriedType> carried;
-    /* std, declared for std::__va_list alone: a namespace-definition of
-       std reveals it */
+    /* std, declared for std::__va_list or std::align_val_t alone: a
+       namespace-definition of std reveals it */
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
@@ -1634,7 +1882,12 @@ class Context : public Diagnostics
 
   private:
     bool c_language = false;
+    bool cxx_language = false;
     bool linkage_direct = false;
+    bool attached = false;
+    bool exporting = false;
+    ModuleUnitPart unit_part = ModuleUnitPart::Global;
+    Optional<Name> named_module;
 };
 
 /* [dcl.link]/2: while it lives, the declarations analysed have the
@@ -1642,14 +1895,35 @@ class Context : public Diagnostics
 class LinkageSpecified
 {
   public:
-    LinkageSpecified(Context &context, bool c, bool direct)
+    LinkageSpecified(Context &context, bool c, bool direct,
+                     bool written = false)
         : language(context.c_language, c),
-          direct(context.linkage_direct, direct)
+          cxx(context.cxx_language, written && !c),
+          direct(context.linkage_direct, direct),
+          attached(context.attached, false)
     {
     }
 
   private:
-    Restore<bool> language, direct;
+    Restore<bool> language, cxx, direct;
+    /* [module.unit]/7.2: what "appears within a linkage-specification"
+       is "attached to the global module" */
+    Restore<bool> attached;
+};
+
+/* [module.interface]/1: while it lives, the declarations analysed are an
+   export-declaration's */
+class ExportedDeclarations
+{
+  public:
+    /* (`allowed`: the export-declaration may be where it is) */
+    ExportedDeclarations(Context &context, bool allowed)
+        : exporting(context.exporting, allowed)
+    {
+    }
+
+  private:
+    Restore<bool> exporting;
 };
 
 /* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the
@@ -1682,6 +1956,7 @@ class FunctionScope
                   Optional<Function> function, ParameterList written)
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {}),
+          jumps_reported(context.jumps_reported, false),
           coroutine(context.coroutine,
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
@@ -1707,6 +1982,7 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
+    Restore<bool> jumps_reported;
     Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels;
     Context &entered;
@@ -1760,8 +2036,13 @@ class DeclaratorScope
         : current(context.current, parameters),
           function_(context.function_, none_value),
           class_(context.within.initializer_class, none_value),
-          object(context.object, object)
+          object(context.object, object),
+          member(context.in_member_declarator, false)
     {
+        auto owner = parameters.outside_template_parameters().owner();
+        if (auto around = parameters.enclosing(); around && !owner)
+            owner = around->outside_template_parameters().owner();
+        context.in_member_declarator = owner && owner->as_class();
     }
 
   private:
@@ -1769,6 +2050,7 @@ class DeclaratorScope
     Restore<Optional<Function>> function_;
     Restore<Optional<Class>> class_;
     Restore<Optional<Type>> object;
+    Restore<bool> member;
 };
 
 /* [ext:clang_vla] while it lives, variable length arrays may be written:
@@ -1806,13 +2088,23 @@ class BoundsCollector
 class BlockScope
 {
   public:
-    explicit BlockScope(Context &context) : current(context.current)
+    explicit BlockScope(Context &context)
+        : current(context.current), context(context),
+          hidden(context.hidden_defaults.size())
     {
         context.enter_block();
     }
+    ~BlockScope()
+    {
+        context.restore_default_arguments(hidden);
+    }
+    BlockScope(const BlockScope &) = delete;
+    BlockScope &operator=(const BlockScope &) = delete;
 
   private:
     Restore<Scope> current;
+    Context &context;
+    uint32_t hidden;
 };
 
 } // namespace cplusplus::sema2

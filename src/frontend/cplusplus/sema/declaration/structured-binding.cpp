@@ -547,6 +547,9 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     TokenIndex at = first_element(declaration.elements(i)).token();
     OwnedArray<TokenIndex> names;
     SyntaxElement list = first_element(declaration.elements(i + 1));
+    if (list.is(PreprocessingOpOrPunc::RightBracket))
+        return not_supported_because(declaration, "ext.clang",
+                                     "a structured binding of no names");
     if (list.is_token()) {
         names.append(list.token());
     } else {

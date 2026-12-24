@@ -12,6 +12,14 @@
 namespace cplusplus::sema2
 {
 
+/* the bytes of a vector type's lanes, or of a scalar */
+static uint64_t lanes_size(Context &context, Type type)
+{
+    if (auto vector = type.as_vector())
+        return context.layout(vector->element())->size * vector->lanes();
+    return context.layout(type)->size;
+}
+
 /* `value`, a prvalue, one of whose type and `result` is a vector type.
    [impl.clang]: a static_cast converts as an initialization does; a
    reinterpret_cast takes the bytes, of a vector or an integer of the same
@@ -51,7 +59,8 @@ Analysed<Expression> ExpressionRules::vector_cast(Location at, Type to,
                                       value.type(), to);
         return no_cast(at, kinds, value, to);
     }
-    if (context.layout(from)->size != context.layout(result)->size) {
+    /* (of the lanes: 12 of 2 bytes are 24, though the vector has 32) */
+    if (lanes_size(context, from) != lanes_size(context, result)) {
         const char *source = "scalar";
         const char *destination = "scalar";
         if (x)

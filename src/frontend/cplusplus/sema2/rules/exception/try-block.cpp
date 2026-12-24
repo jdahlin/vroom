@@ -17,6 +17,7 @@
  *
  * Ported from the old analysis's sema/exception/try-block.cpp.
  */
+#include "../template/unexpanded-packs.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "../class/access.h"
@@ -104,6 +105,10 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
+    if (Checked checked =
+            defines_no_type(written.type_specifier_seq(), "a type specifier");
+        !checked)
+        return checked.failure();
     auto type = decl_specifier_seq(written.type_specifier_seq());
     if (!type)
         return type.failure();
@@ -118,7 +123,7 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
             return formed.failure();
         made.type = *formed;
     } else if (SyntaxElement named = written.declarator()) {
-        auto meaning = declarator(named, made.type);
+        auto meaning = composed_declarator(named, made.type, false);
         if (!meaning)
             return meaning.failure();
         if (meaning->function) {
@@ -128,6 +133,10 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
         }
         made = {.type = meaning->type, .id = meaning->id};
     }
+    if (Checked checked = expanded(context, made.type,
+                                   context.location(written), "exception type");
+        !checked)
+        return checked.failure();
     return made;
 }
 

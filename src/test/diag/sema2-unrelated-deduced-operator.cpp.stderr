@@ -1,1 +1,2 @@
-sema2-unrelated-deduced-operator.cpp:13:15: error: cannot initialize a variable of type 'char *' with an rvalue of type 'int *' [dcl.init]
+sema2-unrelated-deduced-operator.cpp:12:26: error: cannot initialize a variable of type 'char *' with an rvalue of type 'int *' [dcl.init]
+sema2-unrelated-deduced-operator.cpp:15:10: note: in instantiation of member function 'Table::read' requested here

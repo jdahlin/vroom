@@ -12,6 +12,7 @@
  * attribute here is one clang knows: one with no row is one that changes
  * what is generated or laid out, and is refused.
  */
+#include "../template/unexpanded-packs.h"
 #include "attributes.h"
 
 #include "../expression/expressions.h"
@@ -177,6 +178,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("may_alias"),
     hint("noescape"),
     hint("assume_aligned"),
+    hint("align_value"),
+    /* (a static or thread variable is destroyed at exit in any case) */
+    hint("always_destroy"),
     hint("restrict"),
     hint("noalias"),
     hint("allocator"),
@@ -259,6 +263,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     names_lock("assert_capability"),
     names_lock("assert_shared_capability"),
     names_lock("return_capability"),
+    names_lock("lock_returned"),
     hint("no_thread_safety_analysis"),
     hint("guarded_var"),
     hint("pt_guarded_var"),
@@ -304,6 +309,12 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("musttail", AttributeMeaning::Musttail, vendor,
          subject_bit(AttributeSubject::Statement), "return statements",
          "ext:clang_musttail"),
+    /* [impl.clang]: known from Visual Studio 2022 17.3 on, whose version only
+       Windows' target has; ignored on another */
+    rule("constexpr", AttributeMeaning::MsConstexpr,
+         scope_bit(Namespace::Other),
+         function | subject_bit(AttributeSubject::Statement),
+         "functions and return statements", "dcl.attr.grammar"),
     /* What the code generator or a call's rules do */
     request("noinline", SymbolRequest::Noinline),
     request("noipa", SymbolRequest::Noinline),
@@ -325,6 +336,14 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("no_specializations", AttributeMeaning::NoSpecializations, vendor,
          anything, "", "temp.expl.spec", true),
+    rule("coro_return_type", AttributeMeaning::CoroutineReturnType, vendor,
+         subject_bit(AttributeSubject::Class), "classes", "dcl.attr.grammar",
+         true),
+    rule("coro_wrapper", AttributeMeaning::CoroutineWrapper, vendor, function,
+         "functions", "dcl.attr.grammar", true),
+    hint("coro_lifetimebound"),
+    hint("coro_disable_lifetimebound"),
+    hint("coro_only_destroy_when_complete"),
     rule("trivial_abi", AttributeMeaning::TrivialAbi, vendor,
          subject_bit(AttributeSubject::Class), "classes", "ext:gnu_attributes",
          true),
@@ -381,19 +400,24 @@ Checked misplaced(Context &context, const syntax::SyntaxAttribute &a,
                   const AttributeRule &r, const char *named,
                   AttributeSubject subject)
 {
-    if (subject == AttributeSubject::Type)
-        return context.ill_formed(a.name, r.subclause,
-                                  "'{}' attribute cannot be applied to types",
-                                  named);
-    if (r.subjects == subject_bit(AttributeSubject::Statement))
-        return context.ill_formed(a.name, r.subclause,
-                                  "'{}' attribute cannot be applied to a "
-                                  "declaration",
-                                  named);
-    if (!r.elsewhere_ignored)
-        return context.ill_formed(a.name, r.subclause,
-                                  "'{}' attribute only applies to {}", named,
-                                  r.applies_to);
+    /* (reported, and what it is written on declared without it) */
+    if (subject == AttributeSubject::Type) {
+        context.ill_formed(a.name, r.subclause,
+                           "'{}' attribute cannot be applied to types", named);
+        return done;
+    }
+    if (r.subjects == subject_bit(AttributeSubject::Statement)) {
+        context.ill_formed(a.name, r.subclause,
+                           "'{}' attribute cannot be applied to a declaration",
+                           named);
+        return done;
+    }
+    if (!r.elsewhere_ignored) {
+        context.ill_formed(a.name, r.subclause,
+                           "'{}' attribute only applies to {}", named,
+                           r.applies_to);
+        return done;
+    }
     context.warning(context.location(a.name), "ignored-attributes",
                     "'{}' attribute only applies to {}", named, r.applies_to);
     return done;
@@ -446,25 +470,87 @@ Checked visibility(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [ext:gnu_attributes]: argument `i` of annotate, `name` in its attribute:
+   an array or a function as its pointer, any other as its value */
+Checked annotation_argument(Context &context, SyntaxElement name, uint32_t i,
+                            Expression argument)
+{
+    InitializationRules initialization(context);
+    Expression value = argument;
+    if (!argument.type().is_void()) {
+        auto prvalue = initialization.pointer_value(argument);
+        if (!prvalue)
+            return prvalue.failure();
+        value = *prvalue;
+    }
+    auto known = initialization.constant_value(value);
+    if (!known)
+        return known.failure();
+    if (*known)
+        return done;
+    Failed failed = context.ill_formed(
+        argument.where(), "ext:gnu_attributes",
+        "'{}' attribute requires parameter {} to be a constant expression",
+        context.annotation_name(name), i);
+    initialization.explain_not_constant(value, value.type());
+    return failed;
+}
+
 /* [ext:gnu_attributes]: annotate("note", arguments...): a note in LLVM's IR
-   that vcc has none of; the string is required, further arguments are not
-   analysed here */
+   that vcc has none of; the string is required, and each further argument
+   shall be a constant expression, one that depends on a template's
+   parameters where that is instantiated */
 Checked annotation(Context &context, const syntax::SyntaxAttribute &a)
 {
+    const char *written = context.annotation_name(a.name);
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (a.arguments)
         syntax::attribute_argument_items(a.arguments, &items);
     if (items.empty())
         return context.ill_formed(a.name, "ext:gnu_attributes",
-                                  "'annotate' attribute takes at least 1 "
-                                  "argument");
+                                  "'{}' attribute takes at least 1 argument",
+                                  written);
     if (!context.string_name(items[0]))
         return context.ill_formed(items[0], "ext:gnu_attributes",
                                   "expected string literal as argument of "
-                                  "'annotate' attribute");
-    if (items.size() != 1)
-        return context.not_yet(items[1], "ext:gnu_attributes",
-                               "further arguments of an annotate attribute");
+                                  "'{}' attribute",
+                                  written);
+    Failures failed;
+    for (uint32_t i = 1; i < items.size(); i++) {
+        auto analysed = ExpressionRules(context).expression(items[i]);
+        if (!analysed) {
+            failed.add(analysed.failure());
+            continue;
+        }
+        if (Checked whole =
+                expanded(context, *analysed, analysed->where(), "expression");
+            !whole) {
+            failed.add(whole.failure());
+            continue;
+        }
+        Location at = context.location(items[i]);
+        if (!analysed->is_type_dependent() && !analysed->is_value_dependent()) {
+            if (Checked held =
+                    annotation_argument(context, a.name, i, *analysed);
+                !held)
+                failed.add(held.failure());
+            continue;
+        }
+        MemberAssertion kept{.condition = *analysed,
+                             .written = SyntaxRef(a.arguments).index().index()};
+        if (context.scope().kind() == ScopeKind::Class)
+            context.keep_static_assert(at, kept);
+        else if (context.scope().is_block())
+            context.statement_assertions.append({.condition = kept.condition,
+                                                 .written = kept.written,
+                                                 .at = at});
+        else
+            failed.add(context.not_yet(items[i], "ext:gnu_attributes",
+                                       "a dependent argument of this "
+                                       "declaration's annotate attribute"));
+    }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -567,7 +653,8 @@ Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
    [ext:gnu_attributes] aligned without an argument: the target's largest
    alignment, 16 ([impl.clang]) */
 Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
-                  bool alignas_, AttributeEffects &effects)
+                  SyntaxElement ellipsis, bool alignas_,
+                  AttributeEffects &effects)
 {
     effects.at = at;
     effects.symbol.alignas_ = effects.symbol.alignas_ || alignas_;
@@ -592,6 +679,17 @@ Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
         }();
         if (!value)
             return value.failure();
+        /* [temp.variadic]/5: "In an alignment-specifier ([dcl.align]); the
+           pattern is the alignment-specifier without the ellipsis." */
+        if (ellipsis) {
+            value = ExpressionRules(context).pack_expansion(ellipsis, *value);
+            if (!value)
+                return value.failure();
+        } else if (Checked checked =
+                       expanded(context, *value, place, "expression");
+                   !checked) {
+            return checked.failure();
+        }
         if (value->is_type_dependent() || value->is_value_dependent()) {
             if (effects.symbol.dependent_alignment)
                 return context.not_yet(at, "dcl.align",
@@ -795,7 +893,7 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         if (a.arguments && !operand)
             return context.not_yet(a.name, "ext:gnu_attributes",
                                    "an aligned attribute of these arguments");
-        return alignment(context, a.name, operand, false, effects);
+        return alignment(context, a.name, operand, {}, false, effects);
     }
     case AttributeMeaning::Mode: {
         SyntaxElement mode = syntax::attribute_only_argument(a.arguments);
@@ -930,7 +1028,7 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
     if (token.names("align")) {
         SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
         if (here && operand)
-            return alignment(context, a.name, operand, false, *effects);
+            return alignment(context, a.name, operand, {}, false, *effects);
         return context.not_yet(a.name, "ext:microsoft_declspec",
                                "__declspec(align) here");
     }
@@ -1010,7 +1108,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return context.not_yet(a.other, "dcl.align",
                                    "an alignment-specifier");
         return alignment(context, a.other, syntax::alignment_operand(a.other),
-                         true, *effects);
+                         syntax::alignment_ellipsis(a.other), true, *effects);
     }
     /* (the parser keeps a calling convention in a declarator as a GNU
        specifier of its own) */
@@ -1038,12 +1136,6 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (subject == AttributeSubject::Statement &&
             (token.names("noinline") || token.names("forceinline")))
             return done;
-        /* [ext:gnu_attributes] align_value, a hint about the alignment a
-           pointer's value has, which vcc does not use: passed over in a
-           system header (<movdirintrin.h>), whose operand clang allows */
-        if (token.names("align_value") &&
-            context.in_system_header(context.location(a.name)))
-            return done;
         DiagnosticText what;
         context.format(what, "the attribute '{}'", named.text());
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
@@ -1054,6 +1146,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         effects &&
         (!effects->sizes_only ||
          r.meaning == AttributeMeaning::PassObjectSize ||
+         r.meaning == AttributeMeaning::Cleanup ||
          (r.meaning == AttributeMeaning::Target && effects->passes_target));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
@@ -1077,19 +1170,43 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (effects)
             effects->add_preferred(a.arguments);
         return done;
-    /* (a parameter's may name another of the prototype's parameters,
-       [basic.scope.param]) */
+    /* (a parameter's may name those before it, [basic.scope.param]) */
     case AttributeMeaning::NamesLock:
-        if (subject != AttributeSubject::Parameter || !a.arguments)
-            return done;
-        return context.not_yet(a.name, "basic.scope.param",
-                               "the lock a parameter's attribute names");
+        if (subject == AttributeSubject::Parameter && a.arguments)
+            return lock_names(context, a.arguments);
+        /* ([impl.clang]: the others of a pointer to function may name its
+           parameters, which no scope has here: not looked up) */
+        if (effects && a.arguments) {
+            effects->locks = a.arguments;
+            effects->returns_lock = token.names("lock_returned") ||
+                                    token.names("return_capability");
+        }
+        return done;
+    case AttributeMeaning::CoroutineReturnType:
+        if (effects)
+            effects->symbol.coroutine_return_type = true;
+        return done;
+    case AttributeMeaning::CoroutineWrapper:
+        if (effects)
+            effects->symbol.coroutine_wrapper = true;
+        return done;
     /* (a statement's: attributed-statement.cpp) */
     case AttributeMeaning::Musttail:
     case AttributeMeaning::Assume:
         if (subject == AttributeSubject::Statement)
             return done;
         return misplaced(context, a, r, named.text(), subject);
+    case AttributeMeaning::MsConstexpr:
+        if (subject != AttributeSubject::Function &&
+            subject != AttributeSubject::Declared &&
+            subject != AttributeSubject::Statement)
+            return context.ill_formed(a.name, r.subclause,
+                                      "'msvc::constexpr' attribute only "
+                                      "applies to {}",
+                                      r.applies_to);
+        if (!context.is_windows())
+            return done;
+        break;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
     case AttributeMeaning::Annotate:
@@ -1279,16 +1396,29 @@ Optional<const AttributeRule &> attribute_rule(Context &context,
     return none_value;
 }
 
-Checked dropped_attribute(Context &context, SyntaxElement declarator)
+Checked instantiated_annotation(Context &context, SyntaxElement written,
+                                Expression argument, Location at)
 {
-    auto token = context.dropped_attribute_after(SyntaxRef(declarator));
-    if (!token)
-        return done;
-    for (const AttributeRule &r : rules)
-        if (r.meaning == AttributeMeaning::NamesLock &&
-            token->names(r.identifier))
-            return context.not_yet(declarator, "basic.scope.param",
-                                   "the lock a parameter's attribute names");
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(written, &items);
+    for (uint32_t i = 1; i < items.size(); i++)
+        if (context.location(items[i]) == at)
+            return annotation_argument(
+                context, syntax::gnu_attribute_name(written), i, argument);
+    return done;
+}
+
+Checked lock_names(Context &context, SyntaxElement arguments)
+{
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(arguments, &items);
+    Failures failures;
+    for (SyntaxElement item : items)
+        failures.add(ExpressionRules(context).expression(item));
+    if (failures)
+        return failures.failed();
     return done;
 }
 
@@ -1313,7 +1443,13 @@ Analysed<uint32_t> alignment_value(Context &context, Location at,
     if (!std::has_single_bit(bytes))
         return context.ill_formed(at, "dcl.align",
                                   "requested alignment is not a power of 2");
-    if (bytes > (1u << 28))
+    /* /2: "if the constant expression does not evaluate to an alignment
+       value ... that is supported by the implementation": clang's ELF limit */
+    if (bytes > uint64_t{1} << 32)
+        return context.ill_formed(at, "dcl.align",
+                                  "requested alignment must be 4294967296 "
+                                  "bytes or smaller");
+    if (bytes > uint64_t{1} << 31)
         return context.not_yet(at, "dcl.align", "an alignment this large");
     return static_cast<uint32_t>(bytes);
 }
@@ -1337,6 +1473,13 @@ Checked no_effects(Context &context, const AttributeEffects &effects)
 {
     if (!effects.at)
         return done;
+    /* (reported, and what it is written on declared without it) */
+    if (effects.symbol.no_unique_address) {
+        context.ill_formed(effects.at, "dcl.attr.nouniqueaddr",
+                           "'no_unique_address' attribute only applies "
+                           "to non-bit-field non-static data members");
+        return done;
+    }
     return context.not_yet(effects.at, "ext:gnu_attributes",
                            "this attribute of this declaration");
 }
@@ -1436,9 +1579,14 @@ Checked attributes(Context &context, SyntaxElement seq,
                        .effects = effects,
                        .failed = {}};
     syntax::each_attribute(seq, each);
-    if (each.failed)
-        return each.failed.failed();
-    return done;
+    if (!each.failed)
+        return done;
+    /* (an attribute reported is no attribute: what it is written on is
+       analysed without it) */
+    Failed failed = each.failed.failed();
+    if (failed.why == Failure::Diagnosed && !context.is_trapping())
+        return done;
+    return failed;
 }
 
 Checked same_abi_tag(Context &context, Declaration declared,

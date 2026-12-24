@@ -54,13 +54,9 @@ Optional<PrimaryBase> primary_base_of(Class c, uint64_t pointer_size)
 static Optional<Function> shares_slot(Class c, Function f)
 {
     for (auto base = c.primary_base(); base; base = base->primary_base())
-        for (Declaration d : base->members()) {
-            auto candidate = d.as_function();
-            if (candidate && candidate->is_virtual() &&
-                same_virtual_signature(*candidate, f) &&
-                !return_adjustment(f, *candidate).needed)
-                return candidate;
-        }
+        if (auto candidate = same_virtual_function(*base, f);
+            candidate && !return_adjustment(f, *candidate).needed)
+            return candidate;
     return none_value;
 }
 

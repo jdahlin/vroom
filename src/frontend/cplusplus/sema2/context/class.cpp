@@ -11,6 +11,11 @@
 namespace cplusplus::sema2
 {
 
+void Class::mark_lacking(Context &context)
+{
+    context.get_record(*this).lacks_subobject = true;
+}
+
 bool Context::member_was_refused(Class c)
 {
     return get_record(c).member_refused;
@@ -31,13 +36,11 @@ void DataMember::bind_initializer(Context &context,
                                   Expression value) const
 {
     check_element(home == &context.storage);
-    for (BoundInitializer &bound : context.storage.bound_initializers)
-        if (bound.member == index() && bound.of == constructor) {
-            bound.value = value.index();
-            return;
-        }
-    context.storage.bound_initializers.append(
-        {.of = constructor, .member = index(), .value = value.index()});
+    if (constructor)
+        context.storage.bound_initializers.replace(index(), *constructor,
+                                                   value.index());
+    else
+        context.storage.bound_initializers.replace(index(), value.index());
 }
 
 void DataMember::mark_overlapping(Context &context) const
@@ -84,6 +87,17 @@ void Context::set_plain(Class c, bool plain)
 {
     get_record(c).plain_known = true;
     get_record(c).plain = plain;
+}
+
+void Context::set_default_constructible(Class c, bool constructible)
+{
+    get_record(c).default_constructible_known = true;
+    get_record(c).default_constructible = constructible;
+}
+
+void Context::mark_initializers_name_place(Class c)
+{
+    get_record(c).initializers_name_place = true;
 }
 
 void Context::mark_constructed(Class c, Location at, bool destroyed)
@@ -180,6 +194,7 @@ void Class::record_properties(Context &context, const ClassProperties &found)
         !found.constexpr_default_constructor;
     record.nothrow_destruction = found.nothrow_destruction;
     record.nonliteral = !found.literal;
+    record.structural = found.structural;
 }
 
 void Class::record_layout(Context &context, const LaidOutClass &laid_out)

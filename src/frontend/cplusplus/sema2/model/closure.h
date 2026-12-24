@@ -41,6 +41,13 @@ struct Capture {
     Expression initializer;
 };
 
+/* [temp.variadic]/5: a pack declared outside the lambda-expression that a
+   construct in it does not expand: one of the two */
+struct ClosurePack {
+    Optional<TemplateParameterPosition> parameter;
+    Optional<Declaration> variable;
+};
+
 class Closure
 {
   public:
@@ -63,11 +70,18 @@ class Closure
     /* /13: written with a lambda-capture */
     bool has_lambda_capture() const;
     CaptureDefault capture_default() const;
+    /* [expr.prim.lambda.closure]/4: written with constexpr or consteval */
+    bool is_written_constexpr() const;
     /* [expr.prim.lambda.capture]/10: its captures, in the order of their
        members */
     Optional<CaptureIndex> first_capture() const;
-    Capture capture(CaptureIndex at) const;
-    Optional<CaptureIndex> next_capture(CaptureIndex at) const;
+    Capture capture(CaptureIndex which) const;
+    Optional<CaptureIndex> next_capture(CaptureIndex which) const;
+    /* [temp.variadic]/5: the packs the expansion the lambda-expression is
+       in has to expand */
+    Optional<ClosurePackIndex> first_pack() const;
+    ClosurePack pack(ClosurePackIndex which) const;
+    Optional<ClosurePackIndex> next_pack(ClosurePackIndex which) const;
     /* [abi:closure-types]: the function, or the variable or data member
        whose initializer, or the function whose parameter's default
        argument, it is written in (none: of a namespace's scope) */
@@ -79,6 +93,14 @@ class Closure
     Optional<Closure> previous() const;
     /* [temp.inst]: in a template's instantiation, the pattern's closure */
     Optional<Closure> pattern() const;
+    /* [temp.variadic]/7: ... made for this element of the packs of an
+       expansion around it */
+    Optional<uint32_t> element() const;
+    /* [temp.inst]: ... of a template that is not the function it is written
+       in (a concept, a variable template): that one's arguments, and its
+       depth */
+    Optional<Specialization> arguments() const;
+    uint16_t depth() const;
 
   private:
     const Storage *home{};

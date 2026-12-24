@@ -24,6 +24,7 @@
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <array>
+#include <string_view>
 
 namespace cplusplus
 {
@@ -104,7 +105,7 @@ class TokenStream
     SourceLocation expansion(TokenIndex i);
     /* whether the token is spelled in a system header: written there, or in
        a macro defined there (clang issues no -Wold-style-cast for MAP_FAILED);
-       answered for a left parenthesis only, when the C preprocessor reads */
+       answered for a left parenthesis and `register` only, when the C preprocessor reads */
     bool spelled_in_system_header(TokenIndex i);
 
     Preprocessor &pp;
@@ -141,9 +142,9 @@ class TokenStream
 
   private:
     StableArray<Token, TokenIndex> tokens;
-    /* the left parentheses the C preprocessor read from a system header's
+    /* the left parentheses and `register`s the C preprocessor read from a system header's
        macro, in token order */
-    OwnedArray<TokenIndex> system_spelled_parentheses;
+    OwnedArray<TokenIndex> system_spelled;
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
     OwnedArray<TokenIndex> layout_change_at;
@@ -407,6 +408,12 @@ class SyntaxTree
     {
         return kind_counts[kind];
     }
+    /* its Unparsed nodes, in their order, among some that are none any
+       more */
+    CheckedSpan<const NodeIndex> unparsed() const
+    {
+        return {unparsed_nodes.data(), unparsed_nodes.size()};
+    }
     /* a tentative parse that failed takes back what it built: the tree as
        it was with node_count nodes */
     void truncate(size_t node_count);
@@ -440,6 +447,7 @@ class SyntaxTree
         child_lists.clone_from(base.child_lists);
         split_tokens.clone_from(base.split_tokens);
         template_names_as_types.clone_from(base.template_names_as_types);
+        unparsed_nodes.clone_from(base.unparsed_nodes);
         kind_counts = base.kind_counts;
         root = base.root;
     }
@@ -448,6 +456,7 @@ class SyntaxTree
     void retire_unparsed(NodeIndex at);
     OwnedArray<SyntaxNode> nodes;
     OwnedArray<SyntaxChild> child_lists;
+    OwnedArray<NodeIndex> unparsed_nodes;
     EnumArray<SyntaxKind, size_t> kind_counts;
 };
 
@@ -563,6 +572,7 @@ class DeclaredNames
        one ([namespace.unnamed]/1) are found by lookup in the enclosing
        namespace too. */
     ScopeIndex enter_namespace(uint32_t name, bool inline_);
+    ScopeIndex namespace_declared(ScopeIndex in, uint32_t name) const;
     /* a new region of another kind inside the current one */
     ScopeIndex enter(ScopeKind kind);
     /* a region made by enter() is the current one again: a function
@@ -843,6 +853,7 @@ class DeclaredNames
            ([namespace.unnamed]/1: every unnamed-namespace-definition of a
            scope extends the one) */
         ScopeIndex unnamed = 0;
+        bool inline_namespace = false;
         bool dependent_base = false;
         /* a base the parser could not resolve to a class (an alias
            template's specialization, a decltype) */
@@ -960,6 +971,7 @@ enum class ExtensionKeyword : uint8_t {
     VaArg,
     BitCast,
     Convertvector,
+    GenericSelection,
     Datasizeof,
     Atomic,
     BitInt,
@@ -1008,6 +1020,8 @@ struct DeclaratorFacts {
     /* in: no type-specifier is before the declarator, as only a
        constructor, destructor or conversion function has it */
     bool typeless = false;
+    /* in: inside a declarator's parentheses */
+    bool parenthesized = false;
     /* the declarator-id names a constructor ([class.ctor]/1) */
     bool constructor = false;
     /* the declarator-id, if there is one (an abstract-declarator has none) */
@@ -1046,6 +1060,8 @@ struct DeclSpecifierFacts {
     bool has_defining_type_specifier = false;
     /* a placeholder-type-specifier ([dcl.spec.auto]) */
     bool placeholder = false;
+    /* [ext:gnu_auto_type]: ... written __auto_type */
+    TokenIndex auto_type = 0;
     /* a class-specifier, enum-specifier or elaborated-type-specifier, which
        may be all a declaration declares ([dcl.pre]/5) */
     bool declares_type = false;
@@ -1256,7 +1272,13 @@ class Parser
     NodeIndex module_import_declaration();
     NodeIndex export_declaration();
     NodeIndex module_unit_rest(bool global_fragment);
-    void declaration_seq_until_module(bool private_);
+    /* [basic.link]/2: what ends each part of a module unit */
+    enum class ModulePartEnd : uint8_t {
+        ModuleDeclaration, /* a global module fragment's */
+        PrivateFragment,   /* the purview's */
+        TranslationUnit,
+    };
+    void declaration_seq_until(ModulePartEnd part_end);
     bool in_export_declaration = false;
 
     ParserStatistics statistics();
@@ -1479,8 +1501,14 @@ class Parser
     /* the tokens are the grammar but break a rule on its form (quoted, of
        subclause), at token at; returns 0 */
     NodeIndex violates(const char *rule, const char *subclause, TokenIndex at);
+    /* the name before a '<' is dependent and not written template */
+    bool type_argument_follows();
+    /* [ext:gnu_auto_type]: __auto_type is a variable's type only */
+    NodeIndex auto_type_misplaced(TokenIndex at);
     /* violates, for a rule on the tokens alone: no reading of the names
        before them makes the tokens well-formed (failure.whatever_the_names) */
+    /* `rule` is violated at `at`: reported, and the parse goes on */
+    void violation(const char *rule, const char *subclause, TokenIndex at);
     NodeIndex violates_whatever_the_names(const char *rule,
                                           const char *subclause, TokenIndex at);
 
@@ -1554,6 +1582,9 @@ class Parser
        (declaration/attribute-specifier.cpp) */
     bool at_ignored_attribute_specifier();
     bool at_ignored_gnu_attribute_specifier();
+    bool at_annotation(unsigned ahead);
+    bool at_annotation(unsigned ahead, std::string_view name);
+    bool at_named_lock(unsigned ahead, std::string_view name);
     NodeIndex gnu_attribute();
     bool is_gnu_namespace(unsigned ahead);
     bool has_gnu_meaning(unsigned scope, unsigned name);
@@ -1598,6 +1629,10 @@ class Parser
     NodeIndex clang_bit_cast_expression();
     /* ---- ext/clang/convertvector.cpp: __builtin_convertvector(e, T) */
     NodeIndex clang_convertvector_expression();
+    /* ---- ext/clang/generic-selection.cpp: _Generic(e, T: x, default: y) */
+    bool generic_controlling_type();
+    NodeIndex clang_generic_association();
+    NodeIndex clang_generic_selection();
     /* ---- ext/clang/source-location.cpp: __builtin_source_location() */
     NodeIndex clang_source_location_expression();
     /* ---- ext/gnu/typeof.cpp: typeof(e), typeof(T) */
@@ -1630,6 +1665,7 @@ class Parser
     /* [dcl.struct.bind]: ref-qualifier_opt [ identifier-list ], each
        identifier declared */
     bool structured_binding_follows();
+    bool structured_binding_after_pointers();
     NodeIndex structured_binding_identifiers();
     NodeIndex static_assert_declaration();
     NodeIndex alias_declaration();
@@ -1648,6 +1684,7 @@ class Parser
 
     /* ---- [namespace.udecl], [dcl.asm] */
     NodeIndex using_declaration();
+    NodeIndex attributed_using_declaration(unsigned using_);
     NodeIndex using_declarator();
     NodeIndex asm_declaration();
 
@@ -1706,6 +1743,7 @@ class Parser
     NodeIndex parameter_declaration_clause(Optional<bool &> placeholder = {});
     NodeIndex parameter_declaration(Optional<bool &> placeholder = {});
     NodeIndex trailing_return_type();
+    bool after_placeholder(size_t mark, TokenIndex first) const;
     NodeIndex type_id();
     NodeIndex noexcept_specifier();
     /* [except.spec] of C++17 and earlier: throw ( type-id-list_opt ) */
@@ -1726,6 +1764,7 @@ class Parser
     NodeIndex class_body(uint32_t name, ScopeIndex region, bool specialization);
     NodeIndex member_specification();
     NodeIndex member_declaration();
+    NodeIndex clang_friend_type_declaration(size_t mark, TokenIndex first);
     NodeIndex member_declaration_alternative();
     NodeIndex member_declarator(const DeclSpecifierFacts &specifiers,
                                 size_t mark, TokenIndex first, bool first_one,
@@ -2053,6 +2092,9 @@ class Parser
     bool type_constraint_follows(unsigned ahead, unsigned *length);
     NodeIndex type_constraint();
     NodeIndex requires_clause();
+    /* [dcl.decl]/4: a requires-clause where none may be: `rule` reported, and
+       it is read past */
+    bool misplaced_requires_clause(const char *rule);
     NodeIndex constraint_logical_or_expression();
     NodeIndex concept_definition();
     bool deduction_guide_follows();

@@ -77,9 +77,12 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     /* init-declarator: declarator requires-clause ([dcl.decl]/1); that
        its declarator declares a templated function is [dcl.decl]/3's
        semantic rule */
-    if (at(StandardKeyword::Requires) && facts.first != Derivation::Function)
-        return violates("a requires-clause only after a function's declarator",
-                        "dcl.decl", position);
+    if (at(StandardKeyword::Requires) && facts.first != Derivation::Function &&
+        facts.first != Derivation::None &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
+        return 0;
     if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
@@ -100,6 +103,17 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     if (failed())
         return 0;
     return finish_node(SyntaxKind::InitDeclarator, mark, first_token);
+}
+
+bool Parser::misplaced_requires_clause(const char *rule)
+{
+    size_t mark = pending.size();
+    violation(rule, "dcl.decl", position);
+    requires_clause();
+    if (failed())
+        return false;
+    pending.resize(mark);
+    return true;
 }
 
 /*
@@ -129,6 +143,11 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
             return gnu_declarator_suffix(mark, first, facts);
         return facts.node;
     }
+    /* [dcl.fct]/2 (CWG1223): '->' after a declarator of specifiers without
+       auto is no trailing-return-type's where the tokens may be an
+       expression */
+    if (speculation > recovery_level && !after_placeholder(mark, first))
+        return facts.node;
     /* [dcl.fct]/2's second form: only after parameters-and-qualifiers that
        are the declarator's last part */
     const SyntaxChild last = pending.back();
@@ -194,6 +213,19 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         (at(PreprocessingOpOrPunc::Ampersand) ||
          at(PreprocessingOpOrPunc::AmpersandAmpersand)))
         return violates("no reference to a reference", "dcl.ref", position);
+    /* [ext:clang_unnamed_parenthesized_pack]: ptr-operator ... before the
+       ) of ( ptr-abstract-declarator ) */
+    if (facts.parenthesized && form == DeclaratorForm::Either &&
+        at(PreprocessingOpOrPunc::Ellipsis) &&
+        at(PreprocessingOpOrPunc::RightParenthesis, 1)) {
+        add_token();
+        facts.pack = true;
+        if (facts.first == Derivation::None)
+            facts.first = kind;
+        facts.node =
+            finish_node(SyntaxKind::PtrAbstractDeclarator, mark, first);
+        return facts.node;
+    }
     bool inner = form != DeclaratorForm::Abstract || at_ptr_operator() ||
                  at(PreprocessingOpOrPunc::LeftParenthesis) ||
                  at(PreprocessingOpOrPunc::LeftBracket);
@@ -302,8 +334,15 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
             if (failed())
                 return {};
         }
+        const bool outer = facts.parenthesized;
+        facts.parenthesized = true;
         ptr_declarator(form, facts);
+        facts.parenthesized = outer;
         if (failed())
+            return 0;
+        if (at(StandardKeyword::Requires) &&
+            !misplaced_requires_clause("trailing requires clause should be "
+                                       "placed outside parentheses"))
             return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the declarator", "dcl.decl");
@@ -311,7 +350,10 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     } else if (form != DeclaratorForm::Abstract &&
                (at_identifier() || at(PreprocessingOpOrPunc::ColonColon) ||
                 at(PreprocessingOpOrPunc::Tilde) || named_pack_follows() ||
-                at(StandardKeyword::Operator))) {
+                at(StandardKeyword::Operator) ||
+                /* decltype-specifier :: ([expr.prim.id.qual]) */
+                (at(StandardKeyword::Decltype) &&
+                 at(PreprocessingOpOrPunc::ColonColon, group_end(1))))) {
         declarator_id(facts);
         if (failed())
             return 0;
@@ -694,6 +736,22 @@ NodeIndex Parser::cv_qualifier_seq()
     if (position == first + 1)
         return 0; /* one cv-qualifier passes through */
     return finish_node(SyntaxKind::CvQualifierSeq, mark, first);
+}
+
+/* whether the specifiers parsed right before the declarator that starts at
+   `first`, `pending` from `mark`, have the word auto */
+bool Parser::after_placeholder(size_t mark, TokenIndex first) const
+{
+    if (!mark)
+        return true;
+    const SyntaxChild before = pending[mark - 1];
+    TokenIndex from = first - 1;
+    if (!before.is_token())
+        from = tree[before.node()].first_token;
+    bool found = false;
+    for (TokenIndex i = from; i < first; i++)
+        found = found || keyword_of(tokens[i]) == StandardKeyword::Auto;
+    return found;
 }
 
 /*

@@ -170,7 +170,8 @@ Analysed<Expression> Substitution::scoped_value(const ScopedMember &member,
                                      false);
     }
     if (auto variable = first->as_variable()) {
-        if (Checked defined = TemplateRules(context).variable_named(*variable);
+        if (Checked defined =
+                TemplateRules(context).variable_named(*variable, at);
             !defined)
             return defined.failure();
         return new (context) VariableName(at, *variable);

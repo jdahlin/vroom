@@ -84,10 +84,10 @@ void SpecializationKeys::grow(Storage &storage)
 
 uint32_t SpecializationKeys::hash(DeclarationIndex of,
                                   CheckedSpan<const TemplateArgument> arguments,
-                                  bool written)
+                                  bool written, uint16_t defaulted)
 {
     uint32_t made = mixed(0x811c9dc5U, of.number);
-    made = mixed(made, uint32_t{written});
+    made = mixed(made, uint32_t{written} | uint32_t{defaulted} << 1);
     for (const TemplateArgument &argument : arguments)
         made = argument_hash(made, argument);
     return made;
@@ -96,17 +96,18 @@ uint32_t SpecializationKeys::hash(DeclarationIndex of,
 Optional<SpecializationIndex>
 SpecializationKeys::find(const Storage &storage, DeclarationIndex of,
                          CheckedSpan<const TemplateArgument> arguments,
-                         bool written)
+                         bool written, uint16_t defaulted)
 {
     uint32_t buckets = storage.specialization_keys.size();
     if (!buckets)
         return none_value;
-    uint32_t key = hash(of, arguments, written);
+    uint32_t key = hash(of, arguments, written, defaulted);
     for (Optional<SpecializationIndex> s =
              storage.specialization_keys[key & (buckets - 1)];
          s; s = storage.specializations[*s].next) {
         const Storage::SpecializationRecord &r = storage.specializations[*s];
         if (r.hash == key && r.of == of && r.written == written &&
+            r.default_arguments == defaulted &&
             same_arguments(storage, r, arguments))
             return *s;
     }
@@ -116,19 +117,21 @@ SpecializationKeys::find(const Storage &storage, DeclarationIndex of,
 SpecializationIndex
 SpecializationKeys::add(Storage &storage, DeclarationIndex of,
                         CheckedSpan<const TemplateArgument> arguments,
-                        DeclarationIndex made, bool written)
+                        DeclarationIndex made, bool written, uint16_t defaulted)
 {
-    uint32_t key = hash(of, arguments, written);
+    uint32_t key = hash(of, arguments, written, defaulted);
     /* (`arguments` are never the table's own: it grows here) */
     Run<TemplateArgument> run{.first = storage.template_arguments.next(),
                               .count = arguments.size()};
     for (const TemplateArgument &argument : arguments)
         storage.template_arguments.append(argument);
-    SpecializationIndex s = storage.specializations.append({.of = of,
-                                                            .arguments = run,
-                                                            .made = made,
-                                                            .written = written,
-                                                            .hash = key});
+    SpecializationIndex s =
+        storage.specializations.append({.of = of,
+                                        .arguments = run,
+                                        .made = made,
+                                        .written = written,
+                                        .default_arguments = defaulted,
+                                        .hash = key});
     grow(storage);
     uint32_t buckets = storage.specialization_keys.size();
     Optional<SpecializationIndex> &first =

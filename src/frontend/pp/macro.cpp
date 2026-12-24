@@ -401,6 +401,10 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
         c->lex_file != &p->builtin_file &&
         pp::warning_is_possible(p, pp::PpWarningVariadicMacro)) [[unlikely]]
         pp::macro_named_variadic_warn(p, c, vt, b, e);
+    if (p->options->cxx && p->options->nwargs &&
+        c->lex_file != &p->builtin_file &&
+        pp::warning_is_possible(p, pp::PpWarningKeywordMacro)) [[unlikely]]
+        pp::macro_keyword_warn(p, m, c->location + vt[b].off);
     {
         /* -Wmacro-redefined: a different definition replacing a live one */
         pp::MacroEntry o = pp::macro_table_get(p, m->name);

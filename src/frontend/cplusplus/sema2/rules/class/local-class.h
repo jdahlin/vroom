@@ -8,6 +8,9 @@
 namespace cplusplus::sema2
 {
 
+/* [class.pre]/1: the class-key as it is written */
+const char *class_key_spelling(ClassKey key);
+
 class LocalClassRules
 {
   public:
@@ -19,6 +22,10 @@ class LocalClassRules
        or not by what is done with its value: the checks below (a failure is
        a refusal: an error is reported, and the name one all the same) */
     Checked named(Location at, Variable variable);
+    /* [expr.const]/4: the initializer of a reference of an enclosing function
+       that is usable in constant expressions, which names no variable of the
+       function: what the reference's name there is */
+    Optional<Expression> constant_reference(Variable variable);
     /* ... of `f`'s definition: its mem-initializers and `body` */
     Checked definition(Function f, Statement body);
     /* ... of a default member initializer or a default argument, `e`, of an

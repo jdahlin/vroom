@@ -308,6 +308,9 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
         return clang_bit_cast(e, m);
     case SyntaxKind::ClangConvertvectorExpression:
         return clang_convertvector(e, m);
+    case SyntaxKind::ClangGenericSelection:
+        return not_supported_because(e, "ext:clang_generic_selection",
+                                     "a generic selection");
     case SyntaxKind::ClangPackIndexExpression:
         return pack_index_expression(e, m);
     case SyntaxKind::ClangSourceLocationExpression:

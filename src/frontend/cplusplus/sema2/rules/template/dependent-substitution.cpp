@@ -13,6 +13,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/member-lookup.h"
+#include "../declaration/coroutine-definition.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -209,6 +210,47 @@ Substitution::dependent(Expression pattern,
         if (!member)
             return member.failure();
         return expressions.member_expression(*member);
+    }
+    if (pattern.dependent_form() == DependentForm::Suspend) {
+        Optional<Expression> operand;
+        if (!operands.empty())
+            operand = operands[0];
+        return CoroutineRules(context, at)
+            .instantiated(
+                static_cast<CoroutineKeyword>(pattern.dependent_operator()),
+                operand);
+    }
+    if (pattern.dependent_form() == DependentForm::GenericSelection ||
+        pattern.dependent_form() == DependentForm::GenericAssociation) {
+        /* (a default association's or a controlling expression's: no type of
+           its own) */
+        Type of = pattern.type();
+        if (!pattern.dependent_operator()) {
+            auto named = type(of);
+            if (!named)
+                return named.failure();
+            if (!*named)
+                return invalid_arguments(at);
+            of = **named;
+        }
+        if (pattern.dependent_form() == DependentForm::GenericSelection) {
+            ScratchFrame<Expression> associations(context.scratch);
+            for (Expression operand : operands)
+                associations.append(operand);
+            Optional<Expression> controlling;
+            if (pattern.dependent_operator()) {
+                controlling = operands[operands.size() - 1];
+                associations.truncate(operands.size() - 1);
+                auto control = expressions.controlling_type(*controlling);
+                if (!control)
+                    return control.failure();
+                of = *control;
+            }
+            return expressions.generic_selection(at, of, controlling,
+                                                 associations);
+        }
+        return Expression(
+            context.rebuilt(pattern, operands.span(), of, none_value));
     }
     auto kept = still_dependent(pattern, operands);
     if (!kept)
@@ -427,6 +469,18 @@ Substitution::dependent(Expression pattern,
                 return looked_up.failure();
             found = *looked_up;
         }
+        /* (functions the body declares, bound to the instance's: those its
+           own block has declared so far) */
+        bool of_block = false;
+        for (Declaration d : found)
+            for (const Binding &made : bindings)
+                of_block = of_block || (d.as_function() && made.from == d);
+        if (of_block) {
+            auto declared = NameLookup(context).unqualified(name, at);
+            if (!declared)
+                return declared.failure();
+            found = *declared;
+        }
         /* [temp.dep.type]/5: a member of the current instantiation: the
            specialization's */
         /* (the class the name was looked up in: the member's own, or a
@@ -470,7 +524,7 @@ Substitution::dependent(Expression pattern,
                     type = pointer->pointee();
                 of_classes = of_classes || type.as_class().has_value();
             }
-            if (context.is_reserved(name) && !of_classes &&
+            if (context.is_builtin_of_clang(name) && !of_classes &&
                 !ArgumentDependentLookup(context, name, found, call_arguments)
                      .next())
                 return context.not_yet(at, "lex.name",
@@ -625,6 +679,8 @@ Analysed<Expression> Substitution::dependent_new(Expression pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a type invalid with the template's "
                                   "arguments");
+    if (form.unbounded)
+        allocated = Optional<Type>(context.array_of(**allocated, none_value));
     NewParts parts{.written = {},
                    .at = at,
                    .global = form.global,

@@ -72,9 +72,12 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     Class made_class =
         context.declare_closure(at, context.enclosing_function());
     Closure closure = *made_class.closure();
-    context.closure_pattern(closure, from);
+    context.closure_pattern(closure, from, substitution.at_element());
     if (from.has_lambda_capture())
         context.closure_written_captures(closure, from.capture_default());
+    if (from.is_written_constexpr())
+        context.closure_written_constexpr(closure);
+    substitution.instantiates_closure(closure);
     substitution.current_instantiation(from.type(), made_class);
     LambdaBody lambda{.closure = made_class,
                       .call = none_value,
@@ -98,7 +101,13 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
                at, or of a pack still) */
             if (!capture.kind.expansion)
                 capture.kind.pack = false;
-            auto value = substitution.expression(capture.initializer);
+            Analysed<Expression> value = Failed{Failure::Diagnosed};
+            if (capture.kind.declared && !capture.kind.expansion)
+                value = substitution.deducing(
+                    capture.initializer, Declaration(capture.member).where(),
+                    Declaration(capture.member).name(), true);
+            else
+                value = substitution.expression(capture.initializer);
             if (!value)
                 return value.failure();
             auto member =
@@ -146,6 +155,10 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     if (auto function = call->as_function()) {
         Specializations published(context);
         published.instantiation(*function, Instantiation::Defining);
+        /* [temp.deduct]/9: "A lambda-expression appearing in a function type
+           or a template parameter is not considered part of the immediate
+           context" */
+        Diagnostics::Reported reported(context);
         if (Checked defined = templates.instantiate_body(
                 substitution, *function, *pattern.as_function());
             !defined)
@@ -189,7 +202,26 @@ LambdaRules::instantiated_body(Function call, Optional<LambdaBody &> outer)
                       .outer = outer,
                       .enclosing = enclosing,
                       .introducer = Declaration(closure.type()).where(),
-                      .capture_default = closure.capture_default()};
+                      .capture_default = closure.capture_default(),
+                      .constexpr_ = closure.is_written_constexpr()};
+}
+
+/* [temp.inst]: `closure` is made in this substitution: it keeps the arguments
+   that the function it is written in does not say */
+void Substitution::instantiates_closure(Closure closure)
+{
+    if (!arguments.size())
+        return;
+    if (auto in = closure.context())
+        if (auto function = in->as_function())
+            if (auto made = function->specialization();
+                made && made->of().depth() == depth)
+                return;
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    for (uint32_t i = 0; i < arguments.size(); i++)
+        given.append(arguments[i]);
+    context.closure_arguments(
+        closure, depth, Specializations(context).pack(given.span()).pack());
 }
 
 bool TemplateRules::enclose(Closure closure, Substitution &substitution)
@@ -198,6 +230,11 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
     if (!pattern)
         return false;
     substitution.current_instantiation(pattern->type(), closure.type());
+    /* (the innermost's expansion is the one its packs are in) */
+    if (!substitution.element)
+        substitution.element = closure.element();
+    if (auto arguments = closure.arguments())
+        substitution.enclosing(closure.depth(), *arguments);
     /* (a capture made in the instantiation alone is after the others) */
     Optional<CaptureIndex> made = closure.first_capture();
     for (Optional<CaptureIndex> c = pattern->first_capture(); c;

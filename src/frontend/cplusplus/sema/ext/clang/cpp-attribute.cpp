@@ -48,7 +48,7 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
        std::string); for the others the answer stays 0, so libc++ does not
        write them */
     if (scope_length == 6 && !memcmp(scope, "_Clang", 6)) {
-        if (length != 14 || memcmp(name, "preferred_name", 14))
+        if (!b.sema2 && (length != 14 || memcmp(name, "preferred_name", 14)))
             return 0;
         scope = "clang";
         scope_length = 5;

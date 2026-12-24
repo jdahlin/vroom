@@ -95,6 +95,8 @@ NodeIndex Parser::primary_expression()
         return clang_bit_cast_expression();
     if (at(ExtensionKeyword::Convertvector)) /* [ext.clang] */
         return clang_convertvector_expression();
+    if (at(ExtensionKeyword::GenericSelection)) /* [ext.clang] */
+        return clang_generic_selection();
     if (at(ExtensionKeyword::PredefinedName)) { /* [ext.clang] */
         add_token();
         return 0;

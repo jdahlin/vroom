@@ -35,16 +35,16 @@ sema2-recovery-expression.cpp:52:20: error: -fsema2 does not analyse the attribu
 sema2-recovery-expression.cpp:53:7: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
 sema2-recovery-expression.cpp:54:7: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
 sema2-recovery-expression.cpp:54:16: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-sema2-recovery-expression.cpp:63:21: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [dcl.init.list]
+sema2-recovery-expression.cpp:63:21: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
 sema2-recovery-expression.cpp:63:21: note: insert an explicit cast to silence this issue
 sema2-recovery-expression.cpp:63:21: warning: implicit conversion from 'int' to 'char' changes value from 1000 to 232 [-Wconstant-conversion]
-sema2-recovery-expression.cpp:63:27: error: constant expression evaluates to 2000 which cannot be narrowed to type 'char' [dcl.init.list]
+sema2-recovery-expression.cpp:63:27: error: constant expression evaluates to 2000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
 sema2-recovery-expression.cpp:63:27: note: insert an explicit cast to silence this issue
 sema2-recovery-expression.cpp:63:27: warning: implicit conversion from 'int' to 'char' changes value from 2000 to 208 [-Wconstant-conversion]
-sema2-recovery-expression.cpp:64:9: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [dcl.init.list]
+sema2-recovery-expression.cpp:64:9: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
 sema2-recovery-expression.cpp:64:9: note: insert an explicit cast to silence this issue
 sema2-recovery-expression.cpp:64:9: warning: implicit conversion from 'int' to 'char' changes value from 1000 to 232 [-Wconstant-conversion]
-sema2-recovery-expression.cpp:64:15: error: constant expression evaluates to 2000 which cannot be narrowed to type 'char' [dcl.init.list]
+sema2-recovery-expression.cpp:64:15: error: constant expression evaluates to 2000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
 sema2-recovery-expression.cpp:64:15: note: insert an explicit cast to silence this issue
 sema2-recovery-expression.cpp:64:15: warning: implicit conversion from 'int' to 'char' changes value from 2000 to 208 [-Wconstant-conversion]
 sema2-recovery-expression.cpp:73:5: error: no matching function for call to 'f' [over.match.viable]

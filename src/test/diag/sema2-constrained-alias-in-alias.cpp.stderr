@@ -1,1 +1,2 @@
-sema2-constrained-alias-in-alias.cpp:8:1: error: 'O' invalid with these template arguments [temp.alias]
+sema2-constrained-alias-in-alias.cpp:6:25: error: 'O' invalid with these template arguments [temp.alias]
+sema2-constrained-alias-in-alias.cpp:8:1: note: in instantiation of template type alias 'O' requested here

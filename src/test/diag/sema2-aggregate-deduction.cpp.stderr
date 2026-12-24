@@ -1,0 +1,3 @@
+sema2-aggregate-deduction.cpp:11:6: error: no viable constructor or deduction guide for deduction of template arguments of 'Pair' [over.match.viable]
+sema2-aggregate-deduction.cpp:23:7: error: no viable constructor or deduction guide for deduction of template arguments of 'Bases' [over.match.viable]
+sema2-aggregate-deduction.cpp:28:16: error: no viable constructor or deduction guide for deduction of template arguments of 'Pair' [over.match.viable]

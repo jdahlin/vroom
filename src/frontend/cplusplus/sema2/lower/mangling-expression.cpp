@@ -9,6 +9,8 @@
  */
 #include "common/softfloat.h"
 #include "mangling.h"
+#include "../context/encodable.h"
+#include "../context/restore.h"
 #include "../model/type-trait.h"
 
 #include "common/fail.h"
@@ -276,6 +278,18 @@ void Mangler::function_parameter(Variable variable)
             }
             position++;
         }
+    /* [impl.clang]: a function's around the lambda-expression whose
+       constraint names it, as if of the same level */
+    if (auto around = variable.scope().function()) {
+        position = 0;
+        for (Parameter parameter : around->parameters()) {
+            if (parameter.name && *parameter.name == variable.name()) {
+                parameter_number(0, position, parameter.type);
+                return;
+            }
+            position++;
+        }
+    }
     context.not_yet(variable.where(), "abi:mangle.function-param",
                     "a parameter of a function type in a signature");
 }
@@ -394,6 +408,41 @@ void Mangler::member_access(Expression object, Name name, bool arrow)
     base_unresolved_name(name);
 }
 
+/* [expr.prim.lambda.capture]/6: "An init-capture ... behaves as if it
+   declares and explicitly captures a variable": named in the head of its
+   lambda-expression, that variable of the function around it, numbered as
+   its local entities are; whether `member` names one */
+bool Mangler::init_capture(Expression member)
+{
+    if (member.object().kind() != ExpressionKind::Indirection ||
+        member.object().operand().kind() != ExpressionKind::This)
+        return false;
+    DataMember named = member.accessed_member();
+    auto owner = Declaration(named).scope().owner();
+    if (!owner || !owner->as_class() || !owner->as_class()->is_closure())
+        return false;
+    Closure closure = *owner->as_class()->closure();
+    writer.write(itanium::Terminal::LZExternalName);
+    auto around = closure.context();
+    bool local = around && around->as_function();
+    if (local)
+        function_scope(*around->as_function());
+    source_name(Declaration(named).name());
+    uint32_t earlier = 0;
+    for (auto other = closure.previous(); local && other;
+         other = other->previous())
+        for (auto c = other->first_capture(); c; c = other->next_capture(*c)) {
+            Capture capture = other->capture(*c);
+            if (capture.kind.declared &&
+                Declaration(capture.member).name() == Declaration(named).name())
+                earlier++;
+        }
+    if (earlier)
+        writer.discriminator(earlier - 1);
+    writer.write(itanium::Terminal::EEnd);
+    return true;
+}
+
 void Mangler::dependent_member_access(Expression member)
 {
     Type named = member.dependent_named();
@@ -493,6 +542,12 @@ void Mangler::base_unresolved_name(Name name)
 void Mangler::dependent(Expression e)
 {
     uint8_t op = e.dependent_operator();
+    /* (the conjunct no one wrote) */
+    if (e.dependent_form() == DependentForm::Logical &&
+        e.operand(0).is_implied_requirement()) {
+        expression(e.operand(1));
+        return;
+    }
     switch (e.dependent_form()) {
     case DependentForm::Binary:
         writer.write(operator_of(static_cast<BinaryOperator>(op)));
@@ -598,6 +653,9 @@ void Mangler::dependent(Expression e)
         fold(e);
         return;
     case DependentForm::VaArg:
+    case DependentForm::Suspend:
+    case DependentForm::GenericSelection:
+    case DependentForm::GenericAssociation:
     case DependentForm::Initialize:
         VBUG("an initialization in a signature");
     }
@@ -626,6 +684,11 @@ void Mangler::fold(Expression e)
         writer.write(logical_of(operation.op == 1));
     else if (operation.form == DependentForm::Comma)
         writer.write(itanium::OperatorName::CmComma);
+    else if (operation.form == DependentForm::MemberPointer &&
+             operation.op == 0)
+        writer.write(itanium::OperatorName::DsDotStar);
+    else if (operation.form == DependentForm::MemberPointer)
+        writer.write(itanium::OperatorName::PmPointerToMember);
     else if (operation.form == DependentForm::Binary)
         writer.write(operator_of(static_cast<BinaryOperator>(operation.op)));
     else if (operation.op == 0)
@@ -764,6 +827,12 @@ void Mangler::measured(Expression e)
 
 void Mangler::expression(Expression e)
 {
+    if (!is_encodable && !encodable(context, e)) {
+        context.not_yet(e.where(), "abi:expressions",
+                        "this expression in a mangled name");
+        return;
+    }
+    Restore<bool> parts(is_encodable, true);
     switch (e.kind()) {
     case ExpressionKind::Literal:
         literal(e);
@@ -828,6 +897,11 @@ void Mangler::expression(Expression e)
         operands(e);
         return;
     case ExpressionKind::Comma:
+        /* ([ext:clang_vla]: a type's bounds evaluated are not written) */
+        if (e.left().kind() == ExpressionKind::VariableBound) {
+            expression(e.right());
+            return;
+        }
         writer.write(itanium::OperatorName::CmComma);
         operands(e);
         return;
@@ -859,7 +933,13 @@ void Mangler::expression(Expression e)
             type(argument);
         writer.write(itanium::Terminal::EEnd);
         return;
+    /* (a requires-expression of no template argument, as written) */
+    case ExpressionKind::Constant:
+        expression(e.operand());
+        return;
     case ExpressionKind::Member:
+        if (init_capture(e))
+            return;
         member_access(e.object(), e.accessed_member().name(),
                       e.through_arrow());
         return;

@@ -1,8 +1,8 @@
 /*
  * encodable.h: [abi:mangling]: the types and expressions the mangler
  * encodes in the signature of a function template (lower/mangling.cpp,
- * lower/mangling-expression.cpp).  The analysis refuses any other where
- * the template is declared, so lowering never meets one.
+ * lower/mangling-expression.cpp).  Lowering refuses a symbol that has
+ * any other.
  */
 #pragma once
 

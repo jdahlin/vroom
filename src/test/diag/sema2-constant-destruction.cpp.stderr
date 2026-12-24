@@ -1,0 +1,11 @@
+sema2-constant-destruction.cpp:9:14: error: constexpr variable 'm3' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-destruction.cpp:9:14: note: pointer to temporary is not a constant expression
+sema2-constant-destruction.cpp:11:14: error: constexpr variable 'm4' must have constant destruction [expr.const]
+sema2-constant-destruction.cpp:10:54: note: read of mutable member 'n' is not allowed in a constant expression
+sema2-constant-destruction.cpp:10:25: note: declared here
+sema2-constant-destruction.cpp:13:14: error: constexpr variable 'm5' must have constant destruction [expr.const]
+sema2-constant-destruction.cpp:12:42: note: assignment to temporary is not allowed in a constant expression outside the expression that created the temporary
+sema2-constant-destruction.cpp:17:14: error: constexpr variable 'm7' must have constant destruction [expr.const]
+sema2-constant-destruction.cpp:14:39: note: assignment to mutable member is not allowed in a constant expression
+sema2-constant-destruction.cpp:19:14: error: constexpr variable 'm8' must have constant destruction [expr.const]
+sema2-constant-destruction.cpp:18:49: note: a constant expression cannot modify an object that is visible outside that expression

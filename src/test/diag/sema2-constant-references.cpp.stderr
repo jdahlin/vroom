@@ -1,3 +1,5 @@
+sema2-constant-references.cpp:4:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-constant-references.cpp:7:12: note: dereferencing a null pointer is not allowed in a constant expression
 sema2-constant-references.cpp:29:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-references.cpp:7:12: note: dereferencing a null pointer is not allowed in a constant expression
 sema2-constant-references.cpp:29:19: note: in call to 'null(1)'

@@ -17,6 +17,8 @@ class SimpleTypeKeywords
   public:
     /* false: a keyword no row of Table 14 has */
     bool add(StandardKeyword keyword);
+    /* the spelling of short, signed or unsigned there already ("": not) */
+    const char *repeated(StandardKeyword keyword) const;
     /* [ext:gnu_int128] __int128 (a row's keyword), [ext:clang_float16]
        _Float16 and __bf16 (each a type alone); false: another */
     bool add(ExtensionKeyword keyword);

@@ -107,6 +107,10 @@ InitializationRules::direct_initialize(Type destination, Location at,
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();
+    if (auto c = destination.element_type().as_class();
+        c && c->lacks_subobject() &&
+        entity.kind == InitializedEntity::Kind::Variable)
+        return Failed{Failure::Diagnosed};
     /* [temp.dep.expr]: T(args) of a dependent T, made at instantiation */
     auto form = DependentConstruct::Parenthesized;
     if (entity.kind == InitializedEntity::Kind::Base)
@@ -145,12 +149,13 @@ InitializationRules::direct_initialize(Type destination, Location at,
         return parenthesized_array(destination, at, values);
     if (values.size() != 1)
         return excess_elements(at);
-    /* (`int i({1})`: [impl.clang] has it with a warning) */
+    /* /17.1 is of the braced-init-list alone, which `int i({1})` is not */
     if (values[0].kind() == ExpressionKind::BracedList &&
         !destination.as_reference())
-        return context.not_yet(at, "dcl.init",
-                               "a parenthesized braced-init-list for a "
-                               "scalar");
+        return context.ill_formed(at, "dcl.init",
+                                  "cannot initialize non-class type '{}' with "
+                                  "a parenthesized initializer list",
+                                  destination);
     Restore<bool> directly(direct, true);
     return copy_initialize(destination, values[0]);
 }
@@ -245,8 +250,34 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
        initialized element" */
     if (c.key() == ClassKey::Union)
         return parenthesized_union(c, at, elements, values);
+    if (values.size() > elements.size() && c.lacks_subobject())
+        return Failed{Failure::Diagnosed};
+    /* (the cast's error, of what does not convert to the first element) */
+    if (*entity.cast && values.size() == 1) {
+        /* [impl.clang]: void of a call that names the place it is written at
+           in a template waits for the instantiation */
+        if (values[0].type().is_void() && values[0].is_value_dependent())
+            return ExpressionRules(context).made_dependent(
+                at, DependentForm::Construct,
+                static_cast<uint8_t>(DependentConstruct::Parenthesized),
+                values.span(), Type::of_class(c));
+        bool converts = !elements.empty();
+        if (converts) {
+            auto sequence = ConversionSequenceRules(context).implicit(
+                values[0], element_type(elements[0]));
+            if (!sequence)
+                return sequence.failure();
+            converts = sequence->form != ConversionSequence::Form::Bad;
+        }
+        if (!converts)
+            return context.ill_formed(at, "expr.static.cast",
+                                      "no matching conversion for {} from "
+                                      "'{}' to '{}'",
+                                      entity.cast, values[0].type(),
+                                      Type::of_class(c));
+    }
     if (values.size() > elements.size())
-        return context.ill_formed(values[elements.size()].where(), "dcl.init",
+        return context.ill_formed(at, "dcl.init",
                                   "excess elements in struct initializer");
     ScratchFrame<Expression> listed(context.scratch);
     Failures failures;
@@ -256,6 +287,10 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         if (i < values.size()) {
             /* (a temporary bound to a member here lives to the end of the
                full-expression only: from_parentheses()) */
+            Restore<InitializedEntity> element(
+                entity, {.kind = InitializedEntity::Kind::Variable,
+                         .place = values[i].where(),
+                         .subobject = true});
             value = copy_initialize(type, values[i]);
         } else if (auto member = elements[i].as_data_member();
                    type.as_class() &&
@@ -270,6 +305,11 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
                 return failures.failed();
             continue;
         }
+        if (i < values.size() && fills_flexible(type, *value))
+            return context.ill_formed(values[i].where(),
+                                      "ext:gnu_zero_length_array",
+                                      "initialization of flexible array "
+                                      "member is not allowed");
         listed.append(*value);
     }
     if (failures)
@@ -415,6 +455,10 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
                 LiteralExpression(at, Type::fundamental(FundamentalType::Int),
                                   0, LiteralCategory::Integer),
             type, ConversionKind::Integral, WrittenCast::Static);
+    /* [dcl.init]/17.8's object, which no function is */
+    if (type.as_function_type())
+        return context.ill_formed(
+            at, "dcl.init", "cannot create object of function type '{}'", type);
     return context.not_yet(at, "dcl.init", "value-initialization of this type");
 }
 
@@ -447,15 +491,6 @@ Failed InitializationRules::excess_elements(Location at)
  * Ported from sema/declaration/initializer.cpp's narrowing; the messages
  * are clang's (an error of -Wc++11-narrowing, after which it goes on).
  */
-/* (a recovery: the conversion's value is used all the same, but in a
-   substitution, where the error is a deduction failure) */
-Checked InitializationRules::narrowing_failed(Failed failed)
-{
-    if (context.is_trapping())
-        return failed;
-    return done;
-}
-
 Checked InitializationRules::check_narrowing(Type destination,
                                              Expression source)
 {
@@ -466,14 +501,14 @@ Checked InitializationRules::check_narrowing(Type destination,
     Location at = source.where();
     if (from_type.as_pointer() || from_type.as_complex()) {
         if (to_type == Type::fundamental(FundamentalType::Bool)) {
-            Failed failed =
-                context.ill_formed(at, "dcl.init.list",
-                                   "type '{}' cannot be narrowed to '{}' "
-                                   "in initializer list",
-                                   from_type, to_type);
+            Checked reported =
+                context.extension_error(at, "c++11-narrowing",
+                                        "type '{}' cannot be narrowed to '{}' "
+                                        "in initializer list",
+                                        from_type, to_type);
             context.note(at, "insert an explicit cast to silence this {}",
                          "issue");
-            return narrowing_failed(failed);
+            return reported;
         }
         return done;
     }
@@ -483,13 +518,13 @@ Checked InitializationRules::check_narrowing(Type destination,
     FundamentalType t = to_type.fundamental_type();
     if (from_type.is_floating_point() && to_type.is_integral()) {
         narrowed = true;
-        Failed failed =
-            context.ill_formed(at, "dcl.init.list",
-                               "type '{}' cannot be narrowed to '{}' in "
-                               "initializer list",
-                               from_type, to_type);
+        Checked reported =
+            context.extension_error(at, "c++11-narrowing",
+                                    "type '{}' cannot be narrowed to '{}' in "
+                                    "initializer list",
+                                    from_type, to_type);
         context.note(at, "insert an explicit cast to silence this {}", "issue");
-        return narrowing_failed(failed);
+        return reported;
     }
     bool may_narrow = false;
     if (from_type.is_floating_point()) {
@@ -531,8 +566,8 @@ Checked InitializationRules::check_narrowing(Type destination,
     if (!may_narrow || source.is_value_dependent())
         return done;
     constants.forget_refusals();
-    auto value =
-        constants.evaluate(source, ConstantExpressionRules::Report::Nothing);
+    auto value = constants.evaluate_operand(
+        source, ConstantExpressionRules::Report::Nothing);
     if (!value)
         return value.failure();
     if (!*value) {
@@ -542,13 +577,13 @@ Checked InitializationRules::check_narrowing(Type destination,
             return context.not_yet(at, "dcl.init.list",
                                    "a narrowing check of a value whose "
                                    "constancy is not analysed");
-        Failed failed =
-            context.ill_formed(at, "dcl.init.list",
-                               "non-constant-expression cannot be narrowed "
-                               "from type '{}' to '{}' in initializer list",
-                               from_type, to_type);
+        Checked reported = context.extension_error(
+            at, "c++11-narrowing",
+            "non-constant-expression cannot be narrowed "
+            "from type '{}' to '{}' in initializer list",
+            from_type, to_type);
         context.note(at, "insert an explicit cast to silence this {}", "issue");
-        return narrowing_failed(failed);
+        return reported;
     }
     ConstantValue v = **value;
     OperationValue converted = context.converted_value(v, f, t);
@@ -566,7 +601,7 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!narrows)
         return done;
-    Failed failed{Failure::Diagnosed};
+    Checked reported = done;
     narrowed = true;
     if (from_type.is_floating_point()) {
         /* (clang prints the double nearest) */
@@ -576,20 +611,20 @@ Checked InitializationRules::check_narrowing(Type destination,
             snprintf(printed.data(), printed.size(), "%e", shown);
         else if (shown < 0)
             snprintf(printed.data(), printed.size(), "-INF");
-        failed = context.ill_formed(at, "dcl.init.list",
-                                    "constant expression evaluates to {} which "
-                                    "cannot be narrowed to type '{}'",
-                                    static_cast<const char *>(printed.data()),
-                                    to_type);
+        reported = context.extension_error(
+            at, "c++11-narrowing",
+            "constant expression evaluates to {} which "
+            "cannot be narrowed to type '{}'",
+            static_cast<const char *>(printed.data()), to_type);
     } else {
-        failed = context.ill_formed(
-            at, "dcl.init.list",
+        reported = context.extension_error(
+            at, "c++11-narrowing",
             "constant expression evaluates to {} which cannot be narrowed "
             "to type '{}'",
             context.shown_integer(v, f), to_type);
     }
     context.note(at, "insert an explicit cast to silence this {}", "issue");
-    return narrowing_failed(failed);
+    return reported;
 }
 
 /* [dcl.init]/17: "The semantics of initializers are as follows.  The
@@ -608,8 +643,12 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
             return chosen.failure();
         initializer = *chosen;
     }
-    if (initializer.kind() == ExpressionKind::BracedList)
+    if (initializer.kind() == ExpressionKind::BracedList) {
+        if (entity.kind == InitializedEntity::Kind::Argument ||
+            entity.kind == InitializedEntity::Kind::ConstructorArgument)
+            braced_scalar(destination, initializer);
         return list_initialize(destination, initializer, true);
+    }
     if (destination.as_deduced_class()) {
         auto deduced = ClassDeduction(context).deduced(
             destination, entity_place(initializer), initializer,
@@ -621,7 +660,7 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     }
     /* [temp.inst]/2: the classes the conversion inspects */
     if (Checked made = ConversionSequenceRules(context).complete_inspected(
-            initializer.type(), destination);
+            initializer.type(), destination, initializer.where());
         !made)
         return made.failure();
 
@@ -720,8 +759,10 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
 }
 
 Analysed<Expression> InitializationRules::array_copied(Location at, Type type,
-                                                       Expression source)
+                                                       Expression source,
+                                                       bool converts)
 {
+    Restore<bool> copies(converting, converts);
     return elements_copied(at, type, source, 0, dimensions_of(type));
 }
 
@@ -764,7 +805,20 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
     if (entity.written || entity.place)
         at = entity_place(from);
     Restore<bool> copies(converting, true);
-    return construct(entity.written, at, c, arguments);
+    if (entity.kind != InitializedEntity::Kind::Argument &&
+        entity.kind != InitializedEntity::Kind::ConstructorArgument)
+        return construct(entity.written, at, c, arguments);
+    Type copied = Type::of_class(c);
+    for (Type outer : context.parameter_copies)
+        if (outer == copied)
+            return context.ill_formed(at, "over.match.viable",
+                                      "no matching constructor for "
+                                      "initialization of '{}'",
+                                      copied);
+    context.parameter_copies.append(copied);
+    auto made = construct(entity.written, at, c, arguments);
+    context.parameter_copies.truncate(context.parameter_copies.size() - 1);
+    return made;
 }
 
 /* the variable of automatic storage duration that the operand of a return
@@ -912,6 +966,8 @@ Failed InitializationRules::no_conversion(Type destination,
     }
     if (entity.kind == InitializedEntity::Kind::Parameter)
         object = "a parameter";
+    if (entity.subobject)
+        object = "a member subobject";
     if (destination.as_class())
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from '{}' to '{}'",
@@ -1220,6 +1276,10 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
    to a prvalue of type 'pointer to T'"; another operand's prvalue */
 Analysed<Expression> InitializationRules::pointer_value(Expression e)
 {
+    /* ([class.temporary]/2: "when performing an array-to-pointer
+       conversion or subscripting on an array prvalue") */
+    if (e.type().as_array() && e.is_prvalue())
+        e = new (context) Materialize(e);
     if (auto array = e.type().as_array())
         return new (context)
             ConversionExpression(e, context.pointer_to(array->element()),
@@ -1456,7 +1516,7 @@ InitializationRules::bind_reference(ReferenceType reference,
     /* [temp.inst]/2: the classes the binding inspects (a derived class
        bound to a reference to its base) */
     if (Checked made = ConversionSequenceRules(context).complete_inspected(
-            initializer.type(), reference.referred());
+            initializer.type(), reference.referred(), initializer.where());
         !made)
         return made.failure();
     if (scalar_imaginary_part(initializer))
@@ -1573,6 +1633,16 @@ Analysed<Expression>
 InitializationRules::temporary_bound(Type referred, Expression initializer,
                                      bool rvalue_reference)
 {
+    if ((referred.as_function_type() || referred.as_array()) &&
+        entity.kind == InitializedEntity::Kind::Variable) {
+        const char *category = "rvalue";
+        if (initializer.category() == ValueCategory::Lvalue)
+            category = "lvalue";
+        return context.ill_formed(entity_place(initializer), "dcl.init.ref",
+                                  "reference to type '{}' could not bind to "
+                                  "an {} of type '{}'",
+                                  referred, category, initializer.type());
+    }
     if (referred.as_function_type() || referred.as_array())
         return no_conversion(referred, initializer);
     /* 5.4.1: "The result of the call to the conversion function, as described
@@ -1583,6 +1653,7 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
         from && !(context.unqualified(referred) ==
                   context.unqualified(initializer.type()))) {
         UserConversionRules conversions(context, direct);
+        conversions.by_converting_constructor = true;
         Type value = context.unqualified(referred);
         Analysed<UserConversion> chosen = UserConversion{};
         if (value.as_class())
@@ -1604,6 +1675,7 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
        reference either) */
     Restore<bool> copied(direct, direct && (!referred.as_class() ||
                                             initializer.type().as_class()));
+    Restore<bool> bound(reference_temporary, true);
     auto value = copy_initialize(referred.unqualified(), initializer);
     if (!value)
         return value.failure();
@@ -1787,6 +1859,14 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
         return constant.failure();
     if (*constant)
         return done;
+    if (constants.not_destroyed()) {
+        Failed failed = context.ill_formed(
+            at, "expr.const",
+            "constexpr variable '{}' must have constant destruction",
+            variable.name());
+        explain_not_constant(initializer, variable.type());
+        return failed;
+    }
     Failed failed = context.ill_formed(
         at, "dcl.constexpr",
         "constexpr variable '{}' must be initialized by a constant expression",
@@ -1806,7 +1886,17 @@ Checked InitializationRules::fold_static_member(Variable member,
     auto constant = constants.variable(member, value);
     if (!constant)
         return constant.failure();
-    return done;
+    if (*constant || member.is_inline() || member.is_initialized_outside() ||
+        constants.refused_quietly())
+        return done;
+    /* [class.static.data]/4: "a brace-or-equal-initializer in which every
+       initializer-clause that is an assignment-expression is a constant
+       expression" */
+    Failed failed = context.ill_formed(value.where(), "class.static.data",
+                                       "in-class initializer for static data "
+                                       "member is not a constant expression");
+    explain_not_constant(value, member.type());
+    return failed;
 }
 
 /* [dcl.constinit]/2: "If a variable declared with the constinit specifier
@@ -2104,9 +2194,7 @@ Checked InitializationRules::initializers_known(Location at, Type type)
     if (!pending || !c || !(*c == *pending) ||
         !c->default_constructor_is_implicit())
         return done;
-    /* (in a function written in the initializer it may be an operand of a
-       static_assert, [expr.const]/5.3: not told apart yet) */
-    if (c->is_pattern() || context.enclosing_function())
+    if (c->is_pattern())
         return context.not_yet(at, "class.mem",
                                "an object of a class initialized in a default "
                                "member initializer of its own");
@@ -2128,11 +2216,16 @@ Checked InitializationRules::initializers_known(Location at, Type type)
                                   "default member initializer for '{}' uses "
                                   "itself",
                                   needed->name());
-    return context.ill_formed(
+    Failed failed = context.ill_formed(
         c->where(), "class.mem",
         "default member initializer for '{}' needed within definition of "
         "enclosing class '{}' outside of member functions",
         needed->name(), Declaration(*c).name());
+    context.note(at,
+                 "in evaluation of exception specification for '{}' "
+                 "needed here",
+                 Declaration(*c).name());
+    return failed;
 }
 
 } // namespace cplusplus::sema2

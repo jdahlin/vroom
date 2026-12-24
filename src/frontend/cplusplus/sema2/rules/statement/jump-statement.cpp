@@ -8,6 +8,7 @@
  *         coroutine-return-statement
  *         goto identifier ;
  */
+#include "../template/unexpanded-packs.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
@@ -46,7 +47,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
                                   "block of a constructor is illegal");
     /* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
        statement ([stmt.return])." */
-    if (context.coroutine.promise)
+    if (context.coroutine.promise || context.coroutine.templated)
         return context.ill_formed(written, "stmt.return.coroutine",
                                   "return statement not allowed in "
                                   "coroutine; did you mean 'co_return'?");
@@ -58,6 +59,10 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         auto analysed = InitializationRules(context).clause(operand);
         if (!analysed)
             return analysed.failure();
+        if (Checked checked =
+                expanded(context, *analysed, analysed->where(), "expression");
+            !checked)
+            return checked.failure();
         value = *analysed;
     }
     return returned(context.location(written), value,
@@ -71,7 +76,7 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
 {
     Type returns = *context.enclosing_return_type();
     auto f = context.enclosing_function();
-    if (f && f->declared_return_type().has_placeholder()) {
+    if (f && f->deduces_return()) {
         /* ([over.over]: no target chooses of a set) */
         if (value) {
             auto one = OverloadedAddress(context).settled(*value);

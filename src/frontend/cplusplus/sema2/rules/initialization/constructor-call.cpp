@@ -143,7 +143,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         arguments[0].kind() == ExpressionKind::BracedList &&
         !c.is_aggregate() && !c.declares_copy_constructor() &&
         arguments[0].argument_count() == 1 &&
-        of_class(arguments[0].argument(0).type(), c))
+        (of_class(arguments[0].argument(0).type(), c) ||
+         derived_to_base(arguments[0].argument(0).type(), type)))
         return copy_initialize(type, arguments[0].argument(0));
     if (arguments.size() == 1 && of_class(arguments[0].type(), c) &&
         (arguments[0].is_prvalue() ||
@@ -214,15 +215,25 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             return new (context) ValueInitialized(at, type);
         }
         /* [class.copy.ctor]/6: a braced-init-list for the implicit copy or
-           move constructor's parameter */
-        if (arguments.size() == 1 &&
-            arguments[0].kind() == ExpressionKind::BracedList &&
-            !c.is_aggregate())
+           move constructor's parameter ([over.best.ics]/4: which takes no
+           nested one) */
+        bool listed = arguments.size() == 1 &&
+                      arguments[0].kind() == ExpressionKind::BracedList;
+        if (listed && !c.is_aggregate() && !list_arguments)
             return list_initialize(type, arguments[0], true);
+        /* ([dcl.init]/17.6.2.2: one that no constructor's parameter takes
+           initializes the aggregate's first element) */
+        bool from_list = listed && c.is_aggregate();
+        if (from_list) {
+            auto sequence =
+                ConversionSequenceRules(context).implicit(arguments[0], type);
+            if (!sequence)
+                return sequence.failure();
+            from_list = sequence->form != ConversionSequence::Form::Bad;
+        }
         if (arguments.size() == 1 &&
-            (arguments[0].kind() == ExpressionKind::BracedList ||
-             (arguments[0].type().as_class() &&
-              derived_to_base(arguments[0].type(), type))))
+            (from_list || (arguments[0].type().as_class() &&
+                           derived_to_base(arguments[0].type(), type))))
             return copy_initialize(type, arguments[0]);
         if (c.is_aggregate())
             return parenthesized_aggregate(c, at, arguments);
@@ -235,6 +246,9 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        constructors of the class of the object being initialized" */
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
+    if (list_arguments && arguments.size() == 1 &&
+        arguments[0].kind() == ExpressionKind::BracedList)
+        resolution.nested_list_for(c);
     TemplateRules templates(context);
     for (Declaration d : context.lookup_in(c.members(), name))
         if (auto f = d.as_function(); f && !(converting && f->is_explicit()) &&
@@ -245,7 +259,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             if (!resolution.deduces_templates())
                 continue;
             /* [temp.over]/1: its specialization of the arguments */
+            uint32_t errors = context.errors();
             auto candidate = templates.call_candidate(*t, arguments);
+            /* (what the deduction instantiated was ill-formed) */
+            if (context.errors() != errors && !context.is_trapping())
+                context.note(at,
+                             "in instantiation of function template "
+                             "specialization '{}' requested here",
+                             name);
             if (!candidate)
                 return candidate.failure();
             /* [class.copy.ctor]/5: "A member function template is never
@@ -272,7 +293,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         !found)
         return found.failure();
     for (Function f : inherited)
-        if (arguments.size() != 1 || !copies_through_base(f, c))
+        if (arguments.size() != 1 ||
+            (!copies_through_base(f, c) && !takes_itself_by_value(f, c)))
             resolution.consider(f);
     OverloadResolution::Attempt attempt(resolution);
     /* (the implicit copy constructor's parameter from a braced-init-list,
@@ -326,6 +348,9 @@ Analysed<Expression> InitializationRules::constructor_call(
             return bound.failure();
         return new (context) LvalueToRvalue{*bound};
     }
+    if (constructor.inherited_from() &&
+        SpecialMemberRules(context).inherited_deleted(constructor, at))
+        return Failed{Failure::Diagnosed};
     /* [over.match.ctor]/1: each parameter initialized as a call's is
        ([expr.call]/7) */
     InitializationRules initialization(
@@ -349,8 +374,8 @@ Analysed<Expression> InitializationRules::constructor_call(
         if (given)
             value = arguments[i];
         else
-            value =
-                ExpressionRules(context).default_argument_of(constructor, i);
+            value = ExpressionRules(context).default_argument_of(constructor, i,
+                                                                 at);
         if (!value) {
             failures.add(value);
             if (context.is_trapping() || value.diagnosed())
@@ -395,10 +420,22 @@ Analysed<Expression> InitializationRules::constructor_call(
         context.within.unevaluated == 0)
         if (Checked used = use_default_constructor(c, at); !used)
             return used.failure();
+    if (constructor.inherited_from() && constructor.parameters().variadic() &&
+        context.within.unevaluated == 0) {
+        auto passing = SpecialMemberRules(context).inherited_ellipsis(
+            constructor, converted);
+        if (!passing)
+            return passing.failure();
+        constructor = *passing;
+    }
     Expression construction =
         new (context) Construction(at, constructor, c, converted, converting);
-    if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried)
+    if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried) {
+        if (!tried)
+            ConstantExpressionRules(context).await_definition(construction,
+                                                              constructor);
         return construction;
+    }
     return ConstantExpressionRules(context).immediate_construction(
         at, construction, constructor);
 }
@@ -408,6 +445,35 @@ Checked InitializationRules::use_constructor(Function constructor)
     if (constructor.inherited_from())
         return SpecialMemberRules(context).define_inherited(constructor);
     return TemplateRules(context).define(constructor);
+}
+
+/* [except.spec]/8: the implicit default constructor's exception specification
+   asks for those of its bases' */
+Checked InitializationRules::implicit_exception_known(Class c, Location at)
+{
+    for (BaseClass base : c.bases()) {
+        if (base.base.default_constructor_is_implicit())
+            continue;
+        auto constructor =
+            SpecialMemberRules(context).selected_default_constructor(base.base);
+        if (!constructor)
+            continue;
+        uint32_t errors = context.errors();
+        Checked known = TemplateRules(context).exception_needed(*constructor);
+        if (context.errors() != errors && !context.is_trapping()) {
+            context.note(base.where,
+                         "in instantiation of exception specification for "
+                         "'{}' requested here",
+                         Declaration(base.base).name());
+            context.note(at,
+                         "in evaluation of exception specification for "
+                         "'{}::{}' needed here",
+                         Declaration(c), Declaration(c).name());
+        }
+        if (!known)
+            return known;
+    }
+    return done;
 }
 
 /* [class.default.ctor]/4, [basic.def.odr]/10: the default constructor of
@@ -433,7 +499,18 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
     if (c.default_constructor_is_implicit()) {
         if (c.has_trivial_default_constructor())
             return done;
-        return default_initialize_subobjects(c, {}, at);
+        if (Checked known = implicit_exception_known(c, at); !known)
+            return known;
+        Checked made = default_initialize_subobjects(c, {}, at);
+        Location where = Declaration(c).where();
+        for (Declaration d : c.members())
+            if (auto f = d.as_function(); f && f->name().is_constructor() &&
+                                          f->is_defaulted() &&
+                                          f->parameters().empty())
+                where = f->where();
+        if (made)
+            defaults_outlive(c, where, at);
+        return made;
     }
     auto constructor =
         SpecialMemberRules(context).selected_default_constructor(c);
@@ -441,9 +518,11 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
         return done;
     if (Checked defined = use_constructor(*constructor); !defined)
         return defined;
-    if (constructor->is_defaulted())
+    if (constructor->is_defaulted()) {
         if (Checked made = default_initialize_subobjects(c, {}, at); !made)
             return made;
+        defaults_outlive(c, constructor->where(), at);
+    }
     ScratchFrame<Expression> none(context.scratch);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     InitializationRules initialization(context,
@@ -455,6 +534,165 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
         return call.failure();
     context.set_default_construction(c, *call);
     return done;
+}
+
+/* what a member is bound to a temporary by: its reference, or a
+   std::initializer_list its array */
+enum class BoundTemporary : uint8_t { None, Reference, BackingArray };
+
+/* whether the reference that `value` initializes is bound to a temporary
+   (or a subobject of one) of the full-expression */
+static bool binds_temporary(Expression value)
+{
+    while (true) {
+        switch (value.kind()) {
+        case ExpressionKind::Materialize:
+            return true;
+        case ExpressionKind::Conversion:
+            if (value.is_prvalue() || value.operand().is_prvalue())
+                return false;
+            value = value.operand();
+            break;
+        case ExpressionKind::Member:
+            value = value.object();
+            break;
+        case ExpressionKind::Comma:
+            value = value.right();
+            break;
+        case ExpressionKind::Conditional:
+            if (binds_temporary(value.if_true()))
+                return true;
+            value = value.if_false();
+            break;
+        default:
+            return false;
+        }
+    }
+}
+
+/* ... `value` the initializer of a `type`, its elements' too */
+static BoundTemporary bound_temporary(Type type, Expression value)
+{
+    if (type.as_reference()) {
+        if (binds_temporary(value))
+            return BoundTemporary::Reference;
+        return BoundTemporary::None;
+    }
+    auto of = type.as_class();
+    if (!of || value.kind() != ExpressionKind::Aggregate)
+        return BoundTemporary::None;
+    BoundTemporary found = BoundTemporary::None;
+    uint32_t place = of->bases().size();
+    for (Declaration d : of->members()) {
+        auto member = d.as_data_member();
+        if (!member || place >= value.argument_count())
+            continue;
+        Expression one = value.argument(place++);
+        if (one.kind() == ExpressionKind::Conversion &&
+            one.conversion() == ConversionKind::BackingArray)
+            found = BoundTemporary::BackingArray;
+        else if (found == BoundTemporary::None)
+            found = bound_temporary(member->type(), one);
+    }
+    return found;
+}
+
+static Failed dangling_member(Context &context, DataMember member, Location at,
+                              BoundTemporary bound)
+{
+    Declaration named(member);
+    if (bound == BoundTemporary::BackingArray)
+        return context.ill_formed(
+            at, "class.base.init",
+            "backing array for 'std::initializer_list' member '{}' is a "
+            "temporary object whose lifetime would be shorter than the "
+            "lifetime of the constructed object",
+            named.name());
+    const char *what = "member";
+    if (!member.type().as_reference())
+        what = "subobject of member";
+    return context.ill_formed(
+        at, "class.base.init",
+        "reference {} '{}' binds to a temporary object whose lifetime would "
+        "be shorter than the lifetime of the constructed object",
+        what, named.name());
+}
+
+/* [class.base.init]/8: "A temporary expression bound to a reference member
+   in a mem-initializer is ill-formed." (clang's words) */
+Checked InitializationRules::no_temporary_bound(DataMember member,
+                                                Expression value)
+{
+    BoundTemporary bound = bound_temporary(member.type(), value);
+    if (bound == BoundTemporary::None)
+        return done;
+    Failed failed = dangling_member(context, member, value.where(), bound);
+    Location where = Declaration(member).where();
+    if (bound == BoundTemporary::BackingArray)
+        context.note(where, "'std::initializer_list' member declared here");
+    else
+        context.note(where, "reference member declared here");
+    return failed;
+}
+
+/* /11: "A temporary expression bound to a reference member from a default
+   member initializer is ill-formed." */
+Checked InitializationRules::no_temporary_bound_by_default(DataMember member,
+                                                           Location at)
+{
+    auto value = member.default_initializer();
+    if (!value || context.scope().is_templated())
+        return done;
+    BoundTemporary bound = bound_temporary(member.type(), *value);
+    if (bound == BoundTemporary::None)
+        return done;
+    Failed failed = dangling_member(context, member, at, bound);
+    context.note(Declaration(member).where(),
+                 "initializing field '{}' with default member initializer",
+                 Declaration(member).name());
+    return failed;
+}
+
+Checked InitializationRules::subobjects_outlive(
+    Class of, CheckedSpan<const Declaration> initialized,
+    CheckedSpan<const Expression> values, Location at)
+{
+    Failures failed;
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        bool named = false;
+        for (auto [one, value] : std::views::zip(initialized, values)) {
+            if (!(one == d))
+                continue;
+            named = true;
+            failed.add(no_temporary_bound(*member, value));
+        }
+        if (!named)
+            failed.add(no_temporary_bound_by_default(*member, at));
+    }
+    if (failed)
+        return failed.failed();
+    return done;
+}
+
+/* the default member initializers of `of` that its default constructor, which
+   no constructor's definition checked, uses first at `use` */
+void InitializationRules::defaults_outlive(Class of, Location at, Location use)
+{
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member || no_temporary_bound_by_default(*member, at))
+            continue;
+        const char *how = "implicit";
+        if (!(at == Declaration(of).where()))
+            how = "defaulted";
+        context.note(use,
+                     "in {} default constructor for '{}' first required "
+                     "here",
+                     how, Declaration(of));
+    }
 }
 
 /* [class.base.init]/9: the bases and members of `of` that `initialized`
@@ -610,8 +848,10 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     if (!destination.is_complete())
         return context.not_yet(initializer.where(), "dcl.init",
                                "a conversion to an incomplete class");
-    auto chosen =
-        UserConversionRules(context, direct).to_class(initializer, destination);
+    UserConversionRules conversions(context, direct);
+    conversions.by_converting_constructor = reference_temporary;
+    reference_temporary = false;
+    auto chosen = conversions.to_class(initializer, destination);
     if (!chosen)
         return chosen.failure();
     if (!chosen->function)
@@ -865,10 +1105,13 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
          context.pending_invocations)
         if (pending.member &&
             context.declaration(*pending.member).scope().owner() ==
-                Declaration(c))
-            return context.not_yet(at, "class.default.ctor",
-                                   "an implicitly-defined constructor that is "
-                                   "an immediate function");
+                Declaration(c)) {
+            if (Checked constant =
+                    ConstantExpressionRules(context).immediate_default(at, c);
+                !constant)
+                return constant.failure();
+            break;
+        }
     /* [expr.const]/13: the call of a defaulted consteval one is an
        immediate invocation (/7 of [dcl.init]: a scalar it leaves without a
        value makes it no constant) */

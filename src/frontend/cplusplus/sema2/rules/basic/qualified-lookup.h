@@ -117,10 +117,25 @@ struct Qualifier {
        Name(0) */
     Name alias{0};
 };
-/* (`declarator`: a declarator-id's, whose nested classes are named as in
-   the member declared, [class.access]/6) */
+/* [expr.prim.id.dtor], [basic.lookup.qual]/6: what `I::~J` names of a
+   scalar: the type `I`, and the region it was looked up in, where `J` is
+   too (none: by unqualified lookup); of a class the region alone */
+struct QualifyingScalar {
+    Optional<Type> named;
+    Optional<QualifiedRegion> searched;
+};
+/* (`object`: of the object of a class member access, where the first name is
+   looked up first, [basic.lookup.classref]/4; `declarator`: a declarator-id's, whose nested classes are named as in
+   the member declared, [class.access]/6; `scalar`: a pseudo-destructor's,
+   whose last name may be a scalar type's: no region then) */
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
-                              bool declarator = false);
+                              bool declarator = false,
+                              Optional<QualifyingScalar &> scalar = none_value,
+                              Optional<Type> object = none_value);
+
+/* [class.qual]/2: `found`, looked up in `c`, is its injected-class-name (no
+   base's) */
+bool names_own_class(const LookupResult &found, Class c);
 
 /* clang: "no member named 'x' in 'S'" (`what`: member or type), "... in
    namespace 'N'", "... in the global namespace" */

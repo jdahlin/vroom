@@ -94,7 +94,8 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
                                   "template's arguments");
     /* [temp.dep.type]/1: a member template of the current instantiation is
        the specialization's */
-    Template of = context.specialization(pattern.written_variable()).of();
+    Specialization id = context.specialization(pattern.written_variable());
+    Template of = id.of();
     if (Checked found = member_specialization(of); !found)
         return found.failure();
     if (auto mapped = declaration(of)->as_template())
@@ -105,7 +106,10 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     if (dependent)
         return new (context) VariableTemplateIdNode(
             at, pattern.type(),
-            Specializations(context).written(of, made.span()),
+            Specializations(context).written(
+                of, made.span(),
+                static_cast<uint16_t>(id.argument_count() -
+                                      id.written_argument_count())),
             pattern.category(), pattern.written_qualifier());
     if (of.is_concept()) {
         auto satisfied =
@@ -134,9 +138,9 @@ Analysed<Expression> Substitution::type_trait(Expression pattern)
         if (!made)
             return made.failure();
         if (!*made)
-            return context.not_yet(at, "temp.inst",
-                                   "a type trait of a type invalid with "
-                                   "the template's arguments");
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
     }
     if (auto written = pattern.trait_operand()) {
         Restore<uint32_t> unevaluated(context.within.unevaluated,
@@ -339,7 +343,7 @@ Substitution::of_operands(Expression pattern,
     if (!same_declaration) {
         if (auto variable = renamed->as_variable()) {
             if (Checked defined =
-                    TemplateRules(context).variable_named(*variable);
+                    TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
             /* (the bound its definition gave it) */
@@ -443,7 +447,7 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     if (auto bound = renamed(from))
         if (auto variable = bound->as_variable()) {
             if (Checked defined =
-                    TemplateRules(context).variable_named(*variable);
+                    TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
             return Optional<Expression>(new (context)
@@ -454,6 +458,31 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
             return Optional<Expression>(new (context) VariableName(at, *made));
+    /* (one the pattern failed to capture, which its instantiations report
+       again as clang's do) */
+    if (auto local = from.as_variable();
+        local && context.errors() != 0 && context.active_lambda() &&
+        context.within.unevaluated == 0 && from.scope().is_block() &&
+        local->storage_duration() == StorageDuration::Automatic &&
+        !local->is_potentially_constant()) {
+        auto captured = LambdaRules(context).named(at, from);
+        if (!captured)
+            return captured.failure();
+        return Optional<Expression>(*captured);
+    }
+    /* (a constraint's or another unevaluated operand's name of a constant that
+       is the same in each instantiation, or of a variable whose value no
+       constant expression reads) */
+    if (auto local = from.as_variable();
+        local && !local->type().is_dependent() &&
+        (context.within.unevaluated > 0 || context.constraint_depth > 0)) {
+        bool same = local->storage_duration() == StorageDuration::Automatic &&
+                    !local->is_potentially_constant();
+        if (local->is_constexpr() && local->initializer())
+            same = !local->initializer()->is_value_dependent();
+        if (same)
+            return Optional<Expression>(pattern);
+    }
     /* (a default argument's of a local class, used after the body that
        has the variable was made) */
     if (from.scope().is_block() && from.scope().function() && from.is_pattern())
@@ -486,7 +515,7 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     if (pattern.is_type_dependent())
         if (auto variable = declaration(from)->as_variable()) {
             if (Checked defined =
-                    TemplateRules(context).variable_named(*variable);
+                    TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
             return Optional<Expression>(new (context)
@@ -537,9 +566,25 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
         at, *made, **named, !pattern.destroys_virtually());
 }
 
+/* (its rules' state is not on the stack of what nests: place()) */
+[[gnu::noinline]] static Analysed<Expression>
+used_again(Context &context, Expression made, bool same)
+{
+    return ConstantExpressionRules(context).used_again(made, same);
+}
+
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     auto made = place(pattern);
+    if (made && !made->is_value_dependent() &&
+        (made->kind() == ExpressionKind::Call ||
+         made->kind() == ExpressionKind::MemberCall ||
+         made->kind() == ExpressionKind::Construct ||
+         made->kind() == ExpressionKind::AddressOf)) {
+        made = used_again(context, *made, *made == pattern);
+        if (!made)
+            return made;
+    }
     /* [dcl.type.decltype]/1: a parenthesized id-expression or member access
        stays one, whatever it names with the arguments */
     if (made && pattern.parentheses() != 0 && made->parentheses() == 0 &&
@@ -878,7 +923,26 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
                   (pattern.dependent_form() == DependentForm::Assignment ||
                    pattern.dependent_form() == DependentForm::Increment ||
                    pattern.dependent_form() == DependentForm::Subscript);
+    /* [temp.deduct]/7: "The substitution proceeds in lexical order": of a
+       reversed candidate's arguments ([over.match.oper]/3.4), the second
+       first */
+    Optional<Expression> second;
+    uint32_t last = pattern.operand_count() - 1;
+    if (pattern.kind() == ExpressionKind::Call && pattern.operand_count() > 1 &&
+        pattern.operand(last).kind() != ExpressionKind::Dependent &&
+        SourceReader::precedes(pattern.operand(last).where(),
+                               pattern.operand(last - 1).where())) {
+        auto made = expression(pattern.operand(last));
+        if (!made)
+            return made.failure();
+        second = *made;
+    }
     for (Expression child : pattern.operands()) {
+        if (second && child == pattern.operand(last)) {
+            changed = changed || !(*second == child);
+            substituted.append(*second);
+            continue;
+        }
         if (child.kind() == ExpressionKind::UnresolvedName ||
             ((child.kind() == ExpressionKind::DependentMember ||
               child.kind() == ExpressionKind::DependentScopeName) &&

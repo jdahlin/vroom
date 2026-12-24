@@ -38,6 +38,11 @@ bool Closure::has_lambda_capture() const
     return home->closures[at].lambda_capture;
 }
 
+bool Closure::is_written_constexpr() const
+{
+    return home->closures[at].constexpr_;
+}
+
 CaptureDefault Closure::capture_default() const
 {
     return home->closures[at].capture_default;
@@ -67,6 +72,23 @@ Optional<CaptureIndex> Closure::next_capture(CaptureIndex which) const
     return home->captures[which].next;
 }
 
+Optional<ClosurePackIndex> Closure::first_pack() const
+{
+    return home->closures[at].packs;
+}
+
+ClosurePack Closure::pack(ClosurePackIndex which) const
+{
+    const ClosurePackRecord &record = home->closure_packs[which];
+    return {.parameter = record.parameter,
+            .variable = handle<Declaration>(*home, record.variable)};
+}
+
+Optional<ClosurePackIndex> Closure::next_pack(ClosurePackIndex which) const
+{
+    return home->closure_packs[which].next;
+}
+
 Optional<Declaration> Closure::context() const
 {
     return handle<Declaration>(*home, home->closures[at].context);
@@ -80,6 +102,21 @@ uint32_t Closure::default_argument_of() const
 Optional<Closure> Closure::previous() const
 {
     return handle<Closure>(*home, home->closures[at].previous);
+}
+
+Optional<uint32_t> Closure::element() const
+{
+    return home->closures[at].element;
+}
+
+Optional<Specialization> Closure::arguments() const
+{
+    return handle<Specialization>(*home, home->closures[at].arguments);
+}
+
+uint16_t Closure::depth() const
+{
+    return home->closures[at].depth;
 }
 
 Optional<Closure> Closure::pattern() const

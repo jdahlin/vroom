@@ -8,6 +8,7 @@
 #pragma once
 
 #include "implicit-conversion-sequence.h"
+#include "../../model/index-set.h"
 
 namespace cplusplus::sema2
 {
@@ -47,6 +48,9 @@ class UserConversionRules
         : context(context), direct(direct)
     {
     }
+    /* [dcl.init.ref]/5.4.1, [over.match.copy]: a reference's temporary, which
+       no explicit constructor makes, directly initialized or not */
+    bool by_converting_constructor = false;
     /* [over.match.copy]: an object of class `to` from `a`, of another
        class or of none */
     Analysed<UserConversion> to_class(Expression a, Type to);
@@ -84,6 +88,9 @@ class UserConversionRules
     /* [class.conv.fct]/4: the conversion functions of `c`, and those of its
        base classes its own do not hide: functions and templates */
     Checked visible(Class c, OwnedArray<Declaration> &out);
+    /* `without`: the classes known to have none */
+    Checked visible(Class c, OwnedArray<Declaration> &out,
+                    IndexSet<DeclarationIndex> &without);
     /* [over.match.best]/3 of these */
     Analysed<UserConversion>
     best(const OwnedArray<ViableConversion> &candidates);

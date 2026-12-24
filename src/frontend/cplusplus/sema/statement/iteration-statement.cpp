@@ -79,6 +79,9 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
         if (n.while_condition().is(SyntaxKind::Condition))
             statement_scope = open_scope({}, false).declared();
         result = condition(n.while_condition(), false, m);
+    } else if (k == StandardKeyword::For &&
+               first_element(n.elements(1)).is(StandardKeyword::CoAwait)) {
+        return not_supported_because(n, "ext.clang", "for co_await");
     } else if (k == StandardKeyword::For) {
         if (n.size() < 6)
             return not_supported_because(n, "stmt.for",

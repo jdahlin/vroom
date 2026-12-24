@@ -444,7 +444,10 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     if (!modifiable(call, to.address()))
         return {};
     auto wrapped = ConstantValue::of_bits(stored);
-    if (has_two_words(which))
+    /* ([impl.clang] a bool keeps the lowest bit) */
+    if (which == FundamentalType::Bool)
+        wrapped = ConstantValue::of(static_cast<uint64_t>(stored & 1));
+    else if (has_two_words(which))
         wrapped = ConstantValue::of_bits(
             static_cast<common::UInt128>(common::integer_extend(
                 {.bits = width, .is_signed = context.is_signed(which)},
@@ -475,7 +478,8 @@ Evaluated Evaluator::carried(Expression call, bool subtract)
         whole = whole - operands[1] - operands[2];
     else
         whole = whole + operands[1] + operands[2];
-    auto carry = static_cast<uint64_t>(whole >> width) & 1;
+    /* (either of the two operations carries) */
+    auto carry = static_cast<uint64_t>((whole >> width) != 0);
     auto to = ConstantAddress::from_value(operands[3]);
     if (!modifiable(call, to) ||
         !store(call, to, type, ConstantValue::of(carry)))
@@ -603,6 +607,10 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     case BuiltinId::AlwaysLockFree:
     case BuiltinId::IsLockFree:
         return lock_free_query(call, builtin);
+    /* [impl.clang] __builtin_assume_separate_storage: constexpr by
+       __has_constexpr_builtin, never evaluated */
+    case BuiltinId::Discard:
+        return violated(Violation::None, call);
     /* (its operand is not evaluated) */
     case BuiltinId::Assume:
         return value(0);
@@ -645,6 +653,8 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         return carried(call, builtin == BuiltinId::SubCarry);
     /* [ptr.launder]: "A pointer of type T* that points to an object of
        type T" */
+    case BuiltinId::IsWithinLifetime:
+        return within_lifetime(call);
     case BuiltinId::Launder:
         return prvalue(*call.arguments().begin());
     case BuiltinId::Library:

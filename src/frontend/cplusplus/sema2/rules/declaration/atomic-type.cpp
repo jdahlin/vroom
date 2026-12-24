@@ -74,9 +74,10 @@ Analysed<Type> DeclarationRules::atomic_qualified(SyntaxElement written,
         return context.ill_formed(written, "ext:clang_atomic",
                                   "'_Atomic' qualifier may not be applied to "
                                   "a reference");
-    if (type.has_placeholder())
-        return context.not_yet(written, "ext:clang_atomic",
-                               "an atomic placeholder type");
+    /* (what is deduced is not checked before it is known) */
+    if (type.is_placeholder())
+        return context.qualified(context.atomic_of(type.unqualified()),
+                                 type.qualifiers());
     CvQualifiers cv = type.qualifiers();
     Type value = type;
     if (!type.as_array())

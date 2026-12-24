@@ -216,28 +216,85 @@ bool Lowering::computes_in_two_words(Expression e)
     return false;
 }
 
-Value Lowering::two_word_builtin(Expression e, FunctionBuilder &b,
-                                 Optional<Value> into)
+/* one call of a builtin that computes in two words: its operands read, then
+   its value */
+class TwoWordBuiltin
 {
-    BuiltinId id = e.called().builtin();
-    BuiltinCode code(b, back_end.target(), popcount_instruction);
-    WideBits bits(b, code);
-    std::array<Words, 3> operands;
-    std::array<Value, 3> values;
-    std::array<Type, 3> types = {e.type(), e.type(), e.type()};
+  public:
+    TwoWordBuiltin(Lowering &lowering, Expression e, FunctionBuilder &b,
+                   Optional<Value> into)
+        : lowering(lowering), e(e), b(b), into(into), id(e.called().builtin()),
+          code(b, lowering.back_end.target(), lowering.popcount_instruction),
+          bits(b, code), types{e.type(), e.type(), e.type()}
+    {
+    }
+    Value value();
+
+  private:
+    /* a result in infinite precision: `carried` where its magnitude is past
+       bit 127 */
+    struct Exact {
+        Value sign;
+        Value carried;
+        Words magnitude;
+    };
+    bool read_operands();
+    /* the two words as a value of the call's type, and `low` alone */
+    Value made(Words of);
+    Value number(Value low)
+    {
+        return made({.low = low, .high = bits.word(0)});
+    }
+    Words constant(common::UInt128 n)
+    {
+        return {.low = bits.word(static_cast<uint64_t>(n)),
+                .high = bits.word(static_cast<uint64_t>(n >> 64))};
+    }
+    Value overflows();
+    Exact exact_product(Words left, Words right, std::array<Value, 2> negative);
+    Exact exact_sum(Words left, Words right, std::array<Value, 2> negative);
+    Value exceeds_result(Exact exact);
+    /* the bits of `of` in the first operand's width */
+    Words within(Words of);
+    Value leading(Words of);
+    Value trailing(Words of);
+    /* n + 1 where `of` has a one, else 0 */
+    Value first(Words of, Value position);
+    Value zeros();
+    Value bit_floor();
+    Value bit_ceil();
+    Value aligned();
+    Value rotated();
+
+    Lowering &lowering;
+    Expression e;
+    FunctionBuilder &b;
+    Optional<Value> into;
+    BuiltinId id;
+    BuiltinCode code;
+    WideBits bits;
+    /* each operand's words, its value where it is a scalar, its type */
+    std::array<Words, 3> operands{};
+    std::array<Value, 3> values{};
+    std::array<Type, 3> types;
     uint32_t count = 0;
-    bool overflow = id == BuiltinId::AddOverflow ||
-                    id == BuiltinId::SubOverflow ||
-                    id == BuiltinId::MulOverflow;
+    /* the first operand, and [ext:clang_bit_int] its own width: what is
+       above it is neither counted nor kept */
+    Words x{};
+    uint32_t width = 128;
+};
+
+bool TwoWordBuiltin::read_operands()
+{
     for (Expression argument : e.arguments()) {
         Type type = argument.type();
         types[count] = type;
-        if (is_wide(type) && is_int128(wide_kind(type))) {
-            Value at = wide_address(argument, b);
-            operands[count] = {.low = wide_word(at, 0, false, b),
-                               .high = wide_word(at, 1, false, b)};
-        } else if (auto scalar = scalar_of(type)) {
-            Value v = expression(argument, b);
+        if (lowering.is_wide(type) && is_int128(lowering.wide_kind(type))) {
+            Value at = lowering.wide_address(argument, b);
+            operands[count] = {.low = lowering.wide_word(at, 0, false, b),
+                               .high = lowering.wide_word(at, 1, false, b)};
+        } else if (auto scalar = lowering.scalar_of(type)) {
+            Value v = lowering.expression(argument, b);
             values[count] = v;
             if (*scalar == Scalar::Ptr) {
                 Value from = b.difference(v, b.integer(vir::Type::Ptr, 0));
@@ -245,170 +302,292 @@ Value Lowering::two_word_builtin(Expression e, FunctionBuilder &b,
             } else {
                 Value low = b.convert(v, *scalar, Scalar::I64);
                 Value high = bits.word(0);
-                if (context.is_signed(type.representation()))
+                if (lowering.context.is_signed(type.representation()))
                     high =
                         b.binary(Binary::Shr, low, bits.word(63), true, false);
                 operands[count] = {.low = low, .high = high};
             }
         } else {
-            refuse(e.where(), "basic.fundamental",
-                   "lowering a builtin of this type");
-            return b.integer(vir::Type::I32, 0);
+            lowering.refuse(e.where(), "basic.fundamental",
+                            "lowering a builtin of this type");
+            return false;
         }
         count++;
     }
-    /* the two words as a value of the call's type */
-    auto made = [&](Words x) {
-        if (is_wide(e.type())) {
-            Value out = into.value_or(Value{});
-            if (!into)
-                out = temporary(e.type(), b);
-            store_wide(out, x.low, x.high, false, b);
-            if (padded_width(e.type()))
-                extend_object(e.type(), out, b);
-            return out;
-        }
-        Scalar to = *scalar_of(e.type());
-        if (to == Scalar::Ptr)
-            return b.offset(b.integer(vir::Type::Ptr, 0), x.low);
-        return b.convert(x.low, Scalar::I64, to);
-    };
-    auto number = [&](Value low) {
-        return made({.low = low, .high = bits.word(0)});
-    };
-    if (overflow) {
-        Type result = types[2].as_pointer()->pointee();
-        bool result_signed = context.is_signed(result.representation());
-        uint32_t width = context.width(result.representation());
-        Words x = operands[0];
-        Words y = operands[1];
-        /* each as sign and magnitude */
-        std::array<Value, 2> negative;
-        std::array<Words, 2> magnitude = {x, y};
-        for (uint32_t i = 0; i < 2; i++) {
-            negative[i] = bits.word(0);
-            if (context.is_signed(types[i].representation()))
-                negative[i] =
-                    bits.op(Binary::Shr, magnitude[i].high, bits.word(63));
-            magnitude[i] = bits.negated_where(magnitude[i], negative[i]);
-        }
-        x = magnitude[0];
-        y = magnitude[1];
-        Value sign = negative[0];
-        Value carried = bits.word(0);
-        Words exact;
-        if (id == BuiltinId::MulOverflow) {
-            sign = bits.op(Binary::Xor, negative[0], negative[1]);
-            Value low = bits.op(Binary::Mul, x.low, y.low);
-            Value top = b.multiply_high(x.low, y.low, false);
-            Value first =
-                bits.op(Binary::Add, top, bits.op(Binary::Mul, x.low, y.high));
-            Value high = bits.op(Binary::Add, first,
-                                 bits.op(Binary::Mul, x.high, y.low));
-            exact = {.low = low, .high = high};
-            /* (a part of the product above bit 127) */
-            carried = bits.op(Binary::And, bits.nonzero(x.high),
-                              bits.nonzero(y.high));
-            carried =
-                bits.op(Binary::Or, carried,
-                        bits.nonzero(b.multiply_high(x.low, y.high, false)));
-            carried =
-                bits.op(Binary::Or, carried,
-                        bits.nonzero(b.multiply_high(x.high, y.low, false)));
-            carried = bits.op(Binary::Or, carried,
-                              bits.test(Compare::Lt, first, top));
-            carried = bits.op(Binary::Or, carried,
-                              bits.test(Compare::Lt, high, first));
-        } else {
-            Value other = negative[1];
-            if (id == BuiltinId::SubOverflow)
-                other = bits.op(Binary::Xor, other, bits.word(1));
-            Value same = bits.test(Compare::Eq, negative[0], other);
-            Words sum = bits.add(x, y);
-            Value smaller = bits.below(x, y);
-            Words there = bits.subtract(y, x);
-            Words here = bits.subtract(x, y);
-            Words apart = {.low = bits.chosen(smaller, there.low, here.low),
-                           .high = bits.chosen(smaller, there.high, here.high)};
-            exact = {.low = bits.chosen(same, sum.low, apart.low),
-                     .high = bits.chosen(same, sum.high, apart.high)};
-            carried = bits.op(Binary::And, same, bits.below(sum, x));
-            sign = bits.chosen(same, negative[0],
-                               bits.chosen(smaller, other, negative[0]));
-        }
-        /* a zero is no negative one */
-        sign = bits.op(
-            Binary::And, sign,
-            bits.op(Binary::Or, carried,
-                    bits.nonzero(bits.op(Binary::Or, exact.low, exact.high))));
-        /* the largest magnitude the result's type holds, of each sign */
-        common::UInt128 most = ~common::UInt128{0} >> (128 - width);
-        common::UInt128 least = 0;
-        if (result_signed) {
-            most >>= 1;
-            least = most + 1;
-        }
-        auto words = [&](common::UInt128 n) {
-            return Words{.low = bits.word(static_cast<uint64_t>(n)),
-                         .high = bits.word(static_cast<uint64_t>(n >> 64))};
-        };
-        Words positive_limit = words(most);
-        Words negative_limit = words(least);
-        Words limit = {
-            .low = bits.chosen(sign, negative_limit.low, positive_limit.low),
-            .high =
-                bits.chosen(sign, negative_limit.high, positive_limit.high)};
-        Value over = bits.op(Binary::Or, carried, bits.below(limit, exact));
-        Words stored = bits.negated_where(exact, sign);
-        Value at = values[2];
-        if (is_wide(result)) {
-            store_wide(at, stored.low, stored.high, false, b);
-            if (padded_width(result))
-                extend_object(result, at, b);
-        } else {
-            Scalar to = *scalar_of(result);
-            Value made_bits = b.convert(stored.low, Scalar::I64, to);
-            if (padded_width(result))
-                made_bits = extended(result, made_bits, b);
-            b.store({.address = at,
-                     .scalar = to,
-                     .align = codegen::gen::scalar_size(to)},
-                    made_bits);
-        }
-        return b.convert(over, Scalar::U64, Scalar::Bool);
+    return true;
+}
+
+Value TwoWordBuiltin::made(Words of)
+{
+    if (lowering.is_wide(e.type())) {
+        Value out = into.value_or(Value{});
+        if (!into)
+            out = lowering.temporary(e.type(), b);
+        lowering.store_wide(out, of.low, of.high, false, b);
+        if (lowering.padded_width(e.type()))
+            lowering.extend_object(e.type(), out, b);
+        return out;
     }
-    Words x = operands[0];
-    /* [ext:clang_bit_int]: the operand's own width: what is above it is
-       neither counted nor kept */
-    uint32_t width = 128;
-    if (auto narrower = padded_width(types[0]))
+    Scalar to = *lowering.scalar_of(e.type());
+    if (to == Scalar::Ptr)
+        return b.offset(b.integer(vir::Type::Ptr, 0), of.low);
+    return b.convert(of.low, Scalar::I64, to);
+}
+
+/* [impl.clang]: whether the operation's exact result does not
+   fit the type pointed to, where what fits of it is stored */
+Value TwoWordBuiltin::overflows()
+{
+    /* each as sign and magnitude */
+    std::array<Value, 2> negative;
+    std::array<Words, 2> magnitude = {operands[0], operands[1]};
+    for (uint32_t i = 0; i < 2; i++) {
+        negative[i] = bits.word(0);
+        if (lowering.context.is_signed(types[i].representation()))
+            negative[i] =
+                bits.op(Binary::Shr, magnitude[i].high, bits.word(63));
+        magnitude[i] = bits.negated_where(magnitude[i], negative[i]);
+    }
+    if (id == BuiltinId::MulOverflow)
+        return exceeds_result(
+            exact_product(magnitude[0], magnitude[1], negative));
+    return exceeds_result(exact_sum(magnitude[0], magnitude[1], negative));
+}
+
+TwoWordBuiltin::Exact
+TwoWordBuiltin::exact_product(Words left, Words right,
+                              std::array<Value, 2> negative)
+{
+    Exact made;
+    made.sign = bits.op(Binary::Xor, negative[0], negative[1]);
+    Value low = bits.op(Binary::Mul, left.low, right.low);
+    Value top = b.multiply_high(left.low, right.low, false);
+    Value first =
+        bits.op(Binary::Add, top, bits.op(Binary::Mul, left.low, right.high));
+    Value high =
+        bits.op(Binary::Add, first, bits.op(Binary::Mul, left.high, right.low));
+    made.magnitude = {.low = low, .high = high};
+    /* (a part of the product above bit 127) */
+    made.carried =
+        bits.op(Binary::And, bits.nonzero(left.high), bits.nonzero(right.high));
+    made.carried =
+        bits.op(Binary::Or, made.carried,
+                bits.nonzero(b.multiply_high(left.low, right.high, false)));
+    made.carried =
+        bits.op(Binary::Or, made.carried,
+                bits.nonzero(b.multiply_high(left.high, right.low, false)));
+    made.carried =
+        bits.op(Binary::Or, made.carried, bits.test(Compare::Lt, first, top));
+    made.carried =
+        bits.op(Binary::Or, made.carried, bits.test(Compare::Lt, high, first));
+    return made;
+}
+
+TwoWordBuiltin::Exact TwoWordBuiltin::exact_sum(Words left, Words right,
+                                                std::array<Value, 2> negative)
+{
+    Exact made;
+    Value other = negative[1];
+    if (id == BuiltinId::SubOverflow)
+        other = bits.op(Binary::Xor, other, bits.word(1));
+    Value same = bits.test(Compare::Eq, negative[0], other);
+    Words sum = bits.add(left, right);
+    Value smaller = bits.below(left, right);
+    Words there = bits.subtract(right, left);
+    Words here = bits.subtract(left, right);
+    Words apart = {.low = bits.chosen(smaller, there.low, here.low),
+                   .high = bits.chosen(smaller, there.high, here.high)};
+    made.magnitude = {.low = bits.chosen(same, sum.low, apart.low),
+                      .high = bits.chosen(same, sum.high, apart.high)};
+    made.carried = bits.op(Binary::And, same, bits.below(sum, left));
+    made.sign = bits.chosen(same, negative[0],
+                            bits.chosen(smaller, other, negative[0]));
+    return made;
+}
+
+Value TwoWordBuiltin::exceeds_result(Exact exact)
+{
+    Type result = types[2].as_pointer()->pointee();
+    bool result_signed = lowering.context.is_signed(result.representation());
+    uint32_t result_width = lowering.context.width(result.representation());
+    /* a zero is no negative one */
+    Value sign =
+        bits.op(Binary::And, exact.sign,
+                bits.op(Binary::Or, exact.carried,
+                        bits.nonzero(bits.op(Binary::Or, exact.magnitude.low,
+                                             exact.magnitude.high))));
+    /* the largest magnitude the result's type holds, of each sign */
+    common::UInt128 most = ~common::UInt128{0} >> (128 - result_width);
+    common::UInt128 least = 0;
+    if (result_signed) {
+        most >>= 1;
+        least = most + 1;
+    }
+    Words positive_limit = constant(most);
+    Words negative_limit = constant(least);
+    Words limit = {
+        .low = bits.chosen(sign, negative_limit.low, positive_limit.low),
+        .high = bits.chosen(sign, negative_limit.high, positive_limit.high)};
+    Value over =
+        bits.op(Binary::Or, exact.carried, bits.below(limit, exact.magnitude));
+    Words stored = bits.negated_where(exact.magnitude, sign);
+    Value at = values[2];
+    if (lowering.is_wide(result)) {
+        lowering.store_wide(at, stored.low, stored.high, false, b);
+        if (lowering.padded_width(result))
+            lowering.extend_object(result, at, b);
+    } else {
+        Scalar to = *lowering.scalar_of(result);
+        Value made_bits = b.convert(stored.low, Scalar::I64, to);
+        if (lowering.padded_width(result))
+            made_bits = lowering.extended(result, made_bits, b);
+        b.store({.address = at,
+                 .scalar = to,
+                 .align = codegen::gen::scalar_size(to)},
+                made_bits);
+    }
+    return b.convert(over, Scalar::U64, Scalar::Bool);
+}
+
+Words TwoWordBuiltin::within(Words of)
+{
+    if (!lowering.is_wide(types[0]) || width == 128)
+        return of;
+    return Words{.low = of.low,
+                 .high = bits.op(Binary::And, of.high,
+                                 bits.word(~uint64_t{0} >> (128 - width)))};
+}
+
+Value TwoWordBuiltin::leading(Words of)
+{
+    return bits.op(Binary::Sub, bits.leading(of), bits.word(128 - width));
+}
+
+Value TwoWordBuiltin::trailing(Words of)
+{
+    return bits.chosen(bits.nonzero(bits.op(Binary::Or, of.low, of.high)),
+                       bits.trailing(of), bits.word(width));
+}
+
+Value TwoWordBuiltin::first(Words of, Value position)
+{
+    Value any = bits.nonzero(bits.op(Binary::Or, of.low, of.high));
+    return bits.chosen(any, bits.op(Binary::Add, position, bits.word(1)),
+                       bits.word(0));
+}
+
+Value TwoWordBuiltin::zeros()
+{
+    Value counted = leading(x);
+    if (id == BuiltinId::Ctzg)
+        counted = trailing(x);
+    if (count == 2) {
+        Value zero = bits.test(Compare::Eq, bits.op(Binary::Or, x.low, x.high),
+                               bits.word(0));
+        counted = bits.chosen(zero, operands[1].low, counted);
+    }
+    return number(counted);
+}
+
+Value TwoWordBuiltin::bit_floor()
+{
+    Words highest =
+        bits.bit(bits.op(Binary::Sub, bits.word(127), bits.leading(x)));
+    Value any = bits.nonzero(bits.op(Binary::Or, x.low, x.high));
+    return made({.low = bits.chosen(any, highest.low, bits.word(0)),
+                 .high = bits.chosen(any, highest.high, bits.word(0))});
+}
+
+Value TwoWordBuiltin::bit_ceil()
+{
+    Words one = {.low = bits.word(1), .high = bits.word(0)};
+    Value small =
+        bits.op(Binary::Or, bits.below(x, one),
+                bits.below(x, {.low = bits.word(2), .high = bits.word(0)}));
+    /* the power above x - 1's highest bit; past the width, 0 */
+    Value above = bits.op(Binary::Sub, bits.word(128),
+                          bits.leading(bits.subtract(x, one)));
+    Words next = bits.bit(above);
+    Value past = bits.test(Compare::Ge, above, bits.word(width));
+    Value low = bits.chosen(past, bits.word(0), next.low);
+    Value high = bits.chosen(past, bits.word(0), next.high);
+    return made({.low = bits.chosen(small, bits.word(1), low),
+                 .high = bits.chosen(small, bits.word(0), high)});
+}
+
+Value TwoWordBuiltin::aligned()
+{
+    Words mask =
+        bits.subtract(operands[1], {.low = bits.word(1), .high = bits.word(0)});
+    if (id == BuiltinId::IsAligned) {
+        Value rest = bits.op(Binary::Or, bits.op(Binary::And, x.low, mask.low),
+                             bits.op(Binary::And, x.high, mask.high));
+        return number(bits.test(Compare::Eq, rest, bits.word(0)));
+    }
+    Words from = x;
+    if (id == BuiltinId::AlignUp)
+        from = bits.add(x, mask);
+    return made(
+        {.low = bits.op(Binary::And, from.low, bits.inverted(mask.low)),
+         .high = bits.op(Binary::And, from.high, bits.inverted(mask.high))});
+}
+
+Value TwoWordBuiltin::rotated()
+{
+    bool left = id == BuiltinId::StdcRotateLeft;
+    /* (a narrower value, rotated within its own width: the count alone
+       is of two words) */
+    bool negative = lowering.context.is_signed(types[1].representation());
+    if (!lowering.is_wide(types[0])) {
+        Scalar narrow = *lowering.scalar_of(types[0]);
+        auto own = lowering.padded_width(types[0]);
+        BuiltinOperand times = {.value = operands[1].low,
+                                .scalar = Scalar::U64};
+        if (own)
+            times.value = bits.residue(operands[1], negative, *own);
+        return code.rotate({.value = b.convert(x.low, Scalar::I64, narrow),
+                            .scalar = narrow,
+                            .width = own.value_or(0)},
+                           times, !left);
+    }
+    /* the count modulo the width (of 128, its low bits are enough) */
+    Value turn = bits.op(Binary::And, operands[1].low, bits.word(127));
+    Value rest = bits.op(Binary::And, bits.op(Binary::Sub, bits.word(0), turn),
+                         bits.word(127));
+    if (width < 128) {
+        turn = bits.residue(operands[1], negative, width);
+        rest = bits.op(Binary::Sub, bits.word(width), turn);
+    }
+    Value by = b.convert(turn, Scalar::I64, Scalar::I32);
+    Value back = b.convert(rest, Scalar::I64, Scalar::I32);
+    Value source = lowering.temporary(types[0], b);
+    lowering.store_wide(source, x.low, x.high, false, b);
+    Value one = lowering.temporary(types[0], b);
+    Value other = lowering.temporary(types[0], b);
+    lowering.wide_shift(one, left, false, source, by, b);
+    lowering.wide_shift(other, !left, false, source, back, b);
+    return made(
+        {.low = bits.op(Binary::Or, lowering.wide_word(one, 0, false, b),
+                        lowering.wide_word(other, 0, false, b)),
+         .high = bits.op(Binary::Or, lowering.wide_word(one, 1, false, b),
+                         lowering.wide_word(other, 1, false, b))});
+}
+
+Value TwoWordBuiltin::value()
+{
+    if (!read_operands())
+        return b.integer(vir::Type::I32, 0);
+    if (id == BuiltinId::AddOverflow || id == BuiltinId::SubOverflow ||
+        id == BuiltinId::MulOverflow)
+        return overflows();
+    x = operands[0];
+    if (auto narrower = lowering.padded_width(types[0]))
         width = *narrower;
-    bool wide = is_wide(types[0]);
-    auto within = [&](Words of) {
-        if (!wide || width == 128)
-            return of;
-        return Words{.low = of.low,
-                     .high = bits.op(Binary::And, of.high,
-                                     bits.word(~uint64_t{0} >> (128 - width)))};
-    };
     /* (of an unsigned one: the alignments keep a signed one's) */
-    if (!context.is_signed(types[0].representation()))
+    if (!lowering.context.is_signed(types[0].representation()))
         x = within(x);
     Words flipped =
         within({.low = bits.inverted(x.low), .high = bits.inverted(x.high)});
-    auto leading = [&](Words of) {
-        return bits.op(Binary::Sub, bits.leading(of), bits.word(128 - width));
-    };
-    auto trailing = [&](Words of) {
-        return bits.chosen(bits.nonzero(bits.op(Binary::Or, of.low, of.high)),
-                           bits.trailing(of), bits.word(width));
-    };
-    /* (n + 1 where x has a one, else 0) */
-    auto first = [&](Words of, Value position) {
-        Value any = bits.nonzero(bits.op(Binary::Or, of.low, of.high));
-        return bits.chosen(any, bits.op(Binary::Add, position, bits.word(1)),
-                           bits.word(0));
-    };
     switch (id) {
     case BuiltinId::Popcountg:
     case BuiltinId::StdcCountOnes:
@@ -418,17 +597,8 @@ Value Lowering::two_word_builtin(Expression e, FunctionBuilder &b,
     case BuiltinId::StdcHasSingleBit:
         return number(bits.test(Compare::Eq, bits.ones(x), bits.word(1)));
     case BuiltinId::Clzg:
-    case BuiltinId::Ctzg: {
-        Value counted = leading(x);
-        if (id == BuiltinId::Ctzg)
-            counted = trailing(x);
-        if (count == 2) {
-            Value zero = bits.test(
-                Compare::Eq, bits.op(Binary::Or, x.low, x.high), bits.word(0));
-            counted = bits.chosen(zero, operands[1].low, counted);
-        }
-        return number(counted);
-    }
+    case BuiltinId::Ctzg:
+        return zeros();
     case BuiltinId::StdcLeadingZeros:
         return number(leading(x));
     case BuiltinId::StdcLeadingOnes:
@@ -447,28 +617,10 @@ Value Lowering::two_word_builtin(Expression e, FunctionBuilder &b,
         return number(first(flipped, trailing(flipped)));
     case BuiltinId::StdcBitWidth:
         return number(bits.op(Binary::Sub, bits.word(width), leading(x)));
-    case BuiltinId::StdcBitFloor: {
-        Words highest =
-            bits.bit(bits.op(Binary::Sub, bits.word(127), bits.leading(x)));
-        Value any = bits.nonzero(bits.op(Binary::Or, x.low, x.high));
-        return made({.low = bits.chosen(any, highest.low, bits.word(0)),
-                     .high = bits.chosen(any, highest.high, bits.word(0))});
-    }
-    case BuiltinId::StdcBitCeil: {
-        Words one = {.low = bits.word(1), .high = bits.word(0)};
-        Value small =
-            bits.op(Binary::Or, bits.below(x, one),
-                    bits.below(x, {.low = bits.word(2), .high = bits.word(0)}));
-        /* the power above x - 1's highest bit; past the width, 0 */
-        Value above = bits.op(Binary::Sub, bits.word(128),
-                              bits.leading(bits.subtract(x, one)));
-        Words next = bits.bit(above);
-        Value past = bits.test(Compare::Ge, above, bits.word(width));
-        Value low = bits.chosen(past, bits.word(0), next.low);
-        Value high = bits.chosen(past, bits.word(0), next.high);
-        return made({.low = bits.chosen(small, bits.word(1), low),
-                     .high = bits.chosen(small, bits.word(0), high)});
-    }
+    case BuiltinId::StdcBitFloor:
+        return bit_floor();
+    case BuiltinId::StdcBitCeil:
+        return bit_ceil();
     /* (of the 128-bit holder, then down to the operand's own bits) */
     case BuiltinId::Bswapg:
         return made(bits.shifted_down({.low = bits.of_word_swapped(x.high),
@@ -480,67 +632,22 @@ Value Lowering::two_word_builtin(Expression e, FunctionBuilder &b,
                                       128 - width));
     case BuiltinId::AlignUp:
     case BuiltinId::AlignDown:
-    case BuiltinId::IsAligned: {
-        Words mask = bits.subtract(operands[1],
-                                   {.low = bits.word(1), .high = bits.word(0)});
-        if (id == BuiltinId::IsAligned) {
-            Value rest =
-                bits.op(Binary::Or, bits.op(Binary::And, x.low, mask.low),
-                        bits.op(Binary::And, x.high, mask.high));
-            return number(bits.test(Compare::Eq, rest, bits.word(0)));
-        }
-        Words from = x;
-        if (id == BuiltinId::AlignUp)
-            from = bits.add(x, mask);
-        return made(
-            {.low = bits.op(Binary::And, from.low, bits.inverted(mask.low)),
-             .high =
-                 bits.op(Binary::And, from.high, bits.inverted(mask.high))});
-    }
+    case BuiltinId::IsAligned:
+        return aligned();
     case BuiltinId::StdcRotateLeft:
-    case BuiltinId::StdcRotateRight: {
-        bool left = id == BuiltinId::StdcRotateLeft;
-        /* (a narrower value, rotated within its own width: the count alone
-           is of two words) */
-        bool negative = context.is_signed(types[1].representation());
-        if (!is_wide(types[0])) {
-            Scalar narrow = *scalar_of(types[0]);
-            auto own = padded_width(types[0]);
-            BuiltinOperand times = {.value = operands[1].low,
-                                    .scalar = Scalar::U64};
-            if (own)
-                times.value = bits.residue(operands[1], negative, *own);
-            return code.rotate({.value = b.convert(x.low, Scalar::I64, narrow),
-                                .scalar = narrow,
-                                .width = own.value_or(0)},
-                               times, !left);
-        }
-        /* the count modulo the width (of 128, its low bits are enough) */
-        Value turn = bits.op(Binary::And, operands[1].low, bits.word(127));
-        Value rest =
-            bits.op(Binary::And, bits.op(Binary::Sub, bits.word(0), turn),
-                    bits.word(127));
-        if (width < 128) {
-            turn = bits.residue(operands[1], negative, width);
-            rest = bits.op(Binary::Sub, bits.word(width), turn);
-        }
-        Value by = b.convert(turn, Scalar::I64, Scalar::I32);
-        Value back = b.convert(rest, Scalar::I64, Scalar::I32);
-        Value source = temporary(types[0], b);
-        store_wide(source, x.low, x.high, false, b);
-        Value one = temporary(types[0], b);
-        Value other = temporary(types[0], b);
-        wide_shift(one, left, false, source, by, b);
-        wide_shift(other, !left, false, source, back, b);
-        return made({.low = bits.op(Binary::Or, wide_word(one, 0, false, b),
-                                    wide_word(other, 0, false, b)),
-                     .high = bits.op(Binary::Or, wide_word(one, 1, false, b),
-                                     wide_word(other, 1, false, b))});
-    }
+    case BuiltinId::StdcRotateRight:
+        return rotated();
     default:
-        refuse(e.where(), "expr.call", "lowering this builtin of an __int128");
+        lowering.refuse(e.where(), "expr.call",
+                        "lowering this builtin of an __int128");
         return b.integer(vir::Type::I32, 0);
     }
+}
+
+Value Lowering::two_word_builtin(Expression e, FunctionBuilder &b,
+                                 Optional<Value> into)
+{
+    return TwoWordBuiltin(*this, e, b, into).value();
 }
 
 } // namespace cplusplus::sema2

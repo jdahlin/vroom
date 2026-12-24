@@ -22,6 +22,9 @@ void BetterFunction::argument(const ConversionSequence &first,
 /* the function template `f` is a specialization of, if it is one */
 Optional<Template> BetterFunction::template_of(Function f)
 {
+    /* (an inherited constructor is its base's) */
+    if (f.is_constructor())
+        f = f.original_constructor();
     auto specialization = f.specialization();
     if (!specialization ||
         specialization->of().templated() != DeclarationKind::Function)
@@ -148,6 +151,12 @@ bool BetterFunction::better(const Candidate &first, const Candidate &second)
 bool BetterFunction::same_parameters(Function a, Function b)
 {
     if (a == b)
+        return true;
+    /* ([impl.clang]: two specializations of one template too, or of one
+       member template of two specializations of its class) */
+    Optional<Template> t = template_of(a);
+    if (Optional<Template> u = template_of(b);
+        t && u && t->origin() == u->origin())
         return true;
     auto of_a = a.object_class();
     auto of_b = b.object_class();

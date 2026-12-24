@@ -178,8 +178,10 @@ struct TemplateConstraints {
 enum class GuideKind : uint8_t {
     None,
     ConstructorTemplate,
-    /* a constructor, the hypothetical C(), or an aggregate's elements */
+    /* a constructor, or the hypothetical C() */
     Constructor,
+    /* the aggregate deduction candidate */
+    Aggregate,
     /* the copy deduction candidate */
     Copy,
     /* a deduction-guide */
@@ -196,6 +198,11 @@ class Template : public Declaration
     /* [temp.inst]/3: the template declared: of a class template
        specialization's member template, the class template's */
     Template origin() const;
+    /* [temp.constr.decl]: the declaration whose template-head and trailing
+       requires-clause this one's constraints are written in: origin(), or
+       the explicit specialization of a member template
+       ([temp.expl.spec]/16) */
+    Template constraints_written() const;
     /* [temp.friend]/1: the template whose pattern has its definition: a
        friend declaration's in a class template, else itself */
     Template definition() const;
@@ -228,6 +235,9 @@ class Template : public Declaration
     /* [temp.param]: its parameters' depth, one more than the
        template-heads around it */
     inline uint16_t depth() const;
+    /* ... of an explicit specialization a class template keeps
+       ([temp.expl.spec]/3): its primary template's */
+    uint16_t depth_without_parameters() const;
     Parameters parameters() const
     {
         return Parameters(*this);
@@ -261,6 +271,7 @@ class Template : public Declaration
     void set_pattern(Context &context, Declaration pattern) const;
     /* [temp.friend]/1: `friend_` defines it */
     void define_by(Context &context, Template friend_) const;
+    void specialize_by(Context &context, Template head) const;
     /* [temp.concept]/1: it is a concept */
     void mark_concept(Context &context) const;
     /* [temp.constr.decl]/3: the constraints of its first declaration's
@@ -289,16 +300,23 @@ class Specialization : public Handle<SpecializationIndex>
        template, never defined) */
     Declaration declaration() const;
     inline uint32_t argument_count() const;
+    /* a concept's or variable template's written template-id: how many of
+       its arguments come before the default ones */
+    uint32_t written_argument_count() const;
     inline TemplateArgument argument(uint32_t i) const;
     /* a Value argument's value */
     ConstantValue argument_value(uint32_t i) const;
     /* its i-th argument's type (a type argument's, a value's type) */
     Type argument_type(uint32_t i) const;
+    /* [impl.clang] the i-th argument's type is no part of the template
+       (template <auto V>): shown with the value */
+    bool typed_argument(uint32_t i) const;
     /* its i-th argument, a Template's template; a Pack's elements */
     Template argument_template(uint32_t i) const;
-    /* a non-null pointer's or reference's: the object (which it may
-       designate a part of) or function */
-    Declaration argument_referent(uint32_t i) const;
+    /* a non-null pointer's or reference's: the variable (which it may
+       designate a part of) or function; a pointer to member's: the member
+       (none: an object that is no variable) */
+    Optional<Declaration> argument_referent(uint32_t i) const;
     Specialization elements(uint32_t i) const;
     using Arguments =
         Positions<Specialization, TemplateArgument, &Specialization::argument,

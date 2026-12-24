@@ -1,0 +1,10 @@
+class-template-other-kind.cpp:4:30: error: a class template shall not have the same name as an enumerator, a variable or a function in the same scope ([temp.pre])
+    4 | template <typename T> struct D {
+      |                              ^
+class-template-other-kind.cpp:7:30: error: a class template shall not have the same name as an enumerator, a variable or a function in the same scope ([temp.pre])
+    7 | template <typename T> struct f {
+      |                              ^
+class-template-other-kind.cpp:11:34: error: a class template shall not have the same name as an enumerator, a variable or a function in the same scope ([temp.pre])
+   11 |     template <typename T> struct D {
+      |                                  ^
+3 errors generated.

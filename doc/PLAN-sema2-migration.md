@@ -116,6 +116,32 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with vector types | | 2,067 of 3,315 | 7 | 382 of 978 | |
 | with classes, lambdas, templates and names (thread_local, attributes) | | 2,790 of 3,356 | 2 | 503 of 978 | 3,191 |
 | 2026-12-23, with R1-R20 (the remaining programs) | | 3,429 of 3,429 | 0 | 660 of 1,017 | 2,391 |
+| 2026-12-23, with module units | | | | 689 of 1,017 | 2,104 |
+| 2026-12-23, with defaulted comparisons | | | | 699 of 1,017 | 2,046 |
+| 2026-12-23, with undefined used entities, static tuple bindings | | | | 736 of 1,017 | 1,721 |
+| 2026-12-24, with construct_at, _Generic, unexpanded packs, declaration rules | | | | 752 of 1,017 | 1,685 |
+| 2026-12-24, structured bindings of nothing, `for co_await`, expansions a placeholder is deduced from, `-Wkeyword-macro`, exception specifications of named specializations | | | | 763 of 1,017 | 1,716 |
+| 2026-12-24, with clang's check of never-constant functions, string literals evaluated twice, recovery after failed initializers | | | | 768 of 1,017 | 1,716 |
+| 2026-12-24, qualified pseudo-destructors, layout-compatible unions, constrained non-generic lambdas, template arguments that name union members, unnamed classes' linkage | | | | 787 of 1,017 | 1,590 |
+| 2026-12-24, enumerations defined outside their namespace, reference-temporary traits of conversions, init-captures in the lambda-declarator, atomic placeholders | | | | 798 of 1,017 | 1,501 |
+| 2026-12-24, unsatisfied assignability constraints explained, unresolved names compared by what they find, lambdas whose body no constexpr function has, friends and declarators qualified by decltype | | | | 806 of 1,017 | 1,487 |
+
+Module units (`rules/module/export-declaration.cpp`): the parser recognizes
+the module-keyword and import-keyword, and sema2 has the rules of
+[module.unit], [module.interface] and what [basic.link] says of a named
+module.  vcc writes and reads no compiled module interfaces, so an import, and
+an implementation unit's implicit one, is clang's "module not found"; the code
+of a module unit refuses (its names' mangling carries the module's, and it has
+an initializer of its own).
+
+Defaulted comparisons (`rules/class/defaulted-comparison.cpp`): a `<=>` of
+any return type but a reference; one whose definition is ill-formed is an
+error at its first use; one defaulted after its first declaration, a class
+template's member among them; one declared before its class; the implicit
+`==` of a `<=>` that is virtual or overrides.  Left, each refused: a
+reference return, an ill-formed virtual one, an ill-formed subobject
+comparison under `auto`, and the constant evaluation of one declared again
+after its class (clang 23 calls it undefined, a FIXME of its own).
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
@@ -1006,3 +1032,26 @@ sema2 becomes the default when: every row is judged and none in scope is
 sema1's on Stockfish and OpenTTD; and C++11 to C++26 are either in sema2 or
 kept on sema1 by a decision (C++23 and C++26 are taken, feature by feature:
 PLAN-sema2.md, "Scope").  Then sema1 is removed.
+| 2026-12-24, new of an array sized by its initializer or a class, block-scope default arguments, C99 designators, incomplete enumerations, names of ill-formed declarations | | | | 814 of 1,017 | 1,403 |
+| 2026-12-24, what clang says after a parse error or of literals and names only the parser sees, `__has_builtin` for sema2, folded enumerators, dependent member template arguments, CWG2303 | | | | 818 of 1,017 | 1,400 |
+| 2026-12-24, ordering by constraints and object parameters, partial specializations against their primary template, friends that are allocation functions or implicit constructors, typeof of dependent expressions | | | | 825 of 1,017 | 1,178 |
+| 2026-12-24, trailing return types of any declarator, constructor names, C++26 friend lists, deduction in lexical order (CWG1391), specialized arguments of dependent type, instantiation notes | | | | 833 of 1,017 | 1,139 |
+| 2026-12-24, names that are no values, structured binding packs, `__builtin_structured_binding_size` and `__builtin_vectorelements`, access of static members named by an instantiation, what a lambda's captures hide | | | | 835 of 1,017 | 1,093 |
+| 2026-12-24, declarations that name or declare nothing they may (qualified typedefs, `constexpr class`, template-ids where nothing is specialized, other template-heads), qualified destructor names, inaccessible friends, enumerations as member template parameters, `register` | | | | 838 of 1,017 | 1,041 |
+| 2026-12-24, redeclarations, friends and explicit specializations that differ in constexpr, qualifiers or template head, `unavailable` and packed enumerations, attributes of using-declarations, `static_assert` of invalid requirements outside templates, classes with incomplete parts | | | | 855 of 1,017 | 996 |
+| 2026-12-24, lambda-expressions in signatures, their bodies' errors outside deduction, `msvc::constexpr`, specializations in class templates that differ in constexpr, `std::initializer_list` of two pointers, built-in candidates of vectors and atomic objects; what the mangler cannot spell is refused by lowering, no longer by the analysis | | | | 867 of 1,017 | 855 |
+| 2026-12-24, packs in lambda heads and non-type parameters, casts to arrays, class deduction in variable templates, using-declarations of one signature | | | | 871 of 1,017 | 826 |
+| 2026-12-24, deduced return types in recursive templates and overload sets, recovery of placeholder errors, variable templates instantiated where needed | | | | 875 of 1,017 | 809 |
+| 2026-12-24, functions a template's definition makes immediate, immediate invocations in default arguments and default template arguments, `annotate` and its arguments, several `assume`s, `__builtin_verbose_trap`, `__builtin_classify_type` | | | | 885 of 1,017 | 744 |
+| 2026-12-24, constraints compared across substitution and mangled from an explicit specialization's own head, member enumerations specialized twice, exception specifications not yet known, constants named in local classes, variably modified types in traits and casts | | | | 897 of 1,017 | 610 |
+| 2026-12-24, explicit specializations a class template keeps of its member templates (CWG727), chosen by substitution, storage classes of specializations and members, specializations in the wrong scope | | | | 899 of 1,017 | 574 |
+| 2026-12-24, friends that are members of dependent classes and friend templates below several heads (as clang 23: access control off, or the declaration ignored), constrained friends defined twice told from those of other classes | | | | 902 of 1,017 | 541 |
+| 2026-12-24, normalization errors of concept arguments, invalid requirements in class templates, calls of the class's own members left to the instantiation, folds over `.*` and `->*`, extraneous template-heads, instantiated bodies analysed past a failed initializer, default arguments of concept-ids kept out of mangled names | | | | 910 of 1,017 | 517 |
+| 2026-12-24, aggregate deduction of designated lists and of a trailing pack of bases, braced-init-lists for placeholder parameters, function names with trailing return types and in inherited constructors and lambda heads, addresses as integers under `__builtin_constant_p`, `__is_constructible` of a class nested in an incomplete one, narrowing as an error of `-Wc++11-narrowing` | | | | 915 of 1,017 | 503 |
+| 2026-12-24, default arguments of functions declared in a block of a template, dependent block functions, the implicit `std::align_val_t`, value packs of an enclosing pack's types deduced and specialized, reference binding without explicit constructors, unnamed parenthesized packs and packs in pointers to members, template arguments spelled as clang does | | | | 916 of 1,017 | 498 |
+| 2026-12-24, `__FUNCSIG__`, `__builtin_FUNCSIG()` and the qualified `__FUNCTION__`, parameters printed as adjusted, types defined in conditions, parameters, function results and alias templates, bounds of a block's extern arrays, dependent dynamic exception types, access of templates that may instantiate to a friend, casts to aggregates, const copies in `decltype`; the suite passes `-fms-` options on | | | | 922 of 1,017 | 498 |
+| 2026-12-24, inherited constructors with an ellipsis and implicitly deleted ones, `decltype` of statement expressions in templates, temporaries that default member initializers bind in constant expressions, `-fms-compatibility`'s unqualified dependent bases, captures of default template arguments, guides' access and errors, functions from braced lists, CWG1584, uses of `main` | | | | 930 of 1,017 | 484 |
+| 2026-12-24, complex and vector template arguments, deduced class parameters in partial ordering, constraints that depend on themselves, no template deduced beside a function that takes the arguments as they are, `this` in trailing requires-clauses, closures keep the arguments of the concept or variable template around them, init-captures and enclosing variables in a lambda's own constraints and in symbols | | | | 935 of 1,017 | 461 |
+| 2026-12-24, clang's DR tests a namespace at a time (`cwgNxx.cpp`): conflicting language linkages, repeated using-declarations and members, friends and default arguments, reference members bound to temporaries, protected bases on the way to a member, types without linkage, casts between arrays, classes defined out of a class or namespace | | | | 935 of 1,017 | 456 |
+| 2026-12-24, template-ids without `template` where a type argument follows, dependent bases (CWG108, 588, 1837), undefined explicit instantiations, explicit-specifiers before the constructor, conversion templates by the object, friends' specifiers, requires-clauses out of place, constant destruction with mutable members, default arguments of consteval functions | | | | 946 of 1,017 | 440 |
+| 2026-12-24, `__builtin_is_within_lifetime`, `__builtin_dump_struct`, uses of a function whose variable has a non-literal type, classes with an indirect virtual base are no aggregates | | | | 948 of 1,017 | 325 |

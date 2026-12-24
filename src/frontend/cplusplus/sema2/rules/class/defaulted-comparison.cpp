@@ -46,16 +46,26 @@ BinaryOperator operator_named(Name name)
    non-constexpr; with `Called::Comparisons`, but for the conversions of its
    operands */
 enum class Called : uint8_t { All, Comparisons };
+
+/* ([impl.clang]: nor is a category's comparison with 0, which only the
+   definition [class.spaceship]/3 gives has) */
+bool is_operand_function(Function f)
+{
+    return f.name() == Name::conversion_function() ||
+           f.name() ==
+               Name::operator_of(PreprocessingOpOrPunc::ExclamationEqual);
+}
+
 bool calls_constexpr(Expression e, Called which)
 {
     switch (e.kind()) {
     case ExpressionKind::MemberCall:
     case ExpressionKind::Call: {
         if (e.called().constexpr_kind() == ConstexprKind::None &&
-            (which == Called::All ||
-             !(e.called().name() == Name::conversion_function())))
+            (which == Called::All || !is_operand_function(e.called())))
             return false;
-        bool all = true;
+        bool all = e.kind() != ExpressionKind::MemberCall ||
+                   calls_constexpr(e.object_pointer(), which);
         for (Expression argument : e.arguments())
             all = all && calls_constexpr(argument, which);
         return all;
@@ -183,7 +193,7 @@ bool ComparisonRules::is_comparison(Name name)
 Checked ComparisonRules::declared(Function function, Class of,
                                   bool first_declaration)
 {
-    Location where = function.where();
+    Location where = defined_at.value_or(function.where());
     const char *kind = kind_of(function.name());
     ParameterList parameters = function.parameters();
     bool member = static_cast<bool>(function.member_of());
@@ -211,11 +221,9 @@ Checked ComparisonRules::declared(Function function, Class of,
     for (Parameter parameter : parameters) {
         Type type = parameter.type.unqualified();
         bool fits = type == reference || (!member && type == object);
-        /* a specialization may make it the class's: not judged here */
+        /* (a specialization may make it the class's: each is judged) */
         if (!fits && type.is_dependent())
-            return context.not_yet(where, "class.compare.default",
-                                   "a defaulted comparison whose parameter "
-                                   "type depends on a template parameter");
+            continue;
         if (!fits)
             return context.ill_formed(
                 where, "class.compare.default",
@@ -242,7 +250,8 @@ Checked ComparisonRules::declared(Function function, Class of,
                                   "'bool', not '{}'",
                                   kind, returns);
     /* [class.spaceship]/2: "If R is auto", no other placeholder */
-    if (three_way && returns.has_placeholder() && !returns.is_placeholder())
+    if (three_way && returns.has_placeholder() &&
+        !(returns == Type::placeholder()))
         return context.ill_formed(where, "class.spaceship",
                                   "deduced return type for defaulted {} must "
                                   "be 'auto', not '{}'",
@@ -296,31 +305,24 @@ Checked ComparisonRules::declare_equality(Class of)
             context.member_accessed(made, from.member_access(),
                                     from.access_written());
             made.mark_defaulted_comparison(context, true);
-            if (Checked virtual_ =
-                    DeclarationRules::instantiated_virtual_function(
-                        context, made, of, from);
-                !virtual_) {
-                failed.add(virtual_);
-                continue;
-            }
-            /* (whether an `override` is of this function too) */
-            if (DeclarationRules::overrides_any(from, of) &&
-                !DeclarationRules::overrides_any(made, of))
-                failed.add(context.not_yet(
-                    from.where(), "class.compare.default",
-                    "the operator== of an operator<=> that overrides, itself "
-                    "overriding nothing"));
+            failed.add(implicit_virtual(made, from, of));
             continue;
         }
-        bool before = false;
+        Optional<Function> before;
         for (Declaration d : from.scope())
-            before = before ||
-                     (d.name() == equality && d.as_function() &&
-                      BetterFunction::same_parameters(*d.as_function(), from));
+            if (auto function = d.as_function();
+                function && d.name() == equality &&
+                BetterFunction::same_parameters(*function, from))
+                before = function;
         if (before) {
-            failed.add(context.not_yet(from.where(), "class.compare.default",
-                                       "the operator== of an operator<=>, "
-                                       "declared before its class"));
+            context.befriend(of, *before);
+            Function again = *before;
+            again.mark_defaulted_comparison(context, false);
+            again.mark_defaulted_later(context);
+            context.comparisons_declared_before.append(
+                {.comparison = before->index(),
+                 .at = from.where(),
+                 .implicit = true});
             continue;
         }
         Function made = context.declare_hidden_function(
@@ -332,6 +334,108 @@ Checked ComparisonRules::declare_equality(Class of)
     if (failed)
         return failed.failed();
     return done;
+}
+
+/* /5: "declared with friend, virtual, constexpr, or consteval if the
+   three-way comparison operator function is so declared" (note 2): `made` is
+   virtual when `from` says so or it overrides a function itself, and
+   `override` is of it too (clang's words) */
+Checked ComparisonRules::implicit_virtual(Function made, Function from,
+                                          Class of)
+{
+    bool overrides = DeclarationRules::overrides_any(made, of);
+    if (!overrides && from.is_override_written() && !from.is_virtual_written())
+        return context.ill_formed(from.where(), "class.virtual",
+                                  "only virtual member functions can be "
+                                  "marked 'override'");
+    if (!overrides && from.is_override_written())
+        return context.ill_formed(from.where(), "class.virtual",
+                                  "'{}' marked 'override' but does not "
+                                  "override any member functions",
+                                  made.name());
+    if (!overrides && !from.is_virtual_written())
+        return done;
+    return DeclarationRules::instantiated_virtual_function(context, made, of,
+                                                           from);
+}
+
+/* /1: "A definition of a comparison operator as defaulted that appears in a
+   class shall be the first declaration of that function"; [dcl.fct.def.default]
+   /5: nor may one declared before be defined as deleted (clang's words) */
+Checked ComparisonRules::declared_before(Function function)
+{
+    Location where = function.where();
+    const char *implicit = "";
+    for (const Context::ComparisonDeclaredBefore &one :
+         context.comparisons_declared_before)
+        if (one.comparison == function.index()) {
+            where = one.at;
+            implicit = "";
+            if (one.implicit)
+                implicit = "the corresponding implicit 'operator==' for ";
+        }
+    Failed failed = Failed{Failure::Diagnosed};
+    if (function.is_deleted())
+        failed = context.ill_formed(where, "dcl.fct.def.default",
+                                    "defaulting {}this {} would delete it "
+                                    "after its first declaration",
+                                    implicit, kind_of(function.name()));
+    else
+        failed = context.ill_formed(where, "class.compare.default",
+                                    "defaulting this {} is not allowed "
+                                    "because it was already declared outside "
+                                    "the class",
+                                    kind_of(function.name()));
+    context.note(function.where(), "previous declaration is here");
+    return failed;
+}
+
+/* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
+   defaulted; if such a function is implicitly defined as deleted, the
+   program is ill-formed" */
+Checked ComparisonRules::define_after_declaration(Function function, Class of,
+                                                  Function definition)
+{
+    for (const Context::ComparisonDeclaredBefore &one :
+         context.comparisons_declared_before)
+        if (one.comparison == definition.index())
+            defined_at = one.at;
+    if (Checked made = declared(function, of, false); !made)
+        return made;
+    function.mark_defaulted_later(context);
+    /* (a member of a class template: each specialization's) */
+    if (of.members().is_templated())
+        return done;
+    if (Checked made = define(function, of); !made)
+        return made;
+    if (function.is_deleted())
+        return context.ill_formed(at, "dcl.fct.def.default",
+                                  "defaulting this {} would delete it after "
+                                  "its first declaration",
+                                  kind_of(function.name()));
+    return done;
+}
+
+/* a definition found ill-formed when its class was complete, needed now:
+   its errors ([impl.clang]: one that nothing uses has none) */
+void ComparisonRules::needed(Context &context, Function function, Location by)
+{
+    if (!function.is_ill_formed_comparison() || context.is_trapping())
+        return;
+    Optional<Class> of = function.object_class();
+    for (Parameter parameter : function.parameters())
+        if (!of)
+            of = parameter.type.without_reference().as_class();
+    if (!of)
+        return;
+    function.mark_ill_formed_comparison(context, false);
+    function.mark_comparison_reported(context);
+    ComparisonRules rules(context, *of);
+    rules.errors_now = true;
+    EnteredScope in_class(context, of->members());
+    if (Checked made = rules.define(function, *of); !made)
+        context.note(by, "in defaulted {} for '{}' first required here",
+                     kind_of(function.name()), *of);
 }
 
 Checked ComparisonRules::define(Class of)
@@ -350,7 +454,9 @@ Checked ComparisonRules::define(Class of)
             !function->body() && !function->is_deleted())
             comparisons.append(*function);
     }
-    /* (the secondary ones after those they call) */
+    /* (the secondary ones after those they call; each one's errors are its
+       own) */
+    Failures failed;
     for (bool secondary : {false, true})
         for (Function function : comparisons) {
             BinaryOperator op = operator_named(function.name());
@@ -358,15 +464,21 @@ Checked ComparisonRules::define(Class of)
                 op == BinaryOperator::Equal || op == BinaryOperator::ThreeWay;
             if (primary == secondary)
                 continue;
-            if (Checked defined = define(function, of); !defined)
-                return defined;
+            if (Checked defined = define(function, of); !defined) {
+                failed.add(defined);
+                continue;
+            }
+            if (function.is_defaulted_later() && !function.object_class())
+                failed.add(declared_before(function));
         }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
 Checked ComparisonRules::define(Function function, Class of)
 {
-    at = function.where();
+    at = defined_at.value_or(function.where());
     Restore<Optional<DeclarationIndex>> calls_of(context.comparing,
                                                  function.index());
     /* the parameters, named: the definition's body names them */
@@ -391,8 +503,12 @@ Checked ComparisonRules::define(Function function, Class of)
         if (Checked made = definition(function, of, statements, so_far); !made)
             return made;
     }
+    if (so_far.is_ill_formed) {
+        function.mark_ill_formed_comparison(context, true);
+        return done;
+    }
     if (so_far.is_deleted) {
-        if (!function.instantiated_from())
+        if (!function.instantiated_from() && !function.is_defaulted_later())
             context.warning(at, "defaulted-function-deleted",
                             "explicitly defaulted {} is implicitly deleted",
                             kind_of(function.name()));
@@ -451,7 +567,7 @@ Checked ComparisonRules::definition(Function function, Class of,
     Expression y = *operands[1];
     BinaryOperator op = operator_named(function.name());
     if (op != BinaryOperator::Equal && op != BinaryOperator::ThreeWay)
-        return secondary(statements, function.name(), x, y, so_far);
+        return compared(function, of, statements, x, y, so_far);
     if (forbids_comparison(of)) {
         so_far.is_deleted = true;
         return done;
@@ -459,11 +575,10 @@ Checked ComparisonRules::definition(Function function, Class of,
     bool deduced = op == BinaryOperator::ThreeWay &&
                    function.return_type().is_placeholder();
     if (op == BinaryOperator::ThreeWay && !deduced) {
-        so_far.returns = function.return_type().as_class();
-        if (!so_far.returns)
+        so_far.returns = function.return_type().unqualified();
+        if (so_far.returns->as_reference())
             return context.not_yet(at, "class.spaceship",
-                                   "a defaulted <=> of another return type "
-                                   "than a class");
+                                   "a defaulted <=> that returns a reference");
         if (Checked complete =
                 TemplateRules(context).complete(function.return_type());
             !complete)
@@ -483,9 +598,47 @@ Checked ComparisonRules::definition(Function function, Class of,
         if (!returns)
             return returns.failure();
         so_far.common = none_value;
-        so_far.returns = *returns;
+        so_far.returns = Type::of_class(*returns);
         function.deduce_return_type(context, Type::of_class(*returns));
     }
+    return compared(function, of, statements, x, y, so_far);
+}
+
+/* the statements of the definition.  What is wrong with them, but not with
+   overload resolution's answers, is an error where the function is defined:
+   when it is used ([class.compare.default]/1), one defaulted after its first
+   declaration at once */
+Checked ComparisonRules::compared(Function function, Class of,
+                                  ScratchFrame<Statement> &statements,
+                                  Expression x, Expression y, Compared &so_far)
+{
+    if (errors_now || function.is_defaulted_later()) {
+        Restore<bool> now(errors_now, true);
+        return compared_subobjects(function, of, statements, x, y, so_far);
+    }
+    uint32_t refused = context.refusals();
+    Diagnostics::Trap trap(context);
+    Checked made = compared_subobjects(function, of, statements, x, y, so_far);
+    if (made || context.refusals() != refused ||
+        made.failure().why != Failure::Diagnosed)
+        return made;
+    trap.answered();
+    /* (its class's virtual table uses it) */
+    if (function.is_virtual())
+        return context.not_yet(at, "class.compare.default",
+                               "an ill-formed defaulted comparison that is "
+                               "virtual");
+    so_far.is_ill_formed = true;
+    return done;
+}
+
+Checked ComparisonRules::compared_subobjects(
+    Function function, Class of, ScratchFrame<Statement> &statements,
+    Expression x, Expression y, Compared &so_far)
+{
+    BinaryOperator op = operator_named(function.name());
+    if (op != BinaryOperator::Equal && op != BinaryOperator::ThreeWay)
+        return secondary(statements, function.name(), x, y, so_far);
     if (Checked compared = subobjects(statements, of, x, y, so_far); !compared)
         return compared;
     if (so_far.is_deleted)
@@ -526,34 +679,40 @@ Analysed<Optional<Expression>> ComparisonRules::usable(BinaryOperator op,
                                                        bool as_bool)
 {
     ExpressionRules rules(context);
-    Diagnostics::Trap trap(context);
     uint32_t refused = context.refusals();
-    uint32_t chosen = context.operators_chosen;
-    auto compared = rules.binary_values(at, op, x, y);
-    bool failed = !compared;
-    Optional<Expression> result;
-    if (compared)
-        result = *compared;
-    if (compared && as_bool) {
-        auto converted = rules.contextually_converted(at, *compared);
-        failed = !converted;
-        if (converted)
-            result = *converted;
+    {
+        Diagnostics::Trap trap(context);
+        uint32_t chosen = context.operators_chosen;
+        auto compared = rules.binary_values(at, op, x, y);
+        if (compared && !as_bool)
+            return Optional<Expression>(*compared);
+        if (compared) {
+            auto converted = rules.contextually_converted(at, *compared);
+            if (converted && *converted)
+                return converted;
+        }
+        if (context.refusals() != refused) {
+            if (!compared)
+                return compared.failure();
+            return context.refused_quietly();
+        }
+        /* (deleted where overload resolution finds no usable function; what
+           is wrong with the call of the one it found, or with its value, is
+           wrong with the definition) */
+        if (!compared && context.operators_chosen == chosen) {
+            trap.answered();
+            return Optional<Expression>();
+        }
+        if (!errors_now)
+            return Failed{Failure::Diagnosed};
     }
-    /* (deleted where overload resolution finds no usable function; what is
-       wrong with the call of the one it found is wrong with the definition) */
-    if (trap.sprung() && context.refusals() == refused &&
-        context.operators_chosen != chosen)
-        return context.not_yet(at, "class.compare.default",
-                               "an ill-formed comparison of a subobject");
-    if (trap.sprung() && context.refusals() == refused)
-        return Optional<Expression>();
+    auto compared = rules.binary_values(at, op, x, y);
     if (!compared)
         return compared.failure();
-    /* (what the conversion to bool does not analyse yet) */
-    if (failed)
-        return context.refused_quietly();
-    return result;
+    auto converted = rules.contextually_converted(at, *compared);
+    if (converted && !*converted)
+        return rules.not_contextually_bool(at, *compared);
+    return converted;
 }
 
 /* [class.compare.default]/6: "The direct base class subobjects of C ...,
@@ -718,6 +877,40 @@ Analysed<Optional<Statement>> ComparisonRules::elements(Expression x,
     return Optional<Statement>(new (context) CompoundNode(at, both));
 }
 
+/* [class.spaceship]/2: the return type is deduced of the types of the
+   subobjects' comparisons: whether the function that compares `x`,
+   which is then reported, has none yet */
+bool ComparisonRules::undeduced(Expression x)
+{
+    auto c = x.type().as_class();
+    if (!c)
+        return false;
+    Optional<Function> by;
+    for (Declaration d : c->members())
+        if (auto f = d.as_function();
+            f && f->has_undeduced_return() &&
+            f->name() == Name::operator_of(PreprocessingOpOrPunc::Spaceship))
+            by = f;
+    if (!by)
+        return false;
+    DiagnosticText what;
+    bool member = x.kind() == ExpressionKind::Member;
+    if (member)
+        context.format(what, "member '{}'", x.declaration()->name());
+    else
+        context.format(what, "base class '{}'", x.type().unqualified());
+    (void)context.ill_formed(at, "class.spaceship",
+                             "return type of defaulted 'operator<=>' cannot be "
+                             "deduced because three-way comparison for {} has "
+                             "a deduced return type and is not yet defined",
+                             what.text());
+    if (member)
+        context.note(x.declaration()->where(), "{} declared here", what.text());
+    context.note(by->where(), "selected 'operator<=>' for {} declared here",
+                 what.text());
+    return true;
+}
+
 /* [class.spaceship]/3, of one subobject:
 
        R c = xi <=> yi;
@@ -729,7 +922,12 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
 {
     ExpressionRules rules(context);
     ComparisonCategoryRules categories(context);
+    uint32_t refused = context.refusals();
     auto compared = usable(BinaryOperator::ThreeWay, x, y, false);
+    if (!compared && so_far.common && context.refusals() == refused)
+        return context.not_yet(at, "class.compare.default",
+                               "an ill-formed comparison of a subobject whose "
+                               "type is deduced");
     if (!compared)
         return compared.failure();
     Optional<Expression> value = *compared;
@@ -739,13 +937,17 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
         Optional<ComparisonCategory> category;
         if (value)
             category = categories.of(value->type());
+        if (!category && undeduced(x)) {
+            so_far.is_deleted = true;
+            return Optional<Statement>();
+        }
         if (!category)
             so_far.is_deleted = true;
         else if (*category < *so_far.common)
             so_far.common = *category;
         return Optional<Statement>();
     }
-    Class returns = *so_far.returns;
+    Type returns = *so_far.returns;
     auto c = x.type().as_class();
     if (value) {
         auto as_returned = converted(*value, returns);
@@ -762,10 +964,17 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
         so_far.is_deleted = true;
         return Optional<Statement>();
     }
-    Type type = Type::of_class(returns);
+    /* (an object of type R, whatever the comparison's value is) */
+    if (value->category() != ValueCategory::Prvalue) {
+        auto copied =
+            InitializationRules(context).copy_initialize(returns, *value);
+        if (!copied)
+            return copied.failure();
+        value = *copied;
+    }
     BlockScope block(context);
     Variable variable =
-        context.declare_variable(at, context.name_of("c"), type,
+        context.declare_variable(at, context.name_of("c"), returns,
                                  {.duration = StorageDuration::Automatic,
                                   .constexpr_ = false,
                                   .internal = false,
@@ -784,7 +993,8 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
         return condition.failure();
     if (!*condition)
         return rules.not_contextually_bool(at, *unequal);
-    auto returned = InitializationRules(context).copy_initialize(type, named);
+    auto returned =
+        InitializationRules(context).copy_initialize(returns, named);
     if (!returned)
         return returned.failure();
     Statement return_ = new (context) ReturnNode(at, *returned);
@@ -799,22 +1009,21 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
     return Optional<Statement>(new (context) CompoundNode(at, both));
 }
 
-/* static_cast<R>(`value`), R the class `returns`; none when it is not
+/* static_cast<R>(`value`), R the type `returns`; none when it is not
    valid: of two standard categories, to a stronger one ([cmp.strongord],
    [cmp.weakord]: conversion functions to the weaker) */
 Analysed<Optional<Expression>> ComparisonRules::converted(Expression value,
-                                                          Class returns)
+                                                          Type returns)
 {
     ComparisonCategoryRules categories(context);
-    Type type = Type::of_class(returns);
-    if (value.type().unqualified() == type)
+    if (value.type().unqualified() == returns)
         return Optional<Expression>(value);
     auto from = categories.of(value.type());
-    auto to = categories.of(type);
+    auto to = categories.of(returns);
     if (from && to && *to > *from)
         return Optional<Expression>();
     auto cast = ExpressionRules(context).explicit_conversion(
-        at, type, value, WrittenCast::Static);
+        at, returns, value, WrittenCast::Static);
     if (!cast)
         return cast.failure();
     return Optional<Expression>(*cast);
@@ -828,12 +1037,13 @@ Analysed<Optional<Expression>> ComparisonRules::converted(Expression value,
    and of partial_ordering b < a ? greater : unordered; none when it is
    not defined */
 Analysed<Optional<Expression>>
-ComparisonRules::synthesized(Expression x, Expression y, Class returns)
+ComparisonRules::synthesized(Expression x, Expression y, Type type)
 {
     ComparisonCategoryRules categories(context);
-    auto category = categories.of(Type::of_class(returns));
+    auto category = categories.of(type);
     if (!category)
         return Optional<Expression>();
+    Class returns = *type.as_class();
     auto equal = usable(BinaryOperator::Equal, x, y, true);
     if (!equal || !*equal)
         return equal;
@@ -870,8 +1080,7 @@ ComparisonRules::synthesized(Expression x, Expression y, Class returns)
     Expression all =
         new (context) ConditionalChoice(at, **equal, *if_equal, ordered,
                                         if_equal->type(), if_equal->category());
-    auto made = InitializationRules(context).copy_initialize(
-        Type::of_class(returns), all);
+    auto made = InitializationRules(context).copy_initialize(type, all);
     if (!made)
         return made.failure();
     return Optional<Expression>(*made);
@@ -880,10 +1089,9 @@ ComparisonRules::synthesized(Expression x, Expression y, Class returns)
 /* [class.spaceship]/3: "If no such index exists, V is
    static_cast<R>(std::strong_ordering::equal)" */
 Checked ComparisonRules::finish_three_way(ScratchFrame<Statement> &statements,
-                                          Class returns)
+                                          Type returns)
 {
     ComparisonCategoryRules categories(context);
-    Type type = Type::of_class(returns);
     auto strong = categories.needed(at, ComparisonCategory::Strong);
     if (!strong)
         return strong.failure();
@@ -893,7 +1101,7 @@ Checked ComparisonRules::finish_three_way(ScratchFrame<Statement> &statements,
     auto value = converted(*equal, returns);
     if (!value)
         return value.failure();
-    auto made = InitializationRules(context).copy_initialize(type, **value);
+    auto made = InitializationRules(context).copy_initialize(returns, **value);
     if (!made)
         return made.failure();
     statements.append(new (context) ReturnNode(at, *made));
@@ -911,6 +1119,25 @@ Checked ComparisonRules::secondary(ScratchFrame<Statement> &statements,
 {
     BinaryOperator op = operator_named(name);
     Optional<Expression> result;
+    /* ("applied to x @ y": another function than this one is chosen, which
+       is no rewritten candidate, or is as good as this one, which is no
+       candidate itself, [impl.clang]) */
+    {
+        Restore<uint32_t> operand_only(context.within.unevaluated,
+                                       context.within.unevaluated + 1);
+        uint32_t refused = context.refusals();
+        Diagnostics::Trap trap(context);
+        auto chosen = ExpressionRules(context).binary_values(at, op, x, y);
+        trap.answered();
+        bool call = chosen && (chosen->kind() == ExpressionKind::Call ||
+                               chosen->kind() == ExpressionKind::MemberCall);
+        bool other = call && chosen->called().name() == name &&
+                     !(chosen->called().index() == *context.comparing);
+        if (other || (!chosen && context.refusals() == refused)) {
+            so_far.is_deleted = true;
+            return done;
+        }
+    }
     if (op == BinaryOperator::NotEqual) {
         auto equal = usable(BinaryOperator::Equal, x, y, true);
         if (!equal)

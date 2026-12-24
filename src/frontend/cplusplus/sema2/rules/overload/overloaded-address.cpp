@@ -6,6 +6,7 @@
 #include "overloaded-address.h"
 #include "enable-if.h"
 #include "../../context/expression-nodes.h"
+#include "../declaration/declarations.h"
 #include "../class/access.h"
 #include "../expression/expressions.h"
 #include "../template/constraint-order.h"
@@ -113,6 +114,9 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
         auto f = set.overload(i).as_function();
         if (!f || f->object_class().has_value() != of_object)
             continue;
+        if (f->has_undeduced_return())
+            if (Checked defined = TemplateRules(context).define(*f); !defined)
+                return defined.failure();
         /* (each candidate's exception specification, [impl.clang]) */
         auto type = ExpressionRules(context).needed_type(set.where(), *f);
         if (!type)
@@ -218,6 +222,13 @@ Analysed<Expression> OverloadedAddress::resolved(Expression set, Type target)
     /* [dcl.type.auto.deduct]/4: auto is no target that chooses */
     if (target.has_placeholder())
         return without_target(set);
+    /* ([dcl.spec.auto]/11: the type of each is asked for) */
+    for (uint32_t i = 0; i < set.overload_count(); i++)
+        if (auto f = set.overload(i).as_function())
+            if (Checked deduced =
+                    DeclarationRules(context).return_deduced(set.where(), *f);
+                !deduced)
+                return deduced.failure();
     auto found = chosen(set, target);
     if (!found)
         return found.failure();
@@ -298,8 +309,12 @@ Analysed<Expression> OverloadedAddress::most_constrained(Expression set)
         auto satisfied = TemplateRules(context).satisfies(*f, set.where());
         if (!satisfied)
             return satisfied.failure();
-        if (*satisfied)
-            left.append(*f);
+        if (!*satisfied)
+            continue;
+        /* (functions of other types are not ordered) */
+        if (!left.empty() && !left[0].parameters().same_types(f->parameters()))
+            return set;
+        left.append(*f);
     }
     auto best =
         ConstraintOrder(context).most_constrained({left.data(), left.size()});
@@ -315,6 +330,8 @@ Analysed<Expression> OverloadedAddress::single_specialization(Expression set)
     OwnedArray<TemplateArgument> specified;
     explicit_arguments(set, &specified);
     Optional<Function> single;
+    bool ambiguous = false;
+    TemplateRules templates(context);
     for (uint32_t i = 0; i < set.overload_count(); i++) {
         auto t = set.overload(i).as_template();
         if (!t)
@@ -323,12 +340,20 @@ Analysed<Expression> OverloadedAddress::single_specialization(Expression set)
             *t, none_value, {specified.data(), specified.size()}, set.where());
         if (!made)
             return made.failure();
-        if (*made && single)
-            return set;
-        if (*made)
-            single = *made;
+        if (!*made)
+            continue;
+        /* [over.over]/5: of two that differ by their constraints alone, the
+           more constrained */
+        constexpr uint32_t whole = TemplateRules::whole_type;
+        if (single && templates.more_constrained_alike(
+                          single->specialization()->of(), *t, whole, false))
+            continue;
+        ambiguous =
+            single && !templates.more_constrained_alike(
+                          *t, single->specialization()->of(), whole, false);
+        single = *made;
     }
-    if (!single)
+    if (!single || ambiguous)
         return set;
     return named(set, *single);
 }

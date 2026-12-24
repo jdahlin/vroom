@@ -99,6 +99,12 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     }
     if (type.as_reference()) {
         Evaluated bound = locate(init, extend);
+        /* [dcl.ref]/5: "initialized to refer to a valid object or
+           function" */
+        if (bound && bound.address().is_past_end() && !numbers())
+            return static_cast<bool>(
+                stated(init, "read of dereferenced one-past-the-end pointer "
+                             "is not allowed in a constant expression"));
         return bound && store(init, place, type, bound.constant());
     }
     auto c = type.as_class();
@@ -125,6 +131,18 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
             scalar = locate(init.operand(), extend);
         else
             scalar = prvalue(init);
+        /* [bit.cast]/2: the bits without a value of an unsigned ordinary
+           character or std::byte: the object's is indeterminate */
+        if (!scalar && init.kind() == ExpressionKind::BitCast &&
+            failure.violation == Violation::Uninitialized && !bit_field &&
+            type.representation() == FundamentalType::UnsignedChar) {
+            auto at = memory.find(place.number());
+            if (place.base() != Base::Object || !at)
+                return false;
+            failure = {};
+            memory.view(*at).mask[place.offset()] = 0;
+            return true;
+        }
         return scalar && store(init, place, type, scalar.constant(), bit_field);
     }
     switch (init.kind()) {
@@ -178,6 +196,12 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         return initialize(place, type, init.if_false(), extend);
     }
     default:
+        /* [expr.prim.lambda.capture]/15: an array captured by copy is, its
+           elements in turn */
+        if (array && !init.is_prvalue()) {
+            Evaluated source = locate(init);
+            return source && copy(place, source.address(), type, init);
+        }
         break;
     }
     (void)unsupported(init, "this initialization of an object");
@@ -192,14 +216,36 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
 {
     extend = extend && !init.from_parentheses();
     AggregateElements elements(c, init);
+    bool whole = true;
+    bool pointers = init.lists_two_pointers();
+    ConstantAddress first;
     while (auto element = elements.next()) {
+        /* [dcl.init.list]/5: the array's end */
+        if (pointers && element->initializer == init.argument(1)) {
+            Type type = element->member->type();
+            uint64_t bytes = init.argument(1).value().low *
+                             context.layout(type.as_pointer()->pointee())->size;
+            uint64_t begin = 0;
+            memcpy(&begin, view(first)->bytes, sizeof begin);
+            ConstantAddress end = ConstantAddress::from_value(begin);
+            if (bytes)
+                end = end.at_offset(static_cast<uint32_t>(end.offset() + bytes),
+                                    true);
+            return store(init, member_place(place, *element->member), type,
+                         value(end).constant());
+        }
+        if (pointers)
+            first = member_place(place, *element->member);
         if (!element->member) {
             ConstantAddress at =
                 place.moved(static_cast<uint32_t>(element->offset));
             if (!initialize(at,
                             Type::of_class(*element->declaration.as_class()),
-                            element->initializer, extend))
-                return false;
+                            element->initializer, extend)) {
+                if (!overlooked())
+                    return false;
+                whole = false;
+            }
             continue;
         }
         if (c.key() == ClassKey::Union)
@@ -207,27 +253,16 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
         /* (a default member initializer's `this` is the aggregate's,
            [class.mem]/9) */
         Restore<ConstantAddress> outer(frame.object);
-        if (element->by_default()) {
+        if (element->by_default())
             frame.object = place;
-            /* [class.temporary]/6: how long a temporary lives that such
-               an initializer binds: one with a destructor, or of an
-               aggregate that is no variable's */
-            Expression bound = element->initializer.without_conversions();
-            auto object = bound.type().as_class();
-            if (element->member->type().as_reference() &&
-                bound.kind() == ExpressionKind::Materialize &&
-                (!extend || (object && object->has_nontrivial_destructor()))) {
-                (void)unsupported(bound.where(), "class.temporary",
-                                  "a temporary a default member initializer "
-                                  "binds, in a constant expression");
-                return false;
-            }
-        }
         if (!initialize_member(place, *element->member, element->initializer,
-                               extend))
-            return false;
+                               extend)) {
+            if (!overlooked())
+                return false;
+            whole = false;
+        }
     }
-    return true;
+    return whole;
 }
 
 /* [dcl.init] */
@@ -264,16 +299,20 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
     auto size = static_cast<uint32_t>(layout->size);
     uint32_t count = elements.size();
     uint32_t i = 0;
+    bool whole = true;
     for (Expression given : elements) {
         if (i == array.bound())
-            return true;
+            return whole;
         element_indexes.append(i);
         bool made = initialize(place.moved(i * size), element, given, extend);
         element_indexes.resize(element_indexes.size() - 1);
-        if (!made)
+        if (!made && !overlooked())
             return false;
+        whole = whole && made;
         i++;
     }
+    if (!whole)
+        return false;
     Expression last = *std::ranges::prev(elements.end());
     bool constant = last.kind() == ExpressionKind::Literal;
     for (; i < array.bound(); i++) {
@@ -411,6 +450,7 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
     if (written)
         if (auto target = constructor->member_initializer(c))
             return initialize(place, Type::of_class(c), *target);
+    bool whole = true;
     for (BaseClass base : c.bases()) {
         ConstantAddress there = place.moved(static_cast<uint32_t>(base.offset));
         Type type = Type::of_class(base.base);
@@ -422,12 +462,13 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
             made = initialize(there, type, *initializer);
         else
             made = default_initialize(there, type, at);
-        if (!made)
+        if (!made && !overlooked())
             return false;
+        whole = whole && made;
     }
     if (c.is_polymorphic())
         set_virtual_tables(place, c, c, 0);
-    return initialize_members(place, c, constructor, at);
+    return initialize_members(place, c, constructor, at) && whole;
 }
 
 /* the non-static data members of `c`, those of an anonymous union or struct
@@ -437,6 +478,7 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
                                    Expression at)
 {
     ConstructedMembers members(c, constructor);
+    bool whole = true;
     while (auto found = members.next()) {
         DataMember member = found->member;
         if (found->uninstantiated) {
@@ -461,10 +503,11 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
                 initialize_members(there, *found->anonymous, constructor, at);
         else
             made = default_initialize(there, member.type(), at);
-        if (!made)
+        if (!made && !overlooked())
             return false;
+        whole = whole && made;
     }
-    return true;
+    return whole;
 }
 
 /* [class.copy.ctor]/14, [class.copy.assign]/12: `to` given the value of
@@ -474,8 +517,9 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
                      Expression at)
 {
     /* (nothing is read of an object without members, whatever is known of
-       it) */
-    if (auto c = type.as_class(); c && c->is_empty())
+       it, but a union's object representation) */
+    if (auto c = type.as_class();
+        c && c->is_empty() && c->key() != ClassKey::Union)
         return true;
     if (!ready(from, at))
         return false;
