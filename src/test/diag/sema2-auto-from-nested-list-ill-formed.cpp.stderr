@@ -1,0 +1,5 @@
+sema2-auto-from-nested-list-ill-formed.cpp:3:20: error: cannot deduce actual type for 'auto' from parenthesized initializer list [dcl.type.auto.deduct]
+sema2-auto-from-nested-list-ill-formed.cpp:4:20: error: cannot deduce actual type for 'auto' from nested initializer list [dcl.type.auto.deduct]
+sema2-auto-from-nested-list-ill-formed.cpp:5:30: error: cannot deduce actual type for 'decltype(auto)' from parenthesized initializer list [dcl.type.auto.deduct]
+sema2-auto-from-nested-list-ill-formed.cpp:6:7: error: cannot deduce type for variable 'd' with type 'auto' from parenthesized initializer list [dcl.type.auto.deduct]
+sema2-auto-from-nested-list-ill-formed.cpp:7:7: error: cannot deduce type for variable 'e' with type 'auto' from nested initializer list [dcl.type.auto.deduct]
