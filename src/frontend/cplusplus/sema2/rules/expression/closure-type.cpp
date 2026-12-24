@@ -51,7 +51,12 @@ LambdaRules::instantiated_capture(const Capture &capture, Expression value,
                                                            declared, value);
         if (!type)
             return type.failure();
-        held = initialized(where, type->completed, value);
+        /* (of a pattern still, converted where it is known, as init_capture's
+           in a template) */
+        if (type->completed.is_dependent() || value.is_value_dependent())
+            held = Captured{.type = type->completed, .value = value};
+        else
+            held = initialized(where, type->completed, value);
     } else if (kind.object && !kind.by_copy) {
         held = Captured{.type = value.type(), .value = value};
     } else if (kind.object) {
@@ -139,12 +144,14 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     Declaration pattern = *from.call_operator();
     TemplateRules templates(context);
     auto generic = pattern.as_template();
-    bool dependent = substitution.gives_dependent();
     OwnedArray<TemplateParameter> moved;
     Substitution::EnclosingLevels levels(substitution);
+    substitution.levels_around =
+        std::max(substitution.levels_around, context.scope().template_levels());
+    uint32_t left = substitution.levels_left(from.pattern_levels());
+    context.closure_pattern_levels(closure, left);
+    bool dependent = left != 0 || substitution.gives_dependent();
     if (dependent) {
-        substitution.levels_around = std::max(
-            substitution.levels_around, context.scope().template_levels());
         if (generic)
             if (Checked own = substitution.move_parameters(*generic, moved);
                 !own)
@@ -183,17 +190,29 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
        parameters, a pattern itself: a generic one's body is made too, what
        is instantiated from it knows these arguments alone) */
     if (dependent) {
-        if (auto made = call->as_template()) {
-            if (Checked own = substitution.own_pattern(*made, *generic, moved);
-                !own)
-                return own.failure();
-            Diagnostics::Reported reported(context);
-            if (Checked defined = templates.instantiate_body(
-                    substitution, *made->pattern()->as_function(),
-                    *generic->pattern()->as_function());
+        Diagnostics::Reported reported(context);
+        Optional<Function> made = call->as_function();
+        Optional<Function> written = pattern.as_function();
+        if (generic) {
+            Template own = *call->as_template();
+            if (Checked kept = substitution.own_pattern(own, *generic, moved);
+                !kept)
+                return kept.failure();
+            made = own.pattern()->as_function();
+            written = generic->pattern()->as_function();
+            if (Checked defined =
+                    templates.instantiate_body(substitution, *made, *written);
                 !defined)
                 return defined.failure();
         }
+        if (made->parameters().exception_state() ==
+            ExceptionState::Uninstantiated)
+            if (Checked kept = templates.instantiate_exception(substitution,
+                                                               *made, *written);
+                !kept)
+                return kept.failure();
+        if (Checked kept = substitution.own_defaults(*made, *written); !kept)
+            return kept.failure();
         return new (context) LambdaNode(at, made_class);
     }
     ClassCompletion(context).complete(made_class);
@@ -298,6 +317,80 @@ Checked Substitution::own_pattern(Template made, Template generic,
             *written = *value;
         }
     made.constrain(context, constraints);
+    context.instantiated_from_none(made);
+    return done;
+}
+
+static uint32_t levels_named(const Context &context, TemplateArgument argument,
+                             uint32_t all);
+
+/* the levels of template parameters that `type` names, a bit each (`all`: of
+   a type not looked into) */
+static uint32_t levels_named(const Context &context, Type type, uint32_t all)
+{
+    if (!type.is_dependent())
+        return 0;
+    if (auto pointer = type.as_pointer())
+        return levels_named(context, pointer->pointee(), all);
+    if (auto reference = type.as_reference())
+        return levels_named(context, reference->referred(), all);
+    Type unqualified = type.unqualified();
+    if (auto position = unqualified.as_template_parameter();
+        position && position->depth < 32)
+        return uint32_t{1} << position->depth;
+    if (auto written = unqualified.as_dependent_specialization()) {
+        uint32_t named = 0;
+        for (TemplateArgument argument :
+             context.specialization(*written).arguments())
+            named |= levels_named(context, argument, all);
+        return named;
+    }
+    return all;
+}
+
+static uint32_t levels_named(const Context &context, TemplateArgument argument,
+                             uint32_t all)
+{
+    if (!context.is_dependent(argument))
+        return 0;
+    if (argument.kind != TemplateArgumentKind::Type)
+        return all;
+    return levels_named(context, context.bound_type(argument.type), all);
+}
+
+uint32_t Substitution::levels_left(uint32_t pattern_levels) const
+{
+    uint32_t left = pattern_levels;
+    /* (a default template argument's: with none before it) */
+    if (depth < 32)
+        left &= ~(uint32_t{1} << depth);
+    for (const Level &level : outers)
+        if (level.depth < 32)
+            left &= ~(uint32_t{1} << level.depth);
+    uint32_t around = Closure::first_levels(levels_around);
+    for (uint32_t i = 0; i < arguments.size(); i++)
+        left |= levels_named(context, arguments[i], around);
+    for (const Level &level : outers)
+        for (TemplateArgument argument : level.arguments.arguments())
+            left |= levels_named(context, argument, around);
+    return left;
+}
+
+Checked Substitution::own_defaults(Function made, Function pattern)
+{
+    uint32_t i = 0;
+    for (Parameter parameter : made.parameters()) {
+        uint32_t at = i++;
+        for (Parameter written : pattern.parameters()) {
+            if (!written.default_argument ||
+                !(written.where == parameter.where))
+                continue;
+            auto value = initializer(*written.default_argument);
+            if (!value)
+                return value.failure();
+            context.set_default_argument(made, at, *value);
+        }
+    }
     context.instantiated_from_none(made);
     return done;
 }

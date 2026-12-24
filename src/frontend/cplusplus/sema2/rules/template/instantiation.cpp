@@ -882,6 +882,9 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
         if (!found)
             return found.failure();
         made = *found;
+        /* (a pattern still: a lambda-expression's of an alias) */
+        if (made.state == ExceptionState::Dependent)
+            context.set_declarator_scope(used, context.scope());
         break;
     }
     }
@@ -1498,10 +1501,12 @@ TemplateRules::default_argument(Template of, uint32_t i,
     Substitution substitution(context, of.where(), of.depth(), earlier);
     (void)enclose(of, substitution);
     if (parameter.kind == TemplateParameterKind::Type) {
+        ClosureIndex closures = context.next_closure();
         auto type_substituted =
             substitution.type(context.bound_type(parameter.default_type));
         if (!type_substituted)
             return type_substituted.failure();
+        context.closures_as_their_patterns(closures);
         Optional<Type> type = *type_substituted;
         if (!type)
             return context.ill_formed(*parameter.default_argument, "temp.arg",

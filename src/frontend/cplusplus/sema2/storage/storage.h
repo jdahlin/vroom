@@ -275,6 +275,9 @@ struct ClosureRecord {
     /* ... and of these arguments of the templates it is in, when `context`
        does not say them (Closure::first_level()) */
     Optional<ClosureLevelIndex> levels;
+    /* ... which of the templates' levels it is still a pattern of, a bit
+       each (Closure::pattern_levels()) */
+    Optional<uint32_t> pattern_levels;
 };
 /* the arguments of the template of depth `depth` around a closure type */
 struct ClosureLevelRecord {

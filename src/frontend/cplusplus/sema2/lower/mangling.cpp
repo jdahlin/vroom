@@ -390,6 +390,17 @@ bool Mangler::same_template_head(Closure a, Closure b) const
     }
 }
 
+/* whether `closure`, of a class's member declaration, is in a
+   requires-expression of it: that one's region is a block of no function */
+static bool in_requires_expression(Closure closure)
+{
+    auto context = closure.context();
+    if (!context || !context->as_class())
+        return false;
+    Scope region = Declaration(closure.type()).scope();
+    return region.outside_template_parameters().is_block();
+}
+
 /*
  * [abi:closure-types]:
  *
@@ -449,9 +460,15 @@ void Mangler::closure_type_name(Closure closure)
         }
     bare_function_type(*closure.call_function());
     writer.write(itanium::Terminal::EEnd);
+    /* [impl.clang]: one of a requires-expression has no number, nor do the
+       others count it */
     uint64_t earlier = 0;
-    for (auto other = closure.previous(); other; other = other->previous())
-        if (other->default_argument_of() == closure.default_argument_of() &&
+    Optional<Closure> before = closure.previous();
+    if (in_requires_expression(closure))
+        before = none_value;
+    for (auto other = before; other; other = other->previous())
+        if (!in_requires_expression(*other) &&
+            other->default_argument_of() == closure.default_argument_of() &&
             other->call_operator() && same_signature(*other, closure) &&
             same_template_head(*other, closure))
             earlier++;
@@ -1224,6 +1241,16 @@ void Mangler::expr_primary(Type of, ConstantValue held)
     writer.write(itanium::Terminal::EEnd);
 }
 
+/* the namespace or class around `closure`, a closure type of no context */
+static Scope unit_region(Declaration closure)
+{
+    Scope region = closure.scope();
+    while (region.kind() != ScopeKind::Namespace &&
+           region.kind() != ScopeKind::Class)
+        region = *region.enclosing();
+    return region;
+}
+
 /*
  * [abi:mangle.name]:
  *
@@ -1275,6 +1302,8 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
                 nested_name(entity, dependent);
             return;
         }
+        if (!within)
+            region = unit_region(entity);
     }
     if (auto variable = entity.as_variable();
         variable && region.is_block() && variable->is_defined()) {
@@ -1348,10 +1377,10 @@ static Scope enclosing_region(Declaration entity)
         return within->as_class()->members();
     if (within && !within->as_function())
         return within->scope();
-    /* (in a default argument outside a class: no context of its own, so the
-       namespace the function's parameters are in) */
-    if (entity.scope().kind() == ScopeKind::FunctionParameters)
-        return entity.scope().namespace_or_block();
+    /* (in a default argument outside a class or in a requires-expression: no
+       context of its own, so the namespace or class it is written in) */
+    if (!within)
+        return unit_region(entity);
     return entity.scope();
 }
 

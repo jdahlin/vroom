@@ -134,6 +134,18 @@ uint16_t Closure::depth(ClosureLevelIndex which) const
     return home->closure_levels[which].depth;
 }
 
+bool Closure::is_known() const
+{
+    return home->closures[at].pattern_levels == 0u;
+}
+
+uint32_t Closure::pattern_levels() const
+{
+    if (auto left = home->closures[at].pattern_levels)
+        return *left;
+    return first_levels(Declaration(type()).scope().template_levels());
+}
+
 Optional<Closure> Closure::pattern() const
 {
     return handle<Closure>(*home, home->closures[at].pattern);

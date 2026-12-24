@@ -1073,6 +1073,12 @@ class Substitution
     Optional<Class> closure_of(Closure pattern) const;
     /* whether an argument is made of another template's parameters */
     bool gives_dependent() const;
+    /* the levels of `pattern_levels` that this substitution leaves, and
+       those its arguments name (none: what it makes is no pattern) */
+    uint32_t levels_left(uint32_t pattern_levels) const;
+    /* [dcl.fct.default]/5: the default arguments of `pattern`, those of
+       `made`, a pattern of its own */
+    Checked own_defaults(Function made, Function pattern);
     /* the levels of templates around what this substitution makes, of which
        its arguments name parameters: a generic lambda's own is after them */
     uint16_t levels_around = 0;

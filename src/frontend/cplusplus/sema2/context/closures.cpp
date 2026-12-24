@@ -26,7 +26,8 @@ bool Context::closure_numbered(Closure closure)
         return true;
     return function->is_inline() ||
            function->constexpr_kind() != ConstexprKind::None ||
-           function->specialization() || function->instantiated_from();
+           function->specialization() || function->instantiated_from() ||
+           function->is_templated();
 }
 
 Class Context::declare_closure(Location at, Optional<Function> enclosing)
@@ -88,6 +89,11 @@ void Context::closure_pattern(Closure closure, Closure pattern,
 {
     storage.closures[closure.index()].element = element;
     storage.closures[closure.index()].pattern = pattern.index();
+}
+
+void Context::closure_pattern_levels(Closure closure, uint32_t left)
+{
+    storage.closures[closure.index()].pattern_levels = left;
 }
 
 void Context::closure_level(Closure closure, uint16_t depth,
@@ -260,6 +266,19 @@ void Context::closures_written_in(ClosureIndex first, Declaration entity,
         record.unit_local = unit_local;
         record.previous = previous;
         previous = at;
+    }
+}
+
+void Context::closures_as_their_patterns(ClosureIndex first)
+{
+    for (ClosureIndex at = first; at.precedes(storage.closures.next());
+         at = storage.closures.following(at)) {
+        ClosureRecord &record = storage.closures[at];
+        if (record.context || !record.pattern)
+            continue;
+        const ClosureRecord &pattern = storage.closures[*record.pattern];
+        record.context = pattern.context;
+        record.previous = pattern.previous;
     }
 }
 

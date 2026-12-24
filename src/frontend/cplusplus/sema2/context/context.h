@@ -871,6 +871,8 @@ class Context : public Diagnostics
         Optional<ExpressionIndex> value;
     };
     OwnedArray<HiddenDefault> hidden_defaults;
+    /* the region of the parameters its exception specification names */
+    void set_declarator_scope(Function function, Scope region);
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
     /* the same, of parameters no function has yet */
@@ -1130,7 +1132,7 @@ class Context : public Diagnostics
        is instantiated from the template's member `pattern` */
     void instantiated_from(Declaration made, Declaration pattern);
     /* ... `made` is a pattern itself, with all its own */
-    void instantiated_from_none(Template made);
+    void instantiated_from_none(Declaration made);
     Specialization specialization(SpecializationIndex s) const
     {
         return {storage, s};
@@ -1715,6 +1717,7 @@ class Context : public Diagnostics
                          Optional<uint32_t> element);
     /* ... with these arguments of a template around it, before those of
        the levels it has */
+    void closure_pattern_levels(Closure closure, uint32_t left);
     void closure_level(Closure closure, uint16_t depth,
                        SpecializationIndex arguments);
     /* [expr.prim.lambda.capture]/10: its next capture */
@@ -1729,6 +1732,9 @@ class Context : public Diagnostics
     Optional<ClosureIndex> last_closure_in(Class c) const;
     void closures_written_in(ClosureIndex first, Declaration entity,
                              uint32_t parameter, bool unit_local = false);
+    /* [impl.clang]: those from `first` on, of the type that is a member
+       template's default argument, have their patterns' names */
+    void closures_as_their_patterns(ClosureIndex first);
     void closures_before(ClosureIndex first, Closure outer);
     /* [abi:closure-types]: the function a closure type made here is in: none
        in a default argument, which names it afterwards */

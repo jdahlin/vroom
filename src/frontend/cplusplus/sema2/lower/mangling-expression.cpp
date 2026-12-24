@@ -878,6 +878,12 @@ void Mangler::expression(Expression e)
     case ExpressionKind::Enumerator:
         expr_primary(e.type(), e.value());
         return;
+    /* [impl.clang]: an <expr-primary> of its closure type alone */
+    case ExpressionKind::Lambda:
+        writer.write(itanium::Terminal::LExprPrimary);
+        type(Type::of_class(e.lambda_type()));
+        writer.write(itanium::Terminal::EEnd);
+        return;
     case ExpressionKind::TemplateParameterValue:
         write_parameter(e.template_parameter());
         return;

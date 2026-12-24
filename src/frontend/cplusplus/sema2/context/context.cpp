@@ -740,6 +740,11 @@ void Context::restore_default_arguments(uint32_t from)
     }
 }
 
+void Context::set_declarator_scope(Function function, Scope region)
+{
+    get_record(function).parameters.scope = region.index();
+}
+
 void Context::set_default_argument(Function function, uint32_t i,
                                    Optional<Expression> value)
 {
@@ -1549,11 +1554,15 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
             pattern.index();
 }
 
-void Context::instantiated_from_none(Template made)
+void Context::instantiated_from_none(Declaration made)
 {
-    storage
-        .templates[storage.declarations[made.index()].detail.template_record()]
-        .instantiated_from = none_value;
+    const DeclarationDetail &detail = storage.declarations[made.index()].detail;
+    if (made.as_function())
+        storage.functions[detail.function_record()].instantiated_from =
+            none_value;
+    else
+        storage.templates[detail.template_record()].instantiated_from =
+            none_value;
 }
 
 Type Context::unqualified(Type type)

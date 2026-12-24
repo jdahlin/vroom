@@ -1221,6 +1221,16 @@ static bool instantiated_body(Scope scope)
     return f && (f->specialization() || f->instantiated_from());
 }
 
+/* `scope` is the member region of a closure type made again with arguments
+   that are known, in whatever template it is named ([temp.alias]/2) */
+static bool known_closure(Scope scope)
+{
+    if (scope.kind() != ScopeKind::Class)
+        return false;
+    auto c = scope.owner()->as_class();
+    return c && c->is_closure() && c->closure()->is_known();
+}
+
 bool Function::is_templated() const
 {
     /* (but for a specialization a class template keeps, [temp.expl.spec]
@@ -1234,7 +1244,7 @@ bool Function::is_templated() const
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         if (s->kind() == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*s))
+        if (instantiated_body(*s) || known_closure(*s))
             return false;
         auto owner = s->owner();
         if (!owner)
@@ -2201,7 +2211,7 @@ bool Scope::is_templated() const
     for (Optional<Scope> region = *this; region; region = region->enclosing()) {
         if (region->is_template_parameters())
             return true;
-        if (instantiated_body(*region))
+        if (instantiated_body(*region) || known_closure(*region))
             return false;
     }
     return false;

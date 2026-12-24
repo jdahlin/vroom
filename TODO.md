@@ -110,13 +110,21 @@ by its effect, whoever found it and however sure it is.
   `this->G::k(u)` it leaves `sr1G` out.  `p[1]->k(u)` and `p[1].k(u)` of a pointer that is
   not dependent have `dtdepl` for `ptix` and `dtix`.  Three lambdas, each in the default argument of the next one's parameter, are
   numbered in another order.  A generic lambda in a member template's default template-argument may be numbered one too high.  An
-  init-capture named in the trailing return type of a default argument's lambda has an `Ed_` clang leaves out.  *Validate:*
+  init-capture named in the trailing return type of a default argument's lambda has an `Ed_` clang leaves out.  A lambda of an alias
+  with known arguments is `S::$_0`, so the unit's own, in a data member of a class template (clang's `SUliE_`), and one for all of the
+  class's specializations in a member function (clang makes one each); one in a member template's default type writes `UliE_` for
+  clang's `UlT_E_`.  *Validate:*
   `cxx/mangle/own-class-in-signature.cpp`.
 - [ ] **R24-127 [R] sema2: valid code that is refused, found in review**: a fold-expression over a pack known in part
   (`requires(X... x) { (x + ...); }` named with `int, X...`); `requires T::q || sizeof(F) > 1` with an invalid left operand, rebuilt in
   a template; `requires(T t) { t.z; }` where `z` is a type, which is false; a captured pack that is expanded in part; `xp(P<int>(), 1)`
-  for `template<class... T> void xp(P<X<T>...>, T...)` with `template<class T> using X = int`.  *Validate:*
+  for `template<class... T> void xp(P<X<T>...>, T...)` with `template<class T> using X = int`; a generic lambda with a template
+  template-parameter in an alias template that is named in a template.  *Validate:*
   `cxx/run/sema2-requires-with-pack-known-in-part.cpp`.
+- [ ] **R24-131 [R] sema2: private access leaks through variable templates and partial specializations**, as it did through
+  concepts: `template<class T> constexpr bool v2 = requires(T t) { t.x; };` first asked in a member of R, whose `x` is private, is
+  true, and is then so everywhere; the constraint of a partial specialization likewise.  *Validate:*
+  `cxx/run/sema2-concept-has-its-own-access.cpp`.
 - [ ] **R24-128 [R] C++, both analyses: temporaries destroyed too early**, read after their destructor ran: `const D &h =
   E(7).ar[1];`, `static R s = c ? R{D(3)} : R{D(4)};` and `E().*pd` bound to a reference ([class.temporary]/6).  *Validate:* a
   `cxx/run` program that counts destructors.

@@ -936,3 +936,17 @@ Template:
   `cxx/run/sema2-concept-has-its-own-access.cpp`.
 - **Class**: a dependent entity lowered; an answer that depends on who asks first.
 - **Structure**: a closure made in an instantiation keeps the arguments of every template around it.
+
+### 2026-12-24 Lambdas of an alias template: default arguments and `sizeof...` in a nested template (sema2)
+- **Symptom**: found in review of the fix above: `decltype(O<int>::H<E0>::a)::v` was false where the alias's lambda has a
+  default function argument; with known arguments, a capture or a default template argument the compiler stopped with
+  "a template's dependent expression lowered".
+- **Reduced**: `template<class T> using X = bc<requires(T t) { []<class Q>(Q q, Q r = Q()) { return r; }(1); }>;` with
+  `template<class T> struct O { template<class U> struct H { X<U> a; }; };`; and `template<class T> int g() { return X<int>::v; }`.
+- **Root cause**: the rebuilt closure counted as a template's by where it was named, not by what it names, and its default
+  arguments, `noexcept`, init-captures and `sizeof...(parameters)` were still the alias's, in the alias's depths.
+- **Why nothing caught it**: the tests had one shape at a time and were checked with `-fsyntax-only`.
+- **Fix and test**: `Closure::pattern_levels`, `Closure::is_known`, `Substitution::levels_left`, `own_defaults`.  `cxx/run/sema2-lambda-forms-in-alias.cpp` (every form, argument order and place),
+  `cxx/run/sema2-lambda-in-alias-named-in-templates.cpp`, `cxx/mangle/lambda-in-signature.cpp`.
+- **Class**: a dependent entity lowered.
+- **Structure**: a rebuilt closure is instantiated from nothing: all it needs is remade with it.

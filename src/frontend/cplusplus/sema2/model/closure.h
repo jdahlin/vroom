@@ -105,6 +105,18 @@ class Closure
     Optional<ClosureLevelIndex> next_level(ClosureLevelIndex which) const;
     Specialization arguments(ClosureLevelIndex which) const;
     uint16_t depth(ClosureLevelIndex which) const;
+    /* the levels of template parameters around it that it may name, a bit
+       each: all those it is written in, or what an instantiation left */
+    uint32_t pattern_levels() const;
+    /* the bits of the first `count` levels */
+    static uint32_t first_levels(uint32_t count)
+    {
+        if (count >= 32)
+            return UINT32_MAX;
+        return (uint32_t{1} << count) - 1;
+    }
+    /* ... an instantiation left none of them */
+    bool is_known() const;
 
   private:
     const Storage *home{};

@@ -622,9 +622,18 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
     auto expanding = expansion(named);
     if (!expanding)
         return expanding.failure();
-    if (expanding->state != Expansion::State::Made)
-        return pattern;
     Location at = pattern.where();
+    if (expanding->state != Expansion::State::Made) {
+        /* (a function parameter pack that is one still, of this pattern) */
+        auto operand = pattern.measured_operand();
+        if (!operand)
+            return pattern;
+        auto same = expression(*operand);
+        if (!same)
+            return same.failure();
+        return new (context)
+            PackCount(at, pattern.type(), *same, pattern.measured_type());
+    }
     bool expands = false;
     for (uint32_t i = 0; i < expanding->count; i++)
         expands = expands || element_expands(named, i);
