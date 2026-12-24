@@ -1625,6 +1625,24 @@ static void alloc_move_add(vir::Allocator *a, uint32_t kind, uint32_t dst,
     }
 }
 
+/* move i of ax.pm is in a cycle of more than two registers and no slot: one trip through the
+   scratch register is k + 1 moves, exchanges are 3 (k - 1).  (The pending moves are cycles alone:
+   each destination is read by one of them.) */
+static bool alloc_cycle_is_long(const vir::Allocator *a, uint32_t i)
+{
+    const vir::AllocParallelMove *pm = ax.pm;
+    uint32_t length = 1;
+
+    if (pm[i].dst & VIR_LOCATION_SLOT)
+        return false;
+    for (uint32_t at = pm[i].src; at != pm[i].dst; length++) {
+        if (at & VIR_LOCATION_SLOT)
+            return false;
+        at = pm[ax.ldm[at]].src;
+    }
+    return length > 2;
+}
+
 /* sequence the n parallel moves in ax.pm (unique destinations) into a->move; nmask: the
  * registers of the target's entry state (not free as temporaries) */
 static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
@@ -1716,7 +1734,7 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
             }
             if (t == vir::VirRegisterNone && !(pm[i].dst & VIR_LOCATION_SLOT) &&
                 !(pm[i].src & VIR_LOCATION_SLOT) &&
-                pm[i].kind == vir::VirEditMove &&
+                pm[i].kind == vir::VirEditMove && !alloc_cycle_is_long(a, i) &&
                 /* (an exchange puts d's value where s is) */
                 vir::alloc_register_may_hold(a, pm[i].src, held)) {
                 uint32_t s = vir::alloc_location_index(pm[i].src);

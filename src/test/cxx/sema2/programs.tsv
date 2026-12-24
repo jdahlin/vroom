@@ -2373,6 +2373,7 @@ return-type-enumerator-using-directive	compiles
 returns	compiles
 reversed-member-ambiguity	compiles
 review-overload-cases	compiles
+rotating-values	compiles
 rounding-mode-kept	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	compiles

@@ -1345,8 +1345,9 @@ otherwise is in its slot, stored at its definition; so is every value when one
 of the invokes is laid out behind the pad. A `VB_ADDR`
 block starts with every live-in value in its slot and none in a register. A
 cycle is broken with a free register (one the target's entry state does not
-use), else an exchange of two registers, else the scratch register (a cycle
-through a slot); a move an exchange already did is dropped.
+use), else, when it is of two registers, an exchange of them, else the scratch
+register once (a longer cycle, or one through a slot); a move an exchange
+already did is dropped.
 
 **Webs.** A block parameter and its `br` arguments (not constants) are one
 variable, a web (union-find). Two webs are not joined when both have a
