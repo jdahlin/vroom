@@ -657,6 +657,11 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         return within_lifetime(call);
     case BuiltinId::Launder:
         return prvalue(*call.arguments().begin());
+    /* (arm64's spellings of these are not marked constexpr) */
+    case BuiltinId::Bitreverse:
+    case BuiltinId::Clrsb:
+    case BuiltinId::StdcLeadingZeros:
+        return arithmetic(call, builtin);
     case BuiltinId::Library:
         if (Optional<Evaluated> made = library_builtin(call))
             return *made;
@@ -700,7 +705,8 @@ Evaluated Evaluator::lock_free_query(Expression call, BuiltinId id)
     if (!size)
         return size;
     bool free = std::has_single_bit(size.value) && size.value <= 8;
-    if (++next != arguments.end() && free) {
+    /* (a byte is aligned wherever it is) */
+    if (++next != arguments.end() && free && size.value != 1) {
         Expression pointer = *next;
         while (pointer.kind() == ExpressionKind::Conversion &&
                !pointer.is_null_pointer_constant())

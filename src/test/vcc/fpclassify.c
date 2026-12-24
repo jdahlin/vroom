@@ -13,5 +13,8 @@ static int check_##suffix(void) { \
 CHECK(float, f, __FLT_MIN__, __FLT_DENORM_MIN__)
 CHECK(double, , __DBL_MIN__, __DBL_DENORM_MIN__)
 CHECK(long double, l, __LDBL_MIN__, __LDBL_DENORM_MIN__)
+static int constant_sign[] = {__builtin_signbitf(-1.0f), __builtin_signbitl(-1.0L),
+ __builtin_signbitf(1.0f), __builtin_signbitl(1.0L)};
+static int check_sign(void) { return !constant_sign[0] || !constant_sign[1] || constant_sign[2] || constant_sign[3]; }
 static int constant_class = __builtin_fpclassify(11,22,33,44,55,1.0);
-int main(void) { return constant_class != 33 || check_f() || check_() || check_l(); }
+int main(void) { return constant_class != 33 || check_f() || check_() || check_l() || check_sign(); }
