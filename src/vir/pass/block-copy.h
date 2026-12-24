@@ -49,10 +49,10 @@ struct BlockCopy {
     {
         const vir::Function *f = ed->f;
 
-        for (uint32_t i = 0; i < ed->old_debug_value_count; i++)
-            if (f->debug_values[i].before == v)
-                debug_value_make(f->debug_values[i],
-                                 of(f->debug_values[i].value));
+        for (uint32_t i = ed->debug_value_from(v);
+             i < ed->old_debug_value_count && f->debug_values[i].before == v;
+             i++)
+            debug_value_make(f->debug_values[i], of(f->debug_values[i].value));
     }
 
     void debug_value_make(vir::DebugValue d, uint32_t v) const

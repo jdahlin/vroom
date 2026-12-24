@@ -1,0 +1,45 @@
+; FORMAT: diff
+-; PASSES: canon,thread-branches
+-; CHANGES: no
+-; where the sides meet is where an exception lands: a landing pad takes no parameters
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+extern @__gxx_personality_v0
+-sig %v = () -> none
+-sig %s = (int, int, int) -> int
+-func @f %s personality @__gxx_personality_v0 {
++sig %s0 = () -> none
++sig %s1 = (int, int, int) -> int
++
++func @f %s1 personality @__gxx_personality_v0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v0
+  brif v3, b1, b2
+b1:
+  v4:i64 = mul v1, 3
+  br b3(v4)
+b2:
+  v5:i64 = xor v1, 7
+  br b3(v5)
+b3(v6:i64):
+  v7:i64 = add v6, v2
+  brif v3, b4, b5
+b4:
+-  invoke @g %v () -> b7 unwind b6
++  invoke @g %s0 () -> b7 unwind b6
+b5:
+-  invoke @h %v () -> b8 unwind b6
++  invoke @h %s0 () -> b8 unwind b6
+b6 lpad:
+  v8:multi = landingpad catchall
+  ret v7
+b7:
+  ret v1
+b8:
+  ret v2
+}

@@ -113,7 +113,8 @@ Template:
   whatever list came next in the pool.
 - **Why nothing caught it**: the pass's fixtures had one value to merge, or no list right behind.
 - **Fix and test**: the jumps get their new lists before anything is renamed; the fixture above
-  (without the fix: the loop multiplies by one side's value).
+  (without the fix: the loop multiplies by one side's value).  Ordinary code met it too:
+  `cxx/run/branch-decided-value-passed-on.cpp` lost an assignment at `-O2` without the fix.
 - **Class**: a new one: a length kept somewhere else than the list.
 - **Structure**: the list has its length, and the verifier compares it with the target's.
 
