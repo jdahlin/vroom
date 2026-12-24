@@ -21,6 +21,27 @@ static_assert(noexcept(M()) && !noexcept(N()));
 static_assert(noexcept(D{}) && !noexcept(E{}));
 static_assert(__is_nothrow_constructible(D) && !__is_nothrow_constructible(E));
 
+// the first use of each class is in the unevaluated operand
+struct First {
+    template <class T = int> First(T = 0) noexcept(sizeof(T) == 4);
+};
+struct Derived : First {};
+static_assert(noexcept(Derived()));
+struct Virtual : virtual First {};
+static_assert(noexcept(Virtual()));
+struct Other : First {};
+struct Member {
+    Other o[2];
+    Member() = default;
+};
+static_assert(noexcept(Member()));
+template <class T> struct Holder {
+    T value;
+    Holder() = default;
+};
+struct Third : First {};
+static_assert(__is_nothrow_constructible(Holder<Third>));
+
 int main()
 {
     alignas(P<false>) char place[sizeof(P<false>)];
