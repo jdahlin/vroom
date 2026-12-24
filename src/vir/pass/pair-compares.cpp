@@ -19,6 +19,9 @@
  * them: which of the two compares fails is a coin toss, and the processor guesses each by itself.
  * `a || b` is the same with "neither lane".
  *
+ * A chain that is a value (`return a && b;`) has `br J(v15)` in b1, and b3 is `br J(0)`: the one
+ * compare is passed instead.
+ *
  * Everything but the second compare is computed in front of the first already; only what is
  * computed for these compares alone is taken, and only through an fmin, an fmax or arithmetic:
  * two compares of numbers from memory are as short as they are.  The lanes above the two are
@@ -27,6 +30,7 @@
  * As LLVM's SLP vectorizer on a reduction of compares.
  */
 #include <array>
+#include <utility>
 
 #include "../vir-internal.h"
 #include "vir/alias.h"
@@ -40,13 +44,15 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t PAIRS_MAX = 64, PAIR_DEPTH_MAX = 4;
+constexpr uint32_t PAIRS_MAX = 64, PAIR_DEPTH_MAX = 4, PAIR_ARGUMENTS_MAX = 16;
 
 struct PairCompare {
     uint32_t block = 0;
     std::array<uint32_t, 2> compare = {};
     uint32_t to = 0, other = 0; /* where both hold, or neither does; else */
     bool any = false;           /* a || b */
+    uint32_t jump =
+        0; /* the chain is a value: the `br` that passes the second */
 };
 
 /* the block an empty one without parameters leads on to, else b itself */
@@ -59,6 +65,31 @@ uint32_t led_on(const vir::Function *f, uint32_t b)
         !f->blocks[out.a].parameter_count)
         return out.a;
     return b;
+}
+
+/* `jump` passes the compare it is behind once, and the block `away`, a jump to the same place, passes
+   the constant `known` there and otherwise the same */
+bool value_passed(const vir::Function *f, uint32_t jump, uint32_t compare,
+                  uint32_t away, int64_t known)
+{
+    const vir::Insn &in = f->insns[jump];
+    const vir::Insn &out = f->insns[vir::block_terminator(f, away)];
+
+    if (f->blocks[away].insn_count != 1 || out.op != vir::Op::Br ||
+        out.a != in.a || f->blocks[in.a].parameter_count > PAIR_ARGUMENTS_MAX)
+        return false;
+    bool alike = true;
+    for (uint32_t i = 0; i < f->blocks[in.a].parameter_count; i++) {
+        const uint32_t x = f->extra[in.c + i], y = f->extra[out.c + i];
+        int64_t k = 0;
+
+        if (x == compare)
+            alike =
+                alike && vir::alias::integer_constant(f, y, &k) && k == known;
+        else
+            alike = alike && x == y;
+    }
+    return alike;
 }
 
 struct PairFinder {
@@ -172,17 +203,24 @@ bool pair_find(PairFinder &finder, uint32_t b, PairCompare *pair)
             continue;
         const vir::Insn &second = f->insns[n.first],
                         &branch = f->insns[n.first + 1];
-        if (second.op != vir::Op::Fcmp || branch.op != vir::Op::Brif ||
-            branch.a != n.first || finder.uses[n.first] != 1 ||
+        if (second.op != vir::Op::Fcmp || finder.uses[n.first] != 1 ||
             (second.flags & 15) != (first.flags & 15))
             continue;
-        uint32_t to = branch.b, other = branch.c;
-        if (any) {
-            to = branch.c;
-            other = branch.b;
-        }
-        if (led_on(f, away) != led_on(f, other))
+        uint32_t to = 0, other = 0, jump = 0;
+        if (branch.op == vir::Op::Brif && branch.a == n.first) {
+            to = branch.b;
+            other = branch.c;
+            if (any)
+                std::swap(to, other);
+            if (led_on(f, away) != led_on(f, other))
+                continue;
+        } else if (branch.op == vir::Op::Br) {
+            jump = n.first + 1;
+            if (!value_passed(f, jump, n.first, away, any))
+                continue;
+        } else {
             continue;
+        }
         finder.end = k.first + k.insn_count;
         finder.first_quiet = finder.end;
         while (finder.first_quiet > k.first + k.parameter_count &&
@@ -202,7 +240,8 @@ bool pair_find(PairFinder &finder, uint32_t b, PairCompare *pair)
                                 .compare = {c0, c1},
                                 .to = to,
                                 .other = other,
-                                .any = any};
+                                .any = any,
+                                .jump = jump};
             return true;
         }
     }
@@ -233,9 +272,28 @@ void pair_compare_make(vir::Editor &ed, const PairCompare &pair)
         make.insn(vir::Op::Vextract, vir::Type::I64, lanes, 0, 0);
     const uint32_t wanted =
         make.insn(vir::Op::Iconst, vir::Type::I64, 0, bits, bits);
-    make.insn(vir::Op::Brif, vir::Type::Void,
-              make.insn(vir::Op::Icmp, vir::Type::I32, both, wanted, 0),
-              pair.to, pair.other);
+    /* (neither lane: the value is that one does) */
+    auto condition = vir::IntCondition::Eq;
+    if (pair.jump && pair.any)
+        condition = vir::IntCondition::Ne;
+    const uint32_t holds =
+        make.insn(vir::Op::Icmp, vir::Type::I32, both, wanted, 0,
+                  static_cast<uint16_t>(condition));
+    if (!pair.jump) {
+        make.insn(vir::Op::Brif, vir::Type::Void, holds, pair.to, pair.other);
+        return;
+    }
+    const uint32_t compare = pair.jump - 1;
+    const vir::Insn jump = f->insns[pair.jump];
+    std::array<uint32_t, PAIR_ARGUMENTS_MAX> passed = {};
+    const uint32_t count = f->blocks[jump.a].parameter_count;
+    for (uint32_t i = 0; i < count; i++) {
+        passed[i] = f->extra[jump.c + i];
+        if (passed[i] == compare)
+            passed[i] = holds;
+    }
+    make.insn(vir::Op::Br, vir::Type::Void, jump.a, jump.b,
+              vir::extra_add(f, passed.data(), count));
 }
 
 } // namespace

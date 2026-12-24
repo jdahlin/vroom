@@ -2235,6 +2235,7 @@ over.over-overload-set-to-enum-reference	compiles
 over.over-qualified-argument	compiles
 over.over-template-id-pack-value-use	compiles
 over.over-template-id-sfinae	compiles
+overlap-in-one-compare	compiles
 overload-address-function-and-nominated-template	compiles
 overload-address-template-argument	compiles
 overload-address	compiles

@@ -1,29 +1,48 @@
-; PASSES: canon,pair-compares
-; CHANGES: v0
-; two compares of v1 from memory are as short as one of lanes, but are two branches
+; FORMAT: diff
+-; PASSES: canon,pair-compares
+-; CHANGES: v0
+-; two compares of numbers from memory are as short as one of lanes, but are two branches
 vir 1
 target x86_64-linux
-sig %s = (int, int) -> int
-func @f %s {
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
 b0:
-  v2:ptr = param 0.0
-  v3:ptr = param 1.0
-  nL:f32 = load.4 v2 align 4
-  nRp:ptr = ptradd v3, 8
-  nR:f32 = load.4 nRp align 4
-  nTp:ptr = ptradd v2, 4
-  nT:f32 = load.4 nTp align 4
-  nBp:ptr = ptradd v3, 12
-  nB:f32 = load.4 nBp align 4
-  v4:i32 = fcmp.olt nL, nR
-  brif v4, b1, b3
+-  v2:ptr = param 0.0
+-  v3:ptr = param 1.0
+-  v7:f32 = load.4 v2 align 4
+-  v8:ptr = ptradd v3, 8
+-  v9:f32 = load.4 v8 align 4
+-  v10:ptr = ptradd v2, 4
+-  v11:f32 = load.4 v10 align 4
+-  v12:ptr = ptradd v3, 12
+-  v13:f32 = load.4 v12 align 4
+-  v4:i32 = fcmp.olt v7, v9
+-  brif v4, b1, b3
++  v0:ptr = param 0.0
++  v1:ptr = param 1.0
++  v2:f32 = load.4 v0 align 4
++  v3:ptr = ptradd v1, 8
++  v4:f32 = load.4 v3 align 4
++  v5:ptr = ptradd v0, 4
++  v6:f32 = load.4 v5 align 4
++  v7:ptr = ptradd v1, 12
++  v8:f32 = load.4 v7 align 4
++  v9:i32 = fcmp.olt v2, v4
++  brif v9, b1, b3
 b1:
-  v5:i32 = fcmp.olt nT, nB
-  brif v5, b2, b3
+-  v5:i32 = fcmp.olt v11, v13
+-  brif v5, b2, b3
++  v10:i32 = fcmp.olt v6, v8
++  brif v10, b2, b3
 b2:
-  v0:i64 = iconst 1
-  ret v0
+-  v0:i64 = iconst 1
+-  ret v0
++  ret 1:i64
 b3:
-  v6:i64 = iconst 0
-  ret v6
+-  v6:i64 = iconst 0
+-  ret v6
++  ret 0:i64
 }
