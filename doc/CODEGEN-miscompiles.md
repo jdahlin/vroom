@@ -105,6 +105,17 @@ Template:
 - **Structure**: constants are evaluated with the parameters the checker uses
   (`Program::with_parameters`), and an impl is used only when it is the one match.
 
+### 2026-12-24 Rust: `ref` on a `str` or a slice has no length
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `fn a(s: &str) -> usize { let ref r = *s; r.len() }` gave 0, or what the slot held.
+- **Root cause**: a pattern is matched against an address alone, and `bind` stored that one word in the
+  two-word slot of `r`.
+- **Why nothing caught it**: every `ref` in the tests was to a value with a size.
+- **Fix and test**: the address of an unsized value in a pattern is that of a reference to it
+  (`FunctionLowering::matched_at`), which `bind` copies whole; `rust/run/patterns.rs`.
+- **Class**: A (the length is dropped on the way, and the store cannot tell).
+- **Structure**: patterns could be given a `Reached`, as places are, in place of a bare `Value`.
+
 ### 2026-12-24 Rust: a macro takes the rule for a literal
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `outer!(1 + 2)`, whose `$e:expr` is given on to a macro with the rules `($l:literal)`,

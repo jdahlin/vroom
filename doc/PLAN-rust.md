@@ -164,10 +164,15 @@ Found by a review of the first version, not fixed yet:
 - Two impls overlap only if the types have the bounds today; rustc also
   refuses what another crate could add.  Of what `derive(Copy)` needs, the
   fields of a struct with generics are not checked.
-- Bounds on a literal whose type is open, each of which asks for two more, are
-  E0275 after 65,536 steps; rustc remembers the answers and goes on.
+- Bounds each of which asks for two more, 15 types deep or more, are E0275
+  after 65,536 steps; rustc remembers the answers and goes on.
 - A struct whose last field has no size (`S<[u32]>`) is not supported.
-- `<` of a tuple calls the elements' `partial_cmp`, never their own `lt`.
+- `<` of a tuple calls the elements' `partial_cmp`, never their own `lt`, and
+  `.ne()` of one, unlike `!=`, their `eq`.
+- A `panic!` or a false `assert!` in a constant is reported only where
+  `constant.cpp` can tell that it is reached: not in a `const fn`, nor behind
+  a condition on a `let` variable; it panics when the program runs, or not at
+  all if nothing uses the constant.
 - With the stand-in library: `T: Shl<u32>` and `&T: Add` as bounds for numbers,
   `std::ops::{Index, IndexMut, Deref}` and `size_of_val`.
 - What core's own files derive beyond the five supported traits (`Hash`,

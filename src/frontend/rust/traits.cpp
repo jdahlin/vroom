@@ -224,6 +224,17 @@ void Program::collect_bounds(const List<Path *> &paths, Type *self,
     }
 }
 
+bool Program::names_parameter(const Bound &bound)
+{
+    bool found = false;
+    for (Type *argument : bound.trait.arguments)
+        found = found || types.resolve(argument, false)->has_parameter;
+    if (!found && bound.path)
+        for (const TypeBinding &binding : bound.path->last().bindings)
+            found = found || convert(*binding.type, *bound.in)->has_parameter;
+    return found;
+}
+
 Match Program::match_bounds(const TraitRef &wanted, bool commits,
                             const Bound *&by)
 {
@@ -263,6 +274,8 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
     size_t before = types.mark();
     Bound *chosen = nullptr;
     for (Bound *bound : bounds) {
+        if (!names_parameter(*bound))
+            continue;
         size_t mark = types.mark();
         bool fits = true, is_same = chosen != nullptr;
         for (uint32_t i = 0; i < wanted.arguments.count; i++) {
@@ -344,6 +357,21 @@ Type *Program::bounded_type(const Bound &by, Name name)
 
 /* ---- associated types ---- */
 
+void Program::add_declaring(TraitRef &found, const TraitRef &own,
+                            bool &is_ambiguous)
+{
+    if (!own)
+        return;
+    if (!found) {
+        found = own;
+        return;
+    }
+    is_ambiguous = is_ambiguous || found.trait != own.trait;
+    for (uint32_t i = 0; i < own.arguments.count && !is_ambiguous; i++)
+        is_ambiguous = types.resolve(found.arguments[i], false) !=
+                       types.resolve(own.arguments[i], false);
+}
+
 TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                                   const Environment &in)
 {
@@ -361,12 +389,10 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                 continue;
             is_here = true;
             for (const Path *bound : g.bounds)
-                if (TraitRef own =
-                        declaring(convert_trait(*bound, of, in, false), name)) {
-                    is_ambiguous =
-                        is_ambiguous || (found && found.trait != own.trait);
-                    found = own;
-                }
+                add_declaring(
+                    found,
+                    declaring(convert_trait(*bound, of, in, false), name),
+                    is_ambiguous);
         }
         if (is_here)
             break;
@@ -378,12 +404,10 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                 path->segments.count != 1 || path->segments[0].name != s.name)
                 continue;
             for (const Path *bound : p.bounds)
-                if (TraitRef own =
-                        declaring(convert_trait(*bound, of, in, false), name)) {
-                    is_ambiguous =
-                        is_ambiguous || (found && found.trait != own.trait);
-                    found = own;
-                }
+                add_declaring(
+                    found,
+                    declaring(convert_trait(*bound, of, in, false), name),
+                    is_ambiguous);
         }
     if (is_ambiguous)
         unit.error(s.at, "E0221",

@@ -16,6 +16,9 @@ trait-coherence.rs:42:6: error: only traits defined in the current crate can be 
 trait-coherence.rs:54:5: error: a type parameter must be used as an argument of a type of this crate [E0210]
    54 | impl<T> Add<A> for T {
       |     ^
+trait-coherence.rs:66:6: error: conflicting implementations of trait `Copy` [E0119]
+   66 | impl Copy for Twice {}
+      |      ^
 trait-coherence.rs:62:15: error: `Copy` cannot be derived for `Copied`, whose field is not [E0204]
    62 | struct Copied(A);
       |               ^

@@ -38,11 +38,21 @@ Value FunctionLowering::local_slot(Local *local)
     return local->slot;
 }
 
+Value FunctionLowering::matched_at(Expression *e)
+{
+    Reached at = reach(e);
+    if (used_type(e)->is_unsized())
+        return reference_to(at, {});
+    return at.address;
+}
+
 /* what p names, its value at address: a copy of it, or its address */
 void FunctionLowering::bind(Pattern *p, Type *t, Value address)
 {
     Value slot = local_slot(p->local);
-    if (p->binds_reference)
+    if (p->binds_reference && t->is_unsized())
+        store(p->local->type, slot, address);
+    else if (p->binds_reference)
         store_scalar(Scalar::Ptr, slot, address);
     else
         store(t, slot, load(t, address));

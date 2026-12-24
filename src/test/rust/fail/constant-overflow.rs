@@ -22,3 +22,7 @@ const PASSES: u32 = {
 };
 #[no_mangle]
 pub fn passes() -> u32 { PASSES }
+
+const FALSE: () = assert!(1 > 2, "no");
+const TRUE: () = assert!(1 + 1 == 2);
+const LENGTH: [u8; 0] = [0; 1 - 2];

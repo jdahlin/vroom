@@ -100,7 +100,38 @@ fn increased(x: i32) -> i32 {
     x + 1
 }
 
+/* a bound that names no parameter does not decide what 1 is */
+trait Sel {
+    fn s(self) -> i32;
+}
+impl Sel for u8 {
+    fn s(self) -> i32 {
+        8
+    }
+}
+impl Sel for i32 {
+    fn s(self) -> i32 {
+        32
+    }
+}
+fn a<T>(_: T) -> i32
+where
+    u8: Sel,
+{
+    1.s()
+}
+fn b() -> i32
+where
+    u8: Sel,
+{
+    1.s()
+}
+fn literals() {
+    println!("{} {}", a(1u8), b());
+}
+
 fn main() {
+    literals();
     println!("{} {}", doubled(3.0), doubled(Vector(4.0)).0);
     println!("{} {}", scaled(1.5, 3.0), scaled(0.5, Vector(4.0)).0);
     println!("{:?}", known(1.5));

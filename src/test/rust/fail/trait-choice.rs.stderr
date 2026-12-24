@@ -1,21 +1,24 @@
 trait-choice.rs:41:8: error: multiple applicable items in scope [E0034]
    41 |     T::N
       |        ^
-trait-choice.rs:43:23: error: ambiguous associated type `O` in bounds of `T` [E0221]
-   43 | fn named<T: P + Q>(_: T::O) {}
+trait-choice.rs:53:23: error: ambiguous associated type `O` in bounds of `T` [E0221]
+   53 | fn named<T: P + Q>(_: T::O) {}
       |                       ^
-trait-choice.rs:51:23: error: multiple applicable items in scope [E0034]
-   51 |     println!("{}", A::N);
+trait-choice.rs:52:40: error: ambiguous associated type `O` in bounds of `T` [E0221]
+   52 | fn typed<T: Typed<u8> + Typed<u16>>(_: T::O) {}
+      |                                        ^
+trait-choice.rs:62:23: error: multiple applicable items in scope [E0034]
+   62 |     println!("{}", A::N);
       |                       ^
-trait-choice.rs:52:31: error: no variant, function or constant named `N` found for type `A` [E0599]
-   52 |     println!("{}", hidden::A::N);
+trait-choice.rs:63:31: error: no variant, function or constant named `N` found for type `A` [E0599]
+   63 |     println!("{}", hidden::A::N);
       |                               ^
-trait-choice.rs:53:22: error: type annotations needed: several impls have the constant [E0283]
-   53 |     let x = [0u8; A::M];
+trait-choice.rs:64:22: error: type annotations needed: several impls have the constant [E0283]
+   64 |     let x = [0u8; A::M];
       |                      ^
-trait-choice.rs:54:32: error: type annotations needed: several impls have the constant [E0283]
-   54 |     let y = [0u8; <A as R<_>>::M];
+trait-choice.rs:65:32: error: type annotations needed: several impls have the constant [E0283]
+   65 |     let y = [0u8; <A as R<_>>::M];
       |                                ^
-trait-choice.rs:55:29: error: type annotations needed: several impls have the constant [E0283]
-   55 |     let z = [0u8; <_ as P>::N];
+trait-choice.rs:66:29: error: type annotations needed: several impls have the constant [E0283]
+   66 |     let z = [0u8; <_ as P>::N];
       |                             ^

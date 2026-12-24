@@ -296,7 +296,9 @@ const Expression *Program::overflowing(const Expression *e,
             evaluate(*e->left, types.boolean, in, bits) == Evaluation::Done)
             found = overflowing(next_of(*e, bits != 0), in);
         break;
-    /* (which arm, and whether a loop's body, is not known) */
+    /* (which arm, and whether a loop's body, is not known; an array's length
+       is reported by length_of) */
+    case Expression::Kind::Repeat:
     case Expression::Kind::Match:
     case Expression::Kind::While:
     case Expression::Kind::Loop:
@@ -321,7 +323,11 @@ const Expression *Program::overflowing(const Expression *e,
             found = overflowing(e->block->tail, in);
         break;
     }
-    if (e->kind == Expression::Kind::Macro && e->macro == Macro::Panic)
+    if (e->kind == Expression::Kind::Macro &&
+        (e->macro == Macro::Panic ||
+         (e->macro == Macro::Assert &&
+          evaluate(*e->left, types.boolean, in, bits) == Evaluation::Done &&
+          !bits)))
         found = e;
     if (!found &&
         (e->kind == Expression::Kind::Binary ||

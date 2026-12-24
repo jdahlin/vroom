@@ -45,8 +45,10 @@ void Program::place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
 
 Type *Program::field_type(Type *adt, const Variant &v, uint32_t i)
 {
-    Environment in{
-        .inner = adt->adt->generics, .arguments = adt->arguments, .self = adt};
+    Environment in{.inner = adt->adt->generics,
+                   .arguments = adt->arguments,
+                   .self = adt,
+                   .module = adt->adt->module};
     return convert(*v.fields[i].type, in);
 }
 

@@ -40,6 +40,16 @@ impl R<u8> for A {
 fn constant<T: P + Q>() -> usize {
     T::N
 }
+trait Typed<A> {
+    type O;
+}
+impl Typed<u8> for A {
+    type O = u8;
+}
+impl Typed<u16> for A {
+    type O = u8;
+}
+fn typed<T: Typed<u8> + Typed<u16>>(_: T::O) {}
 fn named<T: P + Q>(_: T::O) {}
 
 fn first() {
@@ -48,6 +58,7 @@ fn first() {
 fn main() {
     first();
     named::<A>(1);
+    typed::<A>(1);
     println!("{}", A::N);
     println!("{}", hidden::A::N);
     let x = [0u8; A::M];

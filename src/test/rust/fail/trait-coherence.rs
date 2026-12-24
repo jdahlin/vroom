@@ -61,4 +61,8 @@ impl<T> Add<A> for T {
 #[derive(Clone, Copy)]
 struct Copied(A);
 
+#[derive(Clone, Copy)]
+struct Twice(i32);
+impl Copy for Twice {}
+
 fn main() {}

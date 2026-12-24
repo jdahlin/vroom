@@ -195,6 +195,13 @@ void Checker::check_coherence(Impl &i)
                        "implemented for types defined outside of it");
         if (is_open || !is_own)
             return;
+        const Type *self = TypeTable::known(in.self);
+        if (i.trait == program.copy_trait && self->is(Type::Kind::Adt) &&
+            (self->adt->derives & derive::Copy)) {
+            unit.error(i.at, "E0119",
+                       "conflicting implementations of trait `Copy`");
+            return;
+        }
     }
     /* (an impl is in the list before those that come before it) */
     for (Impl *other = i.next_of_trait; other; other = other->next_of_trait)

@@ -26,7 +26,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         }
         /* a place's value is looked at where it is: `let ref x = y`; what
            the pattern takes it copies */
-        Value address = reach(s.value).address;
+        Value address = matched_at(s.value);
         if (!s.otherwise) {
             match_all(s.pattern, t, address);
             continue;
@@ -62,7 +62,7 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
         }
         if (e->kind == Expression::Kind::Let) {
             Type *t = used_type(e->left);
-            match_pattern(e->pattern, t, reach(e->left).address, no);
+            match_pattern(e->pattern, t, matched_at(e->left), no);
             b.branch(yes);
             return;
         }
@@ -218,7 +218,7 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
 Value FunctionLowering::evaluate_match(Expression *e, Value into)
 {
     Type *t = e->type, *matched = used_type(e->left);
-    Value address = reach(e->left).address;
+    Value address = matched_at(e->left);
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
     Label end = b.label();

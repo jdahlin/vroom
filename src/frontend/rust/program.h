@@ -267,6 +267,12 @@ class Program
        parameter of its own */
     Type *bounded_type(const Bound &by, Name name);
     bool is_transparent(const List<Path *> &bounds) const;
+    /* the bound says something of a parameter: any other is true or not
+       whatever the function is called with, and decides nothing in it */
+    bool names_parameter(const Bound &bound);
+    /* one more trait that declares T::name; two are ambiguous */
+    void add_declaring(TraitRef &found, const TraitRef &own,
+                       bool &is_ambiguous);
     const Environment *kept(const Environment &in);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Match is_callable(const TraitRef &wanted, bool commits);

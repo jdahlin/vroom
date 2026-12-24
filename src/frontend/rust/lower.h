@@ -209,6 +209,9 @@ class FunctionLowering
     /* ... which matches everything */
     void match_guarded(const Arm &arm, Type *matched, Value address, Label no);
     void match_all(Pattern *p, Type *t, Value address);
+    /* a pattern's `address`: where e is; of an unsized type, where a reference
+       to it is */
+    Value matched_at(Expression *e);
     void bind(Pattern *p, Type *t, Value address);
     Value local_slot(Local *local);
     void test(Value condition, Label no);
