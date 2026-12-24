@@ -163,6 +163,24 @@ class LaneOperations
     bool plan_convert(Steps &steps, uint32_t lanes, Scalar from,
                       Scalar to) const;
     Value run(const Steps &steps, Value v);
+    /* the lanes of up to 64 bytes in registers of 16 */
+    struct Row {
+        std::array<Value, 4> items = {};
+        uint32_t count = 0;
+    };
+    bool convert_whole(const LaneOperand &out, Scalar to, uint64_t count,
+                       const LaneOperand &x, Scalar from);
+    bool convert_by_halves(const LaneOperand &out, Scalar to, uint64_t count,
+                           const LaneOperand &x, Scalar from);
+    void widen(Row &row, uint32_t lanes, uint32_t from, bool is_signed);
+    void cut(Row &row, uint32_t from, uint32_t to, bool is_signed);
+    void pack(Row &row, uint32_t from, bool is_signed);
+    Value to_float(Value v, bool is_signed);
+    Value from_float(Value v, bool is_signed);
+    /* a o b, both 16 bytes, by the instruction of this name */
+    Value both(const char *mnemonic, Value x, Value y);
+    /* v shifted by a constant count */
+    Value shifted(const char *mnemonic, Value v, uint32_t bits);
     Value load_part(const LaneOperand &x, uint64_t at, uint32_t bytes);
     void store_part(const LaneOperand &out, uint64_t at, Value v,
                     uint32_t bytes);

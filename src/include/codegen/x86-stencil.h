@@ -57,6 +57,9 @@ bool x64_operator_named(const char *mnemonic, int count, uint32_t *code);
 bool x64_operator_with_immediate(const char *mnemonic, uint32_t immediate,
                                  uint32_t *code);
 bool x64_unary_operator_named(const char *mnemonic, uint32_t *code);
+/* a shift of each lane by a constant count (psrlw, pslldq, ...) */
+bool x64_operator_by_count(const char *mnemonic, uint32_t count,
+                           uint32_t *code);
 bool x64_unary_operator_with_immediate(const char *mnemonic, uint32_t immediate,
                                        uint32_t *code);
 

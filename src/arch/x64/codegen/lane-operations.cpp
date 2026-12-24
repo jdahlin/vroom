@@ -150,9 +150,12 @@ Value LaneOperations::load_part(const LaneOperand &x, uint64_t at,
         address = b.offset(address, static_cast<int64_t>(at));
     /* (the high half is unspecified: an 8-byte part's is never read) */
     uint32_t low = 0;
-    if (bytes == 8 && x64_operator_named("movq", -1, &low)) {
+    if (bytes < 16 && x64_operator_named("movq", -1, &low)) {
+        Scalar whole = Scalar::F64;
+        if (bytes == 4)
+            whole = Scalar::F32;
         Value v = b.load({.address = address,
-                          .scalar = Scalar::F64,
+                          .scalar = whole,
                           .align = align_at(x.align, at)});
         return b.x86(vir::Type::I64x2, v, v, low);
     }
@@ -165,6 +168,14 @@ void LaneOperations::store_part(const LaneOperand &out, uint64_t at, Value v,
     Value address = out.address;
     if (at)
         address = b.offset(address, static_cast<int64_t>(at));
+    if (bytes == 4) {
+        b.store(
+            {.address = address,
+             .scalar = Scalar::F32,
+             .align = align_at(out.align, at)},
+            b.extract_lane(vir::Type::F32, b.bitcast(v, vir::Type::F32x4), 0));
+        return;
+    }
     if (bytes == 8) {
         b.store(
             {.address = address,
@@ -715,14 +726,180 @@ Value LaneOperations::run(const Steps &steps, Value v)
     return v;
 }
 
+Value LaneOperations::both(const char *mnemonic, Value x, Value y)
+{
+    uint32_t code = 0;
+    if (!x64_operator_named(mnemonic, -1, &code))
+        return x;
+    return b.x86(vir::Type::I64x2, x, y, code);
+}
+
+Value LaneOperations::shifted(const char *mnemonic, Value v, uint32_t bits)
+{
+    uint32_t code = 0;
+    if (!x64_operator_by_count(mnemonic, bits, &code))
+        return v;
+    return b.x86(vir::Type::I64x2, v, v, code);
+}
+
+/* the lanes of a row, integers of `from` bytes, each twice as wide: a lane joined with zeros, or
+   with itself and shifted down */
+void LaneOperations::widen(Row &row, uint32_t lanes, uint32_t from,
+                           bool is_signed)
+{
+    static constexpr std::array<const char *, 2> low = {"punpcklbw",
+                                                        "punpcklwd"};
+    static constexpr std::array<const char *, 2> high = {"punpckhbw",
+                                                         "punpckhwd"};
+    static constexpr std::array<const char *, 2> shift = {"psraw", "psrad"};
+    const uint32_t width = from - 1;
+    Row wide;
+    for (uint32_t i = 0; i < row.count; i++) {
+        const Value v = row.items[i];
+        Value other = v;
+        if (!is_signed)
+            other = pattern_lanes(0, 16);
+        for (const auto &names : {low, high}) {
+            if (wide.count * 16 >= lanes * from * 2)
+                break;
+            Value made = both(names[width], v, other);
+            if (is_signed)
+                made = shifted(shift[width], made, from * 8);
+            wide.items[wide.count++] = made;
+        }
+    }
+    row = wide;
+}
+
+/* the lanes of a row, integers of `from` bytes, cut off to `to` bytes and extended again: the
+   packs saturate what is out of their range.  packssdw's is a signed word, also for a byte */
+void LaneOperations::cut(Row &row, uint32_t from, uint32_t to, bool is_signed)
+{
+    const uint32_t bits = 8 * (from - to);
+    const char *up = "psllw", *down = "psraw";
+    if (from == 4)
+        up = "pslld", down = "psrad";
+    uint64_t kept = 0x00ff00ff00ff00ff;
+    if (from == 4)
+        kept = 0x000000ff000000ff;
+    for (uint32_t i = 0; i < row.count; i++) {
+        if (to == 1 && !is_signed)
+            row.items[i] = both("pand", row.items[i], pattern_lanes(kept, 16));
+        else
+            row.items[i] = shifted(down, shifted(up, row.items[i], bits), bits);
+    }
+}
+
+/* the lanes of a row, integers of `from` bytes that fit, each half as wide */
+void LaneOperations::pack(Row &row, uint32_t from, bool is_signed)
+{
+    const char *name = "packuswb";
+    if (from == 4)
+        name = "packssdw";
+    else if (is_signed)
+        name = "packsswb";
+    Row packed;
+    for (uint32_t i = 0; i < row.count; i += 2) {
+        uint32_t second = i;
+        if (i + 1 < row.count)
+            second = i + 1;
+        packed.items[packed.count++] =
+            both(name, row.items[i], row.items[second]);
+    }
+    row = packed;
+}
+
+/* four dwords as floats.  Unsigned: the two halves of each as the fractions of 2^23 and 2^39, less
+   both, so that the one sum rounds */
+Value LaneOperations::to_float(Value v, bool is_signed)
+{
+    if (is_signed)
+        return both("cvtdq2ps", v, v);
+    Value low =
+        both("por", both("pand", v, pattern_lanes(0x0000ffff0000ffff, 16)),
+             pattern_lanes(0x4b0000004b000000, 16));
+    Value high = both("por", shifted("psrld", v, 16),
+                      pattern_lanes(0x5300000053000000, 16));
+    high = both("subps", high, pattern_lanes(0x5300008053000080, 16));
+    return both("addps", high, low);
+}
+
+/* four floats as dwords.  Unsigned: those from 2^31 convert to 0x80000000, whose sign chooses the
+   conversion of the rest */
+Value LaneOperations::from_float(Value v, bool is_signed)
+{
+    Value whole = both("cvttps2dq", v, v);
+    if (is_signed)
+        return whole;
+    Value rest = both("subps", v, pattern_lanes(0x4f0000004f000000, 16));
+    rest = both("cvttps2dq", rest, rest);
+    return both("por", whole, both("pand", rest, shifted("psrad", whole, 31)));
+}
+
+/* with SSE2 alone: lanes of 1, 2 and 4 bytes, 4 to 16 of them at a time, the narrower side in one
+   register */
+bool LaneOperations::convert_by_halves(const LaneOperand &out, Scalar to,
+                                       uint64_t count, const LaneOperand &x,
+                                       Scalar from)
+{
+    const uint32_t in = scalar_size(from), size = scalar_size(to);
+    const bool float_from = scalar_is_float(from),
+               float_to = scalar_is_float(to);
+    if (!b.targets_x86_64() || !float_bytes || !integer_bytes || in > 4 ||
+        size > 4 || (float_from && in != 4) || (float_to && size != 4) ||
+        (float_from && float_to))
+        return false;
+    const uint32_t wider = std::max(in, size), narrower = std::min(in, size);
+    uint32_t lanes = 16 / narrower;
+    while (lanes > 4 && count % lanes)
+        lanes /= 2;
+    if (count % lanes || lanes < 4 || lanes * wider < 8)
+        return false;
+    for (uint64_t lane = 0; lane < count; lane += lanes) {
+        Row row;
+        const uint32_t read = lanes * in, written = lanes * size;
+        for (uint32_t at = 0; at < read; at += 16)
+            row.items[row.count++] =
+                load_part(x, lane * in + at, std::min(read, 16u));
+        uint32_t width = in;
+        for (; width < size; width *= 2)
+            widen(row, lanes, width, scalar_is_signed(from));
+        /* (a float of what was narrower is one of a small positive dword) */
+        for (uint32_t i = 0; i < row.count; i++) {
+            if (float_to)
+                row.items[i] = to_float(row.items[i], from != Scalar::U32);
+            else if (float_from)
+                row.items[i] = from_float(row.items[i], to != Scalar::U32);
+        }
+        /* (a float has to fit, [conv.fpint]/1; packssdw takes a word for a signed one) */
+        if (width > size && (!float_from || to == Scalar::U16))
+            cut(row, width, size, scalar_is_signed(to));
+        for (; width > size; width /= 2)
+            pack(row, width, scalar_is_signed(to));
+        for (uint32_t i = 0; i < row.count; i++)
+            store_part(out, lane * size + i * uint64_t{16}, row.items[i],
+                       std::min(written, 16u));
+    }
+    return true;
+}
+
 bool LaneOperations::convert(const LaneOperand &out, Scalar to, uint64_t count,
                              const LaneOperand &x, Scalar from)
 {
-    const uint32_t in = scalar_size(from), size = scalar_size(to);
-    const uint32_t wider = std::max(in, size), narrower = std::min(in, size);
     if (from == Scalar::Bool || to == Scalar::Bool || from == Scalar::Ptr ||
         to == Scalar::Ptr)
         return false;
+    return convert_whole(out, to, count, x, from) ||
+           convert_by_halves(out, to, count, x, from);
+}
+
+/* with AVX2's extensions and AVX-512's truncations */
+bool LaneOperations::convert_whole(const LaneOperand &out, Scalar to,
+                                   uint64_t count, const LaneOperand &x,
+                                   Scalar from)
+{
+    const uint32_t in = scalar_size(from), size = scalar_size(to);
+    const uint32_t wider = std::max(in, size), narrower = std::min(in, size);
     /* the lanes of one part: the wider side fills a register (AVX2's
        extensions and up; SSE2 has few) */
     const uint32_t bytes = part_bytes(count * wider, integer_bytes);

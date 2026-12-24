@@ -433,8 +433,9 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         return false;
     uint64_t in = ::codegen::gen::scalar_size(from);
     uint64_t out = ::codegen::gen::scalar_size(to);
-    if (r.target == vir::Target::X8664linux && x.align >= 8 &&
-        source.align >= 8 &&
+    if (r.target == vir::Target::X8664linux &&
+        x.align >= std::min<uint64_t>(8, record(t).bound * out) &&
+        source.align >= std::min<uint64_t>(8, record(t).bound * in) &&
         lane_operations().convert(lane_operand(x), to, record(t).bound,
                                   lane_operand(source), from))
         return true;

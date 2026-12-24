@@ -1068,6 +1068,12 @@ static uint32_t x64_x86_by_count(const char *mnemonic, int count)
     return code | X64X86Shift | static_cast<uint32_t>(count) << 16;
 }
 
+bool x64_operator_by_count(const char *mnemonic, uint32_t count, uint32_t *code)
+{
+    *code = x64_x86_by_count(mnemonic, static_cast<int>(count));
+    return true;
+}
+
 /* the instructions of a planned shuffle */
 static bool x64_shuffle_instructions(const int *bytes, X64X86Shuffle *out)
 {
