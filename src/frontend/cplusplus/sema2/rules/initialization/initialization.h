@@ -434,6 +434,16 @@ class InitializationRules
     Analysed<Expression> conversion_called(Type destination,
                                            Expression initializer,
                                            const UserConversion &chosen);
+    bool list_awaits_instantiation(Type destination, Expression list);
+    Expression dependent_list(Type destination, Expression list, bool copy);
+    Analysed<Expression> aggregate_list_initialize(Type destination, Class c,
+                                                   Expression list,
+                                                   Optional<Expression> single,
+                                                   bool designated, bool copy);
+    Analysed<Expression> scalar_list_initialize(Type destination,
+                                                Expression list,
+                                                Optional<Expression> single,
+                                                bool copy);
     /* [dcl.init.list]/3.5, /3.7: a class's object by a constructor */
     Analysed<Expression> class_list_initialize(Class c, Expression list,
                                                bool copy);
