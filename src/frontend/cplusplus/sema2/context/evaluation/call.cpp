@@ -376,7 +376,7 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
                     .returns_reference =
                         static_cast<bool>(f.return_type().as_reference())};
         Restore<Frame> caller(frame, inner);
-        Restore<uint32_t> deeper(depth, depth + 1);
+        Deeper deeper(depth);
         Restore<Optional<Type>> allocator(allocating);
         if (begins_allocation(f) && f.name() == context.name_of("allocate"))
             allocating = f.return_type().as_pointer()->pointee();

@@ -100,6 +100,57 @@ static Optional<Type> always_pointer(Expression object)
     return none_value;
 }
 
+/* the class `object`, dependent for its operand alone, is cast to, when that is
+   no template's and in none */
+static Optional<Class> cast_to_known_class(Expression object)
+{
+    if (object.kind() != ExpressionKind::Dependent ||
+        object.dependent_form() != DependentForm::Cast)
+        return none_value;
+    Type type = object.type();
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    auto c = type.as_class();
+    if (!c || type.is_dependent() || c->is_pattern() ||
+        Declaration(*c).scope().is_templated())
+        return none_value;
+    return c;
+}
+
+/* [temp.names]/4: `id`, followed by template arguments, names a member
+   template of the class `c`, known in the template's definition */
+Checked ExpressionRules::names_member_template(SyntaxElement id, Class c)
+{
+    if (Checked made = TemplateRules(context).complete(Type::of_class(c));
+        !made)
+        return made;
+    if (!Type::of_class(c).is_complete())
+        return context.ill_formed(id, "expr.ref",
+                                  "member access into incomplete type '{}'",
+                                  Type::of_class(c));
+    Name name = context.name(id);
+    auto member = MemberLookupRules(context).lookup(c, name, id);
+    if (!member)
+        return member.failure();
+    if (member->found.empty()) {
+        if (auto origin = refused_member(context, c, name))
+            return context.refused_quietly(*origin);
+        return context.ill_formed(id, "expr.ref",
+                                  "no member named '{}' in '{}'", name,
+                                  Type::of_class(c));
+    }
+    /* (one of an overload set will do) */
+    bool names_template = false;
+    for (Declaration d : member->found)
+        names_template = names_template || d.as_template();
+    if (!names_template)
+        return context.ill_formed(id, "temp.names",
+                                  "'{}' does not name a template but is "
+                                  "followed by template arguments",
+                                  name);
+    return done;
+}
+
 /* [basic.lookup.classref]/1: whether the entire postfix-expression's
    context has a class template of the name `id`: a < after it is no
    operator, whatever class the object has */
@@ -199,11 +250,21 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         waits = found->dependent;
     }
     if (waits) {
-        if (parts.template_id && !names_class_template(id))
+        /* [temp.names]/4: `template` is written where the object's type is
+           not known: a cast's to a class of no template is, whatever its
+           operand, and the member is found now */
+        Optional<Class> known;
+        if (parts.template_id && !naming && !dependent_qualifier)
+            known = cast_to_known_class(*object);
+        if (known) {
+            if (Checked named = names_member_template(id, *known); !named)
+                return named.failure();
+        } else if (parts.template_id && !names_class_template(id)) {
             if (Checked keyword =
                     DeclarationRules(context).after_template_keyword(id);
                 !keyword)
                 return keyword.failure();
+        }
         Type qualifier = Type::placeholder();
         if (naming)
             qualifier = Type::of_class(*naming);

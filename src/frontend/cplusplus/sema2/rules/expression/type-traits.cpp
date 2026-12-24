@@ -418,8 +418,7 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
 /* the type of an unevaluated operand (its reference gone, as in typeof) */
 Analysed<Type> ExpressionRules::operand_type(SyntaxElement written)
 {
-    Restore<uint32_t> operand_of(context.within.unevaluated,
-                                 context.within.unevaluated + 1);
+    Deeper operand_of(context.within.unevaluated);
     auto e = expression(written);
     if (!e)
         return e.failure();
@@ -537,8 +536,7 @@ Analysed<Expression> ExpressionRules::value_category_trait(
     if (arguments != 1 || syntax::trait_argument_type_id(argument[0]))
         return context.not_yet(written, "ext:clang_type_traits",
                                "this form of the value category traits");
-    Restore<uint32_t> operand_of(context.within.unevaluated,
-                                 context.within.unevaluated + 1);
+    Deeper operand_of(context.within.unevaluated);
     auto operand = expression(argument[0]);
     if (!operand)
         return operand.failure();

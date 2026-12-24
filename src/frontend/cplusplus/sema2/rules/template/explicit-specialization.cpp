@@ -46,7 +46,7 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written,
                                           Optional<MemberFunctionBody> &body)
 {
     Checked result = done;
-    Restore<uint32_t> one_more(specialization_heads, specialization_heads + 1);
+    Deeper one_more(specialization_heads);
     Restore<SyntaxElement> outermost(specialization_head, specialization_head);
     if (!specialization_head)
         specialization_head = written;
@@ -309,7 +309,7 @@ Checked DeclarationRules::explicit_class_specialization(
     Specializations published(context);
     if (auto earlier = published.find(*of, arguments.span())) {
         Class made = *earlier->declaration().as_class();
-        context.access_from = made.members();
+        context.used_by.region = made.members();
         /* (declared again, or first declared after its definition) */
         if (!written && made.explicitly() == Explicitly::Specialized)
             return done;
@@ -340,7 +340,7 @@ Checked DeclarationRules::explicit_class_specialization(
     }
     Class made = context.declare_hidden_class(of->scope(), context.location(id),
                                               name, *key);
-    context.access_from = made.members();
+    context.used_by.region = made.members();
     published.add(*of, arguments.span(), made);
     published.explicitly(made, Explicitly::Specialized);
     if (!written)
@@ -425,7 +425,7 @@ Checked DeclarationRules::explicit_member_class_specialization(
         !checked)
         return checked;
     Class made = *declared;
-    context.access_from = made.members();
+    context.used_by.region = made.members();
     made.defined_with(context, *key);
     made.add_symbol_attributes(context, effects.symbol);
     EnteredScope in(context, made.scope());
@@ -565,7 +565,7 @@ Checked DeclarationRules::explicit_function_specialization(
     auto chosen = specialized_function(*meaning, specifiers);
     if (!chosen)
         return chosen.failure();
-    context.access_as = *chosen;
+    context.used_by.entity = *chosen;
     /* (in a member template's specialization the template's own head
        follows) */
     if (!specializing_member_template)
@@ -617,7 +617,7 @@ Analysed<Scope> DeclarationRules::specialized_in(SyntaxElement declarator)
     auto nominated = declarator_qualifier(id);
     if (!nominated)
         return nominated;
-    context.access_from = *nominated;
+    context.used_by.region = *nominated;
     return nominated;
 }
 
@@ -831,7 +831,7 @@ Checked DeclarationRules::specialization_declarator(
     context.drop_parameters(meaning->parameters);
     if (!declared)
         return declared.failure();
-    context.access_as = *declared;
+    context.used_by.entity = *declared;
     return noreturn_declared(*meaning, specifiers.attributes, *declared, true);
 }
 
