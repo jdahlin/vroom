@@ -1,6 +1,5 @@
 /*
- * The thread pool and the CPU budget behind task.h; the design and its
- * reasons are doc/quality/WORK-scheduler.md.
+ * The thread pool and the CPU budget behind task.h.
  *
  * One mutex guards everything that decides who runs: the open loops that
  * still want helpers, the job queue, the idle stack, the running count.  It

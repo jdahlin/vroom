@@ -1,6 +1,6 @@
 /*
  * vtask: the one thread pool of the process, and the budget of CPU threads
- * that every part of vcc draws from (doc/quality/WORK-scheduler.md).
+ * that every part of vcc draws from.
  *
  * The budget is the number of threads that may run CPU work at once:
  * pool threads inside an item or a job, plus outside threads (main

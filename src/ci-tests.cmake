@@ -33,7 +33,7 @@ ci_test(arm64 vir-run-check "" [=["$BUILD/vtest" vir-run-check -j "$J"]=])
 ci_test(arm64 cxx-unsupported "" [=["$BUILD/vtest" cxx-unsupported]=])
 ci_test(arm64 cxx-libcxx-apps [=[-d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}"]=] [=["$BUILD/vtest" cxx-libcxx-apps -j "$J"]=])
 # The C and C++ suites on arm64, natively (no qemu, no clang reference: vtest links with vlink and runs the
-# images; doc/PLAN-tests.md T6): VIR's verifier and allocation check on, as the old vcc-ctests.py runs had them
+# images): VIR's verifier and allocation check on, as the old vcc-ctests.py runs had them
 ci_test(arm64 vtest-c-O0 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vtest" "$S" -j "$J" -O 0 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 ci_test(arm64 vtest-c-O2 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vtest" "$S" -j "$J" -O 2 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 if(NOT "$ENV{CI_FULL}" STREQUAL "")
@@ -160,7 +160,7 @@ ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
 # (one test: the steps depend on each other's files)
 ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh src/scripts/msvc-libcxx-headers.sh build/msvc-libcxx && sh src/scripts/msvc-header-links.sh build/msvc-win && python3 src/scripts/msvc-self.py --out build/msvc-out -j "$J" && "$BUILD/vtest" --msvc-run emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && cp "$BUILD/vtest" build/msvc-out/vtest && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz build/msvc-out/vtest]=])
 # vtest's loader is glibc's, so the C suites cannot run on a musl host (they ran under qemu-system with
-# vcc-ctests.py, which is now macOS's alone; doc/PLAN-tests.md T9): the musl job builds every tool with
+# vcc-ctests.py, which is now macOS's alone): the musl job builds every tool with
 # clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and
 # vlink linking a program (not run: the image is glibc's)
 ci_test(musl task-test "" [=["$BUILD/task-test"]=])

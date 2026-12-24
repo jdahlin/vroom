@@ -9,7 +9,7 @@
 #           a manifest of each one's expected stdout and exit code.
 #   (the `native` job, which ran the exported programs on real Windows with src/scripts/win64-native.py,
 #   is gone with that script: its producer, src/scripts/vcc-win64.py --export, was deleted with the
-#   Windows Python harnesses, doc/PLAN-tests.md "Python left")
+#   Windows Python harnesses)
 #
 # Locally: cmake --workflow --preset win64 (Wine and work/llvm-mingw on the host).
 name: win64

@@ -1,5 +1,5 @@
 //% flags -fvir-cxx=only
-/* doc/PLAN-cxx-vir.md: functions the direct VIR builder declines are
+/* functions the direct VIR builder declines are
    compiled from their C lowering, next to ones it builds: a cleanup
    attribute's call, a function that takes a label's address (whose
    targets must not leak into the next function), a dynamic exception

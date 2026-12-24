@@ -1,5 +1,5 @@
 /*
- * vcc code generator, x86-64 (PLAN-x86.md): the lowering of the walker's
+ * vcc code generator, x86-64: the lowering of the walker's
  * operations (layer 2) to records (codegen/rec/record.h), the two-address pass
  * and the printer of clang's AT&T syntax.  System V ABI, Linux ELF; Windows x64.
  *

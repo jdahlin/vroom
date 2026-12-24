@@ -1,6 +1,5 @@
 /*
- * entities.cpp: the entities of a translation unit and their declarations
- * (doc/PLAN-cxx-sema.md).
+ * entities.cpp: the entities of a translation unit and their declarations.
  *
  * [basic.pre]/5: "Every name that denotes an entity is introduced by a
  * declaration."  An entity has one record however often it is declared

@@ -2,7 +2,7 @@
 """Boots an arm64 kernel with Debian 13 nocloud in QEMU (hvf) and waits for the login prompt.
 
     python3 src/scripts/boot-test.py [--kernel work/build-min/arch/arm64/boot/Image] [--timeout 120]
-    python3 src/scripts/boot-test.py --arch x86_64 --kernel work/build-x86/arch/x86/boot/bzImage   # KVM (PLAN-x86.md X8)
+    python3 src/scripts/boot-test.py --arch x86_64 --kernel work/build-x86/arch/x86/boot/bzImage   # KVM
 
 Exit 0 if "login:" appears on the serial console (= userspace reached), otherwise 1.
 The whole console log is saved in build/results/boot-<time>.log.

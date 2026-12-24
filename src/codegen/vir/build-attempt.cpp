@@ -1,5 +1,5 @@
 /*
- * A function through VIR (PLAN-vir.md): the VIR walker builds it
+ * A function through VIR: the VIR walker builds it
  * (codegen/vir/builder.h) and a lowering emits it; what VIR cannot compile is an error
  * (virbuild_function_compile).
  *
@@ -173,8 +173,7 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
 }
 
 /*
- * A function a front end built as VIR (doc/PLAN-cxx-vir.md,
- * codegen::gen::PrebuiltFunctions) in place of the walk of its body: the
+ * A function a front end built as VIR in place of the walk of its body: the
  * state the walker would set for the lowering, the function into the
  * builder's, then the pass table, from `canon` on.  False: s has none, and is walked.
  */

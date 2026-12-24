@@ -127,7 +127,7 @@ static bool virbuild_pass_shift_counts(CodegenContext *e)
     return true;
 }
 
-/* one row per step of the pipeline, in its order (quality-vir-build.md 3.1); the file is the pass's.
+/* one row per step of the pipeline, in its order; the file is the pass's.
    Not constexpr: the rows on VIR look their pass up (pass_find) at start-up. */
 static const VirbuildPass virbuild_passes[] = {
     /* name                 run                    flags, vir (the registry entry of a VIR pass's row: none yet) */

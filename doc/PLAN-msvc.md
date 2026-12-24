@@ -6,10 +6,10 @@ the applicable test suites. MSVC on the Windows VM is the reference for ABI
 and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
-This extends rather than replaces the MinGW target in PLAN-win64.md. The MSVC
-triple permits C and C++ syntax analysis using its scalar model and predefines;
-C++ analysis also applies plain record layout and the symbol dump. Assembly
-and object generation are still refused: emitting MinGW or Itanium objects would be incorrect.
+This extends the MinGW target in [PLAN-win64.md](PLAN-win64.md).  Objects, executables and a self-hosted `v++` have
+been made with the default analysis; `-fsema2` has no Microsoft mangling yet.  In CI only the header check runs: the
+cross, run and judge jobs of `msvc.yml` are `if: false`.  `windows.yml` tests something else, vcc built by MSVC
+([PLAN-msvc-host.md](PLAN-msvc-host.md)).  Scripts named below that are not in `src/scripts/` are in the git history.
 
 ## Stages
 

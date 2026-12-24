@@ -1,5 +1,5 @@
 /* function-builder.cpp: VIR built directly from a front end's calls
-   (include/codegen/gen.h; doc/PLAN-cxx-vir.md CV1) */
+   (include/codegen/gen.h) */
 #include "common/softfloat.h"
 #include <algorithm>
 #include <array>

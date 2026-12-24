@@ -1,5 +1,5 @@
 /*
- * Why the VIR path gives up on a function (VIR-MIGRATION.md, gate G1).
+ * Why the VIR path gives up on a function.
  *
  * Every bail-out of the builder (codegen/vir/, not a64.c), of arm64's lowering (a64.c), of
  * x86-64's (arch/x64/codegen/vir.c) and of the driver (build-attempt.c) names one of

@@ -286,7 +286,7 @@ bool diag_warning_report(pp::Context *p, const char *flag, bool on,
                          const char *const *groups, pp::DiagInfo *d,
                          const char *fmt, ...);
 /*
- * Diagnostic records (PLAN-diag.md D1.1).  Every diagnostic is built as a
+ * Diagnostic records.  Every diagnostic is built as a
  * record in the TU's arena and rendered from it (text, JSON, SARIF); the
  * diag_report* calls above are thin wrappers.  A note reported after its
  * diagnostic becomes that diagnostic's child.  Records are only built on the

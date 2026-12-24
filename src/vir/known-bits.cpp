@@ -1,5 +1,5 @@
 /*
- * Known bits of VIR's integer values (doc/quality/DESIGN-vir-optimizer.md 6, "Analysis"): for
+ * Known bits of VIR's integer values: for
  * every i32 or i64 value v of width w, two small numbers
  *
  *   z(v): v < 2^z as an unsigned w-bit number (z = w: nothing known);

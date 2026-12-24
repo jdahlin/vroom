@@ -453,9 +453,6 @@ bool SemanticAnalysis::standard_attribute_token(TokenIndex t, TokenIndex first,
  *         decl-specifier-seq init-declarator-list_opt ;
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
- *
- * At global namespace scope, the declarations S1 of doc/PLAN-cxx-sema.md
- * has rules for: declarators with no initializer, no attributes.
  */
 AnalysisResult SemanticAnalysis::simple_declaration(SyntaxRef n)
 {

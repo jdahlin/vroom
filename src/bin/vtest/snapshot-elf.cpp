@@ -5,7 +5,7 @@
  *                   symbol, nor a local label (.L, $), as sorted unique lines; numbers, not names
  *   ObjectSections  "NAME SECTION WRITABLE" for each defined data object symbol: an absolute pointer in
  *                   .rodata prevents a PIE link even when the relocation kind is right
- * The checked-in expectations were made from clang's objects by the same rules (doc/PLAN-tests.md T7).
+ * The checked-in expectations were made from clang's objects by the same rules.
  */
 #include "collect.h"
 #include "common/digest.h"

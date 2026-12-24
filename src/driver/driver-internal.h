@@ -95,7 +95,7 @@ struct Job {
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
     int darwin;
-    int target_x64; /* the x86-64 CPU: x86_64-linux-gnu (PLAN-x86.md), or Windows x64 (target_win64) */
+    int target_x64; /* the x86-64 CPU: x86_64-linux-gnu, or Windows x64 (target_win64) */
     int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
     int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */

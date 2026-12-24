@@ -1,6 +1,6 @@
 # Testing vroom
 
-Every test is registered with CTest in [src/tests.cmake](../src/tests.cmake)
+Every test is a line in [src/tests.cmake](../src/tests.cmake)
 (fast, checkout-only ones also in [src/ci-tests.cmake](../src/ci-tests.cmake)).
 Almost all of them are suites of **vtest**, one C++ program
 ([src/bin/vtest/](../src/bin/vtest/)) that collects test cases, compiles them
@@ -12,7 +12,7 @@ recorded once and checked in ([PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests
 
 ```sh
 cd src && cmake --preset vcc && cmake --build --preset vcc   # builds vtest with the rest
-ctest --preset vcc -L fast -j 8                              # the fast set
+../build/linux/src/vtest --tests -L fast -j 8               # the fast set
 ```
 
 ```sh
@@ -25,12 +25,15 @@ build/linux/src/vtest --failed            # what failed last time
 build/linux/src/vtest --help              # every option and every suite
 ```
 
-## CTest or vtest?
+## `vtest --tests` or `vtest SUITE`?
+
+There is no CTest: configuring writes the tests of `src/tests.cmake` to
+`build/linux/src/vtest-tests.list`, and `vtest --tests` runs them.
 
 | Use | When |
 | --- | --- |
-| `ctest --preset vcc` | everything registered, as CI groups it.  Labels: `fast`, `vtest`, `vir`, `x86`, `arm64`, `generic` (no `work/` corpora); presets `vir`, `x86`, `arm64`, `generic`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc` run one label.  `ctest -N` lists. |
-| `cmake --workflow --preset x86` (or `arm64`, ...) | exactly what one CI job runs |
+| `vtest --tests` | everything registered.  Labels (`-L`): `fast`, `vtest`, `vir`, `x86`, `arm64`, `generic` (no `work/` corpora).  `--preset vir`, `x86`, `arm64`, `generic`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc` or `packages` runs one group.  `-N` lists, `-R PAT` selects, `-V` shows every output; a failure's log is `build/linux/src/vtest-tests-out/NAME.log` |
+| `cmake --workflow --preset x86` (or `arm64`, ...), in `src/` | exactly what one CI job runs |
 | `vtest SUITE ...` | iterating on one suite, case selection, `--bless` |
 
 ## Selecting and running cases
@@ -133,12 +136,14 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 - **arm64 Linux:** the same suites; natively on an arm64 host, or on x86-64
   with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
 - **Windows MSVC target:** `vtest cxx-run --msvc-root DIR` under Wine, or
-  `ctest --preset vcc -L windows` when configuring found msvc-wine
+  `vtest --tests -L windows` when configuring found msvc-wine
   ([PLAN-msvc.md](PLAN-msvc.md)).
 - **Sanitizers:** `cmake --build --preset vcc-asan` (or `vcc-tsan`), then the
   same vtest from `build/linux/src-asan/`.
-- **Real projects:** `ctest --test-dir build/cmake/vcc -L packages` builds
-  SQLite, Stockfish, OpenTTD and V8 through vcpkg
+- **Real projects** (SQLite, Stockfish, OpenTTD, V8, PostgreSQL, Skia): always through
+  vcpkg, `vtest --tests --preset packages`.  Each is a port in `packages/ports/`
+  that builds with `v++` and runs the project's own tests.  There are no per-project
+  build scripts and no hand-made trees; a project without a port gets one
   ([HOWTO-project-bringup.md](HOWTO-project-bringup.md)).
 
 ## Suites by area
@@ -157,4 +162,205 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | Diagnostics and driver | `diag`, `explain`, `onboarding`, `contracts`, `builtin-consistency` |
 | vtest itself | `vtest-self` (src/test/vtest) |
 
-Background, history and the port from Python: [PLAN-tests.md](PLAN-tests.md).
+
+## How a run suite works
+
+One build, one run, never a process per test.  A suite is a file
+`src/bin/vtest/suite-NAME.cpp`: it collects cases (what the host can run, the
+directives, what is dropped and why), compiles and links them all in one process
+with vcc's driver and vlink, runs the images in shards and judges them against
+the `NAME.expect` files.  No other compiler runs.
+
+## Command reference
+
+`vtest` is `build/linux/src/vtest`.  The Python scripts left compare against clang
+or drive something a vtest suite cannot; they are run by hand.
+
+```
+build/linux/src/vtest --tests -L windows   # src/test/cxx/run for x86_64-pc-windows-msvc on x86-64 Linux, registered when configuring (`cmake --preset vcc`) finds Wine and an msvc-wine install (its msvcenv.sh on PATH, or -DVCC_MSVC_ROOT=DIR); by hand: `vtest cxx-run --msvc-root DIR` (vccrt.lib is `--target vccrt-msvc`); no known failures: a program of a feature the target lacks says `cxx-run-requires: os!=windows`
+build/linux/src/vtest --tests --preset packages   # (the vcc preset leaves them out: they are slow) real projects through vcpkg (packages/: manifest pinned by builtin-baseline, overlay ports and triplets, x64|arm64-linux-vcc = v++, the only triplets: no clang build): sqlite3, stockfish, openttd and v8 installed by v++, then run (stockfish's `bench` node count is checked against clang's, pinned in packages/tests.cmake).  Needs a vcpkg checkout (VCPKG_ROOT or work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh -disableMetrics`); a new project is a port (ports/NAME) and a line in packages/tests.cmake; doc/HOWTO-project-bringup.md
+cmake --preset release && cmake --build --preset release   # the tools with ThinLTO -> build/release/src: for releases and for benchmarks against other compilers (C++ about a quarter faster than the vcc preset's, same objects; doc/BUILDING.md)
+cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
+build/linux/src/vtest --check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest --check all` runs every source check, `vtest --check NAME --selftest` its fixtures (src/test/check/NAME)
+vtest --check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy (<1 s)
+src/scripts/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
+src/scripts/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
+src/scripts/vcc-diff.py cmp -j 6          # ... including host tools (scripts/)
+src/scripts/vcc-diff.py dm -j 6           # -dM byte for byte vs clang, C TUs (~40 s)
+src/scripts/vcc-diff.py deps -j 6         # -M and -MM -MP -MQ byte for byte vs clang (~80 s)
+src/scripts/vcc-diff.py hdr -j 6          # -H include tree vs clang (~60 s)
+src/scripts/vcc-diff.py dd -j 6           # -dD: the #define/#undef lines in order vs clang (~60 s)
+src/scripts/vcc-diff.py text -j 6         # -E -P byte for byte vs the references (spacing, lines)
+src/scripts/vcc-diff.py textc -j 6        # the same with -C (comments), clang run alongside (~2 min)
+src/scripts/vcc-diff.py lines -j 6        # -E without -P: line markers byte for byte, clang alongside (~2 min)
+src/scripts/vcc-sema.py run -j 6          # v++ -fsyntax-only on every C TU
+src/scripts/vcc-sema.py batch -j 6        # the same in one v++ --batch process: ~3 s instead of ~35 s
+src/scripts/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
+build/linux/src/vtest vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects: clang assembles, lld-link is the reference when present, the PE headers are read in process (<1 s)
+build/linux/src/vtest msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest --msvc-run emit|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
+build/linux/src/vtest cfi     # -fasynchronous-unwind-tables over src/test/vcc and gcc-torture: .eh_frame per function (llvm-dwarfdump, llvm-nm), .text unchanged (~5 s; Python ~16 s)
+build/linux/src/vtest dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
+build/linux/src/vtest onboarding   # 25 beginner C repair stories, x86-64 and arm64 targets: exact messages, JSON contracts, known gaps (src/test/onboarding; <0.1 s)
+build/linux/src/vtest vlink-bad   # corrupt objects/archives (src/test/vlink-bad): vlink, vobjcopy, vnm in process fail cleanly; under ASan: the asan CI job (<0.1 s)
+build/linux/src/vtest vlink-opts   # vlink's options against ld.lld's answers (src/test/vlink-opts: inputs and lld's image hashes, program headers, stderr checked in; in process, <0.2 s)
+build/linux/src/vtest vlink-dyn  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now, -fPIC, -rdynamic --gc-sections; outputs src/test/vlink-dyn/*.expected (<1 s)
+build/linux/src/vtest interrupt|host-dispatch|x86features|x86target|opt-debug|x86-leaf-frame|vir-x86|switch-bitsets|constant-control|slot-observable|opt-rules-compile   # x86-64 and codegen contracts, in process, native programs linked by vlink against glibc (each <1 s)
+src/scripts/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build: 80 test programs linked, compared, run (macOS, ~1 min)
+build/linux/src/vtest vlink-pe-bad   # corrupt COFF objects/archives/import records (src/test/vlink-pe-bad, 533 inputs written at collection): vlink -m i386pep links or fails with an error, in process; asan CI job (<0.2 s)
+build/linux/src/task-test           # port/task.cpp: the pool and budget (also under TSan, <1 s)
+build/linux/src/vtest pic         # GOT and TLS relocations and symbols per -fno-pic/-fPIE/-fPIC (clang's, checked in: src/test/pic/*.expect, <0.1 s)
+build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan, <1 s)
+build/linux/src/vtest vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
+build/linux/src/vtest bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
+build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
+build/linux/src/vtest atomic    # src/test/atomic: whole-object atomics with threads and libatomic, native (<0.1 s)
+build/linux/src/vtest abi        # src/test/abi: caller and callee by vcc, run natively, output = clang x clang's (checked in; 0.1 s); suite cxx-abi: src/test/cxx/abi (the abi-cxx-x86_64 ones)
+build/linux/src/vtest eh -j 6 [-O L]   # src/test/eh: exceptions through vcc's C and C++ frames with the system libstdc++ unwinder, native (0.1 s)
+build/linux/src/vtest asm-shape      # src/test/asm-shape: C in, assembly checked (WITH/TEXT/MATCH/ORDER lines), x86-64 and arm64 (<1 s)
+build/linux/src/vtest asm-random -O 2   # 48 random programs of inline asm constraint shapes as C and C++, self-checking; VTEST_PROGRAMS=N, VTEST_SEED=N, VTEST_QEMU=1 for arm64; `vtest --gen asm-shapes x86-64 SEED` prints one (<2 s)
+build/linux/src/vtest vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
+VTEST_MUTANTS=3000 build/linux/src-asan/vtest vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
+build/linux/src/vtest vcc|gcc|tcc|inline|alias|abi|cxx-abi|eh|bitint|atomic|cxx-run -j 6 [-O L]   # the same suites for the arm64 Linux target: on an arm64 host natively (images linked by ld.lld against glibc, run directly, no qemu), on x86-64 with VTEST_QEMU=1 (needs qemu-aarch64, the cross sysroot /usr/aarch64-linux-gnu or VTEST_QEMU_SYSROOT, ld.lld; run by `qemu-aarch64 -cpu max -L SYSROOT`); NAME.aarch64.expect / .aarch64.symbols / skip-aarch64.tsv / xfail-aarch64.tsv hold what differs from x86-64's; `--bless` on an arm64 target writes only those
+build/linux/src/vtest vcc -j 6   # our own regression tests (src/test/vcc), ~1 s; also gcc, tcc, inline, alias (x86-64 and arm64 Linux, glibc)
+build/linux/src/vtest vcc -j 6 -O 1   # vcc at another level (default -O2; -O2 up the vectorizer)
+build/linux/src/vtest vcc -j 6 -O 3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
+                                    # VCC_CFLAGS=... reaches only the Python runner (src/scripts/vcc-ctests.py)
+vtest eh -j 6 [-O L]          # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions) and the C++ tests, built and run natively with libstdc++ (arm64 hosts natively; VTEST_QEMU=1 elsewhere)
+build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept one for one at -O1..-O3 (src/test/volatile, 5 known mismatches listed in suite-volatile.cpp), the `vcc --explain` pages (doc/diag: the wrong example gives the id, the fixed one nothing), vtest's own build and run (src/test/vtest); `vtest --tests -R vir-alloc`: viralloc on each src/test/vir-alloc/*.vir (expected dump, register-count sweep and, with `; MUTANTS: yes`, broken allocations the checker must all catch)
+vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest --snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
+build/linux/src/vtest stress -j 6 [-k v++/]   # pathological inputs fail cleanly
+src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
+build/linux/src/vtest cxx-sema [--bless] [--by-std]   # (--by-std: a table of declarations per -std: agree, unsupported, we reject, we accept, not parsed) CI: v++'s verdicts, layouts, symbols, name lookup, declaration/type/value-category/constant claims and -O0 lowering (defined symbols) against clang's recorded facts (src/test/cxx/sema/clang-*.tsv, no clang; claims compared as normalised canonical types), failures and accepts against clang-failures.txt / clang-accepted.txt (needs work/testsuites/llvm; ~8 s)
+vtest --snapshot cxx-sema            # developer-only, run rarely: records those facts again with clang and libclang (LLVM=DIR; src/scripts/cxx-sema-snapshot.py, the only place clang runs for cxx-sema; ~3 min)
+build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
+build/linux/src/vtest sema2|sema2-programs|sema2-run|sema2-claims [-O L] [--bless]   # -fsema2: clang's C++20 tests, cxx/run's programs that compile, those run, and declaration types, lookups and layouts against the old analysis's (doc/PLAN-sema2-migration.md; <4 s together)
+build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
+build/linux/src/vtest cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
+cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
+build/linux/src/vtest cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
+build/linux/src/vtest debug-info   # -g's function signatures, C types and inlined calls (src/test/debug-info, expectations = clang's, checked in; llvm-dwarfdump; <0.2 s)
+build/linux/src/vtest debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
+build/linux/src/vtest debug-coverage   # how much of its function -g -O2 locates each variable for (src/test/debug-coverage floors, llvm-dwarfdump; <0.1 s)
+build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
+build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object; --clang: and in clang++'s, so the expectations are clang's (<2 s)
+build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
+vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler, and in sema/ none beyond src/scripts/cxx-syntax-audit.baseline (--bless) (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
+vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
+build/linux/src/vtest cxx-spec [--bless] [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
+vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
+vtest --check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in src/scripts/cxx-spec-anchors.baseline (--bless) (<1 s)
+build/linux/src/vtest --check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h; sema2's directories include only the layers below them (doc/PLAN-sema2.md "Layers") (<1 s)
+build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
+vtest --check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest --gen syntax-views --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
+src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
+build/linux/src/vtest diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vxx-flags: --lint */ for `lint_naming`)
+vtest --gen diagids [--check]         # diag/diagnostic-ids.inc regenerated from the sources (the diagnostic calls' format literals, `->id = "..."`, src/diag/clang-diagnostic-names.tsv, the table as it stands), no clang; --check: sorted, unique, every DFMT id a DID, every format has a row, regenerating gives the file (<1 s)
+vtest --snapshot diagids              # developer-only: src/scripts/clangdiag.py names records clang's Diagnostic*.td (src/scripts/clangdiag.py fetch) in src/diag/clang-diagnostic-names.tsv; then vtest --gen diagids
+VCC_TRACK_DIAG=1 v++ ... -fdiagnostics-show-id   # each diagnostic's id and where vcc reported it
+v++ ... -fdiagnostics-add-output=html:file=F   # a standalone page of the TU's diagnostics, vcc style in colour
+v++ -fdiagnostics-style=vcc|clang|narrated -fdiagnostics-text-art-charset=ascii|unicode   # text styles (vcc default)
+src/scripts/fetch-testsuites.sh [NAME]    # external suites -> work/testsuites (clang, gcc, c-testsuite, ...; ~30 s)
+src/scripts/vcc-builtins.py [-v]          # clang builtins unknown to vcc, __has_builtin differences (<1 s)
+build/linux/src/vtest builtin-consistency [--bless] # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond src/test/builtins/consistency-failures.txt (~1.5 s)
+src/scripts/clangdiag.py fetch|stats      # clang's Diagnostic*.td -> work/clang-td/VER/ (once); counts per language
+src/tools/gen-explain.py [--check]      # driver/explain.inc from doc/diag/*.md (vcc --explain ID)
+build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
+build/linux/src/vtest bflayout   # bit-field record layouts: v++'s --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
+build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone)
+src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
+src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
+src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (ppdata-win64.inc, attrnames-win64.inc)
+build/linux/src/vtest x86-intrinsics[-cxx] [-O L] [-k PAT] [--cpu-mask F,G] [--cpu-claim F] [--break trap|hang]   # features come from cpuid/xgetbv (host-cpu.h): a builtin whose feature the host lacks is only compiled and counted in the summary; a signal or hang fails that builtin by name; --cpu-mask pretends features absent, --cpu-claim present, --break tests the watchdog; every builtin of the x86 instruction and stencil tables, v++'s result vs clang's hash (src/test/x86intrinsics/clang-hashes.txt, taken once; VTEST_STRIDE=N: every Nth; -cxx: as C++, every 10th; ~5-10 s; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp; a new row needs a line in the hashes file (VTEST_DUMP=DIR writes the programs for clang)
+src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
+src/scripts/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
+cmake --preset vbuild && cmake --build --preset vbuild   # vbuild (ThinLTO, its own tree), the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
+python3 src/scripts/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
+build/linux/src/vtest --check type-names [--bless] [FILE...]   # types and enumerators are CamelCase: none beyond src/scripts/type-names.baseline (pre-commit and CI; <5 s)
+build/linux/src/vtest gcc|tcc|inline|alias [-O L] [--vflags F] [-j N] [-k PAT]   # the C suites natively (x86-64 Linux): no clang; expectations are NAME.expect files (tcc: NAME.vcc.expect), drops and xfails in each suite's skip.tsv; every level ~2 s
+build/linux/src/vtest gcc-dg|gcc-execute -O 0   # GCC's gcc.dg run + torture and torture execute ieee/builtins (work/testsuites/gcc: src/scripts/fetch-testsuites.sh gcc; dropped with a reason when absent); expectations and clang-derived drops in src/test/gcc-dg and src/test/gcc-execute (skip.tsv)
+src/scripts/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
+v++ --target=x86_64-w64-mingw32 --sysroot=S -v x.c -o x.exe   # compile and link with vlink + libvccrt.a; -v prints the link line (WIN5/WIN8)
+build/linux/src/vtest vir-shape [-k PAT] # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
+build/linux/src/vtest vir-roundtrip|vir-roundtrip-x86 [-O L]   # the fewest sources that cover every (op, type, flags) triple (`vir-roundtrip-corpus-*.inc`; `--full`: all of them, `--coverage FILE -j 1` regenerates the list), as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~1 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)
+build/linux/src/vtest vir-equiv|vir-equiv-a64 [-O L] [-k PAT]   # every row of the pass table: the C and C++ suites' functions run in VIR's interpreter before and after each row that changed them, 0 may differ; a full vir-equiv run fails for a row nothing exercises (add a src/test/vir-shape source); ~10 s a level; CI's `passes` job
+v++ -O2 -fvir-dump-after=all -fvir-dump-only -S -o /dev/null F.c 2> d; virtest --equiv-dump d   # ... of one file: the function, the pass and both logs
+virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
+vtest vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
+build/linux/src/vtest vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
+build/linux/src/vtest cxx-prefix   # -fcxx-prefix=P = -include P over src/test/cxx/run (x86-64): status, diagnostics, object (local labels renumbered ignored), src/test/cxx/prefix (~3 s)
+```
+Fast loop while iterating (cold numbers on a loaded machine, in brackets):
+`vcc-sema.py batch` (3 s [33 s]), `vcc-diff.py batch --cmp --kernel` (3 s
+[14 s]; `cmp` 16 s [40 s]: each reference's token-stream hash is kept in
+`work/ppref/X.i.th`, keyed by its size and mtime, so a match lexes only our
+side; `--vcc-cmp-nocache` compares in full), `vtest vcc -j 6` (5 s [32 s]: a vcc object byte-identical to one
+that passed is not linked or run again; `--no-cache` runs all) and
+`vcc-sema.py layout` (clang only rechecks TUs whose claims changed;
+`NOCACHE=1` rechecks all).  The batch modes share caches across TUs,
+so before a commit also run the per-process `cmp` and `run`.  The C
+suites run at `-O2`; a change to code generation also runs them at `-O0`,
+`-O1` and `-O3`, as CI does.  Every function goes through VIR: what VIR
+cannot compile is an error (there is no fallback).
+`TODO.md` lists what is left before vcc is a production compiler, each item
+with how it is validated.  The vcc suite and stress tests mark known bugs
+`xfail` with their TODO.md item; a fix that makes one pass turns it into an
+XPASS error, so the same commit removes the marker.
+Parity is a token-stream comparison (kind and spelling) of `clang -E -P`
+against `v++`, both lexed by vcc's lexer.  A change to `frontend/pp/` or `frontend/lex/` is
+only done when the parity run is fully green; a change to `frontend/c/` when both
+vcc-sema.py runs are green (878/879: modpost.c lacks a generated header).
+
+## Sanitizers
+```
+cmake --build --preset vcc-asan     # -fsanitize=address,undefined -> build/linux/src-asan/
+cmake --build --preset vcc-tsan     # -fsanitize=thread            -> build/linux/src-tsan/
+export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1   # UB fails the TU
+src/scripts/vcc-sema.py run -j 6 --bin-dir build/linux/src-asan       # any harness importing vcc-diff.py
+src/scripts/vcc-diff.py batch -j 6 --cmp --kernel --bin-dir build/linux/src-tsan   # shared header cache, 6 threads
+```
+Both variants are `-O1 -g` with their own `obj/`; the normal build is
+unchanged.  `--bin-dir DIR` (or `VCC_BIN=DIR`) picks the tools in every
+harness that imports `vcc-diff.py`.  The big reservations (16 GB shared pp
+region, 4 GB arenas, all MAP_NORESERVE) need no special handling; on Linux
+(CI) run ASan with `ASAN_OPTIONS=detect_leaks=0` (LeakSanitizer is on by
+default there; vcc exits with its arenas mapped) and the default 8 MB stack
+(`ulimit -s unlimited` leaves `vstack_guard_low()` without a stack bottom).  A TSan batch takes
+65-100 s (15-20x the normal build), an ASan suite 12-25 s.  The bump arenas are
+poisoned in ASan builds (`include/common/asan.h`): vregion/varena
+(`region.h`: preprocessor, assembler, object writer), the C front end's heap,
+vlink's regions and the C++ front end's type and entity tables
+(`stable-array.h`) keep a 1 MB window past the allocation point poisoned and
+unpoison each allocation as it goes out; a reset or mark goes through
+`vregion_truncate`, and a released job region is unpoisoned.  Not poisoned:
+the text buffers (`text-buffer.h`), VIR's per-thread arrays and the C front
+end's per-TU arrays, whose users grow them by index after their own capacity
+check.  Contract that ASan checks: strings
+handed to `vintern*`/`lex_file_get` must be readable 16 (or 8) bytes past their
+length (`vintern_cstr` pads a literal).  No suppressions are needed today;
+put any in a new `src/tsan.supp`, one reason per entry, and run with
+`TSAN_OPTIONS=suppressions=$PWD/src/tsan.supp`.
+
+## Fuzzing (`src/test/fuzz/`)
+Targets build with Homebrew LLVM's libFuzzer and ASan+UBSan into
+`build/linux/src/fuzz/` (`build/src/fuzz/` on macOS; without libFuzzer, `driver.c` gives the same command line
+minus coverage feedback).
+- `fuzz-lex`: lex_tokenize on raw bytes; checks token-array invariants, spelling,
+  interning, NEON vs a scalar build of lex.c (`lexref.c`), buffer alignment.
+- `fuzz-diag`: control bytes \x01 a source file; random records (spans,
+  labels, fix-its, notes, help) through every style and output.
+  `FUZZ_DIAG_PRINT=1` prints them.
+- `fuzz-pp`: one in-memory TU served by `lex_file_get_hook`: main `\x01` a.h
+  `\x01` b.h `\x01` sys/c.h, leading `\x02` for asm mode.
+  `FUZZ_PP_PRINT=1` prints output and diagnostics.
+```
+cmake --build --preset vcc --target fuzz             # build the targets
+mkdir -p build/linux/src/fuzz/corpus/pp   # seed it with a few headers; the corpus generator is gone
+cd build/linux/src/fuzz && ./fuzz-pp -fork=2 -max_total_time=180 -dict=../../../src/test/fuzz/c.dict \
+    -max_len=4096 -timeout=5 -artifact_prefix=art/ run-pp corpus/pp   # same for fuzz-lex
+cmake --build --preset vcc --target fuzz-regress     # replay src/test/fuzz/regress/{lex,pp,diag}
+cmake --build --preset vcc --target fuzz-diff        # v++ vs clang -E -P on regress + seeds
+src/test/fuzz/pp-diff.py -j 4 --text DIR # ... byte for byte (spacing, indentation, blank lines)
+src/test/fuzz/pp-diff.py -j 4 DIR...     # ... on any corpus; mismatches -> build/linux/src/fuzz/diff/
+```
+Keep runs to minutes with `-fork=2`.  Every fixed finding gets a minimal
+input in `regress/lex` or `regress/pp`.

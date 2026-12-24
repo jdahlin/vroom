@@ -354,7 +354,7 @@ struct Sym {
 
 /*
  * A symbol as the back end reads it, for a unit another front end built
- * (ast_builder_emit; doc/PLAN-cxx-emit.md U2c): the unit symbol table, one
+ * (ast_builder_emit): the unit symbol table, one
  * entry per symbol of the unit, same numbering as c->syms.  The back end
  * reads a C++ unit's symbols here and never in c->syms, which stays the C
  * front end's.  The fields are what SymbolInfo (codegen-internal.h) reports.

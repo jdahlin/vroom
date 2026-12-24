@@ -145,7 +145,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
-# compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).
+# compiler; its expectations are the files next to the tests.
 function(vtest_suite name labels)
   list(GET ARGN 0 suite)
   if(suite IN_LIST vtest_unavailable)
@@ -212,7 +212,7 @@ if(vtest_dep)
       vtest_suite(eh-lsda-O${level} "x86;vtest;fast" eh-lsda -O ${level} -d ${OUT}/vtest-out/eh-lsda-O${level})
     endif()
   endforeach()
-  # the source checks (vtest check, doc/PLAN-tests.md T7): one process each, no Python
+  # the source checks (vtest check): one process each, no Python
   foreach(check std-headers type-names conditional-operator cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
@@ -338,7 +338,7 @@ if(vtest_dep)
       endforeach()
     endforeach()
   endif()
-  # VIR: units, shape tests, vectorizer, random mutants (no Python; doc/PLAN-tests.md T7)
+  # VIR: units, shape tests, vectorizer, random mutants (no Python)
   foreach(suite vir vir-shape vir-vectorize vir-mutate asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
     if(MSVC AND suite MATCHES "^vir-roundtrip") # (they dump the functions of the C suites, not ported to Windows yet: 200 s there)
       continue()

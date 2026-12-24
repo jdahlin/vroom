@@ -1,5 +1,5 @@
 /*
- * VIR's editing layer (doc/PLAN-vir-passes.md P3; doc/quality/DESIGN-vir-optimizer.md 7, Q6):
+ * VIR's editing layer (doc/PLAN-vir-passes.md P3):
  * what a pass that inserts instructions or changes blocks and edges uses, on a canonical function.
  *
  * vir::canon rebuilds a function from its block ranges wherever they lie in the instruction array:

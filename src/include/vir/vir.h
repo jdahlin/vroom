@@ -56,7 +56,7 @@ enum class Type : uint8_t {
     F32x4,
     I32x4,
     F64x2,
-    I64x2, /* 128-bit vectors (RESEARCH-vectors.md 5.1; i8x16 is not in yet) */
+    I64x2, /* 128-bit vectors (SPEC-vir.md 7.5; i8x16 is not in yet) */
     I16x8, /* only the operations SPEC-vir.md 7.5.1a lists (load, store, vsplat, vicmp, add, sub,
               and, or, xor, asm and proj results) */
     I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */

@@ -437,7 +437,7 @@ static void cxx_boundary_reached(void *context, const char **path)
 }
 #endif
 
-/* a C++ translation unit (frontend/cplusplus, doc/PLAN-cxx-sema.md S1e):
+/* a C++ translation unit (frontend/cplusplus):
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
    diagnostics */
@@ -844,7 +844,7 @@ static void job_init(driver::Job *job, port::JobRegion *br,
         .darwin = 1,
 #endif
 #if defined(__x86_64__) && !defined(__APPLE__)
-        .gnu89_inline = -1, /* x86_64-linux-gnu (PLAN-x86.md) */
+        .gnu89_inline = -1, /* x86_64-linux-gnu */
 #endif
     };
 }

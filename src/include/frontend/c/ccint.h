@@ -90,7 +90,7 @@ struct RecoveryPoint;
 struct TypeName;
 struct Context {
     /* the AST code generation reads (frontend/ast.h), first: its per-node tables stay in reach of
-	   a scaled load and of ldp (doc/quality/MEASURE-ast-split.md); c->syms and c->ast.syms are
+	   a scaled load and of ldp; c->syms and c->ast.syms are
 	   the same field */
     union {
         struct Ast ast;
@@ -108,7 +108,7 @@ struct Context {
     const char *
         eh_personality; /* __gxx_personality_v0 or C's __gcc_personality_v0 (0: no exceptions in the TU) */
     uint32_t eh_personality_sym; /* ... as a symbol (VIR's personality) */
-    /* functions a front end built as VIR (doc/PLAN-cxx-vir.md): the code
+    /* functions a front end built as VIR: the code
        generator compiles them in place of their symbols' bodies */
     codegen::gen::PrebuiltFunctions *prebuilt_functions;
     /* the AST was made by another front end (ast-builder.h): C++'s */

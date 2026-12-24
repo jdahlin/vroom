@@ -3,7 +3,7 @@
  * (doc/PLAN-sema2.md, "Lowering"): symbols, their data, their functions
  * built as VIR.  The one place sema2 meets the back end's unit, which is
  * the C front end's symbol table today (back-end.cpp); a symbol table of
- * the back end's own (doc/PLAN-cxx-emit.md U4) replaces back-end.cpp alone.
+ * the back end's own replaces back-end.cpp alone.
  */
 #pragma once
 

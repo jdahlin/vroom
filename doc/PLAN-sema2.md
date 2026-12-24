@@ -391,7 +391,7 @@ entry, not copied with it.
 `BackEnd` (`lower/back-end.cpp`) is the one place sema2 meets the code
 generator's unit, which is the C front end's symbol table today: symbols,
 a variable's bytes, a function's VIR; no C AST node.  When the back end has
-a symbol table of its own (doc/PLAN-cxx-emit.md U4), that file alone
+a symbol table of its own, that file alone
 changes.  Once sema2 covers the language, the old lowering goes with the
 old analysis.
 
