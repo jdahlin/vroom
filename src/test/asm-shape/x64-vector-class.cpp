@@ -10,7 +10,7 @@
  * LEVEL: -O1
  * MATCH: line: mulps\s
  * MATCH: line: addps\s
- * MATCH: line: movups\s+%xmm0, \(%rdi\)
+ * MATCH: line: movups\s+%xmm\d, \(%rdi\)
  * NO-MATCH: line: %rsp|%rax|movsd|movq|pshufd|unpck
  *
  * Returned as two doubles: the high one is taken first, so the low one is no copy.

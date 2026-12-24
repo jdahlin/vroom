@@ -261,12 +261,121 @@ static bool x64_vir_vector_broadcasts(const char *mnemonic, uint32_t lane)
     return found;
 }
 
+VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in)
+{
+    struct Row {
+        vir::Op op;
+        const char *words, *dwords, *qwords, *floats, *doubles;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+        {.op = vir::Op::Add,
+         .words = "paddw",
+         .dwords = "paddd",
+         .qwords = "paddq",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::Sub,
+         .words = "psubw",
+         .dwords = "psubd",
+         .qwords = "psubq",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::And,
+         .words = "pand",
+         .dwords = "pand",
+         .qwords = "pand",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::Or,
+         .words = "por",
+         .dwords = "por",
+         .qwords = "por",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::Xor,
+         .words = "pxor",
+         .dwords = "pxor",
+         .qwords = "pxor",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::Fadd,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "addps",
+         .doubles = "addpd"},
+        {.op = vir::Op::Fsub,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "subps",
+         .doubles = "subpd"},
+        {.op = vir::Op::Fmul,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "mulps",
+         .doubles = "mulpd"},
+        {.op = vir::Op::Fdiv,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "divps",
+         .doubles = "divpd"},
+    });
+    for (const Row &row : rows) {
+        if (row.op != in.op)
+            continue;
+        switch (in.type) {
+        case vir::Type::I16x8:
+            return row.words;
+        case vir::Type::I32x4:
+            return row.dwords;
+        case vir::Type::I64x2:
+            return row.qwords;
+        case vir::Type::F32x4:
+            return row.floats;
+        case vir::Type::F64x2:
+            return row.doubles;
+        default:
+            return "";
+        }
+    }
+    return "";
+}
+
+/* next, an operation of 16 bytes, can have v in memory: 16 bytes there, aligned */
+static bool reads_sse_operand(const vir::Function *f, uint32_t v,
+                              const vir::Insn &next)
+{
+    if (next.op != vir::Op::X86) {
+        const char *generic = x64_vir_vector_mnemonic(next);
+        return *generic && next.a != next.b &&
+               (next.b == v ||
+                (next.a == v && x64_vir_vector_commutes(generic)));
+    }
+    if (vir::type_size(next.type) != 16 ||
+        vir::type_size(f->insns[next.a].type) != 16 ||
+        (next.c & (X64X86Shift | X64X86Unary | X64X86Table)) ||
+        next.a == next.b)
+        return false;
+    const char *mnemonic = x64_x86_code_mnemonic(next.c);
+    uint32_t count = 0;
+
+    /* (a shift's count is no whole vector; a move or a conversion reads fewer bytes) */
+    if (!strncmp(mnemonic, "mov", 3) || !strncmp(mnemonic, "cvt", 3) ||
+        !strcmp(mnemonic, "insertps") ||
+        x64_x86_shift_immediate_code(next.c, 0, &count))
+        return false;
+    return next.b == v || (next.a == v && x64_vir_vector_commutes(mnemonic));
+}
+
 /* Whether the vector v can be a memory operand of the instruction after it, its one reader: as
  * its second source, or either when they trade places; any of a fused multiply-add's three; the
  * last of the other operations of three.  lane: 0 for the whole vector in memory, else the bytes
  * of the element that is copied to every lane. */
-static bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
-                                      uint32_t v, uint32_t lane)
+VPRIV bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
+                                     uint32_t v, uint32_t lane)
 {
     const vir::Function *f = context->function;
 
@@ -286,6 +395,8 @@ static bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
                !(next.flags & (vir::VirInsnFlagDotMaskBlendPs |
                                vir::VirInsnFlagDotMaskBlendD));
     }
+    if (size == 16)
+        return reads_sse_operand(f, v, next);
     if (next.op != vir::Op::X86 || next.type != f->insns[v].type ||
         (next.c & (X64X86Shift | X64X86Unary | X64X86Immediate | X64X86Table)))
         return false;
@@ -418,7 +529,7 @@ static bool vir_broadcast_load_fold(X64VirContext *context, uint32_t b,
 }
 } // namespace x64
 
-/* Whether load v, of 32 or 64 bytes, can be the next instruction's memory
+/* Whether load v, of 32 or 64 bytes or 16 aligned ones, can be the next instruction's memory
  * operand (VEX and EVEX ones need no alignment; x64_vir_next_reads_memory).
  * Nothing between may move the address registers. */
 VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
@@ -453,7 +564,10 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
     }
     if (!vir::type_is_vector(load->type))
         return x64::vir_broadcast_load_fold(context, b, v, base, index);
-    return vir::type_size(load->type) > 16 &&
+    /* (SSE's operands are aligned; -O0 has clang's loads) */
+    return (vir::type_size(load->type) > 16 ||
+            ((load->flags >> 4 & 15) >= 4 &&
+             context->context->unit->options->opt)) &&
            !(load->flags & vir::VirInsnFlagVol) &&
            x64_vir_next_reads_memory(context, b, v, 0) &&
            x64_vir_edits_spare(context, b, v + 1, base, index);

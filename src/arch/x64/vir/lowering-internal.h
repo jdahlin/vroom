@@ -119,8 +119,8 @@ VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b);
 /* a vconst: loaded from the function's vector constants */
-VPRIV void x64_vir_constant_vector_lower(X64VirContext *context,
-                                         const vir::Insn *i, int d);
+VPRIV void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
+                                         uint32_t v, const vir::Insn *i, int d);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit
@@ -161,8 +161,13 @@ VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
 VPRIV void vx_probe(X64VirContext *l_context, unsigned bit);
 VPRIV void x64_vir_simd_emit(X64VirContext *l_x64_vir_context, const char *op,
                              int d, int a, int b);
+VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
+                                    int d, int a, const char *memory);
+/* SSE2's instruction for one of VIR's operators on a vector of 16 bytes, "": none */
+VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in);
+/* (memory: the second operand's place, instead of b) */
 VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
-                            int b);
+                            int b, const char *memory);
 /* the same on 256-bit values: the VEX form of the instruction */
 VPRIV void x64_vir_x86_wide_emit(X64VirContext *context, uint32_t code, int d,
                                  int a, int b, vir::Type type,
@@ -193,6 +198,8 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context14, uint32_t b,
                                     uint32_t v, int base, int index);
 VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
                               int a, int b, int c);
+VPRIV bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
+                                     uint32_t v, uint32_t lane);
 VPRIV uint32_t x64_vir_splat_fold(X64VirContext *context, uint32_t b,
                                   uint32_t v, uint64_t pattern);
 VPRIV uint32_t x64_vir_broadcast_embeds(X64VirContext *context, uint32_t b,

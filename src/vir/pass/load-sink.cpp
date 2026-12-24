@@ -12,9 +12,11 @@
  * broadcast above), and the pointer addition that only this load reads.  Several operands of
  * one instruction are placed in the order it reads them, so the last is next to it.
  *
+ * A vector loaded in one type and read in another (a cast between) is loaded in that.
+ *
  * A constant vector that one instruction reads moves as such a load does.
  *
- * The reader is an instruction of the target or arithmetic on floats, in the load's block: what
+ * The reader is an instruction of the target or arithmetic on floats or vectors, in the load's block: what
  * the lowering folds loads into.  A volatile load stays, and so does one that would pass an
  * instruction that may write the bytes it reads: a call, an atomic, a store, except that a store
  * to a private slot (vir/alias.h) or to other bytes past the same pointer writes others.
@@ -22,6 +24,8 @@
  * As LLVM's instruction selection, which folds a load into its one user when no chain is between
  * them.
  */
+#include <bit>
+
 #include "../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
@@ -48,15 +52,29 @@ bool is_arithmetic(const vir::Insn &in)
     switch (in.op) {
     case vir::Op::X86:
     case vir::Op::X86Dot:
-        return true;
     case vir::Op::Fadd:
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
-        return !vir::type_is_vector(in.type);
+        return true;
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+        return vir::type_is_vector(in.type);
     default:
         return false;
     }
+}
+
+/* in is a vector loaded as another type */
+bool is_cast_load(const vir::Function *f, const vir::Insn &in)
+{
+    return in.op == vir::Op::Bitcast && vir::type_is_vector(in.type) &&
+           f->insns[in.a].op == vir::Op::Load &&
+           vir::type_is_vector(f->insns[in.a].type) &&
+           !(f->insns[in.a].flags & vir::VirInsnFlagVol);
 }
 
 /* store w writes none of the bytes load v reads */
@@ -108,6 +126,21 @@ struct Placement {
     uint32_t at = 0; /* the instruction that stands here in the block */
     bool differs = false;
 
+    /* cast v is a load of its type: the one of its operand, in front of it, is read no more */
+    void load_as(uint32_t v) const
+    {
+        const vir::Insn &cast = sink.f->insns[v];
+        vir::Insn load = sink.f->insns[cast.a];
+        uint32_t lane = vir::type_size(vir::type_element(cast.type));
+
+        if (cast.type == vir::Type::I16x8)
+            lane = 2;
+        load.type = cast.type;
+        load.a = ed->resolve(load.a);
+        load.flags = static_cast<uint16_t>(
+            (load.flags & ~3U) | static_cast<unsigned>(std::countr_zero(lane)));
+        ed->replace(v, ed->insert(load, v));
+    }
     /* instruction v behind what moves to it */
     void place(uint32_t v)
     {
@@ -115,22 +148,28 @@ struct Placement {
         vir::OperandIterator it{};
         uint32_t first = 0, last = 0;
 
+        const bool merges = sink.reader[v] && is_cast_load(sink.f, in);
+        if (merges) /* (the load's address is what moves to it) */
+            in = sink.f->insns[in.a];
         vir::operand_iterator_init(&it, sink.f, &in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
             /* (what moves is read by an instruction of at most three operands: one read
                twice is placed once) */
             const uint32_t operand = *p;
-            if (sink.reader[operand] == v && operand != first &&
-                operand != last)
+            if ((sink.reader[operand] == v ||
+                 (merges && sink.reader[operand] == sink.f->insns[v].a)) &&
+                operand != first && operand != last)
                 place(operand);
             if (!first)
                 first = operand;
             last = operand;
         }
-        differs = differs || v != at;
+        differs = differs || v != at || merges;
         at++;
-        if (ed)
+        if (ed && merges)
+            load_as(v);
+        else if (ed)
             ed->copy(v);
     }
     void block(uint32_t begin, uint32_t end)
@@ -187,10 +226,13 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
             const vir::Insn &reads = f->insns[to];
             const uint32_t root = user[to];
             if (in.op == vir::Op::Load) {
-                if (!is_arithmetic(reads) || (in.flags & vir::VirInsnFlagVol) ||
+                const bool cast = is_cast_load(f, reads) && reader[to];
+                if ((!is_arithmetic(reads) && !cast) ||
+                    (in.flags & vir::VirInsnFlagVol) ||
                     !may_pass(sink, v, root))
                     continue;
-            } else if ((in.op == vir::Op::X86 && in.a == in.b) ||
+            } else if (is_cast_load(f, in) ||
+                       (in.op == vir::Op::X86 && in.a == in.b) ||
                        (in.op == vir::Op::Vsplat && in.a < f->constant_count)) {
                 /* (a vector of constants is in memory too) */
                 if (!is_arithmetic(reads))
@@ -212,7 +254,9 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
         const uint32_t end = block.first + block.insn_count;
 
         for (uint32_t v = block.first; v < end; v++)
-            if (f->insns[v].op == vir::Op::X86 && !reader[f->insns[v].a])
+            if ((f->insns[v].op == vir::Op::X86 ||
+                 f->insns[v].op == vir::Op::Bitcast) &&
+                !reader[f->insns[v].a])
                 reader[v] = 0;
         Placement now{.sink = sink, .ed = nullptr, .at = block.first};
         now.block(block.first, end);

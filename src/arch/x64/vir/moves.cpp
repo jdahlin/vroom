@@ -118,10 +118,21 @@ VPRIV void x64_vir_simd_emit(X64VirContext *context, const char *op, int d,
                                         X64RegisterNone);
 }
 
+/* d = a op the 16 bytes at memory */
+VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
+                                    int d, int a, const char *memory)
+{
+    std::array<char, 160> text = {};
+    x64_mov(context->context, d, a);
+    snprintf(text.data(), sizeof text, "\t%s\t%s, %%xmm%d\n", op, memory,
+             d - Xmm0);
+    x64_vir_text_append(context, text.data());
+}
+
 /* VIR's x86 operation: two-address, so d takes a first; a unary one reads b
    = a from there */
 VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
-                            int b)
+                            int b, const char *memory)
 {
     const char *mnemonic = x64_x86_code_mnemonic(code);
     char op[64];
@@ -143,6 +154,10 @@ VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
         snprintf(op, sizeof op, "%s\t$%u,", mnemonic, code >> 16 & 0xff);
     else
         snprintf(op, sizeof op, "%s", mnemonic);
+    if (memory) {
+        x64_vir_simd_memory_emit(context, op, d, a, memory);
+        return;
+    }
     x64_vir_simd_emit(context, op, d, a, source);
 }
 
@@ -280,6 +295,52 @@ static uint64_t splat_pattern(const vir::Function *f, const vir::Insn *i)
     return bits;
 }
 
+/* the place of a constant vector in the function's pool; the pool's size: it is full, or there is
+   none in a Windows frame */
+static uint32_t
+vector_pool_index(X64LoweringContext *x64,
+                  const X64LoweringContext::VectorConstant &constant)
+{
+    uint32_t k = 0;
+    if (x64->winframe)
+        return static_cast<uint32_t>(x64->vector_pool.size());
+    while (k < x64->vector_pool_count &&
+           (x64->vector_pool[k].bytes != constant.bytes ||
+            x64->vector_pool[k].words != constant.words))
+        k++;
+    if (k == x64->vector_pool_count && k < x64->vector_pool.size())
+        x64->vector_pool[x64->vector_pool_count++] = constant;
+    return k;
+}
+
+/* the 16 bytes of a constant splat, as the pool has them */
+static X64LoweringContext::VectorConstant splat_constant(uint64_t pattern)
+{
+    X64LoweringContext::VectorConstant constant = {.words = {}, .bytes = 16};
+    for (uint32_t w = 0; w < 4; w++)
+        constant.words[w] = static_cast<uint32_t>(pattern >> (w % 2 * 32));
+    return constant;
+}
+
+/* a constant vector of 16 bytes as the memory operand of its reader */
+static bool
+constant_vector_fold(X64VirContext *context, uint32_t b, uint32_t v,
+                     const X64LoweringContext::VectorConstant &constant)
+{
+    X64LoweringContext *x64 = context->context->x64_context;
+    if (!context->context->unit->options->opt || constant.bytes != 16 ||
+        !x64_vir_next_reads_memory(context, b, v, 0))
+        return false;
+    const uint32_t entry = vector_pool_index(x64, constant);
+    if (entry >= x64->vector_pool.size())
+        return false;
+    snprintf(context->vector_address, sizeof context->vector_address,
+             ".LCPV%u_%u(%%rip)", context->context->walk_state->function_symbol,
+             entry);
+    context->vector_load = v;
+    return true;
+}
+
 /* constant splat v as the memory operand of its reader (x64_vir_splat_fold) */
 VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
                                        uint32_t v)
@@ -290,6 +351,8 @@ VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
 
     if (!pattern || pattern == ~uint64_t{0} || x64->winframe)
         return false;
+    if (vir::type_size(context->function->insns[v].type) == 16)
+        return constant_vector_fold(context, b, v, splat_constant(pattern));
     const uint32_t lane = x64_vir_splat_fold(context, b, v, pattern);
     if (!lane)
         return false;
@@ -373,6 +436,15 @@ VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
     x64_vir_text_append(context, text.data());
 }
 
+/* ... of a splat of 16 bytes; of a wider one, which is broadcast: none */
+static uint32_t splat_place(X64LoweringContext *x64, uint64_t pattern,
+                            uint32_t bytes)
+{
+    if (bytes != 16)
+        return static_cast<uint32_t>(x64->vector_pool.size());
+    return vector_pool_index(x64, splat_constant(pattern));
+}
+
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
                                         const vir::Insn *i, int d)
 {
@@ -407,6 +479,11 @@ VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
     } else if (pattern == ~uint64_t{0}) {
         snprintf(text.data(), sizeof text, "\tpcmpeqd\t%%xmm%d, %%xmm%d\n", at,
                  at);
+    } else if (const uint32_t place = splat_place(x64, pattern, bytes);
+               place < x64->vector_pool.size()) {
+        snprintf(text.data(), sizeof text,
+                 "\tmovups\t.LCPV%u_%u(%%rip), %%xmm%d\n",
+                 context->context->walk_state->function_symbol, place, at);
     } else {
         auto bits = static_cast<int64_t>(pattern);
         /* (no pool in a Windows frame, or a full one: a general register) */
@@ -549,8 +626,8 @@ VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
     }
 }
 
-VPRIV void x64_vir_constant_vector_lower(X64VirContext *context,
-                                         const vir::Insn *i, int d)
+VPRIV void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
+                                         uint32_t v, const vir::Insn *i, int d)
 {
     X64LoweringContext *x64 = context->context->x64_context;
     X64LoweringContext::VectorConstant constant = {
@@ -558,15 +635,13 @@ VPRIV void x64_vir_constant_vector_lower(X64VirContext *context,
     const uint32_t count = constant.bytes / 4;
     for (uint32_t w = 0; w < count; w++)
         constant.words[w] = context->function->extra[i->a + w];
-    uint32_t k = 0;
-    while (k < x64->vector_pool_count &&
-           (x64->vector_pool[k].bytes != constant.bytes ||
-            x64->vector_pool[k].words != constant.words))
-        k++;
+    if (constant_vector_fold(context, b, v, constant))
+        return;
+    const uint32_t k = vector_pool_index(x64, constant);
     std::array<char, 480> text = {};
     size_t n = 0;
     std::array<char, 40> place = {};
-    if (x64->winframe || k == x64->vector_pool.size()) {
+    if (k == x64->vector_pool.size()) {
         /* (no pool in a Windows frame, or a full one: beside the code) */
         n = static_cast<size_t>(
             snprintf(text.data(), text.size(), "\tjmp\t2f\n1:\n"));
@@ -578,8 +653,6 @@ VPRIV void x64_vir_constant_vector_lower(X64VirContext *context,
             snprintf(text.data() + n, text.size() - n, "2:\n"));
         snprintf(place.data(), place.size(), "1b");
     } else {
-        if (k == x64->vector_pool_count)
-            x64->vector_pool[x64->vector_pool_count++] = constant;
         snprintf(place.data(), place.size(), ".LCPV%u_%u",
                  context->context->walk_state->function_symbol, k);
     }

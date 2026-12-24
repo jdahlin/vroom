@@ -1079,56 +1079,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             return;
         }
         if (vir::type_is_vector(i->type)) {
-            if (i->type == vir::Type::I16x8 &&
-                (i->op == vir::Op::Add || i->op == vir::Op::Sub)) {
-                const char *words = "psubw";
-
-                if (i->op == vir::Op::Add)
-                    words = "paddw";
-                x64_vir_simd_emit(context, words, d, a, c);
+            const char *op = x64_vir_vector_mnemonic(*i);
+            if (context->vector_load && (i->a == context->vector_load ||
+                                         i->b == context->vector_load)) {
+                int first = a;
+                if (i->b != context->vector_load)
+                    first = c; /* (they trade places) */
+                x64_vir_simd_memory_emit(context, op, d, first,
+                                         context->vector_address);
+                context->vector_load = 0;
                 return;
-            }
-            const char *op = nullptr;
-            if (i->op == vir::Op::Add) {
-                if (i->type == vir::Type::I32x4) {
-                    op = "paddd";
-                } else {
-                    op = "paddq";
-                }
-            } else if (i->op == vir::Op::Sub) {
-                if (i->type == vir::Type::I32x4) {
-                    op = "psubd";
-                } else {
-                    op = "psubq";
-                }
-            } else if (i->op == vir::Op::And) {
-                op = "pand";
-            } else if (i->op == vir::Op::Or) {
-                op = "por";
-            } else if (i->op == vir::Op::Xor) {
-                op = "pxor";
-            } else if (i->op == vir::Op::Fadd) {
-                if (i->type == vir::Type::F32x4) {
-                    op = "addps";
-                } else {
-                    op = "addpd";
-                }
-            } else if (i->op == vir::Op::Fsub) {
-                if (i->type == vir::Type::F32x4) {
-                    op = "subps";
-                } else {
-                    op = "subpd";
-                }
-            } else if (i->op == vir::Op::Fmul) {
-                if (i->type == vir::Type::F32x4) {
-                    op = "mulps";
-                } else {
-                    op = "mulpd";
-                }
-            } else if (i->type == vir::Type::F32x4) {
-                op = "divps";
-            } else {
-                op = "divpd";
             }
             x64_vir_simd_emit(context, op, d, a, c);
         } else if ((i->op == vir::Op::Add || i->op == vir::Op::Sub) &&
@@ -1470,13 +1430,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
             if (i->b != context->vector_load)
                 first = c; /* (they trade places) */
-            x64_vir_x86_wide_emit(context, i->c, d, first, X64RegisterNone,
-                                  i->type, context->vector_address);
+            if (vir::type_size(i->type) == 16)
+                x64_vir_x86_emit(context, i->c, d, first, X64RegisterNone,
+                                 context->vector_address);
+            else
+                x64_vir_x86_wide_emit(context, i->c, d, first, X64RegisterNone,
+                                      i->type, context->vector_address);
             context->vector_load = 0;
         } else if (vir::type_size(i->type) > 16)
             x64_vir_x86_wide_emit(context, i->c, d, a, c, i->type, nullptr);
         else
-            x64_vir_x86_emit(context, i->c, d, a, c);
+            x64_vir_x86_emit(context, i->c, d, a, c, nullptr);
         return;
     case vir::Op::Ehtypeid: /* the type's index in the function's type table */
         x64_record_emit_three_registers(e, X64OpMovi, 4, d, X64RegisterNone,
@@ -1797,6 +1761,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Param: {
+        if (res == vir::VirRegisterNone || !context->uses[v])
+            return; /* (nothing reads it) */
         int stack = 0;
         uint32_t word = x64_vir_param_word(context->function, i);
         if (x64_vir_argument_register(
@@ -2642,7 +2608,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_shuffle_lower(context, i, d, a, c);
         return;
     case vir::Op::Vconst:
-        x64_vir_constant_vector_lower(context, i, d);
+        x64_vir_constant_vector_lower(context, b, v, i, d);
         return;
     case vir::Op::Vsplat: {
         std::array<char, 160> s;

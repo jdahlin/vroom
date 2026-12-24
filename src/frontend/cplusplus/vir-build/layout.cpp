@@ -526,6 +526,11 @@ uint32_t Emitter::align_of(QualifiedType t) const
     return static_cast<uint32_t>(align);
 }
 
+uint32_t Emitter::pointed_align(QualifiedType t) const
+{
+    return std::min(align_of(t), a.lowest_typedef_alignment(t));
+}
+
 bool Emitter::fields_of(QualifiedType t, uint64_t base,
                         OwnedArray<Field> &out) const
 {

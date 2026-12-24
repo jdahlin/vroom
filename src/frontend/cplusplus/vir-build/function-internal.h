@@ -990,6 +990,10 @@ class Emitter
     /* a scalar, or a reference passed as its address */
     bool piece_of(QualifiedType t, Scalar &s) const;
     uint32_t align_of(QualifiedType t) const;
+    /* the alignment to claim for a t that is reached through a pointer, a reference or a name:
+       the type of `*p` does not say through which typedef-name p was declared, so it is the
+       lowest that any typedef-name gives t ([ext:gnu_attributes], __m128i_u's aligned(1)) */
+    uint32_t pointed_align(QualifiedType t) const;
     QualifiedType sole_member(QualifiedType t) const;
     /* the scalars of a class at base, its bases and members flattened */
     bool fields_of(QualifiedType t, uint64_t base,

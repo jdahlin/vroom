@@ -286,6 +286,26 @@ void SemanticAnalysis::set_typedef_alignment(sema::Declared declared,
                          alignment);
 }
 
+void SemanticAnalysis::lower_alignment(QualifiedType type, uint32_t alignment)
+{
+    const TypeIndex t = element_type(type).unqualified();
+    for (LoweredAlignment &lowered : lowered_alignments)
+        if (lowered.type == t) {
+            common::keep_min(lowered.alignment, alignment);
+            return;
+        }
+    lowered_alignments.append({.type = t, .alignment = alignment});
+}
+
+uint32_t SemanticAnalysis::lowest_typedef_alignment(QualifiedType t) const
+{
+    const TypeIndex of = element_type(t).unqualified();
+    for (const LoweredAlignment &lowered : lowered_alignments)
+        if (lowered.type == of)
+            return lowered.alignment;
+    return UINT32_MAX;
+}
+
 sema::Typedef SemanticAnalysis::make_typedef_name(sema::Scope scope,
                                                   uint32_t name,
                                                   QualifiedType type)
@@ -346,9 +366,9 @@ void SemanticAnalysis::lower_unnamed_class_alignment(QualifiedType type,
  * (linux/types.h's __u128, __aligned_u64).  A smaller one than the type's
  * own (clang lets a typedef decrease it) is not supported, except for a
  * vector's (<xmmintrin.h>'s __m128_u, aligned(1)) or an arithmetic type's
- * (gcc's <xmmintrin.h> __x86_float_u): the unaligned loads and stores
- * through them (a packed struct in clang's headers) are plain accesses on
- * the targets here: taken as the type's own.
+ * (gcc's <xmmintrin.h> __x86_float_u).  The type itself keeps its own; code
+ * generation claims no more than the lowest for an object of it that is
+ * reached through a pointer (lower_alignment).
  */
 AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
                                                         QualifiedType type,
@@ -366,6 +386,8 @@ AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
             !is_arithmetic(type))
             return not_supported_because(
                 at, "ext.gnu", "a typedef alignment below the type's own");
+        if (asked < natural)
+            lower_alignment(type, static_cast<uint32_t>(asked));
         if (asked > natural)
             alignment = static_cast<uint32_t>(asked);
         /* (a vector's lower one is its data members': <amxintrin.h>'s
