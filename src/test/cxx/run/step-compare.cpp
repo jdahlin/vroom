@@ -99,8 +99,8 @@ int main()
 {
     all<int>("int", -2147483647 - 1, 2147483647);
     all<unsigned>("unsigned", 0u, 4294967295u);
-    all<long>("long", -9223372036854775807L - 1, 9223372036854775807L);
-    all<unsigned long>("size", 0ul, ~0ul);
+    all<long long>("long", -9223372036854775807ll - 1, 9223372036854775807ll);
+    all<unsigned long long>("size", 0ull, ~0ull);
     unsigned data[9] = {};
     printf("%d", (int)(fill(data, 7, 5) - data));
     printf(" %d", (int)(fill(data, 8, 0) - data));

@@ -28,7 +28,7 @@ int main()
     for (float x : f) for (float y : f) { show<float>(x, y, 1); show<double>(x, y, 1); }
     const int v[] = {-128, -1, 0, 1, 127};
     for (int x : v) for (int y : v) {
-        show<signed char>(x, y, 3), show<unsigned char>(x, y, 3), show<short>(x * 256, y * 256, 9), show<unsigned>(x, y, 7), show<long>(x * 0x100000000l, y * 0x100000000l, 4);
+        show<signed char>(x, y, 3), show<unsigned char>(x, y, 3), show<short>(x * 256, y * 256, 9), show<unsigned>(x, y, 7), show<long long>(x * 0x100000000ll, y * 0x100000000ll, 4);
         S a = {x, 10}, b = {y, 20};
         int m = x, n = y;
         unsigned char c[2] = {(unsigned char)x, (unsigned char)y};

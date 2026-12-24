@@ -1,5 +1,6 @@
 /* Results in memory (leaf functions, calls, loops that need every register, recursion, alloca,
    the address read from the returned pointer), and vectors loaded, built and stored by halves. */
+/* cxx-run-requires: os!=windows */
 extern "C" int printf(const char *, ...);
 #define N [[gnu::noinline]]
 typedef float V4 __attribute__((vector_size(16)));

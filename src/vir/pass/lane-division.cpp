@@ -106,12 +106,13 @@ struct Division {
             constexpr vir::Type word = vir::Type::I32;
             const uint32_t a = add(vir::Op::Vextract, word, dividends, i);
             const uint32_t b = add(vir::Op::Vextract, word, divisors, i);
-            const uint32_t first =
-                add(vir::Op::Udiv, word, add(vir::Op::And, word, a, low),
-                    add(vir::Op::And, word, b, low));
-            const uint32_t second =
-                add(vir::Op::Udiv, word, add(vir::Op::Lshr, word, a, half),
-                    add(vir::Op::Lshr, word, b, half));
+            /* (each in a statement: the order of a call's arguments is the host compiler's) */
+            const uint32_t low_a = add(vir::Op::And, word, a, low);
+            const uint32_t low_b = add(vir::Op::And, word, b, low);
+            const uint32_t first = add(vir::Op::Udiv, word, low_a, low_b);
+            const uint32_t high_a = add(vir::Op::Lshr, word, a, half);
+            const uint32_t high_b = add(vir::Op::Lshr, word, b, half);
+            const uint32_t second = add(vir::Op::Udiv, word, high_a, high_b);
             const uint32_t both = add(vir::Op::Or, word, first,
                                       add(vir::Op::Shl, word, second, half));
             made = add(vir::Op::Vinsert, words, made, both, i);
