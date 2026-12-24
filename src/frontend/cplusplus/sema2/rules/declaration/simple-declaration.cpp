@@ -1173,6 +1173,10 @@ Checked DeclarationRules::revealed_friend(const WrittenFunction &written,
             same_exception_specification(id, hidden, written.parameters);
         !same)
         return same;
+    if (Checked merged = merge_default_arguments(context, hidden,
+                                                 written.meaning.parameters);
+        !merged)
+        return merged;
     if (hidden.is_defaulted())
         hidden.mark_comparison_redeclared(context);
     context.reveal(hidden);
