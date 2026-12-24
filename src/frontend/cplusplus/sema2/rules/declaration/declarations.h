@@ -169,6 +169,9 @@ bool own_alignment(const Context &context, Type type, AliasAlignment named);
 
 /* [dcl.fct.default]/4: the default arguments a redeclaration adds to those
    of `function` in the same scope */
+/* [dcl.fct.default]/4: a parameter after one with a default argument has
+   one, or is a pack or expanded from one */
+Checked defaults_to_the_end(Context &context, ParameterList parameters);
 Checked merge_default_arguments(Context &context, Function function,
                                 FunctionParameters redeclared);
 /* ... whether or not every parameter after them has one */
