@@ -1,8 +1,8 @@
 ; FORMAT: diff
 -; PASSES: canon,pair-loads
 -; CHANGES: yes
--; EQUIV: @f 3
--; four 16-bit stores read as 8 bytes: joined the same way, not done
+-; EQUIV: @f 3 9 0 ; @f 65535 4294934528 0
+-; four 16-bit stores read as 8 bytes: shifted and or'ed
 vir 1
 target x86_64-linux
 -sig %s = (int, int, int) -> none
@@ -32,8 +32,17 @@ b0:
 +  store.2 $0+2, v3
 +  store.2 $0+4, v1
 +  store.2 $0+6, v3
-+  v5:i64 = load.8u $0
-+  store.8 v4, v5
++  v5:i64 = ext.2u v1
++  v6:i64 = ext.2u v3
++  v7:i64 = shl v6, 16
++  v8:i64 = or v5, v7
++  v9:i64 = ext.2u v1
++  v10:i64 = shl v9, 32
++  v11:i64 = or v8, v10
++  v12:i64 = ext.2u v3
++  v13:i64 = shl v12, 48
++  v14:i64 = or v11, v13
++  store.8 v4, v14
   ret
 }
-+; pass pair-loads @f: unchanged
++; pass pair-loads @f: changed, 1 instructions

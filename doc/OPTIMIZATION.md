@@ -188,7 +188,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    (`vir/pass/pair-loads.cpp`) makes a load of bytes stored in pieces, or inside a wider store, of
    the values stored (two floats are one `unpcklps`, the two halves of an inlined call's
    16-byte result the vector they came from, the halves of a 32- or 64-byte vector `vjoin` and
-   `vhalf`, not a load that waits for two stores), and
+   `vhalf`, a struct of an int and a bool their bits shifted and or'ed, not a load that waits for two
+   stores), and
    `slot-halves` (`vir/pass/slot-halves.cpp`) gives 8 bytes that hold two floats one width where
    some accesses are whole and others of one float, also blocks apart (a point passed as an f64
    in a loop that moves it along), and `slot-lanes` (`vir/pass/slot-lanes.cpp`) reads 16 bytes

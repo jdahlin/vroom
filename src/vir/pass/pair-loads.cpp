@@ -18,6 +18,10 @@
  * cache (some 12 cycles), and the slot is not promoted, having two widths.  Two integers are
  * shifted and or'ed; two constants are one; the two halves of one vector are the vector.
  *
+ * An integer of 4 or 8 bytes made of any stores of 1, 2 and 4 bytes is theirs, shifted and or'ed:
+ * a struct of a pointer, an int and a bool returned in two registers.  Bytes that nothing in the
+ * function writes are the struct's padding, and read as zero.
+ *
  * x86-64's vectors of 32 and 64 bytes the same way: one made of two stores is `vjoin`, a half
  * read from one `vhalf` (Skia's raster pipeline, whose stages pass a zmm as two ymm).
  *
@@ -26,6 +30,7 @@
  * slot.
  */
 #include <array>
+#include <bit>
 
 #include "../vir-internal.h"
 #include "vir/alias.h"
@@ -39,7 +44,7 @@ namespace vir
 namespace
 {
 
-/* the last stores of 4 to 64 bytes to private slots that nothing has overwritten */
+/* the last stores of 1 to 64 bytes to private slots that nothing has overwritten */
 struct Pieces {
     struct Piece {
         vir::alias::SlotRange range;
@@ -144,6 +149,107 @@ struct PieceReader {
     }
 };
 
+/* an integer load made of narrower stores */
+struct Assembly {
+    std::array<uint32_t, 8> pieces = {}; /* places in Pieces::held */
+    uint32_t count = 0;
+};
+
+/* scans of the whole function for a write of padding, in one run of the pass */
+constexpr uint32_t PADDING_SCANS = 64;
+
+/* nothing in f writes these bytes of a private slot */
+bool never_written(const vir::Function *f, const uint8_t *escaped,
+                   const vir::alias::SlotRange &range)
+{
+    for (const vir::Block &b : common::vspan(f->blocks, f->block_count))
+        for (uint32_t i = b.first; i < b.first + b.insn_count; i++)
+            if (vir::alias::may_write(f->insns[i].op) &&
+                vir::alias::slot_may_be_written(f, escaped, &f->insns[i],
+                                                range))
+                return false;
+    return true;
+}
+
+/* the pieces of `range`, 4 or 8 bytes; false when some byte is neither a piece's nor padding */
+bool assembly_find(const vir::Function *f, const uint8_t *escaped,
+                   const Pieces &pieces, const vir::alias::SlotRange &range,
+                   uint32_t *scans, Assembly *assembly)
+{
+    std::array<bool, 8> has = {};
+
+    if (range.size != 4 && range.size != 8)
+        return false;
+    for (uint32_t k = 0; k < pieces.count; k++) {
+        const vir::alias::SlotRange &held = pieces.held[k].range;
+        const int64_t at = held.offset - range.offset;
+
+        if (held.slot != range.slot || held.size > 4 || at < 0 ||
+            at + static_cast<int64_t>(held.size) >
+                static_cast<int64_t>(range.size))
+            continue;
+        assembly->pieces[assembly->count++] = k;
+        for (uint64_t i = 0; i < held.size; i++)
+            has[static_cast<uint64_t>(at) + i] = true;
+    }
+    if (assembly->count < 2)
+        return false;
+    for (uint64_t i = 0; i < range.size;) {
+        uint64_t end = i;
+
+        while (end < range.size && !has[end])
+            end++;
+        if (end == i) {
+            i++;
+            continue;
+        }
+        if (!*scans)
+            return false;
+        --*scans;
+        if (!never_written(f, escaped,
+                           {.slot = range.slot,
+                            .offset = range.offset + static_cast<int64_t>(i),
+                            .size = end - i}))
+            return false;
+        i = end;
+    }
+    return true;
+}
+
+/* the pieces shifted to their places and or'ed, as `type` */
+uint32_t assembly_value(const HalfBuilder &make, const Pieces &pieces,
+                        const vir::alias::SlotRange &range,
+                        const Assembly &assembly, vir::Type type)
+{
+    vir::Type whole = vir::Type::I64;
+    uint32_t sum = 0;
+
+    if (range.size == 4)
+        whole = vir::Type::I32;
+    for (uint32_t i = 0; i < assembly.count; i++) {
+        const Pieces::Piece &piece = pieces.held[assembly.pieces[i]];
+        const auto shift =
+            static_cast<uint32_t>(8 * (piece.range.offset - range.offset));
+        uint32_t v = make.ed->resolve(piece.value);
+
+        if (make.ed->f->insns[v].type == vir::Type::F32)
+            v = make.as(v, vir::Type::I32);
+        v = make.ed->insert(
+            {.op = vir::Op::Ext,
+             .type = whole,
+             .flags = static_cast<uint16_t>(std::countr_zero(piece.range.size)),
+             .a = v},
+            make.at);
+        if (shift)
+            v = make.insn(vir::Op::Shl, whole, v,
+                          make.insn(vir::Op::Iconst, whole, 0, shift, 0), 0);
+        if (sum)
+            v = make.insn(vir::Op::Or, whole, sum, v, 0);
+        sum = v;
+    }
+    return make.as(sum, type);
+}
+
 /* whether pair-loads follows a value of this type, or makes one */
 bool piece_type(vir::Type type, uint64_t size)
 {
@@ -157,7 +263,7 @@ bool piece_type(vir::Type type, uint64_t size)
 /* follows block b's instructions; with ed, writes the block again with its pair loads made of
    the pieces; how many there are */
 uint32_t block_pairs(const vir::Function *f, const vir::Block &b,
-                     const uint8_t *escaped, vir::Editor *ed)
+                     const uint8_t *escaped, uint32_t *scans, vir::Editor *ed)
 {
     Pieces pieces;
     uint32_t pairs = 0;
@@ -180,11 +286,22 @@ uint32_t block_pairs(const vir::Function *f, const vir::Block &b,
                     ed->replace(i, reader.value(range, in.type));
                 continue;
             }
+            Assembly assembly;
+            if (piece_type(in.type, range.size) &&
+                !(in.flags & vir::VirInsnFlagVol) &&
+                assembly_find(f, escaped, pieces, range, scans, &assembly)) {
+                pairs++;
+                if (ed)
+                    ed->replace(i, assembly_value(reader.make, pieces, range,
+                                                  assembly, in.type));
+                continue;
+            }
         } else if (followed) {
             pieces.written(range);
             if (in.op == vir::Op::Store && !(in.flags & vir::VirInsnFlagVol) &&
                 (piece_type(f->insns[in.b].type, range.size) ||
-                 (range.size == 4 && f->insns[in.b].type == vir::Type::I64)))
+                 (range.size <= 4 && (f->insns[in.b].type == vir::Type::I32 ||
+                                      f->insns[in.b].type == vir::Type::I64))))
                 pieces.add(range, in.b);
         }
         if (ed)
@@ -202,19 +319,19 @@ bool pair_loads_run(vir::Function *f, vir::PassContext *ctx)
     const uint8_t *escaped = vir::alias::slots_escaping(f);
 
     const uint32_t block_count = f->block_count;
-    uint32_t first = 0;
+    uint32_t first = 0, scans = PADDING_SCANS;
     while (first < block_count &&
-           !block_pairs(f, f->blocks[first], escaped, nullptr))
+           !block_pairs(f, f->blocks[first], escaped, &scans, nullptr))
         first++;
     if (first == block_count)
         return false;
     vir::Editor ed(f);
     for (uint32_t b = first; b < block_count; b++) {
         const vir::Block old = f->blocks[b];
-        if (!block_pairs(f, old, escaped, nullptr))
+        if (!block_pairs(f, old, escaped, &scans, nullptr))
             continue;
         ed.block_restart(b);
-        ctx->changes += block_pairs(f, old, escaped, &ed);
+        ctx->changes += block_pairs(f, old, escaped, &scans, &ed);
     }
     return ed.finish();
 }
