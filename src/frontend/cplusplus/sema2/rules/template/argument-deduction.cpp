@@ -941,7 +941,7 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
         p = referred;
         /* /4.1 */
         if (a.as_function_type())
-            p = p.unqualified();
+            p = context.unqualified(p);
     } else {
         /* /2: "If P is not a reference type: If A is an array type, the
            pointer type produced by the array-to-pointer standard
