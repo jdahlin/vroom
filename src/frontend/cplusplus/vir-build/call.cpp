@@ -5,6 +5,35 @@
 namespace cplusplus::codegen::virbuild
 {
 
+/* [ext:gnu_attributes] the always_inline function a callee names through its address, `(&f)(x)`
+   or a template argument's ([temp.param]/6), whose body stands in place of this call too; any
+   other callee as it is: its address is called, and a builtin is known by its spelling */
+SemanticIndex Emitter::always_inline_named(SemanticIndex callee)
+{
+    SemanticIndex named = callee;
+    for (;;) {
+        const SemanticNode &x = node(named);
+        if (x.kind == SemanticNode::Kind::Address)
+            named = x.as<SemanticNode::Kind::Address>().operand();
+        else if (x.kind == SemanticNode::Kind::Indirection)
+            named = x.as<SemanticNode::Kind::Indirection>().operand();
+        else if (x.kind == SemanticNode::Kind::Conversion &&
+                 static_cast<ConversionKind>(x.op) ==
+                     ConversionKind::FunctionToPointer)
+            named = x.as<SemanticNode::Kind::Conversion>().operand();
+        else
+            break;
+    }
+    if (node(named).kind != SemanticNode::Kind::Entity)
+        return callee;
+    const Entity &f = a.entity_table[node(named).declared_a()];
+    if (f.kind != Entity::Kind::Function ||
+        !f.gnu_flags.has(GnuFlag::AlwaysInline) ||
+        f.gnu_flags.has(GnuFlag::CompilerBuiltin))
+        return callee;
+    return named;
+}
+
 Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
 {
     auto call_node = n.as<SemanticNode::Kind::Call>();
@@ -48,6 +77,8 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         static_cast<ConversionKind>(node(named).op) ==
             ConversionKind::FunctionToPointer)
         named = node(named).as<SemanticNode::Kind::Conversion>().operand();
+    else
+        named = always_inline_named(named);
     if (node(named).kind != SemanticNode::Kind::Entity ||
         a.entity_table[node(named).declared_a()].kind !=
             Entity::Kind::Function) {

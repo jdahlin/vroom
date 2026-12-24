@@ -120,6 +120,7 @@ alias-unused-parameter-call	compiles
 aligned-array-typedef	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
+always-inline-by-address	compiles
 always-inline-static-local	compiles
 always-inline-static-locals-printed	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
