@@ -211,7 +211,71 @@ void refused_access(FILE *f, int n)
         n, n, n);
 }
 
-constexpr std::array<Shape, 15> shapes = {{
+void deleted_copies(FILE *f, int n)
+{
+    nested_members(f, n,
+                   "T0(); T0(const T0 &) = delete; "
+                   "T0 &operator=(const T0 &) = delete; int x;");
+    fprintf(f,
+            "static_assert(!__is_constructible(T%d, const T%d &));\n"
+            "static_assert(!__is_assignable(T%d &, const T%d &));\n",
+            n, n, n, n);
+}
+
+void deleted_destructors(FILE *f, int n)
+{
+    nested_members(f, n, "~T0() = delete; int x;");
+    diamonds(f, n, "private: ~A0(); int x;");
+    fprintf(f,
+            "static_assert(!__is_destructible(T%d));\n"
+            "static_assert(!__is_destructible(A%d));\n",
+            n, n);
+}
+
+/* a conversion function, public and private, and an enumerator that is not
+   accessible, found through N diamonds */
+void inherited_names(FILE *f, int n)
+{
+    diamonds(f, n,
+             "operator int() const; protected: enum { e }; "
+             "private: operator int *() const;");
+    fprintf(f,
+            "int g(A%d &a) { return a; }\n"
+            "static_assert(!__is_convertible(A%d, int *));\n"
+            "template <class T> concept Names = requires { T::e; };\n"
+            "static_assert(!Names<A%d>);\n",
+            n, n, n);
+}
+
+void const_objects(FILE *f, int n)
+{
+    diamonds(f, n, "int x = 1;");
+    fprintf(f, "const A%d a;\n", n);
+}
+
+/* the traits that ask the class of each subobject */
+void subobject_traits(FILE *f, int n)
+{
+    nested_members(f, n, "int x;");
+    fputs("struct U0 { int x; };\n"
+          "struct E0 { int x; bool operator==(const E0 &) const = default; "
+          "};\n",
+          f);
+    for (int i = 1; i <= n; i++)
+        fprintf(f,
+                "struct U%d { U%d a, b; };\n"
+                "struct E%d { E%d a, b; "
+                "bool operator==(const E%d &) const = default; };\n",
+                i, i - 1, i, i - 1, i);
+    fprintf(f,
+            "static_assert(__has_unique_object_representations(T%d));\n"
+            "static_assert(__is_trivially_relocatable(T%d));\n"
+            "static_assert(__is_layout_compatible(T%d, U%d));\n"
+            "static_assert(__is_trivially_equality_comparable(E%d));\n",
+            n, n, n, n, n);
+}
+
+constexpr std::array<Shape, 20> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -257,6 +321,20 @@ constexpr std::array<Shape, 15> shapes = {{
      .write = constructors_and_initializers},
     {.name = "hidden-friends", .size = 800, .most = 8, .write = hidden_friends},
     {.name = "refused-access", .size = 6, .most = 32, .write = refused_access},
+    {.name = "deleted-copies", .size = 3, .most = 8, .write = deleted_copies},
+    {.name = "deleted-destructors",
+     .size = 5,
+     .most = 8,
+     .write = deleted_destructors},
+    {.name = "inherited-names",
+     .size = 5,
+     .most = 32,
+     .write = inherited_names},
+    {.name = "const-objects", .size = 5, .most = 32, .write = const_objects},
+    {.name = "subobject-traits",
+     .size = 5,
+     .most = 8,
+     .write = subobject_traits},
 }};
 
 /* what this thread has spent, in the counter's own unit */

@@ -95,7 +95,8 @@ class SpecialMemberRules
     void constexpr_defaulted(Class c);
     [[gnu::cold]] Failed not_constexpr(Location at, const char *what);
     /* clang's note on why the implicit default constructor of `c` is
-       deleted */
+       deleted (this and the others of why: nothing while errors are
+       trapped, each subobject's class would be looked into again) */
     [[gnu::cold, gnu::noinline]] void
     deleted_default_constructor_because(Class c);
     void not_initialized_because(Class c, const UninitializedSubobject &why,

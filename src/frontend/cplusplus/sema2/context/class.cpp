@@ -188,6 +188,7 @@ void Class::record_properties(Context &context, const ClassProperties &found)
     record.nontrivial_copy = found.nontrivial_copy;
     record.nontrivial_destructor = found.nontrivial_destructor;
     record.restricted_destructor = found.restricted_destructor;
+    record.undestroyable_subobject = found.undestroyable_subobject;
     record.assignment_declared = found.declares_assignment;
     record.nonconstexpr_destructor = !found.constexpr_destructor;
     record.nonconstexpr_default_constructor =

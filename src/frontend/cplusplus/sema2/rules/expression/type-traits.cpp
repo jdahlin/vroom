@@ -304,7 +304,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsDestructible:
     case TypeTraitKind::IsNothrowDestructible:
         if (auto element = e.as_class(); element && !w.unbounded) {
-            Destruction ended = destruction(context, *element);
+            Destruction ended = destruction(*element);
             if (!ended.accessible() ||
                 (trait == TypeTraitKind::IsNothrowDestructible &&
                  destructor_effects(*element).throwing) ||
