@@ -387,6 +387,8 @@ Analysed<bool> ClassDeduction::holds_without_parameters(
     Template alias, Template of, Template f, Location at,
     const ScratchFrame<TemplateArgument> &map, Type returns)
 {
+    /* (f' is formed by substituting: in no template definition) */
+    Restore<bool> instantiating(context.instantiating, true);
     TemplateRules templates(context);
     ScratchFrame<Deduced> all(context.scratch);
     for (TemplateArgument argument : map)
