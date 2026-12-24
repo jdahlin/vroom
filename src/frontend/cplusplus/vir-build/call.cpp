@@ -31,6 +31,11 @@ SemanticIndex Emitter::always_inline_named(SemanticIndex callee)
         !f.gnu_flags.has(GnuFlag::AlwaysInline) ||
         f.gnu_flags.has(GnuFlag::CompilerBuiltin))
         return callee;
+    /* (one of more target features than this function has is called, as clang) */
+    if (named != callee &&
+        !r.unit.may_inline(r.unit.symbol_of(node(named).declared_a()),
+                           {.index = r.symbol}))
+        return callee;
     return named;
 }
 

@@ -376,8 +376,12 @@ void Preprocessor::floating_point_pragma_directive(const PreprocessingToken *t,
         }
     }
     if (count >= 4 && spelled_as(files, t[0], "float_control") &&
-        spelled_as(files, t[2], "except"))
+        spelled_as(files, t[2], "except")) {
+        /* (values are the same; what is raised when is not) */
+        if (count > 4 && spelled_as(files, t[4], "on"))
+            files.floating_point_pragma_seen = true;
         return;
+    }
     if (count > 2 && spelled_as(files, t[0], "STDC") &&
         spelled_as(files, t[1], "FENV_ROUND")) {
         if (spelled_as(files, t[2], "FE_TONEAREST"))

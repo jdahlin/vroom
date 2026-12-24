@@ -11,7 +11,7 @@ namespace vir
 {
 
 struct LoopMotion : LoopAccesses {
-    static constexpr uint32_t OUT = 1, IN = 2;
+    static constexpr uint32_t LEAVES = 1, COMES = 2;
     uint32_t *rebuild =
         nullptr; /* per block: whether values leave it, or come */
 };
@@ -27,9 +27,9 @@ inline void motion_begin(LoopMotion *motion, uint32_t *rebuild)
 inline void motion_move(LoopMotion *motion, uint32_t v, uint32_t pre)
 {
     if (!(motion->home[v] & HOIST_MOVED))
-        motion->rebuild[hoist_home(motion, v)] |= LoopMotion::OUT;
+        motion->rebuild[hoist_home(motion, v)] |= LoopMotion::LEAVES;
     motion->home[v] = pre | HOIST_MOVED;
-    motion->rebuild[pre] |= LoopMotion::IN;
+    motion->rebuild[pre] |= LoopMotion::COMES;
 }
 
 /* v with its operands as the edit has them; false: it has a list of them, or is no pure value */
@@ -95,7 +95,7 @@ inline bool motion_apply(const LoopMotion *motion, vir::PassContext *ctx)
             if (!(motion->home[v] & HOIST_MOVED))
                 ed.copy(v);
         /* (in order of number, which keeps definitions before uses) */
-        if (motion->rebuild[b] & LoopMotion::IN)
+        if (motion->rebuild[b] & LoopMotion::COMES)
             for (uint32_t v = f->constant_count; v < values; v++)
                 if ((motion->home[v] & HOIST_MOVED) &&
                     hoist_home(motion, v) == b) {

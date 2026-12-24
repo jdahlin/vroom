@@ -647,7 +647,9 @@ struct
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
     int no_red_zone; /* -mno-red-zone: an x86-64 leaf's locals stay above the stack pointer */
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
-    int rounding_math; /* -frounding-math: the rounding mode may be another one */
+    /* -frounding-math, -ftrapping-math: the rounding mode may be another one, or the
+       exceptions raised are looked at */
+    bool fp_environment;
     int no_math_errno;  /* -fno-math-errno: sqrt of a negative sets no errno */
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */

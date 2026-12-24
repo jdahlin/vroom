@@ -932,6 +932,13 @@ bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
                                        static_cast<unsigned>(bit));
 }
 
+bool ast_builder_x86_features_within(const cc::Context *c, uint32_t callee,
+                                     uint32_t caller)
+{
+    return x86_features_subset(cc::x86_features_get(c, callee),
+                               cc::x86_features_get(c, caller));
+}
+
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
                               int *result)
 {

@@ -1,5 +1,7 @@
 /* vcc front end: #pragma pack, weak, visibility and ms_struct */
+#include <array>
 #include <bit>
+#include <string_view>
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -134,6 +136,26 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
         cc::pragma_pack_set(c, static_cast<uint32_t>(v));
 }
 
+/* the code after this pragma reads the floating-point environment, its rounding mode or its
+   exceptions: STDC FENV_ACCESS ON (C11 7.6.1), Microsoft's fenv_access(on) and
+   float_control(except, on), clang fp exceptions(strict) or (maytrap) */
+static bool pragma_reads_environment(const char *s, const char *e)
+{
+    std::array<char, 128> kept = {};
+    size_t length = 0;
+
+    for (; s < e && length < kept.size(); s++)
+        if (*s != ' ' && *s != '\t')
+            kept[length++] = *s;
+    const std::string_view text(kept.data(), length);
+    if (text.starts_with("clangfp"))
+        return text.contains("exceptions(strict)") ||
+               text.contains("exceptions(maytrap)");
+    return text.starts_with("STDCFENV_ACCESSON") ||
+           text.starts_with("fenv_access(on") ||
+           text.starts_with("float_control(except,on");
+}
+
 /* #pragma: pack and weak change semantics; the rest is ignored here */
 CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
 {
@@ -187,17 +209,9 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
         }
         return;
     }
-    if (e - s >= 4 && !memcmp(s, "STDC", 4)) {
-        /* (OFF is the default, and does not take back what a function before it was) */
-        const char *q = static_cast<const char *>(
-            memmem(s, static_cast<size_t>(e - s), "FENV_ACCESS", 11));
-        if (q)
-            for (q += 11; q < e && (*q == ' ' || *q == '\t'); q++)
-                ;
-        if (q && e - q >= 2 && !memcmp(q, "ON", 2))
-            c->floating_environment = true;
-        return;
-    }
+    /* (off is the default, and does not take back what a function before it was) */
+    if (cc::pragma_reads_environment(s, e))
+        c->floating_environment = true;
     if (e - s >= 9 && !memcmp(s, "ms_struct", 9) &&
         (e - s == 9 || s[9] == ' ' || s[9] == '\t')) {
         if (c->dr_on) [[unlikely]]

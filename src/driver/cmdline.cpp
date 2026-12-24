@@ -556,6 +556,7 @@ bool handle_fp_contract(Job *job, const char *, const char *val)
 bool handle_fast_math(Job *job, const char *, const char *)
 {
     job->fast_math = 1;
+    job->rounding_math = job->strict_exceptions = 0;
     job->math_flags = (job->math_flags | 39) & ~16;
     return true;
 }
@@ -571,6 +572,30 @@ bool handle_rounding_math(Job *job, const char *, const char *)
 {
     job->fast_math = 0;
     job->rounding_math = 1;
+    return true;
+}
+
+/* the program looks at the exceptions that are raised: as -ftrapping-math, clang's strict */
+bool handle_trapping_math(Job *job, const char *, const char *)
+{
+    job->fast_math = 0;
+    job->strict_exceptions = 1;
+    return true;
+}
+
+bool handle_fp_exceptions(Job *job, const char *, const char *behavior)
+{
+    job->strict_exceptions = strcmp(behavior, "ignore") != 0;
+    return true;
+}
+
+bool handle_fp_model(Job *job, const char *, const char *model)
+{
+    const bool strict = !strcmp(model, "strict");
+    job->rounding_math = strict;
+    job->strict_exceptions = strict;
+    if (strict || !strcmp(model, "precise"))
+        job->fast_math = 0;
     return true;
 }
 
@@ -1118,8 +1143,16 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            ArgKind::Flag, handle_rounding_math),
     opt_flag(OptionGroup::Optimization, "-fsigned-zeros", nullptr,
              &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-ftrapping-math", nullptr,
-             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fno-rounding-math", nullptr,
+             &Job::rounding_math, 0),
+    opt_fn(OptionGroup::Optimization, "-ftrapping-math", nullptr, nullptr,
+           ArgKind::Flag, handle_trapping_math),
+    opt_flag(OptionGroup::Optimization, "-fno-trapping-math", nullptr,
+             &Job::strict_exceptions, 0),
+    opt_fn(OptionGroup::Optimization, "-ffp-exception-behavior=", "MODE",
+           "Keep what raises floating-point exceptions in place (ignore, "
+           "maytrap, strict).",
+           ArgKind::Equals, handle_fp_exceptions),
     opt_flag(OptionGroup::Optimization, "-fsignaling-nans", nullptr,
              &Job::fast_math, 0),
     opt_flag(OptionGroup::Optimization, "-fno-approx-func", nullptr,
@@ -1132,10 +1165,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::fast_math, 0),
     opt_flag(OptionGroup::Optimization, "-fhonor-nans", nullptr,
              &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-ffp-model=strict", nullptr,
-             &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-ffp-model=precise", nullptr,
-             &Job::fast_math, 0),
+    opt_fn(OptionGroup::Optimization, "-ffp-model=", "MODEL", nullptr,
+           ArgKind::Equals, handle_fp_model),
     opt_fn(OptionGroup::Optimization, "-ffp-contract=", "MODE",
            "Control fused multiply-add contraction (on, off, fast).",
            ArgKind::Equals, handle_fp_contract),
