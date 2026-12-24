@@ -1034,6 +1034,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 
 ## Tier 4: quality
 
+- [ ] **arm64 computes `fmin` and `fmax` with two compares and two selects** (`vir/pass/math-calls.cpp`):
+  clang has one `fminnm`.  `fmin(+0.0, -0.0)` is +0 here and -0 with clang; C11 F.10.9.2 allows
+  both.  Validated by an `asm-shape` test with `fminnm` and `fmaxnm`.
+
 - [ ] **musttail's limits** [P].  `musttail` is a jump or an error
   (`codegen/musttail.cpp`).  Refused: arguments on the stack (x86-64: more than
   the argument registers, or a vector wider than the ISA's registers), results

@@ -931,13 +931,297 @@ static bool same_parameter_list(Context &context, ParameterList earlier,
                                  .constraints = {}}) == Equivalence::Same;
 }
 
+/* a function a declarator declares, with what its declaration says of it */
+struct DeclarationRules::WrittenFunction {
+    const DeclaratorMeaning &meaning;
+    const DeclSpecifiers &specifiers;
+    Type returns;
+    ParameterList parameters;
+    Name name;
+    /* (not a class member's, whose static is another) */
+    bool static_ = false;
+};
+
+/* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a
+   ref-qualifier (including a type named by typedef-name ([dcl.typedef],
+   [temp.param])) shall appear only as: the function type for a
+   non-static member function, ..." */
+Checked DeclarationRules::no_object_qualifiers(const DeclaratorMeaning &meaning,
+                                               Type returns)
+{
+    SyntaxElement id = meaning.id;
+    if (meaning.parameters.of_object() && !meaning.object_cv_written) {
+        auto function = function_type(id, returns, meaning.parameters);
+        if (!function)
+            return function.failure();
+        return unqualified_function(id, *function,
+                                    "non-member function of type")
+            .failure();
+    }
+    if (meaning.parameters.of_object())
+        return context.ill_formed(meaning.object_cv_written, "dcl.fct",
+                                  "non-member function cannot have '{}' "
+                                  "qualifier",
+                                  meaning.parameters.object_qualifiers());
+    return done;
+}
+
+/* [basic.start.main]: whether the function is main, declared as it may be */
+Analysed<bool> DeclarationRules::declares_main(const WrittenFunction &written)
+{
+    SyntaxElement id = written.meaning.id;
+    MainFunction main(context);
+    if (!main.names(id))
+        return false;
+    if (Checked checked =
+            main.check_return_type(context.location(id), written.returns);
+        !checked)
+        return checked.failure();
+    /* [basic.start.main]/3: "A program that ... declares main to be
+       inline, static, or constexpr is ill-formed" (consteval too: an
+       immediate function cannot be called at run time) */
+    if (written.specifiers.constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(written.specifiers.constexpr_.at,
+                                  "basic.start.main",
+                                  "main declared constexpr or consteval");
+    if (written.static_)
+        return context.ill_formed(written.specifiers.storage.at,
+                                  "basic.start.main", "main declared static");
+    if (written.specifiers.inline_)
+        return context.ill_formed(written.specifiers.inline_,
+                                  "basic.start.main",
+                                  "'main' is not allowed to be declared "
+                                  "inline");
+    if (Checked checked =
+            main.check_parameters(context.location(id), written.parameters);
+        !checked)
+        return checked.failure();
+    return true;
+}
+
+/* [over.dcl]/1: the function that `previous`, found by `entry` in the same
+   region, and `written` both declare; none: they are overloads, or the
+   function hides it */
+Analysed<Optional<Function>>
+DeclarationRules::same_function(const WrittenFunction &written,
+                                Declaration previous, LookupEntry entry)
+{
+    SyntaxElement id = written.meaning.id;
+    const Optional<Function> different = none_value;
+    /* [namespace.udecl]/14: a function a using-declaration introduced
+       is overloaded by one of another parameter-type-list; of the same
+       the program is ill-formed (clang's words) */
+    bool introduced = entry.is_using();
+    if (introduced) {
+        auto function = previous.as_function();
+        auto t = previous.as_template();
+        if ((function && !(function->parameters() == written.parameters)) ||
+            (t && t->templated() == DeclarationKind::Function))
+            return different;
+        /* [dcl.link]/6: one function with C language linkage, whatever
+           the namespaces */
+        bool c_function = function && context.c_linkage() &&
+                          function->has_c_language_linkage();
+        if (!c_function && !previous.as_class() && !previous.as_enumeration())
+            return using_conflict(context, id, entry);
+    }
+    /* [basic.scope.declarative]/4: declarations of one name in one
+       declarative region "shall all refer to the same entity, or all
+       refer to functions and function templates" */
+    /* [basic.scope.hiding]/2: the function's name hides a class's or
+       enumeration's */
+    if (previous.as_class() || previous.as_enumeration())
+        return different;
+    /* [temp.over.link]/1: a function and a function template of one
+       name are always two, overloads of each other */
+    if (auto earlier = previous.as_template())
+        if (earlier->templated() == DeclarationKind::Function)
+            return different;
+    auto function = previous.as_function();
+    if (!function)
+        return context.ill_formed(id, "basic.scope.declarative",
+                                  "redefinition as a different kind of "
+                                  "entity");
+    /* [over.load]/1: another parameter-type-list, an overload;
+       [class.conv.fct]/1: another type, another conversion function */
+    if (!same_parameter_list(context, function->parameters(),
+                             written.parameters) ||
+        (written.name.is_conversion() &&
+         !(function->declared_return_type() == written.returns))) {
+        /* [dcl.link]/6: one function has the name with C language
+           linkage */
+        if (context.c_linkage() && !written.static_ && !introduced &&
+            !written.meaning.effects.symbol.overloadable &&
+            !Declaration(*function).symbol_attributes().overloadable &&
+            function->has_c_language_linkage() &&
+            !Declaration(*function).has_internal_linkage()) {
+            Failed failed = context.ill_formed(
+                id, "dcl.link", "conflicting types for '{}'", written.name);
+            context.note(function->where(), "previous declaration is here");
+            return failed;
+        }
+        return different;
+    }
+    auto same_constraints = same_constraint(*function, written.meaning);
+    if (!same_constraints)
+        return same_constraints.failure();
+    if (!*same_constraints)
+        return different;
+    return function;
+}
+
+/* [basic.link]/11: `written` declares `earlier` again: what the two shall
+   agree on */
+Checked DeclarationRules::redeclared_function(const WrittenFunction &written,
+                                              Function earlier)
+{
+    SyntaxElement id = written.meaning.id;
+    if (!written.static_)
+        if (Checked same = LinkageRules(context).redeclared(id, earlier); !same)
+            return same;
+    /* [temp.over.link]/5: a return type written alike is the same one,
+       whose dependent expressions are not the same nodes (a member of a
+       class template, declared out of it) */
+    bool same_return = earlier.declared_return_type() == written.returns;
+    if (!(earlier.return_type() == written.returns) &&
+        earlier.return_type().is_dependent() &&
+        written.returns.is_dependent()) {
+        Equivalence alike = TemplateRules(context).equivalent(
+            earlier.return_type(), written.returns);
+        if (alike == Equivalence::Unknown)
+            return context.not_yet(id, "temp.over.link",
+                                   "a redeclaration whose return type has "
+                                   "this dependent expression");
+        same_return = same_return || alike == Equivalence::Same;
+    }
+    /* [over.load]/2.1: "Function declarations that differ only in the
+       return type ... cannot be overloaded" */
+    if (!same_return)
+        return context.ill_formed(id, "over.load",
+                                  "functions that differ only in their "
+                                  "return type cannot be overloaded");
+    if (Checked same = same_constexpr(context, id, earlier,
+                                      written.specifiers.constexpr_.kind);
+        !same)
+        return same;
+    /* [dcl.fct]/8: "the exception specification ... are part of the
+       function type"; [basic.link]/11: "the types specified by all
+       declarations referring to a given variable or function shall be
+       identical" */
+    if (Checked same =
+            same_exception_specification(id, earlier, written.parameters);
+        !same)
+        return same;
+    /* [ext:gnu_attributes]: a later declaration may leave the calling
+       convention out, the type being the first one's, but add none */
+    if (CallingConvention asked = written.parameters.declared().convention;
+        asked != CallingConvention::Standard &&
+        asked != earlier.parameters().declared().convention) {
+        Failed failed = context.ill_formed(
+            id, "ext:gnu_attributes",
+            "function declared '{}' here was previously declared without "
+            "calling convention",
+            convention_attribute(asked));
+        context.note(earlier.where(), "previous declaration is here");
+        return failed;
+    }
+    /* [dcl.stc]/6: "each declaration declaring ... the same
+       overloading of a function name shall imply the same linkage"
+       (one without static keeps the earlier's: [basic.link]/3.1) */
+    if (written.static_ && !earlier.has_internal_linkage())
+        return context.ill_formed(id, "dcl.stc",
+                                  "a static declaration after a "
+                                  "non-static one");
+    /* [basic.def]/1: a redeclaration of the function (its parameters
+       are kept: a definition's names are its own) */
+    if (Checked merged = merge_default_arguments(context, earlier,
+                                                 written.meaning.parameters);
+        !merged)
+        return merged;
+    if (Checked again = redeclared_in_module(context, id, earlier); !again)
+        return again;
+    return done;
+}
+
+/* [namespace.memdef]/3: `written` introduces the name of `hidden`, a function
+   a friend declaration first declared */
+Checked DeclarationRules::revealed_friend(const WrittenFunction &written,
+                                          Function hidden)
+{
+    SyntaxElement id = written.meaning.id;
+    if (Checked same = LinkageRules(context).redeclared(id, hidden); !same)
+        return same;
+    /* [dcl.fct.default]/4: "that declaration shall be a definition and
+       shall be the only declaration of the function ... in the
+       translation unit" (clang's words) */
+    bool defaulted = false;
+    for (Parameter parameter : hidden.parameters())
+        defaulted = defaulted || parameter.has_default;
+    if (defaulted && hidden.is_defined()) {
+        Failed failed = context.ill_formed(
+            id, "dcl.fct.default",
+            "friend declaration specifying a default argument must be the "
+            "only declaration");
+        context.note(hidden.where(), "previous declaration is here");
+        return failed;
+    }
+    if (!(hidden.declared_return_type() == written.returns))
+        return context.ill_formed(id, "over.load",
+                                  "functions that differ only in their "
+                                  "return type cannot be overloaded");
+    if (Checked same = same_constexpr(context, id, hidden,
+                                      written.specifiers.constexpr_.kind);
+        !same)
+        return same;
+    if (written.static_)
+        return context.ill_formed(id, "dcl.stc",
+                                  "a static declaration after a "
+                                  "non-static one");
+    if (Checked same =
+            same_exception_specification(id, hidden, written.parameters);
+        !same)
+        return same;
+    if (hidden.is_defaulted())
+        hidden.mark_comparison_redeclared(context);
+    context.reveal(hidden);
+    return done;
+}
+
+/* `written` declares a function the region has none of */
+Analysed<Function>
+DeclarationRules::first_declared_function(const WrittenFunction &written,
+                                          bool is_main)
+{
+    SyntaxElement id = written.meaning.id;
+    Function declared = context.declare_function(
+        context.location(id), written.name, written.returns,
+        written.meaning.parameters, is_main, written.specifiers.constexpr_.kind,
+        written.static_);
+    if (!written.static_)
+        LinkageRules(context).declared(declared);
+    AllocationRules(context).recognize(declared);
+    if (context.c_linkage()) {
+        size_t length = 0;
+        const char *spelled = context.spelling(written.name, &length);
+        declared.mark_header_instruction(
+            context, x86_header_operation({spelled, length}, declared));
+        if (std::string_view(spelled, length) == "memcpy" &&
+            context.builtin_memcpy() && is_memcpy(context, declared))
+            declared.mark_library_builtin(context, BuiltinId::MemCpy);
+    }
+    if (Checked merged = merge_default_arguments(context, declared,
+                                                 written.meaning.parameters);
+        !merged)
+        return merged.failure();
+    return declared;
+}
+
 Analysed<Function>
 DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                   Type returns,
                                   const DeclSpecifiers &specifiers)
 {
     SyntaxElement id = meaning.id;
-    ConstexprSpecifier constexpr_ = specifiers.constexpr_;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (Checked checked = not_thread_local(specifiers); !checked)
         return checked.failure();
@@ -952,10 +1236,6 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                   "a static function declared in a block");
     if (context.scope().is_block())
         return block_function(meaning, returns, specifiers);
-    /* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a
-       ref-qualifier (including a type named by typedef-name ([dcl.typedef],
-       [temp.param])) shall appear only as: the function type for a
-       non-static member function, ..." */
     Optional<Declaration> owner = context.scope().owner();
     bool member = owner && owner->as_class();
     /* [class.static.mfct]/... (clang: "'static' can only be specified
@@ -965,48 +1245,20 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         storage_outside_class(specifiers, *owner->as_class(),
                               DeclarationKind::Function);
         static_ = false;
-    }
-    if (meaning.parameters.of_object() && !member &&
-        !meaning.object_cv_written) {
-        auto function = function_type(id, returns, meaning.parameters);
-        if (!function)
-            return function.failure();
-        return unqualified_function(id, *function,
-                                    "non-member function of type")
-            .failure();
-    }
-    if (meaning.parameters.of_object() && !member)
-        return context.ill_formed(meaning.object_cv_written, "dcl.fct",
-                                  "non-member function cannot have '{}' "
-                                  "qualifier",
-                                  meaning.parameters.object_qualifiers());
-    ParameterList parameters = context.parameter_list(meaning.parameters);
-    MainFunction main(context);
-    bool is_main = main.names(id);
-    if (is_main)
-        if (Checked checked =
-                main.check_return_type(context.location(id), returns);
-            !checked)
-            return checked.failure();
-    /* [basic.start.main]/3: "A program that ... declares main to be
-       inline, static, or constexpr is ill-formed" (consteval too: an
-       immediate function cannot be called at run time) */
-    if (is_main && constexpr_.kind != ConstexprKind::None)
-        return context.ill_formed(constexpr_.at, "basic.start.main",
-                                  "main declared constexpr or consteval");
-    if (is_main && static_)
-        return context.ill_formed(specifiers.storage.at, "basic.start.main",
-                                  "main declared static");
-    if (is_main && specifiers.inline_)
-        return context.ill_formed(specifiers.inline_, "basic.start.main",
-                                  "'main' is not allowed to be declared "
-                                  "inline");
-    if (is_main)
-        if (Checked checked =
-                main.check_parameters(context.location(id), parameters);
-            !checked)
-            return checked.failure();
+    } else if (Checked checked = no_object_qualifiers(meaning, returns);
+               !checked)
+        return checked.failure();
     Name name = declared_name(meaning);
+    ParameterList parameters = context.parameter_list(meaning.parameters);
+    WrittenFunction written{.meaning = meaning,
+                            .specifiers = specifiers,
+                            .returns = returns,
+                            .parameters = parameters,
+                            .name = name,
+                            .static_ = static_};
+    auto is_main = declares_main(written);
+    if (!is_main)
+        return is_main.failure();
     if (name.is_allocation() && !member)
         if (Checked checked = AllocationRules(context).declaration(
                 id, name, returns, parameters, static_, specifiers.inline_);
@@ -1019,194 +1271,22 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return checked.failure();
     LookupResult here = context.declarations_here(name);
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
-        Declaration previous = *entry;
-        /* [namespace.udecl]/14: a function a using-declaration introduced
-           is overloaded by one of another parameter-type-list; of the same
-           the program is ill-formed (clang's words) */
-        bool introduced = entry.entry().is_using();
-        if (introduced) {
-            auto function = previous.as_function();
-            auto t = previous.as_template();
-            if ((function && !(function->parameters() == parameters)) ||
-                (t && t->templated() == DeclarationKind::Function))
-                continue;
-            /* [dcl.link]/6: one function with C language linkage, whatever
-               the namespaces */
-            bool c_function = function && context.c_linkage() &&
-                              function->has_c_language_linkage();
-            if (!c_function && !previous.as_class() &&
-                !previous.as_enumeration())
-                return using_conflict(context, id, entry.entry());
-        }
-        /* [basic.scope.declarative]/4: declarations of one name in one
-           declarative region "shall all refer to the same entity, or all
-           refer to functions and function templates" */
-        /* [basic.scope.hiding]/2: the function's name hides a class's or
-           enumeration's */
-        if (previous.as_class() || previous.as_enumeration())
-            continue;
-        /* [temp.over.link]/1: a function and a function template of one
-           name are always two, overloads of each other */
-        if (auto earlier = previous.as_template())
-            if (earlier->templated() == DeclarationKind::Function)
-                continue;
-        auto function = previous.as_function();
-        if (!function)
-            return context.ill_formed(id, "basic.scope.declarative",
-                                      "redefinition as a different kind of "
-                                      "entity");
-        /* [over.load]/1: another parameter-type-list, an overload;
-           [class.conv.fct]/1: another type, another conversion function */
-        if (!same_parameter_list(context, function->parameters(), parameters) ||
-            (name.is_conversion() &&
-             !(function->declared_return_type() == returns))) {
-            /* [dcl.link]/6: one function has the name with C language
-               linkage */
-            if (context.c_linkage() && !static_ && !introduced &&
-                !meaning.effects.symbol.overloadable &&
-                !Declaration(*function).symbol_attributes().overloadable &&
-                function->has_c_language_linkage() &&
-                !Declaration(*function).has_internal_linkage()) {
-                Failed failed = context.ill_formed(
-                    id, "dcl.link", "conflicting types for '{}'", name);
-                context.note(function->where(), "previous declaration is here");
-                return failed;
-            }
-            continue;
-        }
-        auto same_constraints = same_constraint(*function, meaning);
-        if (!same_constraints)
-            return same_constraints.failure();
-        if (!*same_constraints)
-            continue;
-        if (!static_)
-            if (Checked same = LinkageRules(context).redeclared(id, *function);
-                !same)
-                return same.failure();
-        /* [temp.over.link]/5: a return type written alike is the same one,
-           whose dependent expressions are not the same nodes (a member of a
-           class template, declared out of it) */
-        bool same_return = function->declared_return_type() == returns;
-        if (!(function->return_type() == returns) &&
-            function->return_type().is_dependent() && returns.is_dependent()) {
-            Equivalence alike = TemplateRules(context).equivalent(
-                function->return_type(), returns);
-            if (alike == Equivalence::Unknown)
-                return context.not_yet(id, "temp.over.link",
-                                       "a redeclaration whose return type has "
-                                       "this dependent expression");
-            same_return = same_return || alike == Equivalence::Same;
-        }
-        /* [over.load]/2.1: "Function declarations that differ only in the
-           return type ... cannot be overloaded" */
-        if (!same_return)
-            return context.ill_formed(id, "over.load",
-                                      "functions that differ only in their "
-                                      "return type cannot be overloaded");
-        if (Checked same =
-                same_constexpr(context, id, *function, constexpr_.kind);
-            !same)
+        auto same = same_function(written, *entry, entry.entry());
+        if (!same)
             return same.failure();
-        /* [dcl.fct]/8: "the exception specification ... are part of the
-           function type"; [basic.link]/11: "the types specified by all
-           declarations referring to a given variable or function shall be
-           identical" */
-        if (Checked same =
-                same_exception_specification(id, *function, parameters);
-            !same)
-            return same.failure();
-        /* [ext:gnu_attributes]: a later declaration may leave the calling
-           convention out, the type being the first one's, but add none */
-        if (CallingConvention asked = parameters.declared().convention;
-            asked != CallingConvention::Standard &&
-            asked != function->parameters().declared().convention) {
-            Failed failed = context.ill_formed(
-                id, "ext:gnu_attributes",
-                "function declared '{}' here was previously declared without "
-                "calling convention",
-                convention_attribute(asked));
-            context.note(function->where(), "previous declaration is here");
-            return failed;
-        }
-        /* [dcl.stc]/6: "each declaration declaring ... the same
-           overloading of a function name shall imply the same linkage"
-           (one without static keeps the earlier's: [basic.link]/3.1) */
-        if (static_ && !function->has_internal_linkage())
-            return context.ill_formed(id, "dcl.stc",
-                                      "a static declaration after a "
-                                      "non-static one");
-        /* [basic.def]/1: a redeclaration of the function (its parameters
-           are kept: a definition's names are its own) */
-        if (Checked merged =
-                merge_default_arguments(context, *function, meaning.parameters);
-            !merged)
-            return merged.failure();
-        if (Checked again = redeclared_in_module(context, id, *function);
-            !again)
-            return again.failure();
-        return *function;
+        if (!*same)
+            continue;
+        if (Checked checked = redeclared_function(written, **same); !checked)
+            return checked.failure();
+        return **same;
     }
-    /* [namespace.memdef]/3: a function a friend declaration first
-       declared: this declaration introduces its name */
     if (auto hidden =
             context.hidden_friend(context.scope(), name, parameters)) {
-        if (Checked same = LinkageRules(context).redeclared(id, *hidden); !same)
-            return same.failure();
-        /* [dcl.fct.default]/4: "that declaration shall be a definition and
-           shall be the only declaration of the function ... in the
-           translation unit" (clang's words) */
-        bool defaulted = false;
-        for (Parameter parameter : hidden->parameters())
-            defaulted = defaulted || parameter.has_default;
-        if (defaulted && hidden->is_defined()) {
-            Failed failed = context.ill_formed(
-                id, "dcl.fct.default",
-                "friend declaration specifying a default argument must be the "
-                "only declaration");
-            context.note(hidden->where(), "previous declaration is here");
-            return failed;
-        }
-        if (!(hidden->declared_return_type() == returns))
-            return context.ill_formed(id, "over.load",
-                                      "functions that differ only in their "
-                                      "return type cannot be overloaded");
-        if (Checked same =
-                same_constexpr(context, id, *hidden, constexpr_.kind);
-            !same)
-            return same.failure();
-        if (static_)
-            return context.ill_formed(id, "dcl.stc",
-                                      "a static declaration after a "
-                                      "non-static one");
-        if (Checked same =
-                same_exception_specification(id, *hidden, parameters);
-            !same)
-            return same.failure();
-        if (hidden->is_defaulted())
-            Function(*hidden).mark_comparison_redeclared(context);
-        context.reveal(*hidden);
+        if (Checked checked = revealed_friend(written, *hidden); !checked)
+            return checked.failure();
         return *hidden;
     }
-    Function declared = context.declare_function(
-        context.location(id), name, returns, meaning.parameters, is_main,
-        constexpr_.kind, static_);
-    if (!static_)
-        LinkageRules(context).declared(declared);
-    AllocationRules(context).recognize(declared);
-    if (context.c_linkage()) {
-        size_t length = 0;
-        const char *spelled = context.spelling(name, &length);
-        declared.mark_header_instruction(
-            context, x86_header_operation({spelled, length}, declared));
-        if (std::string_view(spelled, length) == "memcpy" &&
-            context.builtin_memcpy() && is_memcpy(context, declared))
-            declared.mark_library_builtin(context, BuiltinId::MemCpy);
-    }
-    if (Checked merged =
-            merge_default_arguments(context, declared, meaning.parameters);
-        !merged)
-        return merged.failure();
-    return declared;
+    return first_declared_function(written, *is_main);
 }
 
 /* [ext:gnu_library_builtins]: of the C library's signature, void
