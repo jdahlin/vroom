@@ -35,11 +35,7 @@ b0:
 +  v4:i32 = mul v3, 65537
 +  v5:i32x4 = vsplat v4
 +  store.4 $0, v5
-+  v6:i32 = trunc v1
-+  v7:i32 = and v6, 65535
-+  v8:i32 = mul v7, 65537
-+  v9:i32x4 = vsplat v8
-+  store.4 $0+16, v9
++  store.4 $0+16, v5
   memcpy v0, $0, 32
   ret
 }

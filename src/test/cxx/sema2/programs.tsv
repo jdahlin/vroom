@@ -2312,6 +2312,7 @@ qualified-template-base	compiles
 qualified-type-conversion	compiles
 qualified-variable-concept-id	compiles
 range-for-adl-template	compiles
+range-for-few-rounds	compiles
 range-for	compiles
 raw-string-digit-separator	compiles
 redeclaration-transformed-return	compiles

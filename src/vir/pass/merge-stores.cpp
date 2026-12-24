@@ -67,6 +67,7 @@ struct Merge {
     uint32_t width = 0;                 /* ... and the bytes of each store */
     uint32_t size = 0;
     uint32_t first = 0; /* the store of the lowest address */
+    uint32_t made = 0;  /* the value repeated, once it is computed */
 };
 
 struct Merger {
@@ -384,13 +385,21 @@ uint32_t repeated(vir::Editor &ed, const Merge &m, uint32_t at)
     return ed.insert({.op = vir::Op::Vsplat, .type = type, .a = v}, at);
 }
 
-/* the store that m becomes, in place of instruction `at` */
-void merged_store(vir::Editor &ed, const Merge &m, uint32_t at)
+/* the store that merges[k] becomes, in place of instruction `at`; the same value repeated by an
+   earlier one of the block is not computed again */
+void merged_store(vir::Editor &ed, Merge *merges, uint32_t k, uint32_t at)
 {
+    Merge &m = merges[k];
     const vir::Insn low = ed.f->insns[m.first];
     uint32_t v = 0, lane = m.size;
     if (m.value) {
-        v = repeated(ed, m, at);
+        for (uint32_t i = 0; i < k; i++)
+            if (merges[i].value == m.value && merges[i].width == m.width &&
+                merges[i].size == m.size)
+                m.made = merges[i].made;
+        if (!m.made)
+            m.made = repeated(ed, m, at);
+        v = m.made;
         if (m.size == 16)
             lane = std::max(m.width, 4U);
     } else if (m.size == 16) {
@@ -517,7 +526,8 @@ bool stores_merge(vir::Function *f, vir::PassContext *ctx, bool only_private)
             else if (mark == Merger::COPY)
                 copied_whole(ed, i);
             else if (mark >= Merger::MERGED)
-                merged_store(ed, merger->merges[mark - Merger::MERGED], i);
+                merged_store(ed, merger->merges.data(), mark - Merger::MERGED,
+                             i);
         }
         ctx->changes++;
     }

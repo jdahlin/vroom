@@ -5,7 +5,8 @@
  * addresses.
  *
  * Only a straight-line loop: a header that branches on counter <cc> constant, a chain of blocks
- * joined by br back to it, no calls.  A block of the chain may leave the loop early (brif to a
+ * joined by br back to it, no calls.  Its test may also be that of a loop over an array, a pointer
+ * against its end (`for (int x : a)`), as in the next form.  A block of the chain may leave the loop early (brif to a
  * block of its own, a search's hit: for (i = 0; i < 3; i++) if (k[i] == key) return ...): each
  * copy then ends a block there, and the exit block takes the loop's values it reads as
  * parameters, through an edge block per copy (rule C4).
@@ -62,7 +63,10 @@ struct Loop {
     std::array<uint32_t, UNROLL_BLOCKS> block; /* the header, then the chain */
     uint32_t block_count;
     uint32_t parameter_count; /* the header's parameters */
-    uint32_t counter;         /* the counter's parameter index */
+    uint32_t
+        counter; /* the counter's parameter index, NONE: it has no constant start */
+    bool
+        over_small_slot; /* the pointer it counts by walks a small local array */
     int64_t first, step;
     unsigned
         narrow; /* the counter's sum is extended again from this many bits (0: none) */
@@ -417,6 +421,39 @@ bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
     return true;
 }
 
+/* v of constants alone, as arithmetic not folded yet: `1 * sizeof(int)`, extended */
+bool constant_of(const vir::Function *f, uint32_t v, int64_t *k, int depth = 4)
+{
+    if (integer_constant(f, v, k))
+        return true;
+    const vir::Insn &in = f->insns[v];
+    int64_t a = 0, b = 0;
+    if (!depth || in.type != vir::Type::I64)
+        return false;
+    if (in.op == vir::Op::Ext) {
+        const bool is_word = VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2;
+        if (!is_word || !integer_constant(f, in.a, &a))
+            return false;
+        if (in.flags & vir::VirInsnFlagMs)
+            *k = static_cast<int32_t>(a);
+        else
+            *k = static_cast<uint32_t>(a);
+        return true;
+    }
+    if (in.op == vir::Op::Neg) {
+        if (!constant_of(f, in.a, &b, depth - 1))
+            return false;
+        *k = static_cast<int64_t>(0 - static_cast<uint64_t>(b));
+        return true;
+    }
+    if (in.op != vir::Op::Mul || !constant_of(f, in.a, &a, depth - 1) ||
+        !constant_of(f, in.b, &b, depth - 1))
+        return false;
+    *k = static_cast<int64_t>(static_cast<uint64_t>(a) *
+                              static_cast<uint64_t>(b));
+    return true;
+}
+
 bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
 {
     auto x = static_cast<uint64_t>(a), y = static_cast<uint64_t>(b);
@@ -507,6 +544,7 @@ bool unroll_trips(const vir::Function *f, Loop *loop, bool continues_when_true)
         if (type != vir::Type::I32 && type != vir::Type::I64)
             return false;
         loop->counter = i;
+        loop->over_small_slot = false;
         int64_t v = loop->first;
         for (loop->trips = 0; loop->trips <= UNROLL_TRIPS; loop->trips++) {
             if (compare_constants(compare.flags & 15, type, v, bound) !=
@@ -515,6 +553,104 @@ bool unroll_trips(const vir::Function *f, Loop *loop, bool continues_when_true)
             v = counter_advance(loop, type, v);
         }
         return false;
+    }
+    return false;
+}
+
+/* what a moving value is counted from */
+enum class RootKind : uint8_t { None, Value, Slot, Symbol };
+
+/* a value in round k: root (none: a constant) + offset + k * step, in 64 bits */
+struct Moving {
+    RootKind kind;
+    uint32_t root; /* the value, the slot or the symbol */
+    uint64_t offset, step;
+};
+
+/* v without the constants added to it, which *offset gets */
+uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
+{
+    int64_t k = 0;
+
+    while (
+        (f->insns[v].op == vir::Op::Add || f->insns[v].op == vir::Op::Ptradd) &&
+        constant_of(f, f->insns[v].b, &k)) {
+        *offset += static_cast<uint64_t>(k);
+        v = f->insns[v].a;
+    }
+    return v;
+}
+
+/* how v moves from round to round; false when it is not by a constant from outside */
+bool moving(const vir::Function *f, const Loop *loop, uint32_t v, Moving *out)
+{
+    *out = {};
+    v = without_constants(f, v, &out->offset);
+    const uint32_t first = f->blocks[loop->header].first;
+    if (v >= first && v < first + loop->parameter_count) {
+        const uint32_t latch = vir::block_terminator(
+            f, predecessor(f, loop->header, loop->latch_index));
+        if (without_constants(f, br_argument(f, latch, v - first),
+                              &out->step) != v)
+            return false;
+        const uint32_t entry = vir::block_terminator(f, loop->entry);
+        v = without_constants(f, br_argument(f, entry, v - first),
+                              &out->offset);
+    }
+    int64_t k = 0;
+    if (integer_constant(f, v, &k)) {
+        out->offset += static_cast<uint64_t>(k);
+        return true;
+    }
+    const vir::Insn &in = f->insns[v];
+    out->kind = RootKind::Value;
+    out->root = v;
+    if (in.op != vir::Op::Slotaddr && in.op != vir::Op::Symaddr)
+        return !in_loop(f, loop, v);
+    /* (the addresses of one object are different constants) */
+    out->kind = RootKind::Symbol;
+    if (in.op == vir::Op::Slotaddr)
+        out->kind = RootKind::Slot;
+    out->root = in.a;
+    out->offset += static_cast<uint64_t>(in.b) | static_cast<uint64_t>(in.c)
+                                                     << 32;
+    return true;
+}
+
+/* the rounds of a loop whose test compares two moving values, first_trips of them in front of
+   the first test; false when not constant */
+bool moving_trips(const vir::Function *f, Loop *loop, uint32_t test,
+                  bool continues_when_true, uint32_t first_trips)
+{
+    const vir::Insn compare = f->insns[test];
+    Moving a = {}, b = {};
+
+    if (compare.op != vir::Op::Icmp || !moving(f, loop, compare.a, &a) ||
+        !moving(f, loop, compare.b, &b) || a.kind != b.kind || a.root != b.root)
+        return false;
+    const uint32_t cc = compare.flags & 15;
+    /* (which of two is less depends on where the root is, whether they are equal does not) */
+    if (a.kind != RootKind::None && cc > 1)
+        return false;
+    vir::Type type = f->insns[compare.a].type;
+    if (type != vir::Type::I32)
+        type = vir::Type::I64;
+    if (type == vir::Type::I32 && cc > 1)
+        return false; /* (the sums wrap at 32 bits) */
+    loop->counter = NONE;
+    loop->over_small_slot =
+        a.kind == RootKind::Slot && f->slot[a.root].size <= UNROLL_SMALL_SLOT;
+    if (a.kind != RootKind::None) {
+        a.offset -= b.offset, a.step -= b.step;
+        b = {};
+    }
+    for (loop->trips = first_trips; loop->trips <= UNROLL_TRIPS;
+         loop->trips++) {
+        if (compare_constants(cc, type, static_cast<int64_t>(a.offset),
+                              static_cast<int64_t>(b.offset)) !=
+            continues_when_true)
+            return true;
+        a.offset += a.step, b.offset += b.step;
     }
     return false;
 }
@@ -535,6 +671,8 @@ bool edge_block_from_branch(const vir::Function *f, uint32_t b)
 /* whether the loop loads or stores a small slot at an offset that is not constant */
 bool indexes_small_slot(const vir::Function *f, const Loop *loop)
 {
+    if (loop->over_small_slot)
+        return true;
     for (uint32_t n = 0; n < loop->block_count; n++) {
         const vir::Block *k = &f->blocks[loop->block[n]];
 
@@ -597,76 +735,14 @@ bool unroll_find(vir::Function *f, Loop *loop, uint32_t h)
         if (loop->entry == latch || !et || f->insns[et].op != vir::Op::Br)
             return false;
         /* (the reads after early exits, the dearest test, last) */
-        return unroll_trips(f, loop, side == 0) && unroll_count(f, loop) &&
+        return (unroll_trips(f, loop, side == 0) ||
+                moving_trips(f, loop, f->insns[t].a, side == 0, 0)) &&
+               unroll_count(f, loop) &&
                (!loop->vectorizing || loop->has_vector ||
                 loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
                 indexes_small_slot(f, loop)) &&
                loop->size * (loop->trips + 1) <= UNROLL_SIZE &&
                (!loop->side_exit_count || exit_uses(f, loop));
-    }
-    return false;
-}
-
-/* a value in round k: root (0: none, a constant) + offset + k * step, in 64 bits */
-struct Moving {
-    uint32_t root;
-    uint64_t offset, step;
-};
-
-/* how v moves from round to round; false when it is not by a constant from outside */
-bool moving(const vir::Function *f, const Loop *loop, uint32_t v, Moving *out)
-{
-    *out = {};
-    v = vir::alias::without_constants(f, v, &out->offset);
-    const uint32_t first = f->blocks[loop->header].first;
-    if (v >= first && v < first + loop->parameter_count) {
-        const uint32_t latch = vir::block_terminator(
-            f, predecessor(f, loop->header, loop->latch_index));
-        if (vir::alias::without_constants(f, br_argument(f, latch, v - first),
-                                          &out->step) != v)
-            return false;
-        const uint32_t entry = vir::block_terminator(f, loop->entry);
-        v = vir::alias::without_constants(f, br_argument(f, entry, v - first),
-                                          &out->offset);
-    }
-    int64_t k = 0;
-    if (integer_constant(f, v, &k)) {
-        out->offset += static_cast<uint64_t>(k);
-        return true;
-    }
-    out->root = v;
-    return !in_loop(f, loop, v);
-}
-
-/* the rounds of a loop that tests at its end; false when not constant */
-bool bottom_trips(const vir::Function *f, Loop *loop, uint32_t test,
-                  bool continues_when_true)
-{
-    const vir::Insn compare = f->insns[test];
-    Moving a = {}, b = {};
-
-    if (compare.op != vir::Op::Icmp || !moving(f, loop, compare.a, &a) ||
-        !moving(f, loop, compare.b, &b) || a.root != b.root)
-        return false;
-    const uint32_t cc = compare.flags & 15;
-    /* (which of two is less depends on where the root is, whether they are equal does not) */
-    if (a.root && cc > 1)
-        return false;
-    vir::Type type = f->insns[compare.a].type;
-    if (type != vir::Type::I32)
-        type = vir::Type::I64;
-    if (type == vir::Type::I32 && cc > 1)
-        return false; /* (the sums wrap at 32 bits) */
-    if (a.root) {
-        a.offset -= b.offset, a.step -= b.step;
-        b = {};
-    }
-    for (loop->trips = 1; loop->trips <= UNROLL_TRIPS; loop->trips++) {
-        if (compare_constants(cc, type, static_cast<int64_t>(a.offset),
-                              static_cast<int64_t>(b.offset)) !=
-            continues_when_true)
-            return true;
-        a.offset += a.step, b.offset += b.step;
     }
     return false;
 }
@@ -717,7 +793,7 @@ bool bottom_find(vir::Function *f, Loop *loop, uint32_t h)
     const uint32_t entry = vir::block_terminator(f, loop->entry);
     if (loop->entry == back || !entry || f->insns[entry].op != vir::Op::Br)
         return false;
-    return bottom_trips(f, loop, f->insns[t].a, goes_back) &&
+    return moving_trips(f, loop, f->insns[t].a, goes_back, 1) &&
            unroll_count(f, loop) &&
            (!loop->vectorizing || loop->has_vector ||
             loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
@@ -923,7 +999,9 @@ bool unroll_apply(vir::Function *f, Loop *loop)
     vir::Editor ed(f);
     const vir::Block *h = &f->blocks[loop->header];
     std::array<uint32_t, UNROLL_PARAMETERS> value{}, next{};
-    vir::Type type = f->insns[h->first + loop->counter].type;
+    vir::Type type = vir::Type::Void;
+    if (loop->counter != NONE)
+        type = f->insns[h->first + loop->counter].type;
     int64_t counter = loop->first;
     uint32_t entry_br = vir::block_terminator(f, loop->entry);
     uint32_t latch_br = vir::block_terminator(
@@ -944,12 +1022,13 @@ bool unroll_apply(vir::Function *f, Loop *loop)
 
         if (type != vir::Type::I32)
             hi = static_cast<uint32_t>(u >> 32);
-        value[loop->counter] =
-            ed.insert(vir::Insn{.op = vir::Op::Iconst,
-                                .type = type,
-                                .b = static_cast<uint32_t>(u),
-                                .c = hi},
-                      header_first);
+        if (loop->counter != NONE)
+            value[loop->counter] =
+                ed.insert(vir::Insn{.op = vir::Op::Iconst,
+                                    .type = type,
+                                    .b = static_cast<uint32_t>(u),
+                                    .c = hi},
+                          header_first);
         for (uint32_t i = 0; i < loop->parameter_count; i++)
             unroll_map(loop, header_first + i, value[i]);
         uint32_t blocks = loop->block_count;
