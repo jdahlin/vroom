@@ -224,6 +224,68 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
 }
 } // namespace
 
+/* A function's address loaded for one call: the call reads it itself (callq *16(%rax), every
+ * virtual call), a tail call too where the epilogue leaves the address registers alone.  Only a
+ * load the VIR lowering marked, as below.  The arguments' moves stand between: none may write
+ * memory or an address register.  A mark of the exception table is no instruction.  Not where the
+ * calls go through a thunk (-mretpoline-external-thunk). */
+VPRIV bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
+{
+    X64LoweringContext *x = e->x64_context;
+    const Record load = x->records[k];
+    const bool indexed = load.opcode == X64OpLdx;
+    const uint8_t r = load.registers[0];
+
+    if (load.size != 8 || load.condition || r >= Xmm0 ||
+        (e->unit->options->xcf & 4))
+        return false;
+    if (indexed && load.registers[2] != X64IndexedLoadDiesAtReader)
+        return false;
+    if (!indexed && load.shift != X64LoadDiesAtReader)
+        return false;
+    uint64_t address = 0;
+    if (load.registers[1] < Xmm0)
+        address |= X_COPY_BIT(load.registers[1]);
+    if (load.registers[1] == X64RegisterFrame)
+        address |= X_COPY_BIT(Rsp);
+    if (indexed)
+        address |= X_COPY_BIT(load.registers[3]);
+
+    for (uint32_t j = k + 1;
+         j < x->record_count && j <= k + load_operand_window; j++) {
+        Record *reader = &x->records[j];
+
+        if (reader->opcode == X64OpEhmark || x64_indexed_load_is_folded(reader))
+            continue;
+        const bool call = reader->opcode == X64OpCallr && !reader->shift;
+        const bool jump =
+            reader->opcode == X64OpTailcall && reader->condition == 1;
+        if ((call || jump) && reader->registers[1] == r) {
+            if (jump && (address & ~uint64_t{X64_TEMPORARIES}))
+                return false;
+            *reader = load;
+            reader->opcode = X64OpCallm;
+            reader->registers[0] = reader->registers[2] = X64RegisterNone;
+            if (jump) {
+                reader->opcode = X64OpTailcall;
+                reader->condition = 2;
+            }
+            if (!indexed) {
+                reader->registers[3] = X64RegisterNone;
+                reader->shift = 0;
+            }
+            return true;
+        }
+        const RecordEffects f = x64_record_effects(e, reader);
+        if (f.branch != RecordBranchNone ||
+            (f.flags & (RecordEffectLabel | RecordEffectBarrier |
+                        RecordEffectCall | RecordEffectStore)) ||
+            ((f.used | f.defines) & X_COPY_BIT(r)) || (f.defines & address))
+            return false;
+    }
+    return false;
+}
+
 /* A load into a general register whose only reader, later in the block, is an add, sub, and,
  * or, xor, imul or compare of its width, or its move to an xmm register: that reader reads the
  * memory itself

@@ -326,6 +326,7 @@ call-address-of-overload-set	compiles
 call-argument-conversions	compiles
 call-no-surrogate	compiles
 call-of-objects-and-members-in-templates	compiles
+call-through-memory	compiles
 cast-class-prvalue-reference	compiles
 cast-function-to-reference	compiles
 cast-reference-reinterpret	compiles

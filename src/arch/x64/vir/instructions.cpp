@@ -1966,9 +1966,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         else if (indirect &&
                  !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
                  !callms) {
-            /* (a tail call jumps to *%rax, which passes no argument) */
+            /* (a tail call: a register that the epilogue leaves alone; Windows' unwinder knows
+               the jump to *%rax) */
             callee_register = Rax;
-            x64_mov(e, Rax, a);
+            if (!context->ms && (X64_TEMPORARIES >> a & 1))
+                callee_register = a;
+            x64_mov(e, callee_register, a);
         } else if (indirect)
             x64_mov(e, R11, a);
         if (callms &&
@@ -1985,10 +1988,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         } else if (VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
             x64_record_emit_move_immediate(e, Rax, nf);
         if (musttail || sibling) {
-            if (indirect)
-                x64_mov(e, Rax, callee_register);
+            /* (the epilogue checks the canary with r11; else al, set for a variadic callee, stays) */
+            if (indirect && callee_register == R11 &&
+                (context->ms || e->walk_state->stack_pointer_needed)) {
+                callee_register = Rax;
+                x64_mov(e, Rax, R11);
+            }
             Record *jump = x64_record_emit(e, X64OpTailcall);
             jump->condition = indirect;
+            if (indirect)
+                jump->registers[1] = static_cast<uint8_t>(callee_register);
             if (!indirect) {
                 const vir::Insn *callee = &context->function->insns[i->a];
                 codegen_reference_note(e, callee->a);

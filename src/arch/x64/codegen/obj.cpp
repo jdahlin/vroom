@@ -78,6 +78,7 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
     case X64OpFmul:
     case X64OpFdiv:
     case X64OpFxor:
+    case X64OpCallm:
         break;
     case X64OpCallr:
     case X64OpJmpr:
@@ -95,7 +96,8 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
     *out = *i;
     if (i->opcode == X64OpLd || i->opcode == X64OpLdx || i->opcode == X64OpSt ||
         i->opcode == X64OpSti || i->opcode == X64OpStx ||
-        i->opcode == X64OpStxi || i->opcode == X64OpLea) {
+        i->opcode == X64OpStxi || i->opcode == X64OpLea ||
+        i->opcode == X64OpCallm) {
         if (i->registers[1] == X64RegisterFrame) {
             int64_t off = i->offset + e->x64_context->frame_size - 8 -
                           e->x64_context->stack_pointer_delta;
@@ -176,7 +178,8 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *context,
         operand->v.c = i->offset;
     }
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
-        i->opcode == X64OpStxi) {
+        i->opcode == X64OpStxi ||
+        (i->opcode == X64OpCallm && i->registers[3] != X64RegisterNone)) {
         operand->index = static_cast<int8_t>(i->registers[3]);
         operand->scale = static_cast<uint8_t>(1u << i->shift);
     }
@@ -491,6 +494,13 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
             sz = 0;
             count = 1;
             x64_encode_register(&o[0], i->registers[1], 8);
+            o[0].star = 1;
+            break;
+        case X64OpCallm:
+            mn = "callq";
+            sz = 0;
+            count = 1;
+            x64_encode_memory(&o[0], context, i);
             o[0].star = 1;
             break;
         case X64OpPush:
