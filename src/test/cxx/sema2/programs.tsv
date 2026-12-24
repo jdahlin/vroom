@@ -860,6 +860,7 @@ dcl.init-parenthesized-constructor-template-only	compiles
 dcl.init-value-braces-implicit	compiles
 dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles
+dcl.init.aggr-default-constructor-template	compiles
 dcl.init.aggr-designated-argument	compiles
 dcl.init.aggr-empty-aggregate-not-a-candidate	compiles
 dcl.init.aggr-empty-overlapping-member-copy	compiles

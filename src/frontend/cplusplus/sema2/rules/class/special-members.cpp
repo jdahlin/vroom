@@ -236,6 +236,14 @@ Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
     return selected;
 }
 
+/* (a deleted one is not selected, but is the one declared) */
+Function SpecialMemberRules::named_default_constructor(Class c)
+{
+    if (auto selected = selected_default_constructor(c))
+        return *selected;
+    return *c.default_constructor();
+}
+
 bool SpecialMemberRules::default_constructible(Class c)
 {
     /* [expr.prim.lambda.closure]/13: a closure type "has no default
@@ -435,7 +443,7 @@ void SpecialMemberRules::not_initialized_because(
     if (why.reason == Reason::Destructor)
         deleted_subobject_destructor(*why.class_);
     if (why.reason == Reason::Deleted) {
-        Function deleted = *why.class_->default_constructor();
+        Function deleted = named_default_constructor(*why.class_);
         context.note(deleted.where(),
                      "'{}' has been explicitly marked deleted here",
                      deleted.name());
@@ -501,7 +509,7 @@ SpecialMemberRules::must_initialize(Location at, Class of,
     case Reason::Variant:
         VBUG("a written constructor initializes no variant member");
     case Reason::Deleted: {
-        Function selected = *missing.class_->default_constructor();
+        Function selected = named_default_constructor(*missing.class_);
         failed = context.ill_formed(at, "class.base.init",
                                     "call to deleted constructor of '{}'",
                                     Declaration(*missing.class_));
@@ -525,7 +533,7 @@ SpecialMemberRules::must_initialize(Location at, Class of,
             .failure();
     }
     case Reason::Inaccessible: {
-        Function selected = *missing.class_->default_constructor();
+        Function selected = named_default_constructor(*missing.class_);
         const char *access = spelled(selected.member_access());
         if (s.base)
             failed =

@@ -1,0 +1,7 @@
+cxx-explicit-constructor-of-system-header.cpp:27:13: error: In copy-list-initialization, if an explicit constructor is chosen, the initialization is ill-formed ([over.match.list])
+   27 | } refused = {1};
+      |             ^
+cxx-explicit-constructor-of-system-header.cpp:28:40: error: In copy-list-initialization, if an explicit constructor is chosen, the initialization is ill-formed ([over.match.list])
+   28 | std::debug::vector<int> also_refused = {};
+      |                                        ^
+2 errors generated.

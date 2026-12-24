@@ -462,15 +462,17 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     {
         const char *r = q;
 
-        if (pp::pragma_word_match(&r, e, "GCC") &&
+        if ((pp::pragma_word_match(&r, e, "GCC") ||
+             pp::pragma_word_match(&r, e, "clang")) &&
             pp::pragma_word_match(&r, e, "system_header")) {
             /* -E with line markers: clang's FileChanged(SystemHeaderPragma), a marker for the
 			   next line with the system flag (from here on the file is a system header) */
             const pp::PpContext *fc =
                 sloc ? pp::file_context_current(p) : nullptr;
 
+            /* (the main file may include itself: that is a header) */
             if (fc && fc->lex_file != &p->builtin_file &&
-                !pp::location_is_in_main_file(p, loc)) {
+                fc->file_index != p->main_file_index) {
                 if (!p->files[fc->file_index].is_system) {
                     p->files[fc->file_index].is_system = 1;
                     if (p->markers_on)
