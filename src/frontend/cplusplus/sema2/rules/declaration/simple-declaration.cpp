@@ -471,7 +471,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         if (!nominated)
             return nominated.failure();
         target = *nominated;
-        context.access_from = target;
+        context.used_by.region = target;
         if (specialization_heads == 0)
             if (Checked counted = template_headers(target, false, qualified_id);
                 !counted)
@@ -486,6 +486,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                                       ConstexprKind::Consteval);
     BoundsCollector bounds(context);
     auto meaning = declarator(parts.declarator, type);
+    /* (not what it was before: in a lambda's body the declaration around the
+       lambda-expression defers its own names, none of the body's) */
     context.defer_access = false;
     if (!meaning)
         return meaning.failure();
@@ -826,7 +828,7 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
         function_declaration(meaning, meaning.type, specifiers);
     if (!declared)
         return declared.failure();
-    context.access_as = *declared;
+    context.used_by.entity = *declared;
     if (qualified_declarator &&
         declared->where() == context.location(meaning.id))
         return no_previous_declaration(meaning, true, false);
@@ -1380,7 +1382,8 @@ static Failed exception_specification_mismatch(Context &context,
 /* [dcl.init]/7: "If a program calls for the default-initialization
    of an object of a const-qualified type T, T shall be a const-default-
    constructible class type or array thereof" */
-Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
+Checked DeclarationRules::const_initialized(Context &context, Location at,
+                                            Type type,
                                             ConstexprKind constexpr_kind)
 {
     if (!type.is_const() || type.is_dependent())
@@ -1395,14 +1398,14 @@ Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
         return done;
     if (class_ && type.as_class() && !class_->is_const_default_constructible())
         return context.ill_formed(
-            id, "dcl.init",
+            at, "dcl.init",
             "default initialization of an object of const type '{}' "
             "without a user-provided default constructor",
             type);
     /* ([dcl.constexpr]/10 has a constexpr one) */
     if ((!class_ && constexpr_kind != ConstexprKind::Constexpr) ||
         (class_ && !class_->is_const_default_constructible()))
-        return context.ill_formed(id, "dcl.init",
+        return context.ill_formed(at, "dcl.init",
                                   "default initialization of an object of "
                                   "const type '{}'",
                                   type);
@@ -1845,7 +1848,8 @@ Checked DeclarationRules::initializer_required(const ObjectDeclaration &object,
     ConstexprSpecifier constexpr_ = object.specifiers.constexpr_;
     bool initialized = object.initializer || object.in_class;
     if (object.defines && !initialized)
-        if (Checked checked = const_initialized(id, type, constexpr_.kind);
+        if (Checked checked = const_initialized(context, context.location(id),
+                                                type, constexpr_.kind);
             !checked)
             return checked;
     return constexpr_variable(id, type, constexpr_, initialized);

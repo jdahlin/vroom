@@ -1,6 +1,6 @@
 /*
  * Check suites: a suite whose cases are judged by a function in this process, with no program to build
- * and run (VIR's units, shape tests, generated checks; doc/PLAN-tests.md T7).  A suite sets Suite::run;
+ * and run (VIR's units, shape tests, generated checks).  A suite sets Suite::run;
  * this file does the rest: the name filter, the pool, a case in a forked child when it can crash or must
  * own the standard streams, and the report.
  */

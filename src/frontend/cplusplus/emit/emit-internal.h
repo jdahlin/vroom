@@ -1,8 +1,7 @@
 /*
  * emit-internal.h: the C emitter (CEmitter) of a translation unit: the C
  * AST's symbols, definitions and data that the direct VIR builder and the
- * code generator read (include/frontend/cplusplus/emit-unit.h;
- * doc/PLAN-cxx-emit.md), on top of CSymbolTable and CTypeTable.  The
+ * code generator read (include/frontend/cplusplus/emit-unit.h), on top of CSymbolTable and CTypeTable.  The
  * function bodies are the direct builder's (vir-build/); a construct with
  * no rule here fails the translation unit (lowering_failure), nothing is
  * guessed.
@@ -275,7 +274,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        class with virtual bases: (this, VTT, parameters) */
     cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at) override;
     bool definition_body(sema::Declared e, uint32_t s, int variant);
-    /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
+    /* -fvir-cxx: e's body built as VIR for symbol s too;
        false: -fvir-cxx=only and it cannot be */
     bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant,
                          const codegen::Synthesis &made = {});

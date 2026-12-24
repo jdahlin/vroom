@@ -1,6 +1,6 @@
 /*
- * sema/ambient.h: the thread-local read-only SemanticAnalysis binding
- * (doc/SEP-1.md S1).
+ * sema/ambient.h: the thread-local read-only SemanticAnalysis binding, so that
+ * a query on an entity needs no analysis argument.
  *
  * Narrow exception to the sema TLS rule: one zero-initialized pointer to the
  * active const SemanticAnalysis on this thread, hidden behind private static

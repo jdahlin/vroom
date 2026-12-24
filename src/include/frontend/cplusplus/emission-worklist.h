@@ -2,7 +2,7 @@
 #define VCC_CPLUSPLUS_EMISSION_WORKLIST_H
 
 /*
- * The unit's emission order (doc/PLAN-cxx-emit.md U4): functions that wait
+ * The unit's emission order: functions that wait
  * for a use are defined once something used them, which may use further
  * ones, until none is left; the others have no code.  Structor variants
  * that are made once called follow the same way.  Both lowerings drive

@@ -906,11 +906,7 @@ bool Mangler::takes_parameters_of(Template parameter,
     if (parameter.parameter_count() != given.parameter_count())
         return false;
     /* (their constraints too, each written with its own parameters) */
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (parameter.depth() != given.depth())
-        context.equivalent_depths =
-            Context::Depths{.a = parameter.depth(), .b = given.depth()};
+    ComparedDepths compared(context, parameter.depth(), given.depth());
     if (!same_constraint(parameter.requires_clause(),
                          given.constraints_written().requires_clause()))
         return false;
@@ -2461,7 +2457,7 @@ void Mangler::function_type(FunctionType function)
     } else if (of.non_throwing)
         writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
-    Restore<uint32_t> nested(prototypes, prototypes + 1);
+    Deeper nested(prototypes);
     Restore<bool> result(in_parameters, false);
     type(function.return_type());
     in_parameters = true;

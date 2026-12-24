@@ -1,0 +1,2 @@
+sema2-implicit-assignment-overrides.cpp:5:8: error: -fsema2 does not analyse an implicit assignment operator that overrides a virtual one of a base class yet [class.copy.assign]
+sema2-implicit-assignment-overrides.cpp:17:8: error: -fsema2 does not analyse an implicit assignment operator that overrides a virtual one of a base class yet [class.copy.assign]

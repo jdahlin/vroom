@@ -2,7 +2,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_EMIT_UNIT_H
 /*
  * lower.h: the semantic tree of a translation unit as the AST C's code
- * generator reads (frontend/c/ast-builder.h; doc/PLAN-cxx-sema.md S1d).
+ * generator reads (frontend/c/ast-builder.h).
  */
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/lowering-failure.h"

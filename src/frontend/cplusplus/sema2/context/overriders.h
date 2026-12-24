@@ -63,7 +63,7 @@ void virtual_members(const SubobjectPlace &at, OwnedArray<VirtualMember> &out);
 bool same_virtual_signature(Function a, Function b);
 
 /* the virtual function `c` itself declares that has the signature of `f`,
-   found by its name */
+   found by its name (of a static `f`, its parameter types alone) */
 Optional<Function> same_virtual_function(Class c, Function f);
 
 /* [class.virtual]/8: how the result of the overrider `f` becomes that of
@@ -81,6 +81,13 @@ ReturnAdjustment return_adjustment(Function f, Function overridden);
 
 /* the final overrider of `member` in an object of class `most_derived` */
 VirtualMember final_overrider(Class most_derived, const VirtualMember &member);
+
+/* [class.virtual]/2: "in a derived class, if a virtual member function of a
+   base class subobject has more than one final overrider, the program is
+   ill-formed": what overrides `member` in the base classes of `most_derived`
+   and is not overridden there, when several do and it has none of its own */
+void final_overriders(Class most_derived, const VirtualMember &member,
+                      OwnedArray<VirtualMember> &out);
 
 /* [class.abstract]/4: "A class is abstract if it contains or inherits at
    least one pure virtual function for which the final overrider is pure

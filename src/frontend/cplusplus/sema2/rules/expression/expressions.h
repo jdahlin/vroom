@@ -669,6 +669,7 @@ class ExpressionRules
     Analysed<Expression> new_values(NewParts parts,
                                     const ScratchFrame<Expression> &placement,
                                     const ScratchFrame<Expression> &clauses);
+    Analysed<Optional<uint32_t>> constant_count(Expression count);
     Checked enumeration_complete(Location at, Type type);
     Analysed<uint32_t> new_array_bound(const NewParts &parts, ArrayType array,
                                        const ScratchFrame<Expression> &clauses);
@@ -875,6 +876,7 @@ class ExpressionRules
     /* [expr.prim.this] */
     Analysed<Expression> this_expression(Location at);
     bool names_class_template(SyntaxElement id);
+    Checked names_member_template(SyntaxElement id, Class c);
     bool this_in_default_argument() const;
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */

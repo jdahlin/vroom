@@ -220,7 +220,7 @@ VPRIV void x64_nofp(CodegenContext *e)
     if (x64_target_has_no_simd(e))
         codegen_fatal_report(e, e->current_location,
                              "x86-64: floating point with -mgeneral-regs-only "
-                             "or -mno-sse is not supported (PLAN-x86.md X3)");
+                             "or -mno-sse is not supported");
 }
 
 /* ---------------- memory ---------------- */

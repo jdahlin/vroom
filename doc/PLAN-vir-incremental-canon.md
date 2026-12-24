@@ -148,7 +148,7 @@ one byte for byte:
   the constant table.  CI's `checks` job runs the C and C++ suites with it.
 - `vtest vir-equiv` (the interpreter before and after each pass) and
   `vir-shape` run unchanged.
-- A selftest in `src/vir/edit-test.cpp`: random edits (replace, restart, insert,
+- A selftest in `src/bin/virtest/edit-test.cpp`: random edits (replace, restart, insert,
   with and without constants and debug values) on random canonical functions,
   both ways, compared.  It must fail with IC2's `first_dirty` forced one block
   too late, which is the bug it exists to catch.

@@ -1,5 +1,9 @@
 # Conformance audit: [dcl.enum] and [enum.udecl] (C++20, n4861)
 
+**The verdicts come from the standard and hold; the results are those of the old
+analysis (`sema/`), measured 2026-11-30 to 2026-12-19.**  The probes are in
+`doc/audit/dcl.enum/`; nobody has run them against sema2.
+
 Date: 2026-11-30.  vcc at origin/main; reference compiler clang 23.
 
 ## Method

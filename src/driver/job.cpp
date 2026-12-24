@@ -26,6 +26,7 @@
 #include "frontend/cplusplus/compile.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/pp/dircache.h"
+#include "frontend/rust/compile.h"
 
 namespace driver
 {
@@ -260,6 +261,12 @@ static void job_pp_options_finish(driver::Job *job,
         job->pp_options.main_src = "";
         job->pp_options.main_len = 0;
     }
+    if (job->rust) {
+        /* (it only reports the code generator's diagnostics) */
+        job->pp_options.predef = "";
+        job->pp_options.main_src = "";
+        job->pp_options.main_len = 0;
+    }
     if (job->unsigned_char >= 0) {
         job->pp_options.unsigned_char = job->unsigned_char;
     } else {
@@ -438,7 +445,7 @@ static void cxx_boundary_reached(void *context, const char **path)
 }
 #endif
 
-/* a C++ translation unit (frontend/cplusplus, doc/PLAN-cxx-sema.md S1e):
+/* a C++ translation unit (frontend/cplusplus):
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
    diagnostics */
@@ -499,6 +506,27 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     (void)job, (void)p, (void)env, (void)co;
     return 1;
 #endif
+}
+
+/* a Rust crate (frontend/rust, doc/PLAN-rust.md) */
+static int job_compile_rust(const driver::Job *job, pp::Context *p,
+                            const driver::Environment *env,
+                            const cc::Options &co)
+{
+    rust::CompileOptions o;
+    o.path = job->main_file;
+    if (!strcmp(o.path, "-"))
+        o.path = "<stdin>";
+    o.text = job->stdin_src;
+    o.text_length = job->stdin_len;
+    o.directory = env->cwd;
+    o.sysroot = job->sysroot;
+    o.is_msvc = job->target_msvc;
+    o.errfd = job->errfd;
+    int failed = rust::compile(o, p, &co);
+    if (pp::error_count(p))
+        failed = 1;
+    return failed;
 }
 
 /* whether a loop that does nothing may be taken to end: -f[no-]finite-loops, else C11 and
@@ -667,7 +695,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
         unsigned long long t1 = driver::clock_nanoseconds();
         port::Perf v1 = port::performance_now();
 
-        if (job->cxx)
+        if (job->rust)
+            job->status = driver::job_compile_rust(job, p, env, co);
+        else if (job->cxx)
             job->status = driver::job_compile_cplusplus(job, p, env, &co);
         else {
             if (cc::translation_unit_run(p, &co) || pp::error_count(p)) {
@@ -972,7 +1002,7 @@ static void job_init(driver::Job *job, port::JobRegion *br,
         .darwin = 1,
 #endif
 #if defined(__x86_64__) && !defined(__APPLE__)
-        .gnu89_inline = -1, /* x86_64-linux-gnu (PLAN-x86.md) */
+        .gnu89_inline = -1, /* x86_64-linux-gnu */
 #endif
     };
 }

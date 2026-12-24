@@ -6,8 +6,7 @@
  * decided from the analysis alone: the run-time library's class that
  * describes the type, the entries of the object after its virtual table
  * pointer and name, and how the object and its name are linked.  Both
- * lowerings and later the direct emission of the objects use it
- * (doc/PLAN-cxx-emit.md U3).
+ * lowerings and later the direct emission of the objects use it.
  */
 
 #include "frontend/cplusplus/sema.h"

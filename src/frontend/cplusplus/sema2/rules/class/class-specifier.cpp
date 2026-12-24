@@ -488,7 +488,7 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         if (declared && !declares_itself(context, *region, name, *found))
             return not_found_in(context, id, *region, class_key_spelling(key));
         if (declared)
-            context.access_from = declared->scope();
+            context.used_by.region = declared->scope();
     }
     if (!declared)
         return context.ill_formed(
@@ -669,7 +669,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     SpecialMemberRules(context).inherit_constructors(defined);
     ClassCompletion(context).complete(defined);
     AllocationRules(context).completed_class_deallocation(defined);
-    overriders_deleted_alike(context, defined);
+    completed_overriders(context, defined);
     /* (a static data member of the class itself, declared before the class
        was complete; a recovery point) */
     for (Declaration d : defined.members())
@@ -1229,8 +1229,8 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
     /* [class.access]/7: "checking of base-specifiers must be deferred until
        the entire base-specifier-list has been seen", as the class's own */
     DeferredAccessCheck access(context);
-    context.access_as = Declaration(derived);
-    context.access_from = derived.members();
+    context.used_by.entity = Declaration(derived);
+    context.used_by.region = derived.members();
     /* (each specifier's errors are its own) */
     Failures failed;
     for (syntax::BaseSpecifierParts parts : specifiers)
@@ -2493,10 +2493,13 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         if (copy_member(declared, of))
             declared.mark_copying_constructor(context, of);
     }
-    if (!static_ && !meaning.names_constructor)
-        if (Checked checked = virtual_function(id, declared, of, virtuals);
-            !checked)
-            return checked.failure();
+    Checked overrides = done;
+    if (static_)
+        overrides = static_overrides_none(context, declared, of);
+    else if (!meaning.names_constructor)
+        overrides = virtual_function(id, declared, of, virtuals);
+    if (!overrides)
+        return overrides.failure();
     return declared;
 }
 

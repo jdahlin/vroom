@@ -1,7 +1,7 @@
 /*
  * codegen.h: the C++ front end's code generation straight to VIR, through
  * the front-end-neutral builder (include/codegen/gen.h), in place of the
- * lowering to C's AST (doc/PLAN-cxx-vir.md).  It reads the analysis alone;
+ * lowering to C's AST.  It reads the analysis alone;
  * the lowering hands it the symbols of the entities it refers to, which the
  * code generator resolves.
  *

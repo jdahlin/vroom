@@ -1,0 +1,3 @@
+embedded-nul.rs:3:5: error: cannot find value `x` in this scope [E0425]
+    3 |     x
+      |     ^

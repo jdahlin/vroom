@@ -1,0 +1,3 @@
+trait-where-self.rs:9:6: error: the trait bound `u8: Below` is not satisfied [E0277]
+    9 | impl OnTop for u8 {}
+      |      ^

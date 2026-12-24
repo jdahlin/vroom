@@ -166,7 +166,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
-# compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).
+# compiler; its expectations are the files next to the tests.
 function(vtest_suite name labels)
   list(GET ARGN 0 suite)
   if(suite IN_LIST vtest_unavailable)
@@ -233,7 +233,7 @@ if(vtest_dep)
       vtest_suite(eh-lsda-O${level} "x86;vtest;fast" eh-lsda -O ${level} -d ${OUT}/vtest-out/eh-lsda-O${level})
     endif()
   endforeach()
-  # the source checks (vtest check, doc/PLAN-tests.md T7): one process each, no Python
+  # the source checks (vtest check): one process each, no Python
   foreach(check std-headers type-names conditional-operator cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
@@ -283,6 +283,26 @@ if(vtest_dep)
                   -d ${OUT}/vtest-out/${suite}-verify-O${level})
     endforeach()
   endforeach()
+  # the Rust programs (their executables are ELF's), and what the front end refuses
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(level 0 1 2 3)
+      vtest_suite(rust-run-O${level} "checks;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
+                  -d ${OUT}/vtest-out/rust-run-O${level})
+    endforeach()
+    # ... with core's own sources (src/scripts/fetch-testsuites.sh rust-src): registered where they exist
+    set(rust_sysroot "${SRC}/../work/rust-src/rust-src-1.49.0/rust-src")
+    if(DEFINED ENV{VROOM_WORK})
+      set(rust_sysroot "$ENV{VROOM_WORK}/rust-src/rust-src-1.49.0/rust-src")
+    endif()
+    if(EXISTS "${rust_sysroot}/lib/rustlib/src/rust/library/core/src/lib.rs")
+      foreach(level 0 2)
+        vtest_suite(rust-core-O${level} "x86;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify --sysroot=${rust_sysroot}"
+                    -d ${OUT}/vtest-out/rust-core-O${level})
+      endforeach()
+    endif()
+  endif()
+  vtest_suite(rust-fail "x86;vtest;fast" rust-fail -d ${OUT}/vtest-out/rust-fail)
+  vtest_suite(rust-depfile "x86;vtest;fast" rust-depfile -d ${OUT}/vtest-out/rust-depfile)
   vtest_suite(diag "x86;vtest;fast" diag -d ${OUT}/vtest-out/diag)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # (these two read /proc/self/exe and use GNU touch)
     vtest_suite(check-accounting "x86;vtest;fast" check-accounting -d ${OUT}/vtest-out/check-accounting)
@@ -360,7 +380,7 @@ if(vtest_dep)
       endforeach()
     endforeach()
   endif()
-  # VIR: units, shape tests, vectorizer, random mutants (no Python; doc/PLAN-tests.md T7)
+  # VIR: units, shape tests, vectorizer, random mutants (no Python)
   foreach(suite vir vir-shape vir-vectorize vir-mutate vir-slots asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
     if(MSVC AND suite MATCHES "^vir-roundtrip") # (they dump the functions of the C suites, not ported to Windows yet: 200 s there)
       continue()

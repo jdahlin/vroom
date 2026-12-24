@@ -280,6 +280,10 @@ static bool structural(Type type)
 static bool structural_class(Class c, const ClassProperties &found)
 {
     bool all = found.constexpr_destructor;
+    /* [expr.prim.lambda.capture]/10: "an unnamed non-static data member" for
+       each capture ([impl.clang]: not public) */
+    if (c.is_closure() && c.closure()->first_capture())
+        return false;
     for (BaseClass base : c.bases())
         all = all && base.access == MemberAccess::Public &&
               base.base.is_structural();
