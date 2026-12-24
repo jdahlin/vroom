@@ -263,7 +263,7 @@ Analysed<Expression> ExpressionRules::null_pointer_cast(Location at, Type to,
                                                         WrittenCast kinds)
 {
     Type result = to.unqualified();
-    if (result.as_pointer())
+    if (!result.is_integral())
         return no_cast(at, kinds, value, to);
     /* [conv.bool]/1 note, [dcl.init]/17.8: "if the initialization is
        direct-initialization, the source type is std::nullptr_t, and the
@@ -283,7 +283,7 @@ Analysed<Expression> ExpressionRules::null_pointer_cast(Location at, Type to,
     return pointer_integer_cast(at, to, address, kinds);
 }
 
-/* ... to a type that is no class, array, function or reference, from an
+/* [expr.cast]/4: to a type that is no class, array, function or reference, from an
    operand of no class */
 Analysed<Expression> ExpressionRules::scalar_cast(Location at, Type to,
                                                   Expression operand,
@@ -360,7 +360,7 @@ Analysed<Expression> ExpressionRules::scalar_cast(Location at, Type to,
         return new (context) ConversionExpression(
             at, *value, result, ConversionKind::NullPointer, kinds);
     if (from.fundamental_type() == FundamentalType::StdNullptrT &&
-        (result.as_pointer() || result.is_integral()))
+        (result.as_pointer() || result.is_arithmetic()))
         return null_pointer_cast(at, to, *value, kinds);
     /* [expr.static.cast]: no conversion of an arithmetic value other
        than a null pointer constant to a pointer; [expr.reinterpret.cast]/5

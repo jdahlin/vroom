@@ -2162,6 +2162,14 @@ void DeclarationRules::name_parameter(WrittenParameter &p,
 Checked DeclarationRules::parameter_default(WrittenParameter &p,
                                             uint32_t position)
 {
+    /* /3: "A default argument shall not be specified for a template
+       parameter pack or a function parameter pack" (reported: the parameter
+       has none) */
+    if (p.pack) {
+        context.ill_formed(p.parts.equal, "dcl.fct.default",
+                           "parameter pack cannot have a default argument");
+        return done;
+    }
     p.made.has_default = true;
     /* [class.mem]/7: a member's is a complete-class context */
     if (deferred_defaults)

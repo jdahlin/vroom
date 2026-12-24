@@ -163,7 +163,9 @@ NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
     unsigned count = 0;
     bool ellipsis = false;
     for (;;) {
-        explicit_object_ok = explicit_object && count == 0;
+        /* (sema2's analysis says that a later one is none) */
+        explicit_object_ok =
+            explicit_object && (count == 0 || tokens.files.behavior.sema2);
         parameter_declaration(placeholder);
         if (failed())
             return 0;
@@ -227,7 +229,7 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
        parameter it may be and what it means are the analysis's
        ([dcl.fct]/6 of C++23: the first parameter of a member function) */
     if (at(StandardKeyword::This)) {
-        /* only the first parameter of a function's declarator.  In a
+        /* only a parameter of a function's declarator.  In a
            template too: what is not analysed before instantiation is
            refused then (parameter_declaration's analysis); a
            redeclaration that conflicts ([over.load]/2.2) in a template

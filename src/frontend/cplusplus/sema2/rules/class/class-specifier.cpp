@@ -2512,6 +2512,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     if (meaning.conversion_return && returns.has_placeholder())
         declared.know_return_type(context, *meaning.conversion_return);
     bind_default_arguments(declared, meaning.parameters);
+    /* (reported: the member is declared all the same) */
+    (void)defaults_to_the_end(context, parameters);
     if (static_)
         declared.mark_static_member(context);
     if (meaning.trailing_requires_clause)
