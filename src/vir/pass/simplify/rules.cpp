@@ -979,6 +979,82 @@ static bool quotients_compare(State *state, uint32_t q, const vir::Insn &in,
     return true;
 }
 
+/* q, `e * m cc k` where e is a value of at most 32 bits widened to 64 and 0 < m <= 2^31 (or the
+   shift): the product is exact, so e is compared with k / m, rounded to the side cc asks for
+   (`n * 4 >= 1024`, a byte count from an int).  Unsigned conditions too where k has no sign: a
+   negative e and its product are both above every such constant. */
+static bool widened_product_compare(State *state, uint32_t q,
+                                    const vir::Insn &in, uint32_t cc, int64_t k,
+                                    uint32_t *r)
+{
+    vir::Function *f = state->f;
+    const uint32_t x = state->resolve(in.a);
+    const vir::Insn product = f->insns[x];
+    int64_t m = 0;
+
+    if (cc > 9 || (cc >= 6 && k < 0) || product.type != vir::Type::I64 ||
+        (product.op != vir::Op::Shl && product.op != vir::Op::Mul) ||
+        state->use_counts[x] != 1 ||
+        !value_integer_constant(state, state->resolve(product.b), &m))
+        return false;
+    if (product.op == vir::Op::Shl) {
+        if (m < 1 || m > 31)
+            return false;
+        m = int64_t{1} << m;
+    }
+    const uint32_t e = state->resolve(product.a);
+    if (m < 2 || m > INT64_C(0x80000000) || f->insns[e].op != vir::Op::Ext ||
+        VIR_INSN_FLAG_WIDTH_LOG2(f->insns[e].flags) > 2)
+        return false;
+    int64_t below = k / m; /* rounded down */
+    const bool whole = k % m == 0;
+    if (!whole && k < 0)
+        below--;
+    if (cc <= 1 && !whole) {
+        *r = constant_integer(state, vir::Type::I32, cc == 1);
+        return false;
+    }
+    /* `< k` and `>= k` split the products at k rounded up, `<= k` and `> k` at k rounded down */
+    const bool splits_above = cc == 2 || cc == 5 || cc == 6 || cc == 9;
+    if (splits_above && !whole)
+        below++;
+    const uint32_t bound = constant_integer(state, vir::Type::I64, below);
+    if (!bound)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, e), use_count_increment(state, bound);
+    f->insns[q].a = e;
+    f->insns[q].b = bound;
+    return true;
+}
+
+/* q, a 32-bit value sign-extended and compared with a constant of 32 bits: the value itself is
+   compared (unsigned where the constant has no sign: a negative value is above it either way) */
+static bool sign_extended_compare(State *state, uint32_t q, const vir::Insn &in,
+                                  uint32_t cc, int64_t k)
+{
+    vir::Function *f = state->f;
+    const vir::Insn extension = f->insns[state->resolve(in.a)];
+
+    if (cc > 9 || extension.op != vir::Op::Ext ||
+        !(extension.flags & vir::VirInsnFlagMs) ||
+        VIR_INSN_FLAG_WIDTH_LOG2(extension.flags) != 2 ||
+        extension.type != vir::Type::I64 || k < INT32_MIN || k > INT32_MAX ||
+        (cc >= 6 && k < 0))
+        return false;
+    const uint32_t value = state->resolve(extension.a);
+    if (f->insns[value].type != vir::Type::I32)
+        return false;
+    const uint32_t narrow = constant_integer(state, vir::Type::I32, k);
+    if (!narrow)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, value), use_count_increment(state, narrow);
+    f->insns[q].a = value;
+    f->insns[q].b = narrow;
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1042,6 +1118,13 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
             *r = constant_integer(state, vir::Type::I32, same);
         return false;
     }
+    const uint32_t undecided = *r;
+    if (widened_product_compare(state, q, in, cc, k, r))
+        return true;
+    if (*r != undecided)
+        return false;
+    if (sign_extended_compare(state, q, in, cc, k))
+        return true;
     uint32_t x = state->resolve(in.a);
     const vir::Insn &xi = f->insns[x];
     vir::Type ty = xi.type;

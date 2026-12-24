@@ -415,10 +415,10 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                 vir::OperandIterator it;
                 uint32_t *p = nullptr;
 
-                if (x.op == vir::Op::Asm || x.op == vir::Op::Asmgoto ||
-                    x.op == vir::Op::Frameaddr || x.op == vir::Op::Retaddr ||
+                /* (inline assembly reaches the frame through its operands alone, seen below) */
+                if (x.op == vir::Op::Frameaddr || x.op == vir::Op::Retaddr ||
                     x.op == vir::Op::Stacksave || x.op == vir::Op::VaStart)
-                    return "asm or the frame's address";
+                    return "the frame's address";
                 if (x.op == vir::Op::Setjmp)
                     return "a call that returns twice";
                 if (x.op == vir::Op::Alloca || x.op == vir::Op::Stackrestore)
