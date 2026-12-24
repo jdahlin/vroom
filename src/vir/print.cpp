@@ -624,6 +624,28 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
         return;
+    case vir::VirFormVshuffle:
+        vir::print_append(p, "vshuffle ");
+        vir::print_operand_append(p, in, 0);
+        vir::print_append(p, ", ");
+        vir::print_operand_append(p, in, 1);
+        for (uint32_t k = 0;
+             k < 16 && uint64_t{in->c} + 4 <= p->function->extra_count; k++)
+            vir::print_append_format(
+                p, ", %u",
+                p->function->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff);
+        return;
+    case vir::VirFormVconst: {
+        const uint32_t n = vir::type_size(in->type) / 4;
+        vir::print_append(p, "vconst");
+        for (uint32_t k = 0;
+             k < n && uint64_t{in->a} + n <= p->function->extra_count; k++) {
+            if (k)
+                vir::print_append(p, ",");
+            vir::print_append_format(p, " 0x%x", p->function->extra[in->a + k]);
+        }
+        return;
+    }
     case vir::VirFormTls:
         vir::print_append_format(p, "tlsaddr ");
         vir::print_symbol_append(p, in->a, 0);
@@ -1129,8 +1151,9 @@ void print_function_unit(common::Buffer *b, vir::Target target,
         len = strlen(t.data());
         nm = static_cast<char *>(vir::unit_alloc(&u, len + 16));
         memcpy(nm, t.data(), len + 1);
-        /* names must be distinct: a suffix until no earlier name is this one */
-        for (uint32_t suffix = i, k = 0; k < i;) {
+        /* names must be distinct: a suffix until no earlier name is this one (the reference, so
+           that it is the same after a pass that dropped another symbol) */
+        for (uint32_t suffix = y.references[i], k = 0; k < i;) {
             if (strcmp(u.symbols[k].name, nm)) {
                 k++;
                 continue;

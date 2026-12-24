@@ -18,6 +18,8 @@
  * whose list changed order or gained a ptradd are rebuilt from it, and the new constants go in
  * the entry block (canon moves them to the constant region).
  */
+#include <utility>
+
 #include "simplify/simplify-internal.h"
 #include "vir/edit.h"
 #include "common/scoped-cleanup.h"
@@ -25,6 +27,7 @@
 
 #include "simplify/load-forwarding.cpp"
 #include "simplify/rules.cpp"
+#include "simplify/lanes.cpp"
 #include "simplify/value-numbering.cpp"
 
 namespace vir::simplify
@@ -121,6 +124,15 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     state->f = f;
     state->host = ctx->simplify_host;
     state->x64 = f->target == vir::Target::X8664linux;
+    if (ctx->x86_operator_code) {
+        thread_local BitwiseCodes codes; /* (looked up by name: once) */
+        if (!codes.known)
+            codes = {.known = true,
+                     .op_and = ctx->x86_operator_code("pand"),
+                     .op_or = ctx->x86_operator_code("por"),
+                     .op_xor = ctx->x86_operator_code("pxor")};
+        state->bitwise = codes;
+    }
     state->value_count = n;
     state->block_of = a->block_of, state->forward = a->forward,
     state->next = a->next;
@@ -677,6 +689,41 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
 namespace
 {
 
+constexpr uint64_t COPY_BYTES_MAX = 128; /* of a call that becomes a memcpy */
+
+/* a memcpy call whose length became a constant (an inlined class's constructor from an
+   initializer list) and whose result nothing reads is the copy: no call, and the address of a
+   local goes nowhere */
+void memcpy_call_fold(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn call = f->insns[q];
+    int64_t length = 0;
+
+    if (q >= state->value_count || f->extra[call.c] != 3 ||
+        state->use_counts[q])
+        return;
+    const uint32_t to = state->resolve(f->extra[call.c + 1]),
+                   from = state->resolve(f->extra[call.c + 2]),
+                   bytes = state->resolve(f->extra[call.c + 3]);
+    if (!value_integer_constant(state, bytes, &length) || length < 0 ||
+        static_cast<uint64_t>(length) > COPY_BYTES_MAX ||
+        f->insns[bytes].type != vir::Type::I64 ||
+        f->insns[to].type != vir::Type::Ptr ||
+        f->insns[from].type != vir::Type::Ptr ||
+        state->host->library_function(state->host->host, &f->insns[call.a]) !=
+            vir::LibraryFunction::Memcpy)
+        return;
+    f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+    if (length)
+        f->insns[q] = vir::Insn{.op = vir::Op::Memcpy,
+                                .type = vir::Type::Void,
+                                .flags = 0,
+                                .a = to,
+                                .b = from,
+                                .c = bytes};
+}
+
 /* strlen of a string literal is its length, and strcpy of a short one whose result nothing
    reads is a copy of its bytes: what an inlined argument makes known only here
    (std::string("abc")) */
@@ -835,6 +882,58 @@ void literal_memcmp_fold(State *state, uint32_t q)
     }
 }
 
+/* a branch on `icmp eq c, 0` of a compare c is one on c with its targets exchanged: what is left
+   where compare_negate has no opposite condition (`<` of floats) or c has another reader */
+void negated_branches_swap(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Brif)
+            continue;
+        const uint32_t condition = state->resolve(f->insns[t].a);
+        const vir::Insn &negated = f->insns[condition];
+        int64_t k = 0;
+        if (negated.op != vir::Op::Icmp || (negated.flags & 15) != 0 ||
+            !value_integer_constant(state, negated.b, &k) || k)
+            continue;
+        const uint32_t compare = state->resolve(negated.a);
+        if (f->insns[compare].op != vir::Op::Icmp &&
+            f->insns[compare].op != vir::Op::Fcmp)
+            continue;
+        use_count_decrement(state, condition);
+        use_count_increment(state, compare);
+        f->insns[t].a = compare;
+        std::swap(f->insns[t].b, f->insns[t].c);
+    }
+}
+
+/* a branch on a value that a branch above it decided is one on a constant (condition-merge makes
+   it a jump) */
+void repeated_branches_fold(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Brif)
+            continue;
+        const uint32_t condition = state->resolve(f->insns[t].a);
+        if (state->is_constant(condition))
+            continue;
+        const int decided = dominating_comparison(state, t, condition, 1, 0);
+        if (decided < 0)
+            continue;
+        const uint32_t constant =
+            constant_integer(state, vir::Type::I32, decided);
+        if (!constant)
+            return;
+        use_count_decrement(state, condition);
+        f->insns[t].a = constant;
+    }
+}
+
 /* the library and string rules (they ask the host) */
 void library_calls_fold(State *state, bool has_memcmp)
 {
@@ -844,8 +943,11 @@ void library_calls_fold(State *state, bool has_memcmp)
         return;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t q = state->first[b]; q; q = state->next[q])
-            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q)
-                literal_string_call_fold(state, q);
+            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q) {
+                memcpy_call_fold(state, q);
+                if (f->insns[q].op == vir::Op::Call)
+                    literal_string_call_fold(state, q);
+            }
     for (uint32_t b = 0; has_memcmp && b < f->block_count; b++) {
         for (uint32_t q = state->first[b]; q; q = state->next[q])
             if (f->insns[q].op == vir::Op::Icmp && state->forward[q] == q)
@@ -967,6 +1069,8 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     using vir::simplify::dead_remove;
     using vir::simplify::dominator_tree_walk;
     using vir::simplify::library_calls_fold;
+    using vir::simplify::negated_branches_swap;
+    using vir::simplify::repeated_branches_fold;
     using vir::simplify::State;
     using vir::simplify::state_init;
     using vir::simplify::uses_count;
@@ -986,6 +1090,8 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         dead_remove(&state, true);
     if (!constants_only) {
         address_offsets_fold(&state);
+        repeated_branches_fold(&state);
+        negated_branches_swap(&state);
         dead_remove(&state, false);
         library_calls_fold(&state, has_memcmp);
     }

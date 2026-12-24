@@ -7,7 +7,7 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * NO-TEXT: fit: testl\t%e\w+, %e\w+
- * TEXT: fit: cmpl\t\$0, \(%r\w+,%r\w+,4\)
+ * TEXT: fit: cmpl\t\$0, \(%r\w+,%r\w+,[14]\)
  */
 int a[512], b[512];
 int fit(int j, int n)

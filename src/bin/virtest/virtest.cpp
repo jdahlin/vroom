@@ -944,7 +944,8 @@ const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
         const vir::RunReport &b = before.reports[s], &a = after.reports[s];
         const char *why = nullptr;
 
-        if (b.status == vir::RunStatus::Ub) {
+        /* (before the pass alone: one that drops a slot still in use differs) */
+        if (b.status == vir::RunStatus::Ub || b.past_slots) {
             why = "ub";
         } else if (b.status == vir::RunStatus::Unsupported ||
                    a.status == vir::RunStatus::Unsupported) {
@@ -1319,20 +1320,23 @@ virtest::PassResult *pass_result(virtest::PassResults *results,
 /* the calls in a log that a pass may do away with and the interpreter cannot follow: of the library functions
    the simplifier evaluates (codegen/vir/simplify.cpp), which it replaces by the result or by stores where the
    interpreter's stub returns something else, and a dump does not hold the string literals they read; and of the
-   function itself, where tail recursion becomes a loop.  A change in their number cannot be compared */
-uint32_t replaceable_calls(const common::Buffer &log, const char *function)
+   function itself, where tail recursion becomes a loop.  A change in the number of any cannot be compared (one gone, the program runs on to another) */
+using ReplaceableCalls = std::array<uint32_t, 5>;
+ReplaceableCalls replaceable_calls(const common::Buffer &log,
+                                   const char *function)
 {
-    uint32_t count = 0;
+    ReplaceableCalls count = {};
+    const std::array<const char *, count.size()> callees = {
+        "strlen", "strcpy", "strcmp", "memcmp", function};
     for (size_t i = 0; i < log.n; i++) {
         if (i && log.p[i - 1] != '\n')
             continue;
-        for (const char *callee :
-             {"strlen", "strcpy", "strcmp", "memcmp", function}) {
+        for (size_t k = 0; k < callees.size(); k++) {
             std::array<char, 176> call{};
             auto length = static_cast<size_t>(
-                snprintf(call.data(), call.size(), "call @%s(", callee));
+                snprintf(call.data(), call.size(), "call @%s(", callees[k]));
             if (log.n - i > length && !memcmp(log.p + i, call.data(), length))
-                count++;
+                count[k]++;
         }
     }
     return count;

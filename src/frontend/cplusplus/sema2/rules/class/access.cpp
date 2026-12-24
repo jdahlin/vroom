@@ -382,6 +382,27 @@ Checked AccessRules::accessible(Location at, Declaration member)
     return accessible(at, member, *owner);
 }
 
+/* the using-declaration of `naming`, or of a class it is derived from, that
+   introduces the conversion function `target`; `without`: the classes with
+   none, each asked once */
+static Optional<Declaration>
+conversion_introduced(Context &context, Class naming, Declaration target,
+                      IndexSet<DeclarationIndex> &without)
+{
+    LookupResult own = context.lookup_in(naming.members(), target.name());
+    for (auto it = own.begin(); it != own.end(); ++it)
+        if (it.entry().is_using() && *it == target)
+            return it.entry().introduction();
+    for (BaseClass base : naming.bases()) {
+        if (!without.insert(base.base.index()))
+            continue;
+        if (auto found =
+                conversion_introduced(context, base.base, target, without))
+            return found;
+    }
+    return none_value;
+}
+
 Declaration AccessRules::introduced(Class naming, Declaration member)
 {
     auto owner = member_class(member);
@@ -395,15 +416,9 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     /* ([class.member.lookup]/4: a class's conversion functions of other types
        are other names, found in several base classes) */
     if (member.name().is_conversion()) {
-        LookupResult own = context.lookup_in(naming.members(), member.name());
-        for (auto it = own.begin(); it != own.end(); ++it)
-            if (it.entry().is_using() && *it == target)
-                return it.entry().introduction();
-        for (BaseClass base : naming.bases())
-            if (Declaration one = introduced(base.base, member);
-                !(one == member))
-                return one;
-        return member;
+        IndexSet<DeclarationIndex> without;
+        return conversion_introduced(context, naming, target, without)
+            .value_or(member);
     }
     auto looked_up = MemberLookupRules(context).lookup(naming, member.name(),
                                                        member.where());
@@ -422,24 +437,25 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     return last;
 }
 
-bool AccessRules::inherited_accessible(Declaration member, Class naming)
+bool AccessRules::inherited_accessible(Declaration member, Class naming,
+                                       IndexSet<DeclarationIndex> &refused)
 {
-    uint32_t through = 0;
     for (BaseClass edge : naming.bases()) {
-        if (!granted(here(), edge.access, naming, Optional<Class>()))
+        if (!granted(here(), edge.access, naming, Optional<Class>()) ||
+            !refused.insert(edge.base.index()))
             continue;
         auto looked_up = MemberLookupRules(context).lookup(
             edge.base, member.name(), member.where());
         if (!looked_up)
             continue;
         auto first = looked_up->found.first();
-        through += static_cast<uint32_t>(
-            first && *first == member &&
+        if (first && *first == member &&
             (named_accessible(here(), introduced(edge.base, member), edge.base,
                               Optional<Class>()) ||
-             inherited_accessible(member, edge.base)));
+             inherited_accessible(member, edge.base, refused)))
+            return true;
     }
-    return through != 0;
+    return false;
 }
 
 Checked AccessRules::nameable(Location at, Declaration member, Class naming,
@@ -550,7 +566,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
         object = through.value_or(naming);
     if (named_accessible(here(), declaration, naming, object))
         return done;
-    if (member.as_enumerator() && inherited_accessible(member, naming))
+    IndexSet<DeclarationIndex> refused;
+    if (member.as_enumerator() && inherited_accessible(member, naming, refused))
         return done;
     if (context.defer_access) {
         context.deferred_access.append(
@@ -724,7 +741,7 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
         context.mark_constructed(c, context.location(at));
     if (!c.has_restricted_destructor())
         return done;
-    if (destruction(context, c).subobject_deleted) {
+    if (destruction(c).subobject_deleted) {
         Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
                                            "attempt to use a deleted function");
         SpecialMemberRules(context).deleted_destructor_because(c);

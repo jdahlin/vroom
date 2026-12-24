@@ -147,6 +147,8 @@ X86Builtins::generic(const char *name, Expression e, Optional<Value> into)
         lowering.back_end.generic_stencil(name, operands, *lowering.building);
     if (!made)
         return none_value;
+    if (made->op.kind != ::codegen::X86Operator::Kind::None)
+        return machine_operator(e, made->op, into);
     return stencil(e, *made, into);
 }
 
@@ -209,6 +211,84 @@ X86Builtins::Value X86Builtins::stencil(Expression e,
     return to;
 }
 
+/* a builtin of three operands (X86Operator::Kind::Dot) */
+X86Builtins::Value X86Builtins::dot_operator(Expression e,
+                                             const ::codegen::X86Operator &op,
+                                             Optional<Value> into)
+{
+    auto layout = lowering.context.layout(e.type());
+    const vir::Type type = vectors.whole_register(layout->size);
+    if (type == vir::Type::Void)
+        return refuse(e, "lowering an operator on this vector");
+    std::array<Value, 3> given;
+    uint32_t i = 0;
+    for (Expression argument : e.arguments()) {
+        if (i == given.size())
+            break;
+        if (!i && op.mask_first) {
+            auto from = lowering.scalar_of(argument.type());
+            given[i++] = b.convert(lowering.expression(argument, b),
+                                   from.value_or(Scalar::I32), Scalar::U32);
+            continue;
+        }
+        auto held = vectors.operand(argument);
+        if (!held)
+            return refuse(e, "lowering an operator on this vector");
+        given[i++] = b.load_vector(held->at, type, held->align);
+    }
+    Value to = destination(e, into);
+    b.store_vector(to,
+                   b.x86_dot(type, op.code, given[op.order[0]],
+                             given[op.order[1]], given[op.order[2]]),
+                   layout->alignment);
+    return to;
+}
+
+/* a builtin whose vectors are of several widths, a compare to a mask, or a
+   vector of any value */
+X86Builtins::Value X86Builtins::mixed_operator(Expression e,
+                                               const ::codegen::X86Operator &op,
+                                               Optional<Value> into)
+{
+    using Kind = ::codegen::X86Operator::Kind;
+    std::array<Value, 2> given;
+    uint32_t i = 0;
+    if (op.kind == Kind::Gather) {
+        auto argument = e.arguments().begin();
+        given[1] = lowering.expression(*++argument, b);
+        auto held = vectors.operand(*++argument);
+        if (!held)
+            return refuse(e, "lowering an operator on this vector");
+        given[0] = b.load_vector(held->at, vectors.integer_register(held->size),
+                                 held->align);
+    }
+    for (Expression argument : e.arguments()) {
+        if (i == op.operands)
+            break;
+        auto held = vectors.operand(argument);
+        if (!held)
+            return refuse(e, "lowering an operator on this vector");
+        given[i++] = b.load_vector(
+            held->at, vectors.integer_register(held->size), held->align);
+    }
+    if (op.operands == 1)
+        given[1] = given[0];
+    if (lowering.scalar_of(e.type()))
+        return b.x86(vir::Type::I32, given[0], given[1], op.code);
+    auto layout = lowering.context.layout(e.type());
+    const vir::Type type = vectors.integer_register(layout->size);
+    Value to = destination(e, into);
+    Value made;
+    if (op.kind == Kind::Zero)
+        made = b.splat_lanes(type, b.integer(vir::Type::I64, 0));
+    else if (op.kind == Kind::Gather)
+        made = b.x86_gather(type, given[0], given[1], op.code);
+    else
+        made = b.x86(type, given[0], given[1], op.code);
+    b.store_vector(to, made, layout->alignment);
+    return to;
+}
+
 /* a builtin that is one x86 operator, on the whole vectors or on each 16
    bytes of them */
 X86Builtins::Value
@@ -216,6 +296,15 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
                               Optional<Value> into)
 {
     using Kind = ::codegen::X86Operator::Kind;
+    uint32_t place = 0;
+    for (Expression argument : e.arguments())
+        if (op.drops(place++))
+            lowering.discarded(argument, b);
+    if (op.kind == Kind::Dot)
+        return dot_operator(e, op, into);
+    if (op.kind == Kind::Mixed || op.kind == Kind::Gather ||
+        op.kind == Kind::Zero)
+        return mixed_operator(e, op, into);
     std::array<Vector, 2> x;
     uint32_t count = op.operands;
     if (op.kind == Kind::Count)
@@ -235,6 +324,8 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
     }
     if (count == 1)
         x[1] = x[0];
+    else if (op.order[0])
+        std::swap(x[0], x[1]);
     if (op.kind == Kind::Scalar) {
         vir::Type from = vectors.integer_register(x[0].size);
         if (from == vir::Type::Void)

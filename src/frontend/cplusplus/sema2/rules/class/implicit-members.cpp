@@ -1030,6 +1030,8 @@ void SpecialMemberRules::deleted_copy_because(Class c, CopyMember kind,
                                               CvQualifiers from)
 {
     using Reason = DeletedBecause::Reason;
+    if (context.is_trapping())
+        return;
     /* (an anonymous union: said of the class it is in) */
     Declaration of(variant_class(c));
     Optional<DeletedBecause> because;

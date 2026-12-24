@@ -67,6 +67,7 @@ struct ClassProperties {
     bool nontrivial_copy = false;
     bool nontrivial_destructor = false;
     bool restricted_destructor = false;
+    bool undestroyable_subobject = false;
     bool declares_assignment = false;
     bool constexpr_destructor = false;
     bool constexpr_default_constructor = false;
@@ -308,6 +309,9 @@ class Class : public Declaration
     bool declares_assignment() const;
     /* its destructor or one it calls is deleted or not public */
     bool has_restricted_destructor() const;
+    /* [class.dtor]/7: a subobject's destructor deletes its defaulted one
+       (once it is complete) */
+    bool has_undestroyable_subobject() const;
     /* SpecialMemberRules::is_plain's answer, once asked */
     Optional<bool> is_plain() const;
     /* ... and SpecialMemberRules::default_constructible's, of its implicit

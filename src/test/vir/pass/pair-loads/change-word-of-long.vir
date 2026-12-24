@@ -1,0 +1,26 @@
+; FORMAT: diff
+-; PASSES: canon,pair-loads
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; one i32 of an i64: a shift
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = param 2.0
+  store.8 $0, v0
+-  v3:i32 = load.4u $0+4
+-  store.4 v2, v3
++  v3:i64 = lshr v0, 32
++  v4:i32 = trunc v3
++  store.4 v2, v4
+  ret
+}
++; pass pair-loads @f: changed, 1 instructions

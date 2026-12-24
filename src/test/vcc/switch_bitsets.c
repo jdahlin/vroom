@@ -64,8 +64,9 @@ NI int bs_fallthrough(int x)
     }
     return (int)(effects - before);
 }
-/* Conservative negative controls: distinct source entries, full range, span64,
- * and default sharing the very same destination as the case run. */
+/* Conservative negative controls: few cases, full range, span64, and default sharing the very
+ * same destination as the case run.  (bs_nonstacked, distinct source entries that lead to one
+ * place, is a bit test too: vir/pass/switch-values.cpp.) */
 NI int bs_few(int x)
 {
     switch (x) { case 0: case 3: case 31: return 17; default: return 5; }

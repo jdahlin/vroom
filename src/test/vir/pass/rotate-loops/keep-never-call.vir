@@ -1,0 +1,40 @@
+; FORMAT: diff
+-; PASSES: canon,rotate-loops
+-; CHANGES: no
+-; a call may write the bytes loaded
+vir 1
+target x86_64-linux
+extern @g
+-sig %v = (int) -> none
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int) -> none
++sig %s1 = (int, int, int) -> none
++
++func @f %s1 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+  br b1(0)
+-  b1(v4:i32):
++b1(v4:i32):
+  v5:i32 = icmp.slt v4, v3
+  brif v5, b2, b3
+-  b2:
+-  v10:i32 = load.4u v0
+-  v12:i64 = ext.4s v10
+-  call @g %v(v12)
+-  v30:i32 = add v4, 1
+-  br b1(v30)
+-  b3:
++b2:
++  v6:i32 = load.4u v0
++  v7:i64 = ext.4s v6
++  call @g %s0 (v7)
++  v8:i32 = add v4, 1
++  br b1(v8)
++b3:
+  ret
+}

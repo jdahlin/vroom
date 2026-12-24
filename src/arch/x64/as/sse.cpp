@@ -307,6 +307,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "pmovzxwq", .pfx = 0x66, .map = 0x38, .op = 0x34, .imm = 0},
             {.n = "pmovzxdq", .pfx = 0x66, .map = 0x38, .op = 0x35, .imm = 0},
             {.n = "pmovsxbw", .pfx = 0x66, .map = 0x38, .op = 0x20, .imm = 0},
+            {.n = "pmovsxbd", .pfx = 0x66, .map = 0x38, .op = 0x21, .imm = 0},
+            {.n = "pmovsxwd", .pfx = 0x66, .map = 0x38, .op = 0x23, .imm = 0},
             {.n = "pmovsxdq", .pfx = 0x66, .map = 0x38, .op = 0x25, .imm = 0},
             {.n = "pmuldq", .pfx = 0x66, .map = 0x38, .op = 0x28, .imm = 0},
             {.n = "pcmpeqq", .pfx = 0x66, .map = 0x38, .op = 0x29, .imm = 0},
