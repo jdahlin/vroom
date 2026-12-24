@@ -46,8 +46,8 @@ static bool virbuild_pass_x86_operators(CodegenContext *e)
         x86_feature_has(cc::x86_features_get(e->compile_context,
                                              e->walk_state->function_symbol),
                         X86_FEATURE_SSE4_1);
-    bool changed =
-        codegen::x64_vir_operators_combine(&e->vir_builder->f, sse41, &changes);
+    bool changed = codegen::x64_vir_operators_combine(
+        e->compile_context, &e->vir_builder->f, sse41, &changes);
 
     /* (a rebuild that failed leaves f partly rebuilt: no later row may see it) */
     if (vir::is_failed())
@@ -316,6 +316,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("merge-slot-stores", 17)},
+    /* ... and copied whole: the elements it was filled by were too many to copy one by one, the
+       vectors they are now are not (a pattern of sixteen 16-bit lanes stored in a loop) */
+    {.name = "slot-copies-merged",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("slot-copies", 11)},
     /* a vector put together of others' lanes is a shuffle of them (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves",
      .run = nullptr,
@@ -352,6 +358,20 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a slot whose address was kept in one of the slots that are values now has got free: what a
+       lambda captures by reference is known through the closure alone, and that was a slot */
+    {.name = "merge-slot-stores-freed",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("merge-slot-stores", 17)},
+    {.name = "promote-freed",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("promote", 7)},
+    {.name = "simplify-freed",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* (the lanes that promotion and the copies above made constants) */
     {.name = "vector-constants-again",
      .run = nullptr,
@@ -537,6 +557,12 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("address-clone", 13),
      .option =
          &cc::Optimizations::address_clone}, /* vir/pass/address-clone.cpp */
+    /* ... and the constant of a row, an array inside an object (vir/pass/row-offsets.cpp) */
+    {.name = "row-offsets",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("row-offsets", 11),
+     .option = &cc::Optimizations::address_clone},
     /* the constant of an index is the displacement (vir/pass/address-offsets.cpp) */
     {.name = "address-offsets",
      .run = nullptr,
@@ -562,6 +588,12 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-values", 17),
      .option = &cc::Optimizations::
                    hoist_loop_values}, /* vir/pass/hoist-loop-values.cpp */
+    /* one vector from in front of a loop stored twice side by side is a store of 32 bytes, with
+       AVX (vir/pass/wide-stores.cpp) */
+    {.name = "wide-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("wide-stores", 11)},
     /* the pointers a loop advances by a constant made from its counter (vir/pass/pointer-inductions.cpp) */
     {.name = "pointer-inductions",
      .run = nullptr,
@@ -956,8 +988,14 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
-    if (e->vir_builder->f.target == vir::Target::X8664linux)
+    if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;
+        if (x86_feature_has(
+                cc::x86_features_get(e->compile_context,
+                                     e->walk_state->function_symbol),
+                X86_FEATURE_AVX))
+            ctx.vector_bytes = 32;
+    }
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {
         if (e->unit->options->general_regs_only)

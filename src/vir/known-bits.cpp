@@ -12,9 +12,11 @@
  * parameter is pinned at "nothing known" and one more sweep runs (SPEC-vir 10.4).
  */
 #include <algorithm>
+#include <array>
 #include <bit>
 
 #include "vir-internal.h"
+#include "common/constant-arithmetic.h"
 #include "vir/pass.h"
 
 namespace vir
@@ -342,6 +344,27 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out)
     for (round = 0; round < ctx->budget && sweep.unsettled(false); round++)
         sweep.run();
     return true;
+}
+
+/* icmp's condition cc (eq ne slt sle sgt sge ult ule ugt uge) of two constants of type ty,
+   through the shared constant arithmetic (common/constant-arithmetic.h) */
+bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
+{
+    static constexpr std::array<common::Comparison, 10> comparisons = {
+        common::Comparison::Equal,   common::Comparison::NotEqual,
+        common::Comparison::Less,    common::Comparison::LessEqual,
+        common::Comparison::Greater, common::Comparison::GreaterEqual,
+        common::Comparison::Less,    common::Comparison::LessEqual,
+        common::Comparison::Greater, common::Comparison::GreaterEqual};
+    cc = std::min<uint32_t>(cc, 9); /* (as before: anything past uge is uge) */
+    bool is_signed = cc >= 2 && cc <= 5;
+    common::IntegerType type{.bits = 8 * vir::type_size(ty),
+                             .is_signed = is_signed};
+
+    return common::integer_compare(
+        comparisons[cc], is_signed,
+        common::integer_extend(type, static_cast<uint64_t>(a)),
+        common::integer_extend(type, static_cast<uint64_t>(b)));
 }
 
 } // namespace vir

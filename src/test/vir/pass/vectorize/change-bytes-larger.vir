@@ -24,10 +24,9 @@ b0:
 +  br b1
 +b1:
 +  v6:i32 = icmp.slt 0, v2
-+  v7:i64 = sub v2, 0
-+  v8:i32 = icmp.sge v7, 16
-+  v9:i32 = and v8, v6
-+  brif v9, b3, b2
++  v7:i32 = icmp.sge v2, 16
++  v8:i32 = and v7, v6
++  brif v8, b3, b2
 b2:
 -  v13:ptr = ptradd v0, v10
 -  v14:ptr = ptradd v1, v10
@@ -40,69 +39,66 @@ b2:
 -  br b1(v31)
 +  br b9(0)
 b3:
-+  v10:i64 = and v7, -16
-+  v11:ptr = ptradd v0, 0
-+  v12:ptr = ptradd v1, 0
-+  v13:i64 = psub v11, v12
-+  v14:i64 = add v13, 7
-+  v15:i32 = icmp.ult v14, 15
-+  v16:i32 = icmp.ne v13, 0
-+  v17:i32 = and v15, v16
-+  brif v17, b4, b5
++  v9:i64 = and v2, -16
++  v10:i64 = psub v0, v1
++  v11:i64 = add v10, 7
++  v12:i32 = icmp.ult v11, 15
++  v13:i32 = icmp.ne v10, 0
++  v14:i32 = and v12, v13
++  brif v14, b4, b5
 +b4:
 +  br b9(0)
 +b5:
-+  br b6(v10, 0, 0)
-+b6(v18:i64, v19:i64, v20:i64):
-+  v21:ptr = ptradd v11, v20
++  br b6(v9, 0, 0)
++b6(v15:i64, v16:i64, v17:i64):
++  v18:ptr = ptradd v0, v17
++  v19:f64 = load.8 v18
++  v20:i16x8 = vwiden v19
++  v21:ptr = ptradd v1, v17
 +  v22:f64 = load.8 v21
 +  v23:i16x8 = vwiden v22
-+  v24:ptr = ptradd v12, v20
-+  v25:f64 = load.8 v24
-+  v26:i16x8 = vwiden v25
-+  v27:i16x8 = vicmp.uge v23, v26
-+  v28:i16x8 = sub v23, v26
-+  v29:i16x8 = and v28, v27
-+  v30:i16x8 = add v26, v29
-+  v31:f64 = vnarrow v30
-+  store.8 v21, v31
-+  v32:i64 = add v20, 8
-+  v33:ptr = ptradd v11, v32
++  v24:i16x8 = vicmp.uge v20, v23
++  v25:i16x8 = sub v20, v23
++  v26:i16x8 = and v25, v24
++  v27:i16x8 = add v23, v26
++  v28:f64 = vnarrow v27
++  store.8 v18, v28
++  v29:i64 = add v17, 8
++  v30:ptr = ptradd v0, v29
++  v31:f64 = load.8 v30
++  v32:i16x8 = vwiden v31
++  v33:ptr = ptradd v1, v29
 +  v34:f64 = load.8 v33
 +  v35:i16x8 = vwiden v34
-+  v36:ptr = ptradd v12, v32
-+  v37:f64 = load.8 v36
-+  v38:i16x8 = vwiden v37
-+  v39:i16x8 = vicmp.uge v35, v38
-+  v40:i16x8 = sub v35, v38
-+  v41:i16x8 = and v40, v39
-+  v42:i16x8 = add v38, v41
-+  v43:f64 = vnarrow v42
-+  store.8 v33, v43
-+  v44:i64 = add v20, 16
-+  v45:i32 = icmp.ne v44, v10
-+  brif v45, b7, b8
++  v36:i16x8 = vicmp.uge v32, v35
++  v37:i16x8 = sub v32, v35
++  v38:i16x8 = and v37, v36
++  v39:i16x8 = add v35, v38
++  v40:f64 = vnarrow v39
++  store.8 v30, v40
++  v41:i64 = add v17, 16
++  v42:i32 = icmp.ne v41, v9
++  brif v42, b7, b8
 +b7:
-+  br b6(v18, v19, v44)
++  br b6(v15, v16, v41)
 +b8:
-+  v46:i64 = add 0, v10
-+  br b9(v46)
-+b9(v47:i64):
-+  br b10(v47)
-+b10(v48:i64) short:
-+  v49:i32 = icmp.sge v48, v2
-+  brif v49, b12, b11
++  br b9(v9)
++b9(v43:i64):
++  br b10(v43)
++b10(v44:i64) short:
++  v45:i32 = icmp.sge v44, v2
++  brif v45, b12, b11
 +b11:
-+  v50:ptr = ptradd v0, v48
-+  v51:ptr = ptradd v1, v48
-+  v52:i32 = load.1u v50
-+  v53:i32 = load.1u v51
-+  v54:i32 = icmp.sgt v52, v53
-+  v55:i32 = select v54, v52, v53
-+  store.1 v50, v55
-+  v56:i64 = add v48, 1
-+  br b10(v56)
++  v46:ptr = ptradd v0, v44
++  v47:ptr = ptradd v1, v44
++  v48:i32 = load.1u v46
++  v49:i32 = load.1u v47
++  v50:i32 = icmp.sgt v48, v49
++  v51:i32 = select v50, v48, v49
++  store.1 v46, v51
++  v52:i64 = add v44, 1
++  br b10(v52)
 +b12:
   ret
 }
-+; pass vectorize @f: changed, 71 instructions
++; pass vectorize @f: changed, 67 instructions

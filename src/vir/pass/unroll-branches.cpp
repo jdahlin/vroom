@@ -114,38 +114,6 @@ uint32_t predecessor(const vir::Function *f, uint32_t b, uint32_t i)
     return f->extra[f->blocks[b].predecessor_first + i];
 }
 
-bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
-{
-    auto x = static_cast<uint64_t>(a), y = static_cast<uint64_t>(b);
-
-    if (ty == vir::Type::I32) {
-        x = static_cast<uint32_t>(x), y = static_cast<uint32_t>(y);
-        a = static_cast<int32_t>(a), b = static_cast<int32_t>(b);
-    }
-    switch (cc) {
-    case 0:
-        return x == y;
-    case 1:
-        return x != y;
-    case 2:
-        return a < b;
-    case 3:
-        return a <= b;
-    case 4:
-        return a > b;
-    case 5:
-        return a >= b;
-    case 6:
-        return x < y;
-    case 7:
-        return x <= y;
-    case 8:
-        return x > y;
-    default:
-        return x >= y;
-    }
-}
-
 /* the counter's value in round n */
 int64_t counter_at(const BranchLoop &loop, vir::Type ty, uint32_t n)
 {
@@ -1003,7 +971,6 @@ static bool block_reaches(vir::Function *f, uint32_t from, uint32_t target,
    are no longer reached. */
 bool loop_entry_fold_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using vir::branch_unrolling::compare_constants;
     using vir::branch_unrolling::copyable;
 
     if (!vir::cfg_build(f) || !vir::dominators_build(f))

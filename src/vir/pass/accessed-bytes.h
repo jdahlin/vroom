@@ -1,7 +1,8 @@
 /* accessed-bytes.h: which bytes a load or a store touches, for the passes that move stores inside a
-   block (pair-stores, merge-stores) */
+   block (pair-stores, merge-stores, wide-stores) */
 #ifndef VIR_PASS_ACCESSED_BYTES_H
 #define VIR_PASS_ACCESSED_BYTES_H
+#include <algorithm>
 #include <cstdint>
 
 #include "../vir-internal.h"
@@ -51,6 +52,25 @@ inline bool may_overlap(const Bytes &x, const Bytes &y)
     const auto apart =
         static_cast<uint64_t>(y.offset) - static_cast<uint64_t>(x.offset);
     return apart < x.size || 0 - apart < y.size;
+}
+
+/* per block the first value of its innermost loop (taken before any block is rebuilt) */
+inline void loops_note(const vir::Function *f, uint32_t *loop_first)
+{
+    for (uint32_t b = 0; b < f->block_count; b++)
+        loop_first[b] = 0;
+    for (uint32_t h = 0; h < f->block_count; h++) {
+        const vir::Block &k = f->blocks[h];
+        uint32_t end = h;
+        bool is_header = false;
+        for (uint32_t j = 0; j < k.predecessor_count; j++) {
+            const uint32_t from = f->extra[k.predecessor_first + j];
+            is_header = is_header || from >= h;
+            end = std::max(end, from);
+        }
+        for (uint32_t b = h; is_header && b <= end; b++)
+            loop_first[b] = k.first;
+    }
 }
 
 } // namespace vir

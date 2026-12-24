@@ -1749,6 +1749,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Memset:
         if (x64_vir_memory_block_is_small(context->function, i)) {
             x64_vir_memory_block_lower(context, i, a, c);
+            x64_vir_words_note(context, *i);
             return;
         }
         x64_record_emit(e, X64OpRep)->condition = i->op == vir::Op::Memset;
@@ -2066,8 +2067,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->memory_value = 0;
         }
         bool load = i->op != vir::Op::Store;
-        if (i->op == vir::Op::Store)
+        if (i->op == vir::Op::Store) {
+            x64_vir_words_note(context, *i);
             c = stored_register(context, *i, c);
+        }
         vir::Type ty{};
         if (load) {
             ty = i->type;

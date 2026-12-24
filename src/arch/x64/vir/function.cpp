@@ -894,12 +894,15 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
     if (builtin_setjmp)
         context->allocation.callee[0] |= cs & ~(UINT64_C(1) << Rbp);
-    for (int r = 0; r < 16 && !interrupt; r++) {
-        if (context->allocation.callee[0] >> r & 1)
+    /* (an asm writes registers that its text need not name, as cpuid does) */
+    const bool all_saved = builtin_setjmp || !x64_vir_function_has_no_asm(f);
+    const uint64_t callee_saved =
+        context->allocation.callee[0] | context->allocation.callee[1] << Xmm0;
+    if (!interrupt && !all_saved)
+        e->x64_context->allocated_callee_saved = callee_saved;
+    for (int r = 0; r < 32 && !interrupt && all_saved; r++)
+        if (callee_saved >> r & 1)
             x64_callee_save_use(e, r);
-        if (context->allocation.callee[1] >> r & 1)
-            x64_callee_save_use(e, Xmm0 + r);
-    }
     virbuild_lower_body(&x64_vir_context.drv);
     codegen::debug_ranges_make(e, f, x64_vir_context.slot,
                                x64_vir_context.spill, x64_vir_dwarf_register);

@@ -9186,6 +9186,8 @@ class SemanticAnalysis
     bool defining_class_postponed = false;
     /* the exception specifications of members with a constraint_pending */
     OwnedArray<PendingNoexcept> lazy_noexcepts;
+    AnalysisResult special_member_attributes(SyntaxElement declaration,
+                                             GnuAttributeSet &g);
     AnalysisResult special_member_declarator(
         sema::Class c, SyntaxRef declaration, SyntaxElement d, Access access,
         bool definition, bool constexpr_specified = false,

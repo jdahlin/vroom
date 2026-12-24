@@ -345,6 +345,10 @@ by its effect, whoever found it and however sure it is.
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
   (stdio's flush state is not only the FILE bytes).
+  2026-12-24: range-`for` loops are unrolled too, and pay the same: 900 of them in one function
+  take 11.3 G instructions at `-O2`, 7.9 G before.  `unroll_run` starts over, with a canon of the
+  whole function (`Editor::finish`), after each loop: unroll every loop that does not hold
+  another in one edit.  Validated by that count and `vtest vir-equiv`.
 
 - [ ] **T-vtest-review-1467 Review points of PR 1467 left open (vtest, SEP-3 S1-S3).**  Each is valid and outside that PR's follow-up: `test compile|syntax` kinds select the build stage in `suite-vcc.cpp` (`spec.kind` is parsed and ignored); `parametrize` rows in ABI sources (`suite-abi.cpp` builds row 0 only); expected and actual bytes of a diagnostic snapshot mismatch kept in the archive (`snapshot_compare`); `--program=process` refused for suites that are not `native_c`, and enforced on macOS and Windows; a lost run detected when a `build.tsv` row exists; the tool identity of an archive and `vtest`'s own path without `/proc/self/exe` (macOS, Windows); `--break build-crash` through the per-case argument rewrite; one active-judge slot per concurrent judge above 128 workers and replay files that name a case twice (`check.cpp`); one verdict label for terminal and archive; pytest node ids: a path resolved through the suite's declared ids (`abi` directories, `canon/x.vir` against `dom/x.vir`), `PATH::ID` restricted to the path's files, a node kept with its suite in a multi-suite run, `--node` with `--replay`; `--replay` order and repeated ids for native suites (`case_selected` keeps collection order).  Validated by: a suite run for each, as in `src/bin/vtest/suite-s1-acceptance.cpp`.
 

@@ -47,10 +47,32 @@ Template:
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
+| The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 Saved registers go into the caller's frame beside an exception handler
+- **Symptom**: a function with an exception table whose calls were all inlined, and that
+  writes callee-saved registers, crashes on its return: x86-64, `-O1` to `-O3` and `-Os`, both
+  C++ front ends.  `-O0` and `-fno-omit-frame-pointer` are right.  Never on main: found by the
+  review of the pull request that made it, where 24 of 25 generated programs crashed.
+- **Reduced**: `handler` in the test below.
+- **Root cause**: `x64_two_address_convert` settles whether the body does without a frame, and
+  asks for that whether any slot was given out.  dc42d85e90 moved the slots of the saved
+  registers behind it, to save only registers that the final records write.  The function was
+  called frame-free and then got saves: no `push %rbp`, saves below the caller's `%rbp`, and
+  `%rsp` not raised before `ret`.  Most functions address their frame from `%rsp` and were
+  not hit; one with an exception table keeps `%rbp`.
+- **Why nothing caught it**: the suites have many handlers, but around calls that stay, and a
+  call rules the frame-free form out.  The allocation checker sees VIR, not the prologue.
+- **Fix and test**: giving out a save slot clears `frame_free`;
+  `cxx/run/saved-registers-beside-handlers.cpp` (without the fix: a crash at `-O1` to `-O3`
+  and `-Os`) and `asm-shape/x64-saves-beside-handlers.cpp` (without it: no `pushq %rbp`).
+- **Class**: A (that the frame's shape is settled is recorded nowhere, so it could be changed
+  afterwards).
+- **Structure**: the row "The shape of the frame is decided once" of the table.
 
 ### 2026-12-24 C ignores the FP_CONTRACT and FENV_ACCESS pragmas
 - **Symptom**: none in a project; found by the review of 2026-12-24.  C, every level: with
