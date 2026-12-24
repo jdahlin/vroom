@@ -46,6 +46,20 @@ enum class Intrinsic : uint8_t {
     Nothing,
     Same, /* its argument */
     Trap,
+    Divide, /* of what does not overflow, by what is not 0 */
+    Remainder,
+    ShiftLeft, /* by less than the type's bits */
+    ShiftRight,
+    Convert, /* a float to an integer that has it */
+    SwapBytes,
+    /* functions of the prelude */
+    RotateLeft,
+    RotateRight,
+    SaturatingAdd,
+    SaturatingSubtract,
+    ReverseBits,
+    Lesser, /* of two floats */
+    Greater,
     /* the bodies of derives, which go through a type's fields */
     EqualParts,
     CompareParts, /* PartialOrd */

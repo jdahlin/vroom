@@ -103,6 +103,17 @@ void Checker::check_statement(Statement &s)
         return;
     }
     Type *t = nullptr;
+    if (!s.value) {
+        t = types.unknown();
+        if (s.annotation)
+            t = program.convert(*s.annotation, environment);
+        irrefutable.append(s.pattern);
+        pattern_scope = scope.size();
+        check_pattern(s.pattern, t, Binding::Value);
+        for (size_t i = pattern_scope; i < scope.size(); i++)
+            scope[i]->is_late = true;
+        return;
+    }
     if (s.annotation) {
         t = program.convert(*s.annotation, environment);
         demand(s.value, t);

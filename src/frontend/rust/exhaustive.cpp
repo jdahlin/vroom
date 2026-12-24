@@ -47,6 +47,7 @@ class CoverageSearch
     bool misses_variant(const OwnedArray<Row> &rows, List<Type *> columns,
                         const Variant *v);
     bool misses_number(const OwnedArray<Row> &rows, List<Type *> columns);
+    bool misses_length(const OwnedArray<Row> &rows, List<Type *> columns);
     bool misses_rest(const OwnedArray<Row> &rows, List<Type *> columns);
 
     Program &program;
@@ -91,8 +92,14 @@ Row CoverageSearch::tail_after(Row row, const Pattern *head, uint32_t fields)
     for (uint32_t i = 0; i < fields; i++)
         made.append(nullptr);
     if (head)
-        for (const FieldPattern &f : head->fields)
-            made[f.position] = f.pattern;
+        for (const FieldPattern &f : head->fields) {
+            if (f.is_rest)
+                continue;
+            uint32_t position = f.position;
+            if (head->kind == Pattern::Kind::Slice && f.from_end)
+                position = fields - f.from_end;
+            made[position] = f.pattern;
+        }
     for (uint32_t i = 1; i < row.count; i++)
         made.append(row[i]);
     return program.unit.pool.list(made);
@@ -131,6 +138,52 @@ bool CoverageSearch::misses_rest(const OwnedArray<Row> &rows,
             left.append({.items = row.items + 1, .count = row.count - 1});
     return misses(left,
                   {.items = columns.items + 1, .count = columns.count - 1});
+}
+
+/* how many elements p, a slice pattern, has patterns for */
+static uint32_t length_of(const Pattern &p)
+{
+    uint32_t count = p.fields.count;
+    for (const FieldPattern &f : p.fields)
+        if (f.is_rest)
+            count--;
+    return count;
+}
+
+/* an array or a slice: its lengths are its constructors.  Those longer than
+   any pattern are as the first such one is */
+bool CoverageSearch::misses_length(const OwnedArray<Row> &rows,
+                                   List<Type *> columns)
+{
+    Type *t = looked_through(columns[0]);
+    uint32_t most = 0;
+    for (Row row : rows)
+        if (row[0])
+            most = std::max(most, length_of(*row[0]) + 1);
+    uint32_t least = 0;
+    if (t->is(Type::Kind::Array)) {
+        most = static_cast<uint32_t>(std::min<uint64_t>(most, t->length));
+        least = most;
+    }
+    for (uint32_t length = least; length <= most; length++) {
+        OwnedArray<Type *> fields;
+        for (uint32_t i = 0; i < length; i++)
+            fields.append(t->element);
+        for (uint32_t i = 1; i < columns.count; i++)
+            fields.append(columns[i]);
+        OwnedArray<Row> left;
+        for (Row row : rows) {
+            const Pattern *head = row[0];
+            if (!head || length_of(*head) == length ||
+                (head->has_rest && length_of(*head) < length))
+                left.append(tail_after(row, head, length));
+        }
+        if (misses(left, program.unit.pool.list(fields)))
+            return true;
+        if (is_too_large())
+            return false;
+    }
+    return false;
 }
 
 bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
@@ -217,6 +270,10 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         break;
     case Type::Kind::Tuple:
         found = misses_variant(rows, columns, nullptr);
+        break;
+    case Type::Kind::Array:
+    case Type::Kind::Slice:
+        found = misses_length(rows, columns);
         break;
     case Type::Kind::Bool:
     case Type::Kind::Integer:

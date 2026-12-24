@@ -602,6 +602,7 @@ void FunctionLowering::run(const SignatureTypes &signature)
         match_all(f.parameters[i].pattern, signature.parameters[i],
                   received[i]);
     Value into = result_address;
+    body = f.body;
     Value v = evaluate_block(f.body, into);
     if (!b.is_terminated())
         return_value(v);

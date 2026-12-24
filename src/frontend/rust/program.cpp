@@ -107,6 +107,9 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     try_trait = lang_trait("try");
     dereference_trait = lang_trait("deref");
     dereference_mutable_trait = lang_trait("deref_mut");
+    drop_trait = lang_trait("drop");
+    index_trait = lang_trait("index");
+    index_mutable_trait = lang_trait("index_mut");
     discriminant_trait = lang_trait("discriminant_kind");
     into_iterator_trait = core_trait("IntoIterator");
     from_trait = core_trait("From");

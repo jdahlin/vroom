@@ -508,10 +508,14 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
     OwnedArray<FieldPattern> fields;
     bool named = end == TokenKind::RightBrace;
     size_t before_rest = 0;
+    const bool was_in_slice = in_slice_pattern;
+    in_slice_pattern = end == TokenKind::RightBracket;
     while (!at(end) && !at(TokenKind::End)) {
         FieldPattern f;
         f.at = current.at;
         f.position = fields.size();
+        if (at(TokenKind::DotDot) && p->has_rest)
+            fail(token_spelling(end));
         if (take(TokenKind::DotDot)) {
             p->has_rest = true;
             if (!at(end) && !take(TokenKind::Comma))
@@ -535,10 +539,17 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
         } else {
             f.pattern = pattern();
         }
+        f.is_rest = f.pattern->is_rest;
+        if (f.is_rest && p->has_rest)
+            fail(token_spelling(end));
+        p->has_rest = p->has_rest || f.is_rest;
         fields.append(f);
+        if (f.is_rest)
+            before_rest = fields.size();
         if (!take(TokenKind::Comma))
             break;
     }
+    in_slice_pattern = was_in_slice;
     expect(end);
     if (p->has_rest && !named)
         for (size_t i = before_rest; i < fields.size(); i++)
@@ -567,7 +578,13 @@ Pattern *Parser::pattern_path()
         (at(TokenKind::Identifier) && lone)) {
         p->name_at = current.at;
         p->name = identifier();
-        if (take(TokenKind::At))
+        p->is_rest = in_slice_pattern && at(TokenKind::At) &&
+                     ahead(1).kind == TokenKind::DotDot;
+        if (p->is_rest)
+            advance();
+        if (p->is_rest)
+            advance();
+        else if (take(TokenKind::At))
             p->element = pattern_alternative();
         return p;
     }
@@ -627,7 +644,9 @@ Pattern *Parser::pattern_alternative()
         if (p->fields.count == 1 && !p->has_rest && !comma)
             p = p->fields[0].pattern;
     } else if (at(TokenKind::LeftBracket)) {
-        unsupported("a slice pattern");
+        advance();
+        p->kind = Pattern::Kind::Slice;
+        field_patterns(p, TokenKind::RightBracket);
     } else if (at_pattern_literal() || at(TokenKind::DotDotEqual)) {
         p = pattern_literal();
     } else {

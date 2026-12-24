@@ -131,10 +131,14 @@ bool Program::is_nullable(Type *t, Layout &made)
     Type *field = types.known(field_type(t, a.variants[with], 0));
     made.is_tagless =
         field->is(Type::Kind::Reference) || field->is(Type::Kind::Function);
-    /* (core's NonNull) */
-    if (field->is(Type::Kind::Adt) && field->adt->is_never_null)
-        made.is_tagless = field_type(field, field->adt->variants[0], 0)
-                              ->is(Type::Kind::Pointer);
+    /* (core's NonNull, NonZeroU8 and so on) */
+    if (field->is(Type::Kind::Adt) && field->adt->is_never_null) {
+        const Type *own = field_type(field, field->adt->variants[0], 0);
+        const bool is_number = own->is(Type::Kind::Integer) && !own->is_wide();
+        made.is_tagless = own->is(Type::Kind::Pointer) || is_number;
+        if (is_number)
+            made.niche = scalar_of(*own);
+    }
     made.pointer_variant = with;
     return made.is_tagless;
 }

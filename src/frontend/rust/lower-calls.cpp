@@ -121,6 +121,41 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
                 signature.result, arguments.data(), into, nullptr);
 }
 
+/* f(a), of a type that has an impl of the Fn traits: core's own do.  The
+   arguments are one tuple */
+Value FunctionLowering::call_callable(Expression *e, Value into)
+{
+    Type *t = nullptr;
+    Reached at = reach_through(e->left, e->peeled, t);
+    const Trait *trait = program.call_shared_trait;
+    if (e->calls_by == Use::Write)
+        trait = program.call_mutable_trait;
+    else if (e->calls_by == Use::Move)
+        trait = program.call_trait;
+    OwnedArray<Type *> elements;
+    for (const Expression *item : e->items)
+        elements.append(used_type(item));
+    Type *tuple = types.tuple(unit.pool.list(elements));
+    Value given;
+    if (form_of(tuple) != Form::Nothing)
+        given = slot_of(tuple);
+    for (uint32_t i = 0; i < e->items.count; i++) {
+        const FieldLayout &field = program.layout_of(tuple).variants[0][i];
+        store(field.type, b.offset(given, static_cast<int64_t>(field.offset)),
+              evaluate(e->items[i]));
+    }
+    std::array<Value, 2> arguments = {at.address, {}};
+    if (e->calls_by == Use::Move)
+        arguments[0] = load(t, at.address);
+    if (given.id)
+        arguments[1] = load(tuple, given);
+    const std::array<Type *, 2> of = {t, tuple};
+    Type *called = program.implementation_of(
+        types.definition(trait->functions[0], unit.pool.list(of.data(), 2)));
+    VCHECK(called);
+    return call_function(called, arguments.data(), into);
+}
+
 /* the variables it captures, or where they are */
 Value FunctionLowering::evaluate_closure(Expression *e, Value into)
 {
@@ -155,6 +190,8 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
             t = t->element;
         if (t->is(Type::Kind::Closure))
             return call_closure(e, into);
+        if (t->is(Type::Kind::Adt))
+            return call_callable(e, into);
     }
     OwnedArray<Value> arguments;
     if (!e->callee) {
@@ -214,6 +251,49 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 
 /* ---- intrinsics ---- */
 
+/* the prelude's generic function of the name, for definition's result */
+Value FunctionLowering::call_generic(const char *name, Type *definition,
+                                     const Value *arguments, Value into)
+{
+    Function *f = program.prelude_function(name);
+    Type *t = program.signature_of(definition).result;
+    return call_function(types.definition(f, unit.pool.list(&t, 1)), arguments,
+                         into);
+}
+
+/* whether x op y overflows, or (core's) what is left and whether */
+Value FunctionLowering::overflowing(Binary op, Type *definition,
+                                    const Value *arguments, Value into)
+{
+    Type *t = definition->arguments[0];
+    Value overflows;
+    Value v = integer_arithmetic(op, t, arguments[0], arguments[1], &overflows);
+    Type *both = program.signature_of(definition).result;
+    if (!both->is(Type::Kind::Tuple))
+        return overflows;
+    if (!into.id)
+        into = slot_of(both);
+    const List<FieldLayout> &fields = program.layout_of(both).variants[0];
+    store(t, b.offset(into, static_cast<int64_t>(fields[0].offset)), v);
+    store_scalar(Scalar::Bool,
+                 b.offset(into, static_cast<int64_t>(fields[1].offset)),
+                 overflows);
+    return into;
+}
+
+Value FunctionLowering::swap_bytes(Type *t, Value x)
+{
+    if (t->is_wide())
+        return make_wide({.low = b.bits(vir::Op::Bswap, wide_word(x, 1), 0),
+                          .high = b.bits(vir::Op::Bswap, wide_word(x, 0), 0)});
+    constexpr uint32_t word_bits = 64;
+    const Scalar s = scalar_of(*t);
+    Value swapped = b.bits(vir::Op::Bswap, b.convert(x, s, Scalar::U64), 0);
+    return b.convert(
+        combine(Binary::Shr, swapped, size_constant(word_bits - t->bits)),
+        Scalar::U64, s);
+}
+
 Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                   Value into)
 {
@@ -221,7 +301,6 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     if (!definition->arguments.empty())
         t = definition->arguments[0];
     const Layout &layout = program.layout_of(t);
-    Value overflows;
     switch (definition->function->intrinsic) {
     case Intrinsic::WrappingAdd:
         return integer_arithmetic(Binary::Add, t, arguments[0], arguments[1],
@@ -233,21 +312,48 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return integer_arithmetic(Binary::Mul, t, arguments[0], arguments[1],
                                   nullptr);
     case Intrinsic::AddOverflows:
-        integer_arithmetic(Binary::Add, t, arguments[0], arguments[1],
-                           &overflows);
-        return overflows;
+        return overflowing(Binary::Add, definition, arguments, into);
     case Intrinsic::SubtractOverflows:
-        integer_arithmetic(Binary::Sub, t, arguments[0], arguments[1],
-                           &overflows);
-        return overflows;
+        return overflowing(Binary::Sub, definition, arguments, into);
     case Intrinsic::MultiplyOverflows:
-        integer_arithmetic(Binary::Mul, t, arguments[0], arguments[1],
-                           &overflows);
-        return overflows;
+        return overflowing(Binary::Mul, definition, arguments, into);
+    case Intrinsic::Divide:
+        return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
+                                  nullptr);
+    case Intrinsic::Remainder:
+        return integer_arithmetic(Binary::Rem, t, arguments[0], arguments[1],
+                                  nullptr);
+    case Intrinsic::ShiftLeft:
+        return shift(Operator::ShiftLeft, t, arguments[0], arguments[1], t,
+                     definition->function->at);
+    case Intrinsic::ShiftRight:
+        return shift(Operator::ShiftRight, t, arguments[0], arguments[1], t,
+                     definition->function->at);
+    case Intrinsic::Convert:
+        return convert_number(arguments[0], t, definition->arguments[1]);
+    case Intrinsic::SwapBytes:
+        return swap_bytes(t, arguments[0]);
+    case Intrinsic::RotateLeft:
+        return call_generic("__rotate_left", definition, arguments, into);
+    case Intrinsic::RotateRight:
+        return call_generic("__rotate_right", definition, arguments, into);
+    case Intrinsic::SaturatingAdd:
+        return call_generic("__saturating_add", definition, arguments, into);
+    case Intrinsic::SaturatingSubtract:
+        return call_generic("__saturating_sub", definition, arguments, into);
+    case Intrinsic::ReverseBits:
+        return call_generic("__reverse_bits", definition, arguments, into);
+    case Intrinsic::Lesser:
+        return call_generic("__lesser", definition, arguments, into);
+    case Intrinsic::Greater:
+        return call_generic("__greater", definition, arguments, into);
     case Intrinsic::CountOnes:
     case Intrinsic::LeadingZeros:
     case Intrinsic::TrailingZeros:
-        return count_bits(definition->function->intrinsic, t, arguments[0]);
+        /* (core's are of the type counted in) */
+        return convert_number(
+            count_bits(definition->function->intrinsic, t, arguments[0]),
+            types.u32, program.signature_of(definition).result);
     case Intrinsic::SquareRoot:
         return b.square_root(arguments[0]);
     case Intrinsic::SizeOf:
@@ -306,9 +412,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return size_constant(layout.size);
         return size_constant(std::max(layout.align, 1u));
     }
-    /* (nothing has a destructor yet) */
     case Intrinsic::NeedsDrop:
-        return b.integer(vir::Type::I32, 0);
+        return b.integer(vir::Type::I32,
+                         static_cast<int64_t>(program.needs_drop(t)));
     case Intrinsic::Distance:
         return b.binary(Binary::Div, b.difference(arguments[0], arguments[1]),
                         size_constant(std::max<uint64_t>(layout.size, 1)), true,
@@ -350,6 +456,10 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         store(t, arguments[0], arguments[1]);
         return {};
     case Intrinsic::FirstOne: {
+        if (t->is_wide())
+            return convert_number(
+                count_bits(Intrinsic::TrailingZeros, t, arguments[0]),
+                types.u32, t);
         Scalar s = scalar_of(*t);
         return b.convert(b.bits(vir::Op::Ctz,
                                 b.convert(arguments[0], s, Scalar::U64),

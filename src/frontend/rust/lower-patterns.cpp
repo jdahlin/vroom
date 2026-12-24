@@ -20,11 +20,11 @@ Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
     if (layout.is_tagless) {
-        Value pointer = load_scalar(Scalar::Ptr, address);
+        Value pointer = load_scalar(layout.niche, address);
         Compare is_one = Compare::Ne;
         if (!layout.pointer_variant)
             is_one = Compare::Eq;
-        return b.compare(is_one, pointer, b.integer(vir::Type::Ptr, 0), false);
+        return b.compare(is_one, pointer, b.integer(pointer.type, 0), false);
     }
     return load_scalar(t->adt->tag, address);
 }
@@ -87,6 +87,50 @@ void FunctionLowering::match_all(Pattern *p, Type *t, Value address)
     b.place(end);
 }
 
+/* [a, rest @ .., b] of an array at address, or of the slice it refers to */
+void FunctionLowering::match_slice(Pattern *p, Type *t, Value address, Label no)
+{
+    uint32_t count = p->fields.count;
+    for (const FieldPattern &f : p->fields)
+        if (f.is_rest)
+            count--;
+    const bool is_array = t->is(Type::Kind::Array);
+    Reached whole{.address = address};
+    if (is_array) {
+        whole.length = size_constant(t->length);
+    } else {
+        whole = open_fat(address);
+        Compare how = Compare::Eq;
+        if (p->has_rest)
+            how = Compare::Ge;
+        if (count || !p->has_rest)
+            test(b.compare(how, whole.length, size_constant(count), false), no);
+    }
+    const uint64_t stride = program.layout_of(t->element).size;
+    for (const FieldPattern &f : p->fields) {
+        Value index = size_constant(f.position);
+        if (f.from_end && !is_array)
+            index = b.binary(Binary::Sub, whole.length,
+                             size_constant(f.from_end), false, false);
+        Value at = b.offset(
+            whole.address,
+            b.binary(Binary::Mul, index, size_constant(stride), false, false));
+        if (!f.is_rest) {
+            match_pattern(f.pattern, t->element, at, no);
+            continue;
+        }
+        Type *rest = t;
+        if (is_array)
+            rest = types.array(t->element, t->length - count);
+        else
+            at = make_fat(at,
+                          b.binary(Binary::Sub, whole.length,
+                                   size_constant(count), false, false),
+                          {});
+        match_pattern(f.pattern, rest, at, no);
+    }
+}
+
 void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
                                      Label no)
 {
@@ -134,6 +178,9 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         }
         return;
     }
+    case Pattern::Kind::Slice:
+        match_slice(p, t, address, no);
+        return;
     case Pattern::Kind::Literal:
     case Pattern::Kind::Range:
     case Pattern::Kind::Path:

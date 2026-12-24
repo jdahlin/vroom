@@ -120,6 +120,44 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
     return {.trait = t, .arguments = complete(*t, arguments, !are_left_out)};
 }
 
+/* reference.destructors: t's own, an impl of Drop */
+bool Program::has_destructor(Type *t)
+{
+    return drop_trait && t->is(Type::Kind::Adt) && satisfies(t, *drop_trait);
+}
+
+bool Program::is_manually_dropped(const Type &t) const
+{
+    bool found = false;
+    for (const LangItem &item : unit.lang_items)
+        found = found || (t.is(Type::Kind::Adt) && item.adt == t.adt &&
+                          unit.is_named(item.name, "manually_drop"));
+    return found;
+}
+
+/* whether anything happens when a t goes out of scope */
+bool Program::needs_drop(Type *t)
+{
+    if (t->needs_drop)
+        return *t->needs_drop;
+    t->needs_drop = false;
+    bool found = has_destructor(t);
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || needs_drop(element);
+    if (t->is(Type::Kind::Array))
+        found = needs_drop(t->element);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || needs_drop(c.type);
+    if (t->is(Type::Kind::Adt) && !t->adt->is_union && !is_manually_dropped(*t))
+        for (const Variant &v : t->adt->variants)
+            for (uint32_t i = 0; i < v.fields.count && !found; i++)
+                found = needs_drop(field_type(t, v, i));
+    t->needs_drop = found;
+    return found;
+}
+
 Type *Program::method_named(const Trait &t, const char *name, Type *self)
 {
     uint32_t at = 0;

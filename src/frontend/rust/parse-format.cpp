@@ -16,6 +16,7 @@ class FormatParser
     {
     }
     List<FormatPiece> run();
+    const char *refused = nullptr;
 
   private:
     /* the byte n further on, 0 past the end */
@@ -118,7 +119,7 @@ void FormatParser::flags(FormatPiece &piece)
     if (peek() == 'x' || peek() == 'X' || peek() == 'o' || peek() == 'b')
         piece.base = static_cast<char>(string.text[at++]);
     if (piece.debug && piece.alternate) {
-        unit.unsupported(string.at, "`{:#?}`");
+        refused = "`{:#?}`";
         failed = true;
     }
 }
@@ -141,7 +142,7 @@ void FormatParser::argument(FormatPiece &piece)
     if (take(':'))
         flags(piece);
     if (!take('}') && !failed) {
-        unit.unsupported(string.at, "this format specification");
+        refused = "this format specification";
         failed = true;
     }
 }
@@ -191,9 +192,13 @@ List<FormatPiece> FormatParser::run()
 
 List<FormatPiece> parse_format(Unit &unit, Module *scope, const Token &string,
                                const OwnedArray<Name> &names,
-                               OwnedArray<Expression *> &arguments)
+                               OwnedArray<Expression *> &arguments,
+                               const char *&refused)
 {
-    return FormatParser(unit, scope, string, names, arguments).run();
+    FormatParser parser(unit, scope, string, names, arguments);
+    List<FormatPiece> pieces = parser.run();
+    refused = parser.refused;
+    return pieces;
 }
 
 } // namespace rust

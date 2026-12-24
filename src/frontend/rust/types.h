@@ -9,6 +9,8 @@
 #ifndef VCC_FRONTEND_RUST_TYPES_H
 #define VCC_FRONTEND_RUST_TYPES_H
 
+#include <optional>
+
 #include "syntax.h"
 #include "unit.h"
 
@@ -26,9 +28,10 @@ struct Layout {
     uint32_t align = 1;
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
-    /* an enum of a pointer or nothing has no tag: the pointer is null in the
-       variant that is not pointer_variant */
+    /* an enum of a pointer, or a number that is not 0, or nothing has no tag:
+       that is 0 in the variant that is not pointer_variant */
     bool is_tagless = false;
+    codegen::gen::Scalar niche = codegen::gen::Scalar::Ptr;
     uint32_t pointer_variant = 0;
 };
 
@@ -48,9 +51,6 @@ struct TraitRef {
 };
 
 struct Environment;
-
-/* how a closure uses a variable of the function around it, the least first */
-enum class Use : uint8_t { Read, Write, Move };
 
 struct Capture {
     Local *local = nullptr;
@@ -147,6 +147,8 @@ struct Type {
     Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
     bool is_laying_out = false;
+    /* whether it, or a part of it, has a destructor (Program::needs_drop) */
+    std::optional<bool> needs_drop;
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
@@ -317,6 +319,9 @@ class Spelled
   private:
     OwnedArray<char> text;
 };
+
+/* how a value of a t that is one number, bool, char or address is kept */
+codegen::gen::Scalar scalar_of(const Type &t);
 
 } // namespace rust
 #endif

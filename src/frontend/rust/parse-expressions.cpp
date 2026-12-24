@@ -815,6 +815,8 @@ Block *Parser::block()
     bool saved = no_struct;
     no_struct = false;
     expect(TokenKind::LeftBrace);
+    Attributes given;
+    inner_attributes(given);
     OwnedArray<Statement> statements;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
         statement(statements, b->tail);
@@ -837,9 +839,7 @@ void Parser::let_statement(OwnedArray<Statement> &out)
         s.annotation = type();
     if (take(TokenKind::Equal))
         s.value = expression();
-    else
-        unsupported("a `let` without a value");
-    if (take(TokenKind::Else))
+    if (s.value && take(TokenKind::Else))
         s.otherwise = block();
     s.has_semicolon = true;
     expect(TokenKind::Semicolon);

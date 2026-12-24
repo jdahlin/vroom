@@ -139,6 +139,8 @@ class Checker
     void check_matched(Expression *e, Pattern *p, Type *t);
     Type *dereferenced(Type *t, bool is_mutable, Type *&callee);
     void endless_dereference(Location at);
+    Type *index_by_trait(Expression *e, Type *t);
+    bool index_mutable(Expression *e);
     bool dereference(Expression *&e, uint32_t &peeled, Type *&t);
     static void without_implicit(Expression *&e);
     /* the type under t's references, their count added to peeled */
@@ -190,6 +192,7 @@ class Checker
 
     /* ---- patterns (check-patterns.cpp) ---- */
     enum class Binding : uint8_t { Value, Reference, MutableReference };
+    void check_slice_pattern(Pattern *p, Type *type, Binding mode);
     void check_pattern(Pattern *p, Type *type, Binding mode);
     void check_binding(Pattern *p, Type *type, Binding mode);
     void check_variant_pattern(Pattern *p, Type *type, Binding mode);

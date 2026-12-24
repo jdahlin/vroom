@@ -392,6 +392,7 @@ struct Local {
        may name those before (reference.macros-by-example.hygiene) */
     const MacroRules *macro = nullptr;
     bool is_mutable = false;
+    bool is_late = false; /* given a value after its `let` */
     Type *type = nullptr;
     /* the closure whose own it is, or null */
     const Type *closure = nullptr;
@@ -405,6 +406,8 @@ struct FieldPattern {
     uint32_t position = 0;
     /* after `..`: counted from the last field, which is 1 */
     uint32_t from_end = 0;
+    /* what `..` of a slice pattern stands for: `name @ ..` */
+    bool is_rest = false;
     Location at;
     Pattern *pattern = nullptr;
 };
@@ -420,6 +423,7 @@ struct Pattern {
         Path,        /* a constant, a unit variant or struct */
         TupleStruct, /* path(fields) */
         Struct,      /* path { fields } */
+        Slice,       /* [fields] */
         Or,
     };
     Kind kind = Kind::Wildcard;
@@ -428,6 +432,7 @@ struct Pattern {
     bool reference_mutable = false; /* ref mut x */
     bool has_rest = false;          /* a `..` among the fields */
     bool excludes_last = false;     /* a..b */
+    bool is_rest = false;           /* name @ .. */
     Location at, name_at;
     Name name;
     Path *path = nullptr;
@@ -544,6 +549,9 @@ struct Parameter {
     TypeSyntax *type = nullptr;
 };
 
+/* how a closure uses a variable of the function around it, the least first */
+enum class Use : uint8_t { Read, Write, Move };
+
 struct Expression {
     enum class Kind : uint8_t {
         Integer,
@@ -644,6 +652,7 @@ struct Expression {
     /* a &mut T used where a reference is wanted: it is borrowed from, not
        moved */
     bool is_reborrowed = false;
+    Use calls_by = Use::Read;   /* the callee of a call through a Fn trait */
     bool copies_callee = false; /* a call of a closure: of a copy of it */
     /* the types of a closure in each instance of its function */
     Type *closure_types = nullptr;

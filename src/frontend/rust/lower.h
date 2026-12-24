@@ -32,7 +32,6 @@ using codegen::gen::Value;
 enum class Form : uint8_t { Nothing, Scalar, Memory };
 
 /* the scalar a type of Form::Scalar is */
-Scalar scalar_of(const Type &t);
 
 /* the Rust v0 symbol name of an instance, and of a static
    (mangle.cpp) */
@@ -127,6 +126,7 @@ struct LoopTarget {
     Type *type = nullptr;
     Value result;
     LoopTarget *outer = nullptr;
+    size_t dropped = 0; /* the variables whose destructors are run after it */
 };
 
 class FunctionLowering
@@ -260,6 +260,9 @@ class FunctionLowering
 
     /* ---- patterns (lower-patterns.cpp) ---- */
     /* binds p's variables to what is at address, of type t, or goes to no */
+    void drop_locals(size_t first);
+    Value evaluate_owned(Expression *e, Value into);
+    void match_slice(Pattern *p, Type *t, Value address, Label no);
     void match_pattern(Pattern *p, Type *t, Value address, Label no);
     /* ... which matches everything */
     void match_guarded(const Arm &arm, Type *matched, Value address, Label no);
@@ -282,7 +285,13 @@ class FunctionLowering
     Value call_function(Type *definition, const Value *arguments, Value into);
     Value call_prelude(const char *name, const Value *arguments,
                        Value into = {});
+    Value call_generic(const char *name, Type *definition,
+                       const Value *arguments, Value into);
+    Value overflowing(Binary op, Type *definition, const Value *arguments,
+                      Value into);
+    Value swap_bytes(Type *t, Value x);
     Value evaluate_call(Expression *e, Value into);
+    Value call_callable(Expression *e, Value into);
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
@@ -315,6 +324,11 @@ class FunctionLowering
     Type *result = nullptr;
     Value result_address;
     LoopTarget *loops = nullptr;
+    /* the variables in scope that have a destructor, the function's body, and
+       the expression whose value may have one */
+    OwnedArray<Local *> dropped;
+    const Block *body = nullptr;
+    const Expression *owned = nullptr;
     /* the times a match's guard has been lowered, once for each choice */
     uint32_t guards = 0;
 };

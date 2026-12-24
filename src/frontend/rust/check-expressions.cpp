@@ -289,6 +289,14 @@ void Checker::require_mutable(Expression *e, Location at)
         [[fallthrough]];
     case Expression::Kind::Field:
     case Expression::Kind::Index:
+        if (e->kind == Expression::Kind::Index && e->callee &&
+            !index_mutable(e)) {
+            Spelled spelled(types, TypeTable::known(e->callee->arguments[0]));
+            unit.error(at, "E0596",
+                       "cannot borrow data in an index of `%s` as mutable",
+                       spelled.c_str());
+            return;
+        }
         if (!e->peeled) {
             if (is_place(e->left))
                 require_mutable(e->left, at);
@@ -565,70 +573,137 @@ Type *Checker::check_field(Expression *e)
     return types.unknown();
 }
 
-/* a[i], a place; a[i..j], a slice's: both of the element's */
+/* a[i] of a t by an impl of Index; null: there is none */
+Type *Checker::index_by_trait(Expression *e, Type *t)
+{
+    const Trait *index = program.index_trait;
+    if (!index)
+        return nullptr;
+    if (t->is(Type::Kind::Array))
+        t = types.slice(t->element);
+    TraitRef wanted = program.open_ref(*index, t);
+    const size_t mark = types.mark();
+    if (!types.unify(wanted.arguments[1], e->right->type) ||
+        program.satisfies(wanted, true) == Match::None) {
+        types.undo(mark);
+        return nullptr;
+    }
+    e->callee =
+        instance(types.definition(index->functions[0], wanted.arguments));
+    Type *reference = settled(program.signature_of(e->callee).result);
+    return settled(reference->element);
+}
+
+/* e, of an impl of Index, is written to; false: there is no IndexMut */
+bool Checker::index_mutable(Expression *e)
+{
+    const Trait *index = program.index_mutable_trait;
+    if (!index)
+        return false;
+    const TraitRef wanted{.trait = index, .arguments = e->callee->arguments};
+    if (program.satisfies(wanted, true) == Match::None)
+        return false;
+    e->callee =
+        instance(types.definition(index->functions[0], wanted.arguments));
+    return true;
+}
+
+/* a[i], a place; a[i..j], a slice's; both the language's own for a usize and
+   an array or a slice (reference.expressions.array.index) */
 Type *Checker::check_index(Expression *e)
 {
     without_implicit(e->left);
     e->peeled = 0;
+    e->callee = nullptr;
     Type *t = peel(check(e->left, nullptr), e->peeled);
-    while (!t->is(Type::Kind::Array) && !t->is(Type::Kind::Slice) &&
-           dereference(e->left, e->peeled, t))
+    const bool is_range = e->right->kind == Expression::Kind::Range;
+    Type *index = nullptr;
+    for (;;) {
+        const bool has_elements =
+            t->is(Type::Kind::Array) || t->is(Type::Kind::Slice);
+        if (has_elements && is_range && !index) {
+            Expression *range = e->right;
+            expressions.append(range);
+            range->type = types.unit_type;
+            range->adjusted = nullptr;
+            range->adjustment = Adjustment::None;
+            if (range->left)
+                demand(range->left, types.usize);
+            if (range->right)
+                demand(range->right, types.usize);
+            return types.slice(t->element);
+        }
+        const bool may_index =
+            has_elements || t->is(Type::Kind::Str) ||
+            (program.index_trait &&
+             program.satisfies(program.open_ref(*program.index_trait, t),
+                               false) != Match::None);
+        if (!may_index && dereference(e->left, e->peeled, t)) {
+            t = peel(t, e->peeled);
+            continue;
+        }
+        if (!index) {
+            Type *expected = nullptr;
+            if (has_elements)
+                expected = types.usize;
+            index = settled(check(e->right, expected));
+        }
+        if (has_elements &&
+            (index->is(Type::Kind::Never) || index->is(Type::Kind::Integer) ||
+             index->is(Type::Kind::Unknown)) &&
+            coerce(e->right, types.usize))
+            return t->element;
+        if (Type *element = index_by_trait(e, t))
+            return element;
+        if (has_elements || t->is(Type::Kind::Str)) {
+            Spelled spelled(types, t), by(types, e->right->type);
+            unit.error(e->right->at, "E0277",
+                       "the type `%s` cannot be indexed by `%s`",
+                       spelled.c_str(), by.c_str());
+            return types.unknown();
+        }
+        if (!dereference(e->left, e->peeled, t))
+            break;
         t = peel(t, e->peeled);
-    if (!t->is(Type::Kind::Array) && !t->is(Type::Kind::Slice)) {
-        check(e->right, nullptr);
-        Spelled spelled(types, t);
-        if (t->is(Type::Kind::Str))
-            unit.unsupported(e->at, "slicing a str");
-        else
-            unit.error(e->at, "E0608", "cannot index into a value of type `%s`",
-                       spelled.c_str());
-        return types.unknown();
     }
-    if (e->right->kind == Expression::Kind::Range) {
-        Expression *range = e->right;
-        expressions.append(range);
-        range->type = types.unit_type;
-        range->adjusted = nullptr;
-        range->adjustment = Adjustment::None;
-        if (range->left)
-            demand(range->left, types.usize);
-        if (range->right)
-            demand(range->right, types.usize);
-        return types.slice(t->element);
-    }
-    check(e->right, types.usize);
-    if (!coerce(e->right, types.usize)) {
-        Spelled spelled(types, t), index(types, e->right->type);
-        unit.error(e->right->at, "E0277",
-                   "the type `%s` cannot be indexed by `%s`", spelled.c_str(),
-                   index.c_str());
-    }
-    return t->element;
+    Spelled spelled(types, t);
+    unit.error(e->at, "E0608", "cannot index into a value of type `%s`",
+               spelled.c_str());
+    return types.unknown();
 }
 
-/* a range that is a value: Range<T>, RangeInclusive<T>, RangeFrom<T> */
+/* a range that is a value: Range<T>, RangeInclusive<T>, RangeFrom<T>, ... */
 Type *Checker::check_range(Expression *e, Type *expected)
 {
-    if (!e->left || (!e->right && e->is_inclusive)) {
-        unit.unsupported(e->at, "this range as a value");
+    if (!e->right && e->is_inclusive) {
+        unit.error(e->at, "E0586", "inclusive range with no end");
         return types.unknown();
     }
+    if (!e->left && !e->right)
+        return types.adt(program.lang_adt("RangeFull"), {});
     Type *element = nullptr;
     if (expected) {
         expected = TypeTable::known(expected);
         if (expected->is(Type::Kind::Adt) && expected->arguments.count == 1)
             element = expected->arguments[0];
     }
-    element = check(e->left, element);
     const char *name = "RangeFrom";
-    if (e->right) {
+    if (e->left) {
+        element = check(e->left, element);
+    } else {
+        element = check(e->right, element);
+        name = "RangeTo";
+    }
+    if (e->left && e->right) {
         name = "Range";
         check(e->right, element);
         if (!types.unify(element, e->right->type))
             mismatch(e->right->at, element, e->right->type);
     }
-    if (e->is_inclusive)
+    if (e->is_inclusive && e->left)
         name = "RangeInclusive";
+    else if (e->is_inclusive)
+        name = "RangeToInclusive";
     return types.adt(program.lang_adt(name), {.items = &element, .count = 1});
 }
 
@@ -995,6 +1070,8 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         check(e->left, nullptr);
         if (!is_place(e->left)) {
             unit.error(e->at, "E0070", "invalid left-hand side of assignment");
+        } else if (e->left->local && e->left->local->is_late) {
+            /* (`let x; x = 1;`: whether it has a value is not looked at) */
         } else if (e->left->local && !e->left->local->is_mutable) {
             const Local &local = *e->left->local;
             unit.error(e->left->at, "E0384",

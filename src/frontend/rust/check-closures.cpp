@@ -281,6 +281,11 @@ void CaptureWalk::place(Expression *e, Use use)
         return;
     }
     case Expression::Kind::Index:
+        if (e->callee) {
+            through(e->left, e->peeled, std::min(use, Use::Write));
+            value(e->right);
+            return;
+        }
         through(e->left, e->peeled, use);
         for (Expression *part : {e->right, e->right->left, e->right->right})
             if (part && part->kind != Expression::Kind::Range &&
@@ -517,9 +522,9 @@ void Checker::finish_closure_use(Expression *e)
         return;
     uint32_t count = 0;
     Type *f = peel(e->left->type, count);
+    e->calls_by = program.use_of_call(f);
     /* (one known to be FnOnce alone: each call is of a copy of its own) */
-    e->copies_callee = !count && !f->is_open() &&
-                       program.use_of_call(f) == Use::Move &&
+    e->copies_callee = !count && !f->is_open() && e->calls_by == Use::Move &&
                        program.is_copy(f);
     if (!count && is_place(e->left) && program.use_of_call(f) == Use::Write)
         require_mutable(e->left, e->left->at);

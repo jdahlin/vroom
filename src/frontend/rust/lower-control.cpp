@@ -6,10 +6,32 @@
 namespace rust
 {
 
+/* the variables declared after the first `first` go out of scope: the last one
+   first (reference.destructors.scope) */
+void FunctionLowering::drop_locals(size_t first)
+{
+    for (size_t i = dropped.size(); i-- > first && !b.is_terminated();) {
+        Local *local = dropped[i];
+        const Value at = local_slot(local);
+        call_function(
+            program.method_named(*program.drop_trait, "drop", local->type), &at,
+            {});
+    }
+}
+
+/* a value with a destructor is made only as a variable's first one or as what
+   a function returns: moves out of variables and into parts are R7's */
+Value FunctionLowering::evaluate_owned(Expression *e, Value into)
+{
+    owned = e;
+    return evaluate(e, into);
+}
+
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
+    const size_t outer = dropped.size();
     for (const Statement &s : block->statements) {
-        if (s.defines)
+        if (s.defines || (s.pattern && !s.value))
             continue;
         if (!s.pattern) {
             evaluate(s.value);
@@ -21,7 +43,9 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
             !s.pattern->binds_reference) {
             Value slot = local_slot(s.pattern->local);
-            store(t, slot, evaluate(s.value, slot));
+            store(t, slot, evaluate_owned(s.value, slot));
+            if (program.needs_drop(t))
+                dropped.append(s.pattern->local);
             continue;
         }
         /* a place's value is looked at where it is: `let ref x = y`; what
@@ -40,9 +64,14 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             b.trap();
         b.place(yes);
     }
-    if (block->tail)
-        return evaluate(block->tail, into);
-    return {};
+    Value made;
+    if (block->tail && block == body)
+        made = evaluate_owned(block->tail, into);
+    else if (block->tail)
+        made = evaluate(block->tail, into);
+    drop_locals(outer);
+    dropped.resize(outer);
+    return made;
 }
 
 /* e, a condition, and its patterns' variables bound where it holds */
@@ -250,6 +279,7 @@ void FunctionLowering::open_loop(LoopTarget &target, const Expression *e)
     target.next = b.label();
     target.end = b.label();
     target.outer = loops;
+    target.dropped = dropped.size();
 }
 
 /* the body, then where `continue` goes */
@@ -455,7 +485,8 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     if (e->kind == Expression::Kind::Return) {
         Value v;
         if (e->left)
-            v = evaluate(e->left);
+            v = evaluate_owned(e->left, {});
+        drop_locals(0);
         return_value(v);
         return {};
     }
@@ -463,6 +494,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     while (target->loop != e->loop)
         target = target->outer;
     if (e->kind == Expression::Kind::Continue) {
+        drop_locals(target->dropped);
         b.branch(target->next);
         return {};
     }
@@ -473,6 +505,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
             return {};
         store(target->type, target->result, v);
     }
+    drop_locals(target->dropped);
     b.branch(target->end);
     return {};
 }
@@ -512,7 +545,9 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
             error = call_function(e->helpers[0], &error, {});
     }
     if (e->helpers[1]) {
-        return_value(call_function(e->helpers[1], &error, {}));
+        Value returned = call_function(e->helpers[1], &error, {});
+        drop_locals(0);
+        return_value(returned);
     } else {
         Value returned = slot_of(result);
         set_tag(result, result->adt->variants[bad_at], returned);
@@ -522,6 +557,7 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
             store(to.type, b.offset(returned, static_cast<int64_t>(to.offset)),
                   error);
         }
+        drop_locals(0);
         return_value(load(result, returned));
     }
     b.place(good);

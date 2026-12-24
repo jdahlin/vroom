@@ -264,6 +264,60 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         unit.error(p->at, "E0027", "pattern does not mention all fields");
 }
 
+/* reference.patterns.slice */
+void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
+{
+    uint32_t count = p->fields.count;
+    for (const FieldPattern &f : p->fields)
+        if (f.is_rest)
+            count--;
+    const bool is_array = type->is(Type::Kind::Array);
+    uint32_t length = count;
+    Type *element = types.unknown(), *rest = types.unknown();
+    if (type->is(Type::Kind::Slice)) {
+        element = type->element;
+        rest = type;
+    } else if (!is_array) {
+        Spelled spelled(types, type);
+        if (type->is_open())
+            unit.error(p->at, "E0282", "type annotations needed");
+        else
+            unit.error(p->at, "E0529", "expected an array or slice, found `%s`",
+                       spelled.c_str());
+    } else if (settled(type->arguments[0])->kind != Type::Kind::Constant) {
+        unit.error(p->at, "E0730",
+                   "cannot pattern-match on an array without a fixed length");
+    } else {
+        element = type->element;
+        const uint64_t has = settled(type->arguments[0])->length;
+        if (p->has_rest && has < count)
+            unit.error(p->at, "E0528",
+                       "pattern requires at least %u elements but array has "
+                       "%llu",
+                       count, static_cast<unsigned long long>(has));
+        else if (!p->has_rest && has != count)
+            unit.error(p->at, "E0527",
+                       "pattern requires %u elements but array has %llu", count,
+                       static_cast<unsigned long long>(has));
+        else
+            rest = types.array(element, has - count);
+        length = static_cast<uint32_t>(has);
+    }
+    for (FieldPattern &f : p->fields) {
+        if (f.is_rest) {
+            check_pattern(f.pattern, rest, mode);
+            if (rest->is(Type::Kind::Slice) && !f.pattern->binds_reference)
+                unit.error(f.at, "E0277",
+                           "the size of a slice cannot be known at compile "
+                           "time: bind it with `ref`");
+            continue;
+        }
+        if (is_array && f.from_end)
+            f.position = length - f.from_end;
+        check_pattern(f.pattern, element, mode);
+    }
+}
+
 /* reference.patterns.ident.binding: a pattern that is no reference looks
    through the references of what it matches, and its variables borrow */
 void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
@@ -378,6 +432,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     case Pattern::Kind::TupleStruct:
     case Pattern::Kind::Struct:
         check_variant_pattern(p, type, mode);
+        return;
+    case Pattern::Kind::Slice:
+        check_slice_pattern(p, type, mode);
         return;
     case Pattern::Kind::Or:
         check_alternatives(p, written, mode);

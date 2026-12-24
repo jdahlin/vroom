@@ -278,6 +278,7 @@ class Parser
     /* an item of core is being read: one that uses what is not supported yet
        is left out */
     bool may_be_refused = false, is_refused = false;
+    bool in_slice_pattern = false;
     /* <T as Trait>::Name: A, of each Trait<Name: A> in the bounds of a T that
        are being read */
     OwnedArray<Predicate> *of_associated = nullptr;
@@ -295,7 +296,8 @@ class Parser
    `arguments` as paths where `{name}` is none of `names` */
 List<FormatPiece> parse_format(Unit &unit, Module *scope, const Token &string,
                                const OwnedArray<Name> &names,
-                               OwnedArray<Expression *> &arguments);
+                               OwnedArray<Expression *> &arguments,
+                               const char *&refused);
 
 } // namespace rust
 #endif

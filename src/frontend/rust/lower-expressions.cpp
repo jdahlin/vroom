@@ -39,6 +39,16 @@ Reached FunctionLowering::reach_index(Expression *e)
 {
     Type *t = nullptr;
     Reached whole = reach_through(e->left, e->peeled, t);
+    if (e->callee) {
+        std::array<Value, 2> arguments = {reference_to(whole, {}), {}};
+        if (!t->is_unsized() && !t->is(Type::Kind::Array))
+            arguments[0] = whole.address;
+        arguments[1] = evaluate(e->right);
+        Value found = call_function(e->callee, arguments.data(), {});
+        if (e->type->is_unsized())
+            return open_fat(found);
+        return {.address = found};
+    }
     uint64_t stride = program.layout_of(t->element).size;
     if (e->right->kind != Expression::Kind::Range) {
         Value index = evaluate(e->right);
@@ -93,8 +103,8 @@ Reached FunctionLowering::reach_place(Expression *e)
     switch (e->kind) {
     case Expression::Kind::Path:
         if (e->local) {
-            VCHECK(e->local->slot_of == self);
-            return {.address = e->local->slot};
+            VCHECK(e->local->is_late || e->local->slot_of == self);
+            return {.address = local_slot(e->local)};
         }
         if (e->constant && e->constant->is_static)
             return {.address =
@@ -250,6 +260,9 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
     }
     if (e->constant && !e->constant->is_static)
         return evaluate_constant(*e->constant, t, into);
+    /* (there is no value to name: a parameter of a function never called) */
+    if (t->is(Type::Kind::Never))
+        b.trap();
     if (form_of(t) == Form::Nothing)
         return {};
     Value v = load(t, reach_place(e).address);
@@ -270,7 +283,8 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
     const Layout &layout = program.layout_of(t);
     if (layout.is_tagless) {
         if (v.index != layout.pointer_variant)
-            store_scalar(Scalar::Ptr, address, b.integer(vir::Type::Ptr, 0));
+            store_scalar(layout.niche, address,
+                         b.integer(codegen::gen::scalar_type(layout.niche), 0));
         return;
     }
     Scalar tag = t->adt->tag;
@@ -373,6 +387,8 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
 /* Range { start, end }, RangeInclusive { start, end, exhausted: false } */
 Value FunctionLowering::evaluate_range(Expression *e, Value into)
 {
+    if (form_of(e->type) == Form::Nothing)
+        return {};
     if (!into.id)
         into = slot_of(e->type);
     const List<FieldLayout> &fields = program.layout_of(e->type).variants[0];
@@ -385,7 +401,7 @@ Value FunctionLowering::evaluate_range(Expression *e, Value into)
               evaluate(end));
         i++;
     }
-    if (e->is_inclusive)
+    if (e->is_inclusive && e->left)
         store_scalar(Scalar::Bool,
                      b.offset(into, static_cast<int64_t>(fields[i].offset)),
                      b.integer(vir::Type::I32, 0));
@@ -522,6 +538,16 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
        the form its user expects */
     if (b.is_terminated())
         return anything(used_type(e), into);
+    const bool is_owned = owned == e;
+    owned = nullptr;
+    if (program.needs_drop(e->type) &&
+        (!is_owned || !program.has_destructor(e->type) ||
+         (e->kind != Expression::Kind::Struct &&
+          e->kind != Expression::Kind::Call &&
+          e->kind != Expression::Kind::MethodCall))) {
+        unit.unsupported(e->at, "moving a value that has a destructor");
+        return anything(used_type(e), into);
+    }
     switch (e->adjustment) {
     case Adjustment::None:
         return evaluate_kind(e, into);

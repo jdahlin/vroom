@@ -496,8 +496,14 @@ Type *Checker::find_method(Expression *e, Type *receiver)
         e->borrows_mutable = false;
         if (Type *found = find_associated(t, s, SelfMode::Reference))
             return found;
+        if (Type *found =
+                find_of_trait(types.reference(t, false), s, SelfMode::Value))
+            return found;
         e->borrows_mutable = true;
         if (Type *found = find_associated(t, s, SelfMode::MutableReference))
+            return found;
+        if (Type *found =
+                find_of_trait(types.reference(t, true), s, SelfMode::Value))
             return found;
         if (is_reference) {
             t = t->element;
@@ -561,6 +567,8 @@ Type *Checker::check_method_call(Expression *e)
         return types.unknown();
     }
     e->callee = found;
+    if (found->function->trait && found->function->trait == program.drop_trait)
+        unit.error(e->at, "E0040", "explicit use of destructor method");
     if (found->function->is_unsafe)
         require_unsafe(e->at, "call to unsafe method");
     if (e->borrows_mutable) {

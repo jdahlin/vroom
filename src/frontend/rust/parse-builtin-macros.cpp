@@ -140,7 +140,12 @@ Expression *Parser::format_arguments(Expression *call)
         names.append(name);
         arguments.append(expression());
     }
-    call->format = parse_format(unit, scope, string, names, arguments);
+    const char *refused = nullptr;
+    call->format = parse_format(unit, scope, string, names, arguments, refused);
+    if (refused && scope->in_core)
+        unsupported(refused);
+    else if (refused)
+        unit.unsupported(string.at, refused);
     call->items = unit.pool.list(arguments);
     return call;
 }

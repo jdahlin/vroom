@@ -68,6 +68,32 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "unchecked_sub", .is = Intrinsic::WrappingSubtract},
     {.name = "unchecked_mul", .is = Intrinsic::WrappingMultiply},
     {.name = "cttz_nonzero", .is = Intrinsic::FirstOne},
+    {.name = "add_with_overflow", .is = Intrinsic::AddOverflows},
+    {.name = "sub_with_overflow", .is = Intrinsic::SubtractOverflows},
+    {.name = "mul_with_overflow", .is = Intrinsic::MultiplyOverflows},
+    {.name = "ctpop", .is = Intrinsic::CountOnes},
+    {.name = "ctlz", .is = Intrinsic::LeadingZeros},
+    {.name = "ctlz_nonzero", .is = Intrinsic::LeadingZeros},
+    {.name = "cttz", .is = Intrinsic::TrailingZeros},
+    {.name = "exact_div", .is = Intrinsic::Divide},
+    {.name = "unchecked_div", .is = Intrinsic::Divide},
+    {.name = "unchecked_rem", .is = Intrinsic::Remainder},
+    {.name = "unchecked_shl", .is = Intrinsic::ShiftLeft},
+    {.name = "unchecked_shr", .is = Intrinsic::ShiftRight},
+    {.name = "float_to_int_unchecked", .is = Intrinsic::Convert},
+    {.name = "bswap", .is = Intrinsic::SwapBytes},
+    {.name = "bitreverse", .is = Intrinsic::ReverseBits},
+    {.name = "rotate_left", .is = Intrinsic::RotateLeft},
+    {.name = "rotate_right", .is = Intrinsic::RotateRight},
+    {.name = "saturating_add", .is = Intrinsic::SaturatingAdd},
+    {.name = "saturating_sub", .is = Intrinsic::SaturatingSubtract},
+    {.name = "minnumf32", .is = Intrinsic::Lesser},
+    {.name = "minnumf64", .is = Intrinsic::Lesser},
+    {.name = "maxnumf32", .is = Intrinsic::Greater},
+    {.name = "maxnumf64", .is = Intrinsic::Greater},
+    {.name = "forget", .is = Intrinsic::Nothing},
+    {.name = "sqrtf32", .is = Intrinsic::SquareRoot},
+    {.name = "sqrtf64", .is = Intrinsic::SquareRoot},
     {.name = "discriminant_value", .is = Intrinsic::Discriminant},
     {.name = "assume", .is = Intrinsic::Nothing},
     {.name = "assert_inhabited", .is = Intrinsic::Nothing},
@@ -583,7 +609,8 @@ void Parser::where_clause(Generics &of)
     for (const Predicate &p : of.predicates)
         predicates.append(p);
     while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
-           !at(TokenKind::OpenGroup) && !at(TokenKind::End)) {
+           (!at(TokenKind::OpenGroup) || current.fragment != Fragment::Block) &&
+           !at(TokenKind::End)) {
         if (take(TokenKind::Lifetime)) {
             expect(TokenKind::Colon);
             while (take(TokenKind::Lifetime))
