@@ -45,10 +45,38 @@ Template:
 | Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; other shapes open |
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
+| Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialization`); the old analysis not |
+| The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 new without an initializer does not call a constructor template
+- **Symptom**: none in a project; a test written for sema2 returned the wrong value with the
+  old analysis.  Every level and target.
+- **Reduced**: `struct P { int one = 1; template <class T = int> P(T = 0) {} };`, then
+  `(new P)->one` is what the memory held; `new P[2]` too.  `new P()` and `P p;` were right.
+- **Root cause**: `new_expression` took a class that declares no constructor other than
+  templates for one without constructors, whose default-initialization does nothing.
+- **Why nothing caught it**: the tests of constructor templates make variables, or give the
+  new-expression an initializer.  Fresh memory is often zero, so a member without an
+  initializer looked right.
+- **Fix and test**: `cxx/run/expr.new-default-constructor-template.cpp` (without the fix: exit 1).
+- **Class**: B (each form that makes an object decides by itself whether there is a constructor).
+- **Structure**: one function that says what default-initialization of a type does.
+
+### 2026-12-24 An implicit assignment operator that overrides is not in the virtual table (sema2)
+- **Symptom**: none in a project; found in the review of #1581.  With `-fsema2` alone.
+- **Reduced**: `struct S; struct A { virtual A &operator=(const S &); }; struct S : A {};`:
+  assigning an S through an `A &` ran A's operator.
+- **Root cause**: the implicit members are declared when first asked for, after the virtual
+  table is laid out, and were never marked virtual.
+- **Why nothing caught it**: no test had such a class.  The old analysis refuses it.
+- **Fix and test**: refused until it is laid out (#1581),
+  `diag/sema2-implicit-assignment-overrides.cpp`.
+- **Class**: A (that the class has another virtual function was recorded nowhere).
+- **Structure**: the table is laid out of all members, the implicit ones declared first.
 
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.

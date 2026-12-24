@@ -1199,6 +1199,7 @@ expr.mptr.oper-representation	compiles
 expr.new-array-list	compiles
 expr.new-array-value-initialized	compiles
 expr.new-class-template-deduction	compiles
+expr.new-default-constructor-template	compiles
 expr.new-placement-and-rtti	compiles
 expr.prim.fold-class-operands	compiles
 expr.prim.fold-comma-class	compiles
