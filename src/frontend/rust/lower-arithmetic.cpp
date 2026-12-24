@@ -19,7 +19,7 @@ using codegen::gen::scalar_type;
 /* "file:line:column", what a panic says of where it is */
 Value FunctionLowering::place_text(Location at)
 {
-    Place place = unit.place_of(at);
+    Place place = unit.place_of(unit.outermost_call(at));
     std::array<char, 1024> made{};
     snprintf(made.data(), made.size(), "%s:%u:%u", place.source->path,
              place.line, place.column);

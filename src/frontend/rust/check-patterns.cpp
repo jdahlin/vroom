@@ -7,11 +7,19 @@
 namespace rust
 {
 
-Local *Checker::find_local(Name name) const
+/* reference.macros-by-example.hygiene: a name that a macro writes is a
+   variable of that same call, or one in scope where the macro is defined */
+Local *Checker::find_local(Name name, uint32_t expansion) const
 {
-    for (size_t i = scope.size(); i > 0; i--)
-        if (scope[i - 1]->name == name)
-            return scope[i - 1];
+    for (size_t i = scope.size(); i > 0; i--) {
+        Local *local = scope[i - 1];
+        if (local->macro) {
+            if (expansion && unit.expansions[expansion].macro == local->macro)
+                expansion = unit.expansions[expansion].outside;
+        } else if (local->name == name && local->expansion == expansion) {
+            return local;
+        }
+    }
     return nullptr;
 }
 
@@ -71,7 +79,8 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
         type = types.reference(type, is_mutable);
     Local *same = nullptr;
     for (size_t i = pattern_scope; i < scope.size(); i++)
-        if (scope[i]->name == p->name)
+        if (scope[i]->name == p->name &&
+            scope[i]->expansion == p->name_at.expansion)
             same = scope[i];
     if (same && in_alternative) {
         p->local = same;
@@ -87,6 +96,7 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local = unit.pool.make<Local>();
     p->local->name = p->name;
     p->local->at = p->at;
+    p->local->expansion = p->name_at.expansion;
     p->local->is_mutable = p->is_mutable;
     p->local->type = type;
     scope.append(p->local);

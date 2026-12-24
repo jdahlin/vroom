@@ -12,14 +12,14 @@ namespace rust
 
 const Token &Parser::ahead(uint32_t n) const
 {
-    if (position + n < tokens.size())
+    if (position + n < tokens.count)
         return tokens[position + n];
-    return tokens[tokens.size() - 1];
+    return tokens[tokens.count - 1];
 }
 
 void Parser::advance()
 {
-    if (position + 1 < tokens.size())
+    if (position + 1 < tokens.count)
         position++;
     current = tokens[position];
 }
@@ -50,8 +50,13 @@ void Parser::fail(const char *wanted)
             unit.error(current.at, nullptr, "expected `%s`, found `%s`", wanted,
                        found);
     }
+    stop();
+}
+
+void Parser::stop()
+{
     failed = true;
-    position = tokens.size() - 1;
+    position = tokens.count - 1;
     current = tokens[position];
 }
 
@@ -59,15 +64,14 @@ void Parser::unsupported(const char *what)
 {
     if (!failed)
         unit.unsupported(current.at, what);
-    failed = true;
-    position = tokens.size() - 1;
-    current = tokens[position];
+    stop();
 }
 
 void Parser::split(TokenKind rest)
 {
     current.kind = rest;
     current.at.at++;
+    current.length--;
 }
 
 bool Parser::take_greater()
@@ -112,7 +116,11 @@ TypeSyntax *Parser::type()
         return t;
     }
     depth++;
-    if (at(TokenKind::AndAnd)) {
+    if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
+        advance();
+        t = type();
+        expect(TokenKind::CloseGroup);
+    } else if (at(TokenKind::AndAnd)) {
         split(TokenKind::And);
         t->kind = TypeSyntax::Kind::Reference;
         t->element = type();
@@ -181,6 +189,8 @@ TypeSyntax *Parser::type()
     } else {
         t->kind = TypeSyntax::Kind::Path;
         t->path = path(false);
+        if (at_bang(0))
+            t = macro_type(t->path);
     }
     depth--;
     return t;
@@ -220,8 +230,11 @@ PathSegment Parser::segment(bool in_expression)
 {
     PathSegment s;
     s.at = current.at;
-    if (at(TokenKind::SelfType) || at(TokenKind::SelfValue) ||
-        at(TokenKind::Crate) || at(TokenKind::Super)) {
+    if (at(TokenKind::DollarCrate)) {
+        s.name = unit.intern("crate");
+        advance();
+    } else if (at(TokenKind::SelfType) || at(TokenKind::SelfValue) ||
+               at(TokenKind::Crate) || at(TokenKind::Super)) {
         s.name = unit.intern(token_spelling(current.kind));
         advance();
     } else {
@@ -238,12 +251,31 @@ PathSegment Parser::segment(bool in_expression)
     return s;
 }
 
+/* the crate of the macro that $crate is written in */
+static Module *crate_of(const Unit &unit, Location at)
+{
+    uint32_t in = at.expansion;
+    while (unit.expansions[in].outside)
+        in = unit.expansions[in].outside;
+    return unit.expansions[in].macro->scope->root();
+}
+
 Path *Parser::path(bool in_expression)
 {
     auto *p = unit.pool.make<Path>();
     p->at = current.at;
     p->scope = scope;
     OwnedArray<PathSegment> segments;
+    if (at(TokenKind::OpenGroup)) {
+        if (current.fragment != Fragment::Path)
+            fail("a path");
+        advance();
+        p = path(false);
+        expect(TokenKind::CloseGroup);
+        return p;
+    }
+    if (at(TokenKind::DollarCrate))
+        p->macro_crate = crate_of(unit, current.at);
     if (at(TokenKind::Less) || at(TokenKind::ShiftLeft)) {
         if (at(TokenKind::ShiftLeft))
             split(TokenKind::Less);
@@ -290,6 +322,9 @@ Pattern *Parser::pattern()
 bool Parser::at_pattern_literal() const
 {
     switch (current.kind) {
+    case TokenKind::OpenGroup:
+        return current.fragment == Fragment::Literal ||
+               current.fragment == Fragment::Expression;
     case TokenKind::Integer:
     case TokenKind::Float:
     case TokenKind::String:
@@ -388,10 +423,11 @@ Pattern *Parser::pattern_path()
     TokenKind after = ahead(1).kind;
     bool lone = after != TokenKind::PathSeparator &&
                 after != TokenKind::LeftParenthesis &&
-                after != TokenKind::LeftBrace &&
+                after != TokenKind::LeftBrace && !at_bang(1) &&
                 after != TokenKind::DotDotEqual && after != TokenKind::DotDot;
     if (p->by_reference || p->is_mutable ||
         (at(TokenKind::Identifier) && lone)) {
+        p->name_at = current.at;
         p->name = identifier();
         if (take(TokenKind::At))
             p->element = pattern_alternative();
@@ -399,6 +435,8 @@ Pattern *Parser::pattern_path()
     }
     p->kind = Pattern::Kind::Path;
     p->path = path(true);
+    if (at_bang(0))
+        return macro_pattern(p->path);
     if (take(TokenKind::LeftParenthesis)) {
         p->kind = Pattern::Kind::TupleStruct;
         field_patterns(p, TokenKind::RightParenthesis);
@@ -425,7 +463,13 @@ Pattern *Parser::pattern_alternative()
         return p;
     }
     depth++;
-    if (at_word("_")) {
+    if (at(TokenKind::OpenGroup) &&
+        (current.fragment == Fragment::Pattern ||
+         current.fragment == Fragment::PatternAlternative)) {
+        advance();
+        p = pattern();
+        expect(TokenKind::CloseGroup);
+    } else if (at_word("_")) {
         advance();
     } else if (at(TokenKind::AndAnd) || at(TokenKind::And)) {
         p->kind = Pattern::Kind::Reference;

@@ -4,7 +4,7 @@
  */
 #include <array>
 
-#include "unit.h"
+#include "macros.h"
 
 namespace rust
 {
@@ -110,7 +110,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     if (path.is_global) {
         r.in = externs;
     } else if (is_named(first, "crate")) {
-        r = {.in = path.scope->root(), .next = 1};
+        r = {.in = path.crate(), .next = 1};
     } else if (is_named(first, "self")) {
         r = {.in = path.scope->nearest(), .next = 1};
     } else if (is_named(first, "super")) {
@@ -456,6 +456,8 @@ void Collector::report(Import &i)
             unit.length_of(path.last().name), unit.text_of(path.last().name));
         return;
     }
+    if (imports_macro(unit, i))
+        return;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;
     if (at >= segments)

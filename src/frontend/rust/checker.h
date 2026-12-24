@@ -14,6 +14,7 @@
 #ifndef VCC_FRONTEND_RUST_CHECKER_H
 #define VCC_FRONTEND_RUST_CHECKER_H
 
+#include "macros.h"
 #include "program.h"
 
 namespace rust
@@ -136,7 +137,8 @@ class Checker
     void finish_pattern(Pattern *p);
     uint64_t pattern_value(Expression *e, Type *type);
 
-    Local *find_local(Name name) const;
+    Local *find_local(Name name, uint32_t expansion) const;
+    bool is_label(const Expression &jump, const Expression &loop) const;
 
     Program &program;
     Unit &unit;

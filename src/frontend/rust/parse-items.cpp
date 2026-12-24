@@ -136,6 +136,12 @@ void Parser::attribute(Attributes &given)
         given.keeps_name = true;
     } else if (unit.is_named(name, "no_main")) {
         unit.no_main = true;
+    } else if (unit.is_named(name, "macro_export")) {
+        given.is_exported = true;
+        skip_attribute_arguments();
+    } else if (unit.is_named(name, "macro_use")) {
+        given.keeps_macros = true;
+        skip_attribute_arguments();
     } else if (unit.is_named(name, "test")) {
         given.is_left_out = true;
     } else if (unit.is_named(name, "cfg")) {
@@ -492,6 +498,7 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
         p.pattern->is_mutable = take(TokenKind::Mut);
     }
     p.pattern->name = unit.intern("self");
+    p.pattern->name_at = current.at;
     expect(TokenKind::SelfValue);
     if (take(TokenKind::Colon))
         p.type = type();
@@ -548,7 +555,18 @@ Function *Parser::function(bool in_block)
     where_clause(f->generics);
     if (in_block && take(TokenKind::Semicolon))
         return f;
-    f->body = block();
+    if (!at(TokenKind::LeftBrace) && !at(TokenKind::OpenGroup)) {
+        fail("{");
+        return f;
+    }
+    f->body = unit.pool.make<Block>();
+    bodies.append({.into = f->body,
+                   .tokens = tokens,
+                   .position = position,
+                   .scope = scope,
+                   .textual = textual,
+                   .expansions = expansions});
+    skip_tree();
     return f;
 }
 
@@ -772,8 +790,16 @@ void Parser::use_tree(Visibility visible, bool is_global,
         /* m::{self}: m */
         made.type_only =
             prefix.size() == outside && outside && take(TokenKind::SelfValue);
-        if (!made.all && !made.type_only)
+        if (!made.all && !made.type_only) {
+            bool is_group = take(TokenKind::OpenGroup);
+            if (at(TokenKind::DollarCrate))
+                fail("a path within one crate");
             prefix.append(segment(true));
+            while (is_group && take(TokenKind::PathSeparator))
+                prefix.append(segment(true));
+            if (is_group)
+                expect(TokenKind::CloseGroup);
+        }
         is_done = made.all || made.type_only || !take(TokenKind::PathSeparator);
     }
     if (prefix.empty()) {
@@ -798,6 +824,10 @@ void Parser::use_tree(Visibility visible, bool is_global,
     auto *kept = unit.pool.make<Import>();
     *kept = made;
     unit.imports.append(kept);
+    /* `pub(crate) use m;`: a macro in scope here gets a path to it */
+    if (prefix.size() == 1 && !made.all && !is_global)
+        if (const MacroRules *m = find_macro(unit, *made.path, textual))
+            unit.define(scope, made.name)->macro = m;
     prefix.resize(outside);
     depth--;
 }
@@ -900,10 +930,13 @@ void Parser::file_module(Module *m, const Attributes &given)
             unit.error(m->at, nullptr, "circular modules: %s", path);
             return;
         }
-    Parser file(unit, loaded, m, this);
+    Parser file(unit, bodies, loaded, m, this);
+    file.textual = textual;
     file.beside = directory_of(unit, path);
     file.inside = own;
     file.file();
+    if (given.keeps_macros)
+        textual = file.textual;
 }
 
 void Parser::module(Visibility visible, const Attributes &given)
@@ -916,7 +949,13 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->in_core = scope->in_core;
     unit.modules.append(m);
     if (take(TokenKind::Semicolon)) {
-        file_module(m, given);
+        bool in_block = false;
+        for (const Module *around = scope; around; around = around->parent)
+            in_block = in_block || around->is_block;
+        if (in_block)
+            unit.unsupported(m->at, "a module's file inside a block");
+        else
+            file_module(m, given);
         return;
     }
     constexpr uint32_t deepest = 100;
@@ -931,12 +970,15 @@ void Parser::module(Visibility visible, const Attributes &given)
                             static_cast<size_t>(unit.length_of(m->name)), "/");
     inline_modules++;
     scope = m;
+    const MacroRules *outside = textual;
     Attributes unused;
     inner_attributes(unused);
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
         item(attributes());
     expect(TokenKind::RightBrace);
     scope = m->parent;
+    if (!given.keeps_macros)
+        textual = outside;
     inline_modules--;
     inside = around;
     depth--;
@@ -958,9 +1000,27 @@ void Parser::trait(Visibility visible)
     expect(TokenKind::LeftBrace);
     OwnedArray<Function *> functions;
     OwnedArray<Alias *> types;
+    trait_members(t, functions, types);
+    expect(TokenKind::RightBrace);
+    t->functions = unit.pool.list(functions);
+    t->types = unit.pool.list(types);
+    unit.traits.append(t);
+}
+
+void Parser::trait_members(Trait *t, OwnedArray<Function *> &functions,
+                           OwnedArray<Alias *> &types)
+{
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         if (attributes().is_left_out) {
             skip_item();
+            continue;
+        }
+        if (at_macro_call()) {
+            ItemMacro call;
+            if (enter_item_macro(call)) {
+                trait_members(t, functions, types);
+                leave_item_macro(call);
+            }
             continue;
         }
         if (take(TokenKind::Type)) {
@@ -975,10 +1035,6 @@ void Parser::trait(Visibility visible)
         f->trait = t;
         functions.append(f);
     }
-    expect(TokenKind::RightBrace);
-    t->functions = unit.pool.list(functions);
-    t->types = unit.pool.list(types);
-    unit.traits.append(t);
 }
 
 void Parser::implementation()
@@ -1004,10 +1060,28 @@ void Parser::implementation()
     expect(TokenKind::LeftBrace);
     OwnedArray<Function *> functions;
     OwnedArray<Alias *> types;
+    implementation_members(i, functions, types);
+    expect(TokenKind::RightBrace);
+    i->functions = unit.pool.list(functions);
+    i->types = unit.pool.list(types);
+    unit.impls.append(i);
+}
+
+void Parser::implementation_members(Impl *i, OwnedArray<Function *> &functions,
+                                    OwnedArray<Alias *> &types)
+{
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         Attributes given = attributes();
         if (given.is_left_out) {
             skip_item();
+            continue;
+        }
+        if (at_macro_call()) {
+            ItemMacro call;
+            if (enter_item_macro(call)) {
+                implementation_members(i, functions, types);
+                leave_item_macro(call);
+            }
             continue;
         }
         Visibility visible = visibility();
@@ -1033,10 +1107,6 @@ void Parser::implementation()
                            unit.length_of(f->name), unit.text_of(f->name));
         functions.append(f);
     }
-    expect(TokenKind::RightBrace);
-    i->functions = unit.pool.list(functions);
-    i->types = unit.pool.list(types);
-    unit.impls.append(i);
 }
 
 /* whether a statement is an item (reference.statements.item) */
@@ -1070,6 +1140,19 @@ void Parser::item(const Attributes &given)
 {
     if (given.is_left_out) {
         skip_item();
+        return;
+    }
+    if (at_word("macro_rules") && ahead(1).kind == TokenKind::Not) {
+        macro_definition(given);
+        return;
+    }
+    if (at_macro_call()) {
+        ItemMacro call;
+        if (!enter_item_macro(call))
+            return;
+        while (!at(TokenKind::End))
+            item(attributes());
+        leave_item_macro(call);
         return;
     }
     Visibility visible = visibility();
@@ -1151,18 +1234,34 @@ void Parser::item(const Attributes &given)
     default:
         break;
     }
-    if (at_word("union") || at_word("macro_rules"))
+    if (at_word("union"))
         unsupported("this item");
     else
         fail("an item");
 }
 
-Parser::Parser(Unit &crate_unit, uint32_t source_number, Module *into,
-               const Parser *includer)
-    : unit(crate_unit), source(source_number), scope(into), outer(includer)
+static List<Token> tokens_of(Unit &unit, uint32_t source)
 {
-    tokenize(unit, unit.sources[source], tokens);
+    OwnedArray<Token> made;
+    tokenize(unit, unit.sources[source], made);
+    return unit.pool.list(made);
+}
+
+Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
+               uint32_t source_number, Module *into, const Parser *includer)
+    : unit(crate_unit), bodies(function_bodies), source(source_number),
+      scope(into), outer(includer), tokens(tokens_of(crate_unit, source_number))
+{
     current = tokens[0];
+}
+
+Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
+               const UnreadBody &body)
+    : unit(crate_unit), bodies(function_bodies), source(0), scope(body.scope),
+      outer(nullptr), tokens(body.tokens), current(tokens[body.position]),
+      position(body.position), textual(body.textual),
+      expansions(body.expansions)
+{
 }
 
 void Parser::file()
@@ -1176,11 +1275,24 @@ void Parser::file()
         item(attributes());
 }
 
+void Parser::function_body(Block &into)
+{
+    into = *block();
+}
+
 void parse_crate(Unit &unit, uint32_t source, Module *root)
 {
-    Parser file(unit, source, root, nullptr);
+    OwnedArray<UnreadBody> bodies;
+    Parser file(unit, bodies, source, root, nullptr);
     file.beside = file.inside = directory_of(unit, unit.sources[source].path);
     file.file();
+    if (unit.errors)
+        return;
+    /* (a body's own functions add theirs) */
+    for (uint32_t i = 0; i < bodies.size(); i++) {
+        const UnreadBody body = bodies[i];
+        Parser(unit, bodies, body).function_body(*body.into);
+    }
 }
 
 } // namespace rust

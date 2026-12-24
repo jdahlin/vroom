@@ -33,6 +33,15 @@ its function is instantiated.  A block is a module of its own whose names hide
 those around it.  Core is the first crate of every unit; `std` is another name
 of it.
 
+A macro's call is matched token by token, all ways through a rule at once, as
+rustc does (`parse-macros.cpp`); what it becomes is a run of tokens that the
+parser reads in place of the call (`macros.cpp` writes them).  What `$e:expr`
+matched stands there between two group tokens, so it stays one operand.  Each
+token's `Location` names the expansion that wrote it: that is the hygiene of
+variables and labels, what `$crate` means, and how a panic or an error finds
+the call.  Function bodies are read after the crate's items, so that they may
+call by path a macro defined further down.
+
 - Structs are laid out in declaration order, enums as a tag and the fields
   (no niches: `Option<&T>` is 16 bytes).
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
@@ -55,11 +64,28 @@ and re-exports; items and `use` in blocks; visibility of items, fields and
 methods; trait methods only where the trait is in scope; `cfg`, `cfg_attr`
 and `cfg!`.  `-MD` lists the modules' files.
 
+`macro_rules!`: all fragments, nested repetitions, macros that define macros,
+hygiene, `$crate`; calls as expressions, statements, items, members of traits
+and impls, types and patterns; textual scope, `#[macro_use]`,
+`#[macro_export]`, and macros named by a path or a `use`.  `stringify!`,
+`concat!`, `line!`, `column!`, `file!`, `compile_error!`, `debug_assert!`.
+What differs from rustc:
+
+- a call by path among items, or in a constant's value, finds only macros
+  defined before it;
+- a matcher whose fragment is followed by a token that Rust reserves
+  (`$e:expr [`) is accepted;
+- a `vis`, `item`, `meta` or `stmt` fragment given on to another macro can be
+  taken apart there;
+- a macro given on by `use` is visible wherever its module is;
+- `stringify!` breaks no long line, and next to a macro's variable may put a
+  blank where rustc puts none.
+
 **Not checked: moves and borrows.**  A program rustc rejects for either
 compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
-Refused with an error at the construct: `macro_rules!`, closures,
+Refused with an error at the construct: `macro` items, `${count(x)}`, closures,
 generic traits, `impl Trait`, `dyn Trait`, associated constants, const
 generics, `<T as Trait>::`, slice patterns, 128-bit integers, `Drop`, and
 everything on the heap (`String`, `Vec`, `Box`).
@@ -90,7 +116,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   per crate; `cfg` and the attributes `core` has.  The stand-in is one hidden
   module of `core`, given on under the names programs use at the end of
   `prelude.cpp`; a real file replaces its part there.
-- **R2**: `macro_rules!`.
+- **R2** (done): `macro_rules!`.  All 171 definitions in 1.49's `core` are read
+  without an error; most of their calls wait for R3.
 - **R3**: generic traits, associated constants, `<T as Trait>`, `?Sized`,
   lang items in place of names known to `program.cpp`.  Then `marker.rs`,
   `clone.rs`, `cmp.rs`, `default.rs` and `ops/arith.rs` replace the stand-in's

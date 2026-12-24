@@ -1,0 +1,110 @@
+/*
+ * macros.h: macro_rules! (reference.macros-by-example): a macro's rules, what
+ * a call's tokens gave a rule's variables, and the tokens the call becomes.
+ * The parser reads the rules, matches a call against them and parses what it
+ * becomes (parse-macros.cpp).
+ *
+ * What a fragment such as $e:expr matched stands, wherever the macro writes
+ * it, between an OpenGroup and a CloseGroup: it stays one expression.
+ *
+ * Hygiene: each token's Location says which expansion wrote it; a variable
+ * or label is only what a name of the same expansion means
+ * (Checker::find_local).
+ */
+#ifndef VCC_FRONTEND_RUST_MACROS_H
+#define VCC_FRONTEND_RUST_MACROS_H
+
+#include "unit.h"
+
+namespace rust
+{
+
+/* reference.macros-by-example.meta */
+enum class Fragment : uint8_t {
+    Block,
+    Expression,
+    Identifier,
+    Item,
+    Lifetime,
+    Literal,
+    Meta,
+    Pattern,
+    PatternAlternative, /* pat_param: no `|` around it */
+    Path,
+    Statement,
+    TokenTree,
+    Type,
+    Visibility,
+    Count,
+};
+
+/* a rule's matcher or what it becomes, in a row: a repetition is its Repeat,
+   the nodes in it and its RepeatEnd */
+struct MacroNode {
+    enum class Kind : uint8_t { Token, Variable, Repeat, RepeatEnd };
+    Kind kind = Kind::Token;
+    Fragment fragment = Fragment::TokenTree;
+    /* a Repeat's: Star, Plus or Question */
+    TokenKind operation = TokenKind::Star;
+    bool has_separator = false;
+    /* the token, the variable's name, the separator */
+    Token token;
+    Location at;
+    /* a variable's number; the first in a repetition, and how many are */
+    uint32_t variable = 0, variables = 0;
+    /* a Repeat's RepeatEnd, and back */
+    uint32_t other = 0;
+};
+
+struct MacroRule {
+    List<MacroNode> matcher, body;
+    uint32_t variables = 0;
+};
+
+struct MacroRules {
+    Name name;
+    Location at;
+    /* the module or block it is written in */
+    Module *scope = nullptr;
+    /* the one defined before it that is still in scope where it is
+       (reference.macros-by-example.scope.textual) */
+    const MacroRules *before = nullptr;
+    List<MacroRule> rules;
+};
+
+/* what a match went through, the last first */
+struct MatchEvent {
+    enum class Kind : uint8_t { Fragment, Enter, Iteration, Leave };
+    Kind kind = Kind::Fragment;
+    List<Token> tokens;
+    const MatchEvent *before = nullptr;
+};
+
+bool opens(TokenKind kind);
+bool closes(TokenKind kind);
+/* an identifier's or keyword's name, or none */
+Name word_of(Unit &unit, const Token &token);
+/* whether a matcher's token is the call's */
+bool same_token(const Unit &unit, const Token &a, const Token &b);
+/* tokens as stringify! writes them */
+void append_text(const Unit &unit, const Token *tokens, uint32_t count,
+                 OwnedArray<uint8_t> &out);
+/* the fragment called so; false: there is none */
+bool fragment_named(const Unit &unit, Name name, Fragment &found);
+
+/* a call of `macro` at `call` that matched the rule: the tokens it becomes.
+   false: they cannot be made, which is reported */
+bool transcribe(Unit &unit, const MacroRules &macro, const MacroRule &rule,
+                const MatchEvent *last, Location call, OwnedArray<Token> &out);
+
+/* the macro a path names where the macros from `textual` on are in scope, or
+   null (reference.macros-by-example.scope) */
+const MacroRules *find_macro(const Unit &unit, const Path &path,
+                             const MacroRules *textual);
+/* whether a path may name one of the language's own */
+bool may_be_built_in(const Unit &unit, const Path &path);
+/* whether a `use` names a macro */
+bool imports_macro(const Unit &unit, const Import &i);
+
+} // namespace rust
+#endif

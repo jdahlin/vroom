@@ -52,6 +52,9 @@ struct Definitions {
     Module *submodule = nullptr;
     Binding type;
 
+    /* (its visibility is not looked at) */
+    const MacroRules *macro = nullptr;
+
     Function *function = nullptr;
     Constant *constant = nullptr;
     Variant *variant = nullptr;
@@ -111,6 +114,14 @@ struct NameEntry {
     Function *first_method = nullptr;
 };
 
+/* a macro's call, and in what it became the tokens that expansion `outside`
+   had written into the macro */
+struct Expansion {
+    const MacroRules *macro = nullptr;
+    uint32_t outside = 0;
+    Location call;
+};
+
 struct Place {
     const SourceText *source = nullptr;
     uint32_t line = 0, column = 0;
@@ -149,6 +160,9 @@ class Unit
     Module *root = nullptr, *core = nullptr, *library = nullptr,
            *std_prelude = nullptr, *externs = nullptr;
     uint32_t blocks_numbered = 0;
+    /* the first is no expansion */
+    OwnedArray<Expansion> expansions;
+    uint32_t tokens_expanded = 0;
     /* #![no_main] */
     bool no_main = false;
 
@@ -174,6 +188,10 @@ class Unit
     /* the file added to the sources; false: it cannot be read (errno) */
     bool load(const char *path, uint32_t &source);
     Place place_of(Location at) const;
+    /* a token as it is written */
+    std::string_view text_at(const Token &token) const;
+    /* the call in the crate's own text that led to what is at `at` */
+    Location outermost_call(Location at) const;
 
     /* ---- names (names.cpp) ---- */
     /* m's entry for the name, or null */
@@ -202,6 +220,7 @@ class Unit
     void unsupported(Location at, const char *what);
 
   private:
+    const SourceText *place_of_source(Location at) const;
     void report(Location at, const char *code, const char *format,
                 va_list arguments);
     struct Reported {
@@ -223,6 +242,8 @@ std::string_view prelude_source();
 void intern_keywords(Unit &unit);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
 void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out);
+/* c in UTF-8 */
+void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c);
 /* a crate from its root file's text on, its modules' files too */
 void parse_crate(Unit &unit, uint32_t source, Module *root);
 /* every module's names bound to items, impls to their traits */

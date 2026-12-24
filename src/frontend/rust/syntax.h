@@ -31,9 +31,11 @@ struct Name {
     bool operator==(const Name &) const = default;
 };
 
-/* a byte of the crate's file, or past its end of the prelude (Unit) */
+/* a byte of one of the crate's texts (Unit) */
 struct Location {
     uint32_t at = 0;
+    /* the macro call whose macro wrote it there (Unit::expansions); 0: none */
+    uint32_t expansion = 0;
 };
 
 /* a fixed run of elements in the pool */
@@ -113,6 +115,11 @@ enum class TokenKind : uint8_t {
     CString,
     Character,
     Byte,
+    /* around what a macro's fragment matched (macros.h) */
+    OpenGroup,
+    CloseGroup,
+    /* $crate */
+    DollarCrate,
     /* punctuation, in the order of token_spelling()'s table */
     LeftParenthesis,
     RightParenthesis,
@@ -208,8 +215,10 @@ enum class TokenKind : uint8_t {
 /* a punctuation's or keyword's text, or what a token of the kind is called */
 const char *token_spelling(TokenKind kind);
 
+enum class Fragment : uint8_t;
 struct Token {
     TokenKind kind = TokenKind::End;
+    Fragment fragment{}; /* a group's */
     Location at;
     uint32_t length = 0;
     Name name;          /* an identifier's or lifetime's */
@@ -309,12 +318,20 @@ struct Path {
     /* where it is written */
     Module *scope = nullptr;
     bool is_global = false; /* ::std::fmt */
+    /* what a first segment `crate` is, if it was $crate: the macro's crate */
+    Module *macro_crate = nullptr;
     /* <T>::f: the segments follow this type */
     TypeSyntax *of = nullptr;
     List<PathSegment> segments;
     const PathSegment &last() const
     {
         return segments[segments.count - 1];
+    }
+    Module *crate() const
+    {
+        if (macro_crate)
+            return macro_crate;
+        return scope->root();
     }
 };
 
@@ -325,10 +342,17 @@ struct Generic {
     List<Path *> bounds;
 };
 
+struct MacroRules;
+
 /* a variable of one instance of a function */
 struct Local {
     Name name;
     Location at;
+    /* where its name is written: only a name of the same expansion is it */
+    uint32_t expansion = 0;
+    /* no variable, but where a macro is defined among them: what that writes
+       may name those before (reference.macros-by-example.hygiene) */
+    const MacroRules *macro = nullptr;
     bool is_mutable = false;
     Type *type = nullptr;
     /* its memory in the function made last that has it */
@@ -364,7 +388,7 @@ struct Pattern {
     bool reference_mutable = false; /* ref mut x */
     bool has_rest = false;          /* a `..` among the fields */
     bool excludes_last = false;     /* a..b */
-    Location at;
+    Location at, name_at;
     Name name;
     Path *path = nullptr;
     Pattern *element = nullptr;
@@ -513,7 +537,7 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
-    Location at;
+    Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
     Name name;   /* a field or method, a loop's label */
@@ -563,6 +587,8 @@ struct Statement {
     TypeSyntax *annotation = nullptr;
     Expression *value = nullptr;
     Block *otherwise = nullptr; /* let ... else { } */
+    /* no code: from here on macro_rules! has defined this */
+    const MacroRules *defines = nullptr;
     bool has_semicolon = false;
     Location at;
 };

@@ -9,6 +9,8 @@ namespace rust
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
     for (const Statement &s : block->statements) {
+        if (s.defines)
+            continue;
         if (!s.pattern) {
             evaluate(s.value);
             continue;

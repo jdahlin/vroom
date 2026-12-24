@@ -179,6 +179,24 @@ Expression *Parser::make(Expression::Kind kind, Location where)
     return e;
 }
 
+/* an expression that ends a statement without a semicolon */
+static bool is_block_like(const Expression &e)
+{
+    if (e.is_parenthesized)
+        return false;
+    switch (e.kind) {
+    case Expression::Kind::Block:
+    case Expression::Kind::If:
+    case Expression::Kind::While:
+    case Expression::Kind::Loop:
+    case Expression::Kind::For:
+    case Expression::Kind::Match:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Expression *Parser::expression()
 {
     bool saved = no_struct;
@@ -402,10 +420,12 @@ Expression *Parser::struct_literal(Path *of)
 
 Expression *Parser::path_expression()
 {
+    /* (`$p { x: 1 }` of a $p:path is no expression) */
+    bool is_group = at(TokenKind::OpenGroup);
     Path *p = path(true);
-    if (at(TokenKind::Not) && !p->of && p->segments.count == 1)
-        return macro_call(p);
-    if (!no_struct && take(TokenKind::LeftBrace))
+    if (at_bang(0) && !p->of)
+        return macro_expression(p);
+    if (!no_struct && !is_group && take(TokenKind::LeftBrace))
         return struct_literal(p);
     Expression *e = make(Expression::Kind::Path, p->at);
     e->path = p;
@@ -476,7 +496,7 @@ Expression *Parser::if_expression()
     return e;
 }
 
-Expression *Parser::loop_expression(Name label)
+Expression *Parser::loop_expression(const Token &label)
 {
     Expression *e = make(Expression::Kind::Loop, current.at);
     if (take(TokenKind::While)) {
@@ -492,7 +512,8 @@ Expression *Parser::loop_expression(Name label)
     } else {
         expect(TokenKind::Loop);
     }
-    e->name = label;
+    e->name = label.name;
+    e->name_at = label.at;
     e->block = block();
     return e;
 }
@@ -502,6 +523,10 @@ Expression *Parser::match_expression()
     Expression *e = make(Expression::Kind::Match, current.at);
     advance();
     e->left = expression_before_block();
+    if (matching && at(TokenKind::LeftBrace)) {
+        skip_tree();
+        return e;
+    }
     expect(TokenKind::LeftBrace);
     OwnedArray<Arm> arms;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
@@ -550,12 +575,51 @@ Expression *Parser::jump()
     advance();
     if (e->kind != Expression::Kind::Return && at(TokenKind::Lifetime)) {
         e->name = current.name;
+        e->name_at = current.at;
         advance();
     }
     if (e->kind != Expression::Kind::Continue &&
         !ends_range(current.kind, no_struct))
         e->left = binary(precedence::Assign);
     return e;
+}
+
+/* what a macro's fragment matched, as one operand */
+Expression *Parser::group()
+{
+    switch (current.fragment) {
+    case Fragment::Path:
+        return path_expression();
+    case Fragment::Block:
+        return block_expression();
+    case Fragment::Expression:
+    case Fragment::Literal:
+        break;
+    default:
+        fail("an expression");
+        break;
+    }
+    Location where = current.at;
+    advance();
+    if (failed)
+        return make(Expression::Kind::Tuple, where);
+    Expression *e = expression();
+    expect(TokenKind::CloseGroup);
+    /* (`if $c` is not `if let`; one that is a block needs no ; after it) */
+    e->is_parenthesized = !is_block_like(*e);
+    return e;
+}
+
+/* a number's digits without its suffix, for concat! */
+static List<uint8_t> float_text(Unit &unit, const Token &t)
+{
+    std::string_view spelled = unit.text_at(t);
+    if (t.suffix)
+        spelled.remove_suffix(static_cast<size_t>(unit.length_of(t.suffix)));
+    OwnedArray<uint8_t> digits;
+    for (char c : spelled)
+        digits.append(static_cast<uint8_t>(c));
+    return unit.pool.list(digits);
 }
 
 Expression *Parser::primary()
@@ -572,6 +636,8 @@ Expression *Parser::primary()
     case TokenKind::True:
     case TokenKind::False:
         break;
+    case TokenKind::OpenGroup:
+        return group();
     case TokenKind::LeftParenthesis:
         return parenthesized();
     case TokenKind::LeftBracket:
@@ -588,7 +654,7 @@ Expression *Parser::primary()
     case TokenKind::Loop:
         return loop_expression({});
     case TokenKind::Lifetime: {
-        Name label = current.name;
+        Token label = current;
         advance();
         expect(TokenKind::Colon);
         return loop_expression(label);
@@ -605,6 +671,7 @@ Expression *Parser::primary()
     case TokenKind::Identifier:
     case TokenKind::PathSeparator:
     case TokenKind::Crate:
+    case TokenKind::DollarCrate:
     case TokenKind::SelfValue:
     case TokenKind::SelfType:
     case TokenKind::Super:
@@ -628,6 +695,7 @@ Expression *Parser::primary()
         break;
     case TokenKind::Float:
         e->kind = Expression::Kind::Float;
+        e->text = float_text(unit, current);
         break;
     case TokenKind::String:
         e->kind = Expression::Kind::String;
@@ -650,237 +718,29 @@ Expression *Parser::primary()
     return e;
 }
 
-/* ---- macros ---- */
-
-struct MacroRow {
-    const char *name;
-    Macro macro;
-    /* a panic's message before the arguments', and without any */
-    const char *prefix;
-    const char *alone;
-};
-
-static constexpr auto macro_rows = std::to_array<MacroRow>({
-    {.name = "print",
-     .macro = Macro::Print,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "println",
-     .macro = Macro::PrintLine,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "eprint",
-     .macro = Macro::ErrorPrint,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "eprintln",
-     .macro = Macro::ErrorPrintLine,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "panic",
-     .macro = Macro::Panic,
-     .prefix = "",
-     .alone = "explicit panic"},
-    {.name = "unreachable",
-     .macro = Macro::Panic,
-     .prefix = "internal error: entered unreachable code: ",
-     .alone = "internal error: entered unreachable code"},
-    {.name = "todo",
-     .macro = Macro::Panic,
-     .prefix = "not yet implemented: ",
-     .alone = "not yet implemented"},
-    {.name = "unimplemented",
-     .macro = Macro::Panic,
-     .prefix = "not implemented: ",
-     .alone = "not implemented"},
-    {.name = "assert",
-     .macro = Macro::Assert,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "assert_eq",
-     .macro = Macro::AssertEqual,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "assert_ne",
-     .macro = Macro::AssertNotEqual,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "debug_assert",
-     .macro = Macro::Assert,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "write",
-     .macro = Macro::Write,
-     .prefix = nullptr,
-     .alone = nullptr},
-    {.name = "writeln",
-     .macro = Macro::WriteLine,
-     .prefix = nullptr,
-     .alone = nullptr},
-});
-
-static FormatPiece text_piece(Unit &unit, const char *text, size_t length)
-{
-    FormatPiece piece;
-    piece.text = unit.pool.list(
-        static_cast<const uint8_t *>(static_cast<const void *>(text)),
-        static_cast<uint32_t>(length));
-    return piece;
-}
-
-Expression *Parser::panic_with(Expression *call, const char *text)
-{
-    FormatPiece piece = text_piece(unit, text, strlen(text));
-    call->format = unit.pool.list(&piece, 1);
-    return call;
-}
-
-/* "format", arguments: the pieces and items of call */
-Expression *Parser::format_arguments(Expression *call)
-{
-    Token string = current;
-    if (!at(TokenKind::String)) {
-        fail("a format string");
-        return call;
-    }
-    advance();
-    OwnedArray<Expression *> arguments;
-    OwnedArray<Name> names;
-    while (take(TokenKind::Comma) && !at(TokenKind::RightParenthesis) &&
-           !at(TokenKind::RightBracket) && !at(TokenKind::RightBrace)) {
-        Name name;
-        if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
-            name = identifier();
-            advance();
-        }
-        names.append(name);
-        arguments.append(expression());
-    }
-    call->format = parse_format(unit, scope, string, names, arguments);
-    call->items = unit.pool.list(arguments);
-    return call;
-}
-
-Expression *Parser::macro_call(Path *name)
-{
-    Name macro = name->last().name;
-    Expression *call = make(Expression::Kind::Macro, name->at);
-    advance();
-    TokenKind end = TokenKind::RightParenthesis;
-    if (at(TokenKind::LeftBracket))
-        end = TokenKind::RightBracket;
-    else if (at(TokenKind::LeftBrace))
-        end = TokenKind::RightBrace;
-    else if (!at(TokenKind::LeftParenthesis))
-        fail("(");
-    advance();
-    if (unit.is_named(macro, "cfg")) {
-        call->kind = Expression::Kind::Bool;
-        call->value = static_cast<uint64_t>(configuration());
-        take(TokenKind::Comma);
-        expect(end);
-        return call;
-    }
-    /* matches!(e, p): match e { p => true, _ => false } */
-    if (unit.is_named(macro, "matches")) {
-        call->kind = Expression::Kind::Match;
-        call->left = expression();
-        expect(TokenKind::Comma);
-        std::array<Arm, 2> arms;
-        arms[0].pattern = pattern();
-        if (take(TokenKind::If))
-            arms[0].guard = expression();
-        arms[0].body = make(Expression::Kind::Bool, call->at);
-        arms[0].body->value = 1;
-        arms[1].pattern = unit.pool.make<Pattern>();
-        arms[1].pattern->at = call->at;
-        arms[1].body = make(Expression::Kind::Bool, call->at);
-        take(TokenKind::Comma);
-        expect(end);
-        call->arms = unit.pool.list(arms.data(), 2);
-        return call;
-    }
-    const MacroRow *row = nullptr;
-    for (const MacroRow &r : macro_rows)
-        if (unit.is_named(macro, r.name))
-            row = &r;
-    if (!row) {
-        if (!failed)
-            unit.error(name->at, nullptr,
-                       "the macro `%.*s!` is not supported yet",
-                       unit.length_of(macro), unit.text_of(macro));
-        failed = true;
-        fail("");
-        return call;
-    }
-    call->macro = row->macro;
-    switch (row->macro) {
-    case Macro::Panic:
-        if (at(end)) {
-            panic_with(call, row->alone);
-        } else {
-            format_arguments(call);
-            FormatPiece prefix =
-                text_piece(unit, row->prefix, strlen(row->prefix));
-            OwnedArray<FormatPiece> pieces;
-            pieces.append(prefix);
-            for (const FormatPiece &p : call->format)
-                pieces.append(p);
-            call->format = unit.pool.list(pieces);
-        }
-        break;
-    case Macro::Assert: {
-        Location from = current.at;
-        call->left = expression();
-        const SourceText &written = unit.sources[source];
-        const Token &last = tokens[position - 1];
-        OwnedArray<char> text;
-        for (const char *c = "assertion failed: "; *c; c++)
-            text.append(*c);
-        uint32_t end_at = last.at.at + last.length - written.base;
-        for (uint32_t i = from.at - written.base; i < end_at; i++)
-            text.append(written.text[i]);
-        FormatPiece piece = text_piece(unit, text.data(), text.size());
-        call->format = unit.pool.list(&piece, 1);
-        if (take(TokenKind::Comma) && !at(end))
-            format_arguments(call);
-        break;
-    }
-    case Macro::AssertEqual:
-    case Macro::AssertNotEqual:
-        call->left = expression();
-        expect(TokenKind::Comma);
-        call->right = expression();
-        if (take(TokenKind::Comma) && !at(end))
-            format_arguments(call);
-        break;
-    case Macro::Write:
-    case Macro::WriteLine:
-        call->left = expression();
-        if (take(TokenKind::Comma) && !at(end))
-            format_arguments(call);
-        break;
-    default:
-        if (!at(end))
-            format_arguments(call);
-        break;
-    }
-    expect(end);
-    return call;
-}
-
 /* ---- statements ---- */
 
 Block *Parser::block()
 {
     auto *b = unit.pool.make<Block>();
+    if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Block) {
+        advance();
+        b = block();
+        expect(TokenKind::CloseGroup);
+        return b;
+    }
     b->at = current.at;
+    if (matching && at(TokenKind::LeftBrace)) {
+        skip_tree();
+        return b;
+    }
     b->scope = unit.pool.make<Module>();
     b->scope->at = current.at;
     b->scope->parent = scope;
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
     scope = b->scope;
+    const MacroRules *outside = textual;
     bool saved = no_struct;
     no_struct = false;
     expect(TokenKind::LeftBrace);
@@ -890,6 +750,7 @@ Block *Parser::block()
     expect(TokenKind::RightBrace);
     no_struct = saved;
     scope = scope->parent;
+    textual = outside;
     b->statements = unit.pool.list(statements);
     return b;
 }
@@ -913,24 +774,6 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     out.append(s);
 }
 
-/* an expression that ends a statement without a semicolon */
-static bool is_block_like(const Expression &e)
-{
-    if (e.is_parenthesized)
-        return false;
-    switch (e.kind) {
-    case Expression::Kind::Block:
-    case Expression::Kind::If:
-    case Expression::Kind::While:
-    case Expression::Kind::Loop:
-    case Expression::Kind::For:
-    case Expression::Kind::Match:
-        return true;
-    default:
-        return false;
-    }
-}
-
 void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
 {
     if (take(TokenKind::Semicolon))
@@ -939,26 +782,32 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
     if (at_item()) {
         if (!scope->number)
             scope->number = ++unit.blocks_numbered;
+        Statement s;
+        s.at = current.at;
+        bool defines = at_word("macro_rules") && !given.is_left_out;
         item(given);
+        s.defines = textual;
+        if (defines && !failed)
+            out.append(s);
         return;
     }
     size_t before = out.size();
+    bool was_matching = matching;
+    matching = matching || given.is_left_out;
     if (at(TokenKind::Let))
         let_statement(out);
-    else
+    else if (!macro_statement(out, tail))
         expression_statement(out, tail);
+    matching = was_matching;
     if (given.is_left_out) {
         out.resize(before);
         tail = nullptr;
     }
 }
 
-void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
+static bool starts_with_block(TokenKind first)
 {
-    Statement s;
-    s.at = current.at;
-    bool starts_block = false;
-    switch (current.kind) {
+    switch (first) {
     case TokenKind::LeftBrace:
     case TokenKind::Unsafe:
     case TokenKind::If:
@@ -967,11 +816,22 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
     case TokenKind::For:
     case TokenKind::Match:
     case TokenKind::Lifetime:
-        starts_block = true;
-        break;
+        return true;
     default:
-        break;
+        return false;
     }
+}
+
+void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
+{
+    Statement s;
+    s.at = current.at;
+    TokenKind first = current.kind;
+    /* ($e:expr of a block too) */
+    if (at(TokenKind::OpenGroup) && (current.fragment == Fragment::Block ||
+                                     current.fragment == Fragment::Expression))
+        first = ahead(1).kind;
+    bool starts_block = starts_with_block(first);
     /* reference.statements.expression: a block-like expression is a statement
        of its own, `*x` after it another one; only a . or ? goes on with it */
     if (starts_block) {
@@ -981,7 +841,7 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
     } else {
         s.value = expression();
     }
-    if (at(TokenKind::RightBrace)) {
+    if (at(TokenKind::RightBrace) || at(TokenKind::End)) {
         tail = s.value;
         return;
     }

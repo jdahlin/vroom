@@ -65,6 +65,12 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
 
 void Checker::check_statement(Statement &s)
 {
+    if (s.defines) {
+        auto *place = unit.pool.make<Local>();
+        place->macro = s.defines;
+        scope.append(place);
+        return;
+    }
     if (!s.pattern) {
         if (s.has_semicolon)
             check(s.value, nullptr);
@@ -277,6 +283,24 @@ Type *Checker::check_for(Expression *e)
 }
 
 /* return, break, continue */
+/* whether a jump's label is the loop's, as find_local() says of variables */
+bool Checker::is_label(const Expression &jump, const Expression &loop) const
+{
+    if (jump.name != loop.name)
+        return false;
+    uint32_t expansion = jump.name_at.expansion;
+    while (expansion != loop.name_at.expansion && expansion) {
+        const Expansion &e = unit.expansions[expansion];
+        const Module *m = e.macro->scope;
+        while (m && m != loop.block->scope)
+            m = m->parent;
+        if (!m)
+            return false;
+        expansion = e.outside;
+    }
+    return expansion == loop.name_at.expansion;
+}
+
 Type *Checker::check_jump(Expression *e)
 {
     if (e->kind == Expression::Kind::Return) {
@@ -291,7 +315,7 @@ Type *Checker::check_jump(Expression *e)
         return types.never;
     }
     OpenLoop *target = loops;
-    while (e->name && target && target->loop->name != e->name)
+    while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
     if (!target) {
         if (e->name)

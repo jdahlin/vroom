@@ -2,7 +2,7 @@
  * unit.cpp: a crate's memory, source texts, interned names and diagnostics
  * (unit.h).
  */
-#include "unit.h"
+#include "macros.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -141,12 +141,17 @@ bool Unit::load(const char *path, uint32_t &source)
     return true;
 }
 
-Place Unit::place_of(Location at) const
+const SourceText *Unit::place_of_source(Location at) const
 {
     size_t of = sources.size() - 1;
     while (of && sources[of].base > at.at)
         of--;
-    Place place{.source = &sources[of], .line = 1, .column = 1};
+    return &sources[of];
+}
+
+Place Unit::place_of(Location at) const
+{
+    Place place{.source = place_of_source(at), .line = 1, .column = 1};
     uint32_t offset = at.at - place.source->base;
     for (uint32_t i = 0; i < offset && i < place.source->length; i++) {
         /* (a column counts characters: not UTF-8's continuation bytes) */
@@ -158,6 +163,19 @@ Place Unit::place_of(Location at) const
         }
     }
     return place;
+}
+
+std::string_view Unit::text_at(const Token &token) const
+{
+    const SourceText &source = *place_of_source(token.at);
+    return {source.text + (token.at.at - source.base), token.length};
+}
+
+Location Unit::outermost_call(Location at) const
+{
+    while (at.expansion)
+        at = expansions[at.expansion].call;
+    return at;
 }
 
 /* the source line of `place` with a caret below its column */
@@ -192,7 +210,8 @@ void Unit::report(Location at, const char *code, const char *format,
        set of arguments) */
     if (code)
         for (const Reported &r : reported)
-            if (r.at.at == at.at && !strcmp(r.code, code))
+            if (r.at.at == at.at && r.at.expansion == at.expansion &&
+                !strcmp(r.code, code))
                 return;
     if (code)
         reported.append({.at = at, .code = code});
@@ -205,6 +224,17 @@ void Unit::report(Location at, const char *code, const char *format,
         dprintf(errfd, " [%s]", code);
     dprintf(errfd, "\n");
     show_line(errfd, place);
+    if (!at.expansion)
+        return;
+    const Expansion &from = expansions[at.expansion];
+    Place call = place_of(outermost_call(at));
+    dprintf(errfd, "%s:%u:%u: note: in a call of `%.*s!`", call.source->path,
+            call.line, call.column, length_of(from.macro->name),
+            text_of(from.macro->name));
+    if (from.call.expansion)
+        dprintf(errfd, " that this one led to");
+    dprintf(errfd, "\n");
+    show_line(errfd, call);
 }
 
 void Unit::error(Location at, const char *code, const char *format, ...)

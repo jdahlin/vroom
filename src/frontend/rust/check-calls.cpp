@@ -185,7 +185,7 @@ Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
     const PathSegment &s = path.last();
     Local *local = nullptr;
     if (segments == 1 && !path.of && !path.is_global)
-        local = find_local(s.name);
+        local = find_local(s.name, s.at.expansion);
     if (local) {
         e->local = local;
         return local->type;

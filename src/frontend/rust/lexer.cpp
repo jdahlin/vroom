@@ -26,6 +26,9 @@ static constexpr auto spellings = std::to_array<const char *>({
     "a C string",
     "a character",
     "a byte",
+    "a macro's fragment",
+    "the end of a macro's fragment",
+    "$crate",
     "(",
     ")",
     "{",
@@ -167,7 +170,7 @@ class Lexer
   private:
     Location here() const
     {
-        return {base + at};
+        return {.at = base + at};
     }
     /* (the text ends in a NUL) */
     char next(uint32_t ahead = 1) const
@@ -186,7 +189,7 @@ class Lexer
     void raw_string(Token &made, TokenKind kind);
     uint32_t escape(bool bytes);
     uint32_t character();
-    void append_character(uint32_t c);
+    bool check_delimiters();
     void punctuation(Token &made);
 
     Unit &unit;
@@ -283,7 +286,8 @@ void Lexer::number(Token &made)
         bytes.append(static_cast<uint8_t>(text[at]));
     }
     if (radix != 10 && bytes.empty())
-        unit.error({base + start}, "E0768", "no valid digits in this number");
+        unit.error({.at = base + start}, "E0768",
+                   "no valid digits in this number");
     /* 1.5, 1. (not 1..2, 1.max(2)) */
     if (radix == 10 && at < length && text[at] == '.' && next() != '.' &&
         !is_name_start(next())) {
@@ -326,7 +330,8 @@ void Lexer::number(Token &made)
             strtod(static_cast<const char *>(static_cast<void *>(bytes.data())),
                    nullptr);
     } else if (too_large) {
-        unit.error({base + start}, nullptr, "integer literal is too large");
+        unit.error({.at = base + start}, nullptr,
+                   "integer literal is too large");
     }
 }
 
@@ -413,7 +418,7 @@ uint32_t Lexer::escape(bool of_bytes)
     }
 }
 
-void Lexer::append_character(uint32_t c)
+void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c)
 {
     if (c < 0x80) {
         bytes.append(static_cast<uint8_t>(c));
@@ -490,7 +495,7 @@ void Lexer::string(Token &made, TokenKind kind)
         if (one_byte)
             bytes.append(static_cast<uint8_t>(c));
         else
-            append_character(c);
+            append_utf8(bytes, c);
     }
     if (at >= length)
         unit.error(start, "E0765", "unterminated double quote string");
@@ -598,6 +603,50 @@ void Lexer::token(Token &made)
     }
 }
 
+/* whether each ( [ { has its own ) ] }: what is not is reported */
+bool Lexer::check_delimiters()
+{
+    OwnedArray<Token> open;
+    for (const Token &t : out) {
+        TokenKind closed = TokenKind::End;
+        switch (t.kind) {
+        case TokenKind::LeftParenthesis:
+        case TokenKind::LeftBrace:
+        case TokenKind::LeftBracket:
+            open.append(t);
+            continue;
+        case TokenKind::RightParenthesis:
+            closed = TokenKind::LeftParenthesis;
+            break;
+        case TokenKind::RightBrace:
+            closed = TokenKind::LeftBrace;
+            break;
+        case TokenKind::RightBracket:
+            closed = TokenKind::LeftBracket;
+            break;
+        default:
+            continue;
+        }
+        const char *spelled = token_spelling(t.kind);
+        if (open.empty()) {
+            unit.error(t.at, nullptr, "unexpected closing delimiter: `%s`",
+                       spelled);
+            return false;
+        }
+        if (open[open.size() - 1].kind != closed) {
+            unit.error(t.at, nullptr, "mismatched closing delimiter: `%s`",
+                       spelled);
+            return false;
+        }
+        open.resize(open.size() - 1);
+    }
+    if (open.empty())
+        return true;
+    unit.error(open[open.size() - 1].at, nullptr,
+               "this file contains an unclosed delimiter");
+    return false;
+}
+
 void Lexer::run()
 {
     if (length > 1 && text[0] == '#' && text[1] == '!' && next(2) != '[')
@@ -608,7 +657,9 @@ void Lexer::run()
         Token made;
         made.at = here();
         if (at >= length) {
-            made.at = {base + length};
+            made.at = {.at = base + length};
+            if (!check_delimiters())
+                out.resize(0);
             out.append(made);
             return;
         }
