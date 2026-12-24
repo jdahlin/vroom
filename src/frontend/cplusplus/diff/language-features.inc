@@ -43,6 +43,8 @@ LANGUAGE_FEATURE(SizeTSuffix, "size_t_suffix", Cplusplus23, Never, "P0330R8: lit
 LANGUAGE_FEATURE(NamedUniversalCharacterNames, "named_universal_character_names", Cplusplus23, Never,
                  "P2071R2: named universal character escapes")
 LANGUAGE_FEATURE(DelimitedEscapeSequences, "delimited_escape_sequences", Cplusplus23, Never, "P2290R3: delimited escape sequences")
+LANGUAGE_FEATURE(SimplerImplicitMove, "simpler_implicit_move", Cplusplus23, Never,
+                 "P2266R3: a returned implicitly movable entity is an xvalue")
 /* C++26 */
 LANGUAGE_FEATURE(RawStringDelimiterDollarAtGrave, "raw_string_delimiter_dollar_at_grave", Cplusplus26, Never,
                  "P2558R2: $ @ ` in the basic character set")

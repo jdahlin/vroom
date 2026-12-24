@@ -26,6 +26,7 @@
 #include "frontend/cplusplus/compile.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/pp/dircache.h"
+#include "frontend/rust/compile.h"
 
 namespace driver
 {
@@ -256,6 +257,12 @@ static void job_pp_options_finish(driver::Job *job,
            preprocessor only reports the code generator's diagnostics, so it
            reads neither (a C rule must not end the C++ job); unless it
            parses this preprocessor's tokens */
+        job->pp_options.predef = "";
+        job->pp_options.main_src = "";
+        job->pp_options.main_len = 0;
+    }
+    if (job->rust) {
+        /* (it only reports the code generator's diagnostics) */
         job->pp_options.predef = "";
         job->pp_options.main_src = "";
         job->pp_options.main_len = 0;
@@ -501,6 +508,27 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
 #endif
 }
 
+/* a Rust crate (frontend/rust, doc/PLAN-rust.md) */
+static int job_compile_rust(const driver::Job *job, pp::Context *p,
+                            const driver::Environment *env,
+                            const cc::Options &co)
+{
+    rust::CompileOptions o;
+    o.path = job->main_file;
+    if (!strcmp(o.path, "-"))
+        o.path = "<stdin>";
+    o.text = job->stdin_src;
+    o.text_length = job->stdin_len;
+    o.directory = env->cwd;
+    o.sysroot = job->sysroot;
+    o.is_msvc = job->target_msvc;
+    o.errfd = job->errfd;
+    int failed = rust::compile(o, p, &co);
+    if (pp::error_count(p))
+        failed = 1;
+    return failed;
+}
+
 /* whether a loop that does nothing may be taken to end: -f[no-]finite-loops, else C11 and
    later and C++, as clang */
 static int job_finite_loops(const driver::Job *job)
@@ -541,6 +569,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
                              (job->target_x64 && (job->no_sse || job->no_sse2)),
         .no_red_zone = job->no_red_zone,
         .fast_math = job->fast_math && (job->math_flags & 7) == 7,
+        .fp_environment = job->rounding_math || job->strict_exceptions,
         .no_math_errno = !!(job->math_flags & 2),
         .no_fp_contract = job->no_fp_contract,
         .no_jump_tables = job->no_jump_tables,
@@ -667,7 +696,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
         unsigned long long t1 = driver::clock_nanoseconds();
         port::Perf v1 = port::performance_now();
 
-        if (job->cxx)
+        if (job->rust)
+            job->status = driver::job_compile_rust(job, p, env, co);
+        else if (job->cxx)
             job->status = driver::job_compile_cplusplus(job, p, env, &co);
         else {
             if (cc::translation_unit_run(p, &co) || pp::error_count(p)) {

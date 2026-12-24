@@ -976,7 +976,12 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
         if (*builtin)
             return **builtin;
     }
-    if (dependent_arguments && !call.parenthesized &&
+    /* [basic.lookup.argdep]/3: nothing is looked up by the arguments where a
+       class member is found: (f)() is f() */
+    bool as_name = !call.parenthesized;
+    if (auto first = found.first())
+        as_name = as_name || first->scope().kind() == ScopeKind::Class;
+    if (dependent_arguments && as_name &&
         (found.empty() || found.first()->as_function() ||
          found.first()->as_template()))
         return waiting_call(call, name, found);
@@ -2087,6 +2092,18 @@ static Optional<Function> made_from(Function f)
     return from->as_function();
 }
 
+/* [class.dtor]/15: a call that uses the default argument `made` destroys the
+   parameter, whose class nothing may have completed before */
+static Analysed<Expression> used_default(Context &context, Location at,
+                                         Parameter parameter,
+                                         Analysed<Expression> made)
+{
+    if (made && !context.within.unevaluated)
+        if (auto c = parameter.type.as_class())
+            context.mark_constructed(*c, at);
+    return made;
+}
+
 Analysed<Expression>
 ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
 {
@@ -2104,8 +2121,10 @@ ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
             for (Parameter written : pattern->parameters())
                 if (written.default_argument &&
                     written.where == parameter.where)
-                    return TemplateRules(context).function_default_argument(
-                        called, *written.default_argument);
+                    return used_default(
+                        context, at, parameter,
+                        TemplateRules(context).function_default_argument(
+                            called, *written.default_argument));
         /* (its analysis failed, and was reported) */
         Optional<Class> of;
         if (auto owner = called.scope().owner())
@@ -2133,8 +2152,9 @@ ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
             return context.not_yet(parameter.where, "dcl.fct.default",
                                    "a default argument used before it is "
                                    "analysed");
-        return TemplateRules(context).function_default_argument(
-            called, *parameter.default_argument);
+        return used_default(context, at, parameter,
+                            TemplateRules(context).function_default_argument(
+                                called, *parameter.default_argument));
     }
     return context.not_yet(called.where(), "dcl.fct.default",
                            "this default argument");

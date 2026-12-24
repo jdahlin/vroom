@@ -13,6 +13,7 @@
 #include "../expression/constant-expression.h"
 #include "../class/abstract-classes.h"
 #include "declarations.h"
+#include "symbol-pragmas.h"
 #include "../basic/allocation-functions.h"
 #include "../../context/expression-nodes.h"
 #include "../template/templates.h"
@@ -546,7 +547,12 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                     context.location(meaning->id));
         !same)
         return same;
-    return variable_effects(*defined, meaning->effects);
+    if (Checked checked = variable_effects(*defined, meaning->effects);
+        !checked)
+        return checked;
+    defined->add_pragma_visibility(context, context.location(meaning->id));
+    SymbolPragmaRules(context).declared(*defined);
+    return done;
 }
 
 /* [ext:gnu_attributes] [impl.clang] auto deduced from a name declared
@@ -854,6 +860,8 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
         !same)
         return same;
     function.add_symbol_attributes(context, asked);
+    function.add_pragma_visibility(context, context.location(meaning.id));
+    SymbolPragmaRules(context).declared(function);
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))
         function.mark_nonnull(context);

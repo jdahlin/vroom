@@ -206,6 +206,11 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
             }
             common::buffer_format_append(b, "%s%s", selected, selected_2);
         }
+        /* (what is above a value of at most 4 bytes in its register is not specified) */
+        if (VIR_GROUP_PIECE_COUNT(w0) == 1 &&
+            VIR_GROUP_CLASS(w0, 0) == vir::VirClassInt && VIR_GROUP_SIZE(w1) &&
+            VIR_GROUP_SIZE(w1) <= 4)
+            common::buffer_format_append(b, " %u", VIR_GROUP_SIZE(w1));
         break;
     }
 }
@@ -429,6 +434,15 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         if (fl & vir::VirInsnFlagExact)
             vir::print_append(p, " exact");
         break;
+    case vir::Op::Param:
+    case vir::Op::Ret:
+        if (fl & vir::VirInsnFlagNarrowByte)
+            vir::print_append(p, " byte");
+        if (fl & vir::VirInsnFlagNarrowHalf)
+            vir::print_append(p, " half");
+        if (fl & vir::VirInsnFlagMs)
+            vir::print_append(p, " signed");
+        break;
     case vir::Op::Clz:
     case vir::Op::Ctz:
         if (fl & vir::VirInsnFlagNz)
@@ -623,6 +637,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
             vir::print_append_format(p, "param 0xffff.%u", in->b);
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
+        vir::print_flags_append(p, in);
         return;
     case vir::VirFormVshuffle:
         vir::print_append(p, "vshuffle ");
@@ -900,6 +915,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         if (n)
             vir::print_append(p, " ");
         vir::print_list_values_append(p, in->c + 1, n, nullptr);
+        vir::print_flags_append(p, in);
         return;
     }
     case vir::VirFormNone:
@@ -1030,6 +1046,8 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
             vir::print_append(p, " cold");
         if (k->flags & vir::VirBlockFlagLpad)
             vir::print_append(p, " lpad");
+        if (k->flags & vir::VirBlockFlagShort)
+            vir::print_append(p, " short");
         vir::print_append(p, ":\n");
         {
             uint32_t skip = np, dv = vir::debug_value_first(f, k->first);

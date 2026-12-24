@@ -739,6 +739,7 @@ Analysed<Expression> StatementRules::case_constant(Expression written,
         if (*arithmetic)
             converted = **arithmetic;
     }
+    ConstantExpressionRules(context).constant_evaluated(converted);
     auto constant = initialization.constant_value(converted);
     if (!constant)
         return constant.failure();

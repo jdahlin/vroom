@@ -167,6 +167,9 @@ VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
     /* -Oz: clang runs no loop vectorizer by default (-Os does) */
     if (job->optimize_minimum_size && !job->optimization[DRIVER_OPT_vectorize])
         on[DRIVER_OPT_vectorize] = false;
+    /* -Os and -Oz: nor does it make loops longer */
+    if (job->optimize_size && !job->optimization[DRIVER_OPT_unroll_loops])
+        on[DRIVER_OPT_unroll_loops] = false;
     cc::Optimizations result = {
 #define X(field, name, level) .field = on[DRIVER_OPT_##field],
         CC_OPTIMIZATIONS(X)

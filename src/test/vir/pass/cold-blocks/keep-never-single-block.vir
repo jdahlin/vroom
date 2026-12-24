@@ -1,0 +1,15 @@
+; FORMAT: diff
+-; PASSES: canon,cold-blocks
+-; CHANGES: no
+-; EQUIV: @f 0 0 ; @f 0 5 ; @f 5 0 ; @f 5 5 ; @f -1 5 ; @f 5 -1 ; @f 7 3
+-; one block
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  trap
+}

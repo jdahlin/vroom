@@ -209,6 +209,30 @@ static void unwound_registers_clobber(vir::RegisterConstraint *x, bool windows)
     x->clobbered[1] |= ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
 }
 
+/* in's two operands may trade places: it takes the register of whichever dies.  (Not scalar
+   additions of integers, which are lea and have a destination of their own.) */
+static bool x64_vir_operands_commute(const vir::Insn &in)
+{
+    switch (in.op) {
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Fadd:
+    case vir::Op::Fmul:
+        return true;
+    case vir::Op::Add:
+    case vir::Op::Umulhi:
+        return vir::type_is_vector(in.type);
+    case vir::Op::X86:
+        return vir::type_size(in.type) == 16 &&
+               !(in.c & (X64X86Shift | X64X86Unary | X64X86Immediate)) &&
+               x64_vir_vector_commutes(x64_x86_code_mnemonic(in.c));
+    default:
+        return false;
+    }
+}
+
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx)
 {
@@ -408,6 +432,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
          i->op == vir::Op::Or || i->op == vir::Op::Xor ||
          i->op == vir::Op::Umulhi || i->op == vir::Op::Lshr))
         x->flags |= vir::VirConstraintFlagTied;
+    if (x64_vir_operands_commute(*i))
+        x->flags |= vir::VirConstraintFlagCommutative;
     switch (i->op) {
     case vir::Op::Crc32c64:
     case vir::Op::Sub:
@@ -430,7 +456,14 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Fmin:
     case vir::Op::Fmax:
     case vir::Op::Vhalf: /* (the low half is in place) */
+    case vir::Op::Vwiden:
+    case vir::Op::Vnarrow:
         x->flags |= vir::VirConstraintFlagTied;
+        break;
+    case vir::Op::Bitcast: /* (the same bits: no instruction in place) */
+        if (vir::register_class(f->insns[i->a].type) ==
+            vir::register_class(i->type))
+            x->flags |= vir::VirConstraintFlagTied;
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:

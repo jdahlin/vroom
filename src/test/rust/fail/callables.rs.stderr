@@ -1,0 +1,9 @@
+callables.rs:9:5: error: the trait bound `fn item a: Fn<(u8,)>` is not satisfied [E0277]
+    9 |     f(a);
+      |     ^
+callables.rs:10:5: error: type mismatch resolving `<fn item a as Fn>::Output == u8` [E0271]
+   10 |     g(a);
+      |     ^
+callables.rs:11:5: error: the trait bound `i32: Fn<(u8,)>` is not satisfied [E0277]
+   11 |     f(3);
+      |     ^

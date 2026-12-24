@@ -5,6 +5,40 @@
 namespace cplusplus::codegen::virbuild
 {
 
+/* [ext:gnu_attributes] the always_inline function a callee names through its address, `(&f)(x)`
+   or a template argument's ([temp.param]/6), whose body stands in place of this call too; any
+   other callee as it is: its address is called, and a builtin is known by its spelling */
+SemanticIndex Emitter::always_inline_named(SemanticIndex callee)
+{
+    SemanticIndex named = callee;
+    for (;;) {
+        const SemanticNode &x = node(named);
+        if (x.kind == SemanticNode::Kind::Address)
+            named = x.as<SemanticNode::Kind::Address>().operand();
+        else if (x.kind == SemanticNode::Kind::Indirection)
+            named = x.as<SemanticNode::Kind::Indirection>().operand();
+        else if (x.kind == SemanticNode::Kind::Conversion &&
+                 static_cast<ConversionKind>(x.op) ==
+                     ConversionKind::FunctionToPointer)
+            named = x.as<SemanticNode::Kind::Conversion>().operand();
+        else
+            break;
+    }
+    if (node(named).kind != SemanticNode::Kind::Entity)
+        return callee;
+    const Entity &f = a.entity_table[node(named).declared_a()];
+    if (f.kind != Entity::Kind::Function ||
+        !f.gnu_flags.has(GnuFlag::AlwaysInline) ||
+        f.gnu_flags.has(GnuFlag::CompilerBuiltin))
+        return callee;
+    /* (one of more target features than this function has is called, as clang) */
+    if (named != callee &&
+        !r.unit.may_inline(r.unit.symbol_of(node(named).declared_a()),
+                           {.index = r.symbol}))
+        return callee;
+    return named;
+}
+
 Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
 {
     auto call_node = n.as<SemanticNode::Kind::Call>();
@@ -48,6 +82,8 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         static_cast<ConversionKind>(node(named).op) ==
             ConversionKind::FunctionToPointer)
         named = node(named).as<SemanticNode::Kind::Conversion>().operand();
+    else
+        named = always_inline_named(named);
     if (node(named).kind != SemanticNode::Kind::Entity ||
         a.entity_table[node(named).declared_a()].kind !=
             Entity::Kind::Function) {
@@ -381,8 +417,13 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
        operator */
     right_first = call_node.right_first() && !call_node.object();
     psabi_calls(symbol, node(named).at, f.type, items);
-    return call_symbol(b->symbol_address(symbol.index), f.type,
-                       function_cannot_throw(f), object, items, into);
+    Value called = call_symbol(b->symbol_address(symbol.index), f.type,
+                               function_cannot_throw(f), object, items, into);
+    /* [dcl.attr.noreturn]/2: what follows is not reached ([impl.clang] at -O0 the rest of the
+       expression is still lowered: what it names has a symbol) */
+    if (f.gnu_flags.has(GnuFlag::Noreturn) && !*why && !r.keep_variables)
+        b->trap();
+    return called;
 }
 
 } // namespace cplusplus::codegen::virbuild

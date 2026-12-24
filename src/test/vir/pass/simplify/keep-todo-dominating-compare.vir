@@ -1,0 +1,28 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: no
+-; EQUIV: @f 3 9 ; @f 9 3 ; @f -1 4 ; @f 0 0
+-; a comparison is made again in its block, where its reader finds the flags; a value read as a
+-; number could be shared
+vir 1
+target x86_64-linux
+-sig %p = (int, int) -> int
+-func @f %p {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.slt v0, v1
+  v3:i64 = ext.4u v2
+  v4:i32 = icmp.eq v0, 3
+  brif v4, b1, b2
+b1:
+  ret v3
+b2:
+  v5:i32 = icmp.slt v0, v1
+  v6:i64 = ext.4u v5
+  v7:i64 = add v6, v1
+  ret v7
+}

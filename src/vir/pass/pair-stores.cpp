@@ -98,12 +98,18 @@ int distance(const LaneStore &x, const LaneStore &y)
     return 0;
 }
 
-/* whether the two are better stored as one */
-bool are_a_pair(const vir::Function *f, const LaneStore &x, const LaneStore &y)
+/* whether the two are better stored as one; is_strict: not wider than its claimed alignment */
+bool are_a_pair(const vir::Function *f, const LaneStore &x, const LaneStore &y,
+                bool is_strict)
 {
     const int apart = distance(x, y);
 
     if (!apart)
+        return false;
+    uint32_t low = x.insn;
+    if (apart < 0)
+        low = y.insn;
+    if (is_strict && VIR_INSN_FLAG_ALIGN_LOG2(f->insns[low].flags) < 4)
         return false;
     if (x.vector && x.vector == y.vector && x.lane != y.lane)
         return (x.lane == 0) == (apart == 8);
@@ -112,7 +118,7 @@ bool are_a_pair(const vir::Function *f, const LaneStore &x, const LaneStore &y)
 
 /* the block's pairs, in mark; how many */
 uint32_t block_pairs(const vir::Function *f, const vir::Block &k,
-                     const uint8_t *escaped, uint32_t *mark)
+                     const uint8_t *escaped, bool is_strict, uint32_t *mark)
 {
     std::array<LaneStore, LANE_STORES_MAX> pending = {};
     uint32_t count = 0, joined = 0;
@@ -143,7 +149,7 @@ uint32_t block_pairs(const vir::Function *f, const vir::Block &k,
         }
         for (uint32_t j = 0; j < count; j++) {
             const bool pair = (store.vector || store.is_double) &&
-                              are_a_pair(f, pending[j], store);
+                              are_a_pair(f, pending[j], store, is_strict);
 
             if (pair) {
                 mark[pending[j].insn] = GONE;
@@ -214,7 +220,8 @@ bool pair_stores_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t joined = 0;
 
     for (uint32_t b = 0; b < block_count; b++)
-        joined += block_pairs(f, f->blocks[b], escaped, mark);
+        joined +=
+            block_pairs(f, f->blocks[b], escaped, ctx->aligned_accesses, mark);
     if (!joined)
         return false;
     vir::Editor ed(f);

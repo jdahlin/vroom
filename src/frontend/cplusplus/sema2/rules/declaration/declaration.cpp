@@ -20,6 +20,7 @@
  * alternatives themselves)
  */
 #include "declarations.h"
+#include "symbol-pragmas.h"
 #include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
@@ -56,6 +57,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
     uint32_t errors = context.errors();
     Optional<Declaration> last = context.scope().last();
     PackNames own(context);
+    SymbolPragmaRules(context).before(written);
     analyse_declaration(written);
     if (holds)
         return;
@@ -153,12 +155,11 @@ namespace cplusplus::sema2
 void DeclarationRules::linkage_specification(LinkageSpecification written)
 {
     SyntaxElement language = written.string_literal();
-    std::array<char, 16> text{};
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, text.data(), text.size() - 1);
-    size_t n = context.spelling(language, &spelled);
-    bool c = !spelled.failed && n == 3 && !memcmp(spelled.p, "\"C\"", 3);
-    bool cxx = !spelled.failed && n == 5 && !memcmp(spelled.p, "\"C++\"", 5);
+    OwnedBuffer spelled;
+    size_t n = context.spelling(language, spelled.get());
+    std::string_view text(spelled.data(), n);
+    bool c = text == "\"C\"";
+    bool cxx = text == "\"C++\"";
     if (!c && !cxx) {
         context.ill_formed(language, "dcl.link", "unknown linkage language");
         return;

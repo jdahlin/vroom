@@ -102,7 +102,9 @@ void Context::mark_initializers_name_place(Class c)
 
 void Context::mark_constructed(Class c, Location at, bool destroyed)
 {
-    if (!c.is_defined())
+    /* ([temp.inst]/4: a templated entity's own definition makes no object:
+       each instantiation of it does) */
+    if (!c.is_defined() || scope().is_templated())
         return;
     bool constructed = get_record(c).constructed;
     if (constructed && (get_record(c).destroyed || !destroyed))

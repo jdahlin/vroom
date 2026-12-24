@@ -280,6 +280,9 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         return 0;
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
+    if (b >= pp::PpBuiltinIsTargetArchitecture &&
+        b <= pp::PpBuiltinIsTargetVariantEnvironment)
+        return pp::target_query_answer(p->options, b, name);
     if (b == pp::PpBuiltinHasConstexprBuiltin) {
         int answer = pp::constexpr_builtin_answer(p, name);
 

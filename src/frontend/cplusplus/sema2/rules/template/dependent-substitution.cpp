@@ -490,6 +490,8 @@ Substitution::dependent(Expression pattern,
             if (auto naming = found.naming())
                 owner = Declaration(*naming);
             if (owner)
+                known_outside(*owner);
+            if (owner)
                 if (auto instance = instance_of(*owner);
                     instance && instance->as_class()) {
                     if (Checked made = TemplateRules(context).complete(

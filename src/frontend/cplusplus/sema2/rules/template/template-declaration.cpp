@@ -1234,6 +1234,35 @@ Checked DeclarationRules::parameters_distinct(
     return done;
 }
 
+/* whether `given` has the identifier `name` */
+static bool names(Context &context, SyntaxElement given, Name name)
+{
+    ScratchFrame<SyntaxElement> tokens(context.scratch);
+    syntax::tokens_of(given, &tokens);
+    for (SyntaxElement token : tokens)
+        if (token.is_identifier() && context.name(token) == name)
+            return true;
+    return false;
+}
+
+/* the scope parameter `i`'s default argument is in: [basic.scope.pdecl]/12:
+   "The point of declaration for a template parameter is immediately after its
+   complete template-parameter", so a default that names its own parameter
+   names what is outside (template <class A = A<int>>) */
+static Scope default_argument_scope(Context &context, uint32_t i,
+                                    SyntaxElement given,
+                                    const ScratchFrame<TemplateParameter> &all)
+{
+    Scope region = context.scope();
+    if (!given || !all[i].name || !names(context, given, *all[i].name))
+        return region;
+    ScratchFrame<TemplateParameter> earlier(context.scratch);
+    for (uint32_t k = 0; k < i; k++)
+        earlier.append(all[k]);
+    EnteredScope outside(context, *region.enclosing());
+    return context.template_parameter_scope(earlier, region.template_levels());
+}
+
 /* [temp.param]/12: "A default template-argument is a template-argument
    ([temp.arg]) specified after = in a template-parameter"; analysed here,
    in the parameters' scope, for each use to substitute the arguments
@@ -1291,6 +1320,9 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     parameter.default_template = named->template_index();
                     return done;
                 }
+                EnteredScope declared(
+                    context,
+                    default_argument_scope(context, i, given, *parameters));
                 Analysed<Type> type = Failed{Failure::Diagnosed};
                 if (given.is_token())
                     type = simple_type_specifier(given);
@@ -1308,6 +1340,9 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     return done;
                 /* (a constant expression: no immediate invocation of its own,
                    and evaluated where it is used) */
+                EnteredScope declared(
+                    context,
+                    default_argument_scope(context, i, given, *parameters));
                 Restore<bool> immediate(context.nesting.immediate, true);
                 auto value = ExpressionRules(context).expression(given);
                 if (!value)
@@ -2013,6 +2048,8 @@ void DeclarationRules::class_template(
                 return;
             if (!(effects.symbol == SymbolAttributes()))
                 (void)no_effects(context, effects);
+            declared->add_pragma_visibility(context,
+                                            context.location(s.identifier()));
         },
     });
 }

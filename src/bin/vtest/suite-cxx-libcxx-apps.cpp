@@ -2,7 +2,7 @@
 // src/test/libcxx-apps includes one std header and uses it; `v++ -x c++ -std=c++20 -c` compiles it
 // against libc++ (no run) at -O0 for all, and -O1..-O3 for the ones in DEEP.  A refusal (an error with
 // a reason, exit 1) or success passes; a signal, an abort or any other status fails.  With -fsema2 (x86-64, at
-// -O0) each shall compile: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
+// -O0) each shall compile, in C++20 and C++23: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
 #include "check.h"
 #include "collector.h"
@@ -61,14 +61,15 @@ bool deep(const char *name)
     return found;
 }
 
-/* the status of `path` compiled at -O`level`, its messages in `err` */
+/* the status of `path` compiled at -O`level` in the edition `standard`, its
+   messages in `err` */
 int compile_app(const AppsContext &apps, const char *path, int index, int level,
-                bool sema2, char **err)
+                bool sema2, const char *standard, char **err)
 {
     char *object =
         text_format("%s/apps-%d-%d-%d.o", apps.scratch, index, level, sema2);
     Array<char *> args;
-    for (const char *a : std::array<const char *, 5>{"-x", "c++", "-std=c++20",
+    for (const char *a : std::array<const char *, 5>{"-x", "c++", standard,
                                                      "-nostdinc++", "-isystem"})
         args.add() = text_dup(a);
     args.add() = apps.library;
@@ -94,8 +95,8 @@ char *judge_apps(void *, const Instance &instance)
     if (deep(name))
         levels = 4;
     for (int level = 0; level < levels; level++) {
-        int status =
-            compile_app(apps, path, instance.index, level, false, &err);
+        int status = compile_app(apps, path, instance.index, level, false,
+                                 "-std=c++20", &err);
         if (status != 0 && status != 1)
             return text_format("-O%d: exit %d", level, status);
     }
@@ -103,9 +104,14 @@ char *judge_apps(void *, const Instance &instance)
        does not know: chrono.cpp is refused there, by either analysis) */
     if (strcmp(suite_host.cpu, "x86_64"))
         return nullptr;
-    int status = compile_app(apps, path, instance.index, 0, true, &err);
-    if (status != 0)
-        return text_format("-fsema2: exit %d: %.300s", status, err);
+    for (const char *standard :
+         std::array<const char *, 2>{"-std=c++20", "-std=c++23"}) {
+        int status =
+            compile_app(apps, path, instance.index, 0, true, standard, &err);
+        if (status != 0)
+            return text_format("-fsema2 %s: exit %d: %.300s", standard, status,
+                               err);
+    }
     return nullptr;
 }
 

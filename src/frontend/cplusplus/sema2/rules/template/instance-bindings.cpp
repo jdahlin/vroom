@@ -125,6 +125,9 @@ Checked Substitution::member_specialization(Declaration named)
                 TemplateRules(context).local_enumeration(*this, *enumeration);
             !made)
             return made;
+    /* (a member template's specialization, in the constraint of a guide whose
+       arguments are known) */
+    known_outside(named);
     if (instances.empty())
         return done;
     if (instance_of(named))
@@ -237,6 +240,19 @@ void Substitution::instantiate_outside()
     current_instantiation(outside_of->pattern, *c);
 }
 
+void Substitution::map_outside(Declaration named)
+{
+    if (within_outside(named) && !instance_of(outside_of->pattern))
+        instantiate_outside();
+}
+
+/* ... when the class is known */
+void Substitution::known_outside(Declaration named)
+{
+    if (outside_of && !outside_of->named.is_dependent())
+        map_outside(named);
+}
+
 Optional<Declaration> Substitution::declaration(Declaration from)
 {
     if (auto bound = renamed(from))
@@ -251,8 +267,7 @@ Optional<Declaration> Substitution::declaration(Declaration from)
                 if (made.instantiated_from() == Optional<Declaration>(from))
                     return made;
             }
-    if (within_outside(from) && !instance_of(outside_of->pattern))
-        instantiate_outside();
+    map_outside(from);
     auto owner = from.scope().owner();
     if (!owner)
         return from;

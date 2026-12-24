@@ -128,13 +128,14 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 All in [TODO.md](../TODO.md), "Review of 2026-12-24", with where and how each was
 confirmed.  First the ones that give a wrong result without a message:
 
-1. `#embed` with a long `prefix()` or `suffix()` gives a wrong array.
-2. The x86-64 assembler cuts immediates and displacements that do not fit; `vlink` makes a program that uses `ifunc`
-   print garbage.
-3. C++ ignores `#pragma GCC visibility`, `#pragma weak` and `#pragma redefine_extname`.
-4. `sema2`: a valid program does not link when a template's operator is first used by a
-   defaulted comparison.
-5. Wrong values in the debugger at `-O2 -g` after one arithmetic rewrite.
+1. `vlink` on x86-64: a reference into a discarded COMDAT group becomes address 0, a relocation that overflows is cut,
+   and a mergeable section loses its relocations (R24-44).
+2. An object with 65,280 sections or more is wrong (R24-46).
+3. C: `#pragma STDC FENV_ACCESS ON` and, on arm64, `FP_CONTRACT OFF` are ignored (R24-79, R24-68); the size of an array
+   type overflows (R24-80).
+4. The default C++ analysis leaves the ABI tag of an inline namespace out of a symbol, so a function that returns
+   `std::string` does not link with clang's objects (R24-76); `__is_target_os` and its kin answer 0 (R24-77).
+5. The MSVC target gives a name its mangler refuses an Itanium name (R24-36).
 
 Then valid programs that are refused, slow paths, and dead code.
 

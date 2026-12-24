@@ -127,7 +127,9 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             auto found = in_scope(*region, name, at);
             if (!found)
                 return found.failure();
-            if (horizon && region->kind() == ScopeKind::Namespace)
+            /* (a class's members are found wherever they are declared) */
+            if (horizon &&
+                (region->kind() == ScopeKind::Namespace || region->is_block()))
                 found = found->declared_before(*horizon);
             if (!found->empty())
                 return resolved(context, found, name, at);

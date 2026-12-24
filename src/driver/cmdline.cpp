@@ -252,6 +252,7 @@ bool language_known(const char *lang)
                                       "assembler",
                                       "assembler-with-cpp",
                                       "none",
+                                      "rust",
                                       "objective-c",
                                       "objc-cpp-output",
                                       "objective-c-cpp-output",
@@ -304,6 +305,7 @@ bool handle_language_x(Job *job, const char *, const char *lang)
     } else if (!job->cxx_given) {
         job->cxx = 0;
     }
+    job->rust = static_cast<int>(!strcmp(lang, "rust"));
     job->raw_assembler = static_cast<int>(!strcmp(lang, "assembler"));
     job->language_given = strcmp(lang, "none") != 0;
     if (!job->language_given)
@@ -556,6 +558,7 @@ bool handle_fp_contract(Job *job, const char *, const char *val)
 bool handle_fast_math(Job *job, const char *, const char *)
 {
     job->fast_math = 1;
+    job->rounding_math = job->strict_exceptions = 0;
     job->math_flags = (job->math_flags | 39) & ~16;
     return true;
 }
@@ -564,6 +567,39 @@ bool handle_no_fast_math(Job *job, const char *, const char *)
 {
     job->fast_math = 0;
     job->math_flags &= 8;
+    return true;
+}
+
+bool handle_rounding_math(Job *job, const char *, const char *)
+{
+    job->fast_math = 0;
+    job->rounding_math = 1;
+    return true;
+}
+
+/* the program looks at the exceptions that are raised: as -ftrapping-math, clang's strict */
+bool handle_trapping_math(Job *job, const char *, const char *)
+{
+    job->fast_math = 0;
+    job->strict_exceptions = 1;
+    return true;
+}
+
+bool handle_fp_exceptions(Job *job, const char *, const char *behavior)
+{
+    job->strict_exceptions = strcmp(behavior, "ignore") != 0;
+    return true;
+}
+
+bool handle_fp_model(Job *job, const char *, const char *model)
+{
+    const bool strict = !strcmp(model, "strict"),
+               precise = !strcmp(model, "precise");
+    /* (precise leaves what was asked of the environment, as clang does) */
+    if (!precise)
+        job->rounding_math = job->strict_exceptions = strict;
+    if (strict || precise)
+        job->fast_math = 0;
     return true;
 }
 
@@ -1107,12 +1143,20 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            ArgKind::Flag, handle_math_errno),
     opt_flag(OptionGroup::Optimization, "-fno-unsafe-math-optimizations",
              nullptr, &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-frounding-math", nullptr,
-             &Job::fast_math, 0),
+    opt_fn(OptionGroup::Optimization, "-frounding-math", nullptr, nullptr,
+           ArgKind::Flag, handle_rounding_math),
     opt_flag(OptionGroup::Optimization, "-fsigned-zeros", nullptr,
              &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-ftrapping-math", nullptr,
-             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fno-rounding-math", nullptr,
+             &Job::rounding_math, 0),
+    opt_fn(OptionGroup::Optimization, "-ftrapping-math", nullptr, nullptr,
+           ArgKind::Flag, handle_trapping_math),
+    opt_flag(OptionGroup::Optimization, "-fno-trapping-math", nullptr,
+             &Job::strict_exceptions, 0),
+    opt_fn(OptionGroup::Optimization, "-ffp-exception-behavior=", "MODE",
+           "Keep what raises floating-point exceptions in place (ignore, "
+           "maytrap, strict).",
+           ArgKind::Equals, handle_fp_exceptions),
     opt_flag(OptionGroup::Optimization, "-fsignaling-nans", nullptr,
              &Job::fast_math, 0),
     opt_flag(OptionGroup::Optimization, "-fno-approx-func", nullptr,
@@ -1125,10 +1169,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::fast_math, 0),
     opt_flag(OptionGroup::Optimization, "-fhonor-nans", nullptr,
              &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-ffp-model=strict", nullptr,
-             &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-ffp-model=precise", nullptr,
-             &Job::fast_math, 0),
+    opt_fn(OptionGroup::Optimization, "-ffp-model=", "MODEL", nullptr,
+           ArgKind::Equals, handle_fp_model),
     opt_fn(OptionGroup::Optimization, "-ffp-contract=", "MODE",
            "Control fused multiply-add contraction (on, off, fast).",
            ArgKind::Equals, handle_fp_contract),
@@ -1589,7 +1631,7 @@ bool input_is_source(const char *a)
 {
     static constexpr auto sfx = std::to_array<const char *const>(
         {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
-         ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii"});
+         ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii", ".rs"});
     return matching_suffix(a, sfx) != nullptr;
 }
 
@@ -1688,6 +1730,8 @@ bool parse_input_file(Job *job, const char *a)
         job->asm_mode = 1;
     if (l > 2 && !strcmp(a + l - 2, ".s") && job->raw_assembler < 0)
         job->raw_assembler = 1;
+    if (!job->language_given)
+        job->rust = l > 3 && !strcmp(a + l - 3, ".rs");
     if (!job->language_given && has_cxx_suffix(a) && !(job->cxx > 0))
         job->cxx = -1;
     return true;
@@ -1869,7 +1913,7 @@ void compiler_options_print(bool show_hidden, FILE *out)
 }
 
 /* the target --version and -v name */
-static const char *selected_triple(const driver::Job &job)
+VPRIV const char *selected_triple(const driver::Job &job)
 {
     if (job.target_name)
         return job.target_name;

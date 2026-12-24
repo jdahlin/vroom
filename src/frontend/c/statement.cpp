@@ -743,6 +743,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
                                              cc::AstQualifiedType *last)
 {
     uint32_t loc = cc::tok(c)->loc, n = 0, sedone = 0;
+    uint8_t fp_state = c->fp_state;
     cc::IdList items, locals;
 
     cc::id_list_init(&items);
@@ -776,12 +777,20 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
             cc::recovery_restore(
                 c, &r,
                 cc::CcRecoveryBlock); /* after a parse error: on with the next statement */
-        while (!cc::token_is(c, lex::LexTokenRightBrace))
+        while (!cc::token_is(c, lex::LexTokenRightBrace)) {
+            c->fp_state_throughout &= c->fp_state;
             cc::compound_statement_item_parse(
                 c, loc, &items, last != nullptr,
                 &sedone); /* (sedone: in memory across the longjmp) */
+        }
         CC_RECOVERY_POP(c, &r);
     }
+    /* (before the token behind the '}' and a #pragma STDC in front of that) */
+    c->fp_state = fp_state, c->fp_state_block = c->fp_state_seen;
+    /* (the code generator asks once per function: OFF may spread to the statements around its
+       block, which are then not fused, but ON may not) */
+    if (!(c->fp_state_throughout & cc::AstBodyFlagContraction))
+        c->fp_state_block &= static_cast<uint8_t>(~cc::AstBodyFlagContraction);
     cc::next(c);
     if (last) {
         *last = cc::type_basic(cc::AstTypeVoid);

@@ -85,6 +85,12 @@ Checked DeclarationRules::variable_template(
         initializer || specifiers.storage.kind != StorageClass::Extern;
     if (member)
         defines = constexpr_ || inline_;
+    /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
+       the definition of a variable or variable template" */
+    if (constexpr_ && !defines)
+        return context.ill_formed(
+            meaning.id, "dcl.constexpr",
+            "constexpr variable declaration must be a definition");
     Type type = meaning.type;
     /* [dcl.type.auto.deduct]/2.2: deduced here, or by each specialization
        when the initializer is type-dependent */
@@ -147,6 +153,7 @@ Checked DeclarationRules::variable_template(
     }
     if (!declared)
         return declared.failure();
+    declared->add_pragma_visibility(context, context.location(meaning.id));
     Optional<Variable> pattern;
     if (auto earlier = declared->pattern();
         earlier && !(defines && respecializes(*declared))) {
@@ -644,7 +651,7 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
 {
     EnteredScope around(context, made.scope());
     Diagnostics::Reported outside_immediate_context(context);
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     if (made.is_defined())
         if (Checked completed = complete(made.type(), at); !completed)
             return completed;

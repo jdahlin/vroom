@@ -521,7 +521,7 @@ bool Emitter::statement(SemanticIndex index)
            locals */
         if (!leave(0, false))
             return false;
-        b->return_value(b->to_piece(v, result_scalar));
+        b->return_scalar(v, result_scalar);
         return true;
     }
     default:

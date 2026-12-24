@@ -647,15 +647,32 @@ class Lowering
     uint64_t word_of(Type type, ConstantValue value) const;
     bool in_one_word(Type type, const EvaluationResult &result) const;
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value binary(Expression e,
+                               Optional<codegen::gen::Value> known_left,
+                               codegen::gen::FunctionBuilder &b);
+    bool continues_chain(Expression e);
     codegen::gen::Value three_way(Expression e,
                                   codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
+                                       Optional<codegen::gen::Value> known_left,
                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
     /* [expr.log.and], [expr.log.or]: the right operand evaluated only
        when the left does not decide */
     codegen::gen::Value logical(Expression e, codegen::gen::FunctionBuilder &b,
                                 bool only_tested = false);
+    struct PendingLogical {
+        Expression operation;
+        codegen::gen::Place result;
+    };
+    codegen::gen::Place logical_result(codegen::gen::FunctionBuilder &b);
+    bool leaves_right_out(Expression e);
+    codegen::gen::Value innermost_logical(Expression e,
+                                          codegen::gen::FunctionBuilder &b,
+                                          bool only_tested);
+    codegen::gen::Value logical_joined(PendingLogical pending,
+                                       codegen::gen::Value left,
+                                       codegen::gen::FunctionBuilder &b);
     /* what is folded (folded-conditions.cpp) */
     /* the const variables initialized with data whose value is no constant
        expression's */
@@ -919,6 +936,8 @@ class Lowering
                    codegen::gen::FunctionBuilder &b);
     OwnedArray<ThreadVariable> thread_variables;
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
+    /* the function whose body defines `local` is lowered, called or not */
+    void define_enclosing(Variable local);
     /* each of named_locals has been defined */
     void every_named_local_defined();
     Symbol generated_function(const char *prefix, bool &made);
@@ -932,7 +951,8 @@ class Lowering
     void array_destroyer(const ArrayDestroyer &d);
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
-    Symbol guard_variable(const OwnedBuffer &name, ObjectLinkage linkage);
+    Symbol guard_variable(Variable v, const OwnedBuffer &name,
+                          ObjectLinkage linkage);
     void initialize_dynamically(Variable v);
     void dynamic_initializer(uint32_t index);
     void dynamic_initialization(const char *main_path);
@@ -1188,6 +1208,13 @@ class Lowering
     void goto_label(Label label, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value condition_value(Expression condition, bool only_tested,
                                         codegen::gen::FunctionBuilder &b);
+    /* a condition, a full-expression, branched on: to `yes` or to `no` */
+    void branch_condition(Expression condition, bool only_tested,
+                          codegen::gen::Label yes, codegen::gen::Label no,
+                          codegen::gen::FunctionBuilder &b);
+    void branch_operands(Expression condition, bool only_tested,
+                         codegen::gen::Label yes, codegen::gen::Label no,
+                         codegen::gen::FunctionBuilder &b);
     void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
     void case_label(Statement s, codegen::gen::FunctionBuilder &b);
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
@@ -1374,6 +1401,9 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* the parameters' entries of `live`: not destroyed before that call
+       ([impl.clang]; [except.terminate]/2 leaves it to the implementation) */
+    uint32_t parameters_live = 0;
     /* the next call made is a musttail return's */
     bool pending_tail = false;
     /* an array or class object among its variables, which -fstack-protector

@@ -106,7 +106,7 @@ Checked TemplateRules::define(Function used)
     /* [temp.pre]/6: no template has C linkage, wherever it is used */
     LinkageSpecified linkage(context, false, false);
     /* (whatever the use that needs it is part of) */
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     Checked made = instantiate_definition(used, Needed::Definition);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
@@ -579,7 +579,7 @@ Checked TemplateRules::define(Enumeration used)
     published.instantiation(used, Instantiation::Defining);
     Diagnostics::Reported outside_immediate_context(context);
     ImmediateAccess immediate(context);
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     EnteredScope members(context, of.members());
     Checked made = DeclarationRules(context).instantiated_enumerators(
         substitution, used, *from->as_enumeration());
@@ -645,7 +645,7 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (Checked room = may_nest(at); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     Substitution substitution(context, at);
     if (!in || !enclose(*in, substitution))
         return context.not_yet(at, "temp.inst",
@@ -822,7 +822,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
                                       "exceeded maximum depth of {}",
                                       context.template_depth());
         Deeper deeper(context.instantiation_depth);
-        Restore<OperandState> apart(context.within, {});
+        DefinitionApart apart(context);
         EnteredScope template_scope(context, pattern.scope());
         OwnedArray<uint32_t> counts;
         if (Checked counted = substitution.parameter_counts(
@@ -853,7 +853,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
 Checked TemplateRules::substituted_conditions(Substitution &substitution,
                                               Function used, Function pattern)
 {
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     EnteredScope template_scope(context, pattern.scope());
     ParameterList named = pattern.parameters();
     OwnedArray<uint32_t> counts;
@@ -1228,7 +1228,7 @@ bool TemplateRules::enclose_local(Class made, Substitution &substitution)
 Analysed<Class> TemplateRules::local_class(Substitution &substitution,
                                            Class pattern)
 {
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     Scope block = context.scope().namespace_or_block();
     if (!block.is_block())
         return context.not_yet(pattern.where(), "class.local",
@@ -1238,6 +1238,9 @@ Analysed<Class> TemplateRules::local_class(Substitution &substitution,
     Class made =
         context.declare_class(pattern.where(), pattern.name(), pattern.key());
     context.instantiated_from(made, pattern);
+    SymbolAttributes asked;
+    asked.inherit_symbols(pattern.symbol_attributes());
+    made.add_symbol_attributes(context, asked);
     substitution.rename(pattern, made);
     if (!pattern.is_defined())
         return made;
@@ -1251,7 +1254,7 @@ Analysed<Class> TemplateRules::local_class(Substitution &substitution,
 Checked TemplateRules::local_enumeration(Substitution &substitution,
                                          Enumeration pattern)
 {
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     Scope block = context.scope().namespace_or_block();
     if (!block.is_block())
         return context.not_yet(
@@ -1349,7 +1352,7 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             uint32_t at = i++;
             if (!parameter.default_argument)
                 continue;
-            Restore<OperandState> apart(context.within, {});
+            DefinitionApart apart(context);
             auto value = substitution.initializer(*parameter.default_argument);
             if (!value) {
                 failed.add(value.failure());
@@ -1688,7 +1691,7 @@ Checked TemplateRules::complete(Class c)
        needs it) */
     ImmediateAccess immediate(context);
     LinkageSpecified linkage(context, false, false);
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
     Class(c).instantiate_from(context, *pattern, with);
@@ -2379,7 +2382,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
     Class of = *member.scope().owner()->as_class();
     Specializations(context).instantiation(member, Instantiation::Defining);
     Diagnostics::Reported outside_immediate_context(context);
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     EnteredScope body(context, of.members());
     MemberInitializerScope scope(context, of);
     ClosureIndex closures = context.next_closure();

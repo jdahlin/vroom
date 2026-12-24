@@ -467,6 +467,10 @@ class Declaration : public Handle<DeclarationIndex>
        instantiated from */
     Optional<Name> abi_tag() const;
     /* ... `added` to it (context/function.cpp) */
+    /* [ext:gnu_pragmas]: declared at `at`, the visibility #pragma GCC
+       visibility gives there, unless a declaration asked for one, it is
+       defined already, or it is a class's member that is no type */
+    void add_pragma_visibility(Context &context, Location at) const;
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;
     /* [class.access]/1: a class member's access (a member of no class:

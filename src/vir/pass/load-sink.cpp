@@ -17,8 +17,10 @@
  *
  * A constant vector that one instruction reads moves as such a load does.
  *
- * The reader is an instruction of the target or arithmetic on floats or vectors, in the load's block: what
- * the lowering folds loads into.  A volatile load stays, and so does one that would pass an
+ * The reader is an instruction of the target, or arithmetic, in the load's block: what the lowering
+ * folds loads into.  Integer arithmetic has a load of its own width as its second operand (either
+ * one, where they trade places), and a comparison either; a narrower load is an instruction anyway,
+ * which may as well run early.  A volatile load stays, and so does one that would pass an
  * instruction that may write the bytes it reads: a call, an atomic, a store, except that a store
  * to a private slot (vir/alias.h) or to other bytes past the same pointer writes others.
  *
@@ -66,6 +68,33 @@ bool is_arithmetic(const vir::Insn &in)
     case vir::Op::Or:
     case vir::Op::Xor:
         return vir::type_is_vector(in.type);
+    default:
+        return false;
+    }
+}
+
+/* `reads` is arithmetic on whole registers that can have load v, a number of its width, in memory:
+   as its second operand, or either where they trade places */
+bool is_integer_reader(const vir::Function *f, uint32_t v,
+                       const vir::Insn &reads)
+{
+    const vir::Insn &load = f->insns[v];
+
+    if ((load.type != vir::Type::I32 && load.type != vir::Type::I64) ||
+        uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(load.flags) !=
+            vir::type_size(load.type) ||
+        reads.a == reads.b)
+        return false;
+    switch (reads.op) {
+    case vir::Op::Add:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Mul:
+    case vir::Op::Icmp:
+        return true;
+    case vir::Op::Sub:
+        return reads.b == v;
     default:
         return false;
     }
@@ -249,7 +278,8 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
             const uint32_t root = user[to];
             if (in.op == vir::Op::Load) {
                 const bool cast = is_cast_load(f, reads) && reader[to];
-                if ((!is_arithmetic(reads) && !cast) ||
+                if ((!is_arithmetic(reads) && !cast &&
+                     !is_integer_reader(f, v, reads)) ||
                     (in.flags & vir::VirInsnFlagVol) ||
                     !may_pass(sink, v, root))
                     continue;

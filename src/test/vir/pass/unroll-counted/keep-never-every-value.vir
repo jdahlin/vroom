@@ -1,0 +1,37 @@
+; FORMAT: diff
+-; PASSES: canon,unroll-counted
+-; CHANGES: no
+-; EQUIV: @f 3 4 0 ; @f 3 4 9
+-; eq: at most one round
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+  br b1(0, 1)
+-b1(v10:i64, v11:i64):
+-  v92:i32 = icmp.ne v10, v2
+-  brif v92, b3, b2
++b1(v4:i64, v5:i64):
++  v6:i32 = icmp.ne v4, v2
++  brif v6, b3, b2
+b2:
+-  v20:i64 = mul v11, 3
+-  v21:i64 = xor v20, v1
+-  v91:i64 = add v10, 1
+-  br b1(v91, v21)
++  v7:i64 = mul v5, 3
++  v8:i64 = xor v7, v1
++  v9:i64 = add v4, 1
++  br b1(v9, v8)
+b3:
+-  ret v11
++  ret v5
+}

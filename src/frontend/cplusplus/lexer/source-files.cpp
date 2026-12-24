@@ -304,6 +304,10 @@ void SourceFiles::share_from(const SourceFiles &base)
                               base.target_strings.size());
     target_pragma = base.target_pragma;
     target_stack.clone_from(base.target_stack);
+    visibility_pragma = base.visibility_pragma;
+    visibility_stack.clone_from(base.visibility_stack);
+    visibility_pushes = base.visibility_pushes;
+    symbol_pragmas.clone_from(base.symbol_pragmas);
     system_markers.clone_from(base.system_markers);
     scratch_space = 0;
     scratch_capacity = 0;

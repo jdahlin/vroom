@@ -30,6 +30,11 @@ cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o)
     return c;
 }
 
+void ast_builder_floating_environment(cc::Context *c)
+{
+    c->floating_environment = true;
+}
+
 Ast *ast_builder_ast(cc::Context *c)
 {
     return &c->ast;
@@ -925,6 +930,13 @@ bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
     int bit = x86_feature_find(name);
     return bit >= 0 && x86_feature_has(cc::x86_features_get(c, symbol),
                                        static_cast<unsigned>(bit));
+}
+
+bool ast_builder_x86_features_within(const cc::Context *c, uint32_t callee,
+                                     uint32_t caller)
+{
+    return x86_features_subset(cc::x86_features_get(c, callee),
+                               cc::x86_features_get(c, caller));
 }
 
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,

@@ -1795,9 +1795,12 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
         LocalClassRules(context).initializer(*value, type);
     if (!value || type.is_dependent() || value->is_type_dependent())
         return value;
+    invoked = context.pending_invocations.size();
     if (auto converted = initialization.copy_initialize(type, *value);
         !converted)
         return converted.failure();
+    /* (each call converts it again) */
+    context.pending_invocations.truncate(invoked);
     return value;
 }
 

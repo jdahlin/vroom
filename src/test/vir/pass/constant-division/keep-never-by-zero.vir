@@ -1,0 +1,22 @@
+; FORMAT: diff
+-; PASSES: canon,constant-division
+-; CHANGES: no
+-; EQUIV: @f 7
+-; division by zero stays undefined where it was
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
+-func @f %s {
++sig %s0 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = icmp.eq v0, 0
+  brif v1, b1, b2
+b1:
+  v2:i64 = udiv v0, 0
+  ret v2
+b2:
+  ret v0
+}

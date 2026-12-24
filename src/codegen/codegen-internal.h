@@ -56,6 +56,7 @@
 #include "codegen/x86-stencil.h"
 #include "port/sync.h"
 #include <stdarg.h>
+#include <algorithm>
 #include <atomic>
 #include <stddef.h>
 #include <stdio.h>
@@ -988,6 +989,15 @@ struct CodegenLvalue {
     uint64_t record_size;
 };
 
+/* a member or an element `bytes` into the object at l: aligned as far as that offset keeps l's alignment */
+static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
+{
+    l->offset += static_cast<int64_t>(bytes);
+    if (bytes)
+        l->align =
+            static_cast<uint32_t>(std::min<uint64_t>(l->align, bytes & -bytes));
+}
+
 #define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
 
 /* ---------------- calls ---------------- */
@@ -1101,33 +1111,6 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
 /* opt/mulconst.c: shift for x + (x << shift), or zero to retain multiply. */
 VPRIV unsigned em_mulconst(unsigned bits, I128 rhs);
 
-/* opt/udivconst.c: unsigned32/64 reciprocal; quotient = high_bits(n*magic),
- * optional ((n-q)>>1)+q correction, then shift. compare means q=(n>=d). */
-struct EmUdivconstRecipe {
-    uint64_t divisor, magic;
-    uint8_t bits, shift;
-    bool add, compare, remainder;
-};
-VPRIV bool em_udivconst32(uint32_t divisor, bool remainder,
-                          EmUdivconstRecipe *r);
-VPRIV bool em_udivconst64(uint64_t divisor, bool remainder,
-                          EmUdivconstRecipe *r);
-VPRIV bool em_udivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
-                        I128 rhs, EmUdivconstRecipe *r);
-/* opt/sdivconst.c: reciprocal for a positive divisor magnitude. Signed high
- * product, optional numerator addition, arithmetic shift, then sign correction. */
-struct EmSdivconstRecipe {
-    uint64_t divisor;
-    int64_t magic;
-    uint8_t bits, shift;
-    bool add, negative, remainder;
-};
-VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
-                          EmSdivconstRecipe *r);
-VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
-                          EmSdivconstRecipe *r);
-VPRIV bool em_sdivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
-                        I128 rhs, EmSdivconstRecipe *r);
 /* opt/mulshift.c and opt/xor-not.c: machine recipes, no operand evaluation. */
 VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, I128 *value);
 VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand);
@@ -1330,6 +1313,8 @@ inline bool symbol_defined_here(const SymbolInfo &y)
     return !codegen_symbol_is_inline_only(y);
 }
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
+/* cc::AstBodyFlag* of C function s: 0 without a body, and for C++, whose functions have no tree */
+VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s);
 /* how many symbols the unit has: the size of every per-symbol array of the
    back end.  The one place that reads the C context's count, so a unit's
    own symbol table replaces it in one step */

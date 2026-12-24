@@ -146,6 +146,7 @@ bool load_leaves(LoopAccesses *loop, const Rotation &r, uint32_t count)
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
             const vir::Insn &in = f->insns[v];
             std::array<uint32_t, HOIST_CHAIN_MAX> chain = {};
+            bool same_round = false;
             uint32_t links = 0, root = 0;
             int64_t off = 0;
             const int64_t w = hoist_access_bytes(f, &in);
@@ -156,7 +157,8 @@ bool load_leaves(LoopAccesses *loop, const Rotation &r, uint32_t count)
                 continue;
             if (hoist_bytes_unwritten(loop, root, off, w, vir::access_tag(&in)))
                 return true;
-            if (!inner_cycle && hoist_carried_store(loop, v))
+            if (!inner_cycle && hoist_carried_store(loop, v, &same_round) &&
+                !same_round)
                 return true;
         }
     }

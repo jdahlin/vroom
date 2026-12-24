@@ -2,7 +2,8 @@
  * x86-64 relocations for vlink (static executables, as ld.lld -static): the
  * scan (GOT slots, what is supported), relaxations and the application.
  * Part of ld/ld.cpp (#included there, after arm64's).  lld's decisions:
- *   - PLT32 and PC32 resolve directly (no PLT in a static link);
+ *   - PLT32 and PC32 resolve directly (no PLT in a static link, but for an
+ *     ifunc's entry: ld/ifunc.cpp);
  *   - [REX_]GOTPCRELX with addend -4 against a defined, non-absolute
  *     symbol relaxes: mov -> lea, call/jmp * -> addr32 call / jmp + nop,
  *     test and the ALU ops (with REX, not PIC) -> their immediate forms;
@@ -121,6 +122,8 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
                 o->path, is->name,
                 static_cast<unsigned long long>(rl->r_offset));
+        if (is->flags & ld::ShfAlloc)
+            ld::ifunc_reference_note(ctx, o, symi);
         if (ctx->dyn.dynexe || ctx->relocations.pic)
             nd += ld::dyn_scan_reloc(ctx, o, is, rl, &t);
         switch (type) {
@@ -231,6 +234,8 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             continue;
         }
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
+        ld::ifunc_target_set(ctx, o, symi, is->flags & ld::ShfAlloc,
+                             rl->r_addend, &t);
         {
             ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi);
 

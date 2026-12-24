@@ -123,6 +123,7 @@ class ExpressionRules
   public:
     /* a call of `f` is its argument (library-identity.cpp) */
     static bool is_library_identity(Context &context, Function f);
+    static Failed library_identity_addressed(Context &context, Location at);
     /* &C::m, a pointer to the member */
     Expression pointer_to(Location at, Declaration member);
     /* [expr.prim.id]/4 */
@@ -432,13 +433,15 @@ class ExpressionRules
         SyntaxElement left, op, right;
     };
     template <class Operation>
-    Analysed<Expression> binary_operation(Operation written)
+    static BinaryOperands operands_of(Operation written)
     {
         auto parts = written.binary();
-        return binary_operation(written,
-                                {parts.left(), parts.op(), parts.right()});
+        return {parts.left(), parts.op(), parts.right()};
     }
-    Analysed<Expression> binary_operation(SyntaxElement written,
+    static Optional<BinaryOperands> binary_operands(SyntaxElement written);
+    Analysed<Expression> binary_operation(BinaryOperands parts);
+    /* ... whose left operand is analysed already */
+    Analysed<Expression> binary_operation(Analysed<Expression> left,
                                           BinaryOperands parts);
     /* the operator `op`, written at `at`, of two analysed operands */
     Analysed<Expression> binary_values(Location at, BinaryOperator op,
@@ -503,13 +506,9 @@ class ExpressionRules
                                         Expression operand);
     /* [expr.log.and], [expr.log.or] */
     template <class Operation>
-    Analysed<Expression> logical_operation(Operation written, bool and_)
-    {
-        auto parts = written.binary();
-        return logical_operation(
-            written, {parts.left(), parts.op(), parts.right()}, and_);
-    }
-    Analysed<Expression> logical_operation(SyntaxElement written,
+    Analysed<Expression> logical_operation(Operation written, bool and_);
+    Analysed<Expression> logical_operation(Analysed<Expression> left,
+                                           SyntaxElement written,
                                            BinaryOperands parts, bool and_);
     Analysed<Expression> logical_values(Location at, bool and_, Expression left,
                                         Expression right);
@@ -911,6 +910,7 @@ class ExpressionRules
     /* [expr.prim.this] */
     Analysed<Expression> this_expression(Location at);
     bool names_class_template(SyntaxElement id);
+    Checked names_member_template(SyntaxElement id, Class c);
     bool this_in_default_argument() const;
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */

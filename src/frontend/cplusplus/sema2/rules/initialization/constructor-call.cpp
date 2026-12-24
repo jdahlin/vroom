@@ -540,6 +540,13 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
        that does is the first */
     if (context.within.unevaluated != 0)
         return done;
+    if (Checked defined = define_default_constructor(c, at); !defined)
+        return defined;
+    return ConstantExpressionRules(context).immediate_default(at, c);
+}
+
+Checked InitializationRules::define_default_constructor(Class c, Location at)
+{
     if (!context.mark_default_constructed(c)) {
         /* [ext:clang_source_location]: one call serves every subobject, but
            its builtins name each one's place */
@@ -556,7 +563,8 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
             return done;
         if (Checked known = implicit_exception_known(c, at); !known)
             return known;
-        Checked made = default_initialize_subobjects(c, {}, at);
+        Checked made =
+            default_initialize_subobjects(c, {}, at, SubobjectsOf::Implicit);
         Location where = Declaration(c).where();
         for (Declaration d : c.members())
             if (auto f = d.as_function(); f && f->name().is_constructor() &&
@@ -574,7 +582,9 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
     if (Checked defined = use_constructor(*constructor); !defined)
         return defined;
     if (constructor->is_defaulted()) {
-        if (Checked made = default_initialize_subobjects(c, {}, at); !made)
+        if (Checked made = default_initialize_subobjects(
+                c, {}, at, SubobjectsOf::Implicit);
+            !made)
             return made;
         defaults_outlive(c, constructor->where(), at);
     }
@@ -753,7 +763,8 @@ void InitializationRules::defaults_outlive(Class of, Location at, Location use)
 /* [class.base.init]/9: the bases and members of `of` that `initialized`
    does not name, nor a default member initializer initializes */
 Checked InitializationRules::default_initialize_subobjects(
-    Class of, CheckedSpan<const Declaration> initialized, Location at)
+    Class of, CheckedSpan<const Declaration> initialized, Location at,
+    SubobjectsOf constructor)
 {
     for (Declaration d : of.members())
         if (auto member = d.as_data_member();
@@ -778,8 +789,8 @@ Checked InitializationRules::default_initialize_subobjects(
             continue;
         /* [class.union.anon]/1: its members are the class's */
         if (auto inner = member->anonymous_class()) {
-            if (Checked used =
-                    default_initialize_subobjects(*inner, initialized, at);
+            if (Checked used = default_initialize_subobjects(
+                    *inner, initialized, at, constructor);
                 !used)
                 return used;
             continue;
@@ -787,9 +798,15 @@ Checked InitializationRules::default_initialize_subobjects(
         if (auto inner = member->type().element_type().as_class())
             made.append(*inner);
     }
-    for (Class c : made)
-        if (Checked used = use_default_constructor(c, at); !used)
+    for (Class c : made) {
+        Checked used = done;
+        if (constructor == SubobjectsOf::Implicit)
+            used = define_default_constructor(c, at);
+        else
+            used = use_default_constructor(c, at);
+        if (!used)
             return used;
+    }
     return done;
 }
 
@@ -1151,17 +1168,6 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
     }
     if (Checked used = use_default_constructor(c, at); !used)
         return used.failure();
-    for (const Context::PendingInvocation &pending :
-         context.pending_invocations)
-        if (pending.member &&
-            context.declaration(*pending.member).scope().owner() ==
-                Declaration(c)) {
-            if (Checked constant =
-                    ConstantExpressionRules(context).immediate_default(at, c);
-                !constant)
-                return constant.failure();
-            break;
-        }
     /* [expr.const]/13: the call of a defaulted consteval one is an
        immediate invocation (/7 of [dcl.init]: a scalar it leaves without a
        value makes it no constant) */

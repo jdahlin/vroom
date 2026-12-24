@@ -272,12 +272,17 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             }
             made.append(*one);
         }
+        /* (the function's body) */
+        bool of_function = context.scope().enclosing()->kind() ==
+                           ScopeKind::FunctionParameters;
+        if (of_function)
+            ConstantExpressionRules(context).check_addressed(
+                context.enclosing_function());
         if (failed)
             return failed.failed();
         Statement compound = new (context) CompoundNode(at, made);
-        /* ([stmt.goto], [stmt.dcl]/3: the function's body) */
-        if (context.scope().enclosing()->kind() ==
-            ScopeKind::FunctionParameters)
+        /* [stmt.goto], [stmt.dcl]/3 */
+        if (of_function)
             if (Checked checked = StatementRules(context).check_jumps(true);
                 !checked)
                 return checked.failure();
@@ -337,12 +342,23 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 return taken.failure();
             return statements.constexpr_if_taken(at, *init, *taken);
         }
-        auto then = substatement(pattern.then_statement(), entry);
+        /* (the substatement constant evaluation executes is an immediate
+           function context, [expr.const]/13) */
+        Context::Nesting inner = context.nesting;
+        inner.immediate = inner.immediate || pattern.is_consteval_if();
+        Analysed<Optional<Statement>> then = Failed{Failure::Diagnosed};
+        {
+            Restore<Context::Nesting> nesting(context.nesting, inner);
+            then = substatement(pattern.then_statement(), entry);
+        }
         if (!then)
             return then.failure();
         auto otherwise = substatement(pattern.else_statement(), entry);
         if (!otherwise)
             return otherwise.failure();
+        if (pattern.is_consteval_if())
+            return new (context)
+                ConstevalIfNode(at, *condition_made, **then, *otherwise);
         return new (context) IfNode(at, *init, *condition_made, **then,
                                     *otherwise, pattern.is_constexpr_if());
     }
@@ -438,9 +454,14 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             }
             handlers.append(*made);
         }
+        bool of_function =
+            context.scope().kind() == ScopeKind::FunctionParameters;
+        if (of_function)
+            ConstantExpressionRules(context).check_addressed(
+                context.enclosing_function());
         if (failed)
             return failed.failed();
-        if (context.scope().kind() == ScopeKind::FunctionParameters)
+        if (of_function)
             if (Checked checked = StatementRules(context).check_jumps(true);
                 !checked)
                 return checked.failure();
@@ -559,14 +580,18 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     /* [temp.res]/8: evaluated with this instantiation's arguments */
     case StatementKind::StaticAssert: {
         auto condition = expression(pattern.assertion());
-        if (!condition)
-            return condition.failure();
-        if (condition->is_value_dependent())
+        if (condition && condition->is_value_dependent())
             return new (context)
                 StaticAssertNode(at, *condition, pattern.assertion_written());
-        if (Checked held = DeclarationRules(context).instantiated_assertion(
+        Checked held = done;
+        if (condition)
+            held = DeclarationRules(context).instantiated_assertion(
                 pattern.assertion_written(), *condition, at);
-            !held)
+        else
+            held = condition.failure();
+        /* (one written that failed: as in StatementRules::statement()) */
+        if (!held && (!pattern.assertion_written() || context.is_trapping() ||
+                      held.failure().why != Failure::Diagnosed))
             return held.failure();
         return new (context) ExpressionStatementNode(at, none_value);
     }

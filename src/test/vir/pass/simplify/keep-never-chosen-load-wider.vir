@@ -1,6 +1,5 @@
 ; FORMAT: diff
 -; PASSES: canon,simplify
--; CHANGES: no
 -; EQUIV: @f 3
 -; eight bytes, of which four are known
 vir 1

@@ -398,17 +398,24 @@ static void tables_init()
     cc::attribute_table_init();
 }
 
+/* the tables once in a process, whichever front end is first: a second
+   tables_init would change them under a thread that parses */
+static void tables_ready()
+{
+    static port::Once once = PORT_ONCE_INIT;
+    port::once(&once, cc::tables_init);
+}
+
 /* a translation unit's tables for a front end that builds the AST itself
    (frontend/c/ast-builder.cpp): no tokens, no parse */
 CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
                                               const cc::Options *o)
 {
-    static port::Once once = PORT_ONCE_INIT;
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
 
     if (!c)
         common::out_of_memory();
-    port::once(&once, cc::tables_init);
+    tables_ready();
     cc::keyword_map = cc::keyword_map_gnu;
     cc::translation_unit_init(c, p, o);
     return c;
@@ -424,11 +431,10 @@ CC_PRIVATE void translation_unit_close(cc::Context *c)
 
 int translation_unit_run(pp::Context *p, const cc::Options *o)
 {
-    static port::Once once = PORT_ONCE_INIT;
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
     int errors = 0;
 
-    port::once(&once, cc::tables_init);
+    tables_ready();
     if (o->std == 23) {
         cc::keyword_map = cc::keyword_map_c23;
     } else if (o->strict_std) {

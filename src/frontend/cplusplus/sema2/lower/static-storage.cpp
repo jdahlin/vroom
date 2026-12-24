@@ -272,8 +272,10 @@ void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
         register_destruction(v.type(), v.where(), at, v.is_thread_local(), b);
 }
 
-/* [abi:guards]: `v`'s guard variable, eight bytes */
-Symbol Lowering::guard_variable(const OwnedBuffer &name, ObjectLinkage linkage)
+/* [abi:guards]: `v`'s guard variable, eight bytes, of `v`'s visibility:
+   another module's guard would keep this one's from its initialization */
+Symbol Lowering::guard_variable(Variable v, const OwnedBuffer &name,
+                                ObjectLinkage linkage)
 {
     OwnedBuffer guard;
     common::buffer_string_append(guard.get(), "_ZGV");
@@ -287,7 +289,11 @@ Symbol Lowering::guard_variable(const OwnedBuffer &name, ObjectLinkage linkage)
                               static_cast<size_t>(n));
     }
     common::buffer_append(guard.get(), name.data() + skip, name.size() - skip);
-    return back_end.object(guard.data(), guard.size(), 8, 8, false, linkage);
+    Symbol made =
+        back_end.object(guard.data(), guard.size(), 8, 8, false, linkage);
+    if (!visibilities.all_default() && !has_local_symbol(v))
+        give_visibility(made, visibilities.of_entity(v, asked_of(v)));
+    return made;
 }
 
 static bool instantiated(Variable v)
@@ -339,10 +345,7 @@ void Lowering::dynamic_initializer(uint32_t i)
     /* [basic.start.dynamic]/1: an inline variable's or a
        specialization's, once in the program ([abi:guards]) */
     if (d.guarded) {
-        Symbol guarding = guard_variable(own_name, naming_linkage);
-        if (!visibilities.all_default())
-            give_visibility(guarding,
-                            visibilities.of_entity(d.of, asked_of(d.of)));
+        Symbol guarding = guard_variable(d.of, own_name, naming_linkage);
         if (back_end.elf())
             back_end.in_group(guarding, own_name.data(), own_name.size());
         Value guard = static_address(guarding, naming_linkage, b);
@@ -511,7 +514,12 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         }
         symbol_attributes(v, *symbols[v.index()]);
         bool dynamic = made == StaticInitialization::Dynamic;
-        if (!shared)
+        /* (one named before its definition is referenced by a declaration,
+           another symbol of the same name) */
+        bool named = false;
+        for (Variable other : named_locals)
+            named = named || other == v;
+        if (!shared || named)
             back_end.keep(*symbols[v.index()]);
         /* (no control reaches it: its object alone) */
         if (b.is_terminated())
@@ -519,7 +527,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         if (!dynamic && !destroyed_at_exit(v))
             return;
         earlier_body = StaticLocal{.of = v,
-                                   .guard = guard_variable(name, linkage),
+                                   .guard = guard_variable(v, name, linkage),
                                    .initialize = dynamic};
         guarded_locals.append(*earlier_body);
     }
@@ -564,6 +572,23 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     runtime_call("__cxa_guard_release", {&guard, 1}, none_value, false, b);
     b.branch(done_);
     b.place(done_);
+}
+
+/* [impl.clang]: a member of a local class names the static local of a
+   function nothing calls, whose return type alone is used */
+void Lowering::define_enclosing(Variable local)
+{
+    if (symbols[local.index()])
+        return;
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function()) {
+            /* (a specialization is emitted with it, one of this unit alone
+               is not) */
+            Symbol made = function_symbol(*f);
+            if (!has_local_symbol(*f))
+                back_end.keep(made);
+            return;
+        }
 }
 
 void Lowering::every_named_local_defined()

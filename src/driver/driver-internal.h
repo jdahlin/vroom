@@ -173,12 +173,13 @@ struct Job {
         compare_no_cache, report_time, codegen_threads, emit_assembly,
         object_mode;
     const char *standard_version, *macos_minimum_version;
-    int fast_math, no_fp_contract;
+    int fast_math, no_fp_contract, rounding_math, strict_exceptions;
     int macos_minimum_source, unsigned_char,
         math_flags; /* fmath: 1 finite-only, 2 no errno, 4 __FAST_MATH__, 8 -pthread, 16 errno, 32 __ARM_FP_FAST */
     /* C++: cxx is the standard's year (98 .. 26), 0 for C; cxx_given: -std=c++NN seen */
     int cxx, cxx_given, cxx_libcxx, no_exceptions, no_rtti,
         no_standard_cxx_includes;
+    int rust; /* a Rust crate (frontend/rust): -x rust or a .rs file */
     int c_exceptions; /* C: -fexceptions (clang: off by default; C++ uses no_exceptions) */
     int trigraphs, standard, strict_standard, allow_implicit_int,
         allow_implicit_function, gnu89_inline, vcc_kernel,
@@ -251,6 +252,8 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
 /* cmdline.cpp: 0 to continue, 1 to end the job (job->status is set) */
 VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
+/* the target as written, or the default one's triple */
+VPRIV const char *selected_triple(const driver::Job &job);
 VPRIV int cmdline_check(driver::Job *job, int outfd);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);

@@ -531,6 +531,51 @@ int inline_calls()
             failures++;
         }
     }
+    {
+        /* a call through a slot written once is a call of what was written; written twice, or with
+           its address handed on, it is not */
+        struct Case {
+            const char *body;
+            uint32_t inlined;
+        };
+        constexpr auto cases = std::to_array<Case>({
+            {.body = "  store.8 $0, @a align 8\n", .inlined = 1},
+            {.body = "  store.8 $1, @a align 8\n  v1:ptr = load.8 $1 align 8\n"
+                     "  store.8 $0, v1 align 8\n",
+             .inlined = 1},
+            {.body = "  store.8 $0, @g align 8\n  store.8 $0, @a align 8\n",
+             .inlined = 0},
+            {.body = "  store.8 $0, @a align 8\n  store.8 $1, $0 align 8\n",
+             .inlined = 0},
+            {.body = "  store.8 $0, @a align 8 volatile\n", .inlined = 0},
+            {.body =
+                 "  store.8 $0, @a align 8\n  store.4 $0 + 4, 0:i32 align 4\n",
+             .inlined = 0},
+        });
+        for (const auto &test : cases) {
+            common::Buffer text = {.p = nullptr};
+            uint32_t next = 1;
+
+            if (strstr(test.body, "v1"))
+                next = 2;
+            common::buffer_format_append(
+                &text,
+                "%sfunc @a %%i {\nb0:\n  v0:i64 = param 0.0\n"
+                "  v1:i64 = add v0, 1\n  ret v1\n}\n"
+                "func @f %%i {\n  slot $0 size 8 align 8\n"
+                "  slot $1 size 8 align 8\nb0:\n  v0:i64 = param 0.0\n%s"
+                "  v%u:ptr = load.8 $0 align 8\n"
+                "  v%u:i64 = call v%u %%i (v0)\n  ret v%u\n}\n",
+                INLINE_HEAD, test.body, next, next + 1, next, next + 1);
+            Inlining t(text.p, text.n);
+            free(text.p);
+            if (t.run() != test.inlined) {
+                printf("selftest: inline: a call through a slot after\n%s",
+                       test.body);
+                failures++;
+            }
+        }
+    }
     return failures;
 }
 

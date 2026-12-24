@@ -660,7 +660,16 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
     Type declared = f.declared_return_type();
     Type completed = Type::fundamental(FundamentalType::Void);
     if (operand && !operand->type().is_void()) {
-        auto deduced = deduced_type(f.where(), none_value, declared, *operand);
+        /* [class.copy.elision]/3 (C++23, P2266R3): an implicitly movable
+           operand is an xvalue, also for the deduction (decltype(auto) of an
+           unparenthesized name is the type of the variable) */
+        Expression asked = *operand;
+        bool names = declared.is_decltype_auto() && asked.parentheses() == 0;
+        if (context.has(LanguageFeature::SimplerImplicitMove) && !names &&
+            !asked.is_type_dependent() &&
+            InitializationRules::is_implicitly_movable(asked))
+            asked = InitializationRules::moved(context, asked);
+        auto deduced = deduced_type(f.where(), none_value, declared, asked);
         if (!deduced)
             return deduced.failure();
         completed = deduced->completed;

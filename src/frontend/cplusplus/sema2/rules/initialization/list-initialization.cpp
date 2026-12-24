@@ -298,6 +298,14 @@ Analysed<Expression> InitializationRules::aggregate_list_initialize(
     if (entity.kind == InitializedEntity::Kind::Temporary)
         if (Checked checked = object_made(entity_place(list), c); !checked)
             return checked.failure();
+    /* ([class.dtor]/15: a parameter's destructor is potentially invoked, and
+       the call was resolved before the class was complete; of a default
+       argument, by the calls that use it) */
+    bool parameter =
+        entity.kind == InitializedEntity::Kind::Argument ||
+        entity.kind == InitializedEntity::Kind::ConstructorArgument;
+    if (parameter && !context.within.unevaluated)
+        context.mark_constructed(c, entity_place(list));
     ListCursor cursor{.list = list};
     return aggregate_class(c, cursor, false);
 }

@@ -27,6 +27,7 @@ struct XForm {
     int nop;
     int reg;           /* ModRM.reg (0..15) */
     const as::XOp *rm; /* register or memory */
+    int segment;       /* without rm: the segment override */
     int rex8;          /* an 8-bit register operand that needs REX (spl ...) */
     int64_t imm;
     int isz;

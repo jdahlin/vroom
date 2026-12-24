@@ -240,6 +240,17 @@ struct IfNode : StatementNode {
     }
 };
 
+/* [ext:clang_later_edition_features]: if consteval, an if of
+   `evaluated`, what __builtin_is_constant_evaluated() is */
+struct ConstevalIfNode : IfNode {
+    ConstevalIfNode(Location at, Expression evaluated, Statement then,
+                    Optional<Statement> otherwise)
+        : IfNode(at, none_value, evaluated, then, otherwise)
+    {
+        record.consteval_ = true;
+    }
+};
+
 /* [ext:gnu_asm_statements] */
 struct AssemblyNode : StatementNode {
     AssemblyNode(Location at, Assembly assembly)
