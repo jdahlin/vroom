@@ -471,25 +471,6 @@ const uint8_t *narrowest_loads(const vir::Function *f)
     return narrowest;
 }
 
-/* per block the first value of its innermost loop (taken before any block is rebuilt) */
-void loops_note(const vir::Function *f, uint32_t *loop_first)
-{
-    for (uint32_t b = 0; b < f->block_count; b++)
-        loop_first[b] = 0;
-    for (uint32_t h = 0; h < f->block_count; h++) {
-        const vir::Block &k = f->blocks[h];
-        uint32_t end = h;
-        bool is_header = false;
-        for (uint32_t j = 0; j < k.predecessor_count; j++) {
-            const uint32_t from = f->extra[k.predecessor_first + j];
-            is_header = is_header || from >= h;
-            end = std::max(end, from);
-        }
-        for (uint32_t b = h; is_header && b <= end; b++)
-            loop_first[b] = k.first;
-    }
-}
-
 bool stores_merge(vir::Function *f, vir::PassContext *ctx, bool only_private)
 {
     thread_local Merger *merger;

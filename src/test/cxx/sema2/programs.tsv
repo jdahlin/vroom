@@ -3772,6 +3772,7 @@ vla-type-ids	compiles
 void-t-detection	compiles
 volatile-vector-local	compiles
 wide-products-and-selects	compiles
+wide-store-fill	compiles
 wide-thread-local	compiles
 x86-builtin-constexpr-immediate	compiles
 x86-builtin-pause-rdtsc	compiles

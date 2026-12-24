@@ -96,6 +96,8 @@ struct PassContext {
     bool calls_sqrt; /* -O0: a sqrt that may set errno stays a call */
     /* what a pass that makes one access of several may not make */
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
+    uint32_t
+        vector_bytes; /* the widest vector the function may use; 0: not said, 16 */
     bool
         aligned_accesses; /* -mstrict-align: none wider than its claimed alignment */
     bool
@@ -247,6 +249,8 @@ bool merge_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool merge_slot_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* the two lanes of a vector stored side by side are its store (vir/pass/pair-stores.cpp) */
 bool pair_stores_run(vir::Function *f, vir::PassContext *ctx);
+/* one vector stored twice side by side in a loop is a store of 32 bytes (vir/pass/wide-stores.cpp) */
+bool wide_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
