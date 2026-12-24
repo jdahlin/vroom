@@ -13,6 +13,7 @@
  */
 #include <array>
 #include "codegen-internal.h"
+#include "codegen/gen.h"
 namespace codegen
 {
 
@@ -328,5 +329,15 @@ VPRIV void codegen_reference_offset_append(cc::Context *c, common::Tbuf *b,
     } else if (off < 0) {
         common::vtext_signed_append(b, off);
     }
+}
+
+const char *gen::runtime_name(uint32_t reference)
+{
+    constexpr uint32_t first = 0x8000000u;
+    const uint32_t i = CODEGEN_REFERENCE_INDEX(reference);
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceName ||
+        i < first || i - first >= codegen_fixed_function_names.size())
+        return nullptr;
+    return codegen_fixed_function_names[i - first];
 }
 } // namespace codegen

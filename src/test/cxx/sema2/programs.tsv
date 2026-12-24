@@ -219,6 +219,7 @@ basic.fundamental-gnu-complex-copy	compiles
 basic.link-block-extern-and-overloads	compiles
 basic.link-deeply-nested-specialization-arguments	compiles
 basic.link-unit-local-virtual-tables	compiles
+basic.link-visible-local-type	compiles
 basic.link-weak-definition-replaced	compiles
 basic.lookup-adl-associated-sets	compiles
 basic.lookup-horizon-and-shadowing	compiles
@@ -517,6 +518,7 @@ class.inhctor.init-template-constructor	compiles
 class.inhctor.init-through-classes	compiles
 class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
+class.local-in-class-functions	compiles
 class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
 class.mem-layout-compatible-pairs	compiles
@@ -2542,6 +2544,7 @@ sema2-deduced-returns	compiles
 sema2-deduced-types	compiles
 sema2-deduced-value-packs	compiles
 sema2-deduction-constraint-names-member	compiles
+sema2-deduction-incomplete-argument	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-access	compiles
 sema2-default-argument-alias-first	compiles
@@ -2641,6 +2644,7 @@ sema2-forwarded-value	compiles
 sema2-friend-constrained-declaration	compiles
 sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
+sema2-friend-default-arguments	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-lookup	compiles
@@ -2746,6 +2750,7 @@ sema2-member-out-of-class	compiles
 sema2-member-partial-specialization-constraint	compiles
 sema2-member-partial-specialization	compiles
 sema2-member-pointer-folds	compiles
+sema2-member-pointer-incomplete	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-defaults-pack	compiles
 sema2-member-template-head-names-class	compiles
@@ -3394,6 +3399,7 @@ temp.spec.partial-in-enclosing-namespace	compiles
 temp.spec.partial-member-variable-defined-outside	compiles
 temp.static-array-member-definition	compiles
 temp.static-member-class-variable	compiles
+temp.static-member-template-guard	compiles
 temp.static-pointer-declarator	compiles
 temp.static.member-definition-attribute	compiles
 temp.variable-template-specializations	compiles

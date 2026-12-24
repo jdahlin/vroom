@@ -902,6 +902,19 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty);
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;
 vir::Context *context_get();
+/* while it lives, the thread builds functions in memory of their own: one may be built while another
+   is not finished */
+class ContextScope
+{
+  public:
+    ContextScope();
+    ~ContextScope();
+    ContextScope(const ContextScope &) = delete;
+    ContextScope &operator=(const ContextScope &) = delete;
+
+  private:
+    vir::Context *outer;
+};
 bool is_failed(); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
 
 /* ---- construction ---- */

@@ -87,6 +87,17 @@ vir::Context *context_get()
     return c;
 }
 
+ContextScope::ContextScope() : outer(vir::context_get())
+{
+    vir::context_thread = outer->inner;
+    outer->inner = vir::context_get();
+}
+
+ContextScope::~ContextScope()
+{
+    vir::context_thread = outer;
+}
+
 bool is_failed()
 {
     return vir::context_thread && vir::context_thread->fail;

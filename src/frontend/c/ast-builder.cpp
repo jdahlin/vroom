@@ -774,6 +774,36 @@ void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
     c->syms[s].raw = kept;
 }
 
+bool ast_builder_data(const cc::Context *c, uint32_t r, cc::RawData *out)
+{
+    constexpr uint32_t index_bits = 28;
+    if (r >> index_bits) {
+        const uint32_t i = r & ((1u << index_bits) - 1);
+        if (r != ast_reference_string(i) || i >= c->nstr)
+            return false;
+        const Cstr &s = c->strs[i];
+        *out = {.bytes = static_cast<const uint8_t *>(
+                    static_cast<const void *>(s.s)),
+                .size = s.n * s.esz,
+                .relocations = nullptr,
+                .relocation_count = 0};
+        return true;
+    }
+    if (r >= c->nsym || !c->syms[r].raw)
+        return false;
+    *out = *c->syms[r].raw;
+    return true;
+}
+
+std::string_view ast_builder_symbol_name(const cc::Context *c, uint32_t s)
+{
+    if (s >= c->nsym)
+        return {};
+    int length = 0;
+    const char *text = cc::identifier_name(c->syms[s].name, &length);
+    return {text, static_cast<size_t>(length)};
+}
+
 void ast_builder_symbol_define(cc::Context *c, uint32_t s,
                                const uint32_t *parameters, uint32_t count,
                                uint32_t location)

@@ -234,6 +234,9 @@ void Unit::report(Location at, const char *code, const char *format,
     constexpr uint32_t most_errors = 50;
     if (errors++ >= most_errors)
         return;
+    /* (what a macro of the library writes is not the user's to read) */
+    while (at.expansion && expansions[at.expansion].macro->scope->in_core)
+        at = expansions[at.expansion].call;
     /* (a path is resolved more than once, a generic function checked for each
        set of arguments) */
     if (code)

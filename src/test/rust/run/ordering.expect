@@ -1,0 +1,17 @@
+vtest-expect exit=0
+Equal Greater Greater Greater 
+Less Equal Greater Greater 
+Less Less Equal Less 
+Less Less Greater Equal 
+[Low, High(-2), High(2), Named { a: 1, b: 'x' }]
+None false false
+Some(Greater) true
+Less
+Greater
+true false
+Equal Equal
+true
+true
+Greater true
+Less false
+Less true

@@ -1,0 +1,3 @@
+sema2-new-auto-arguments-ill-formed.cpp:3:29: error: new expression for type 'auto' contains multiple constructor arguments [dcl.type.auto.deduct]
+sema2-new-auto-arguments-ill-formed.cpp:4:28: error: new expression for type 'auto' contains multiple constructor arguments [dcl.type.auto.deduct]
+sema2-new-auto-arguments-ill-formed.cpp:5:18: error: new expression for type 'auto' requires a constructor argument [dcl.type.auto.deduct]

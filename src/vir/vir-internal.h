@@ -63,6 +63,7 @@ struct Context {
         cfg_end;      /* extra before the predecessor lists, and after */
     uint32_t *bs[12]; /* per block scratch (dominators, canon) */
     uint32_t *sc;     /* successor lists (CSR) built by vir_cfg_build's users */
+    vir::Context *inner; /* ContextScope's, kept for the next; or null */
 };
 inline constexpr auto VIR_CONSTANT_TABLE_BITS = 24; /* the most entries */
 inline constexpr uint32_t VIR_CONSTANT_TABLE_FIRST = 1U << 10;

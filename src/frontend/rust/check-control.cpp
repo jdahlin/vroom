@@ -9,6 +9,19 @@ namespace rust
 
 /* ---- the type of several expressions ---- */
 
+/* the fn pointer that a function's name or a closure is coerced to, or null */
+Type *Checker::pointer_to(Type *callable)
+{
+    callable = TypeTable::known(callable);
+    if (callable->is(Type::Kind::Closure))
+        return types.function(callable->closure->parameters,
+                              callable->closure->result);
+    if (!callable->is(Type::Kind::Definition))
+        return nullptr;
+    SignatureTypes signature = program.signature_of(callable);
+    return types.function(signature.parameters, signature.result);
+}
+
 /* e is one of j's: a value of j's type, or it does not end */
 void Checker::join(Join &j, Expression *e, Type *expected)
 {
@@ -19,12 +32,23 @@ void Checker::join(Join &j, Expression *e, Type *expected)
     if (j.type)
         expected = j.type;
     check(e, expected);
+    /* (reference.type-coercions.least-upper-bound) */
+    Type *pointer = pointer_to(e->type);
+    if (pointer && !j.callables.empty() &&
+        TypeTable::known(e->type) != j.type) {
+        for (Expression *callable : j.callables)
+            coerce(callable, pointer);
+        j.type = pointer;
+        j.callables.resize(0);
+    }
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
         j.endless.append(e);
     else if (!j.type)
-        j.type = e->type;
+        j.type = TypeTable::known(e->type);
     else if (!coerce(e, j.type))
         mismatch(e->at, j.type, e->type);
+    if (pointer && j.type == TypeTable::known(e->type))
+        j.callables.append(e);
 }
 
 Type *Checker::joined(Join &j)
@@ -79,6 +103,17 @@ void Checker::check_statement(Statement &s)
         return;
     }
     Type *t = nullptr;
+    if (!s.value) {
+        t = types.unknown();
+        if (s.annotation)
+            t = program.convert(*s.annotation, environment);
+        irrefutable.append(s.pattern);
+        pattern_scope = scope.size();
+        check_pattern(s.pattern, t, Binding::Value);
+        for (size_t i = pattern_scope; i < scope.size(); i++)
+            scope[i]->is_late = true;
+        return;
+    }
     if (s.annotation) {
         t = program.convert(*s.annotation, environment);
         demand(s.value, t);
@@ -96,7 +131,7 @@ void Checker::check_statement(Statement &s)
         irrefutable.append(s.pattern);
     }
     pattern_scope = scope.size();
-    check_pattern(s.pattern, t, Binding::Value);
+    check_matched(s.value, s.pattern, t);
 }
 
 /* ---- if, match ---- */
@@ -128,7 +163,7 @@ void Checker::check_condition(Expression *e)
     }
     Type *t = check(e->left, nullptr);
     pattern_scope = scope.size();
-    check_pattern(e->pattern, t, Binding::Value);
+    check_matched(e->left, e->pattern, t);
 }
 
 Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
@@ -171,7 +206,7 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
         size_t outer = scope.size();
         ended = before;
         pattern_scope = outer;
-        check_pattern(arm.pattern, matched, Binding::Value);
+        check_matched(e->left, arm.pattern, matched);
         if (arm.guard)
             check_condition(arm.guard);
         ended = before;
@@ -251,6 +286,13 @@ Type *Checker::for_element(Expression *e)
         }
     }
     e->source = LoopSource::Iterator;
+    if (program.into_iterator_trait && !t->is(Type::Kind::Unknown) &&
+        !program.satisfies(t, *program.iterator_trait) &&
+        program.satisfies(t, *program.into_iterator_trait)) {
+        e->helpers[0] =
+            instance(program.method_of(*program.into_iterator_trait, 0, t));
+        t = settled(program.signature_of(e->helpers[0]).result);
+    }
     const Trait &iterator = *program.iterator_trait;
     if (t->is(Type::Kind::Unknown) || !program.satisfies(t, iterator)) {
         Spelled spelled(types, t);
@@ -260,7 +302,7 @@ Type *Checker::for_element(Expression *e)
     }
     e->callee = instance(program.method_of(iterator, 0, t));
     /* (next's result is an Option of the element) */
-    Type *option = TypeTable::known(program.signature_of(e->callee).result);
+    Type *option = settled(program.signature_of(e->callee).result);
     return option->arguments[0];
 }
 
@@ -321,12 +363,14 @@ Type *Checker::check_jump(Expression *e)
     while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
     if (!target) {
+        const char *code = "E0268";
+        if (closure)
+            code = "E0267";
         if (e->name)
             unit.error(e->at, "E0426", "use of undeclared label `%.*s`",
                        unit.length_of(e->name), unit.text_of(e->name));
         else
-            unit.error(e->at, "E0268",
-                       "`break` or `continue` outside of a loop");
+            unit.error(e->at, code, "`break` or `continue` outside of a loop");
         if (e->left)
             check(e->left, nullptr);
         return types.never;

@@ -56,7 +56,12 @@ Form CrateLowering::form_of(Type *t)
     switch (t->kind) {
     case Type::Kind::Tuple:
     case Type::Kind::Array:
+    case Type::Kind::Closure:
         return Form::Memory;
+    case Type::Kind::Integer:
+        if (t->is_wide())
+            return Form::Memory;
+        return Form::Scalar;
     case Type::Kind::Reference:
     case Type::Kind::Pointer:
         if (t->element->is_unsized())
@@ -86,6 +91,11 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
     case Form::Memory:
         break;
     }
+    if (t->is_wide()) {
+        out.append({.offset = at, .scalar = Scalar::U64});
+        out.append({.offset = at + 8, .scalar = Scalar::U64});
+        return;
+    }
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer)) {
         out.append({.offset = at, .scalar = Scalar::Ptr});
         out.append({.offset = at + 8, .scalar = Scalar::U64});
@@ -109,6 +119,8 @@ Passing CrateLowering::passing_of(Type *t, bool is_result)
     const Layout &layout = program.layout_of(t);
     codegen::gen::PassingRules rules{.target = object.target(),
                                      .microsoft = object.is_windows()};
+    if (t->is_wide())
+        return rules.extended(codegen::gen::Extended::Int128, is_result);
     codegen::gen::Extent extent{.size = layout.size,
                                 .align = layout.align,
                                 .natural_align = layout.align};
@@ -154,6 +166,14 @@ void CrateLowering::add_result(Signature &signature, Type *t)
 
 /* ---- the crate ---- */
 
+Symbol CrateLowering::c_function(const char *name)
+{
+    OwnedArray<char> text;
+    for (const char *c = name; *c; c++)
+        text.append(*c);
+    return object.declare_function(text);
+}
+
 Symbol CrateLowering::function_symbol(Type *definition)
 {
     if (Type *own = program.implementation_of(definition))
@@ -161,6 +181,9 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (definition->symbol)
         return definition->symbol;
     const Function &f = *definition->function;
+    if (f.trait && !f.body)
+        program.unit.unsupported(
+            f.at, "the address of this function of a trait object");
     OwnedArray<char> name;
     if (is_too_deep) {
         /* (nothing is written; a name may be long) */
@@ -182,6 +205,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
     definition->symbol = object.define_function(name, is_global);
     /* (rustc's limit is its recursion_limit too) */
     constexpr uint32_t deepest = 128, most_parts = 1u << 16;
+    if (f.module->in_core && program.unit.is_named(f.name, "__open_panic"))
+        panic_symbol = definition->symbol;
     definition->asked_by = instance;
     uint32_t instances = 0;
     for (const Type *t = definition; t && !t->arguments.empty();
@@ -198,6 +223,19 @@ Symbol CrateLowering::function_symbol(Type *definition)
             program.unit.length_of(f.name), program.unit.text_of(f.name));
     }
     return definition->symbol;
+}
+
+Symbol CrateLowering::closure_symbol(Type *closure)
+{
+    if (closure->symbol)
+        return closure->symbol;
+    OwnedArray<char> name;
+    if (!is_too_deep)
+        mangle_closure(program, *closure->closure, name);
+    closure->symbol = object.define_function(name, false);
+    if (!closure->closure->in)
+        pending_closures.append(closure);
+    return closure->symbol;
 }
 
 /* C's main, which calls the crate's: int main(void) */
@@ -223,7 +261,7 @@ void CrateLowering::lower_main()
         return;
     }
     Type *definition = program.types.definition(main, {});
-    if (!program.signature_of(definition).result->is_unit()) {
+    if (!program.lowered_signature(definition).result->is_unit()) {
         unit.unsupported(main->at, "a `main` that returns a value");
         return;
     }
@@ -258,8 +296,19 @@ bool CrateLowering::run()
         if (!a->module->in_core && a->generics.empty())
             program.layout_of(program.types.adt(a, {}));
     for (Adt *a : unit.adts)
-        if (!a->module->in_core)
-            checker.check_copies(*a);
+        if (!a->module->in_core) {
+            checker.check_fields(*a);
+            checker.check_derives(*a);
+            if (a->is_union)
+                checker.check_union(*a);
+        }
+    for (const Impl *i : unit.impls)
+        for (const Function *f : i->functions)
+            if (!i->module->in_core)
+                checker.check_generics(f->generics);
+    for (const Function *f : unit.functions)
+        if (!f->module->in_core)
+            checker.check_generics(f->generics);
     for (Constant *c : unit.constants)
         if (!c->module->in_core) {
             program.layout_of(program.constant_type(*c));
@@ -271,6 +320,15 @@ bool CrateLowering::run()
                 program.layout_of(program.constant_type(*c));
                 checker.check_constant(*c);
             }
+    if (unit.errors)
+        return false;
+    for (Constant *c : unit.constants)
+        if (!c->module->in_core)
+            evaluate(*c);
+    for (const Impl *i : unit.impls)
+        for (Constant *c : i->constants)
+            if (!i->module->in_core && i->generics.empty())
+                evaluate(*c);
     if (unit.errors)
         return false;
     /* (the last is made first: errors come in the source's order) */
@@ -291,35 +349,74 @@ bool CrateLowering::run()
             static_symbol(*c);
     /* (a function made adds those it calls, the next ones made: a chain of
        instances without an end is found before all its branches are) */
-    while (!pending.empty() && !is_too_deep) {
-        Type *definition = pending[pending.size() - 1];
-        instance = definition;
-        pending.resize(pending.size() - 1);
-        if (!checker.check_function(definition))
+    while (!(pending.empty() && pending_closures.empty()) && !is_too_deep) {
+        if (!pending_closures.empty()) {
+            Type *c = pending_closures[pending_closures.size() - 1];
+            pending_closures.resize(pending_closures.size() - 1);
+            lower_body(c, program.closure_signature(c),
+                       c->closure->expression->at);
             continue;
-        SignatureTypes types = program.signature_of(definition);
+        }
+        Type *definition = pending[pending.size() - 1];
+        pending.resize(pending.size() - 1);
+        make(definition, checker);
+    }
+    return !unit.errors;
+}
+
+/* those of the function that `with` has checked */
+void CrateLowering::make_closures(Checker &with)
+{
+    for (Type *closure : with.own_closures()) {
+        closure_symbol(closure);
+        lower_body(closure, program.closure_signature(closure),
+                   closure->closure->expression->at);
+    }
+}
+
+void CrateLowering::make(Type *definition, Checker &with)
+{
+    Function &f = *definition->function;
+    const Type *outer = instance;
+    instance = definition;
+    f.is_being_made = true;
+    if (with.check_function(definition)) {
+        SignatureTypes types = program.lowered_signature(definition);
         program.layout_of(types.result);
         for (Type *t : types.parameters)
             program.layout_of(t);
-        if (program.has_infinite_type)
-            continue;
-        Signature signature;
-        add_result(signature, types.result);
-        for (Type *t : types.parameters)
-            add_parameter(signature, t, false);
-        vir::Function built{};
-        FunctionBuilder b(&built, object.target(), definition->symbol,
-                          signature, object.is_windows());
-        FunctionLowering(*this, definition, definition->symbol, b).run(types);
-        if (!b.finish()) {
-            unit.unsupported(definition->function->at, "a function this large");
-            continue;
+        if (!program.has_infinite_type) {
+            lower_body(definition, types, f.at);
+            /* (now: the next instance's types replace those in the tree) */
+            make_closures(with);
         }
-        codegen::gen::NamedBlocks named;
-        b.take_named_blocks(named);
-        object.function_body(definition->symbol, built, named);
     }
-    return !unit.errors;
+    f.is_being_made = false;
+    instance = outer;
+}
+
+void CrateLowering::lower_body(Type *of, const SignatureTypes &types,
+                               Location at)
+{
+    Signature signature;
+    add_result(signature, types.result);
+    for (Type *t : types.parameters)
+        add_parameter(signature, t, false);
+    vir::Function built{};
+    FunctionBuilder b(&built, object.target(), of->symbol, signature,
+                      object.is_windows());
+    FunctionLowering lowering(*this, of, of->symbol, b);
+    if (of->is(Type::Kind::Closure))
+        lowering.run_closure(types);
+    else
+        lowering.run(types);
+    if (!b.finish()) {
+        program.unit.unsupported(at, "a function this large");
+        return;
+    }
+    codegen::gen::NamedBlocks named;
+    b.take_named_blocks(named);
+    object.function_body(of->symbol, built, named);
 }
 
 /* ---- values in memory ---- */
@@ -455,9 +552,9 @@ Value FunctionLowering::text(const char *s)
 
 /* ---- the function ---- */
 
-void FunctionLowering::run(const SignatureTypes &signature)
+void FunctionLowering::receive(const SignatureTypes &signature,
+                               OwnedArray<Value> &out)
 {
-    const Function &f = *instance->function;
     result = signature.result;
     Form result_form = form_of(result);
     if (result_form == Form::Memory &&
@@ -483,8 +580,7 @@ void FunctionLowering::run(const SignatureTypes &signature)
         group++;
     }
     size_t at = 0;
-    for (uint32_t i = 0; i < f.parameters.count; i++) {
-        Type *t = signature.parameters[i];
+    for (Type *t : signature.parameters) {
         Value address = slot_of(t);
         Form form = form_of(t);
         if (form == Form::Scalar) {
@@ -502,10 +598,63 @@ void FunctionLowering::run(const SignatureTypes &signature)
                 at += passing.pieces;
             }
         }
-        match_all(f.parameters[i].pattern, t, address);
+        out.append(address);
     }
+}
+
+void FunctionLowering::run(const SignatureTypes &signature)
+{
+    const Function &f = *instance->function;
+    OwnedArray<Value> received;
+    receive(signature, received);
+    for (uint32_t i = 0; i < f.parameters.count; i++)
+        match_all(f.parameters[i].pattern, signature.parameters[i],
+                  received[i]);
     Value into = result_address;
+    body = f.body;
     Value v = evaluate_block(f.body, into);
+    if (!b.is_terminated())
+        return_value(v);
+}
+
+void FunctionLowering::run_constant(Expression *e, Type *called, Type *t)
+{
+    Value into = b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
+    Value v;
+    if (e)
+        v = evaluate(e, into);
+    else
+        v = call_function(called, nullptr, into);
+    if (b.is_terminated())
+        return;
+    store(t, into, v);
+    b.return_void();
+}
+
+void FunctionLowering::run_closure(const SignatureTypes &signature)
+{
+    const ClosureType &c = *instance->closure;
+    OwnedArray<Value> received;
+    receive(signature, received);
+    uint32_t first = 0;
+    if (!c.captures.empty()) {
+        /* the captured variables are in the closure, or where that says */
+        const Layout &layout = program.layout_of(instance);
+        Value from = load_scalar(Scalar::Ptr, received[0]);
+        for (uint32_t i = 0; i < c.captures.count; i++) {
+            Value at = b.offset(
+                from, static_cast<int64_t>(layout.variants[0][i].offset));
+            if (c.captures[i].is_reference)
+                at = load_scalar(Scalar::Ptr, at);
+            c.captures[i].local->slot = at;
+            c.captures[i].local->slot_of = self;
+        }
+        first = 1;
+    }
+    for (uint32_t i = 0; i < c.parameters.count; i++)
+        match_all(c.expression->parameters[i].pattern, c.parameters[i],
+                  received[first + i]);
+    Value v = evaluate(c.expression->left, result_address);
     if (!b.is_terminated())
         return_value(v);
 }

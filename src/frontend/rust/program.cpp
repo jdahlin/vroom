@@ -21,6 +21,7 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "send_trait", .marker = Marker::Always},
     {.name = "sync", .marker = Marker::Always},
     {.name = "copy", .marker = Marker::Copy},
+    {.name = "discriminant_kind", .marker = Marker::Always},
     {.name = "fn", .marker = Marker::Callable},
     {.name = "fn_mut", .marker = Marker::Callable},
     {.name = "fn_once", .marker = Marker::Callable},
@@ -34,6 +35,8 @@ static constexpr auto markers = std::to_array<MarkerRow>({
     {.name = "__Primitive", .marker = Marker::Primitive},
     {.name = "__EqualParts", .marker = Marker::EqualParts},
     {.name = "__TotalParts", .marker = Marker::TotalParts},
+    {.name = "__CompareParts", .marker = Marker::CompareParts},
+    {.name = "__OrderParts", .marker = Marker::OrderParts},
     {.name = "__CloneParts", .marker = Marker::CloneParts},
     {.name = "__DebugParts", .marker = Marker::DebugParts},
 });
@@ -71,6 +74,14 @@ Trait *Program::lang_trait(const char *name) const
     return found;
 }
 
+Trait *Program::core_trait(const char *name) const
+{
+    for (Trait *t : unit.traits)
+        if (t->module->in_core && unit.is_named(t->name, name))
+            return t;
+    return nullptr;
+}
+
 Adt *Program::lang_adt(const char *name) const
 {
     Adt *found = nullptr;
@@ -81,7 +92,7 @@ Adt *Program::lang_adt(const char *name) const
     return found;
 }
 
-Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
+Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
 {
     for (const MarkerRow &row : lang_markers)
         if (Trait *t = lang_trait(row.name))
@@ -91,6 +102,17 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
     copy_trait = lang_trait("copy");
     sized_trait = lang_trait("sized");
     call_trait = lang_trait("fn_once");
+    call_mutable_trait = lang_trait("fn_mut");
+    call_shared_trait = lang_trait("fn");
+    try_trait = lang_trait("try");
+    dereference_trait = lang_trait("deref");
+    dereference_mutable_trait = lang_trait("deref_mut");
+    drop_trait = lang_trait("drop");
+    index_trait = lang_trait("index");
+    index_mutable_trait = lang_trait("index_mut");
+    discriminant_trait = lang_trait("discriminant_kind");
+    into_iterator_trait = core_trait("IntoIterator");
+    from_trait = core_trait("From");
     equal_trait = lang_trait("eq");
     compare_trait = lang_trait("partial_ord");
     clone_trait = lang_trait("clone");
@@ -105,6 +127,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
     not_trait = lang_trait("not");
     /* (1.49 has no such name for these) */
     total_trait = library_item("Eq").trait;
+    order_trait = library_item("Ord").trait;
     display_trait = library_item("Display").trait;
     iterator_trait = library_item("Iterator").trait;
     VCHECK(copy_trait && sized_trait && call_trait && equal_trait &&
@@ -151,8 +174,8 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                                    const Environment &in)
 {
     OwnedArray<Type *> arguments;
-    for (TypeSyntax *argument : s.arguments)
-        arguments.append(convert(*argument, in));
+    for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++)
+        arguments.append(convert_argument(*s.arguments[i], of[i], in));
     bool left_out = !s.has_arguments && in.allows_unknown;
     /* struct S<T = i32> */
     for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {
@@ -162,17 +185,69 @@ List<Type *> Program::arguments_of(const PathSegment &s,
         static_cast<List<Generic> &>(before.inner) = {.items = of.items,
                                                       .count = i};
         before.arguments = {.items = arguments.data(), .count = i};
-        arguments.append(convert(*of[i].standard, before));
+        arguments.append(convert_argument(*of[i].standard, of[i], before));
     }
-    if (arguments.size() != of.count && !left_out)
+    if ((arguments.size() != of.count && !left_out) ||
+        s.arguments.count > of.count)
         unit.error(s.at, "E0107",
-                   "`%.*s` takes %u generic arguments but %zu were supplied",
+                   "`%.*s` takes %u generic arguments but %u were supplied",
                    unit.length_of(s.name), unit.text_of(s.name), of.count,
-                   static_cast<size_t>(arguments.size()));
+                   std::max(arguments.size(), s.arguments.count));
     while (arguments.size() < of.count)
         arguments.append(types.unknown());
-    arguments.resize(of.count);
     return unit.pool.list(arguments);
+}
+
+Type *Program::constant_parameter(const Path &path, const Environment &in)
+{
+    if (path.of || path.is_global || path.segments.count != 1)
+        return nullptr;
+    Type *t = type_of_segment(path.segments[0], in);
+    if (t && !constant_type(path.segments[0].name, in))
+        return nullptr;
+    return t;
+}
+
+Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
+                                const Environment &in)
+{
+    if (!g.constant) {
+        if (syntax.kind != TypeSyntax::Kind::Constant)
+            return convert(syntax, in);
+        unit.error(syntax.at, "E0747",
+                   "constant provided when a type was expected");
+        return types.unknown();
+    }
+    Type *of = convert(*g.constant, {});
+    if (syntax.kind == TypeSyntax::Kind::Constant)
+        return constant_of(*syntax.length, of, in);
+    if (syntax.kind == TypeSyntax::Kind::Inferred)
+        return convert(syntax, in);
+    if (syntax.kind == TypeSyntax::Kind::Path) {
+        Expression named;
+        named.kind = Expression::Kind::Path;
+        named.at = syntax.at;
+        named.path = syntax.path;
+        if (constant_parameter(*syntax.path, in) ||
+            constant_of_path(*syntax.path))
+            return constant_of(named, of, in);
+    }
+    unit.error(syntax.at, "E0747",
+               "type provided when a constant was expected");
+    return types.unknown();
+}
+
+/* the const parameter's type; null: name is none, or a type's */
+Type *Program::constant_type(Name name, const Environment &in)
+{
+    for (const Generics *generics : {&in.inner, &in.outer})
+        for (const Generic &g : *generics)
+            if (g.name == name) {
+                if (!g.constant)
+                    return nullptr;
+                return convert(*g.constant, {});
+            }
+    return nullptr;
 }
 
 /* Self, or a generic parameter in scope; null: s names an item, if anything */
@@ -211,17 +286,6 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     return t;
 }
 
-Type *Program::language_type(Name name, Location at)
-{
-    Type *t = types.named(name);
-    constexpr uint8_t too_wide = 128;
-    if (t && t->bits == too_wide && !unit.is_in_core(at)) {
-        unit.unsupported(at, "a 128-bit integer");
-        return types.i32;
-    }
-    return t;
-}
-
 Type *Program::type_of_path(const Path &path, uint32_t segments,
                             const Environment &in)
 {
@@ -253,7 +317,7 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             /* (a module may have the name of one) */
             if (!t && r.next <= 1 && !path.is_global) {
                 next = 1;
-                t = language_type(path.segments[0].name, path.segments[0].at);
+                t = types.named(path.segments[0].name);
             }
         }
     }
@@ -289,6 +353,13 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Path: {
         const Path &path = *syntax.path;
         Type *t = type_of_path(path, path.segments.count, in);
+        if (t && constant_parameter(path, in)) {
+            unit.error(syntax.at, "E0573",
+                       "expected type, found const parameter `%.*s`",
+                       unit.length_of(path.last().name),
+                       unit.text_of(path.last().name));
+            return types.unknown();
+        }
         if (t)
             return t;
         /* (an associated type of a type not found yet) */
@@ -298,6 +369,11 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             of = type_of_path(path, path.segments.count - 1, in);
         if (of && TypeTable::known(of)->is(Type::Kind::Unknown))
             return types.unknown();
+        /* (an impl of core's for a type of a file that is not there yet) */
+        if (matching && path.scope->in_core) {
+            names_missing = true;
+            return types.unknown();
+        }
         if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
@@ -330,6 +406,12 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             result = convert(*syntax.element, in);
         return types.function(unit.pool.list(elements), result);
     }
+    case TypeSyntax::Kind::Object:
+        return converted_object(syntax, in);
+    case TypeSyntax::Kind::Opaque:
+        return types.opaque(syntax.function, in.arguments, syntax.number);
+    case TypeSyntax::Kind::Constant:
+        break;
     case TypeSyntax::Kind::Inferred:
         if (!in.allows_unknown)
             unit.error(syntax.at, "E0121",
@@ -371,11 +453,67 @@ bool Program::is_transparent(const List<Path *> &bounds) const
     return is_marked;
 }
 
+void Program::open_scope(const Environment &in)
+{
+    scope = unit.pool.make<GenericScope>();
+    scope->in = in;
+    OwnedArray<Type *> subjects;
+    subjects.resize(in.outer.predicates.count + in.inner.predicates.count);
+    scope->subjects = unit.pool.list(subjects);
+}
+
+/* `where T: Sized` of a method, whose impl is for T: ?Sized */
+bool Program::asks_size(const Generics &of, Name name) const
+{
+    bool found = false;
+    for (const Predicate &p : of.predicates) {
+        const Path *path = p.type->path;
+        if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
+            path->segments.count != 1 || path->segments[0].name != name)
+            continue;
+        for (const Path *bound : p.bounds)
+            found = found || unit.trait_of_path(*bound) == sized_trait;
+    }
+    return found;
+}
+
+Type *Program::parameter_for(const Generic &g, Type *argument)
+{
+    TypeParameter made{.name = g.name,
+                       .stands_for = argument,
+                       .may_be_unsized = g.may_be_unsized,
+                       .bounds = g.bounds};
+    if (g.constant)
+        made.constant = convert(*g.constant, {});
+    return types.parameter(made);
+}
+
+Type *Program::some_argument(const Generic &g)
+{
+    if (g.constant)
+        return types.constant(convert(*g.constant, {}), 0);
+    return types.unit_type;
+}
+
+void Program::open_generics(const Generics &of, Environment &in)
+{
+    OwnedArray<Type *> arguments;
+    for (const Generic &g : of)
+        arguments.append(parameter_for(g, some_argument(g)));
+    in.outer = of;
+    in.arguments = unit.pool.list(arguments);
+    open_scope(in);
+    for (Type *argument : in.arguments)
+        argument->parameter->bounds_in = &scope->in;
+}
+
 Type *Program::with_parameters(Type *definition)
 {
     scope = nullptr;
-    if (definition->arguments.empty())
+    if (definition->arguments.empty()) {
+        open_scope(environment_of(definition));
         return definition;
+    }
     const Function &f = *definition->function;
     OwnedArray<const Generic *> generics;
     if (f.trait) {
@@ -396,15 +534,16 @@ Type *Program::with_parameters(Type *definition)
             arguments.append(argument);
             continue;
         }
-        TypeParameter made{.name = unit.intern("Self"),
-                           .stands_for = argument,
-                           .is_self = true};
-        if (g)
-            made = {.name = g->name,
-                    .stands_for = argument,
-                    .may_be_unsized = g->may_be_unsized,
-                    .bounds = g->bounds};
-        arguments.append(types.parameter(made));
+        if (!g) {
+            arguments.append(types.parameter({.name = unit.intern("Self"),
+                                              .stands_for = argument,
+                                              .is_self = true}));
+            continue;
+        }
+        argument = parameter_for(*g, argument);
+        if (asks_size(f.generics, g->name))
+            argument->parameter->may_be_unsized = false;
+        arguments.append(argument);
     }
     Type *viewed =
         types.definition(definition->function, unit.pool.list(arguments));
@@ -468,6 +607,26 @@ SignatureTypes Program::signature_of(Type *definition)
     return signature;
 }
 
+SignatureTypes Program::lowered_signature(Type *definition)
+{
+    SignatureTypes signature = signature_of(definition);
+    for (Type *&t : signature.parameters)
+        t = types.erase(t);
+    signature.result = types.erase(signature.result);
+    return signature;
+}
+
+SignatureTypes Program::closure_signature(Type *closure)
+{
+    const ClosureType &c = *closure->closure;
+    OwnedArray<Type *> parameters;
+    if (!c.captures.empty())
+        parameters.append(types.reference(closure, false));
+    for (Type *t : c.parameters)
+        parameters.append(t);
+    return {.parameters = unit.pool.list(parameters), .result = c.result};
+}
+
 Type *Program::implementation_of(Type *definition)
 {
     const Function &f = *definition->function;
@@ -490,6 +649,12 @@ Type *Program::implementation_of(Type *definition)
             if (other->name == f.name)
                 own = other;
     }
+    if (!own && found.general)
+        for (Function *other : found.general->functions)
+            if (other->name == f.name) {
+                own = other;
+                found.arguments = found.general_arguments;
+            }
     if (!own)
         return definition;
     OwnedArray<Type *> arguments;
