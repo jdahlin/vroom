@@ -410,8 +410,27 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
         bool only = kinds == WrittenCast::Const;
         if (only && !(adjusted == result && same_bounds(from->type(), result)))
             return no_cast(at, kinds, value, result);
-        if (!(from->type() == adjusted) &&
-            similar_types(from->type(), adjusted)) {
+        bool first = !(from->type() == adjusted) &&
+                     similar_types(from->type(), adjusted);
+        /* [impl.clang]: to another class's, a cast that is not both steps is
+           a reinterpret_cast, which keeps the offset: to a derived class's
+           one that gives an array a bound, to a base class's one that changes
+           more than the member's own cv-qualifiers */
+        if (first && !(adjusted == result) &&
+            !(context.unqualified(from->member_type()) ==
+              context.unqualified(to.member_type()))) {
+            first = same_bounds(from->type(), adjusted, true);
+            auto derived = from->class_type().as_class();
+            auto base = to.class_type().as_class();
+            if (first && derived && base) {
+                if (Checked made =
+                        TemplateRules(context).complete(from->class_type());
+                    !made)
+                    return made.failure();
+                first = !derived->derives_from(*base);
+            }
+        }
+        if (first) {
             value = new (context) ConversionExpression(
                 at, value, adjusted, ConversionKind::Qualification, kinds);
             from = adjusted.as_member_pointer();

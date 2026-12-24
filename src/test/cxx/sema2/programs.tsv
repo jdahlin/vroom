@@ -2709,6 +2709,7 @@ sema2-member-operator-lookup	compiles
 sema2-member-out-of-class	compiles
 sema2-member-partial-specialization-constraint	compiles
 sema2-member-partial-specialization	compiles
+sema2-member-pointer-cast-offset	compiles
 sema2-member-pointer-const-cast	compiles
 sema2-member-pointer-folds	compiles
 sema2-member-pointer-incomplete	compiles
