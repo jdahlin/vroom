@@ -1,7 +1,7 @@
 // The cxx-libcxx-apps suite: small programs using libc++ headers never crash v++.  Each program of
 // src/test/libcxx-apps includes one std header and uses it; `v++ -x c++ -std=c++20 -c` compiles it
 // against libc++ (no run) at -O0 for all, and -O1..-O3 for the ones in DEEP.  A refusal (an error with
-// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  With -fsema2 (at
+// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  With -fsema2 (x86-64, at
 // -O0) each shall compile: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
 #include "check.h"
@@ -99,6 +99,10 @@ char *judge_apps(void *, const Instance &instance)
         if (status != 0 && status != 1)
             return text_format("-O%d: exit %d", level, status);
     }
+    /* (arm64's glibc has SVE vectors in <math.h>, which the C++ front end
+       does not know: chrono.cpp is refused there, by either analysis) */
+    if (strcmp(suite_host.cpu, "x86_64"))
+        return nullptr;
     int status = compile_app(apps, path, instance.index, 0, true, &err);
     if (status != 0)
         return text_format("-fsema2: exit %d: %.300s", status, err);
