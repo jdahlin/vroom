@@ -690,6 +690,18 @@ class PrebuiltFunctions
             return 0;
         return inline_costs[by_symbol[s] - 1];
     }
+    /* s's function's cost once it is optimized: UINT32_MAX until it is
+       set, by the one thread that measures it, before any reads it */
+    uint32_t optimized_cost(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return UINT32_MAX;
+        return optimized_costs[by_symbol[s] - 1];
+    }
+    void optimized_cost_set(uint32_t s, uint32_t cost)
+    {
+        optimized_costs[by_symbol[s] - 1] = cost;
+    }
     /* whether s's function calls one that returns twice (setjmp): 0 not asked,
        1 no, 2 yes.  Asked by the threads that generate code, each answer the
        same, so a relaxed atomic is enough. */
@@ -745,12 +757,13 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit{};
-    bool always_inline;           /* always_inline_note */
-    Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
+    bool always_inline;              /* always_inline_note */
+    Array<uint8_t> stack_objects;    /* by symbol: 1 an object, 2
                                      no_stack_protector */
-    Array<uint32_t> by_symbol;    /* symbol -> function + 1 */
-    Array<uint32_t> inline_costs; /* by function: vir::inline_cost */
-    Array<uint8_t> returns_twice; /* by function: returns_twice_state */
+    Array<uint32_t> by_symbol;       /* symbol -> function + 1 */
+    Array<uint32_t> inline_costs;    /* by function: vir::inline_cost */
+    Array<uint32_t> optimized_costs; /* by function: optimized_cost */
+    Array<uint8_t> returns_twice;    /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;

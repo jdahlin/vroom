@@ -496,7 +496,8 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
 
 /* pipeline.c */
 VPRIV bool virbuild_function_finish(CodegenContext *e);
-VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row);
+VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
+                                  uint32_t end_row);
 
 struct WalkArgument;
 /* lower-call.cpp: a piece's offset in its argument; a call of a run-time helper */

@@ -734,6 +734,7 @@ struct CodegenContext {
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason;  /* ... and why (NULL: it did not fail) */
+    bool measures_inline_cost;       /* virbuild_inline_cost_measure */
     uint32_t vir_local_variable_max; /* the locals and promoted fields the VIR
                                         builder makes variables (0: its limit,
                                         VIRBUILD_LOCAL_VARIABLE_MAX) */
@@ -1705,6 +1706,9 @@ VPRIV void virbuild_statistics_print(
     CodegenUnit
         *unit); /* -fvir-stats: one line of totals, one per reason (stderr) */
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
+/* the size of s once it is optimized, where that decides whether its calls are
+   inlined, into c->prebuilt_functions */
+VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice);

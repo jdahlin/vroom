@@ -8,12 +8,22 @@ inlines everything else.  Steps I0-I5 below.
 
 - The callee is the saved VIR of a directly built function of the same unit,
   as the front end made it (not optimized first, so no snapshot step and no
-  order between threads); calls inside a copy are inlined in later rounds
+  order between threads; its size may be, below); calls inside a copy are inlined in later rounds
   (at most 8, the caller at most 12000 instructions).
 - Policy (`virbuild_inline_callee`, `codegen/vir/build-attempt.cpp`; from -O1 as clang, was -O2 alone): cost
   (`vir::inline_cost`: instructions less parameters, jumps and own-slot
   accesses) up to 30, 80 for `inline` and templates, 2000 for a static
   function called once.  Doubling or halving moves Stockfish under 2%.
+- Measured cost (2026-12-24): a function above those limits and up to 1000 is
+  compiled as far as `simplify-again` before the unit's code generation
+  starts (`virbuild_inline_cost_measure`, on all its threads), and inlined
+  when at most 45 instructions are left, 65 of an `inline` one (clang's 225
+  and 325, of 5 an instruction).  What it calls is inlined there by the first
+  limits alone, so the measures need no order.  Skia at `-O1`: cycles against
+  clang 1.47 to 1.31 times (with `lane-division`), text +1.6%, 3 to 7% more
+  instructions to compile; doubling the first limits instead: 1.32, text +10%.
+  Open: using the measured function as the copy (I2's snapshot), which would
+  pay the measure back.
 - Exceptions (I5's first half): at an invoke a callee's calls become invokes
   of the same pad; a callee with pads of its own stays a call there.
 - Not inlined: variadic and noreturn callees, asm, labels' addresses, va_arg,

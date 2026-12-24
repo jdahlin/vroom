@@ -125,13 +125,16 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     return virbuild_joins_store(e) && !vir::is_failed();
 }
 
-/* the passes of the table (pass-table.c) in order; with -fvir-passes given, through the instrumented
+/* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
-VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
+VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
+                                  uint32_t end_row)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     uint32_t n = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
+    const bool measures = e->measures_inline_cost;
+    n = std::min(n, end_row);
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
@@ -165,7 +168,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
         }
         if (w->skip.has(i))
             changed = false;
-        else if (!w->active)
+        else if (!w->active || measures)
             changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i);
@@ -174,6 +177,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
                VirbuildPassFlagTargetX64)) ||
             (p->flags & VirbuildPassFlagTargetAsked))
             last = changed;
+        if (measures) /* (the function comes again, to be compiled) */
+            continue;
         if (w->dump_after == i + 1 ||
             (w->dump_after_all && i + 1 >= w->dump_after &&
              !(w->skip.has(i)))) {
@@ -182,7 +187,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
                 break; /* (-fvir-dump-only: the later passes are not wanted) */
         }
     }
-    if (w->dump_after_all)
+    if (w->dump_after_all && !measures)
         codegen::virbuild_dump_slots_unnumber(e);
     return true;
 }
