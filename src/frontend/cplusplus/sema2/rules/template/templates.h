@@ -181,7 +181,7 @@ struct InstantiatedBase {
     Class base;
     MemberAccess access;
     Location where;
-    bool virtual_;
+    bool virtual_ = false;
 };
 
 /* [dcl.fct.spec]/4: an instantiated explicit-specifier: `condition` when it
