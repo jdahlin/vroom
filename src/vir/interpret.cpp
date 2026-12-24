@@ -288,6 +288,8 @@ class Machine
     bool floating(const vir::Insn *in, Value a, Value b, Value c, Value *r);
     bool vector(const vir::Insn *in, Value a, Value b, Value c, Value *r);
     bool call(const vir::Insn *in, uint32_t id);
+    bool copy_bytes(uint64_t to, uint64_t from, uint64_t n);
+    bool bulk_allowed(const char *name, uint64_t n);
     bool jump(uint32_t to, const uint32_t *args);
     void memory_log();
     /* addr lies in a slot or an alloca area this run may have used: the frame, not logged */
@@ -1172,6 +1174,42 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
     return true;
 }
 
+/* whether n bytes at once are a run to compare: they count as steps, 16 to one (a loop of big
+   ones ends at the limit too) */
+bool Machine::bulk_allowed(const char *name, uint64_t n)
+{
+    if (n > (1ull << 24)) {
+        fail(vir::RunStatus::Unsupported, "%s of %llu bytes", name,
+             static_cast<unsigned long long>(n));
+        return false;
+    }
+    report_.steps += n / 16;
+    if (report_.steps > options_.steps) {
+        fail(vir::RunStatus::Timeout, "more than %llu steps",
+             static_cast<unsigned long long>(options_.steps));
+        return false;
+    }
+    return true;
+}
+
+bool Machine::copy_bytes(uint64_t to, uint64_t from, uint64_t n)
+{
+    if (!bulk_allowed("memcpy", n))
+        return false;
+    if (to != from && (to - from < n || from - to < n)) {
+        fail(vir::RunStatus::Ub, "memcpy of overlapping ranges");
+        return false;
+    }
+    if (!check(to, n) || !check(from, n))
+        return false;
+    for (uint64_t k = 0; k < n; k++) {
+        uint8_t x = 0;
+        if (!read(from + k, 1, &x) || !write(to + k, 1, &x))
+            return false;
+    }
+    return true;
+}
+
 bool Machine::call(const vir::Insn *in, uint32_t id)
 {
     const vir::Insn *callee = &f_->insns[in->a];
@@ -1185,21 +1223,28 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     common::Buffer *log = &line;
     uint64_t h = mix(options_.seed);
 
+    /* (a computed callee at a symbol's address is that symbol, as a direct one: a pass may
+       fold the computation) */
+    uint32_t named = callee->a;
+    bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
+    /* (memcpy is run, not logged: the simplifier makes the call the instruction) */
+    if (direct && n == 3 && in->type == vir::Type::I64 &&
+        !strcmp(symbol_name(named), "memcpy")) {
+        const uint64_t to = values_[args[0]].lo;
+        values_[id] = {.lo = to};
+        return copy_bytes(to, values_[args[1]].lo, values_[args[2]].lo);
+    }
+    for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
+        if (symbol_address(s, 0) == values_[in->a].lo) {
+            named = s;
+            direct = true;
+        }
     if (!pure) {
         h = mix(h ^ ++calls_);
         log = log_;
     }
     report_.outside = true;
     common::buffer_string_append(log, "call ");
-    /* (a computed callee at a symbol's address is that symbol, as a direct one: a pass may
-       fold the computation) */
-    uint32_t named = callee->a;
-    bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
-    for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
-        if (symbol_address(s, 0) == values_[in->a].lo) {
-            named = s;
-            direct = true;
-        }
     if (direct) {
         common::buffer_format_append(log, "@%s(", symbol_name(named));
         h = mix(h ^ name_hash(symbol_name(named)));
@@ -1649,36 +1694,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Memcpy:
     case vir::Op::Memset: {
         uint64_t n = c.lo;
-        /* (a bulk access is bytes of simulated memory: beyond this many, not a run to compare) */
-        if (n > (1ull << 24)) {
-            fail(vir::RunStatus::Unsupported, "%s of %llu bytes", oi.name,
-                 static_cast<unsigned long long>(n));
-            return false;
-        }
-        /* (its bytes count as steps, 16 to one: a loop of big ones ends at the limit too) */
-        report_.steps += n / 16;
-        if (report_.steps > options_.steps) {
-            fail(vir::RunStatus::Timeout, "more than %llu steps",
-                 static_cast<unsigned long long>(options_.steps));
-            return false;
-        }
-        if (in->op == vir::Op::Memset) {
-            for (uint64_t k = 0; k < n; k++) {
-                auto x = static_cast<uint8_t>(b.lo);
-                if (!write(a.lo + k, 1, &x))
-                    return false;
-            }
-            return true;
-        }
-        if (a.lo != b.lo && (a.lo - b.lo < n || b.lo - a.lo < n)) {
-            fail(vir::RunStatus::Ub, "memcpy of overlapping ranges");
-            return false;
-        }
-        if (!check(a.lo, n) || !check(b.lo, n))
+        if (in->op == vir::Op::Memcpy)
+            return copy_bytes(a.lo, b.lo, n);
+        if (!bulk_allowed(oi.name, n))
             return false;
         for (uint64_t k = 0; k < n; k++) {
-            uint8_t x = 0;
-            if (!read(b.lo + k, 1, &x) || !write(a.lo + k, 1, &x))
+            auto x = static_cast<uint8_t>(b.lo);
+            if (!write(a.lo + k, 1, &x))
                 return false;
         }
         return true;
