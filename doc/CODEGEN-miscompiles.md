@@ -53,6 +53,43 @@ Template:
 
 ## Entries
 
+### 2026-12-24 Rust: a closure has more of a variable than it uses
+- **Symptom**: a string printed as nothing, read after it was freed, at every level; found
+  by writing a program for each known gap of the front end.
+- **Reduced**:
+  ```
+  let s = (String::from("a"), String::from("b"));
+  let f = || { let _x = s.0; };
+  f();
+  println!("{}", s.1);                       // empty
+  fn reader(&self) -> impl Fn() -> u32 + '_ { || self.count }   // refers to the variable self
+  ```
+- **Root cause**: a closure captured whole variables, as before the 2021 edition, on the
+  assumption that only its size could tell.  That was true while no value had a destructor
+  that moved, and never of a closure that is returned: it refers to a variable of the
+  function that has ended.
+- **Why nothing caught it**: the plan listed it as a difference in size.  There is no borrow
+  checker, which in the 2018 edition refuses both programs.  Valgrind sees the first; it was
+  not run on such a program.
+- **Fix and test**: captures are places (`Capture::steps`); `rust/run/core-captures.rs`, whose
+  first case fails without the fix (`s.1` above).
+- **Class**: a new one: a rule of the language left out with an argument that a later step made
+  false.
+- **Structure**: what a front end leaves out is refused, not approximated, where the program
+  would be valid.
+
+### 2026-12-24 Rust: `self: &&Self` is given the wrong pointer
+- **Symptom**: a method whose receiver is a reference to a reference, or to an `Rc`, read its
+  fields from the pointer's own memory.
+- **Reduced**: `impl S { fn f(self: &Rc<Self>) -> u32 { self.n } }`, called as `rc.f()`.
+- **Root cause**: only `Box<Self>`, `Rc<Self>` and the like were known as receivers that are not
+  `Self` or one reference to it; any other was taken for `&self`.
+- **Why nothing caught it**: no test had such a receiver, and nothing refused one that was not
+  understood.
+- **Fix and test**: ec91750d30, `rust/run/core-receivers.rs`.
+- **Class**: A (what the front end does not know of a receiver is recorded nowhere).
+- **Structure**: a receiver's type is compared with what the call passes, as every argument is.
+
 ### 2026-12-24 Saved registers go into the caller's frame beside an exception handler
 - **Symptom**: a function with an exception table whose calls were all inlined, and that
   writes callee-saved registers, crashes on its return: x86-64, `-O1` to `-O3` and `-Os`, both

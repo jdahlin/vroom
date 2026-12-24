@@ -22,8 +22,6 @@ pub mod prelude {
     pub use core::prelude::*;
     pub use core::prelude::v1::*;
     pub use ::alloc::prelude::v1::*;
-    /* (the 2021 edition's) */
-    pub use core::convert::{TryFrom, TryInto};
 }
 pub mod alloc { pub use core::alloc::*; pub use ::alloc::alloc::*; }
 
@@ -102,6 +100,12 @@ macro_rules! dbg {
     ($($val:expr),+ $(,)?) => { ($($crate::dbg!($val)),+,) };
 }
 pub mod prelude;
+/* (what every module sees: the 2021 edition's) */
+mod __prelude {
+    pub use crate::prelude::v1::*;
+    pub use crate::convert::{TryFrom, TryInto};
+    pub use crate::iter::FromIterator;
+}
 pub mod f32;
 pub mod f64;
 #[macro_use]

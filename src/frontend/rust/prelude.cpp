@@ -1946,6 +1946,12 @@ mod arch {
     pub mod aarch64 { pub unsafe fn __yield() {} }
 }
 mod unit;
+/* (of a later library, which the 2021 edition needs) */
+impl<T, const N: usize> IntoIterator for [T; N] {
+    type Item = T;
+    type IntoIter = crate::array::IntoIter<T, N>;
+    fn into_iter(self) -> crate::array::IntoIter<T, N> { crate::array::IntoIter::new(self) }
+}
 )rust";
 
 static constexpr std::string_view own_facade = R"rust(

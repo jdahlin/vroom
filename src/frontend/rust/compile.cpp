@@ -140,8 +140,8 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     for (Module *m : unit.modules) {
         if (m->parent == standard && unit.is_named(m->name, "prelude"))
             unit.std_prelude = m;
-        /* (std's own files: std::prelude::v1) */
-        if (unit.std_prelude && m->parent == unit.std_prelude)
+        /* (std's own files) */
+        if (m->parent == standard && unit.is_named(m->name, "__prelude"))
             unit.std_prelude = m;
         if (m->parent == unit.core && unit.is_named(m->name, "__library"))
             unit.library = m;
