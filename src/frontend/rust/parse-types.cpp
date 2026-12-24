@@ -166,14 +166,17 @@ TypeSyntax *Parser::type()
         return t;
     } else if (at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
                at(TokenKind::Extern)) {
-        if (!take(TokenKind::Fn)) {
-            unsupported("an unsafe or extern function pointer type");
-            return t;
-        }
         t->kind = TypeSyntax::Kind::Function;
+        t->convention.is_unsafe = take(TokenKind::Unsafe);
+        if (take(TokenKind::Extern))
+            t->convention.is_c = calling_convention();
+        expect(TokenKind::Fn);
         expect(TokenKind::LeftParenthesis);
         OwnedArray<TypeSyntax *> parameters;
         while (!at(TokenKind::RightParenthesis)) {
+            t->convention.is_variadic = take(TokenKind::DotDotDot);
+            if (t->convention.is_variadic)
+                break;
             if (at(TokenKind::Identifier) &&
                 ahead(1).kind == TokenKind::Colon) {
                 advance();

@@ -34,6 +34,7 @@ enum class Intrinsic : uint8_t {
     SizeOfValue,
     AlignOfValue,
     NeedsDrop,
+    TypeNumber,
     DropInPlace,
     Distance, /* between two pointers, in elements */
     PointersEqual,

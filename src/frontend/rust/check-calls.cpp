@@ -134,8 +134,10 @@ void Checker::make_constructor(Expression *e)
     e->left = call;
 }
 
-static SelfMode mode_of(const Function &f)
+static SelfMode mode_of(const Program &program, const Function &f)
 {
+    if (program.is_wrapped(f))
+        return SelfMode::Wrapped;
     const TypeSyntax &t = *f.parameters[0].type;
     if (t.kind != TypeSyntax::Kind::Reference)
         return SelfMode::Value;
@@ -165,7 +167,8 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
     Function *chosen = nullptr;
     TraitRef from;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
-        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+        if (mode != SelfMode::Any &&
+            (!f->has_self || mode_of(program, *f) != mode))
             continue;
         if (!f->trait)
             continue;
@@ -192,7 +195,8 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
         if (Type *found = find_bounded(of, s, mode))
             return found;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
-        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+        if (mode != SelfMode::Any &&
+            (!f->has_self || mode_of(program, *f) != mode))
             continue;
         List<Type *> arguments;
         if (f->impl && program.match_self(*f->impl, of, arguments)) {
@@ -215,7 +219,8 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     TraitRef from;
     bool is_ambiguous = false;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
-        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+        if (mode != SelfMode::Any &&
+            (!f->has_self || mode_of(program, *f) != mode))
             continue;
         /* (f.call(args) is not stable Rust) */
         if (!f->trait || f->trait->marker == Marker::Callable)
@@ -558,7 +563,9 @@ Type *Checker::check_call(Expression *e, Type *expected)
         return signature.result;
     }
     if (t->is(Type::Kind::Function)) {
-        check_arguments(e, t->arguments, 0, false);
+        if (t->convention.is_unsafe)
+            require_unsafe(e->at, "call to unsafe function");
+        check_arguments(e, t->arguments, 0, t->convention.is_variadic);
         return t->element;
     }
     if (t->is(Type::Kind::Closure)) {
@@ -594,6 +601,36 @@ Type *Checker::check_call(Expression *e, Type *expected)
 /* the method e calls on a receiver, looked for at each type the receiver
    dereferences to: as it is, borrowed, borrowed as mutable
    (reference.expressions.method.candidate-receivers) */
+/* ... that takes a t as `self: Box<Self>` or the like: Self is a t, or what one
+   dereferences to */
+Type *Checker::find_wrapped(Type *t, const PathSegment &s, bool of_trait)
+{
+    bool is_there = false;
+    for (const Function *f = unit.entry(s.name).first_method; f;
+         f = f->same_name)
+        is_there = is_there || (f->has_self && program.is_wrapped(*f));
+    if (!is_there)
+        return nullptr;
+    Type *self = t;
+    for (uint32_t i = 0; self && i < most_dereferences; i++) {
+        const size_t mark = types.mark();
+        Type *found = nullptr;
+        if (of_trait)
+            found = find_of_trait(self, s, SelfMode::Wrapped);
+        else
+            found = find_own(self, s, SelfMode::Wrapped);
+        if (found && types.unify(program.signature_of(found).parameters[0], t))
+            return found;
+        types.undo(mark);
+        Type *callee = nullptr;
+        if (self->is(Type::Kind::Reference))
+            self = TypeTable::known(self->element);
+        else
+            self = dereferenced(self, false, callee);
+    }
+    return nullptr;
+}
+
 Type *Checker::find_method(Expression *e, Type *receiver)
 {
     const PathSegment &s = *e->method;
@@ -613,6 +650,8 @@ Type *Checker::find_method(Expression *e, Type *receiver)
                 found = find_of_trait(t, s, SelfMode::Value);
             else
                 found = find_own(t, s, SelfMode::Value);
+            if (!found)
+                found = find_wrapped(t, s, of_trait);
             if (found)
                 return found;
             if (!is_reference)
@@ -714,7 +753,7 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
         require_unsafe(e->at, "call to unsafe method");
     if (!e->borrows && found->arguments.count &&
         TypeTable::known(found->arguments[0])->is(Type::Kind::Object) &&
-        mode_of(*found->function) == SelfMode::Value) {
+        mode_of(program, *found->function) == SelfMode::Value) {
         Spelled spelled(types, found->arguments[0]);
         unit.error(e->at, "E0161",
                    "cannot move a value of type `%s`, whose size is not known",

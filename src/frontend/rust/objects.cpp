@@ -149,13 +149,23 @@ static bool names_self(const Unit &unit, const TypeSyntax *t)
     return found;
 }
 
+/* self: Box<Self>, self: Pin<&mut Self>: a pointer that some type has */
+bool Program::is_wrapped(const Function &f) const
+{
+    const TypeSyntax &t = *f.parameters[0].type;
+    return t.path && (t.path->of || t.path->segments.count != 1 ||
+                      !unit.is_named(t.path->segments[0].name, "Self"));
+}
+
+/* self, not &self */
+bool Program::takes_value(const Function &f) const
+{
+    return f.parameters[0].type->kind != TypeSyntax::Kind::Reference &&
+           !is_wrapped(f);
+}
+
 /* (one `where Self: Sized` is not called through an object, and a self by
    value has no size: only FnOnce's is given by its address) */
-/* self, not &self */
-bool Program::takes_value(const Function &f)
-{
-    return f.parameters[0].type->kind != TypeSyntax::Kind::Reference;
-}
 
 bool Program::is_dispatched(const Function &f)
 {
@@ -317,7 +327,7 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     for (uint32_t i = 0; i < functions.size(); i++) {
         Type *own = program.implementation_of(functions[i]);
         Symbol symbol = 0;
-        if (own && !Program::takes_value(*functions[i]->function))
+        if (own && !program.takes_value(*functions[i]->function))
             symbol = function_symbol(own);
         else
             symbol = callable_symbol(functions[i]);
@@ -376,7 +386,7 @@ void FunctionLowering::run_callable(Type *definition,
     }
     /* (a closure that is moved out of when it is called drops the rest) */
     Type *dropped = nullptr;
-    if (Program::takes_value(*definition->function) &&
+    if (program.takes_value(*definition->function) &&
         of->is(Type::Kind::Closure) && of->closure->use != Use::Move)
         dropped = of;
     const Value self_address = at;
@@ -563,10 +573,21 @@ Value FunctionLowering::call_dispatched(Type *definition,
         parameters.append(signature.parameters[i]);
         given.append(arguments[i]);
     }
+    /* (a Box<Self> is given as the address in it, as a Box of what has a size
+       is) */
+    Value object_address, table;
+    if (program.is_wrapped(*definition->function)) {
+        constexpr int64_t word = 8;
+        object_address = load_scalar(Scalar::Ptr, arguments[0]);
+        table = load_scalar(Scalar::U64, b.offset(arguments[0], word));
+    } else {
+        const Reached fat = open_fat(arguments[0]);
+        object_address = fat.address;
+        table = fat.length;
+    }
     parameters[0] = types.pointer(types.unit_type, false);
-    given[0] = open_fat(arguments[0]).address;
-    const Value callee =
-        table_part(Scalar::Ptr, arguments[0], first_function + slot);
+    given[0] = object_address;
+    const Value callee = table_word(Scalar::Ptr, table, first_function + slot);
     return call(callee,
                 {.items = parameters.data(), .count = parameters.size()},
                 signature.result, given.data(), into, nullptr);

@@ -198,10 +198,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
     OwnedArray<char> name;
     if (is_too_deep) {
         /* (nothing is written; a name may be long) */
-    } else if (f.keeps_name) {
-        const Unit &unit = program.unit;
-        for (int i = 0; i < unit.length_of(f.name); i++)
-            name.append(unit.text_of(f.name)[i]);
+    } else if (f.link_name) {
+        program.types.write(name, f.link_name);
     } else {
         mangle_function(program, definition, name);
     }
@@ -211,8 +209,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
     }
     bool is_trait_method = f.trait || (f.impl && f.impl->trait);
     bool is_global =
-        f.keeps_name || (f.visibility.is_public() && !is_trait_method &&
-                         !f.module->in_core && definition->arguments.empty());
+        f.link_name || (f.visibility.is_public() && !is_trait_method &&
+                        !f.module->in_core && definition->arguments.empty());
     definition->symbol = object.define_function(name, is_global);
     /* (rustc's limit is its recursion_limit too) */
     constexpr uint32_t deepest = 128, most_parts = 1u << 16;
@@ -264,7 +262,7 @@ void CrateLowering::lower_main()
                        "`main` function not found in crate");
         return;
     }
-    if (unit.no_main || main->keeps_name)
+    if (unit.no_main || main->link_name)
         return;
     if (!main->generics.empty() || !main->parameters.empty()) {
         unit.error(main->at, "E0131",
@@ -272,9 +270,32 @@ void CrateLowering::lower_main()
         return;
     }
     Type *definition = program.types.definition(main, {});
-    if (!program.lowered_signature(definition).result->is_unit()) {
+    Type *returned = program.lowered_signature(definition).result;
+    /* std's own, where its files are read */
+    Function *start = nullptr;
+    if (unit.standard)
+        if (const Definitions *d =
+                unit.definitions(unit.standard, unit.intern("__start")))
+            start = d->function;
+    if (!start && !returned->is_unit()) {
         unit.unsupported(main->at, "a `main` that returns a value");
         return;
+    }
+    Symbol entered{};
+    if (start) {
+        const List<Type *> arguments{.items = &returned, .count = 1};
+        Unmet missing;
+        if (program.fails(start->generics, 0,
+                          {.inner = start->generics,
+                           .arguments = arguments,
+                           .module = start->module},
+                          missing)) {
+            Spelled spelled(program.types, returned);
+            unit.error(main->at, "E0277", "`main` has invalid return type `%s`",
+                       spelled.c_str());
+            return;
+        }
+        entered = function_symbol(program.types.definition(start, arguments));
     }
     Symbol called = function_symbol(definition);
     OwnedArray<char> name;
@@ -282,14 +303,37 @@ void CrateLowering::lower_main()
         name.append(*c);
     Symbol symbol = object.define_function(name, true);
     vir::Function built{};
-    Signature signature, of_main;
+    Signature signature, of_called;
+    if (start)
+        for (Scalar s : {Scalar::I32, Scalar::Ptr})
+            signature.parameter(s, false);
     signature.result(Scalar::I32);
     FunctionBuilder b(&built, object.target(), symbol, signature,
                       object.is_windows());
     if (object.is_windows())
-        of_main.microsoft();
-    b.call(b.symbol_address(called), of_main, Scalar::I32, false);
-    b.return_value(b.to_piece(b.integer(vir::Type::I32, 0), Scalar::I32));
+        of_called.microsoft();
+    Value code;
+    if (start) {
+        const Value count = b.parameter(0, Scalar::I32);
+        const Value texts = b.parameter(1, Scalar::Ptr);
+        for (Scalar s : {Scalar::Ptr, Scalar::I64, Scalar::Ptr})
+            of_called.parameter(s, false);
+        of_called.result(Scalar::I64);
+        const std::array<Value, 3> given{
+            b.symbol_address(called),
+            b.convert(b.from_piece(count, Scalar::I32), Scalar::I32,
+                      Scalar::I64),
+            texts};
+        code = b.convert(
+            b.from_piece(b.call(b.symbol_address(entered), of_called,
+                                given.data(), given.size(), Scalar::I64, true),
+                         Scalar::I64),
+            Scalar::I64, Scalar::I32);
+    } else {
+        b.call(b.symbol_address(called), of_called, Scalar::I32, false);
+        code = b.integer(vir::Type::I32, 0);
+    }
+    b.return_value(b.to_piece(code, Scalar::I32));
     if (!b.finish())
         VBUG("main could not be built");
     codegen::gen::NamedBlocks named;

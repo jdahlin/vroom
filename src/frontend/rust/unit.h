@@ -188,6 +188,13 @@ class Unit
 
     Name intern(const char *text, uint32_t length);
     Name intern(const char *text);
+    Name intern(std::string_view text)
+    {
+        return intern(text.data(), static_cast<uint32_t>(text.size()));
+    }
+    /* a string literal's bytes */
+    static std::string_view string_of(const Token &t);
+    std::string_view architecture() const;
     NameEntry &entry(Name name)
     {
         return names[name.id];
@@ -270,7 +277,7 @@ bool sees(const Module *from, Visibility visibility);
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
 std::string_view prelude_source(bool has_core);
-std::string_view standard_source();
+std::string_view standard_source(bool has_files);
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);

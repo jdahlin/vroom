@@ -7,6 +7,7 @@
 
 #include <array>
 
+#include "common/digest.h"
 #include "lower.h"
 
 namespace rust
@@ -15,6 +16,7 @@ namespace rust
 class Mangler
 {
   public:
+    void type(Type *t);
     Mangler(Program &of, OwnedArray<char> &to)
         : program(of), unit(of.unit), out(to)
     {
@@ -34,7 +36,6 @@ class Mangler
     void identifier(const char *text, uint32_t length);
     void crate(const Module &root);
     void module(const Module &m);
-    void type(Type *t);
     void path(Name name, const Module &in, List<Type *> arguments);
     void trait(const TraitRef &t);
 
@@ -257,8 +258,16 @@ void Mangler::type(Type *t)
         return;
     case Type::Kind::Function:
         out.append('F');
+        if (t->convention.is_unsafe)
+            out.append('U');
+        if (t->convention.is_c) {
+            out.append('K');
+            out.append('C');
+        }
         for (Type *parameter : t->arguments)
             type(parameter);
+        if (t->convention.is_variadic)
+            out.append('v');
         out.append('E');
         type(t->element);
         return;
@@ -346,6 +355,13 @@ void mangle_closure(Program &program, const ClosureType &c,
     out.append('_');
     out.append('R');
     Mangler(program, out).closure(c);
+}
+
+uint64_t type_number(Program &program, Type *t)
+{
+    OwnedArray<char> name;
+    Mangler(program, name).type(t);
+    return common::digest_xxh3(name.data(), name.size());
 }
 
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out)

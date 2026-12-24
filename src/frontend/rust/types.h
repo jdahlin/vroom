@@ -83,6 +83,8 @@ struct ClosureType {
    such a one's trait (T::Item): the bounds.  While an instance is checked it
    is a type of its own, whatever type it stands for there (none: not looked
    for yet); the lowering has only that one (TypeTable::erase) */
+struct Bound;
+
 struct TypeParameter {
     Name name;
     /* <T as from>::name; none: a parameter */
@@ -94,6 +96,8 @@ struct TypeParameter {
     bool may_be_unsized = false;
     List<Path *> bounds;
     const Environment *bounds_in = nullptr;
+    /* what says that the T of from has the trait */
+    const Bound *by = nullptr;
     Type *next = nullptr; /* the scope's next projected one */
 };
 
@@ -128,6 +132,7 @@ struct Type {
     bool is_signed = false;
     bool is_size = false; /* isize, usize */
     bool is_mutable = false;
+    Convention convention; /* a fn pointer's */
     uint8_t bits = 0;
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
@@ -254,7 +259,9 @@ class TypeTable
     Type *reference(Type *element, bool is_mutable);
     Type *pointer(Type *element, bool is_mutable);
     Type *adt(Adt *of, List<Type *> arguments);
-    Type *function(List<Type *> parameters, Type *result);
+    void write(OwnedArray<char> &out, Name name);
+    Type *function(List<Type *> parameters, Type *result,
+                   Convention convention);
     Type *definition(Function *of, List<Type *> arguments);
     Type *closure(const ClosureType &of);
     Type *object(const Trait *of, List<Type *> arguments);
@@ -304,7 +311,6 @@ class TypeTable
     void bind(Type *variable, Type *to);
     bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
-    void write(OwnedArray<char> &out, Name name);
     void write_list(List<Type *> list, OwnedArray<char> &out);
 
     Unit &unit;

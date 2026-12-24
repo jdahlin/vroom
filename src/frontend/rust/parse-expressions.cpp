@@ -441,6 +441,7 @@ Expression *Parser::struct_literal(Path *of)
             e->left = expression(); /* the fields not named are its */
             break;
         }
+        const bool is_left_out = attributes().is_left_out;
         FieldValue f;
         f.at = current.at;
         f.name = identifier();
@@ -454,7 +455,8 @@ Expression *Parser::struct_literal(Path *of)
             PathSegment s{.name = f.name, .at = f.at};
             f.value->path->segments = unit.pool.list(&s, 1);
         }
-        fields.append(f);
+        if (!is_left_out)
+            fields.append(f);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -870,6 +872,7 @@ Block *Parser::block()
     b->scope->parent = scope;
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
+    b->scope->is_from_root = scope->is_from_root;
     scope = b->scope;
     const MacroRules *outside = textual;
     bool saved = no_struct;

@@ -37,6 +37,8 @@ enum class Form : uint8_t { Nothing, Scalar, Memory };
 /* the Rust v0 symbol name of an instance, and of a static
    (mangle.cpp) */
 void mangle_function(Program &program, Type *definition, OwnedArray<char> &out);
+/* what core's type_id knows a type by */
+uint64_t type_number(Program &program, Type *t);
 void mangle_closure(Program &program, const ClosureType &c,
                     OwnedArray<char> &out);
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out);

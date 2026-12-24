@@ -440,7 +440,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
         Type *result = types.unit_type;
         if (syntax.element)
             result = convert(*syntax.element, in);
-        return types.function(unit.pool.list(elements), result);
+        return types.function(unit.pool.list(elements), result,
+                              syntax.convention);
     }
     case TypeSyntax::Kind::Object:
         return converted_object(syntax, in);

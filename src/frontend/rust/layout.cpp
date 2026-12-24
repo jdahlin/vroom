@@ -28,7 +28,7 @@ static uint64_t rounded_up(uint64_t size, uint64_t align)
 constexpr uint64_t largest_size = uint64_t{1} << 40;
 
 void Program::place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
-                           Layout &in)
+                           Layout &in, uint32_t packed)
 {
     /* (reported: only its shape is wanted) */
     if (has_infinite_type)
@@ -36,9 +36,12 @@ void Program::place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
     uint64_t at = from;
     for (FieldLayout &field : fields) {
         const Layout &of = layout_of(field.type);
-        field.offset = rounded_up(at, of.align);
+        uint32_t align = of.align;
+        if (packed)
+            align = std::min(align, packed);
+        field.offset = rounded_up(at, align);
         at = field.offset + of.size;
-        in.align = std::max(in.align, of.align);
+        in.align = std::max(in.align, align);
     }
     in.size = std::max(in.size, at);
 }
@@ -68,11 +71,14 @@ void Program::number_variants(Adt &a)
         return;
     a.is_numbered = true;
     int64_t next = 0, least = 0, greatest = 0;
+    Type *number = types.isize;
+    if (a.representation.number)
+        number = types.named(a.representation.number);
     for (Variant &v : a.variants) {
         if (v.discriminant) {
             Bits bits = 0;
-            if (evaluate_whole(*v.discriminant, types.isize,
-                               {.module = a.module}, bits) != Evaluation::Done)
+            if (evaluate_whole(*v.discriminant, number, {.module = a.module},
+                               bits) != Evaluation::Done)
                 unit.unsupported(v.discriminant->at,
                                  "this expression as a discriminant");
             next = static_cast<int64_t>(bits);
@@ -100,16 +106,28 @@ void Program::number_variants(Adt &a)
         {.scalar = Scalar::I32, .least = INT32_MIN, .greatest = INT32_MAX},
         {.scalar = Scalar::I64, .least = INT64_MIN, .greatest = INT64_MAX},
     });
+    if (a.representation.number) {
+        a.tag = scalar_of(*number);
+        /* (an isize holds it) */
+        if (!number->is_signed && number->bits == Type::wide_bits / 2 &&
+            least < 0)
+            unit.unsupported(a.at, "a discriminant this large");
+        if (number->bits < Type::wide_bits / 2 &&
+            greatest >> (number->bits - int{number->is_signed}))
+            unit.error(a.at, "E0370", "enum discriminant overflowed");
+        return;
+    }
     for (const TagRow &row : tags) {
         /* (C's int) */
-        if (a.is_c && row.scalar != Scalar::U32 && row.scalar != Scalar::I32)
+        if (a.representation.is_c && row.scalar != Scalar::U32 &&
+            row.scalar != Scalar::I32)
             continue;
         if (least >= row.least && greatest <= row.greatest) {
             a.tag = row.scalar;
             return;
         }
     }
-    if (a.is_c)
+    if (a.representation.is_c)
         unit.unsupported(a.at, "a discriminant that is no C int");
 }
 
@@ -145,7 +163,8 @@ bool Program::find_nonzero(Type *t, Layout &in)
 bool Program::is_nullable(Type *t, Layout &made)
 {
     const Adt &a = *t->adt;
-    if (!a.is_enum || a.is_c || a.variants.count != 2)
+    if (!a.is_enum || a.representation.is_c || a.representation.number ||
+        a.variants.count != 2)
         return false;
     for (const Variant &v : a.variants)
         if (v.value != v.index)
@@ -226,13 +245,13 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Tuple:
         for (Type *element : t->arguments)
             fields.append({.type = element});
-        place_fields(fields, 0, *made);
+        place_fields(fields, 0, *made, 0);
         variants.append(unit.pool.list(fields));
         break;
     case Type::Kind::Closure:
         for (const Capture &c : t->closure->captures)
             fields.append({.type = c.type});
-        place_fields(fields, 0, *made);
+        place_fields(fields, 0, *made, 0);
         variants.append(unit.pool.list(fields));
         break;
     case Type::Kind::Adt: {
@@ -245,7 +264,7 @@ Layout *Program::laid_out(Type *t)
                 static_cast<uint32_t>(std::max<uint64_t>(tag_size, 1));
             made->size = tag_size;
         }
-        if (t->adt->is_enum && t->adt->is_c) {
+        if (t->adt->is_enum && t->adt->representation.is_c) {
             for (const Variant &v : t->adt->variants)
                 for (uint32_t i = 0; i < v.fields.count; i++) {
                     Type *field = field_type(t, v, i);
@@ -268,10 +287,12 @@ Layout *Program::laid_out(Type *t)
                     made->align = std::max(made->align, own.align);
                 }
             } else {
-                place_fields(fields, tag_size, *made);
+                place_fields(fields, tag_size, *made,
+                             t->adt->representation.packed);
             }
             variants.append(unit.pool.list(fields));
         }
+        made->align = std::max(made->align, t->adt->representation.align);
         break;
     }
     case Type::Kind::Slice:

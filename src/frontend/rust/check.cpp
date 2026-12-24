@@ -936,6 +936,30 @@ Type *Checker::settled(Type *t)
     return TypeTable::known(t);
 }
 
+/* (`(p as *const _).add(1)`: it must be known here) */
+Type *Checker::required(Type *t)
+{
+    t = settled(t);
+    if (t->is_open() && settle_casts())
+        t = TypeTable::known(t);
+    return t;
+}
+
+/* the casts whose type nothing else has said: false: there were none */
+bool Checker::settle_casts()
+{
+    if (open_casts.empty())
+        return false;
+    /* (a coercion asks for settled types again) */
+    while (!open_casts.empty()) {
+        const OpenCast cast = open_casts[open_casts.size() - 1];
+        open_casts.resize(open_casts.size() - 1);
+        coerce_cast(cast.value, cast.to);
+    }
+    settle();
+    return true;
+}
+
 /* (before what uses it in the function's own body) */
 void Checker::reveal()
 {
@@ -1013,6 +1037,7 @@ bool Checker::finish(uint32_t errors_before)
     if (unit.errors != errors_before)
         return false;
     settle();
+    settle_casts();
     settle_results();
     if (!open_instances.empty() || !program.projections.empty()) {
         /* (a number that nothing decides may decide others) */

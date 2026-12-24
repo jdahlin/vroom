@@ -120,9 +120,14 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
         if (!m->is_block)
             break;
     }
-    for (const Module *m : {externs, std_prelude}) {
+    const Module *around = scope;
+    while (scope->is_from_root && around->parent)
+        around = around->parent;
+    /* (the crate's root, where paths may begin there) */
+    for (const Module *m :
+         std::to_array<const Module *>({externs, around, std_prelude})) {
         const Definitions *d = definitions(m, name);
-        if (d && d->has(n))
+        if (d && d->has(n) && sees(scope, d->binding(n).visibility))
             return d;
     }
     return nullptr;
@@ -143,6 +148,8 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     const Name first = path.segments[0].name;
     if (path.is_global) {
         r.in = externs;
+        if (path.scope->is_from_root && !definitions(externs, first))
+            r.in = path.scope->root();
     } else if (is_named(first, "crate")) {
         r = {.in = path.crate(), .next = 1};
     } else if (is_named(first, "self")) {
@@ -534,8 +541,9 @@ void Collector::import(Import &i)
             continue;
         Definitions of_module{.submodule = r.in};
         const Definitions *from = r.found;
-        /* (`use crate as c`: no name's) */
-        if (!from && r.in && n == Namespace::Type)
+        /* (`use crate as c`: no name's; `extern crate c`: whoever knows of it) */
+        const bool is_crate = i.path->is_global && segments == 1;
+        if ((!from || is_crate) && r.in && n == Namespace::Type)
             from = &of_module;
         if (!from || !from->has(n))
             continue;

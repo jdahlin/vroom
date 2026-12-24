@@ -1906,6 +1906,7 @@ pub mod num;
 #[path = "num/f32.rs"] pub mod f32;
 #[path = "num/f64.rs"] pub mod f64;
 pub mod borrow;
+mod bool;
 pub mod hash;
 pub mod array;
 pub mod ascii;
@@ -1961,56 +1962,6 @@ impl<T: crate::__library::__DebugParts> crate::fmt::Debug for T {
 pub mod process { pub use crate::__library::exit; }
 )rust";
 
-/* std over core's and alloc's files: their modules, and what alloc asks of a
-   program */
-static constexpr std::string_view standard = R"rust(
-pub use core::{any, array, ascii, cell, char, clone, cmp, convert, default, f32, f64, future, hash,
-    hint, i8, i16, i32, i64, i128, intrinsics, isize, iter, marker, mem, num, ops, option, pin, process,
-    ptr, result, task, time, u8, u16, u32, u64, u128, usize};
-pub use core::{assert_eq, assert_ne, dbg, debug_assert, debug_assert_eq, debug_assert_ne, eprint, eprintln,
-    matches, panic, print, println, todo, unimplemented, unreachable, write, writeln};
-pub use ::alloc::{borrow, boxed, collections, fmt, format, rc, slice, str, string, vec};
-pub mod sync { pub use core::sync::*; pub use ::alloc::sync::*; }
-pub mod prelude {
-    pub use core::prelude::*;
-    pub use core::prelude::v1::*;
-    pub use ::alloc::prelude::v1::*;
-}
-pub mod alloc { pub use core::alloc::*; pub use ::alloc::alloc::*; }
-
-extern "C" {
-    fn malloc(size: usize) -> *mut u8;
-    fn calloc(count: usize, size: usize) -> *mut u8;
-    fn realloc(old: *mut u8, size: usize) -> *mut u8;
-    fn aligned_alloc(align: usize, size: usize) -> *mut u8;
-    fn free(old: *mut u8);
-}
-const MALLOC_ALIGN: usize = 16;
-unsafe fn __rust_alloc(size: usize, align: usize) -> *mut u8 {
-    if align <= MALLOC_ALIGN { return malloc(size); }
-    aligned_alloc(align, (size + align - 1) / align * align)
-}
-unsafe fn __rust_alloc_zeroed(size: usize, align: usize) -> *mut u8 {
-    if align <= MALLOC_ALIGN { return calloc(size, 1); }
-    let made = __rust_alloc(size, align);
-    if !made.is_null() { core::ptr::write_bytes(made, 0, size); }
-    made
-}
-unsafe fn __rust_dealloc(old: *mut u8, size: usize, align: usize) { free(old) }
-unsafe fn __rust_realloc(old: *mut u8, old_size: usize, align: usize, size: usize) -> *mut u8 {
-    if align <= MALLOC_ALIGN { return realloc(old, size); }
-    let made = __rust_alloc(size, align);
-    if !made.is_null() {
-        core::ptr::copy_nonoverlapping(old, made, core::cmp::min(old_size, size));
-        free(old);
-    }
-    made
-}
-unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
-    panic!("memory allocation of {} bytes failed", size)
-}
-)rust";
-
 /* (a string literal has a limit of its own) */
 using Parts = std::array<std::string_view, 12>;
 
@@ -2040,11 +1991,6 @@ static constexpr Parts core_parts = {macros,   basis,        traits,
                                      printing, core_modules, facade};
 static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
 static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
-
-std::string_view standard_source()
-{
-    return standard;
-}
 
 std::string_view prelude_source(bool has_core)
 {

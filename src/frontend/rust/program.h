@@ -227,6 +227,10 @@ class Program
     Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
     /* a type may have the trait by both impls */
     bool overlaps(Impl &a, Impl &b);
+    bool is_same_header(Impl &a, Impl &b);
+    bool is_part_of(Impl &a, Impl &b);
+    void implied_bounds(Type *self, const Trait &wanted,
+                        OwnedArray<Bound *> &out);
     /* asking whether a type has a trait took more steps than are allowed:
        reported, and what is found from then on is not to be used */
     bool has_overflowed = false;
@@ -319,7 +323,8 @@ class Program
     Adt *box = nullptr;
     Function *box_free = nullptr, *box_allocate = nullptr;
     /* a pointer to a `from`, in a struct that can be made one to a `to` */
-    static bool takes_value(const Function &f);
+    bool takes_value(const Function &f) const;
+    bool is_wrapped(const Function &f) const;
     Type *unsized_tail(Type *t);
     SignatureTypes callable_signature(Type *definition);
     bool is_coercible(const Type &t) const;
@@ -392,7 +397,7 @@ class Program
     bool is_nullable(Type *t, Layout &made);
     bool find_nonzero(Type *t, Layout &in);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
-                      Layout &in);
+                      Layout &in, uint32_t packed);
     Type *stated_type(const Expression &e, const Environment &in);
     Type *stated_by_kind(const Expression &e, const Environment &in);
     class Suspended;

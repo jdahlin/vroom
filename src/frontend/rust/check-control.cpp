@@ -15,11 +15,12 @@ Type *Checker::pointer_to(Type *callable)
     callable = TypeTable::known(callable);
     if (callable->is(Type::Kind::Closure))
         return types.function(callable->closure->parameters,
-                              callable->closure->result);
+                              callable->closure->result, {});
     if (!callable->is(Type::Kind::Definition))
         return nullptr;
     SignatureTypes signature = program.signature_of(callable);
-    return types.function(signature.parameters, signature.result);
+    return types.function(signature.parameters, signature.result,
+                          callable->function->convention());
 }
 
 /* e is one of j's: a value of j's type, or it does not end */

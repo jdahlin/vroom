@@ -13,24 +13,49 @@
 namespace rust
 {
 
-/* whether the sysroot has core's sources (rustup's rust-src).  path: the
-   stand-in's, as if it were next to them; alloc: that crate's file */
-static bool find_core(Unit &unit, const CompileOptions &options,
-                      const char *&path, const char *&alloc)
+/* the sources of Rust's library in the sysroot (rustup's rust-src) */
+struct Sources {
+    bool has_core = false; /* and alloc */
+    bool has_standard = false;
+    /* where `library/core` and the like are, ended by a slash */
+    const char *directory = "";
+};
+
+/* the crates that std is made of, beside core and alloc: rust-src leaves them
+   out (src/scripts/fetch-testsuites.sh rust-src) */
+struct Vendored {
+    const char *name;
+    std::string_view path;
+    bool is_of_2015 = false;
+};
+static constexpr auto vendored = std::to_array<Vendored>({
+    {.name = "cfg_if", .path = "vendor/cfg-if/src/lib.rs"},
+    {.name = "libc", .path = "vendor/libc/src/lib.rs", .is_of_2015 = true},
+    {.name = "hashbrown", .path = "vendor/hashbrown/src/lib.rs"},
+});
+
+static const char *file_of(Unit &unit, const Sources &sources,
+                           std::string_view path)
 {
-    constexpr std::string_view sources =
-        "/lib/rustlib/src/rust/library/core/src/";
+    return unit.pool.text(sources.directory, strlen(sources.directory),
+                          path.data(), path.size(), "");
+}
+
+static Sources find_library(Unit &unit, const CompileOptions &options)
+{
+    constexpr std::string_view directory = "/lib/rustlib/src/rust/";
+    Sources found;
     if (!options.sysroot)
-        return false;
-    const char *directory =
-        unit.pool.text(options.sysroot, strlen(options.sysroot), sources.data(),
-                       sources.size(), "");
-    size_t length = strlen(directory);
-    if (!unit.is_readable(unit.pool.text(directory, length, "", 0, "lib.rs")))
-        return false;
-    path = unit.pool.text(directory, length, "", 0, "<core>");
-    alloc = unit.pool.text(directory, length, "", 0, "../../alloc/src/lib.rs");
-    return true;
+        return found;
+    found.directory = unit.pool.text(options.sysroot, strlen(options.sysroot),
+                                     directory.data(), directory.size(), "");
+    found.has_core =
+        unit.is_readable(file_of(unit, found, "library/core/src/lib.rs"));
+    found.has_standard = found.has_core;
+    for (const Vendored &crate : vendored)
+        found.has_standard = found.has_standard &&
+                             unit.is_readable(file_of(unit, found, crate.path));
+    return found;
 }
 
 static Module *library_crate(Unit &unit)
@@ -40,48 +65,83 @@ static Module *library_crate(Unit &unit)
     return root;
 }
 
+/* a crate's name, which only `in` knows unless that is null */
+static void define_crate(Unit &unit, const char *name, Module *root, Module *in)
+{
+    Definitions *d = unit.define(unit.externs, unit.intern(name));
+    d->submodule = root;
+    d->type.visibility.in = in;
+}
+
+static bool parse_file(Unit &unit, const CompileOptions &options,
+                       const char *path, Module *root, uint32_t &source)
+{
+    if (!unit.load(path, source)) {
+        dprintf(options.errfd, "error: couldn't read `%s`: %s\n", path,
+                strerror(errno));
+        return false;
+    }
+    parse_crate(unit, source, root);
+    return true;
+}
+
+/* alloc, std and the crates std needs */
+static bool read_library(Unit &unit, const CompileOptions &options,
+                         const Sources &sources)
+{
+    uint32_t source = 0;
+    if (!parse_file(unit, options,
+                    file_of(unit, sources, "library/alloc/src/lib.rs"),
+                    unit.alloc, source))
+        return false;
+    if (sources.has_standard)
+        for (const Vendored &crate : vendored) {
+            Module *root = library_crate(unit);
+            root->is_from_root = crate.is_of_2015;
+            define_crate(unit, crate.name, root, unit.standard);
+            if (!parse_file(unit, options, file_of(unit, sources, crate.path),
+                            root, source))
+                return false;
+        }
+    const std::string_view text = standard_source(sources.has_standard);
+    parse_crate(unit,
+                unit.add_source(file_of(unit, sources, "library/std/src/<std>"),
+                                text.data(), text.size()),
+                unit.standard);
+    return true;
+}
+
 /* core and the crate as modules, parsed, and their names bound */
 static bool read_crates(Unit &unit, const CompileOptions &options)
 {
     intern_keywords(unit);
-    unit.core = unit.pool.make<Module>();
-    unit.core->in_core = true;
+    unit.core = library_crate(unit);
     unit.root = unit.pool.make<Module>();
     unit.externs = unit.pool.make<Module>();
+    const Sources sources = find_library(unit, options);
+    Module *standard = unit.core;
     const char *path = "<core>";
-    const char *alloc = "";
-    bool has_core = find_core(unit, options, path, alloc);
-    if (has_core) {
+    if (sources.has_core) {
         unit.alloc = library_crate(unit);
-        unit.standard = library_crate(unit);
+        standard = unit.standard = library_crate(unit);
+        define_crate(unit, "alloc", unit.alloc, nullptr);
+        define_crate(unit, "alloc_crate", unit.alloc, unit.standard);
+        path = file_of(unit, sources, "library/core/src/<core>");
     }
-    Module *standard = unit.standard;
-    unit.define(unit.externs, unit.intern("core"))->submodule = unit.core;
-    if (has_core)
-        unit.define(unit.externs, unit.intern("alloc"))->submodule = unit.alloc;
-    else
-        standard = unit.core;
-    unit.define(unit.externs, unit.intern("std"))->submodule = standard;
-    std::string_view library = prelude_source(has_core);
-    parse_crate(unit, unit.add_source(path, library.data(), library.size()),
+    define_crate(unit, "core", unit.core, nullptr);
+    define_crate(unit, "std", standard, nullptr);
+    const std::string_view text = prelude_source(sources.has_core);
+    parse_crate(unit, unit.add_source(path, text.data(), text.size()),
                 unit.core);
-    if (has_core) {
-        uint32_t source = 0;
-        if (!unit.load(alloc, source)) {
-            dprintf(options.errfd, "error: couldn't read `%s`: %s\n", alloc,
-                    strerror(errno));
-            return false;
-        }
-        parse_crate(unit, source, unit.alloc);
-        library = standard_source();
-        parse_crate(unit,
-                    unit.add_source("<std>", library.data(), library.size()),
-                    unit.standard);
-    }
+    if (sources.has_core && !read_library(unit, options, sources))
+        return false;
     if (unit.errors)
         return false;
     for (Module *m : unit.modules) {
         if (m->parent == standard && unit.is_named(m->name, "prelude"))
+            unit.std_prelude = m;
+        /* (std's own files: std::prelude::v1) */
+        if (unit.std_prelude && m->parent == unit.std_prelude)
             unit.std_prelude = m;
         if (m->parent == unit.core && unit.is_named(m->name, "__library"))
             unit.library = m;
@@ -91,12 +151,10 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     if (options.text) {
         source =
             unit.add_source(options.path, options.text, options.text_length);
-    } else if (!unit.load(options.path, source)) {
-        dprintf(options.errfd, "error: couldn't read `%s`: %s\n", options.path,
-                strerror(errno));
+        parse_crate(unit, source, unit.root);
+    } else if (!parse_file(unit, options, options.path, unit.root, source)) {
         return false;
     }
-    parse_crate(unit, source, unit.root);
     if (unit.errors)
         return false;
     collect_items(unit);

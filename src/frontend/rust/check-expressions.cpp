@@ -9,9 +9,6 @@
 namespace rust
 {
 
-/* (rustc's limit is its recursion_limit too) */
-static constexpr uint32_t most_dereferences = 128;
-
 /* ---- coercions ---- */
 
 void Checker::adjust(Expression *e, Adjustment how, Type *to)
@@ -224,8 +221,10 @@ bool Checker::coerce(Expression *e, Type *to)
     }
     if (from->is(Type::Kind::Definition) && to->is(Type::Kind::Function)) {
         SignatureTypes signature = program.signature_of(from);
-        if (from->function->is_unsafe || from->function->is_variadic ||
-            !types.unify(types.function(signature.parameters, signature.result),
+        Convention convention = from->function->convention();
+        convention.is_unsafe = convention.is_unsafe || to->convention.is_unsafe;
+        if (!types.unify(types.function(signature.parameters, signature.result,
+                                        convention),
                          to))
             return false;
         adjust(e, Adjustment::FunctionValue, to);
@@ -234,9 +233,22 @@ bool Checker::coerce(Expression *e, Type *to)
     if (from->is(Type::Kind::Closure) && to->is(Type::Kind::Function)) {
         /* (whether it captures anything is known later) */
         const ClosureType &c = *from->closure;
-        if (!types.unify(types.function(c.parameters, c.result), to))
+        if (!types.unify(
+                types.function(c.parameters, c.result,
+                               {.is_unsafe = to->convention.is_unsafe}),
+                to))
             return false;
         adjust(e, Adjustment::FunctionValue, to);
+        return true;
+    }
+    if (from->is(Type::Kind::Function) && to->is(Type::Kind::Function) &&
+        to->convention.is_unsafe && !from->convention.is_unsafe) {
+        Convention convention = from->convention;
+        convention.is_unsafe = true;
+        if (!types.unify(
+                types.function(from->arguments, from->element, convention), to))
+            return false;
+        adjust(e, Adjustment::None, to);
         return true;
     }
     if (types.unify(e->type, to))
@@ -433,9 +445,9 @@ void Checker::require_mutable(Expression *e, Location at)
 
 Type *Checker::peel(Type *t, uint32_t &peeled)
 {
-    t = settled(t);
+    t = required(t);
     while (t->is(Type::Kind::Reference)) {
-        t = settled(t->element);
+        t = required(t->element);
         peeled++;
     }
     return t;
@@ -530,7 +542,11 @@ bool Checker::check_right_operand(Expression *e, const Trait &t, Type *left)
 
 Type *Checker::check_binary(Expression *e)
 {
-    Type *left = check(e->left, nullptr);
+    /* (p as *const _ == q: q says what it points to) */
+    Type *hint = nullptr;
+    if (operator_compares(e->op) && e->left->kind == Expression::Kind::Cast)
+        hint = types.pointer(types.unknown(), false);
+    Type *left = check(e->left, hint);
     if (operator_compares(e->op)) {
         check(e->right, left);
         if (TypeTable::known(left)->is(Type::Kind::Never))
@@ -551,7 +567,7 @@ Type *Checker::check_binary(Expression *e)
     if (!has_operators(*peel(left, count)))
         return operator_result(e, t);
     /* (2.0 * v: what the right one is decides) */
-    Type *hint = left;
+    hint = left;
     if (count || operator_shifts(e->op))
         hint = nullptr;
     check(e->right, hint);
@@ -605,9 +621,25 @@ Type *Checker::check_compound(Expression *e)
     return types.unit_type;
 }
 
-Type *Checker::check_cast(Expression *e)
+Type *Checker::check_cast(Expression *e, Type *wanted)
 {
     Type *to = TypeTable::known(program.convert(*e->annotation, environment));
+    /* (f(p as *const _): f says what it points to, or another argument of f,
+       not p) */
+    if (wanted)
+        wanted = TypeTable::known(wanted);
+    if (wanted && to->is(Type::Kind::Pointer) &&
+        (wanted->is(Type::Kind::Pointer) ||
+         wanted->is(Type::Kind::Reference))) {
+        size_t mark = types.mark();
+        if (!types.unify(to->element, wanted->element))
+            types.undo(mark);
+        else if (TypeTable::known(to->element)->is_open()) {
+            check(e->left, types.usize);
+            open_casts.append({.value = e->left, .to = to});
+            return to;
+        }
+    }
     Type *expected = to;
     if (to->is(Type::Kind::Character))
         expected = types.u8;
@@ -623,14 +655,19 @@ Type *Checker::check_cast(Expression *e)
         expected = nullptr;
     Type *from = TypeTable::known(check(e->left, expected));
     /* (a number's type is not decided by what it is cast to) */
-    if (!from->is(Type::Kind::Unknown) && !from->is_number()) {
-        size_t mark = types.mark();
-        if (!coerce(e->left, to)) {
-            types.undo(mark);
-            adjust(e->left, Adjustment::None, nullptr);
-        }
-    }
+    if (!from->is(Type::Kind::Unknown) && !from->is_number())
+        coerce_cast(e->left, to);
     return to;
+}
+
+/* what a cast does as a coercion, if it is one */
+void Checker::coerce_cast(Expression *value, Type *to)
+{
+    size_t mark = types.mark();
+    if (coerce(value, to))
+        return;
+    types.undo(mark);
+    adjust(value, Adjustment::None, nullptr);
 }
 
 /* ---- parts of values ---- */
@@ -990,8 +1027,11 @@ Type *Checker::check_try(Expression *e)
 /* the error of e? is returned as a `to` */
 void Checker::convert_error(Expression *e, Type *error, Type *to)
 {
+    /* (`let n: i32 = s.parse()?`: its error is known by what n is) */
+    const bool is_later = program.from_trait && settled(error)->is_open() &&
+                          !settled(to)->is_open();
     size_t mark = types.mark();
-    if (types.unify(error, to))
+    if (!is_later && types.unify(error, to))
         return;
     types.undo(mark);
     if (program.from_trait) {
@@ -1104,7 +1144,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             return used_type(e->left);
         }
     case Expression::Kind::Dereference: {
-        Type *t = settled(check(e->left, nullptr));
+        Type *t = required(check(e->left, nullptr));
         if (t->is(Type::Kind::Pointer))
             require_unsafe(e->at, "dereference of raw pointer");
         if (t->is(Type::Kind::Pointer) || t->is(Type::Kind::Reference))
@@ -1187,7 +1227,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     case Expression::Kind::CompoundAssign:
         return check_compound(e);
     case Expression::Kind::Cast:
-        return check_cast(e);
+        return check_cast(e, expected);
     case Expression::Kind::Call:
         return check_call(e, expected);
     case Expression::Kind::MethodCall:

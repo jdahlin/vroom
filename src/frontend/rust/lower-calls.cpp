@@ -97,7 +97,7 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
         definition->function->trait->marker == Marker::Callable &&
         !program.implementation_of(definition)) {
         std::array<Value, 2> given = {arguments[0], arguments[1]};
-        if (Program::takes_value(*definition->function)) {
+        if (program.takes_value(*definition->function)) {
             Type *of = definition->arguments[0];
             given[0] = spill(of, given[0]);
             if (form_of(of) == Form::Nothing)
@@ -167,8 +167,18 @@ void FunctionLowering::evaluate_arguments(const List<Expression *> &items,
    arguments are one tuple */
 Value FunctionLowering::call_callable(Expression *e, Value into)
 {
-    Type *t = nullptr;
-    Reached at = reach_through(e->left, e->peeled, t);
+    Type *t = used_type(e->left);
+    const size_t first = scheduled.size();
+    Reached at;
+    Value moved;
+    /* (make()(): what is called is the call's own) */
+    if (e->calls_by == Use::Move && !e->peeled &&
+        !CrateLowering::is_place(*e->left)) {
+        moved = evaluate(e->left);
+        hold(t, moved);
+    } else {
+        at = reach_through(e->left, e->peeled, t);
+    }
     const Trait *trait = program.call_shared_trait;
     if (e->calls_by == Use::Write)
         trait = program.call_mutable_trait;
@@ -178,7 +188,6 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     for (const Expression *item : e->items)
         elements.append(used_type(item));
     Type *tuple = types.tuple(unit.pool.list(elements));
-    const size_t first = scheduled.size();
     const Value given = slot_of(tuple);
     for (uint32_t i = 0; i < e->items.count; i++) {
         const FieldLayout &field = program.layout_of(tuple).variants[0][i];
@@ -190,7 +199,9 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     std::array<Value, 2> arguments = {at.address, {}};
     if (t->is(Type::Kind::Object))
         arguments[0] = reference_to(at, {});
-    else if (e->calls_by == Use::Move) {
+    else if (moved.id) {
+        arguments[0] = moved;
+    } else if (e->calls_by == Use::Move) {
         arguments[0] = load(t, at.address);
         if (program.needs_drop(t) && !can_move(*e->left))
             refuse_move(e->left->at);
@@ -247,17 +258,24 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
             return call_callable(e, into);
     }
     OwnedArray<Value> arguments;
+    OwnedArray<Expression *> unnamed;
     if (!e->callee) {
         const size_t first = scheduled.size();
         Value callee = evaluate(e->left);
-        evaluate_arguments(e->items, arguments);
-        consume(first);
         Type *t = used_type(e->left);
+        const uint32_t named = std::min(e->items.count, t->arguments.count);
+        evaluate_arguments({.items = e->items.items, .count = named},
+                           arguments);
+        consume(first);
+        for (uint32_t i = named; i < e->items.count; i++)
+            unnamed.append(e->items[i]);
+        const OwnedArray<Expression *> *rest = nullptr;
+        if (t->convention.is_variadic)
+            rest = &unnamed;
         return call(callee, t->arguments, t->element, arguments.data(), into,
-                    nullptr);
+                    rest);
     }
     const Function &f = *e->callee->function;
-    OwnedArray<Expression *> unnamed;
     const size_t first = scheduled.size();
     const uint32_t named = std::min(e->items.count, f.parameters.count);
     evaluate_arguments({.items = e->items.items, .count = named}, arguments);
@@ -489,6 +507,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::NeedsDrop:
         return b.integer(vir::Type::I32,
                          static_cast<int64_t>(program.needs_drop(t)));
+    case Intrinsic::TypeNumber:
+        return b.integer(vir::Type::I64,
+                         std::bit_cast<int64_t>(type_number(program, t)));
     case Intrinsic::Distance:
         return b.binary(Binary::Div, b.difference(arguments[0], arguments[1]),
                         size_constant(std::max<uint64_t>(layout.size, 1)), true,

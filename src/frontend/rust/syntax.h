@@ -270,6 +270,8 @@ struct Module {
     /* its names (names.cpp), by Definitions::next_in_module */
     Definitions *first = nullptr, *last = nullptr;
     bool in_core = false;
+    /* of the 2015 edition: a path may begin at the crate's root */
+    bool is_from_root = false;
     bool is_block = false;
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;
@@ -291,6 +293,13 @@ struct Module {
     }
 };
 
+/* how a function is called, which the type of a pointer to it says
+   (reference.types.fn-pointer) */
+struct Convention {
+    bool is_unsafe = false, is_c = false, is_variadic = false;
+    bool operator==(const Convention &) const = default;
+};
+
 struct TypeSyntax {
     enum class Kind : uint8_t {
         Path,
@@ -308,6 +317,7 @@ struct TypeSyntax {
     };
     Kind kind = Kind::Inferred;
     bool is_mutable = false;
+    Convention convention; /* a function's */
     Location at;
     Path *path = nullptr;
     TypeSyntax *element = nullptr; /* pointee, element; a function's result */
@@ -375,6 +385,8 @@ struct Generic {
 struct Predicate {
     TypeSyntax *type = nullptr;
     List<Path *> bounds;
+    /* trait A: B<Item: C>: whatever has the trait A has it */
+    bool is_implied = false;
 };
 
 struct Generics : List<Generic> {
@@ -683,7 +695,13 @@ struct Function {
     bool is_being_made = false; /* an instance of it is being lowered */
     bool is_c = false;          /* extern "C" */
     bool is_variadic = false;
-    bool keeps_name = false; /* #[no_mangle] */
+    Convention convention() const
+    {
+        return {
+            .is_unsafe = is_unsafe, .is_c = is_c, .is_variadic = is_variadic};
+    }
+    /* its symbol, where that is not made of its path: #[no_mangle] */
+    Name link_name;
     bool has_self = false;
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */
@@ -713,13 +731,25 @@ struct Variant {
     int64_t value = 0;
     uint32_t index = 0;
     Adt *adt = nullptr;
+    bool is_default = false; /* #[default] */
 };
 
 namespace derive
 {
 inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8,
-                          Eq = 16, PartialOrd = 32, Ord = 64;
+                          Eq = 16, PartialOrd = 32, Ord = 64, Default = 128,
+                          Hash = 256;
+/* those that are written as an impl (parse-derives.cpp) */
+inline constexpr uint32_t written = Default | Hash;
 } // namespace derive
+
+/* #[repr(...)] (reference.type-layout.repr); every struct is laid out as C's */
+struct Representation {
+    bool is_c = false;
+    Name number;         /* of an enum's discriminant */
+    uint32_t align = 1;  /* at least */
+    uint32_t packed = 0; /* a field's alignment at most; 0: its own */
+};
 
 struct Adt {
     Name name;
@@ -727,11 +757,11 @@ struct Adt {
     Module *module = nullptr;
     Visibility visibility;
     bool is_enum = false;
-    bool is_c = false; /* #[repr(C)] */
     bool is_union = false;
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
     uint32_t derives = 0;
+    Representation representation;
     Generics generics;
     List<Variant> variants; /* a struct has one, of its own name */
     /* an enum's discriminants: how they are kept, once numbered */
@@ -749,7 +779,7 @@ struct Constant {
     Name name;
     Location at;
     bool is_static = false, is_mutable = false, is_external = false;
-    bool keeps_name = false;
+    Name link_name;
     Module *module = nullptr;
     Visibility visibility;
     TypeSyntax *annotation = nullptr;

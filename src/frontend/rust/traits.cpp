@@ -317,6 +317,28 @@ bool Program::names_parameter(const Bound &bound)
     return found;
 }
 
+/* I: A, where trait A: B<Item: C>, of <I as B>::Item */
+void Program::implied_bounds(Type *self, const Trait &wanted,
+                             OwnedArray<Bound *> &out)
+{
+    for (const Bound *same = self->parameter->by; same; same = same->other)
+        for (const Bound *b = same; b; b = b->by) {
+            const TraitRef &of = b->trait;
+            for (const Predicate &given : of.trait->generics.predicates) {
+                if (!given.is_implied)
+                    continue;
+                const Environment *in =
+                    kept({.outer = of.trait->generics,
+                          .arguments = {.items = of.arguments.items + 1,
+                                        .count = of.arguments.count - 1},
+                          .self = of.self(),
+                          .trait = of});
+                if (types.resolve(convert(*given.type, *in), false) == self)
+                    collect_bounds(given.bounds, self, *in, wanted, out);
+            }
+        }
+}
+
 Match Program::match_bounds(const TraitRef &wanted, bool commits,
                             const Bound *&by)
 {
@@ -351,6 +373,7 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         if (p.is_self)
             collect_bounds({.trait = scope->in.trait}, *wanted.trait, bounds);
         collect_bounds(p.bounds, self, *p.bounds_in, *wanted.trait, bounds);
+        implied_bounds(self, *wanted.trait, bounds);
     }
     if (self->is(Type::Kind::Opaque)) {
         if (!self->bounds_in)
@@ -450,6 +473,7 @@ Type *Program::bounded_type(const Bound &by, Name name)
     TypeParameter made{.name = name,
                        .from = {.trait = by.trait.trait,
                                 .arguments = unit.pool.list(arguments)},
+                       .by = &by,
                        .next = scope->projected};
     for (const Alias *a : by.trait.trait->types)
         if (a->name == name)
@@ -731,6 +755,63 @@ bool Program::overlaps(Impl &a, Impl &b)
     return does;
 }
 
+/* whether b is for all that a is for, whatever a's generics are */
+bool Program::is_part_of(Impl &a, Impl &b)
+{
+    GenericScope *asker = scope;
+    Environment in{.module = a.module};
+    open_generics(a.generics, in);
+    in.self = self_of(a, in);
+    in.trait = convert_trait(*a.trait_path, in.self, in, false);
+    const size_t mark = types.mark();
+    List<Type *> arguments;
+    const bool is = match_impl(b, in.trait, arguments);
+    types.undo(mark);
+    scope = asker;
+    return is;
+}
+
+/* Box<dyn A> and Box<dyn A + Send> are one type here, and may have an impl
+   each */
+static bool may_have_twin(const Impl &i)
+{
+    const TypeSyntax &t = *i.self_type;
+    if (t.kind != TypeSyntax::Kind::Path || t.path->of)
+        return false;
+    const List<TypeSyntax *> &arguments = t.path->last().arguments;
+    return arguments.count == 1 &&
+           arguments[0]->kind == TypeSyntax::Kind::Object;
+}
+
+/* whether two impls of a trait are for the same types and arguments */
+bool Program::is_same_header(Impl &a, Impl &b)
+{
+    if (a.generics.count != b.generics.count)
+        return false;
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < a.generics.count; n++)
+        unknown.append(types.unknown());
+    const size_t before = types.mark();
+    std::array<TraitRef, 2> headers;
+    for (uint32_t k = 0; k < headers.size(); k++) {
+        Impl *of = &a;
+        if (k)
+            of = &b;
+        Environment in{
+            .outer = of->generics,
+            .arguments = {.items = unknown.data(), .count = unknown.size()}};
+        in.self = self_of(*of, in);
+        headers[k] = convert_trait(*of->trait_path, in.self, in, false);
+    }
+    bool same = types.mark() == before;
+    for (uint32_t n = 0; same && n < headers[0].arguments.count; n++)
+        same = types.unify(headers[0].arguments[n], headers[1].arguments[n]);
+    /* (nothing had to be found out) */
+    same = same && types.mark() == before;
+    types.undo(before);
+    return same;
+}
+
 bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
 {
     return match_impl(
@@ -764,11 +845,15 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
         }
         /* (of an impl and one that specializes it the second is meant, once
            it is known that it is for these types) */
-        if (only) {
+        /* (the first of twins, which is the last here, is meant: std writes
+           the second in terms of it) */
+        const bool is_twin = only && may_have_twin(*i) &&
+                             may_have_twin(*only) && is_same_header(*only, *i);
+        if (only && !is_twin) {
             if (!only->is_default && !i->is_default)
                 return Match::Several;
-            const bool is_special = overlaps(*i, *only);
-            if (!is_special && !overlaps(*only, *i))
+            const bool is_special = is_part_of(*i, *only);
+            if (!is_special && !is_part_of(*only, *i))
                 return Match::Several;
             if (is_special == is_open)
                 continue;
@@ -777,7 +862,7 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
         found = with_it;
         out.impl = i;
         out.arguments = arguments;
-        if (!is_open && !wanted.trait->is_specialized)
+        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i))
             return Match::One;
     }
     if (!only)
@@ -865,7 +950,8 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
         if (c.has_captures && c.use > most)
             return Match::None;
         parameters = c.parameters;
-    } else if (!f->is(Type::Kind::Function)) {
+    } else if (!f->is(Type::Kind::Function) || f->convention.is_unsafe ||
+               f->convention.is_variadic) {
         FoundImpl found;
         return find_impl(wanted, commits, found);
     }

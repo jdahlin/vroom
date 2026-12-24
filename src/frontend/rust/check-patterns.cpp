@@ -348,13 +348,19 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         p->first->path = p->path;
         p->kind = kind = Pattern::Kind::Literal;
     }
-    bool is_string = p->first && p->first->kind == Expression::Kind::String;
+    const bool is_string =
+        p->first && p->first->kind == Expression::Kind::String;
+    const bool is_bytes =
+        p->first && p->first->kind == Expression::Kind::ByteString;
     bool looks_through =
         kind != Pattern::Kind::Wildcard && kind != Pattern::Kind::Binding &&
         kind != Pattern::Kind::Reference && kind != Pattern::Kind::Or;
     while (looks_through && type->is(Type::Kind::Reference)) {
         Type *element = TypeTable::known(type->element);
         if (is_string && !element->is(Type::Kind::Reference))
+            break;
+        /* (b"." is a slice where one is matched) */
+        if (is_bytes && element->is(Type::Kind::Slice))
             break;
         if (!type->is_mutable)
             mode = Binding::Reference;
@@ -385,7 +391,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             if (!end)
                 continue;
             check(end, type);
-            if (!types.unify(type, end->type))
+            if (!coerce(end, type))
                 mismatch(end->at, type, end->type);
         }
         return;

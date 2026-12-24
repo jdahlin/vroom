@@ -68,7 +68,22 @@ void find_moves(Program &program, Expression *e, const Block *block,
                 MovedPlaces &out);
 
 /* how a method takes its receiver */
-enum class SelfMode : uint8_t { Any, Value, Reference, MutableReference };
+/* (rustc's limit is its recursion_limit too) */
+static constexpr uint32_t most_dereferences = 128;
+
+enum class SelfMode : uint8_t {
+    Any,
+    Value,
+    Reference,
+    MutableReference,
+    Wrapped, /* Box<Self> */
+};
+
+/* p as *const _, whose _ something else may say */
+struct OpenCast {
+    Expression *value = nullptr;
+    Type *to = nullptr;
+};
 
 class Checker
 {
@@ -120,6 +135,7 @@ class Checker
     void erase();
     /* t as far as it is known, settled if it is not */
     Type *settled(Type *t);
+    Type *required(Type *t);
     void check_parts(Type *of, const Trait &trait);
     void mismatch(Location at, Type *expected, Type *found);
     void require_unsafe(Location at, const char *what);
@@ -149,7 +165,9 @@ class Checker
     bool require_size(Location at, Type *t);
     bool require_parts(Location at, Type *t);
     void read_operand(Expression *e);
-    Type *check_cast(Expression *e);
+    Type *check_cast(Expression *e, Type *wanted);
+    void coerce_cast(Expression *value, Type *to);
+    bool settle_casts();
     bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
     Type *check_index(Expression *e);
@@ -208,6 +226,7 @@ class Checker
                                      Type *expected);
     void check_argument(Expression *e, Type *parameter, Type *hint);
     void no_method(const Expression *e, const char *type);
+    Type *find_wrapped(Type *t, const PathSegment &s, bool of_trait);
     Type *find_method(Expression *e, Type *receiver);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic, List<Type *> hints = {});
@@ -273,6 +292,7 @@ class Checker
     OwnedArray<Expression *> expressions;
     /* instances whose arguments are not all known yet */
     OwnedArray<Type *> open_instances;
+    OwnedArray<OpenCast> open_casts;
     OwnedArray<Pattern *> patterns;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */
