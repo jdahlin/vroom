@@ -1112,6 +1112,12 @@ bool Statement::is_constexpr_if() const
     return record.kind == StatementKind::If && record.constant;
 }
 
+bool Statement::is_consteval_if() const
+{
+    const auto &record = home->statements[slot];
+    return record.kind == StatementKind::If && record.consteval_;
+}
+
 Optional<Statement> Statement::else_statement() const
 {
     return handle<Statement>(

@@ -337,12 +337,23 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 return taken.failure();
             return statements.constexpr_if_taken(at, *init, *taken);
         }
-        auto then = substatement(pattern.then_statement(), entry);
+        /* (the substatement constant evaluation executes is an immediate
+           function context, [expr.const]/13) */
+        Context::Nesting inner = context.nesting;
+        inner.immediate = inner.immediate || pattern.is_consteval_if();
+        Analysed<Optional<Statement>> then = Failed{Failure::Diagnosed};
+        {
+            Restore<Context::Nesting> nesting(context.nesting, inner);
+            then = substatement(pattern.then_statement(), entry);
+        }
         if (!then)
             return then.failure();
         auto otherwise = substatement(pattern.else_statement(), entry);
         if (!otherwise)
             return otherwise.failure();
+        if (pattern.is_consteval_if())
+            return new (context)
+                ConstevalIfNode(at, *condition_made, **then, *otherwise);
         return new (context) IfNode(at, *init, *condition_made, **then,
                                     *otherwise, pattern.is_constexpr_if());
     }

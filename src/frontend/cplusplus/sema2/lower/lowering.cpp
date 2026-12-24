@@ -178,6 +178,7 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_destroyer = 0;
     uint32_t next_initializer = 0;
     uint32_t next_thread = 0;
+    uint32_t next_local = 0;
     /* (each a copy: a body may append to its list) */
     for (;;) {
         if (next < inline_used.size()) {
@@ -212,6 +213,8 @@ void Lowering::translation_unit(const char *main_path)
             if (!dynamic_initializers[next_initializer].lowered)
                 dynamic_initializer(next_initializer);
             next_initializer++;
+        } else if (next_local < named_locals.size()) {
+            define_enclosing(named_locals[next_local++]);
         } else {
             break;
         }
@@ -881,13 +884,12 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
                 return;
             }
         }
-        Value condition = condition_value(s.condition(), true, b);
-        if (failed)
-            return;
         Label then = b.label();
         Label otherwise = b.label();
         Label joined = b.label();
-        b.branch_if(condition, then, otherwise);
+        branch_condition(s.condition(), true, then, otherwise, b);
+        if (failed)
+            return;
         b.place(then);
         substatement(s.then_statement(), b);
         if (!b.is_terminated())
@@ -1697,11 +1699,17 @@ Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
         e.argument_count() != 3)
         return none_value;
     Optional<int64_t> size = constant(e.argument(2));
-    if (!size || *size < 0 || *size > 64)
+    /* (x86-64: by eight registers) */
+    int64_t limit = 64;
+    if (back_end.target() == vir::Target::X8664linux && vectors.integer_bytes)
+        limit = int64_t{8} * vectors.bytes;
+    if (!size || *size < 0 || *size > limit)
         return none_value;
     Value to = expression(e.argument(0), b);
     Value from = expression(e.argument(1), b);
-    b.copy(to, 1, from, 1, static_cast<uint64_t>(*size));
+    auto bytes = static_cast<uint64_t>(*size);
+    if (bytes < 64 || !VectorLowering(*this, b).copy_bytes(to, from, bytes))
+        b.copy(to, 1, from, 1, bytes);
     return to;
 }
 
@@ -2890,6 +2898,14 @@ Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
     Value scale = object_bytes(e.where(), pointee, b);
     if (e.right().type().as_pointer()) {
         Value bytes = b.difference(left, right);
+        /* (the bytes are a multiple of the size, [expr.add]/5: a power of
+           two is an arithmetic shift, clang's exact division) */
+        auto layout = context.layout(pointee);
+        if (layout && std::has_single_bit(layout->size))
+            return b.binary(
+                Binary::Shr, bytes,
+                b.integer(vir::Type::I64, std::countr_zero(layout->size)), true,
+                false);
         return b.binary(Binary::Div, bytes, scale, true, false);
     }
     Value bytes = b.binary(Binary::Mul, right, scale, true, true);

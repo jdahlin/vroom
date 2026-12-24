@@ -76,7 +76,50 @@ Optional<VectorLowering::Vector> VectorLowering::operand(Expression e)
     return held;
 }
 
+Optional<VectorLowering::Vector> VectorLowering::operand_or_splat(Expression e)
+{
+    if (e.kind() != ExpressionKind::Conversion ||
+        e.conversion() != ConversionKind::VectorSplat)
+        return operand(e);
+    auto shape = vector(e.type(), Value{});
+    if (!shape || !shape->plain())
+        return operand(e);
+    Vector made = *shape;
+    made.every = lane_value(e.operand(), made);
+    return made;
+}
+
+/* x, of type `type`, in memory */
+VectorLowering::Vector VectorLowering::object(const Vector &x, Type type)
+{
+    if (!x.every)
+        return x;
+    Vector made = x;
+    made.every = Value{};
+    made.at = lowering.temporary(type, b);
+    fill_lanes(made, x.every);
+    return made;
+}
+
 /* ---- registers ---- */
+
+/* the operators of vectors in whole registers: each is false, with nothing
+   built, where the function has no instruction for it */
+codegen::gen::LaneOperations VectorLowering::operations() const
+{
+    uint32_t bytes = 0;
+    uint32_t integer_bytes = 0;
+    if (lowering.back_end.target() == vir::Target::X8664linux) {
+        bytes = lowering.vectors.bytes;
+        integer_bytes = lowering.vectors.integer_bytes;
+    }
+    return {b,
+            lowering.back_end,
+            bytes,
+            integer_bytes,
+            lowering.vectors.byte_shuffle,
+            !lowering.back_end.is_unoptimized()};
+}
 
 /* the x86 register type that holds `bytes`, or Void: the function has none
    so wide */
@@ -106,12 +149,13 @@ vir::Type VectorLowering::integer_register(uint64_t bytes) const
 void VectorLowering::copy(Value to, uint32_t to_align, Value from,
                           uint32_t from_align, uint64_t size)
 {
-    vir::Type whole = whole_register(size);
-    if (whole == vir::Type::Void || to_align < 8 || from_align < 8) {
-        b.copy(to, to_align, from, from_align, size);
+    /* (a long one is memcpy's) */
+    if (to_align >= 8 && from_align >= 8 &&
+        size <= uint64_t{4} * lowering.vectors.bytes &&
+        operations().copy({.address = to, .align = to_align},
+                          {.address = from, .align = from_align}, size))
         return;
-    }
-    b.store_vector(to, b.load_vector(from, whole, from_align), to_align);
+    b.copy(to, to_align, from, from_align, size);
 }
 
 /* by volatile accesses of the widest word the size is a multiple of (a
@@ -358,13 +402,23 @@ bool VectorLowering::splat(Expression e, const Vector &out)
         }
         return true;
     }
-    for (uint32_t i = 0; i < out.lanes; i++) {
-        if (out.words != WideKind::None)
-            copy_lane(out, i, scalar);
-        else
-            store(out, i, scalar);
+    if (out.words == WideKind::None) {
+        fill_lanes(out, scalar);
+        return true;
     }
+    for (uint32_t i = 0; i < out.lanes; i++)
+        copy_lane(out, i, scalar);
     return true;
+}
+
+/* the scalar v in every lane of `out` */
+void VectorLowering::fill_lanes(const Vector &out, Value v)
+{
+    if (out.plain() &&
+        operations().splat(out.lane_operand(), out.lane, out.lanes, v))
+        return;
+    for (uint32_t i = 0; i < out.lanes; i++)
+        store(out, i, v);
 }
 
 /* [ext:clang_convertvector]: each lane converted */
@@ -391,6 +445,11 @@ bool VectorLowering::convert(const Vector &out, const Vector &from,
         }
         return true;
     }
+    if (out.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * out.step) &&
+        from.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * from.step) &&
+        operations().convert(out.lane_operand(), out.lane, out.lanes,
+                             from.lane_operand(), from.lane))
+        return true;
     uint32_t code = 0;
     if (lowering.back_end.target() == vir::Target::X8664linux &&
         from.step == 1 && out.step == 2 && !scalar_is_signed(from.lane) &&
@@ -602,6 +661,8 @@ bool VectorLowering::unary(Expression e, const Vector &out)
         }
         return true;
     }
+    if (unary_operation(which, out, x))
+        return true;
     for (uint32_t i = 0; i < out.lanes; i++) {
         Value v = load(x, i);
         if (x.half != WideKind::None) {
@@ -735,23 +796,29 @@ bool VectorLowering::binary(Expression e, const Vector &out)
     if (auto operands = e.left().type().as_vector();
         operands && is_half(lowering.wide_kind(operands->element())))
         return half_binary(e, out);
-    auto left = operand(e.left());
+    auto left = operand_or_splat(e.left());
     if (!left)
         return true;
-    auto right = operand(e.right());
+    auto right = operand_or_splat(e.right());
     if (!right)
         return true;
-    const Vector &x = *left;
-    const Vector &y = *right;
+    /* (16 bytes of two objects: VIR's own operations first, which its passes
+       know) */
+    BinaryOperator which = e.binary_operator();
+    if ((out.size != 16 || left->every || right->every) &&
+        lane_operation(which, out, *left, *right))
+        return true;
+    Vector x = object(*left, e.left().type());
+    Vector y = object(*right, e.right().type());
     if (x.packed || y.packed || out.packed)
         return packed_binary(e, out, x, y);
     if (x.words != WideKind::None || out.words != WideKind::None)
         return words_binary(e, out, x, y);
-    BinaryOperator which = e.binary_operator();
     if (x.lanes != out.lanes || y.lanes != out.lanes || x.step != y.step)
         return refuse(e, "lowering an operator of these vectors");
     if (x.step == out.step &&
-        (one_instruction(which, out, x, y) || registers(which, out, x, y)))
+        ((out.size == 16 && registers(which, out, x, y)) ||
+         lane_operation(which, out, x, y) || registers(which, out, x, y)))
         return true;
     auto o = arithmetic(which);
     bool is_signed = scalar_is_signed(x.lane);
@@ -767,33 +834,41 @@ bool VectorLowering::binary(Expression e, const Vector &out)
     return true;
 }
 
-/* the x86 instruction of an operator on integer lanes, or "" */
-static const char *lane_mnemonic(BinaryOperator op, uint32_t step)
+/* x op y in whole registers; false, with nothing built: not with the
+   function's instructions */
+bool VectorLowering::lane_operation(BinaryOperator which, const Vector &out,
+                                    const Vector &x, const Vector &y)
 {
-    auto width = static_cast<size_t>(std::countr_zero(step));
-    static constexpr std::array<const char *, 4> adds = {"paddb", "paddw",
-                                                         "paddd", "paddq"};
-    static constexpr std::array<const char *, 4> subtracts = {"psubb", "psubw",
-                                                              "psubd", "psubq"};
-    switch (op) {
-    case BinaryOperator::Add:
-        return adds[width];
-    case BinaryOperator::Subtract:
-        return subtracts[width];
-    case BinaryOperator::Multiply:
-        if (step == 2)
-            return "pmullw";
-        if (step == 4)
-            return "pmulld";
-        return "";
-    case BinaryOperator::BitAnd:
-        return "pand";
-    case BinaryOperator::BitOr:
-        return "por";
-    case BinaryOperator::BitXor:
-        return "pxor";
+    if (!out.plain() || !x.plain() || !y.plain() || x.step != out.step ||
+        x.step != y.step || x.lanes != out.lanes || y.lanes != out.lanes ||
+        scalar_is_float(x.lane) != scalar_is_float(y.lane))
+        return false;
+    if (auto o = arithmetic(which))
+        return operations().binary(out.lane_operand(), *o, x.lane, out.lanes,
+                                   x.lane_operand(), y.lane_operand());
+    return scalar_is_signed(x.lane) == scalar_is_signed(y.lane) &&
+           operations().compare(out.lane_operand(), compared(which), x.lane,
+                                out.lanes, x.lane_operand(), y.lane_operand());
+}
+
+bool VectorLowering::unary_operation(UnaryOperator which, const Vector &out,
+                                     const Vector &x)
+{
+    if (!out.plain() || !x.plain() || x.step != out.step)
+        return false;
+    switch (which) {
+    case UnaryOperator::Minus:
+        return operations().negate(out.lane_operand(), x.lane, out.lanes,
+                                   x.lane_operand());
+    case UnaryOperator::Complement:
+        return operations().complement(out.lane_operand(), x.lane, out.lanes,
+                                       x.lane_operand());
+    case UnaryOperator::Not:
+        return operations().compare(out.lane_operand(), Compare::Eq, x.lane,
+                                    out.lanes, x.lane_operand(),
+                                    {.every = constant(x.lane, 0)});
     default:
-        return "";
+        return false;
     }
 }
 
@@ -806,47 +881,6 @@ void VectorLowering::instruction(const Vector &out, vir::Type type,
     if (y.at.id != x.at.id)
         r = b.load_vector(y.at, type, y.align);
     b.store_vector(out.at, b.x86(type, l, r, code), out.align);
-}
-
-/* x86: one instruction of the vector's width */
-bool VectorLowering::one_instruction(BinaryOperator which, const Vector &out,
-                                     const Vector &x, const Vector &y)
-{
-    vir::Type wide = integer_register(out.size);
-    if (wide == vir::Type::Void || scalar_is_float(x.lane) ||
-        scalar_is_float(out.lane))
-        return false;
-    const char *mnemonic = "";
-    bool swapped = false;
-    if (arithmetic(which)) {
-        /* (16 bytes: VIR's own operations, but for the bytes' sums) */
-        if (out.size != 16 ||
-            (out.step == 1 && (which == BinaryOperator::Add ||
-                               which == BinaryOperator::Subtract)))
-            mnemonic = lane_mnemonic(which, out.step);
-    } else if (x.step <= 4) {
-        /* pcmpeq and pcmpgt, whose order is the signed one */
-        size_t lane = x.step / 2;
-        static constexpr std::array<const char *, 3> equal = {
-            "pcmpeqb", "pcmpeqw", "pcmpeqd"};
-        static constexpr std::array<const char *, 3> greater = {
-            "pcmpgtb", "pcmpgtw", "pcmpgtd"};
-        if (which == BinaryOperator::Equal)
-            mnemonic = equal[lane];
-        else if (scalar_is_signed(x.lane) &&
-                 (which == BinaryOperator::Greater ||
-                  which == BinaryOperator::Less))
-            mnemonic = greater[lane];
-        swapped = which == BinaryOperator::Less;
-    }
-    uint32_t code = 0;
-    if (!*mnemonic || !::codegen::x64_operator_named(mnemonic, -1, &code))
-        return false;
-    if (swapped)
-        instruction(out, wide, code, y, x);
-    else
-        instruction(out, wide, code, x, y);
-    return true;
 }
 
 /* VIR's operations on 16 bytes (SPEC-vir.md 7.5.2), for each 16 there are */
@@ -1083,12 +1117,14 @@ bool VectorLowering::operation(Expression e, const Vector &out)
             as = Scalar::I16;
         else if (out.step == 4)
             as = Scalar::I32;
+        Compare c = Compare::Ne;
+        if (by_sign)
+            c = Compare::Lt;
+        if (select_registers(out, from, (*e.arguments().begin()).type(), c))
+            return true;
         for (uint32_t i = 0; i < out.lanes; i++) {
             Value lane = load(from[0], i);
             Value zero = constant(from[0].lane, 0);
-            Compare c = Compare::Ne;
-            if (by_sign)
-                c = Compare::Lt;
             Vector to = out;
             to.lane = as;
             store(to, i,
@@ -1110,6 +1146,35 @@ bool VectorLowering::operation(Expression e, const Vector &out)
         store(out, i, *made);
     }
     return true;
+}
+
+/* from[1]'s lanes where from[0]'s, a vector of type `mask`, are `chosen` to
+   zero, else from[2]'s: by the bits, y ^ ((x ^ y) & m) */
+bool VectorLowering::select_registers(const Vector &out, const Operands &from,
+                                      Type mask, Compare chosen)
+{
+    const Vector &truth = from[0];
+    if (!out.plain() || !truth.plain() || !from[1].plain() ||
+        !from[2].plain() || truth.step != out.step ||
+        scalar_is_float(truth.lane))
+        return false;
+    Vector bits = truth;
+    bits.at = lowering.temporary(mask, b);
+    if (!operations().compare(bits.lane_operand(), chosen, truth.lane,
+                              truth.lanes, truth.lane_operand(),
+                              {.every = constant(truth.lane, 0)}))
+        return false;
+    /* (the bits of any lanes: words of 32) */
+    uint64_t words = out.size / 4;
+    Vector differ = truth;
+    differ.at = lowering.temporary(mask, b);
+    auto held = operations();
+    return held.binary(differ.lane_operand(), Binary::Xor, Scalar::I32, words,
+                       from[1].lane_operand(), from[2].lane_operand()) &&
+           held.binary(differ.lane_operand(), Binary::And, Scalar::I32, words,
+                       differ.lane_operand(), bits.lane_operand()) &&
+           held.binary(out.lane_operand(), Binary::Xor, Scalar::I32, words,
+                       from[2].lane_operand(), differ.lane_operand());
 }
 
 /* the lanes numbered through both operands; -1: any value */
@@ -1156,44 +1221,38 @@ bool VectorLowering::shuffle_instruction(const Vector &out,
                                          const Operands &from,
                                          const OwnedArray<int64_t> &lanes)
 {
-    if (out.size != 16 || from[0].size != 16 || from[1].size != 16 ||
-        lanes.size() != out.lanes || lanes.size() * out.step != 16 ||
-        integer_register(16) == vir::Type::Void)
+    constexpr uint32_t MAX = codegen::gen::LaneOperations::SHUFFLE_LANES_MAX;
+    if (lanes.size() > MAX || lanes.size() != out.lanes ||
+        !out.has_scalar_lanes() || !from[0].has_scalar_lanes() ||
+        !from[1].has_scalar_lanes() || from[0].step != out.step ||
+        from[1].lanes != from[0].lanes)
         return false;
-    std::array<int, 16> bytes{};
-    for (uint32_t i = 0; i < 16; i++) {
-        int64_t lane = lanes[i / out.step];
-        bytes[i] = -1;
-        if (lane >= 0)
-            bytes[i] = static_cast<int>(lane * out.step + i % out.step);
-    }
-    ::codegen::X86Shuffle plan;
-    if (!::codegen::x64_shuffle_of(bytes.data(), &plan))
-        return false;
-    std::array<Value, 2> v;
-    for (size_t i = 0; i < 2; i++) {
-        int side = plan.first;
-        if (i)
-            side = plan.second;
-        if (side < 0) {
-            v[1] = v[0];
-            break;
-        }
-        const Vector &x = from[static_cast<size_t>(side)];
-        v[i] = b.load_vector(x.at, vir::Type::I64x2, x.align);
-        for (int k = 0; k < plan.steps; k++)
-            v[i] = b.x86(vir::Type::I64x2, v[i], v[i],
-                         plan.before[i][static_cast<size_t>(k)]);
-    }
-    b.store_vector(out.at, b.x86(vir::Type::I64x2, v[0], v[1], plan.code),
-                   out.align);
-    return true;
+    std::array<int32_t, MAX> numbered{};
+    for (uint32_t i = 0; i < lanes.size(); i++)
+        numbered[i] = static_cast<int32_t>(lanes[i]);
+    return operations().shuffle(out.lane_operand(), out.step, out.lanes,
+                                numbered.data(), from[0].lane_operand(),
+                                from[1].lane_operand(),
+                                uint64_t{from[0].lanes} * out.step);
 }
 
 bool VectorLowering::elementwise_instruction(VectorOperator which,
                                              const Vector &out,
                                              const Operands &from)
 {
+    if (out.plain() && from[0].plain()) {
+        auto made = operations();
+        auto to = out.lane_operand();
+        auto x = from[0].lane_operand();
+        auto y = from[1].lane_operand();
+        if ((which == VectorOperator::Minimum &&
+             made.least(to, out.lane, out.lanes, x, y)) ||
+            (which == VectorOperator::Maximum &&
+             made.greatest(to, out.lane, out.lanes, x, y)) ||
+            (which == VectorOperator::Absolute &&
+             made.magnitude(to, out.lane, out.lanes, x)))
+            return true;
+    }
     vir::Type type = integer_register(out.size);
     if (type == vir::Type::Void || scalar_is_float(out.lane) || out.step > 2)
         return false;

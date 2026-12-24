@@ -88,7 +88,7 @@ void LinkageRules::declared(Function function)
         Declaration(function).mark_internal(context);
 }
 
-/* [dcl.link]/5: "If two declarations declare functions with the same name
+/* [dcl.link]/6: "If two declarations declare functions with the same name
    and parameter-type-list to be members of the same namespace ... and the
    declarations give the names different language linkages, the program is
    ill-formed" (clang's words); one without a linkage-specification takes the
@@ -96,7 +96,10 @@ void LinkageRules::declared(Function function)
 Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
 {
     Declaration before(earlier);
-    if (before.has_internal_linkage())
+    /* (/5: "A C language linkage is ignored in determining the language
+       linkage of the names of class members", in or outside the class) */
+    if (before.has_internal_linkage() ||
+        before.scope().kind() == ScopeKind::Class)
         return done;
     bool c = before.has_c_language_linkage();
     if (c == context.c_linkage() || (c && !context.cxx_linkage_written()))

@@ -566,6 +566,19 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     b.place(done_);
 }
 
+/* [impl.clang]: a member of a local class names the static local of a
+   function nothing calls, whose return type alone is used */
+void Lowering::define_enclosing(Variable local)
+{
+    if (symbols[local.index()])
+        return;
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function()) {
+            (void)function_symbol(*f);
+            return;
+        }
+}
+
 void Lowering::every_named_local_defined()
 {
     for (Variable v : named_locals)

@@ -857,6 +857,14 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
         return made.failure();
     if (!is_implicitly_movable(operand))
         return copy_initialize(returns, operand);
+    /* [class.copy.elision]/3 (C++23, P2266R3): an xvalue, whatever the
+       result's type, and no second resolution */
+    if (context.has(LanguageFeature::SimplerImplicitMove))
+        return copy_initialize(
+            returns,
+            new (context) GlvalueCast(
+                operand.where(), operand, operand.type(), ValueCategory::Xvalue,
+                ConversionKind::Identity, WrittenCast::Implicit));
     auto from = operand.type().as_class();
     /* (a plain class's object is its bytes either way) */
     bool same = from && of && *from == *of;
