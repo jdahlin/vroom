@@ -2699,6 +2699,7 @@ sema2-overloaded-address-exception	compiles
 sema2-overloaded-operators	compiles
 sema2-overloads-apart-by-enumerator	compiles
 sema2-pack-in-member-template-id	compiles
+sema2-pack-initializers	compiles
 sema2-pack-template-id	compiles
 sema2-pack-through-alias	compiles
 sema2-packed-bit-fields	compiles

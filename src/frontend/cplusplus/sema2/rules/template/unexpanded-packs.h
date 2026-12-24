@@ -17,6 +17,11 @@ namespace cplusplus::sema2
 Checked unexpanded_in(Context &context, const UnexpandedPacks &packs,
                       Location at, const char *what);
 
+/* the packs `captured`, the initializer of a capture without an ellipsis,
+   names: the lambda-expression of `closure` is in the pattern of a pack
+   expansion of them, or of none */
+void left_to_expansion(Context &context, Closure closure, Expression captured);
+
 template <class Pattern>
 Checked expanded(Context &context, Pattern pattern, Location at,
                  const char *what)

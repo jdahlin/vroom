@@ -720,8 +720,10 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
 }
 
 Analysed<Expression> InitializationRules::array_copied(Location at, Type type,
-                                                       Expression source)
+                                                       Expression source,
+                                                       bool converts)
 {
+    Restore<bool> copies(converting, converts);
     return elements_copied(at, type, source, 0, dimensions_of(type));
 }
 
@@ -764,7 +766,20 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
     if (entity.written || entity.place)
         at = entity_place(from);
     Restore<bool> copies(converting, true);
-    return construct(entity.written, at, c, arguments);
+    if (entity.kind != InitializedEntity::Kind::Argument &&
+        entity.kind != InitializedEntity::Kind::ConstructorArgument)
+        return construct(entity.written, at, c, arguments);
+    Type copied = Type::of_class(c);
+    for (Type outer : context.parameter_copies)
+        if (outer == copied)
+            return context.ill_formed(at, "over.match.viable",
+                                      "no matching constructor for "
+                                      "initialization of '{}'",
+                                      copied);
+    context.parameter_copies.append(copied);
+    auto made = construct(entity.written, at, c, arguments);
+    context.parameter_copies.truncate(context.parameter_copies.size() - 1);
+    return made;
 }
 
 /* the variable of automatic storage duration that the operand of a return

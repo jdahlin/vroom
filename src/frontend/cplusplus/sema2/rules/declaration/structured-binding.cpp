@@ -60,6 +60,12 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
     BoundNames found{.context = context, .names = *names};
     syntax::StructuredBindingParts parts =
         syntax::structured_binding_parts(written, &found);
+    /* [ext:clang_empty_structured_binding] */
+    if (names->empty())
+        context.extension_warning(
+            context.location(syntax::structured_binding_first(written)),
+            "empty-decomposition",
+            "ISO C++17 does not allow a structured binding group to be empty");
     Failures failed;
     for (uint32_t i = 0; i < names->size(); i++) {
         BoundName bound = (*names)[i];
@@ -127,6 +133,8 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
                                 .defined = true};
     if (block && !static_)
         specifics.duration = StorageDuration::Automatic;
+    Restore<bool> form(copies_elements,
+                       EqualInitializer::accepts(written.initializer().kind()));
     return bind(context.location(syntax::structured_binding_bracket(written)),
                 *declared, *initial, specifics, names);
 }
@@ -193,7 +201,10 @@ Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
             return copied.failure();
         e = *copied;
     } else {
-        auto deduced = deduced_type(at, names[0].name, declared, initial);
+        Name first(0);
+        if (!names.empty())
+            first = names[0].name;
+        auto deduced = deduced_type(at, first, declared, initial);
         if (!deduced)
             return deduced.failure();
         if (Checked kept = alias_not_kept(at, deduced->completed, initial);
@@ -227,7 +238,9 @@ DeclarationRules::array_binding_object(Location at, Type declared,
                                        Expression initial,
                                        const VariableSpecifics &specifics)
 {
-    if (specifics.duration == StorageDuration::Static)
+    /* (a name's value is itself, evaluated again without effect) */
+    bool named = initial.kind() == ExpressionKind::Name;
+    if (specifics.duration == StorageDuration::Static && !named)
         return context.not_yet(at, "dcl.struct.bind",
                                "a copied array of static storage duration");
     Type source = initial.type();
@@ -235,20 +248,31 @@ DeclarationRules::array_binding_object(Location at, Type declared,
     if (!array.has_bound() || array.is_variable())
         return context.not_yet(at, "dcl.struct.bind",
                                "a copied array without a constant bound");
+    /* [dcl.init]/17.6.1: a prvalue initializes e itself */
+    if (initial.is_prvalue()) {
+        Variable e = unnamed_variable(
+            at, context.qualified(source, declared.qualifiers()), specifics);
+        context.initialize_variable(e, initial);
+        return e;
+    }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     Type reference = context.reference_to(source, initial.is_lvalue());
     auto bound = initialization.copy_initialize(reference, initial);
     if (!bound)
         return bound.failure();
-    Variable from = unnamed_variable(at, reference, specifics);
-    context.initialize_variable(from, *bound);
+    Expression source_object = initial;
+    if (!named) {
+        Variable from = unnamed_variable(at, reference, specifics);
+        context.initialize_variable(from, *bound);
+        source_object = new (context) VariableName(at, from);
+    }
     Type element = context.qualified(array.element(), declared.qualifiers());
     if (auto c = element.element_type().as_class();
         c && c->has_nontrivial_copy()) {
         Type whole = context.array_of(element, array.bound());
-        auto copied = initialization.array_copied(
-            at, whole, new (context) VariableName(at, from));
+        auto copied = initialization.array_copied(at, whole, source_object,
+                                                  copies_elements);
         if (!copied)
             return copied.failure();
         Variable e = unnamed_variable(at, whole, specifics);
@@ -257,7 +281,7 @@ DeclarationRules::array_binding_object(Location at, Type declared,
     }
     ScratchFrame<Expression> elements(context.scratch);
     for (uint32_t i = 0; i < array.bound(); i++) {
-        auto value = element_of(new (context) VariableName(at, from), i);
+        auto value = element_of(source_object, i);
         if (!value)
             return value.failure();
         auto copied = initialization.copy_initialize(element, *value);
@@ -299,11 +323,25 @@ Checked DeclarationRules::as_many_names(Location at, Type type, uint64_t count,
 {
     if (count == names)
         return done;
+    const char *elements = "elements";
+    if (count == 1)
+        elements = "element";
+    const char *only = "";
+    if (names < count)
+        only = "only ";
+    if (!names)
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "type '{}' binds to {} {}, but no names "
+                                  "were provided",
+                                  type, common::Int128{count}, elements);
+    const char *provided = "names were";
+    if (names == 1)
+        provided = "name was";
     return context.ill_formed(at, "dcl.struct.bind",
-                              "type '{}' binds to {} elements, but {} names "
-                              "were provided",
-                              type, common::Int128{count},
-                              common::Int128{names});
+                              "type '{}' binds to {} {}, but {}{} {} "
+                              "provided",
+                              type, common::Int128{count}, elements, only,
+                              common::Int128{names}, provided);
 }
 
 /* /2: "Let cv denote the cv-qualifiers in the decl-specifier-seq ... E is
@@ -430,6 +468,10 @@ Checked DeclarationRules::bind_members(Variable e, Class c,
             "cannot bind class type '{}': both '{}' and '{}' have non-static "
             "data members",
             type, Type::of_class(*of), Type::of_class(*other));
+    /* [expr.prim.lambda.capture]/10: a closure type's members are unnamed */
+    if (of && of->is_closure())
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "cannot bind lambda closure type");
     ScratchFrame<DataMember> members(context.scratch);
     if (of)
         for (Declaration d : of->members())

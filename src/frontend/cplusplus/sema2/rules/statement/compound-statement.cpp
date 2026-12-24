@@ -66,7 +66,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             /* (a refusal is never hidden behind a diagnosed error) */
             failed.add(analysed);
             previous = none_value;
-            if (declares_names(s))
+            if (syntax::in_error(s) || declares_names(s))
                 context.names_refused(s);
             continue;
         }

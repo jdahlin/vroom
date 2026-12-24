@@ -88,6 +88,10 @@ void ArgumentDependentLookup::associate(Type type)
         return;
     }
     if (auto function = type.as_function_type()) {
+        for (Type known : functions)
+            if (known == type)
+                return;
+        functions.append(type);
         for (Type parameter : function->parameter_types())
             associate(parameter);
         associate(function->return_type());

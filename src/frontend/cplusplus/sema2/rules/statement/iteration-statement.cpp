@@ -13,6 +13,7 @@
 #include "../overload/user-conversion.h"
 #include "../../context/statement-nodes.h"
 #include "range-for.h"
+#include "../declaration/coroutine-definition.h"
 #include "statements.h"
 
 #include <algorithm>
@@ -268,6 +269,14 @@ StatementRules::range_for_statement(IterationStatement written,
     BlockScope block(context);
     Optional<Statement> init;
     ForRangeDeclaration declaration(parts.range_declaration);
+    if (parts.awaits) {
+        context.warning(context.location(parts.awaits), "deprecated-coroutine",
+                        "'for co_await' belongs to CoroutineTS instead of "
+                        "C++20, which is deprecated");
+        if (Checked started = CoroutineRules(context, parts.awaits).awaiting();
+            !started)
+            return without_range(declaration, parts.body, started.failure());
+    }
     if (parts.init) {
         auto analysed = statement(syntax::Statement(parts.init));
         if (!analysed)
@@ -288,7 +297,8 @@ StatementRules::range_for_statement(IterationStatement written,
             expanded(context, *range, range->where(), "expression");
         !checked)
         return without_range(declaration, parts.body, checked.failure());
-    RangeForRules loop(context, range->where());
+    RangeForRules loop(context, range->where(),
+                       static_cast<bool>(parts.awaits));
     auto waits = loop.ends_wait(*range);
     if (!waits)
         return without_range(declaration, parts.body, waits.failure());
@@ -316,7 +326,7 @@ StatementRules::range_for_statement(IterationStatement written,
                          at, *range, *unknown,
                          new (context) DeclaredValue(variable.at, d.type,
                                                      ValueCategory::Lvalue),
-                         *body));
+                         *body, static_cast<bool>(parts.awaits)));
     }
     if (Checked begun = loop.begin(*range); !begun)
         return without_range(declaration, parts.body, begun.failure());
@@ -350,7 +360,8 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
             expanded(context, *range, range->where(), "expression");
         !checked)
         return without_range(declaration, parts.body, checked.failure());
-    RangeForRules loop(context, range->where());
+    RangeForRules loop(context, range->where(),
+                       static_cast<bool>(parts.awaits));
     auto waits = loop.ends_wait(*range);
     if (!waits)
         return without_range(declaration, parts.body, waits.failure());
@@ -382,7 +393,7 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
                          RangeForNode(at, *range, *held,
                                       new (context) DeclaredValue(
                                           place, *type, ValueCategory::Lvalue),
-                                      *body));
+                                      *body, static_cast<bool>(parts.awaits)));
     }
     if (Checked begun = loop.begin(*range); !begun)
         return without_range(declaration, parts.body, begun.failure());

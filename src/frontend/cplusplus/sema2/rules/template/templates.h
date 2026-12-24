@@ -1071,6 +1071,14 @@ class Substitution
        these arguments give them */
     Checked bind_declared_parameters(Declaration named);
     Checked expand(Expression written, ScratchFrame<Expression> &made);
+
+  public:
+    /* the one initializer a placeholder is deduced from, of the variable or
+       init-capture (`capture`) `name`: an expansion has one element */
+    Analysed<Expression> deducing(Expression pattern, Location at, Name name,
+                                  bool capture);
+
+  private:
     Checked operand_of_list(Expression operand, ScratchFrame<Expression> &made);
     Analysed<Expression> fold(Expression pattern);
     Analysed<Expression> folded(Location at, FoldOperator operation,

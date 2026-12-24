@@ -490,6 +490,10 @@ class Context : public Diagnostics
        class it is a friend of */
     Optional<Declaration> access_as;
     Optional<Scope> access_from;
+    /* [impl.clang]: the classes of the parameters being copy-initialized by
+       a constructor: one that needs a copy of its own parameter's class
+       never ends */
+    OwnedArray<Type> parameter_copies;
     /* [stmt.label]: the label of this name visible here, if one is
        declared or used in the function so far; one made, of the function
        or (`local`, [ext:gnu_local_labels]) of this block; its labeled

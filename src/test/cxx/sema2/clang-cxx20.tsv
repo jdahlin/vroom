@@ -40,7 +40,7 @@ CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p7-cxx14.cpp	not-yet	support.initlis
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.decltype/p1.cpp	agree
-CXX/dcl.decl/dcl.decl.general/p4-20.cpp	not-parsed
+CXX/dcl.decl/dcl.decl.general/p4-20.cpp	agree
 CXX/dcl.decl/dcl.fct.def/dcl.fct.def.default/p1.cpp	not-parsed
 CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp	agree
 CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	not-yet	dcl.spec.auto
@@ -93,7 +93,7 @@ CXX/drs/cwg28xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg292.cpp	agree
 CXX/drs/cwg29xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg2xx.cpp	not-yet	temp.names
-CXX/drs/cwg3088.cpp	not-parsed
+CXX/drs/cwg3088.cpp	agree
 CXX/drs/cwg30xx.cpp	agree
 CXX/drs/cwg31xx.cpp	agree
 CXX/drs/cwg329.cpp	not-yet	temp.friend
@@ -139,11 +139,11 @@ CXX/expr/expr.prim/expr.prim.id/p4.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p17.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p5.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	agree
-CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	not-parsed
+CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	agree
-CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-yet	expr.prim.req
+CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.pre
@@ -215,7 +215,7 @@ CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	not-yet	dcl.stc
 CXX/temp/temp.spec/temp.expl.spec/p7.cpp	not-yet	temp.expl.spec
 CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.expl.spec
-SemaCXX/GH156458.cpp	not-parsed
+SemaCXX/GH156458.cpp	agree
 SemaCXX/GH161671.cpp	agree
 SemaCXX/GH190333.cpp	agree
 SemaCXX/GH195416.cpp	agree
@@ -267,7 +267,7 @@ SemaCXX/builtin_vectorelements.cpp	not-yet	stmt.pre
 SemaCXX/c99.cpp	not-yet	dcl.init.aggr
 SemaCXX/char8_t.cpp	agree
 SemaCXX/co_await-ast.cpp	agree
-SemaCXX/co_await-range-for.cpp	not-parsed
+SemaCXX/co_await-range-for.cpp	agree
 SemaCXX/compare-function-pointer.cpp	agree
 SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	dcl.pre
 SemaCXX/concept-fatal-error.cpp	not-parsed
@@ -297,11 +297,11 @@ SemaCXX/constexpr-string.cpp#2	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#3	not-yet	dcl.pre
 SemaCXX/constexpr-turing-cxx2a.cpp	agree
 SemaCXX/constexpr-vectors-access-elements.cpp	agree
-SemaCXX/constexpr-x86-avx-builtins.cpp	not-parsed
-SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-parsed
-SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	not-parsed
-SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-parsed
-SemaCXX/constexpr-x86-sse2-builtins.cpp	not-parsed
+SemaCXX/constexpr-x86-avx-builtins.cpp	agree
+SemaCXX/constexpr-x86-avx512f-builtins.cpp	agree
+SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	agree
+SemaCXX/constexpr-x86-avx512vl-builtins.cpp	agree
+SemaCXX/constexpr-x86-sse2-builtins.cpp	agree
 SemaCXX/constrained-special-member-functions.cpp	agree
 SemaCXX/conversion-function.cpp	not-yet	class.conv.fct
 SemaCXX/copy-initialization.cpp	agree
@@ -350,7 +350,7 @@ SemaCXX/cxx17-compat.cpp	not-yet	basic.stc.thread
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
 SemaCXX/cxx1y-variable-templates_top_level.cpp	not-yet	expr.prim.id.unqual
 SemaCXX/cxx1z-constexpr-lambdas.cpp	not-yet	dcl.constexpr
-SemaCXX/cxx1z-decomposition.cpp	not-parsed
+SemaCXX/cxx1z-decomposition.cpp	agree
 SemaCXX/cxx20-c99-designator.cpp	agree
 SemaCXX/cxx20-c99-designator.cpp#2	agree
 SemaCXX/cxx20-c99-designator.cpp#3	agree

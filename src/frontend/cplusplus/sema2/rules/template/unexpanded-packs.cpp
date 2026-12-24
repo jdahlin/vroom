@@ -53,6 +53,17 @@ static Optional<Name> name_of(const Context &context,
     return none_value;
 }
 
+void left_to_expansion(Context &context, Closure closure, Expression captured)
+{
+    if (!context.pack_named)
+        return;
+    UnexpandedPacks packs;
+    unexpanded_packs(context, captured, packs);
+    for (UnexpandedPack pack : packs)
+        context.closure_names_pack(
+            closure, {.parameter = pack.parameter, .variable = pack.variable});
+}
+
 Checked unexpanded_in(Context &context, const UnexpandedPacks &packs,
                       Location at, const char *what)
 {

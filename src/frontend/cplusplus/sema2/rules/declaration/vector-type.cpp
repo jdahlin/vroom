@@ -33,7 +33,8 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
     if (type.is_placeholder() || type.is_decltype_auto())
         return context.not_yet(asked.at, subclause,
                                "a vector of a placeholder type");
-    if (!type.is_dependent() && !is_lane_type(element, asked.extended))
+    if (type.as_array() ||
+        (!type.is_dependent() && !is_lane_type(element, asked.extended)))
         return context.ill_formed(asked.at, subclause,
                                   "invalid vector element type '{}'", type);
     auto written = ExpressionRules(context).expression(asked.size);

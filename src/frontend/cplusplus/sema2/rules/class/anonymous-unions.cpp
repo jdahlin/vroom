@@ -24,11 +24,18 @@ Checked DeclarationRules::anonymous_object(Type type,
                                            const DeclSpecifiers &specifiers)
 {
     SyntaxElement at = specifiers.anonymous;
-    Class c = *type.as_class();
+    Type plain = type;
+    if (type.as_atomic())
+        plain = type.atomic_value();
+    Class c = *plain.as_class();
     const char *what = "struct";
     bool union_ = c.key() == ClassKey::Union;
     if (union_)
         what = "union";
+    /* [ext:clang_atomic]: ignored */
+    if (type.as_atomic())
+        context.warning(context.location(at), "ignored-qualifiers",
+                        "anonymous {} cannot be '_Atomic'", what);
     if (!attributes(context, specifiers.attributes,
                     AttributeSubject::Declared) ||
         !no_effects(context, specifiers.effects))

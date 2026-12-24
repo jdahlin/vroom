@@ -498,6 +498,14 @@ Failed OverloadResolution::object_not_bound(Function f)
 /* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
    viable function is deleted ([over.match.best]/3 has chosen it); clang
    notes every candidate, the viable ones first */
+/* the operator of an operator-function-id, as clang writes it */
+static const char *operator_text(Name name)
+{
+    if (name.operator_token() == PreprocessingOpOrPunc::Count)
+        return "co_await";
+    return preprocessing_op_or_punc_spelling(name.operator_token());
+}
+
 Failed OverloadResolution::deleted_chosen(Function chosen,
                                           const Attempt &attempt)
 {
@@ -546,8 +554,7 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
         stated = context.ill_formed(
             at, "dcl.fct.def.delete",
             "overload resolution selected deleted operator '{}'{}",
-            preprocessing_op_or_punc_spelling(chosen.name().operator_token()),
-            context.deleted_text(chosen));
+            operator_text(chosen.name()), context.deleted_text(chosen));
     else
         stated = context.ill_formed(at, "dcl.fct.def.delete", message, name,
                                     context.deleted_text(chosen));

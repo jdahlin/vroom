@@ -74,7 +74,8 @@ NodeIndex Parser::structured_binding_identifiers()
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
        binding declaration." */
-    for (;;) {
+    /* ([ext:clang_empty_structured_binding]: none) */
+    while (!at(PreprocessingOpOrPunc::RightBracket) || count) {
         if (!at_identifier())
             return expected("an identifier", "dcl.struct.bind");
         names.declare(tokens.identifier(position), NameKind::Other);

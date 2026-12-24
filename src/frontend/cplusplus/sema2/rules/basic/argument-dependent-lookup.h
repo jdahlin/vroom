@@ -54,6 +54,9 @@ class ArgumentDependentLookup
     Name name;
     LookupResult unqualified;
     ScratchFrame<Scope> namespaces;
+    /* the function types whose entities are in it: one names another twice,
+       to any depth */
+    OwnedArray<Type> functions;
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

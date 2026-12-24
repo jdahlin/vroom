@@ -35,6 +35,9 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                                   "type 'auto' requires an initializer",
                                   context.name(id));
     using Result = Analysed<SyntaxElement>;
+    /* [temp.variadic]/5: of the one initializer-clause: each instantiation
+       has to make one of it */
+    SyntaxElement expansion;
     auto written =
         Initializer(initializer)
             .visit(Overloaded{
@@ -52,6 +55,11 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                     syntax::parenthesized_initializer_items(list, &items);
                     if (items.size() == 1)
                         return items[0];
+                    if (items.size() == 2 &&
+                        items[1].is(PreprocessingOpOrPunc::Ellipsis)) {
+                        expansion = items[1];
+                        return items[0];
+                    }
                     if (items.empty())
                         return context.ill_formed(
                             list, "dcl.spec.auto",
@@ -70,8 +78,9 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                 [&](BracedInitList list) -> Result {
                     ScratchFrame<syntax::ListClause> items(context.scratch);
                     syntax::list_clauses(list, &items);
-                    if (items.size() == 1 && !items[0].expansion &&
-                        !items[0].designation &&
+                    if (items.size() == 1)
+                        expansion = items[0].expansion;
+                    if (items.size() == 1 && !items[0].designation &&
                         (items[0].item.is_token() ||
                          !BracedInitList::accepts(items[0].item.kind())))
                         return items[0].item;
@@ -97,6 +106,8 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
     auto analysed = InitializationRules(context).clause(*written);
     if (!analysed)
         return analysed;
+    if (expansion)
+        return ExpressionRules(context).pack_expansion(expansion, *analysed);
     return OverloadedAddress(context).settled(*analysed);
 }
 

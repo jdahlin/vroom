@@ -46,6 +46,7 @@ sema2-unexpanded-packs-ill-formed.cpp:50:46: error: data member type contains un
 sema2-unexpanded-packs-ill-formed.cpp:51:39: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:52:33: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:53:42: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
+sema2-unexpanded-packs-ill-formed.cpp:53:60: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:53:73: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:54:42: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:55:42: error: expression contains unexpanded parameter pack 'T' [temp.variadic]

@@ -387,6 +387,9 @@ class DeclarationRules
     };
     Analysed<Type> range_bindings(cplusplus::ForRangeDeclaration written,
                                   ScratchFrame<BoundName> *names);
+    /* [dcl.struct.bind]/1: the initializer of the bindings being made has
+       the form = E: an array's elements are copy-initialized */
+    bool copies_elements = false;
     Checked bind(Location at, Type declared, Expression initial,
                  const VariableSpecifics &specifics,
                  const ScratchFrame<BoundName> &names);

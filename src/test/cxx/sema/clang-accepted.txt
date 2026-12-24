@@ -2269,6 +2269,7 @@ SemaCXX/c99-variable-length-array.cpp:59 -std=gnu++17 -Wvla-extension
 SemaCXX/class-base-member-init.cpp:32 -std=c++11
 SemaCXX/class-base-member-init.cpp:40 -std=c++11
 SemaCXX/class-base-member-init.cpp:47 -std=c++11
+SemaCXX/co_await-range-for.cpp:125 -std=c++20 -Wignored-qualifiers -Wno-error=return-type -fblocks
 SemaCXX/code-seg.cpp:27 -std=gnu++17 -fms-extensions
 SemaCXX/code-seg.cpp:30 -std=gnu++17 -fms-extensions
 SemaCXX/code-seg.cpp:33 -std=gnu++17 -fms-extensions
@@ -2493,6 +2494,9 @@ SemaCXX/coroutines.cpp:1078 -std=c++23 -Wunused-result -Wno-coroutines-unsupport
 SemaCXX/coroutines.cpp:1098 -std=c++20 -Wunused-result
 SemaCXX/coroutines.cpp:1098 -std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
 SemaCXX/coroutines.cpp:1098 -std=c++23 -Wunused-result -Wno-coroutines-unsupported-target
+SemaCXX/coroutines.cpp:218 -std=c++20 -Wunused-result
+SemaCXX/coroutines.cpp:218 -std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
+SemaCXX/coroutines.cpp:218 -std=c++23 -Wunused-result -Wno-coroutines-unsupported-target
 SemaCXX/coroutines.cpp:227 -std=c++20 -Wunused-result
 SemaCXX/coroutines.cpp:227 -std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
 SemaCXX/coroutines.cpp:227 -std=c++23 -Wunused-result -Wno-coroutines-unsupported-target

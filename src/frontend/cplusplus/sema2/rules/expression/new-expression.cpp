@@ -443,6 +443,11 @@ ExpressionRules::new_values(NewParts parts,
        Otherwise, if the allocation function has a non-throwing exception
        specification, ... the value of the new-expression is the null
        pointer" */
+    if (Checked known = TemplateRules(context).exception_needed(function);
+        !known)
+        return known.failure();
+    if (parameters.exception_state() != ExceptionState::Known)
+        return exception_unknown(at, function);
     form.may_be_null = !form.reserved && parameters.non_throwing();
     if (parts.count && !form.reserved)
         form.cookie = rules.array_cookie(allocated);

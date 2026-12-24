@@ -343,7 +343,7 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
             return chosen.failure();
         value = *chosen;
     }
-    Type to = type.unqualified();
+    Type to = context.unqualified(type);
     InitializationRules initialization(context);
     static constexpr const char *not_constant =
         "non-type template argument is not a constant expression";

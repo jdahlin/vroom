@@ -207,6 +207,8 @@ struct IterationParts {
     bool range = false;
     SyntaxElement init, condition, increment, body;
     SyntaxElement range_declaration, range_initializer;
+    /* [ext:clang_for_co_await]: its co_await */
+    SyntaxElement awaits;
 };
 inline IterationParts iteration_parts(IterationStatement s)
 {
@@ -223,13 +225,18 @@ inline IterationParts iteration_parts(IterationStatement s)
         parts.condition = s[2];
         return parts;
     }
-    for (uint32_t i = 3; i < n; i++)
+    uint32_t opening = 1;
+    if (s[1].is(StandardKeyword::CoAwait)) {
+        parts.awaits = s[1];
+        opening = 2;
+    }
+    for (uint32_t i = opening + 2; i < n; i++)
         if (s[i].is(PreprocessingOpOrPunc::Colon)) {
             parts.range = true;
             parts.range_declaration = s[i - 1];
             parts.range_initializer = s[i + 1];
-            if (i > 3)
-                parts.init = s[2];
+            if (i > opening + 2)
+                parts.init = s[opening + 1];
             return parts;
         }
     parts.init = s[2];
@@ -1091,6 +1098,18 @@ template <class Written> SyntaxElement structured_binding_bracket(Written d)
     return d;
 }
 
+/* the token after its [ */
+template <class Written> SyntaxElement structured_binding_first(Written d)
+{
+    bool inside = false;
+    for (SyntaxElement e : d.elements()) {
+        if (inside)
+            return e;
+        inside = e.is(PreprocessingOpOrPunc::LeftBracket);
+    }
+    return d;
+}
+
 /* its identifiers, in order, and its ref-qualifier */
 struct StructuredBindingParts {
     bool lvalue_reference = false, rvalue_reference = false;
@@ -1766,9 +1785,77 @@ inline bool in_error(SyntaxElement written)
 {
     return !written || written.is(SyntaxKind::Erroneous);
 }
+/* the identifiers among the tokens of an Erroneous declaration or statement
+   that read as a declarator's name: after a type's last token or a
+   declarator's operator, before what follows a declarator-id */
+class DeclaredTokens
+{
+  public:
+    explicit DeclaredTokens(SyntaxElement written)
+        : at(SyntaxRef(written).first_token().index()),
+          end(SyntaxRef(written).end_token().index())
+    {
+    }
+
+    SyntaxElement next()
+    {
+        while (at + 1 < end) {
+            SyntaxElement before = token(at), name = token(at + 1);
+            SyntaxElement after;
+            if (at + 2 < end)
+                after = token(at + 2);
+            at++;
+            if (name.is_identifier() && introduces(before) && follows(after))
+                return name;
+        }
+        return {};
+    }
+
+  private:
+    static SyntaxElement token(uint32_t i)
+    {
+        return SyntaxElement::from_token(TokenIndex(i));
+    }
+    static bool introduces(SyntaxElement e)
+    {
+        return e.is_identifier() || e.keyword() != StandardKeyword::None ||
+               e.is(PreprocessingOpOrPunc::Star) ||
+               e.is(PreprocessingOpOrPunc::Ampersand) ||
+               e.is(PreprocessingOpOrPunc::AmpersandAmpersand) ||
+               e.is(PreprocessingOpOrPunc::Greater);
+    }
+    static bool follows(SyntaxElement e)
+    {
+        return !e || e.is(PreprocessingOpOrPunc::Semicolon) ||
+               e.is(PreprocessingOpOrPunc::Equal) ||
+               e.is(PreprocessingOpOrPunc::Comma) ||
+               e.is(PreprocessingOpOrPunc::LeftBracket) ||
+               e.is(PreprocessingOpOrPunc::LeftParenthesis) ||
+               e.is(PreprocessingOpOrPunc::LeftBrace);
+    }
+
+    uint32_t at, end;
+};
+
+/* a production whose statements and member-declarations the parser recovers
+   at, each in error alone */
+inline bool recovers_within(SyntaxKind kind)
+{
+    switch (kind) {
+    case SyntaxKind::MemberSpecification:
+    case SyntaxKind::StatementSeq:
+    case SyntaxKind::CompoundStatement:
+    case SyntaxKind::LabeledStatement:
+    case SyntaxKind::SelectionStatement:
+    case SyntaxKind::IterationStatement:
+        return true;
+    default:
+        return false;
+    }
+}
 /* whether nothing under `written` is what the parser gave up on: a
    member-declaration in error is left out of its class, which is analysed
-   without it */
+   without it, and a statement out of its block */
 inline bool parsed_completely(Scratch &scratch, Declaration written)
 {
     ScratchFrame<SyntaxElement> work(scratch);
@@ -1781,9 +1868,9 @@ inline bool parsed_completely(Scratch &scratch, Declaration written)
             return false;
         if (next.is_token())
             continue;
-        bool members = next.is(SyntaxKind::MemberSpecification);
+        bool recovers = recovers_within(next.kind());
         for (SyntaxElement child : SyntaxRef(next).elements())
-            if (!(members && child.is(SyntaxKind::Erroneous)))
+            if (!(recovers && child.is(SyntaxKind::Erroneous)))
                 work.append(child);
     }
     return true;

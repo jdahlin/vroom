@@ -241,7 +241,8 @@ ExpressionRules::dependent_call(Location at, Expression callee,
    instantiation, or a type made from it, "a compound type constructed from
    any dependent type", makes a call's name dependent, [temp.dep]/2: its
    associated entities are the specialization's */
-static bool associates_current_instantiation(Type type)
+static bool associates_current_instantiation(Type type,
+                                             OwnedArray<Type> &functions)
 {
     Type t = type.without_reference();
     for (;;) {
@@ -253,17 +254,31 @@ static bool associates_current_instantiation(Type type)
             break;
     }
     if (auto member = t.as_member_pointer())
-        return associates_current_instantiation(member->class_type()) ||
-               associates_current_instantiation(member->member_type());
+        return associates_current_instantiation(member->class_type(),
+                                                functions) ||
+               associates_current_instantiation(member->member_type(),
+                                                functions);
     if (auto function = t.as_function_type()) {
-        bool associates =
-            associates_current_instantiation(function->return_type());
+        /* (a function type may name another twice, to any depth: each is
+           asked once) */
+        for (Type known : functions)
+            if (known == t)
+                return false;
+        functions.append(t);
+        bool associates = associates_current_instantiation(
+            function->return_type(), functions);
         for (Type parameter : function->parameter_types())
-            associates =
-                associates || associates_current_instantiation(parameter);
+            associates = associates ||
+                         associates_current_instantiation(parameter, functions);
         return associates;
     }
     return ExpressionRules::of_current_instantiation(t);
+}
+
+static bool associates_current_instantiation(Type type)
+{
+    OwnedArray<Type> functions;
+    return associates_current_instantiation(type, functions);
 }
 
 /* the templated function of `t`, a member of the current instantiation */
@@ -366,6 +381,9 @@ bool ExpressionRules::waits_for_instantiation(
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
             ranking.add(*f, arguments.size());
+        } else if (d.as_base_using()) {
+            /* ([namespace.udecl]/20: what a dependent base has of it) */
+            decides = true;
         } else {
             decides = decides || instantiation_decides(d.as_template());
         }

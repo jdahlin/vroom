@@ -1515,6 +1515,7 @@ void Context::redeclare_template(
         if (parameter.default_argument) {
             stored.default_argument = parameter.default_argument;
             stored.default_type = parameter.default_type;
+            stored.default_template = parameter.default_template;
             stored.default_value = parameter.default_value;
         }
     if (definition)
@@ -2538,6 +2539,13 @@ void Context::names_refused(SyntaxElement e)
 {
     if (!e || e.is_token())
         return;
+    /* (one the parser did not finish: what may be a declarator's name) */
+    if (e.is(SyntaxKind::Erroneous)) {
+        syntax::DeclaredTokens names(e);
+        while (SyntaxElement name = names.next())
+            name_refused(name);
+        return;
+    }
     /* (an attribute's arguments declare nothing; a class's members and a
        namespace's are recorded in their own scopes, each a recovery
        point) */

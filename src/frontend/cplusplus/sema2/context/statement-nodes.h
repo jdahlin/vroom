@@ -143,13 +143,14 @@ struct ConditionLoopNode : LoopNode {
    a DeclaredValue of the type the variable is declared with */
 struct RangeForNode : StatementNode {
     RangeForNode(Location at, Expression range, Variable variable,
-                 Expression written, Statement body)
+                 Expression written, Statement body, bool awaits)
         : StatementNode(at, StatementKind::RangeFor, {.operand = none_value})
     {
         record.payload.ranged = {.range = range.index(),
                                  .variable = variable.index(),
                                  .declared = written.index(),
                                  .body = body.index()};
+        record.awaits = awaits;
     }
 };
 

@@ -193,6 +193,12 @@ EXTENSION(ClangAccessDeclarations, "clang_access_declarations", Clang,
 EXTENSION(ClangDeductionGuideAttributes, "clang_deduction_guide_attributes", Clang,
           "an attribute-specifier-seq before a deduction-guide (libc++'s "
           "_LIBCPP_CTAD_SUPPORTED_FOR_TYPE), which the attributes do not change")
+EXTENSION(ClangEmptyStructuredBinding, "clang_empty_structured_binding", Clang,
+          "clang: a structured binding declaration of no identifiers, auto [] = e, "
+          "warned of (-Wempty-decomposition)")
+EXTENSION(ClangForCoAwait, "clang_for_co_await", Clang,
+          "the Coroutines TS (N4775) [stmt.ranged]: for co_await, a range-based for "
+          "statement that awaits its begin-expr and each increment, deprecated")
 EXTENSION(ClangBlocks, "clang_blocks", Clang,
           "clang Language Extensions, Blocks: ^ a ptr-operator, a block pointer to a "
           "function type (Darwin's SDK declares functions taking one under __BLOCKS__)")

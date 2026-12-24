@@ -12186,6 +12186,10 @@ E	227:36-227:56	prvalue	unsigned long
 E	227:43-227:56	lvalue	const int
 @	SemaCXX/co_await-ast.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 E	38:3-38:22	prvalue	void
+@	SemaCXX/co_await-range-for.cpp	-std=c++20 -Wignored-qualifiers -Wno-error=return-type -fblocks
+D	52:7	int[10]
+E	52:11-52:13	-
+E	52:18-52:19	prvalue	int	0
 @	SemaCXX/code-seg.cpp	-std=gnu++17 -fms-extensions
 D	81:61	int ()
 D	83:61	int ()
@@ -46522,6 +46526,9 @@ E	26:3-26:24	prvalue	<builtin fn type>
 E	26:3-26:26	prvalue	void
 @	SemaCXX/cxx1z-decomposition.cpp	-std=c++17 -Wc++20-extensions
 D	5:6	void ()
+D	9:6	void ()
+D	11:7	int[1]
+D	11:14	int[2]
 D	68:6	void ()
 D	105:6	void ()
 D	111:6	void ()
@@ -46535,6 +46542,7 @@ D	167:9	int
 D	176:7	int ()
 D	185:7	int ()
 D	186:9	int
+D	195:8	void ()
 D	208:17	int ()
 D	209:9	int[2]
 D	220:8	void ()
@@ -46613,6 +46621,9 @@ E	221:26-221:27	-
 E	228:29-228:30	-
 @	SemaCXX/cxx1z-decomposition.cpp	-std=c++20 -Wpre-c++20-compat
 D	5:6	void ()
+D	9:6	void ()
+D	11:7	int[1]
+D	11:14	int[2]
 D	68:6	void ()
 D	105:6	void ()
 D	111:6	void ()
@@ -46626,6 +46637,7 @@ D	167:9	int
 D	176:7	int ()
 D	185:7	int ()
 D	186:9	int
+D	195:8	void ()
 D	208:17	int ()
 D	209:9	int[2]
 D	220:8	void ()

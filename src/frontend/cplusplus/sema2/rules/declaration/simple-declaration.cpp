@@ -1687,6 +1687,10 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
              .thread_ = specifiers.thread_storage()});
     }
     if (deduced_later) {
+        if (Checked checked = expanded(context, *deduced_from,
+                                       deduced_from->where(), "initializer");
+            !checked)
+            return checked.failure();
         context.deduced_when_instantiated(*defined, *deduced_later);
         context.initialize_variable(*defined, *deduced_from);
         return *defined;

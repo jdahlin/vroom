@@ -195,8 +195,9 @@ class InitializationRules
        [dcl.struct.bind]/1: the array of type `type` whose elements are each
        direct-initialized with those of the glvalue `source`, of a class
        with a constructor to call: one elementwise loop a dimension */
-    Analysed<Expression> array_copied(Location at, Type type,
-                                      Expression source);
+    /* (`converts`: copy-initialized, no explicit constructor chosen) */
+    Analysed<Expression> array_copied(Location at, Type type, Expression source,
+                                      bool converts = false);
     Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,
                                    bool list_arguments = false);

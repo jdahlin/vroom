@@ -30,6 +30,10 @@ class CoroutineRules
        instantiation: a co_return's is the operand of its ReturnNode */
     Analysed<Expression> instantiated(CoroutineKeyword which,
                                       Optional<Expression> operand);
+    /* [ext:clang_for_co_await]: the statement at `written` awaits, and what
+       it awaits: `co_await operand` (in no template) */
+    Checked awaiting();
+    Analysed<Expression> await_value(Expression operand);
     /* what no coroutine's body has, once it is analysed */
     static Checked finish(Context &context, Function function);
 
@@ -38,7 +42,6 @@ class CoroutineRules
     const char *keyword = "co_await";
     /* the keyword's operand in a template, made again by each instantiation */
     Expression suspend(CoroutineKeyword which, Optional<Expression> operand);
-    Analysed<Expression> await_value(Expression operand);
     Analysed<Expression> yield_value(Expression value);
     Analysed<Expression> return_value(Optional<Expression> operand);
     /* [expr.await]/2 */

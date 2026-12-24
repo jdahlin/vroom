@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../declaration/coroutine-definition.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -138,6 +139,41 @@ bool Substitution::deduces_return() const
 
 /* [dcl.spec.auto]/1: a variable whose placeholder type this instantiation
    deduces: its type, and its initializer converted to it */
+/* [dcl.spec.auto]/4: "the expression-list shall be a single
+   assignment-expression", once its expansion is instantiated */
+Analysed<Expression> Substitution::deducing(Expression pattern, Location at,
+                                            Name name, bool capture)
+{
+    if (pattern.kind() != ExpressionKind::Dependent ||
+        pattern.dependent_form() != DependentForm::Expansion)
+        return expression(pattern);
+    ScratchFrame<Expression> elements(context.scratch);
+    if (Checked made = expand(pattern, elements); !made)
+        return made.failure();
+    if (elements.size() == 1)
+        return elements[0];
+    if (capture && elements.empty())
+        return context.ill_formed(at, "expr.prim.lambda.capture",
+                                  "initializer missing for lambda capture "
+                                  "'{}'",
+                                  name);
+    if (capture)
+        return context.ill_formed(elements[1].where(),
+                                  "expr.prim.lambda.capture",
+                                  "initializer for lambda capture '{}' "
+                                  "contains multiple expressions",
+                                  name);
+    if (elements.empty())
+        return context.ill_formed(at, "dcl.spec.auto",
+                                  "initializer for variable '{}' with type "
+                                  "'auto' is empty",
+                                  name);
+    return context.ill_formed(elements[1].where(), "dcl.spec.auto",
+                              "initializer for variable '{}' with type 'auto' "
+                              "contains multiple expressions",
+                              name);
+}
+
 Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
 {
     Location at = pattern.where();
@@ -148,7 +184,7 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a type invalid with the template's "
                                   "arguments");
-    auto value = expression(*pattern.initializer());
+    auto value = deducing(*pattern.initializer(), at, pattern.name(), false);
     if (value)
         value = OverloadedAddress(context).settled(*value);
     if (!value)
@@ -584,7 +620,10 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
         return context.not_yet(at, "temp.inst",
                                "a range-based for instantiated with a "
                                "dependent range");
-    RangeForRules loop(context, range->where());
+    if (pattern.range_awaits())
+        if (Checked started = CoroutineRules(context, at).awaiting(); !started)
+            return started.failure();
+    RangeForRules loop(context, range->where(), pattern.range_awaits());
     if (Checked begun = loop.begin(*range); !begun)
         return begun.failure();
     BlockScope iteration(context);

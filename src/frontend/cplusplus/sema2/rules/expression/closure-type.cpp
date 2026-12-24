@@ -98,7 +98,13 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
                at, or of a pack still) */
             if (!capture.kind.expansion)
                 capture.kind.pack = false;
-            auto value = substitution.expression(capture.initializer);
+            Analysed<Expression> value = Failed{Failure::Diagnosed};
+            if (capture.kind.declared && !capture.kind.expansion)
+                value = substitution.deducing(
+                    capture.initializer, Declaration(capture.member).where(),
+                    Declaration(capture.member).name(), true);
+            else
+                value = substitution.expression(capture.initializer);
             if (!value)
                 return value.failure();
             auto member =

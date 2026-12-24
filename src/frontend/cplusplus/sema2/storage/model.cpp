@@ -319,9 +319,10 @@ TemplateParameterPosition Expression::template_parameter() const
 
 bool Expression::names_reference_parameter() const
 {
-    return home->expressions[slot]
-        .of(ExpressionKind::TemplateParameterValue)
-        .parameter.reference;
+    return kind() == ExpressionKind::TemplateParameterValue &&
+           home->expressions[slot]
+               .of(ExpressionKind::TemplateParameterValue)
+               .parameter.reference;
 }
 
 Type Expression::dependent_named() const
@@ -989,6 +990,12 @@ Expression Statement::range() const
 {
     return {*home,
             home->statements[slot].of(StatementKind::RangeFor).ranged.range};
+}
+
+bool Statement::range_awaits() const
+{
+    const Storage::StatementRecord &s = home->statements[slot];
+    return s.kind == StatementKind::RangeFor && s.awaits;
 }
 
 Variable Statement::range_variable() const

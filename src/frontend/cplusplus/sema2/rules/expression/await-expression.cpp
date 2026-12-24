@@ -164,11 +164,16 @@ Analysed<Expression> CoroutineRules::awaited(Expression a)
     return new (context) AwaitNode(at, parts);
 }
 
-Analysed<Expression> CoroutineRules::await(AwaitExpression expression)
+Checked CoroutineRules::awaiting()
 {
     if (Checked checked = suspension_context(); !checked)
-        return checked.failure();
-    if (Checked started = start(); !started)
+        return checked;
+    return start();
+}
+
+Analysed<Expression> CoroutineRules::await(AwaitExpression expression)
+{
+    if (Checked started = awaiting(); !started)
         return started.failure();
     auto operand = ExpressionRules(context).expression(
         syntax::awaited_operand(expression));

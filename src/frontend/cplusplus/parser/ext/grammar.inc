@@ -279,6 +279,12 @@ PRODUCTION(clang_convertvector, "clang-convertvector-expression", "__builtin_con
 /* ---- clang Language Extensions, C11 generic selections ---- */
 
 PRODUCTION(clang_generic_selection, "primary-expression", "clang-generic-selection")
+/* clang: auto [] = e; */
+PRODUCTION(clang_empty_structured_binding, "simple-declaration",
+           "attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ ] initializer ;")
+/* N4775 [stmt.ranged] */
+PRODUCTION(clang_for_co_await, "iteration-statement",
+           "for co_await ( init-statement_opt for-range-declaration : for-range-initializer ) statement")
 PRODUCTION(clang_generic_selection, "clang-generic-selection",
            "_Generic ( assignment-expression , clang-generic-association-list )")
 PRODUCTION(clang_generic_selection, "clang-generic-selection",

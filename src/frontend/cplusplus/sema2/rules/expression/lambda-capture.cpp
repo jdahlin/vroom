@@ -14,6 +14,7 @@
 #include "../basic/name-lookup.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
 {
@@ -486,6 +487,8 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
     auto value = outside(at, entity, lambda);
     if (!value)
         return value.failure();
+    if (!parts.ellipsis)
+        left_to_expansion(context, *lambda.closure.closure(), *value);
     Analysed<Captured> held = Failed{Failure::Diagnosed};
     if (parts.reference)
         held = by_reference(at, *value, lambda.in_template);
@@ -545,6 +548,8 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
         return context.ill_formed(parts.ellipsis, "temp.variadic",
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
+    if (!pack)
+        left_to_expansion(context, *lambda.closure.closure(), *initial);
     /* (clang 23 accepts one that is no constant expression, later editions
        do not) */
     if (context.pending_invocations.size() != immediate)
