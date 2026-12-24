@@ -265,6 +265,8 @@ class ConstantMemory
     /* one evaluation inside another (a variable's initializer) leaves the
        serials alone; the outermost starts them again */
     uint32_t evaluations = 0;
+    /* the string-literals evaluated */
+    uint32_t strings = 0;
     void restart();
 
   private:

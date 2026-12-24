@@ -413,7 +413,7 @@ NodeIndex Parser::using_enum_declaration()
         else if (known)
             kind = lookup_qualified_or_specialization(scope, name, region,
                                                       dependent);
-        if (kind != NameKind::TemplateName)
+        if (!is_template_kind(kind))
             return beyond_this_step();
         template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);
         if (failed())

@@ -1100,9 +1100,21 @@ DeclarationRules::enumeration_of_template_id(ElaboratedEnumSpecifier written)
             return looked_up.failure();
         found = looked_up->first();
     }
+    /* (a function or variable template, which a type's lookup passes over) */
+    if (!found && !parts.nested) {
+        auto other = NameLookup(context).unqualified(name, *id);
+        if (!other)
+            return other.failure();
+        found = other->first();
+    }
     if (!found || !found->as_template())
         return context.ill_formed(*id, "temp.names", "no template named '{}'",
                                   name);
+    DeclarationKind templated = found->as_template()->templated();
+    if (templated == DeclarationKind::Variable ||
+        templated == DeclarationKind::Function)
+        return context.ill_formed(*id, "enum.udecl",
+                                  "{} is not an enumerated type", name);
     auto type = template_id_type(*id, *found->as_template());
     if (!type)
         return type.failure();
@@ -1164,7 +1176,12 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
                                       "redeclaration of using-enum "
                                       "declaration");
     }
-    return enumerators_used(*named, context.location(id), member);
+    Checked used = enumerators_used(*named, context.location(id), member);
+    /* (one in error is no part of the template's specializations) */
+    if (!used && member)
+        context.member_enumerator_usings.resize(
+            context.member_enumerator_usings.size() - 1);
+    return used;
 }
 
 /* [class.mem]/5: "A member shall not be declared twice in the

@@ -13,3 +13,4 @@ sema2-local-class-instantiation-ill-formed.cpp:60:12: error: a type cannot be de
 sema2-local-class-instantiation-ill-formed.cpp:66:19: error: constexpr member function not allowed in struct with virtual base class [dcl.constexpr]
 sema2-local-class-instantiation-ill-formed.cpp:71:27: error: defaulted definition of copy assignment operator cannot be marked constexpr before C++23 [dcl.fct.def.default]
 sema2-local-class-instantiation-ill-formed.cpp:78:20: error: defaulted definition of equality comparison operator cannot be declared constexpr because it invokes a non-constexpr comparison function [dcl.fct.def.default]
+sema2-local-class-instantiation-ill-formed.cpp:80:17: note: in instantiation of template class 'Compared<Plain>' requested here

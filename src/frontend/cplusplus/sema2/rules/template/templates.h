@@ -564,7 +564,8 @@ class TemplateRules
        arguments */
     Checked instantiate_explicit(Substitution &substitution, Function pattern,
                                  Function made);
-    Checked instantiate_using_enums(Class pattern);
+    Checked instantiate_using_enums(Class pattern, Optional<Location> after,
+                                    Optional<Location> before);
     /* (out of line, these: instantiations recurse, their frames small) */
     [[gnu::noinline]] Analysed<DataMember>
     declare_instantiated_data_member(Substitution &substitution, Class made,

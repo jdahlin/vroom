@@ -1606,8 +1606,14 @@ Checked TemplateRules::complete(Class c)
     Class(c).instantiate_from(context, *pattern, with);
     Substitution substitution(context, pattern->where());
     (void)enclose(c, substitution);
+    uint32_t errors = context.errors();
     if (Checked checked = instantiate_class(substitution, *pattern, c);
         !checked) {
+        if (needed_at && !context.is_trapping() && context.errors() != errors)
+            context.note(*needed_at,
+                         "in instantiation of template class '{}' requested "
+                         "here",
+                         Type::of_class(c));
         Instantiation state = Instantiation::Unsupported;
         if (checked.failure().why == Failure::Diagnosed)
             state = Instantiation::Diagnosed;
@@ -1940,27 +1946,29 @@ Analysed<DataMember> TemplateRules::declare_instantiated_data_member(
 }
 
 /* [class.mem]/7: what follows the members: the unnamed bit-fields written
-   after them all, then the using-enum-declarations */
+   after them all */
 Checked TemplateRules::instantiate_after_members(Substitution &substitution,
                                                  Class pattern, Class made)
 {
-    if (Checked trailing = instantiate_unnamed_bit_fields(substitution, pattern,
-                                                          made, none_value);
-        !trailing)
-        return trailing;
-    return instantiate_using_enums(pattern);
+    return instantiate_unnamed_bit_fields(substitution, pattern, made,
+                                          none_value);
 }
 
 /* [temp.inst]/3, [enum.udecl]/2: the class's using-enum-declarations, of
-   enumerations outside the template ([enum.udecl]/1) */
-Checked TemplateRules::instantiate_using_enums(Class pattern)
+   enumerations outside the template ([enum.udecl]/1), written between two
+   members */
+Checked TemplateRules::instantiate_using_enums(Class pattern,
+                                               Optional<Location> after,
+                                               Optional<Location> before)
 {
     DeclarationIndex of = pattern.members().owner()->index();
     /* (copied: an instantiation may append) */
     OwnedArray<Context::MemberEnumeratorUsing> own;
     for (const Context::MemberEnumeratorUsing &written :
          context.member_enumerator_usings)
-        if (written.of == of)
+        if (written.of == of &&
+            (!after || SourceReader::precedes(*after, written.at)) &&
+            (!before || SourceReader::precedes(written.at, *before)))
             own.append(written);
     for (const Context::MemberEnumeratorUsing &written : own) {
         DeclarationRules::MemberAccessGiven access{
@@ -2081,6 +2089,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         /* (each member is instantiated, after a failure too: one not made
            is refused by name, and its class may lack it) */
         Failures failed;
+        Optional<Location> previous;
         for (Declaration member : pattern.members()) {
             /* (an inherited constructor: made from the specialization's own
                using-declaration, below; an implicit member, declared where
@@ -2090,6 +2099,9 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                 f && (f->inherited_from() || f->is_implicit()))
                 continue;
             Restore<bool> hard(substitution.diagnoses_access, true);
+            failed.add(
+                instantiate_using_enums(pattern, previous, member.where()));
+            previous = member.where();
             if (Checked checked =
                     instantiate_member(substitution, made, member);
                 !checked) {
@@ -2109,6 +2121,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                 context.lose_member(made);
             }
         }
+        failed.add(instantiate_using_enums(pattern, previous, none_value));
         if (failed)
             return failed.failed();
         if (Checked used =

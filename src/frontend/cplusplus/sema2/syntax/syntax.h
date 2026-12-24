@@ -1876,6 +1876,32 @@ inline bool parsed_completely(Scratch &scratch, Declaration written)
     return true;
 }
 
+/* [expr.post]: a postfix-expression that ends with arguments */
+inline bool ends_with_arguments(SyntaxElement written)
+{
+    if (!written.is(SyntaxKind::PostfixExpression))
+        return false;
+    PostfixExpression postfix(written);
+    return postfix[postfix.size() - 1].is(
+        PreprocessingOpOrPunc::RightParenthesis);
+}
+
+/* whether every statement under `written` was parsed */
+inline bool statements_parsed(Scratch &scratch, SyntaxElement written)
+{
+    ScratchFrame<SyntaxElement> work(scratch);
+    work.append(written);
+    for (uint32_t i = 0; i < work.size(); i++) {
+        if (work[i].is(SyntaxKind::Erroneous))
+            return false;
+        if (work[i].is_token())
+            continue;
+        for (SyntaxElement child : SyntaxRef(work[i]).elements())
+            work.append(child);
+    }
+    return true;
+}
+
 /* what the parse kept as tokens of the block `written` (a template's, whose
    statements it did not finish), if anything */
 inline SyntaxElement unparsed_statements(CompoundStatement written)

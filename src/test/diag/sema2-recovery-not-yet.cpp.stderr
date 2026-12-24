@@ -58,6 +58,7 @@ sema2-recovery-not-yet.cpp:175:38: error: -fsema2 does not analyse the attribute
 sema2-recovery-not-yet.cpp:176:16: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
 sema2-recovery-not-yet.cpp:180:22: error: a data member's type invalid with the template's arguments [temp.inst]
 sema2-recovery-not-yet.cpp:181:25: error: a data member's type invalid with the template's arguments [temp.inst]
+sema2-recovery-not-yet.cpp:186:18: note: in instantiation of template class 'Members<int>' requested here
 sema2-recovery-not-yet.cpp:194:1: error: 'virtual' can only be specified inside the class definition [dcl.fct.spec]
 sema2-recovery-not-yet.cpp:196:13: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
 sema2-recovery-not-yet.cpp:198:1: error: 'explicit' can only be specified inside the class definition [dcl.fct.spec]
@@ -70,6 +71,7 @@ sema2-recovery-not-yet.cpp:214:16: error: types cannot be declared in an anonymo
 sema2-recovery-not-yet.cpp:215:14: error: functions cannot be declared in an anonymous union [class.union.anon]
 sema2-recovery-not-yet.cpp:222:44: error: base specifier must name a class [class.derived]
 sema2-recovery-not-yet.cpp:222:47: error: base specifier must name a class [class.derived]
+sema2-recovery-not-yet.cpp:223:19: note: in instantiation of template class 'Based<int, float>' requested here
 sema2-recovery-not-yet.cpp:227:18: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
 sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit::one' requested here
 sema2-recovery-not-yet.cpp:228:18: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]

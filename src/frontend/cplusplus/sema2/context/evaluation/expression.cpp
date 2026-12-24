@@ -432,7 +432,7 @@ Evaluated Evaluator::discard(Expression e)
             e.conversion() == ConversionKind::ToVoid)
             return discard(e.operand());
         if (e.kind() == ExpressionKind::Comma) {
-            if (Evaluated left = discard(e.left()); !left)
+            if (Evaluated left = discard(e.left()); !left && !overlooked())
                 return left;
             return discard(e.right());
         }
@@ -703,7 +703,7 @@ Evaluated Evaluator::node(Expression e)
     }
     /* [expr.comma]/1: the left operand, then the right's value */
     case ExpressionKind::Comma: {
-        if (Evaluated left = discard(e.left()); !left)
+        if (Evaluated left = discard(e.left()); !left && !overlooked())
             return left;
         if (e.type().is_void() || e.type().as_class())
             return discard(e.right());

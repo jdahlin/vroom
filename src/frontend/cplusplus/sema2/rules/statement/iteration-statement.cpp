@@ -237,7 +237,10 @@ StatementRules::iteration_statement(IterationStatement written)
             increment = *analysed;
             failed.add(
                 expanded(context, *analysed, analysed->where(), "expression"));
-        } else {
+        } else if (analysed.unsupported() || context.is_trapping() ||
+                   syntax::ends_with_arguments(parts.increment)) {
+            /* ([impl.clang]: the loop goes without one in error, but a
+               call's) */
             failed.add(analysed);
         }
     }

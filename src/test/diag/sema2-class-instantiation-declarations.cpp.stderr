@@ -1,12 +1,18 @@
 sema2-class-instantiation-declarations.cpp:5:10: error: the template's arguments make two member functions 'f' of one signature [class.mem]
 sema2-class-instantiation-declarations.cpp:7:15: note: in instantiation of template class 'Collapse<int>' requested here
 sema2-class-instantiation-declarations.cpp:10:29: error: the template's arguments make two member function templates 'f' of one signature [class.mem]
+sema2-class-instantiation-declarations.cpp:12:16: note: in instantiation of template class 'Templates<int>' requested here
 sema2-class-instantiation-declarations.cpp:14:50: error: a default template argument invalid with the template's arguments [temp.inst]
+sema2-class-instantiation-declarations.cpp:16:15: note: in instantiation of template class 'Defaults<int>' requested here
 sema2-class-instantiation-declarations.cpp:18:30: error: a member template's type invalid with the template's arguments [temp.inst]
+sema2-class-instantiation-declarations.cpp:20:12: note: in instantiation of template class 'Alias<int>' requested here
 sema2-class-instantiation-declarations.cpp:22:48: error: a member template's type invalid with the template's arguments [temp.inst]
+sema2-class-instantiation-declarations.cpp:24:15: note: in instantiation of template class 'Variable<int>' requested here
 sema2-class-instantiation-declarations.cpp:26:37: error: base 'Final' is marked 'final' [class.pre]
 sema2-class-instantiation-declarations.cpp:25:8: note: 'Final' declared here
+sema2-class-instantiation-declarations.cpp:27:16: note: in instantiation of template class 'Derived<Final>' requested here
 sema2-class-instantiation-declarations.cpp:29:38: error: base class 'Base' specified more than once as a direct base class [class.mi]
+sema2-class-instantiation-declarations.cpp:30:13: note: in instantiation of template class 'Twice<Base>' requested here
 sema2-class-instantiation-declarations.cpp:32:7: error: function cannot return the type 'int[2]' [dcl.fct]
 sema2-class-instantiation-declarations.cpp:34:15: note: in instantiation of template class 'Array<int[2]>' requested here
 sema2-class-instantiation-declarations.cpp:36:12: error: a data member of an incomplete type [class.mem]

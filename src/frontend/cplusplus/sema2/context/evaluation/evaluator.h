@@ -393,6 +393,7 @@ class Evaluator
     Evaluated locate_assigned(Expression glvalue);
     /* the bytes of an object that has them here */
     Optional<ConstantView> view(ConstantAddress at);
+    bool is_unknown(ConstantAddress object) const;
     bool ready(ConstantAddress at, Expression why);
     Evaluated load(Expression glvalue, ConstantAddress from);
     /* the member subobject of the object at `object` */

@@ -62,6 +62,20 @@ Optional<ConstantView> Evaluator::view(ConstantAddress at)
     return memory.view(*place);
 }
 
+/* [impl.clang]: in a definition's evaluation, a parameter's object, and any of
+   the function once a failure was overlooked, which may have changed it */
+bool Evaluator::is_unknown(ConstantAddress object) const
+{
+    auto place = memory.find(object.number());
+    if (!place || ConstantMemory::allocated(*place))
+        return false;
+    if (overlooked_count)
+        return true;
+    auto name = memory.named_by(*place);
+    return name && context.declaration(*name).scope().kind() ==
+                       ScopeKind::FunctionParameters;
+}
+
 /* [basic.life], [expr.add]: an object is there: no null pointer, no object that
    has ended, none past the end of an array */
 bool Evaluator::ready(ConstantAddress at, Expression why)
@@ -69,6 +83,12 @@ bool Evaluator::ready(ConstantAddress at, Expression why)
     if (at.is_null()) {
         (void)stated(why, "read of dereferenced null pointer is not allowed "
                           "in a constant expression");
+        return false;
+    }
+    /* ([impl.clang]: what a definition's evaluation went on after may have
+       changed any object of the function) */
+    if (defining && at.base() == Base::Object && is_unknown(at)) {
+        (void)violated(Violation::None, why);
         return false;
     }
     if (at.is_past_end()) {
@@ -297,7 +317,7 @@ Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
 Evaluated Evaluator::local_value(Expression name)
 {
     auto place = memory.named(name.named().index(), frame.base);
-    if (!place)
+    if (!place || (defining && is_unknown(memory.address(*place))))
         return {};
     Type type = name.type();
     ConstantView held = memory.view(*place);
@@ -750,7 +770,8 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::Name:
         return locate_name(glvalue);
     case ExpressionKind::StringLiteral:
-        return value(ConstantAddress::of_string(glvalue.index()));
+        return value(ConstantAddress::of_string(glvalue.index())
+                         .through_union(++memory.strings));
     /* [expr.ref]/6.2: the member subobject */
     case ExpressionKind::Member: {
         if (frame.object.is_null())
@@ -872,7 +893,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
             array.address().moved(index * static_cast<uint32_t>(layout->size)));
     }
     case ExpressionKind::Comma:
-        if (Evaluated left = discard(glvalue.left()); !left)
+        if (Evaluated left = discard(glvalue.left()); !left && !overlooked())
             return left;
         return locate(glvalue.right(), extend);
     case ExpressionKind::Conditional: {
@@ -1182,7 +1203,7 @@ Evaluated Evaluator::locate_field(Expression glvalue, bool reads,
         return locate_field(chosen, reads, field);
     }
     if (glvalue.kind() == ExpressionKind::Comma) {
-        if (Evaluated left = discard(glvalue.left()); !left)
+        if (Evaluated left = discard(glvalue.left()); !left && !overlooked())
             return left;
         return locate_field(glvalue.right(), reads, field);
     }

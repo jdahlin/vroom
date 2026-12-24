@@ -264,6 +264,12 @@ bool LambdaRules::usable_in_constants(Variable variable, Location at)
 Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
 {
     auto variable = entity.as_variable();
+    /* (an array whose initializer was in error has no bound) */
+    if (variable && variable->type().as_array() &&
+        !variable->type().as_array()->is_variable() &&
+        !variable->type().as_array()->has_bound())
+        if (context.refused(entity.scope(), entity.name()))
+            return Failed{Failure::Diagnosed};
     auto lambda = context.active_lambda();
     bool own =
         !lambda ||

@@ -428,6 +428,7 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
     if (written)
         if (auto target = constructor->member_initializer(c))
             return initialize(place, Type::of_class(c), *target);
+    bool whole = true;
     for (BaseClass base : c.bases()) {
         ConstantAddress there = place.moved(static_cast<uint32_t>(base.offset));
         Type type = Type::of_class(base.base);
@@ -439,12 +440,13 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
             made = initialize(there, type, *initializer);
         else
             made = default_initialize(there, type, at);
-        if (!made)
+        if (!made && !overlooked())
             return false;
+        whole = whole && made;
     }
     if (c.is_polymorphic())
         set_virtual_tables(place, c, c, 0);
-    return initialize_members(place, c, constructor, at);
+    return initialize_members(place, c, constructor, at) && whole;
 }
 
 /* the non-static data members of `c`, those of an anonymous union or struct

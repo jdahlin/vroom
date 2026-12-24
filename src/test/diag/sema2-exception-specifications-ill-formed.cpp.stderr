@@ -6,6 +6,7 @@ sema2-exception-specifications-ill-formed.cpp:23:5: error: exception specificati
 sema2-exception-specifications-ill-formed.cpp:14:13: note: overridden virtual function is here
 sema2-exception-specifications-ill-formed.cpp:29:10: error: exception specification of overriding function is more lax than base version [except.spec]
 sema2-exception-specifications-ill-formed.cpp:26:18: note: overridden virtual function is here
+sema2-exception-specifications-ill-formed.cpp:32:16: note: in instantiation of template class 'Dependent<int>' requested here
 sema2-exception-specifications-ill-formed.cpp:35:14: error: exception specification of overriding function is more lax than base version [except.spec]
 sema2-exception-specifications-ill-formed.cpp:26:18: note: overridden virtual function is here
 sema2-exception-specifications-ill-formed.cpp:42:17: error: 'strict' is missing exception specification 'noexcept' [except.spec]

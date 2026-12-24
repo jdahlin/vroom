@@ -285,6 +285,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
    incomplete type an array is of */
 Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
 {
+    context.declarator_refused(id);
     Type incomplete = type;
     while (auto array = incomplete.as_array()) {
         if (!array->has_bound() && !array->is_variable())
@@ -1754,8 +1755,12 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
         EnteredScope in_head(context, member_head.value_or(context.scope()));
         return initial_value(initialization, type, deduced_from, initializer);
     }();
-    if (!value)
+    if (!value) {
+        /* (uses of an array left without a bound are no errors) */
+        if (type.as_array() && !type.is_complete())
+            context.declarator_refused(id);
         return value.failure();
+    }
     if (Checked checked =
             expanded(context, *value, value->where(), "initializer");
         !checked)

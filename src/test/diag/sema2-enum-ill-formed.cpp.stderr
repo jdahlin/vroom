@@ -21,3 +21,4 @@ sema2-enum-ill-formed.cpp:36:28: error: conversion from 'double' to 'int' is not
 sema2-enum-ill-formed.cpp:43:16: error: using-enum cannot name a dependent type [enum.udecl]
 sema2-enum-ill-formed.cpp:48:16: error: using-enum cannot name a dependent type [enum.udecl]
 sema2-enum-ill-formed.cpp:53:30: error: enumerator value evaluates to 300, which cannot be narrowed to type 'unsigned char' [dcl.init.list]
+sema2-enum-ill-formed.cpp:55:30: note: in instantiation of template class 'DependentBase<unsigned char>' requested here

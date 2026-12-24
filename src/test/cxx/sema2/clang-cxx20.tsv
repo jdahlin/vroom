@@ -41,7 +41,7 @@ CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.decltype/p1.cpp	agree
 CXX/dcl.decl/dcl.decl.general/p4-20.cpp	agree
-CXX/dcl.decl/dcl.fct.def/dcl.fct.def.default/p1.cpp	not-parsed
+CXX/dcl.decl/dcl.fct.def/dcl.fct.def.default/p1.cpp	agree
 CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp	agree
 CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	not-yet	dcl.spec.auto
 CXX/dcl/dcl.decl/p3.cpp	not-yet	dcl.decl
@@ -273,7 +273,7 @@ SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	dcl.pre
 SemaCXX/concept-fatal-error.cpp	not-parsed
 SemaCXX/concepts-subsumption.cpp	not-yet	temp.over.link
 SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
-SemaCXX/constant-expression-cxx14.cpp	not-parsed
+SemaCXX/constant-expression-cxx14.cpp	agree
 SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx2b.cpp	not-yet	dcl.constexpr
 SemaCXX/consteval-builtin.cpp	not-yet	lex.name
@@ -287,7 +287,7 @@ SemaCXX/constexpr-builtin-bit-cast.cpp#2	agree
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp	agree
 SemaCXX/constexpr-default-init-value-crash.cpp	agree
 SemaCXX/constexpr-frame-describe.cpp	agree
-SemaCXX/constexpr-function-recovery-crash.cpp	not-parsed
+SemaCXX/constexpr-function-recovery-crash.cpp	agree
 SemaCXX/constexpr-if.cpp	agree
 SemaCXX/constexpr-late-instantiation.cpp	not-yet	temp.point
 SemaCXX/constexpr-never-constant.cpp	agree
@@ -364,7 +364,7 @@ SemaCXX/cxx20-designated-initializer-fixits.cpp	agree
 SemaCXX/cxx20-lambda-decltype-this.cpp	agree
 SemaCXX/cxx20-lambda-decltype-this.cpp#2	agree
 SemaCXX/cxx20-p0388-unbound-ary.cpp	agree
-SemaCXX/cxx20-using-enum.cpp	not-parsed
+SemaCXX/cxx20-using-enum.cpp	agree
 SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	agree
 SemaCXX/cxx23-assume.cpp	not-yet	stmt.pre
 SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
@@ -742,7 +742,7 @@ src/test/cxx/sema/gram/dcl.array-non-constant-bounds.cpp	not-yet	ext:clang_vla
 src/test/cxx/sema/gram/dcl.attr-after-declarator-id.cpp	agree
 src/test/cxx/sema/gram/dcl.attr.class-head-fallthrough.cpp	agree
 src/test/cxx/sema/gram/dcl.attr.declaration.cpp	not-yet	dcl.attr.grammar
-src/test/cxx/sema/gram/dcl.attr.namespace.cpp	not-parsed
+src/test/cxx/sema/gram/dcl.attr.namespace.cpp	agree
 src/test/cxx/sema/gram/dcl.attr.statement.cpp	agree
 src/test/cxx/sema/gram/dcl.constexpr-default-initialized-class.cpp	agree
 src/test/cxx/sema/gram/dcl.enum-qualified-enum-head-name.cpp	not-yet	dcl.enum

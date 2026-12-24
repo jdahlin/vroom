@@ -29,6 +29,8 @@ sema2-anonymous-members-ill-formed.cpp:29:50: note: read of member 'a' of union 
 sema2-anonymous-members-ill-formed.cpp:29:71: note: in call to 'bad()'
 sema2-anonymous-members-ill-formed.cpp:30:93: error: use of undeclared identifier 'nothere' [basic.lookup.unqual]
 sema2-anonymous-members-ill-formed.cpp:30:41: error: union member 'a' has reference type 'int &' [class.union]
+sema2-anonymous-members-ill-formed.cpp:31:10: note: in instantiation of template class 'V::(unnamed union at sema2-anonymous-members-ill-formed.cpp:30:31)' requested here
+sema2-anonymous-members-ill-formed.cpp:31:10: note: in instantiation of template class 'V<int &>' requested here
 sema2-anonymous-members-ill-formed.cpp:32:95: error: no member named 'b' in 'W<int>' [expr.ref]
 sema2-anonymous-members-ill-formed.cpp:33:39: error: member of anonymous union redeclares 'X' [class.union.anon]
 sema2-anonymous-members-ill-formed.cpp:34:42: error: member of anonymous union redeclares 'En' [class.union.anon]

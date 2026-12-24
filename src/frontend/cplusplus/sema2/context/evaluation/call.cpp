@@ -365,6 +365,9 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             at += step;
         }
     }
+    /* ([impl.clang]: a definition's evaluation makes no call) */
+    if (defining && depth == 1)
+        return violated(Violation::None, call);
     Flow flow;
     {
         Frame inner{.base = first,

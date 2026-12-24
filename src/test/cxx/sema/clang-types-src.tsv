@@ -4118,9 +4118,17 @@ D	7:5	int
 D	8:5	int
 @	src/test/cxx/sema/gram/dcl.attr.namespace.cpp	-std=c++20
 D	5:5	int
+D	8:5	int
 D	11:5	int
+D	13:5	int ()
 E	5:9-5:10	prvalue	int	1
+E	8:9-8:10	prvalue	int	2
 E	11:9-11:10	prvalue	int	3
+E	13:20-13:25	lvalue	int
+E	13:20-13:33	prvalue	int
+E	13:20-13:37	prvalue	int
+E	13:28-13:33	lvalue	int
+E	13:36-13:37	lvalue	int
 @	src/test/cxx/sema/gram/dcl.attr.statement.cpp	-std=c++20
 D	4:5	int (int)
 D	10:17	int

@@ -599,10 +599,13 @@ Checked DeclarationRules::special_member(syntax::FunctionBody written,
         kind = "copy assignment operator";
     if (assignment && move)
         kind = "move assignment operator";
-    /* /2: "if F is explicitly defaulted on its first declaration, it is
-       defined as deleted; otherwise, the program is ill-formed" */
     CvQualifiers object = function.object_qualifiers();
     bool qualified = assignment && (object.const_ || object.volatile_);
+    /* ([impl.clang]: whatever its qualifiers) */
+    if (by_value && first_declared)
+        qualified = false;
+    /* /2: "if F is explicitly defaulted on its first declaration, it is
+       defined as deleted; otherwise, the program is ill-formed" */
     if ((parameters.variadic() || qualified) && first_declared) {
         function.mark_deleted(context);
         context.warning(at, "defaulted-function-deleted",
@@ -878,8 +881,9 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* (one without a return statement is defined all the same) */
     bool returns = true;
     if (defined)
-        returns = static_cast<bool>(
-            constexpr_result(Function(*defined), static_cast<bool>(body)));
+        returns = static_cast<bool>(constexpr_result(
+            Function(*defined),
+            body && syntax::statements_parsed(context.scratch, written)));
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {
