@@ -471,7 +471,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         if (!nominated)
             return nominated.failure();
         target = *nominated;
-        context.access_from = target;
+        context.used_by.region = target;
         if (specialization_heads == 0)
             if (Checked counted = template_headers(target, false, qualified_id);
                 !counted)
@@ -486,6 +486,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                                       ConstexprKind::Consteval);
     BoundsCollector bounds(context);
     auto meaning = declarator(parts.declarator, type);
+    /* (not what it was before: in a lambda's body the declaration around the
+       lambda-expression defers its own names, none of the body's) */
     context.defer_access = false;
     if (!meaning)
         return meaning.failure();
@@ -826,7 +828,7 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
         function_declaration(meaning, meaning.type, specifiers);
     if (!declared)
         return declared.failure();
-    context.access_as = *declared;
+    context.used_by.entity = *declared;
     if (qualified_declarator &&
         declared->where() == context.location(meaning.id))
         return no_previous_declaration(meaning, true, false);

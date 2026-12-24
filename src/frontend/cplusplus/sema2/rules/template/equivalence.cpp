@@ -59,11 +59,7 @@ Equivalence TemplateRules::equivalent_parameters(Template a, Template b)
    requires-clauses (if any) that are equivalent" */
 Equivalence TemplateRules::equivalent(Template a, Template b, bool returns)
 {
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (a.depth() != b.depth())
-        context.equivalent_depths =
-            Context::Depths{.a = a.depth(), .b = b.depth()};
+    ComparedDepths compared(context, a.depth(), b.depth());
     Equivalence heads = equivalent_parameters(a, b);
     if (heads == Equivalence::Different)
         return heads;

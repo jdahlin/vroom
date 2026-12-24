@@ -1414,8 +1414,7 @@ Checked instantiated_annotation(Context &context, SyntaxElement written,
 
 Checked lock_names(Context &context, SyntaxElement arguments)
 {
-    Restore<uint32_t> operand_of(context.within.unevaluated,
-                                 context.within.unevaluated + 1);
+    Deeper operand_of(context.within.unevaluated);
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::attribute_argument_items(arguments, &items);
     Failures failures;

@@ -39,21 +39,16 @@ static Optional<Class> member_class(Declaration member)
 }
 
 DeferredAccessCheck::DeferredAccessCheck(Context &context)
-    : context(context), deferring(context.defer_access),
-      first(context.deferred_access.size()), as(context.access_as),
-      from(context.access_from)
+    : context(context), used_by(context.used_by, {}),
+      deferring(context.defer_access, true),
+      first(context.head_access.value_or(context.deferred_access.size()))
 {
-    if (context.head_access)
-        first = *context.head_access;
     context.head_access = none_value;
-    context.defer_access = true;
-    context.access_as = none_value;
-    context.access_from = none_value;
 }
 
 void DeferredAccessCheck::collected()
 {
-    context.defer_access = deferring;
+    deferring.end();
 }
 
 void DeferredAccessCheck::waived()
@@ -64,10 +59,8 @@ void DeferredAccessCheck::waived()
 
 DeferredAccessCheck::~DeferredAccessCheck()
 {
-    context.defer_access = deferring;
+    collected();
     AccessRules(context).check_deferred(first);
-    context.access_as = as;
-    context.access_from = from;
 }
 
 bool DeferredAccessCheck::empty() const
@@ -90,17 +83,17 @@ AccessRules::Site AccessRules::here() const
 {
     if (of_declared) {
         Optional<Function> function;
-        if (context.access_as)
-            function = context.access_as->as_function();
-        return {.scope = context.access_from.value_or(context.scope()),
+        if (context.used_by.entity)
+            function = context.used_by.entity->as_function();
+        return {.scope = context.used_by.region.value_or(context.scope()),
                 .instance = none_value,
                 .function = function,
-                .template_ = context.access_as};
+                .template_ = context.used_by.entity};
     }
     Site site{.scope = context.scope(),
               .instance = none_value,
               .function = context.enclosing_function(),
-              .template_ = context.access_as};
+              .template_ = context.used_by.entity};
     /* ([class.friend]/7: a friend a class template's specialization
        defines is in that class's lexical scope) */
     Optional<Class> defined_by;
