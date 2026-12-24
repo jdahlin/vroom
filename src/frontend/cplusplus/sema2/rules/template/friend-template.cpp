@@ -47,29 +47,46 @@ void DeclarationRules::friend_class_template(
             elaborated = syntax::ElaboratedClassSpecifier(specifier);
     /* [temp.friend]/7: "Friend declarations shall not declare partial
        specializations" */
-    if (elaborated && elaborated->simple_template_id() &&
-        !elaborated->nested_name_specifier()) {
+    if (elaborated && elaborated->simple_template_id()) {
+        if (elaborated->nested_name_specifier()) {
+            auto named =
+                qualifier(context, elaborated->nested_name_specifier(), false);
+            if (!named)
+                return;
+            if (named->dependent && !named->dependent->as_class()) {
+                unsupported_friend(*elaborated, *named->dependent, parameters,
+                                   true);
+                return;
+            }
+        }
         context.ill_formed(*elaborated, "temp.friend",
-                           "friend declarations shall not declare partial "
-                           "specializations");
+                           "partial specialization cannot be declared as a "
+                           "friend");
         return;
     }
-    if (!elaborated || !elaborated->identifier() ||
-        elaborated->simple_template_id()) {
-        context.not_yet(specifiers, "temp.friend",
-                        "this friend template declaration");
+    /* [impl.clang] */
+    if (!elaborated || !elaborated->identifier()) {
+        context.ill_formed(specifiers, "temp.friend",
+                           "friend type templates must use an elaborated type");
         return;
     }
-    if (Checked checked = friend_template_defaults(context, parameters, false);
-        !checked)
-        return;
+    /* ([impl.clang]: not looked at in a class template) */
+    if (!parameters.empty() && parameters[0].position.depth == 0)
+        if (Checked checked =
+                friend_template_defaults(context, parameters, false);
+            !checked)
+            return;
     SyntaxElement id = elaborated->identifier();
     Name name = context.name(id);
-    Scope of_class = *context.scope().enclosing();
+    Scope of_class = context.scope().outside_template_parameters();
     Class befriending = *of_class.owner()->as_class();
     if (elaborated->nested_name_specifier()) {
         qualified_friend_class_template(befriending, *elaborated, parameters,
                                         constraints);
+        return;
+    }
+    if (first_member_head) {
+        (void)extraneous_member_head();
         return;
     }
     Optional<Template> found;
@@ -137,6 +154,39 @@ void DeclarationRules::befriend_class_template(
     context.befriend(befriending, found);
 }
 
+/* [impl.clang] -Wunsupported-friend: the members of a dependent class
+   `of` a friend template befriends are not told from others: the class has
+   no access control, or, for a member class template (whose own head
+   follows that of `of`'s template-id), no such friend */
+void DeclarationRules::unsupported_friend(
+    SyntaxElement at, Type of,
+    const ScratchFrame<TemplateParameter> &parameters, bool is_class)
+{
+    UnexpandedPacks named;
+    named.every = true;
+    unexpanded_packs(context, of, named);
+    bool own = !of.as_template_parameter() && parameters.empty();
+    for (const UnexpandedPack &p : named)
+        own = own || (p.parameter && !parameters.empty() &&
+                      !of.as_template_parameter() &&
+                      p.parameter->depth == parameters[0].position.depth);
+    Class befriending =
+        *context.scope().outside_template_parameters().owner()->as_class();
+    if (is_class && !own) {
+        context.warning(context.location(at), "unsupported-friend",
+                        "dependent nested name specifier for friend template "
+                        "declaration is not supported; ignoring this friend "
+                        "declaration");
+        return;
+    }
+    context.warning(context.location(at), "unsupported-friend",
+                    "dependent nested name specifier for friend class "
+                    "declaration is not supported; turning off access control "
+                    "for '{}'",
+                    Declaration(befriending).name());
+    context.open_classes.append(befriending.index());
+}
+
 /* [temp.friend]/3, [dcl.type.elab]/1: a class template declared before in
    the namespace or class the qualified name is of; a member of the current
    instantiation is found in the pattern */
@@ -152,15 +202,15 @@ void DeclarationRules::qualified_friend_class_template(
     if (named->dependent) {
         auto current = named->dependent->as_class();
         if (!current) {
-            context.warning(
-                context.location(written), "unsupported-friend",
-                "dependent nested name specifier for friend class declaration "
-                "is not supported; turning off access control for '{}'",
-                Declaration(befriending).name());
-            context.open_classes.append(befriending.index());
+            unsupported_friend(written.identifier(), *named->dependent,
+                               parameters, true);
             return;
         }
         region = QualifiedRegion::of_class(*current);
+    }
+    if (first_member_head) {
+        (void)extraneous_member_head();
+        return;
     }
     SyntaxElement id = written.identifier();
     Name name = context.name(id);
@@ -192,8 +242,8 @@ friend_template_defaults(Context &context,
     for (TemplateParameter parameter : parameters)
         if (parameter.default_argument && !definition)
             return context.ill_formed(parameter.where, "temp.param",
-                                      "a default template argument on a "
-                                      "friend template declaration");
+                                      "default template argument not permitted "
+                                      "on a friend template");
     return done;
 }
 
@@ -210,6 +260,7 @@ static bool names_enclosing_parameter(const Context &context,
         return false;
     UnexpandedPacks named;
     named.every = true;
+    named.types = true;
     unexpanded_packs(context, *constraint, named);
     bool enclosing = named.current_instantiation;
     for (const UnexpandedPack &p : named)
@@ -457,9 +508,16 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
                 context.befriend(made, *t);
         return done;
     }
-    if (own)
+    if (own) {
         function.mark_friend_constraint_enclosing(context);
-    else {
+        /* (declared twice in the one class) */
+        for (Optional<FriendIndex> next = made.first_friend(); next;)
+            if (auto t = context.next_friend(next).as_template();
+                t && t->name() == friend_.name() &&
+                t->templated() == DeclarationKind::Function &&
+                t->scope() == region)
+                others.append(*t);
+    } else {
         for (Declaration d : context.lookup_in(region, friend_.name()))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function)
@@ -482,13 +540,6 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
         if (same == Equivalence::Same)
             earlier = t;
     }
-    /* (of definitions, one a member's value makes depend is not told from
-       one that does not) */
-    if (earlier && friend_.is_defined() &&
-        (friend_.constraints().joined || pattern.trailing_requires_clause()))
-        return context.not_yet(friend_.where(), "temp.friend",
-                               "a constrained friend template two "
-                               "declarations declare");
     if (!earlier) {
         context.friend_templates.append(declared.index());
         context.befriend(made, declared);

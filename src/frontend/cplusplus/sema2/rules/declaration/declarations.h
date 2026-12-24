@@ -1240,6 +1240,16 @@ class DeclarationRules
                                        Class befriending,
                                        const DeclSpecifiers &flags);
     Analysed<Type> friend_class(syntax::ElaboratedClassSpecifier written);
+    /* [temp.mem]/1: `inner`, a member template below another head `outer` */
+    Optional<MemberFunctionBody>
+    nested_member_template(syntax::TemplateDeclaration outer,
+                           syntax::TemplateDeclaration inner);
+    Failed extraneous_member_head();
+    /* [temp.friend]/5: a friend that is a member of a dependent class, whose
+       head has `parameters` */
+    void unsupported_friend(SyntaxElement at, Type of,
+                            const ScratchFrame<TemplateParameter> &parameters,
+                            bool is_class);
     /* [temp.friend]: `template<...> friend class X;`, X a class template
        declared before */
     void
@@ -1479,6 +1489,9 @@ class DeclarationRules
     /* ... and a member template of a class template's specialization is
        being declared by it */
     bool specializing_member_template = false;
+    /* [temp.friend]/5: the first of the template-heads before the one of the
+       member template being analysed (none: it is the only one) */
+    SyntaxElement first_member_head;
     /* the name a declarator declares (a constructor's, [class.ctor]/1);
        `id`: the name in its declarator-id, without template arguments */
     Name declared_name(const DeclaratorMeaning &meaning, SyntaxElement id);

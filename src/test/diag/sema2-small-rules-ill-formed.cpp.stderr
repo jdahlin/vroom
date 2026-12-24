@@ -4,6 +4,7 @@ sema2-small-rules-ill-formed.cpp:12:9: note: in instantiation of template class 
 sema2-small-rules-ill-formed.cpp:13:52: error: no member named 'absent' in 'Enums::R' [namespace.udecl]
 sema2-small-rules-ill-formed.cpp:14:10: note: in instantiation of template class 'Uses2<1>' requested here
 sema2-small-rules-ill-formed.cpp:17:47: error: redefinition of 'twice' [basic.def.odr]
+sema2-small-rules-ill-formed.cpp:17:47: note: previous definition is here
 sema2-small-rules-ill-formed.cpp:19:13: note: in instantiation of template class 'Twice<char>' requested here
 sema2-small-rules-ill-formed.cpp:23:18: error: reference to overloaded function could not be resolved; did you mean to call it? [over.over]
 sema2-small-rules-ill-formed.cpp:22:48: note: possible target for call

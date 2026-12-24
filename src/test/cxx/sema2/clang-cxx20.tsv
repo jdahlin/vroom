@@ -65,7 +65,7 @@ CXX/drs/cwg17xx.cpp	agree
 CXX/drs/cwg1807.cpp	agree
 CXX/drs/cwg1818.cpp	agree
 CXX/drs/cwg185.cpp	agree
-CXX/drs/cwg18xx.cpp	not-yet	temp.mem
+CXX/drs/cwg18xx.cpp	not-parsed
 CXX/drs/cwg193.cpp	agree
 CXX/drs/cwg199.cpp	agree
 CXX/drs/cwg19xx.cpp	agree
@@ -194,7 +194,7 @@ CXX/temp/temp.constr/temp.constr.order/non-template-functions.cpp	agree
 CXX/temp/temp.constr/temp.constr.order/var-template-partial-specializations.cpp	agree
 CXX/temp/temp.decls/temp.fct/temp.func.order/p2.cpp	agree
 CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp	agree
-CXX/temp/temp.decls/temp.friend/p5.cpp	not-yet	temp.mem
+CXX/temp/temp.decls/temp.friend/p5.cpp	agree
 CXX/temp/temp.decls/temp.mem/p1.cpp	agree
 CXX/temp/temp.decls/temp.mem/p5.cpp	not-yet	temp.deduct.conv
 CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	agree
@@ -611,7 +611,7 @@ SemaTemplate/alias-template-nondependent.cpp	agree
 SemaTemplate/concepts-GH53354.cpp	agree
 SemaTemplate/concepts-GH86757.cpp	agree
 SemaTemplate/concepts-PR54629.cpp	agree
-SemaTemplate/concepts-friends.cpp	not-yet	temp.friend
+SemaTemplate/concepts-friends.cpp	agree
 SemaTemplate/concepts-inherited-ctor.cpp	agree
 SemaTemplate/concepts-lambda.cpp	not-yet	temp.dep.constexpr
 SemaTemplate/concepts-no-early-substitution.cpp	not-yet	expr.prim.req
@@ -633,7 +633,7 @@ SemaTemplate/default-member-init.cpp	agree
 SemaTemplate/defaulted.cpp	agree
 SemaTemplate/deferred-concept-inst.cpp	agree
 SemaTemplate/dependent-expr.cpp	not-yet	ext:gnu_statement_expressions
-SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.mem
+SemaTemplate/dependent-friend-constraints.cpp	agree
 SemaTemplate/diagnose-enable-if-t.cpp	agree
 SemaTemplate/explicit-instantiation-cxx20.cpp	agree
 SemaTemplate/fun-template-def.cpp	agree

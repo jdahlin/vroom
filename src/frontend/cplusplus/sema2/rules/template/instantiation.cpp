@@ -1667,6 +1667,28 @@ Checked TemplateRules::complete(Class c)
     return done;
 }
 
+/* [temp.friend]/9: the friend of `made`, a constrained one, that
+   `function`, of `parameters` with the class's arguments, declares again */
+Optional<Function>
+TemplateRules::constrained_friend(Class made, Function function,
+                                  FunctionParameters parameters)
+{
+    Optional<Function> found;
+    for (Optional<FriendIndex> next = made.first_friend(); next;) {
+        auto f = context.next_friend(next).as_function();
+        if (!f || f->name() != function.name() ||
+            f->scope() != function.scope() ||
+            !(f->parameters() == context.parameter_list(parameters)))
+            continue;
+        auto from = f->instantiated_from();
+        if (from && equivalent(from->as_function()->trailing_requires_clause(),
+                               function.trailing_requires_clause()) ==
+                        Equivalence::Same)
+            found = f;
+    }
+    return found;
+}
+
 /* [temp.inst]/3: the friends' declarations are instantiated with the
    class: one declared elsewhere is befriended as it is; one a definition
    here first declared (hidden) is made with the class's arguments, its
@@ -1677,8 +1699,11 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
 {
     /* (each friend's errors are its own) */
     Failures failed;
-    for (Optional<FriendIndex> f = pattern.first_friend(); f;) {
-        Declaration friend_ = context.next_friend(f);
+    /* (the last one written is the first of the list) */
+    OwnedArray<Declaration> written;
+    for (Optional<FriendIndex> f = pattern.first_friend(); f;)
+        written.append(context.next_friend(f));
+    for (Declaration friend_ : std::views::reverse(written)) {
         auto t = friend_.as_template();
         /* (one of a non-template class around it is what it is) */
         bool made_template = t && t->pattern() &&
@@ -1742,14 +1767,22 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             context.befriend(made, *earlier);
             continue;
         }
+        if (function->trailing_requires_clause())
+            earlier = constrained_friend(made, *function, *parameters);
         /* [basic.def.odr]/1 */
-        if (earlier && function->is_defined() &&
-            (earlier->is_defined() ||
-             (earlier->friend_of_instance() &&
-              Declaration(*earlier).where() == function->where()))) {
+        bool defined = false;
+        if (earlier) {
+            defined = earlier->is_defined();
+            if (auto from = earlier->instantiated_from();
+                from && earlier->friend_of_instance())
+                defined = defined || from->is_defined();
+        }
+        if (defined && function->is_defined()) {
             failed.add(context.ill_formed(function->where(), "basic.def.odr",
                                           "redefinition of '{}'",
                                           function->name()));
+            context.note(Declaration(*earlier).where(),
+                         "previous definition is here");
             continue;
         }
         if (earlier) {
@@ -2181,8 +2214,16 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     /* (their types may name the class's members) */
     if (Checked befriended = instantiate_friends(substitution, pattern, made,
                                                  Friends::DeclaredHere);
-        !befriended)
-        return befriended;
+        !befriended) {
+        if (befriended.failure().why == Failure::Unsupported)
+            return befriended;
+        /* (the class is complete without the friend) */
+        if (needed_at && !context.is_trapping())
+            context.note(*needed_at,
+                         "in instantiation of template class '{}' requested "
+                         "here",
+                         Type::of_class(made));
+    }
     if (pattern.destructor())
         if (Checked selected =
                 destructor_selected(substitution, pattern, made, named_at);

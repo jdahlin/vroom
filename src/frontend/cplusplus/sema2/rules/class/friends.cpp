@@ -693,9 +693,11 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
        function ... does not declare the same function ... as a declaration
        in any other scope" */
     if (meaning.trailing_requires_clause) {
+        /* (a class template's are told apart in each specialization) */
         for (Optional<FriendIndex> f = befriending.first_friend(); f;) {
             Optional<Function> other = context.next_friend(f).as_function();
-            if (!other || !(other->name() == name) ||
+            if (!other || befriending.is_pattern() ||
+                !(other->name() == name) ||
                 !(other->parameters() == parameters))
                 continue;
             auto same = same_constraint(*other, meaning);

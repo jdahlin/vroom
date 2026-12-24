@@ -317,6 +317,9 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     Restore<Optional<const TemplateHeads &>> written_heads(heads, heads);
     if (specializing_member_template)
         heads = own;
+    if (syntax::TemplateDeclaration::accepts(declared.kind()))
+        return nested_member_template(written,
+                                      syntax::TemplateDeclaration(declared));
     return templated_member(declared, parameters, constraints);
 }
 
@@ -402,6 +405,43 @@ Optional<MemberFunctionBody> DeclarationRules::templated_member(
     return body;
 }
 
+Failed DeclarationRules::extraneous_member_head()
+{
+    return context.ill_formed(first_member_head, "temp.mem",
+                              "extraneous template parameter list in template "
+                              "specialization or out-of-line template "
+                              "definition");
+}
+
+/* [temp.friend]/5: only a friend that is a member of a class template's
+   specializations has more than one head in a class */
+Optional<MemberFunctionBody>
+DeclarationRules::nested_member_template(syntax::TemplateDeclaration outer,
+                                         syntax::TemplateDeclaration inner)
+{
+    Restore<SyntaxElement> first(first_member_head, first_member_head);
+    if (!first_member_head)
+        first_member_head = outer;
+    SyntaxElement declared = syntax::templated_declaration(inner);
+    syntax::DeclSpecifierSeq specifiers;
+    if (MemberSimpleDeclaration::accepts(declared.kind()))
+        specifiers = MemberSimpleDeclaration(declared).decl_specifier_seq();
+    else if (FunctionDefinition::accepts(declared.kind()))
+        specifiers = FunctionDefinition(declared).decl_specifier_seq();
+    if (AliasDeclaration::accepts(declared.kind())) {
+        context.ill_formed(declared, "temp.mem",
+                           "extraneous template parameter list in alias "
+                           "template declaration");
+        return none_value;
+    }
+    if (!syntax::TemplateDeclaration::accepts(declared.kind()) &&
+        (!specifiers || !syntax::has_friend_specifier(specifiers))) {
+        (void)extraneous_member_head();
+        return none_value;
+    }
+    return member_template(inner);
+}
+
 Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     FunctionDefinition d, const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
@@ -476,10 +516,33 @@ DeclarationRules::member_function_template_declared(
     Optional<Scope> region;
     if (QualifiedId id = syntax::qualified_declarator_id(declarator_written);
         id && specifiers.friend_) {
+        auto written = qualifier(context, id.nested_name_specifier(), true);
+        if (!written)
+            return none_value;
+        if (written->dependent && !written->dependent->as_class()) {
+            SyntaxElement unqualified = id.identifier();
+            if (!unqualified)
+                unqualified = id.unqualified_id();
+            /* [class.friend]/1 */
+            if (!syntax::declared_parameters(declarator_written))
+                context.ill_formed(unqualified, "class.friend",
+                                   "friends can only be classes or functions");
+            else
+                unsupported_friend(unqualified, *written->dependent, parameters,
+                                   false);
+            return none_value;
+        }
+        if (first_member_head) {
+            (void)extraneous_member_head();
+            return none_value;
+        }
         auto named = declarator_qualifier(id, true);
         if (!named)
             return none_value;
         region = *named;
+    } else if (first_member_head) {
+        (void)extraneous_member_head();
+        return none_value;
     }
     auto meaning = [&] {
         Restore<bool> qualified(qualified_declarator,

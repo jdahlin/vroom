@@ -243,6 +243,8 @@ class TemplateRules
        keeps that `made`, of one of its specializations' member template,
        is defined by */
     Optional<Function> class_scope_specialization(Specialization made);
+    Optional<Function> constrained_friend(Class made, Function function,
+                                          FunctionParameters parameters);
     /* [temp.class.spec.match]/1: the partial specialization that `of`'s
        specialization for `arguments`, needed at `at`, is instantiated from
        (none: the primary), its deduced arguments */

@@ -1090,14 +1090,15 @@ Checked DeclarationRules::add_base_class(
     /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
        cv-qualified) class type that is not an incompletely defined
        class" */
-    if (Checked made = TemplateRules(context).complete(*base); !made) {
-        if (made.failure().why == Failure::Diagnosed)
-            context.note(context.location(named_at),
-                         "in instantiation of template class '{}' "
-                         "requested here",
-                         Declaration(*base));
+    uint32_t errors = context.errors();
+    Checked made = TemplateRules(context).complete(*base);
+    if (context.errors() != errors ||
+        (!made && made.failure().why == Failure::Diagnosed))
+        context.note(context.location(named_at),
+                     "in instantiation of template class '{}' requested here",
+                     Type::of_class(*base));
+    if (!made)
         return made.failure();
-    }
     if (!base->is_defined() || base->lacks_subobject())
         derived.mark_lacking(context);
     if (!base->is_defined())
@@ -1485,6 +1486,15 @@ void DeclarationRules::member_declaration(
             return;
         /* [temp.friend]/9 (clang's words) */
         if (SyntaxElement clause = syntax::member_requires_clause(written)) {
+            /* [temp.constr.decl]/3 */
+            if (!context.in_template()) {
+                context.ill_formed(clause, "dcl.decl",
+                                   "non-templated function cannot have a "
+                                   "requires clause");
+                return;
+            }
+            if (!declarators.empty())
+                clause = declarators[0];
             context.ill_formed(clause, "temp.friend",
                                "non-template friend declaration with a "
                                "requires clause must be a definition");
