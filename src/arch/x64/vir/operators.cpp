@@ -10,6 +10,7 @@
  *     difference z, with no register for y - z (Stockfish's accumulator updates fit the 16
  *     vector registers); z's load moves behind the sum when it is right before it;
  *   - pand with all ones: the other operand;
+ *   - a sum, a difference, por or pxor with zeros: the other operand;
  *   - a shift by a constant count in a vector: by an immediate;
  *   - movq (64 bits to a vector's low lane, the high one unspecified) of a vector's low lane:
  *     that vector (an operator on 8-byte vectors reading another's result);
@@ -233,6 +234,44 @@ bool all_ones_and(Operators &operators, uint32_t q)
         if (ones.op == vir::Op::Vsplat && integer_constant(f, ones.a, &k) &&
             f->insns[kept].type == in.type &&
             (k == -1 || within_mask(f, kept, static_cast<uint64_t>(k)))) {
+            operators.replaced[operators.replaced_count++] = {q, kept};
+            return true;
+        }
+    }
+    return false;
+}
+
+/* a sum, a difference or bits joined with zeros: the other operand (a vector filled with a scalar
+   is written `V{} + s`) */
+bool zeros_joined(Operators &operators, uint32_t q)
+{
+    static constexpr auto either = std::to_array<const char *>(
+        {"paddb", "paddw", "paddd", "paddq", "por", "pxor"});
+    static constexpr auto second =
+        std::to_array<const char *>({"psubb", "psubw", "psubd", "psubq"});
+    const vir::Function *f = operators.f;
+    const vir::Insn &in = f->insns[q];
+    uint32_t sides = 0;
+
+    for (const char *name : either)
+        if (x64_x86_operator_is(in.c, name))
+            sides = 2;
+    for (const char *name : second)
+        if (x64_x86_operator_is(in.c, name))
+            sides = 1;
+    if (operators.replaced_count == 64)
+        return false;
+    for (uint32_t side = 0; side < sides; side++) {
+        uint32_t zeros = in.b, kept = in.a;
+        int64_t k = 0;
+
+        if (side)
+            zeros = in.a, kept = in.b;
+        while (f->insns[zeros].op == vir::Op::Bitcast)
+            zeros = f->insns[zeros].a;
+        if (f->insns[zeros].op == vir::Op::Vsplat &&
+            integer_constant(f, f->insns[zeros].a, &k) && !k &&
+            f->insns[kept].type == in.type) {
             operators.replaced[operators.replaced_count++] = {q, kept};
             return true;
         }
@@ -727,9 +766,9 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (f->insns[q].op == vir::Op::X86 &&
             (minmax_combine(operators, q) || add_reassociate(operators, q) ||
-             all_ones_and(operators, q) || shift_immediate(operators, q) ||
-             low_lane_reenter(operators, q) || lanes_again(operators, q) ||
-             float_broadcast(operators, q)))
+             all_ones_and(operators, q) || zeros_joined(operators, q) ||
+             shift_immediate(operators, q) || low_lane_reenter(operators, q) ||
+             lanes_again(operators, q) || float_broadcast(operators, q)))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (commutative_swap(operators, q))

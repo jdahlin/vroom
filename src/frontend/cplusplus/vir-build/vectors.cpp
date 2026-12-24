@@ -208,7 +208,12 @@ static Optional<Compare> lane_comparison(PreprocessingOpOrPunc op)
 
 ::codegen::gen::LaneOperations Emitter::lane_operations() const
 {
-    return {*b, r.unit, r.vector_bytes, r.integer_vector_bytes, r.byte_shuffle};
+    return {*b,
+            r.unit,
+            r.vector_bytes,
+            r.integer_vector_bytes,
+            r.byte_shuffle,
+            !r.keep_variables};
 }
 
 /* x = first op second in whole registers; false, with nothing built: not

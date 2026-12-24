@@ -439,6 +439,24 @@ void x64_vir_x87_lower(X64VirContext *context, const vir::Insn *i, int d, int a,
 }
 } // namespace
 
+/* d = a op c, vectors; one operand may be the load the lowering left in memory */
+static void vector_operation_emit(X64VirContext *context, const vir::Insn &in,
+                                  int d, int a, int c)
+{
+    const char *op = x64_vir_vector_mnemonic(in);
+    if (context->vector_load &&
+        (in.a == context->vector_load || in.b == context->vector_load)) {
+        int first = a;
+        if (in.b != context->vector_load)
+            first = c; /* (they trade places) */
+        x64_vir_simd_memory_emit(context, op, d, first,
+                                 context->vector_address);
+        context->vector_load = 0;
+        return;
+    }
+    x64_vir_simd_emit(context, op, d, a, c);
+}
+
 VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -1079,18 +1097,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             return;
         }
         if (vir::type_is_vector(i->type)) {
-            const char *op = x64_vir_vector_mnemonic(*i);
-            if (context->vector_load && (i->a == context->vector_load ||
-                                         i->b == context->vector_load)) {
-                int first = a;
-                if (i->b != context->vector_load)
-                    first = c; /* (they trade places) */
-                x64_vir_simd_memory_emit(context, op, d, first,
-                                         context->vector_address);
-                context->vector_load = 0;
-                return;
-            }
-            x64_vir_simd_emit(context, op, d, a, c);
+            vector_operation_emit(context, *i, d, a, c);
         } else if ((i->op == vir::Op::Add || i->op == vir::Op::Sub) &&
                    x64_vir_carry_follows(context, b, v)) {
             context->carry_record = e->x64_context->record_count;
@@ -2003,6 +2010,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Lshr:
     case vir::Op::Ashr: {
         int64_t count = 0;
+        if (vir::type_is_vector(i->type)) { /* (i16x8, by a constant) */
+            std::array<char, 48> text = {};
+            x64_vir_value_immediate(context->function, i->b, &count);
+            if (d != a)
+                x64_record_emit_three_registers(e, X64OpMov, 16, d, a,
+                                                X64RegisterNone);
+            snprintf(text.data(), sizeof text, "\tpsrlw\t$%d, %%xmm%d\n",
+                     static_cast<int>(count), d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         if (x64::vir_shift_is_narrow(context, b, v, &count)) {
             int64_t m = 0;
 
@@ -2695,6 +2713,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Smulhi:
     case vir::Op::Umulhi:
+        if (vir::type_is_vector(i->type)) {
+            vector_operation_emit(context, *i, d, a, c);
+            return;
+        }
         x64_record_emit_three_registers(e, X64OpMov, sz, R11, c,
                                         X64RegisterNone);
         {

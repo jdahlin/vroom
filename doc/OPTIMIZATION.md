@@ -186,6 +186,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    each lane and a load that waits for them all.  Four numbers read side by side from memory, in
    any order and with no write between, are one load and a shuffle; any four floats are joined two
    by two; a scalar stored over one lane of a stored vector is inserted.
+   `lane-division` (`vir/pass/lane-division.cpp`, from `-O1`, behind `x86-operators`) divides
+   unsigned 16-bit lanes by one constant with `pmulhuw` and a shift, also a constant that only
+   inlining shows (`(x + 127) / 255` of a vector class); by anything else, lane by lane.
    `math-calls` (`vir/pass/math-calls.cpp`, every level) computes the C library's `sqrt`,
    `fmin`, `fmax`, `fabs` and their `f` forms in place, for C and C++ alike: `sqrt` by its
    instruction, with the call kept on a cold path for an argument that may set `errno` (none with

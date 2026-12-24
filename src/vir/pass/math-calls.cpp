@@ -19,7 +19,7 @@
  * that the front end does not know that of is not the library's.
  */
 #include <array>
-#include <cstring>
+#include <string.h>
 
 #include "../vir-internal.h"
 #include "vir/edit.h"

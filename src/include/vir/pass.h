@@ -206,6 +206,8 @@ bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
 bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* a division of 16-bit lanes is a product, or lane by lane (vir/pass/lane-division.cpp) */
+bool lane_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a vector of the lanes of others is a shuffle (vir/pass/lane-moves.cpp; x86-64) */
 bool lane_moves_run(vir::Function *f, vir::PassContext *ctx);
 /* a vector of constants stored in pieces is `vconst` (vir/pass/vector-constants.cpp; x86-64) */

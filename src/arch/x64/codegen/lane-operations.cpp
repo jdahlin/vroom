@@ -6,6 +6,7 @@
 
 #include "codegen/lane-operations.h"
 #include "codegen/x86-stencil.h"
+#include "vir/word-division.h"
 
 namespace codegen::gen
 {
@@ -352,6 +353,8 @@ bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
     if ((o == Binary::Div || o == Binary::Rem) && y.every && !x.every &&
         b.constant_bits(y.every, divisor))
         return divide(out, o, s, count, x, divisor);
+    if (o == Binary::Div && s == Scalar::U16 && divides_later)
+        return divide_words(out, size, x, y);
     /* (AVX alone has the 256-bit float operations, but no broadcast from a
        general register) */
     uint32_t widest = integer_bytes;
@@ -366,8 +369,7 @@ bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
 }
 
 /* unsigned lanes by one constant: a power of two by a shift or a mask, words
-   by the high half of a product (Granlund and Montgomery, "Division by
-   Invariant Integers using Multiplication", figure 4.1) */
+   by the high half of a product (vir/word-division.h) */
 bool LaneOperations::divide(const LaneOperand &out, Binary o, Scalar s,
                             uint64_t count, const LaneOperand &x,
                             uint64_t divisor)
@@ -392,25 +394,52 @@ bool LaneOperations::divide(const LaneOperand &out, Binary o, Scalar s,
     }
     if (width != 16 || o != Binary::Div)
         return false;
-    const int bits = std::bit_width(divisor - 1);
-    const uint64_t multiplier =
-        (((uint64_t{1} << bits) - divisor) << 16) / divisor + 1;
+    const vir::WordDivision by =
+        vir::word_division(static_cast<uint32_t>(divisor));
     uint32_t high = 0, subtract = 0, halve = 0, sum = 0, shift = 0;
     if (!x64_operator_named("pmulhuw", -1, &high) ||
         !x64_operator_named("psubw", -1, &subtract) ||
         !x64_operator_named("psrlw", 1, &halve) ||
         !x64_operator_named("paddw", -1, &sum) ||
-        !x64_operator_named("psrlw", bits - 1, &shift))
+        !x64_operator_named("psrlw", static_cast<int>(by.shift), &shift))
         return false;
     const vir::Type type = register_type(bytes);
-    Value factor = pattern_lanes(multiplier * 0x0001000100010001, bytes);
+    Value factor =
+        pattern_lanes(by.multiplier * uint64_t{0x0001000100010001}, bytes);
     for (uint64_t at = 0; at < size; at += bytes) {
         Value v = load_part(x, at, bytes);
         Value t = b.x86(type, v, factor, high);
-        Value rest = b.x86(type, v, t, subtract);
-        rest = b.x86(type, rest, rest, halve);
-        rest = b.x86(type, rest, t, sum);
-        store_part(out, at, b.x86(type, rest, rest, shift), bytes);
+        if (by.wide) {
+            Value rest = b.x86(type, v, t, subtract);
+            rest = b.x86(type, rest, rest, halve);
+            t = b.x86(type, rest, t, sum);
+        }
+        if (by.shift)
+            t = b.x86(type, t, t, shift);
+        store_part(out, at, t, bytes);
+    }
+    return true;
+}
+
+/* unsigned words by words that inlining may show to be constants */
+bool LaneOperations::divide_words(const LaneOperand &out, uint64_t size,
+                                  const LaneOperand &x, const LaneOperand &y)
+{
+    /* (not 8 bytes: the register's high half would be divided too) */
+    if (part_bytes(size, integer_bytes) < 16)
+        return false;
+    const std::array<const LaneOperand *, 2> from = {&x, &y};
+    std::array<Value, 2> v;
+    for (size_t k = 0; k < 2; k++)
+        if (from[k]->every)
+            v[k] = b.bitcast(every_lane(from[k]->every, Scalar::U16, 16),
+                             vir::Type::I16x8);
+    for (uint64_t at = 0; at < size; at += 16) {
+        for (size_t k = 0; k < 2; k++)
+            if (!from[k]->every)
+                v[k] = b.bitcast(load_part(*from[k], at, 16), vir::Type::I16x8);
+        const Value made = b.binary(Binary::Div, v[0], v[1], false, false);
+        store_part(out, at, b.bitcast(made, vir::Type::I64x2), 16);
     }
     return true;
 }

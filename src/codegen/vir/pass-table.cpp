@@ -467,6 +467,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_x86_operators,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = nullptr}, /* arch/x64/vir/operators.cpp */
+    /* a division of 16-bit lanes, whose divisor is a constant now if it ever is, is a product
+       (vir/pass/lane-division.cpp); the lowering has no other */
+    {.name = "lane-division",
+     .run = nullptr,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagFromO1 |
+              VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("lane-division", 13)},
     {.name = "address-clone",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,

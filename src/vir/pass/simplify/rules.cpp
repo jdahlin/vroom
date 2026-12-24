@@ -1442,6 +1442,30 @@ static bool value_below(const State *state, uint32_t v, uint32_t depth,
     }
 }
 
+/* vector lanes and lanes of zeros, added, subtracted, or'ed or xor'ed: the lanes (a vector filled
+   with a scalar is written `V{} + s`) */
+static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const std::array<uint32_t, 2> sides = {state->resolve(in.b),
+                                           state->resolve(in.a)};
+
+    for (uint32_t side = 0; side < 2; side++) {
+        uint32_t v = sides[side];
+        int64_t k = 0;
+
+        while (f->insns[v].op == vir::Op::Bitcast)
+            v = state->resolve(f->insns[v].a);
+        const vir::Insn &zeros = f->insns[v];
+
+        if ((side && in.op == vir::Op::Sub) || zeros.op != vir::Op::Vsplat ||
+            !value_integer_constant(state, zeros.a, &k) || k)
+            continue;
+        *r = sides[1 - side];
+        return;
+    }
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *state, uint32_t q, uint32_t *r)
 {
@@ -1625,6 +1649,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Or:
     case vir::Op::Xor:
     case vir::Op::Ashr:
+        if (vir::type_is_vector(in.type)) {
+            zero_lanes_simplify(state, in, r);
+            break;
+        }
         if ((value_integer_constant(state, in.b, &k) && !k) ||
             (in.op == vir::Op::Ashr && shifted_unchanged(state, in, true)))
             *r = in.a;
@@ -1639,6 +1667,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:
+        if (vir::type_is_vector(in.type))
+            break;
         if (shifted_unchanged(state, in, false))
             *r = in.a;
         else

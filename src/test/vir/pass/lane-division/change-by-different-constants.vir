@@ -1,0 +1,74 @@
+; FORMAT: diff
+-; PASSES: canon,lane-division
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; by different constants: lane by lane (todo: a product by different multipliers, when the shifts are the same)
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i16x8 = load.2 v0
+-  v5:i32x4 = vconst 0x30003, 0x50005, 0x30003, 0x50005
+-  v3:i16x8 = bitcast v5
+-  v4:i16x8 = udiv v2, v3
+-  store.2 v1, v4
++  v3:i32x4 = vconst 0x30003, 0x50005, 0x30003, 0x50005
++  v4:i16x8 = bitcast v3
++  v5:i32x4 = bitcast v2
++  v6:i32x4 = bitcast v4
++  v7:i32x4 = vsplat 0
++  v8:i32 = vextract v5, 0
++  v9:i32 = vextract v6, 0
++  v10:i32 = and v8, 65535
++  v11:i32 = and v9, 65535
++  v12:i32 = udiv v10, v11
++  v13:i32 = lshr v8, 16
++  v14:i32 = lshr v9, 16
++  v15:i32 = udiv v13, v14
++  v16:i32 = shl v15, 16
++  v17:i32 = or v12, v16
++  v18:i32x4 = vinsert v7, v17, 0
++  v19:i32 = vextract v5, 1
++  v20:i32 = vextract v6, 1
++  v21:i32 = and v19, 65535
++  v22:i32 = and v20, 65535
++  v23:i32 = udiv v21, v22
++  v24:i32 = lshr v19, 16
++  v25:i32 = lshr v20, 16
++  v26:i32 = udiv v24, v25
++  v27:i32 = shl v26, 16
++  v28:i32 = or v23, v27
++  v29:i32x4 = vinsert v18, v28, 1
++  v30:i32 = vextract v5, 2
++  v31:i32 = vextract v6, 2
++  v32:i32 = and v30, 65535
++  v33:i32 = and v31, 65535
++  v34:i32 = udiv v32, v33
++  v35:i32 = lshr v30, 16
++  v36:i32 = lshr v31, 16
++  v37:i32 = udiv v35, v36
++  v38:i32 = shl v37, 16
++  v39:i32 = or v34, v38
++  v40:i32x4 = vinsert v29, v39, 2
++  v41:i32 = vextract v5, 3
++  v42:i32 = vextract v6, 3
++  v43:i32 = and v41, 65535
++  v44:i32 = and v42, 65535
++  v45:i32 = udiv v43, v44
++  v46:i32 = lshr v41, 16
++  v47:i32 = lshr v42, 16
++  v48:i32 = udiv v46, v47
++  v49:i32 = shl v48, 16
++  v50:i32 = or v45, v49
++  v51:i32x4 = vinsert v40, v50, 3
++  v52:i16x8 = bitcast v51
++  store.2 v1, v52
+  ret
+}
++; pass lane-division @f: changed, 1 instructions

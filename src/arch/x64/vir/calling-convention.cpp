@@ -342,9 +342,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         for (uint32_t j = 0; j < x->operand_count; j++)
             x->operands[j] =
                 x64_vir_return_register(f->extra[f->signature + 1], j);
-    } else if (i->op == vir::Op::Sdiv || i->op == vir::Op::Udiv ||
-               i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
-               i->op == vir::Op::Smulhi || i->op == vir::Op::Umulhi) {
+    } else if (!vir::type_is_vector(i->type) &&
+               (i->op == vir::Op::Sdiv || i->op == vir::Op::Udiv ||
+                i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
+                i->op == vir::Op::Smulhi || i->op == vir::Op::Umulhi)) {
         x->operand_count = 2;
         x->operands[0] = Rax;
         if (i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
@@ -386,7 +387,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::register_class(i->type)) ||
          i->op == vir::Op::Add || i->op == vir::Op::Sub ||
          i->op == vir::Op::Mul || i->op == vir::Op::And ||
-         i->op == vir::Op::Or || i->op == vir::Op::Xor))
+         i->op == vir::Op::Or || i->op == vir::Op::Xor ||
+         i->op == vir::Op::Umulhi || i->op == vir::Op::Lshr))
         x->flags |= vir::VirConstraintFlagTied;
     switch (i->op) {
     case vir::Op::Crc32c64:

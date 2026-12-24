@@ -45,11 +45,14 @@ class LaneOperations
   public:
     /* bytes: the function's widest vector register; integer_bytes: the
        widest its integer instructions work on; 0: no vectors; byte_shuffle:
-       pshufb is there */
+       pshufb is there; divides_later: the passes run, which make a product
+       of a division once its divisor is a constant (lane-division) */
     LaneOperations(FunctionBuilder &builder, LaneTables &tables, uint32_t bytes,
-                   uint32_t integer_bytes, bool byte_shuffle)
+                   uint32_t integer_bytes, bool byte_shuffle,
+                   bool divides_later)
         : b(builder), tables(tables), float_bytes(bytes),
-          integer_bytes(integer_bytes), byte_shuffle(byte_shuffle)
+          integer_bytes(integer_bytes), byte_shuffle(byte_shuffle),
+          divides_later(divides_later)
     {
     }
 
@@ -184,6 +187,8 @@ class LaneOperations
                 const LaneOperand &x, const LaneOperand &y);
     bool divide(const LaneOperand &out, Binary o, Scalar s, uint64_t count,
                 const LaneOperand &x, uint64_t divisor);
+    bool divide_words(const LaneOperand &out, uint64_t size,
+                      const LaneOperand &x, const LaneOperand &y);
     Value joined(Value low, Value high, uint32_t bytes);
     bool plan_compare(Compare c, Scalar s, uint32_t bytes, Plan &plan) const;
     bool plan_shift(Binary o, Scalar s, uint32_t bytes, Plan &plan) const;
@@ -220,7 +225,7 @@ class LaneOperations
     FunctionBuilder &b;
     LaneTables &tables;
     uint32_t float_bytes, integer_bytes;
-    bool byte_shuffle;
+    bool byte_shuffle, divides_later;
 };
 
 } // namespace codegen::gen
