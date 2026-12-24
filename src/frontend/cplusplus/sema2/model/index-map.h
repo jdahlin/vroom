@@ -1,5 +1,5 @@
 /*
- * index-map.h: what storage keeps of one record, or of a pair of records,
+ * index-map.h: what is kept of one record, or of a pair of records,
  * found by their indexes in constant time: the check an initializer keeps,
  * the variable a function's body has for a pattern's.  Open addressing,
  * linear probing, the room doubled at 3/4 full, as name-index.h.
@@ -9,13 +9,14 @@
 #include <stdint.h>
 #include <utility>
 
-#include "../model/index.h"
+#include "index.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace cplusplus::sema2
 {
 
-/* `Value`: an index, or another whose Optional needs no flag */
+/* `Value`: trivially copyable (an index is best: its Optional needs no
+   flag) */
 template <typename Value> class IndexMap
 {
   public:
