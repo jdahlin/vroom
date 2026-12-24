@@ -371,6 +371,12 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 in.c = list;
                 break;
             }
+            case vir::Op::Vshuffle:
+                in.c = extra(&g->extra[from.c], 4);
+                break;
+            case vir::Op::Vconst:
+                in.a = extra(&g->extra[from.a], vir::type_size(from.type) / 4);
+                break;
             case vir::Op::Landingpad:
                 in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
                 break;
@@ -633,30 +639,77 @@ static bool slot_address(const vir::Function *g, uint32_t v)
     return g->insns[v].op == vir::Op::Slotaddr;
 }
 
+namespace
+{
+
+/* parameters, jumps, returns, the conversions of width and what reads and writes g's own slots:
+   the lanes of an intrinsic's parameters and compound literals, which the passes remove */
+bool leaves_nothing(const vir::Function *g, uint32_t i)
+{
+    const vir::Insn &in = g->insns[i];
+    if (in.op == vir::Op::Param || in.op == vir::Op::Bparam ||
+        in.op == vir::Op::Br || in.op == vir::Op::Ret ||
+        in.op == vir::Op::Nop || in.op == vir::Op::Trunc ||
+        in.op == vir::Op::Ext)
+        return true;
+    uint32_t address = in.a;
+    if (in.op == vir::Op::Ptradd)
+        address = i;
+    return (in.op == vir::Op::Load || in.op == vir::Op::Store ||
+            in.op == vir::Op::Ptradd) &&
+           slot_address(g, address);
+}
+
+/* an address's constant part, the same bits as another type, a vector's low lane as a float */
+bool is_free(const vir::Function *g, const vir::Insn &in)
+{
+    if (in.op == vir::Op::Ptradd)
+        return in.b < g->constant_count;
+    if (in.op == vir::Op::Vextract)
+        return !in.b &&
+               (in.type == vir::Type::F32 || in.type == vir::Type::F64);
+    return in.op == vir::Op::Bitcast || in.op == vir::Op::Symaddr;
+}
+
+constexpr uint32_t CALL_COST = 5;
+
+} // namespace
+
 uint32_t inline_cost(const vir::Function *g)
 {
     uint32_t cost = 0;
     for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
-        const vir::Insn &in = g->insns[i];
-        if (in.op == vir::Op::Param || in.op == vir::Op::Bparam ||
-            in.op == vir::Op::Br || in.op == vir::Op::Ret ||
-            in.op == vir::Op::Nop || in.op == vir::Op::Trunc ||
-            in.op == vir::Op::Ext)
-            continue;
-        uint32_t address = in.a;
-        if (in.op == vir::Op::Ptradd)
-            address = i;
-        /* a slot's bytes become values: the lanes of an intrinsic's
-           parameters and compound literals, which the passes remove */
-        if ((in.op == vir::Op::Load || in.op == vir::Op::Store ||
-             in.op == vir::Op::Ptradd) &&
-            slot_address(g, address))
+        if (leaves_nothing(g, i))
             continue;
         cost++;
-        if (vir::op_is_call(in.op))
-            cost += 4;
+        if (vir::op_is_call(g->insns[i].op))
+            cost += CALL_COST - 1;
     }
     return cost;
+}
+
+uint32_t inline_optimized_cost(const vir::Function *g)
+{
+    uint32_t cost = 0, count = 0, vectors = 0;
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
+        const vir::Insn &in = g->insns[i];
+        if (leaves_nothing(g, i) || is_free(g, in))
+            continue;
+        cost++;
+        count++;
+        if (vir::op_is_call(in.op))
+            cost += CALL_COST - 1;
+        if (vir::type_is_vector(in.type) || in.op == vir::Op::Vextract)
+            vectors++;
+    }
+    uint32_t threshold = 100;
+    if (g->block_count == 1)
+        threshold += 50;
+    if (vectors > count / 2)
+        threshold += 150;
+    else if (vectors > count / 10)
+        threshold += 75;
+    return static_cast<uint32_t>(uint64_t{cost} * 100 / threshold);
 }
 
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)

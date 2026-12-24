@@ -506,37 +506,14 @@ bool Emitter::wide_apply(const Address &out, Wide w, PreprocessingOpOrPunc o,
     return result && round_half(out, w, result, Scalar::F32);
 }
 
-/* [expr.shift]: an __int128 shifted by count (0 to 127), without branches */
+/* [expr.shift]: an __int128 shifted by count (0 to 127) */
 void Emitter::wide_shift(const Address &out, Wide w, bool left,
                          const Address &x, Value count)
 {
-    Value low = word_at(x, 0), high = word_at(x, 1);
-    Value by = b->convert(count, Scalar::I32, Scalar::U64);
-    Value within = op(Binary::And, by, word(63));
-    Value whole =
-        b->compare(Compare::Ne, op(Binary::And, by, word(64)), word(0), false);
-    Value rest = op(Binary::Sub, word(63), within);
-    auto arithmetic_right = [&](Value v, Value n) {
-        return b->binary(Binary::Shr, v, n, w == Wide::Signed128, false);
-    };
-    if (left) {
-        Value carried = op(Binary::Shr, op(Binary::Shr, low, word(1)), rest);
-        Value shifted = op(Binary::Shl, low, within);
-        Value upper = op(Binary::Or, op(Binary::Shl, high, within), carried);
-        Value low_word = choose(whole, word(0), shifted);
-        Value high_word = choose(whole, shifted, upper);
-        store_words(out, low_word, high_word);
-        return;
-    }
-    Value carried = op(Binary::Shl, op(Binary::Shl, high, word(1)), rest);
-    Value shifted = arithmetic_right(high, within);
-    Value lower = op(Binary::Or, op(Binary::Shr, low, within), carried);
-    Value filled = word(0);
-    if (w == Wide::Signed128)
-        filled = arithmetic_right(high, word(63));
-    Value low_word = choose(whole, shifted, lower);
-    Value high_word = choose(whole, filled, shifted);
-    store_words(out, low_word, high_word);
+    auto [low, high] =
+        b->shift_words(left, w == Wide::Signed128,
+                       {.low = word_at(x, 0), .high = word_at(x, 1)}, count);
+    store_words(out, low, high);
 }
 
 Value Emitter::wide_compare(Compare c, Wide w, const Address &x,

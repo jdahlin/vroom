@@ -1,0 +1,35 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; lanes of both sides are taken out and never read (a promoted class): the or alone reads the sides
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64x2 = load.8 v0
+  v3:i64x2 = load.8 v1
+-  v10:ptr = ptradd v0, 16:i64
+-  v4:i64x2 = load.8 v10
+-  v5:i64x2 = vsplat -1:i64
+-  v6:i64x2 = xor v4, v5
+-  v7:i64x2 = and v2, v4
+-  v11:i64 = vextract v7, 0
+-  v12:i64 = vextract v7, 1
+-  v8:i64x2 = and v3, v6
+-  v13:i64 = vextract v8, 0
+-  v9:i64x2 = or v7, v8
+-  store.8 v1, v9
++  v4:ptr = ptradd v0, 16
++  v5:i64x2 = load.8 v4
++  v6:i64x2 = vbitsel v5, v2, v3
++  store.8 v1, v6
+  ret
+}
++; pass simplify @f: changed, 8 instructions

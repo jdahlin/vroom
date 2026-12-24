@@ -28,12 +28,20 @@ enum {
     VirbuildPassFlagTargetX64 =
         512, /* a target's own pass (arch/x64/vir/): runs for x86-64 alone; the next conditional
                 row asks about the row before it */
+    VirbuildPassFlagTargetAsked =
+        4096, /* with TargetX64: ... asks about this row all the same (elsewhere it changed
+                 nothing) */
     VirbuildPassFlagBelowO2 =
         1024, /* runs at -O0 and -O1 alone (what a later row of -O2 does in full); not
                  required: -fvir-passes=-NAME leaves it out */
     VirbuildPassFlagFromO1 =
         2048, /* also runs at -O1 (not at -O0): the passes that make SSA values of the walker's
                  slots and clean them up, as clang's and GCC's -O1 do */
+    VirbuildPassFlagEveryLevel =
+        8192, /* runs at -O0 and -O1 too; not required: -fvir-passes=-NAME leaves it out */
+    VirbuildPassFlagWithPrevious =
+        16384, /* the next conditional row asks whether this row or the one before it changed
+                  something: rows that clean up for one simplifier */
 };
 
 struct VirbuildPass {
@@ -66,7 +74,8 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *codegen_unit);
 /* pipeline.c */
 
 /* arch/x64/vir/operators.cpp: the x86-operators row; whether it changed f */
-VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes);
+VPRIV bool x64_vir_operators_combine(vir::Function *f, bool sse41,
+                                     uint64_t *changes);
 /* arch/x64/vir/vector-elements.cpp: the x86-vector-elements row; the loads replaced */
 VPRIV uint32_t x64_vir_vector_elements_build(vir::Function *f);
 } // namespace codegen

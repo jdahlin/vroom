@@ -52,15 +52,25 @@ bool read_at(const char *file, size_t length, uint64_t offset, T *out)
     return true;
 }
 
+/* behind what text holds already: an object may have thousands of symbols, so no text is made anew per piece */
+void text_add(Array<char> *text, const char *piece)
+{
+    for (; *piece; piece++)
+        text->add() = *piece;
+}
+
 char *lines_text(Array<char *> *lines)
 {
     qsort(lines->v, static_cast<size_t>(lines->n), sizeof(char *),
           compare_lines);
-    char *text = text_dup("");
+    Array<char> text;
     for (int i = 0; i < lines->n; i++)
-        if (!i || strcmp(lines->v[i], lines->v[i - 1]))
-            text = text_format("%s%s\n", text, lines->v[i]);
-    return text;
+        if (!i || strcmp(lines->v[i], lines->v[i - 1])) {
+            text_add(&text, lines->v[i]);
+            text_add(&text, "\n");
+        }
+    text.add() = 0;
+    return text.v;
 }
 
 bool skipped_name(const char *name)
@@ -124,23 +134,23 @@ char *elf_data_text(const char *path, bool x87_padding_masked)
 
 /* A local label (.L...) without its numbers (.LCPI88_0, .L.str.91): they count the function's symbol index or the
    strings before it, which depend on the declarations before them */
-static char *pool_label_name(const char *name)
+static void pool_label_add(Array<char> *text, const char *name)
 {
-    if (strncmp(name, ".L", 2))
-        return text_dup(name);
-    char *text = text_dup("");
+    if (strncmp(name, ".L", 2)) {
+        text_add(text, name);
+        return;
+    }
     bool in_number = false;
     for (const char *at = name; *at; at++) {
         if (*at >= '0' && *at <= '9') {
             if (!in_number)
-                text = text_format("%s#", text);
+                text->add() = '#';
             in_number = true;
             continue;
         }
         in_number = false;
-        text = text_format("%s%c", text, *at);
+        text->add() = *at;
     }
-    return text;
 }
 
 /* the object by what it holds, not by where its pieces are: each section's name, type, flags, size and SHA-256, and each
@@ -163,7 +173,8 @@ char *elf_canonical_text(const char *path)
         sections.add() = s;
     }
     const Elf64_Shdr &names = sections[header.e_shstrndx];
-    char *text = text_dup("");
+    Array<char> text;
+    std::array<char, 128> numbers = {};
     for (int i = 0; i < sections.n; i++) {
         const Elf64_Shdr &s = sections[i];
         if (s.sh_type == SHT_STRTAB && i != header.e_shstrndx)
@@ -174,12 +185,14 @@ char *elf_canonical_text(const char *path)
                 Elf64_Sym sym = {};
                 if (!read_at(file, length, s.sh_offset + k * sizeof sym, &sym))
                     break;
-                text = text_format(
-                    "%ssym %s %d %d %d %d %llu %llu\n", text,
-                    pool_label_name(file + strings.sh_offset + sym.st_name),
-                    sym.st_info, sym.st_other, sym.st_shndx, 0,
-                    static_cast<unsigned long long>(sym.st_value),
-                    static_cast<unsigned long long>(sym.st_size));
+                text_add(&text, "sym ");
+                pool_label_add(&text, file + strings.sh_offset + sym.st_name);
+                snprintf(numbers.data(), numbers.size(),
+                         " %d %d %d %llu %llu\n", sym.st_info, sym.st_other,
+                         sym.st_shndx,
+                         static_cast<unsigned long long>(sym.st_value),
+                         static_cast<unsigned long long>(sym.st_size));
+                text_add(&text, numbers.data());
             }
             continue;
         }
@@ -188,16 +201,21 @@ char *elf_canonical_text(const char *path)
         std::array<uint8_t, 32> digest = {};
         if (s.sh_type != SHT_NOBITS && s.sh_offset + s.sh_size <= length)
             common::digest_sha256(file + s.sh_offset, s.sh_size, digest.data());
-        text = text_format("%ssection %s %u %llu %llu ", text,
-                           file + names.sh_offset + s.sh_name, s.sh_type,
-                           static_cast<unsigned long long>(s.sh_flags),
-                           static_cast<unsigned long long>(s.sh_size));
-        for (uint8_t b : digest)
-            text = text_format("%s%02x", text, b);
-        text = text_format("%s\n", text);
+        text_add(&text, "section ");
+        text_add(&text, file + names.sh_offset + s.sh_name);
+        snprintf(numbers.data(), numbers.size(), " %u %llu %llu ", s.sh_type,
+                 static_cast<unsigned long long>(s.sh_flags),
+                 static_cast<unsigned long long>(s.sh_size));
+        text_add(&text, numbers.data());
+        for (uint8_t b : digest) {
+            snprintf(numbers.data(), numbers.size(), "%02x", b);
+            text_add(&text, numbers.data());
+        }
+        text_add(&text, "\n");
     }
     free(file);
-    return text;
+    text.add() = 0;
+    return text.v;
 }
 
 char *elf_section_digest(const char *path, const char *section)

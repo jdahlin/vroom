@@ -24,8 +24,10 @@
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
+#include <atomic>
 #include "common/literal.h"
 #include "codegen-internal.h"
+#include "codegen/gen.h"
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
 #include "port/task.h"
@@ -303,6 +305,24 @@ static void *codegen_worker_run(void *arg)
 static void codegen_drain_slot_run(void *arg, size_t i)
 {
     codegen_worker_run(&(static_cast<CodegenContext *>(arg))[i]);
+}
+
+/* the functions whose size decides whether they are inlined, measured by the
+   contexts' threads, each taking the next one */
+struct CodegenMeasures {
+    CodegenContext *contexts;
+    std::atomic<uint32_t> next;
+};
+
+static void codegen_measure_slot_run(void *arg, size_t i)
+{
+    auto *measures = static_cast<CodegenMeasures *>(arg);
+    CodegenContext *e = &measures->contexts[i];
+    const uint32_t span = e->compile_context->prebuilt_functions->symbol_span();
+
+    for (uint32_t s = 0;
+         (s = measures->next.fetch_add(1, std::memory_order_relaxed)) < span;)
+        codegen::virbuild_inline_cost_measure(e, s);
 }
 
 /* The functions in the order clang emits them: a function that is emitted only because something
@@ -841,6 +861,11 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
+    if (c->prebuilt_functions && o->opt >= 1) {
+        CodegenMeasures measures = {.contexts = ctx, .next = 0};
+        port::task_parallel_for(static_cast<size_t>(nthr), nthr,
+                                codegen_measure_slot_run, &measures, 0);
+    }
     port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                             codegen_drain_slot_run, ctx, 0);
     t2 = port::clock_seconds();

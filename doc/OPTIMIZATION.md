@@ -74,7 +74,9 @@ The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
 - **Registers**: the six most used locals of a function (by loop depth, from
   the prepass) live in callee-saved registers.
 - **Calls**: sibling calls as tail calls (`-fno-optimize-sibling-calls` turns
-  them off; never at `-O0`).  A forwarding wrapper (`return f(args);` alone)
+  them off; never at `-O0`).  On x86-64 a function whose only calls are tail
+  calls without stack arguments aligns no frame for them, and has no epilogue
+  behind the last jump when nothing returns (`asm-shape/x64-tail-call-frame.cpp`).  A forwarding wrapper (`return f(args);` alone)
   jumps without a frame.  Any other call in tail position (`return f(...);`, or
   a `void` function's last call; direct or indirect, any arguments and results
   in registers) jumps after the epilogue, when the function takes no address in
@@ -124,7 +126,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    block parameter from `-O1`.
 3. **Canonical form** (`canon`): blocks in reverse postorder, unreachable
    ones dropped.
-4. **Promotion and slot memory** on VIR, in this order: `promote`
+4. **Promotion and slot memory** on VIR, in this order: `slot-copies`
+   (`vir/pass/slot-copies.cpp`, from `-O1`, and twice more before the second promotion) makes a
+   `memcpy` of one register's bytes into or out of a slot, or of up to four vectors of a type
+   the slot is accessed as, or of up to
+   64 bytes and sixteen fields (eight when all are of 1 or 2 bytes), each the bytes one access of the slot reads or writes (an object
+   copied on has the fields it was stored as), loads and stores, which promotion takes; `promote`
    (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
    values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
    bytes the value the last store wrote (at `-O2` also 0 for bytes a zero memset still
@@ -140,7 +147,19 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
    simplification run a second time
    when simplification freed a slot's address.
-   After it, on VIR, in this order: `aggregate-copy`
+   A load through an address that a select chose is the choice of the two values when both are
+   known (`chosen_load_rewrite`: `std::min` hands on a reference; floats only as a minimum or maximum).
+   A `memcpy` call whose length became a constant of at most 128 bytes, its result unused, is the
+   copy itself.
+   A compare or a branch that a branch above it decides is a constant (`dominating_comparison`: integers
+   and pointers, a branch on a compare with a constant or on the value itself), and a jump that passes a
+   constant to a block that only tests it goes to the test's target (`condition-merge`), when what the
+   block's parameters are read for lies behind the other target.
+   The lanes of vectors have rules of their own (`simplify/lanes.cpp`): a vector rebuilt of its
+   own lanes is that vector, a lane of a splat or of an insert is the scalar.
+   After it, on VIR, in this order: `join-blocks-inlined` (`vir/pass/join-blocks.cpp`) makes the
+   chain of blocks that inlined calls leave one block, in which the passes that follow a slot's
+   bytes work; `slot-copies` again; `aggregate-copy`
    (`vir/pass/aggregate-copy.cpp`) copies records no further than needed: a
    temporary filled and copied once is filled at the copy's destination, a
    callee's memory result is written where it is copied to, and a zeroed
@@ -151,12 +170,94 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    (vsplat, `vpbroadcast`, `vpblendd`; from 16-, 32- and 64-bit stores; at -O0 and -O1 too, as
    `x86-vector-elements-below-o2`, where a set intrinsic's lanes are separate loads: a 32-byte
    load of narrower stores is not forwarded and stalls);
+   before them, x86-64, `vector-constants` (`vir/pass/vector-constants.cpp`) makes a vector
+   stored or inserted piece by piece from constants (a shuffle table, a literal) one `vconst`,
+   loaded whole from read-only data, and again after the second promotion;
    `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
    through a choice of slot addresses (a select or block parameter: an
    inlined function returning a reference to an argument) into a choice of
-   the loaded values, so that the slots can be promoted; then the second
-   promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
-   `vir/alias.cpp`).
+   the loaded values, so that the slots can be promoted;
+   `slot-forwarding` again (`slot-forwarding-joined`), for the stores that joining the blocks
+   brought to their loads, a stored `p2i` read back as its pointer (the address and length of a
+   `std::initializer_list`), and `dead-stores` behind it, which drops the `p2i` that only a dead
+   store read, so that the slot whose address it was no longer escapes;
+   `overwritten-stores-early` (`vir/pass/overwritten-stores.cpp`) drops a constructor's stores
+   and zero fills of a slot that the object assigned over it covers, by a store, a zero fill or a
+   copy of a constant length, before `slot-copies` runs again (the slot has one width then),
+   and `pair-loads`
+   (`vir/pass/pair-loads.cpp`) makes a load of bytes stored in pieces, or inside a wider store, of
+   the values stored (two floats are one `unpcklps`, the two halves of an inlined call's
+   16-byte result the vector they came from, the halves of a 32- or 64-byte vector `vjoin` and
+   `vhalf`, a struct of an int and a bool their bits shifted and or'ed,
+   a vector with only its lower half written that half twice, not a load that waits for two
+   stores), and
+   `slot-halves` (`vir/pass/slot-halves.cpp`) gives 8 bytes that hold two floats one width where
+   some accesses are whole and others of one float, also blocks apart (a point passed as an f64
+   in a loop that moves it along); then the second promotion
+   (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in `vir/alias.cpp`).  Promotion
+   makes 16 bytes that are used as one vector and by its halves or lanes one value too (a
+   rectangle computed on two paths and returned as two f64, a vector built from its elements):
+   a part written is put in the vector, a part read taken out of it; not where a part is an
+   integer of 4 bytes.
+   One of two objects chosen by a condition (`c ? a : b`) goes in registers as well: a copy from the
+   address chosen is split by the fields of all it may be (`slot-copies`), and a load through it, at
+   any constant offset and up to 16 bytes, is a choice between the slots' values
+   (`slot-address-loads`), also behind stores that cannot reach those slots (SPEC-vir 6.4: an address
+   only chosen and read through exposes no slot).  On x86-64 selects of float and vector registers
+   on one condition in a row share a branch, the moves of one side in front of it
+   (`x64_vir_vector_select`).
+   A `for` or `while` whose body loads something the loop does not change is turned round
+   (`rotate-loops`): the test once in front of it and then at its end, so that the load may leave
+   it (`hoist-loop-loads`); the body may not run at all, so before that it could not.  A sum
+   kept in memory (`for (...) *p += a[i];`) is carried in a register and still stored each round
+   (`loop-carried-loads`): the load waited for the store of the round before.  On x86-64 a sum
+   that a loop carries is an addition's first operand, whose register the result takes.
+   A loop that walks arrays by an int up to a count from outside (`i < n`) counts bytes instead:
+   one 64-bit offset that every access adds to its base, compared with `n * size` made in front
+   (`induction-offsets`), where the index does not overflow and the offset takes its place, or the
+   size is none that an address multiplies by.  `hoist-loop-loads-early` runs before it, for a
+   bound that is loaded (`i < s->n`).
+   A number that only goes between memory and vectors is loaded and stored as a float
+   (`vector-scalars`), and on x86-64 two computed doubles stored side by side are one vector
+   (`pair-stores`), as the lanes of one vector are on both targets.
+   What a loop does not change of an index is added to the base in front of it (`loop-bases`), so that
+   the counter alone is left; read with several scales that addresses have, it is one 64-bit counter.
+   `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's
+   complement and three operations otherwise), and an `and` where one side is zero, at every
+   vector width (`vir/pass/simplify/lanes.cpp`, `mask_choice_simplify`).
+   On x86-64 `x86-operators` makes such a choice between the two values a strict float compare
+   compared `minps`, `maxps`, `minpd` or `maxpd`, which give the second operand where the two are
+   equal or unordered, as the choice does; `<=` stays a compare.
+   On x86-64 both halves of a 128-bit product come from one `mul` (`wide-products`: a `mul` and a
+   `umulhi` of the same values in one block), not from an `imul` and a `mul`.
+   Between the two integers a compare is of, signed or unsigned, it is `pmin` or `pmax`, however the
+   compare is made (the signs turned over, or the maximum compared with one of the two).
+   An x86-64 conversion to a float, or a scalar `sqrtss`, writes only the low lane and so waits for
+   its register's old value: from `-O1`, not at `-Oz`, the lowering zeroes the register first
+   (`x64_vir_float_wait_break`), and an unsigned conversion of 8 or 16 bits is the signed one.
+   On x86-64 `lane-moves` (`vir/pass/lane-moves.cpp`), in front of `pair-loads` and again after
+   `join-blocks`, follows each byte of a private slot back to the vector it is from: a vector
+   put together of the lanes of one or two others is one shuffle (`vshuffle`), not a store of
+   each lane and a load that waits for them all.  Four numbers read side by side from memory, in
+   any order and with no write between, are one load and a shuffle; any four floats are joined two
+   by two; a scalar stored over one lane of a stored vector is inserted.
+   `lane-division` (`vir/pass/lane-division.cpp`, from `-O1`, behind `x86-operators`) divides
+   unsigned 16-bit lanes by one constant with `pmulhuw` and a shift, also a constant that only
+   inlining shows (`(x + 127) / 255` of a vector class); by anything else, lane by lane.
+   `math-calls` (`vir/pass/math-calls.cpp`, every level) computes the C library's `sqrt`,
+   `fmin`, `fmax`, `fabs` and their `f` forms in place, for C and C++ alike: `sqrt` by its
+   instruction, with the call kept on a cold path for an argument that may set `errno` (none with
+   `-fno-math-errno`; at `-O0` the call alone).  Not with `-fno-builtin`, a function defined in the
+   unit, or `-mgeneral-regs-only`.
+   `merge-stores` (`vir/pass/merge-stores.cpp`, from `-O1`) makes one store of constants stored
+   side by side, or of one value stored again and again (`v & 255` times `0x01010101`, then a
+   splat), up to 16 bytes; `merge-slot-stores` is the same for private slots alone and earlier,
+   where a copy of 8 or 16 bytes out of or into such a slot also becomes a load and a store, so
+   that `promote-again` takes the slot.  Not past an access of the same bytes or a call, not
+   narrower than a slot's loads can follow, no vector with `-mno-sse`/`-mgeneral-regs-only`, none
+   wider than the claimed alignment with `-mstrict-align`.
+   Late, after `join-blocks`, `pair-stores` (`vir/pass/pair-stores.cpp`) makes the two lanes of a
+   vector stored side by side the vector's store.
    From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has
    no effect and ends: its back edge is marked `finite` (C11 and later and C++ let a loop whose
    condition is not constant be taken to end, as clang; `-f[no-]finite-loops`), or a counter
@@ -165,7 +266,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    amount each round.
    Before `simplify`, `unroll` (`vir/pass/unroll.cpp`, on VIR after `canon`) unrolls in full a straight-line
    loop without calls whose counter, step and bound are constants, up to 16
-   iterations and 640 instructions;
+   iterations and 640 instructions; one that tests at its end (`do ... while`) too, also when
+   what it compares is two values a constant apart that move by constants (`p != end` with
+   `end = p + 64`, whatever `p` is: Skia's pipeline stages, whose loops run once);
    with `-fvectorize`, a loop of scalars only up to 8, longer ones being the
    vectorizer's.  Then `unroll-branches` (`vir/pass/unroll-branches.cpp`)
    unrolls in full a loop that branches or calls inside when a test of a
@@ -173,6 +276,10 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    at most 8 rounds and 480 instructions (a LEB128 decoder's byte loop); the
    values read after it go through slots that `promote-again` makes values
    again.
+   **Switches that choose values** (`vir/pass/switch-values.cpp`, on VIR, before condition merge): when
+   every case leads to one block with other arguments, or returns a value, the switch is a range check
+   and the arguments are computed: one value, two values and a compare, a product, a field of a packed
+   constant, or a bit that selects.  Constants that no register holds stay a jump table.
 6. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
    result is a value become one compare chain (arm64: `ccmp`).
 7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
@@ -181,7 +288,28 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the x86-64 target's own, after `join-blocks`): the elementwise max and min as `pmaxsw` and
    `pminsw`, `x + (y - z)` on integer lanes as `(x + y) - z` with z's load behind the sum (each
    load a memory operand), `pand` with all ones dropped, a shift by a constant vector count
-   by an immediate.
+   by an immediate, and with AVX-512 a blend by the mask of
+   a compare's lanes as a choice by their bits (`vbitsel`, one `vpternlogd`; the lanes
+   may be tested by their sign alone, `vpmovd2m`'s bits), a broadcast of a constant as
+   a constant vector.
+8a2. **Stepped counters** (`step-compare`, `vir/pass/step-compare.cpp`, on VIR, from `-O1`): a
+   compare of a counter with a constant, or a branch on it, beside the counter's step and its
+   last use, asks the stepped value: `n-- > 0` is `n1 >= 0`, `n--` is `n1 != -1`.  An order needs
+   a step that does not wrap.  x86-64 reads the flags an addition or subtraction leaves for a
+   compare of its result with zero, and the borrow for one with -1
+   (`x64_vir_flags_are_of_result`).
+8b2. **Float extremes** (`float-extremes`, `vir/pass/float-extremes.cpp`, on VIR, x86-64, every
+   level): the select between two floats by a strict compare of the two is `fmin` or `fmax`,
+   minss and maxss, which give the second operand where the two are equal or unordered.  One
+   operation reads each value once, so that load sinking leaves the second in memory.
+8c. **Load sinking** (`load-sink`, `vir/pass/load-sink.cpp`, on VIR, x86-64, after the passes
+   that move addresses): a load that one instruction reads moves to right in front of it, with
+   the address and the broadcast between that only it needs, past nothing that may write its
+   bytes.  A vector loaded in one type and read in another is loaded in that.  The lowering then
+   makes it the reader's memory operand: a scalar float's, a 256- or 512-bit vector's, one of 16
+   bytes that is aligned (a constant vector is), any of a fused multiply-add's three, and with AVX-512 a broadcast load
+   or a constant vector as `{1to16}` (`arch/x64/vir/folds.cpp`).  An integer's is a todo
+   (`src/test/vir/pass/load-sink/keep-todo-*`).
 8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
@@ -235,7 +363,7 @@ up.  An option overrides the level whatever their order.  The VIR clean-up passe
 
 | Option | From | What it does |
 |---|---|---|
-| `-frotate-loops` | `-O1` | the lowering puts a loop's test at its bottom |
+| `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
 | `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |

@@ -16,6 +16,21 @@ namespace codegen
 /* the allocator's float registers 16-31 */
 #define X64_VIR_HIGH_VECTORS UINT64_C(0xffff0000)
 
+/* selects of vector registers on one condition with nothing between them: they share a branch */
+struct X64SelectRun {
+    struct Choice {
+        int result, yes, no; /* registers */
+        int size;
+    };
+    std::array<Choice, 8> choice;
+    uint32_t count;
+    uint32_t condition;  /* the value, 0: no run */
+    uint32_t start, end; /* its records, behind the compare */
+    uint32_t label, label_else;
+    uint8_t code;       /* the condition's, true */
+    bool compare_flags; /* ... the compare's own: its setcc may go */
+};
+
 /* where one word of a call's arguments is */
 struct X64Argument {
     uint8_t reg = vir::VirRegisterNone; /* none: on the stack */
@@ -83,7 +98,6 @@ struct X64VirContext {
     /* of each group of the function's signature (x64_vir_parameters_place) */
     const X64ArgumentPosition *parameters;
     int general_temporary;
-    int64_t result_pointer_slot;
     uint32_t *label, *edge_labels, ret, compare_condition, compare_block,
         setcc_record;
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as
@@ -99,6 +113,7 @@ struct X64VirContext {
     bool map;
     unsigned probe, site;
     uint32_t map_block, map_value;
+    X64SelectRun select_run;
     unsigned dup;
     bool may_fall_through, scratch_register10;
     bool has_returns_twice;
@@ -116,6 +131,7 @@ struct X64VirContext {
     /* a 256- or 512-bit load the next instruction takes as its memory
      * operand: the value, and its address in AT&T form */
     uint32_t vector_load;
+    uint32_t vector_skip; /* the broadcast between, part of that operand */
     char vector_address[64];
     int memory_base, memory_index, scaled_index;
     uint8_t memory_shift, scaled_shift;
@@ -170,6 +186,22 @@ VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
 /* where param instruction i's value comes in */
 VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
                                     const vir::Insn *i);
+/* a vsplat of a constant, which needs no register for it: zero, all ones, or
+   a broadcast from the function's constant pool */
+VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
+                                     const vir::Insn *i);
+VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
+                                        const vir::Insn *i, int d);
+/* a vshuffle: the one or two instructions of its form (vir/byte-shuffle.h) */
+VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int low, int high);
+VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int a);
+VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
+                                 int d, int a, int b);
+/* a vconst: loaded from the function's vector constants */
+VPRIV void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
+                                         uint32_t v, const vir::Insn *i, int d);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit
@@ -210,8 +242,13 @@ VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
 VPRIV void vx_probe(X64VirContext *l_context, unsigned bit);
 VPRIV void x64_vir_simd_emit(X64VirContext *l_x64_vir_context, const char *op,
                              int d, int a, int b);
+VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
+                                    int d, int a, const char *memory);
+/* SSE2's instruction for one of VIR's operators on a vector of 16 bytes, "": none */
+VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in);
+/* (memory: the second operand's place, instead of b) */
 VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
-                            int b);
+                            int b, const char *memory);
 /* the same on 256-bit values: the VEX form of the instruction */
 VPRIV void x64_vir_x86_wide_emit(X64VirContext *context, uint32_t code, int d,
                                  int a, int b, vir::Type type,
@@ -235,11 +272,19 @@ VPRIV void x64_vir_switch_lower(X64VirContext *context11, uint32_t block,
                                 const vir::Insn *in, int selector);
 VPRIV bool x64_vir_fold_edits_check(X64VirContext *context12, uint32_t b,
                                     uint32_t pos, int keep);
-VPRIV uint32_t x64_vir_float_extremum(X64VirContext *context13, uint32_t b,
-                                      uint32_t cmp, const char **name,
-                                      uint32_t *dst, uint32_t *src);
+VPRIV const char *x64_vir_scalar_mnemonic(const vir::Insn &in);
 VPRIV bool x64_vir_vector_load_fold(X64VirContext *context14, uint32_t b,
                                     uint32_t v, int base, int index);
+VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
+                              int a, int b, int c);
+VPRIV bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
+                                     uint32_t v, uint32_t lane);
+VPRIV uint32_t x64_vir_splat_fold(X64VirContext *context, uint32_t b,
+                                  uint32_t v, uint64_t pattern);
+VPRIV uint32_t x64_vir_broadcast_embeds(X64VirContext *context, uint32_t b,
+                                        uint32_t v, int base, int index);
+VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
+                                       uint32_t v);
 VPRIV bool x64_vir_memory_next_fold(X64VirContext *context15, uint32_t b,
                                     uint32_t v);
 VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
@@ -260,8 +305,9 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context21, uint32_t v);
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context22,
                                       const vir::Insn *i, int dst, int src);
-VPRIV bool x64_vir_flags_are_of_and(X64VirContext *context23, int reg,
-                                    int size);
+VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context23, int reg,
+                                       int size, int64_t constant,
+                                       uint8_t *condition);
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context24, uint32_t b,
                                       uint32_t v, uint32_t value, int reg);
 VPRIV void x64_vir_insn_lower(X64VirContext *context25, uint32_t b, uint32_t v,
@@ -270,6 +316,9 @@ namespace x64
 {
 /* the largest alignment of a stack argument of call signature sig (System V;
    16 when none needs more) */
+/* whether call passes an argument on the stack */
+VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
+                                        const vir::Insn &call);
 VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
                                             uint32_t sig);
 /* a variadic function (System V): the unnamed argument registers into the register save

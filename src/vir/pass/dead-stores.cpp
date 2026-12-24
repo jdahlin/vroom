@@ -6,7 +6,7 @@
  * unless the slot is pinned (SPEC 6.4a: memory as the source wrote it).  The slots then named by
  * nothing are dropped by the row (codegen/vir/pass-table.cpp), so the frame is as if they never
  * were.  Required, at every level: it replaces the stores the old lowering left out as it emitted
- * (a slot that no load read).
+ * (a slot that no load read).  A p2i that only such a store read goes with it.
  */
 #include "common/int128.h"
 #include "common/scoped-cleanup.h"
@@ -77,8 +77,7 @@ uint32_t unread_copies_remove(vir::Function *f)
             if (*p < f->insn_count &&
                 vir::alias::slot_address(f, *p, &slot, &offset) &&
                 slot < f->slot_count &&
-                !(in.op == vir::Op::Memcpy && it.pos == 0 &&
-                  !(in.flags & vir::VirInsnFlagVol)))
+                !(in.op == vir::Op::Memcpy && it.pos == 0))
                 named[slot] = 1;
         }
     }
@@ -87,12 +86,37 @@ uint32_t unread_copies_remove(vir::Function *f)
         uint32_t slot = 0;
         int64_t offset = 0;
 
-        if (in.op != vir::Op::Memcpy || (in.flags & vir::VirInsnFlagVol) ||
+        if (in.op != vir::Op::Memcpy ||
             !vir::alias::slot_address(f, in.a, &slot, &offset) ||
             slot >= f->slot_count || named[slot] ||
             (f->slot[slot].flags & vir::VirSlotFlagPinned))
             continue;
         in = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+        removed++;
+    }
+    return removed;
+}
+
+/* the p2i that only a dead store read: a slot whose address it took escapes no more */
+uint32_t unread_addresses_remove(vir::Function *f)
+{
+    common::AutoFree read = static_cast<uint8_t *>(calloc(f->insn_count, 1));
+    uint32_t removed = 0;
+
+    if (!read)
+        return 0;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        for (const uint32_t *p = nullptr;
+             (p = vir::operand_iterator_next(&it));)
+            read[*p] = 1;
+    }
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        if (f->insns[v].op != vir::Op::P2i || read[v])
+            continue;
+        f->insns[v] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
         removed++;
     }
     return removed;
@@ -148,6 +172,9 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx)
     removed += vir::dead_stores::unread_copies_remove(f);
     if (!removed)
         return false;
+    /* (an unused one may be the exposure that the function's flags claim, as above) */
+    if (!(f->flags & vir::VirFunctionFlagExposure))
+        removed += vir::dead_stores::unread_addresses_remove(f);
     ctx->changes += removed;
     vir::function_compact(f);
     return true;

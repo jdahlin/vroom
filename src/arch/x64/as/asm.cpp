@@ -1516,6 +1516,10 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
 {
     static const auto evex_only = std::to_array<const char *const>({
+        "vcvtudq2pd",
+        "vcvtudq2ps",
+        "vcvttpd2udq",
+        "vcvttps2udq",
         "vpternlogd",
         "vpternlogq",
         "vpandd",
