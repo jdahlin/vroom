@@ -90,6 +90,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
         library_item(row.name).trait->marker = row.marker;
     copy_trait = lang_trait("copy");
     sized_trait = lang_trait("sized");
+    call_trait = lang_trait("fn_once");
     equal_trait = lang_trait("eq");
     compare_trait = lang_trait("partial_ord");
     clone_trait = lang_trait("clone");
@@ -106,8 +107,9 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
     total_trait = library_item("Eq").trait;
     display_trait = library_item("Display").trait;
     iterator_trait = library_item("Iterator").trait;
-    VCHECK(copy_trait && sized_trait && equal_trait && compare_trait &&
-           clone_trait && debug_trait && negate_trait && not_trait);
+    VCHECK(copy_trait && sized_trait && call_trait && equal_trait &&
+           compare_trait && clone_trait && debug_trait && negate_trait &&
+           not_trait);
 }
 
 bool Program::extends(const Trait &t, const Trait &wanted)
@@ -350,28 +352,83 @@ uint32_t Program::generic_count(const Function &f)
     return count;
 }
 
+const Environment *Program::kept(const Environment &in)
+{
+    auto *made = unit.pool.make<Environment>();
+    *made = in;
+    return made;
+}
+
+/* the stand-in says T: __Integer of what is one of the numbers' own types:
+   T is no more than a name for it */
+bool Program::is_transparent(const List<Path *> &bounds) const
+{
+    bool is_marked = false;
+    for (const Path *bound : bounds) {
+        const Trait *t = unit.trait_of_path(*bound);
+        is_marked = is_marked || (t && t->marker >= Marker::Integer);
+    }
+    return is_marked;
+}
+
 Type *Program::with_parameters(Type *definition)
 {
+    scope = nullptr;
+    if (definition->arguments.empty())
+        return definition;
     const Function &f = *definition->function;
-    OwnedArray<Type *> arguments;
-    for (Type *argument : definition->arguments) {
-        Type *made = types.unknown();
-        made->found = argument;
-        made->is_parameter = true;
-        arguments.append(made);
-    }
-    uint32_t next = 0;
+    OwnedArray<const Generic *> generics;
     if (f.trait) {
-        arguments[next++]->is_self = true;
+        generics.append(nullptr); /* Self */
         for (const Generic &g : f.trait->generics)
-            arguments[next++]->bounds = g.bounds;
+            generics.append(&g);
     } else if (f.impl) {
         for (const Generic &g : f.impl->generics)
-            arguments[next++]->bounds = g.bounds;
+            generics.append(&g);
     }
     for (const Generic &g : f.generics)
-        arguments[next++]->bounds = g.bounds;
-    return types.definition(definition->function, unit.pool.list(arguments));
+        generics.append(&g);
+    OwnedArray<Type *> arguments;
+    for (uint32_t i = 0; i < generics.size(); i++) {
+        Type *argument = definition->arguments[i];
+        const Generic *g = generics[i];
+        if (g && is_transparent(g->bounds)) {
+            arguments.append(argument);
+            continue;
+        }
+        TypeParameter made{.name = unit.intern("Self"),
+                           .stands_for = argument,
+                           .is_self = true};
+        if (g)
+            made = {.name = g->name,
+                    .stands_for = argument,
+                    .may_be_unsized = g->may_be_unsized,
+                    .bounds = g->bounds};
+        arguments.append(types.parameter(made));
+    }
+    Type *viewed =
+        types.definition(definition->function, unit.pool.list(arguments));
+    auto *made = unit.pool.make<GenericScope>();
+    scope = made;
+    /* (an impl's own trait and Self may need the bounds) */
+    made->in = {.inner = f.generics, .arguments = viewed->arguments};
+    if (f.trait) {
+        made->in.outer = f.trait->generics;
+        made->in.self = viewed->arguments[0];
+        made->in.arguments.items++;
+        made->in.arguments.count--;
+    } else if (f.impl) {
+        made->in.outer = f.impl->generics;
+    }
+    for (Type *argument : viewed->arguments)
+        if (argument->is(Type::Kind::Parameter))
+            argument->parameter->bounds_in = &made->in;
+    made->in = environment_of(viewed);
+    OwnedArray<Type *> subjects;
+    subjects.resize(made->in.outer.predicates.count +
+                    made->in.inner.predicates.count);
+    made->subjects = unit.pool.list(subjects);
+    return viewed;
 }
 
 Environment Program::environment_of(Type *definition)

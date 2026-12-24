@@ -23,14 +23,45 @@ bool Unit::is_primitive(Name name) const
 
 /* ---- a module's names ---- */
 
+/* where the chain with m's entry for the name begins */
+Definitions **Unit::definitions_at(const Module *m, Name name) const
+{
+    constexpr uint64_t multiplier = 0x9e3779b97f4a7c15;
+    constexpr uint32_t high = 32;
+    uint64_t hash = (std::bit_cast<uintptr_t>(m) + name.id) * multiplier;
+    auto at =
+        static_cast<uint32_t>((hash >> high) & (definition_buckets.size() - 1));
+    return const_cast<Definitions **>(&definition_buckets[at]);
+}
+
 Definitions *Unit::definitions(const Module *m, Name name) const
 {
-    if (!name)
+    if (!name || definition_buckets.empty())
         return nullptr;
-    Definitions *d = names[name.id].first;
-    while (d && d->module != m)
-        d = d->next_of_name;
+    Definitions *d = *definitions_at(m, name);
+    while (d && (d->module != m || d->name != name))
+        d = d->next_of_hash;
     return d;
+}
+
+void Unit::grow_definitions()
+{
+    constexpr uint32_t least = 1024;
+    OwnedArray<Definitions *> old;
+    for (Definitions *d : definition_buckets)
+        old.append(d);
+    definition_buckets.resize(0);
+    definition_buckets.resize(std::max(old.size() * 2, least));
+    for (Definitions *&d : definition_buckets)
+        d = nullptr;
+    for (Definitions *d : old)
+        while (d) {
+            Definitions *next = d->next_of_hash;
+            Definitions **bucket = definitions_at(d->module, d->name);
+            d->next_of_hash = *bucket;
+            *bucket = d;
+            d = next;
+        }
 }
 
 Definitions *Unit::define(Module *m, Name name)
@@ -41,8 +72,11 @@ Definitions *Unit::define(Module *m, Name name)
     d->name = name;
     d->module = m;
     if (name) {
-        d->next_of_name = names[name.id].first;
-        names[name.id].first = d;
+        if (definition_count++ >= definition_buckets.size())
+            grow_definitions();
+        Definitions **bucket = definitions_at(m, name);
+        d->next_of_hash = *bucket;
+        *bucket = d;
     }
     if (m->last)
         m->last->next_in_module = d;
@@ -225,6 +259,8 @@ class Collector
     Unit &unit;
     /* a round of the imports named something new */
     bool changed = false;
+    /* `use` binds what may not be named there */
+    bool takes_private = false;
 };
 
 /* the entry an item takes in one namespace */
@@ -383,7 +419,8 @@ static bool same(const Definitions &a, const Definitions &b, Namespace n)
 {
     if (n == Namespace::Type)
         return a.adt == b.adt && a.alias == b.alias && a.trait == b.trait &&
-               a.submodule == b.submodule;
+               a.submodule == b.submodule &&
+               a.struct_variant == b.struct_variant;
     return a.function == b.function && a.constant == b.constant &&
            a.variant == b.variant && a.constructor == b.constructor;
 }
@@ -392,13 +429,16 @@ static bool same(const Definitions &a, const Definitions &b, Namespace n)
 void Collector::bind(Import &i, Definitions &to, const Definitions &from,
                      Namespace n)
 {
+    const Binding &given = from.binding(n);
     if (!from.has(n) || &to == &from)
+        return;
+    if (!i.all && !takes_private && !sees(i.in, given.visibility))
         return;
     if (!i.is_resolved)
         i.is_narrowed = true;
     i.is_resolved = true;
     Binding &binding = to.binding(n);
-    Visibility wanted = narrower(i.visibility, from.binding(n).visibility);
+    Visibility wanted = narrower(i.visibility, given.visibility);
     /* (a `use` that says less than the item is never narrowed) */
     if (wanted.in == i.visibility.in)
         i.is_narrowed = false;
@@ -406,7 +446,8 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
         bool is_glob = binding.by && binding.by->all;
         if (i.all) {
             /* reference.items.use.glob.shadowing */
-            if (is_glob && !same(to, from, n) && !binding.is_ambiguous) {
+            if (is_glob && !binding.is_ambiguous &&
+                (given.is_ambiguous || !same(to, from, n))) {
                 binding.is_ambiguous = true;
                 changed = true;
             }
@@ -421,15 +462,19 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
             return;
         }
     }
-    if (to.has(n) && binding.by == &i && same(to, from, n))
+    /* (what is ambiguous in a module is through a `*` of it) */
+    const bool is_ambiguous = i.all && given.is_ambiguous;
+    if (to.has(n) && binding.by == &i && same(to, from, n) &&
+        binding.is_ambiguous == is_ambiguous)
         return;
     changed = true;
-    binding = {.visibility = wanted, .by = &i};
+    binding = {.visibility = wanted, .by = &i, .is_ambiguous = is_ambiguous};
     if (n == Namespace::Type) {
         to.adt = from.adt;
         to.alias = from.alias;
         to.trait = from.trait;
         to.submodule = from.submodule;
+        to.struct_variant = from.struct_variant;
     } else {
         to.function = from.function;
         to.constant = from.constant;
@@ -447,9 +492,10 @@ void Collector::variants(Import &i, Adt &a, Visibility visibility)
         Name name = v.name;
         if (!i.all)
             name = i.name;
-        Definitions from{.name = v.name, .variant = &v};
-        from.value.visibility = visibility;
-        bind(i, *unit.define(i.in, name), from, Namespace::Value);
+        Definitions from{.name = v.name, .struct_variant = &v, .variant = &v};
+        from.type.visibility = from.value.visibility = visibility;
+        for (Namespace n : {Namespace::Type, Namespace::Value})
+            bind(i, *unit.define(i.in, name), from, n);
     }
 }
 
@@ -509,7 +555,7 @@ void Collector::report(Import &i)
     if (i.is_resolved) {
         /* (what is private on the way to it) */
         Namespace n = Namespace::Type;
-        if (i.made && !i.made->has(n))
+        if (i.made && i.made->type.by != &i && i.made->value.by == &i)
             n = Namespace::Value;
         uint32_t before = unit.errors;
         unit.resolve(path, segments, n, true);
@@ -547,6 +593,11 @@ void Collector::resolve_imports()
             if (i->all)
                 import_all(*i);
     } while (changed && !unit.errors && --rounds);
+    /* (what is private everywhere is so said, and bound after all) */
+    takes_private = true;
+    for (Import *i : unit.imports)
+        if (!i->all && !i->is_resolved)
+            import(*i);
     for (Import *i : unit.imports)
         report(*i);
 }

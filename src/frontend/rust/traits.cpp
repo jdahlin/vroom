@@ -127,22 +127,6 @@ TraitRef Program::super_ref(const TraitRef &of, const Path &super)
     return convert_trait(super, of.self(), in, false);
 }
 
-TraitRef Program::ascend(const TraitRef &from, const Trait &wanted)
-{
-    if (from.trait == &wanted)
-        return from;
-    constexpr uint32_t deepest = 100;
-    if (!from || depth > deepest || !extends(*from.trait, wanted))
-        return {};
-    depth++;
-    TraitRef found;
-    for (const Path *super : from.trait->supertraits)
-        if (!found)
-            found = ascend(super_ref(from, *super), wanted);
-    depth--;
-    return found;
-}
-
 static bool declares_type(const Trait &t, Name name)
 {
     bool declares = false;
@@ -167,36 +151,155 @@ TraitRef Program::declaring(const TraitRef &from, Name name)
     return found;
 }
 
-/* the parameter's bounds are those of its declaration and of the `where`s */
-TraitRef Program::bounded(Type *parameter, const Trait &t,
-                          const Environment &in)
+/* ---- bounds ---- */
+
+/* from, and what its supertraits are, where they are `wanted` */
+void Program::collect_bounds(const Bound &from, const Trait &wanted,
+                             OwnedArray<const Bound *> &out)
 {
-    OwnedArray<const Path *> bounds;
-    for (const Path *bound : parameter->bounds)
-        bounds.append(bound);
-    for (const Generics *generics : {&in.outer, &in.inner})
-        for (const Predicate &p : generics->predicates)
-            if (TypeTable::parameter_of(convert(*p.type, in)) == parameter)
-                for (const Path *bound : p.bounds)
-                    bounds.append(bound);
-    TraitRef found;
-    if (parameter->is_self)
-        found = ascend(in.trait, t);
-    for (const Path *bound : bounds) {
-        const Trait *of = unit.trait_of_path(*bound);
-        if (!of || !extends(*of, t))
-            continue;
-        TraitRef other = ascend(convert_trait(*bound, parameter, in, false), t);
-        bool is_same = true;
-        for (uint32_t i = 1; found && i < found.arguments.count; i++)
-            is_same = is_same && TypeTable::known(found.arguments[i]) ==
-                                     TypeTable::known(other.arguments[i]);
-        /* (T: Mul<f32> + Mul<T>: either) */
-        if (!is_same)
-            return open_ref(t, parameter);
-        found = other;
+    constexpr uint32_t deepest = 100;
+    if (!from.trait || depth > deepest || !extends(*from.trait.trait, wanted))
+        return;
+    auto *made = unit.pool.make<Bound>();
+    *made = from;
+    if (from.trait.trait == &wanted) {
+        out.append(made);
+        return;
     }
-    return found;
+    depth++;
+    const TraitRef &of = from.trait;
+    const Environment *in =
+        kept({.outer = of.trait->generics,
+              .arguments = {.items = of.arguments.items + 1,
+                            .count = of.arguments.count - 1},
+              .self = of.self(),
+              .trait = of});
+    for (const Path *super : of.trait->supertraits)
+        collect_bounds({.trait = super_ref(of, *super),
+                        .path = super,
+                        .in = in,
+                        .by = made},
+                       wanted, out);
+    depth--;
+}
+
+void Program::collect_bounds(const List<Path *> &paths, Type *self,
+                             const Environment &in, const Trait &wanted,
+                             OwnedArray<const Bound *> &out)
+{
+    constexpr uint32_t deepest = 100;
+    for (const Path *path : paths) {
+        const Trait *of = unit.trait_of_path(*path);
+        if (!of || depth > deepest || !extends(*of, wanted))
+            continue;
+        depth++;
+        collect_bounds({.trait = convert_trait(*path, self, in, false),
+                        .path = path,
+                        .in = &in},
+                       wanted, out);
+        depth--;
+    }
+}
+
+Match Program::match_bounds(const TraitRef &wanted, bool commits,
+                            const Bound *&by)
+{
+    by = nullptr;
+    Type *self = types.resolve(wanted.self(), false);
+    if (!scope || !self->has_parameter)
+        return Match::None;
+    OwnedArray<const Bound *> bounds;
+    if (self->is(Type::Kind::Parameter)) {
+        const TypeParameter &p = *self->parameter;
+        if (p.is_self)
+            collect_bounds({.trait = scope->in.trait}, *wanted.trait, bounds);
+        collect_bounds(p.bounds, self, *p.bounds_in, *wanted.trait, bounds);
+    }
+    /* (a predicate's type may need the ones before it) */
+    uint32_t n = 0;
+    for (const Generics *generics : {&scope->in.outer, &scope->in.inner})
+        for (const Predicate &p : generics->predicates) {
+            if (n == scope->known_subjects && !scope->is_converting) {
+                scope->is_converting = true;
+                scope->subjects[n] =
+                    types.resolve(convert(*p.type, scope->in), false);
+                scope->is_converting = false;
+                scope->known_subjects++;
+            }
+            if (n < scope->known_subjects && scope->subjects[n] == self)
+                collect_bounds(p.bounds, self, scope->in, *wanted.trait,
+                               bounds);
+            n++;
+        }
+    size_t before = types.mark();
+    for (const Bound *bound : bounds) {
+        size_t mark = types.mark();
+        bool fits = true, is_same = by != nullptr;
+        for (uint32_t i = 1; i < wanted.arguments.count; i++) {
+            Type *argument = bound->trait.arguments[i];
+            is_same =
+                is_same && types.resolve(argument, false) ==
+                               types.resolve(by->trait.arguments[i], false);
+            fits = fits && types.unify(argument, wanted.arguments[i]);
+        }
+        types.undo(mark);
+        /* (T: A + B, both of which are C) */
+        if (!fits || is_same)
+            continue;
+        if (by)
+            return Match::Several;
+        by = bound;
+    }
+    if (!by)
+        return Match::None;
+    for (uint32_t i = 1; commits && i < wanted.arguments.count; i++)
+        types.unify(by->trait.arguments[i], wanted.arguments[i]);
+    if (!commits)
+        types.undo(before);
+    return Match::One;
+}
+
+Type *Program::bounded_type(const Bound &by, Name name)
+{
+    for (const Bound *b = &by; b; b = b->by)
+        if (b->path)
+            for (const TypeBinding &binding : b->path->last().bindings)
+                if (binding.name == name)
+                    return convert(*binding.type, *b->in);
+    OwnedArray<Type *> arguments;
+    for (Type *argument : by.trait.arguments)
+        arguments.append(types.resolve(argument, false));
+    for (Type *t = scope->projected; t; t = t->parameter->next) {
+        const TypeParameter &p = *t->parameter;
+        bool is_same = p.name == name && p.from.trait == by.trait.trait;
+        for (uint32_t i = 0; is_same && i < arguments.size(); i++)
+            is_same = p.from.arguments[i] == arguments[i];
+        if (is_same)
+            return t;
+    }
+    TypeParameter made{.name = name,
+                       .from = {.trait = by.trait.trait,
+                                .arguments = unit.pool.list(arguments)},
+                       .stands_for = types.unit_type,
+                       .next = scope->projected};
+    for (const Alias *a : by.trait.trait->types)
+        if (a->name == name)
+            made.bounds = a->bounds;
+    made.bounds_in = kept({.outer = by.trait.trait->generics,
+                           .arguments = {.items = made.from.arguments.items + 1,
+                                         .count = arguments.size() - 1},
+                           .self = made.from.self(),
+                           .trait = made.from});
+    for (Type *&argument : arguments)
+        argument = types.erase(argument);
+    /* (a type the bounds do not hold for is not instantiated with) */
+    Type *found = nullptr;
+    TraitRef erased{.trait = by.trait.trait,
+                    .arguments = unit.pool.list(arguments)};
+    if (project(erased, name, found) == Match::One && found)
+        made.stands_for = types.erase(found);
+    scope->projected = types.parameter(made);
+    return scope->projected;
 }
 
 /* ---- associated types ---- */
@@ -241,6 +344,12 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
 Match Program::project(const TraitRef &from, Name name, Type *&result)
 {
     result = nullptr;
+    const Bound *by = nullptr;
+    Match bounded = match_bounds(from, true, by);
+    if (bounded == Match::One)
+        result = bounded_type(*by, name);
+    if (bounded != Match::None)
+        return bounded;
     if (from.trait->marker == Marker::Callable) {
         Type *f = TypeTable::known(from.self());
         if (f->is(Type::Kind::Definition))
@@ -287,8 +396,7 @@ Type *Program::associated_type(Type *of, Name name)
         if (!declares_type(*t, name))
             continue;
         TraitRef from = open_ref(*t, of);
-        FoundImpl found;
-        if (find_impl(from, false, found) != Match::None)
+        if (satisfies(from, false) != Match::None)
             return associated_type(from, name);
     }
     return nullptr;
@@ -446,6 +554,10 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     Type *t = TypeTable::known(wanted.self());
     if (t->is_open() && trait.marker != Marker::Always)
         return Match::Several;
+    const Bound *by = nullptr;
+    Match bounded = match_bounds(wanted, commits, by);
+    if (bounded != Match::None)
+        return bounded;
     FoundImpl found;
     switch (trait.marker) {
     case Marker::Always:

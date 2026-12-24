@@ -40,6 +40,25 @@ struct FoundImpl {
     List<Type *> arguments;
 };
 
+/* what the body being checked knows of types: its generics' bounds, and in a
+   trait's function that Self has the trait */
+struct GenericScope {
+    Environment in;
+    /* the types of in's `where` predicates, as far as they are converted */
+    List<Type *> subjects;
+    uint32_t known_subjects = 0;
+    bool is_converting = false;
+    Type *projected = nullptr; /* TypeParameter::next */
+};
+
+/* a bound, and what named it: T: A, where trait A: B<Item = u8> */
+struct Bound {
+    TraitRef trait;
+    const Path *path = nullptr;
+    const Environment *in = nullptr;
+    const Bound *by = nullptr;
+};
+
 /* how many impls of a trait may be meant; a type not found yet may match
    several */
 enum class Match : uint8_t { None, One, Several };
@@ -116,11 +135,14 @@ class Program
     Function *prelude_function(const char *name) const;
 
     /* ---- functions ---- */
-    /* the bounds of a parameter's type (Type::is_parameter) say it has t:
-       with which arguments, unknown ones if they say several; or none */
-    TraitRef bounded(Type *parameter, const Trait &t, const Environment &in);
-    /* the instance with its generic arguments as parameters */
+    /* the bounds in scope say that wanted.self() has the trait; the only one
+       that does is `by` */
+    Match match_bounds(const TraitRef &wanted, bool commits, const Bound *&by);
+    /* the instance with parameters as its generic arguments, whose bounds the
+       scope is */
     Type *with_parameters(Type *definition);
+    /* of the function being checked; null: nothing generic is */
+    GenericScope *scope = nullptr;
     Environment environment_of(Type *definition);
     SignatureTypes signature_of(Type *definition);
     /* a trait's function as the impl for its Self has it, or itself (its
@@ -177,6 +199,8 @@ class Program
 
     /* ---- constants ---- */
     /* an integer, bool or char constant's bits */
+    /* the part of the checked e that is reached and overflows, or null */
+    const Expression *overflowing(const Expression *e, const Environment &in);
     Evaluation evaluate(const Expression &e, Type *type, const Environment &in,
                         uint64_t &bits);
     /* the constant or static a path names, or null */
@@ -201,7 +225,8 @@ class Program
     Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,
           *compare_trait = nullptr, *clone_trait = nullptr,
           *debug_trait = nullptr, *display_trait = nullptr,
-          *iterator_trait = nullptr, *sized_trait = nullptr;
+          *iterator_trait = nullptr, *sized_trait = nullptr,
+          *call_trait = nullptr;
     /* the trait of an operator, by Operator, and of the one that assigns */
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};
@@ -217,14 +242,22 @@ class Program
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);
+    void collect_bounds(const Bound &from, const Trait &wanted,
+                        OwnedArray<const Bound *> &out);
+    void collect_bounds(const List<Path *> &paths, Type *self,
+                        const Environment &in, const Trait &wanted,
+                        OwnedArray<const Bound *> &out);
+    /* the type of a bounded type's trait: what a bound says it is, or a
+       parameter of its own */
+    Type *bounded_type(const Bound &by, Name name);
+    bool is_transparent(const List<Path *> &bounds) const;
+    const Environment *kept(const Environment &in);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Match is_callable(const TraitRef &wanted, bool commits);
     bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
     bool bound_holds(const Path &bound, Type *of, const Environment &in,
                      Unmet &missing);
-    /* from, or the supertrait of it that is `wanted` */
-    TraitRef ascend(const TraitRef &from, const Trait &wanted);
-    /* ... that declares the type */
+    /* from, or the supertrait of it that declares the type */
     TraitRef declaring(const TraitRef &from, Name name);
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
                           bool uses_defaults);

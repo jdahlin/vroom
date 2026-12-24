@@ -26,6 +26,7 @@ struct CompileOptions {
     /* --sysroot: where core's own sources are looked for; null: nowhere, the
        stand-in's are used */
     const char *sysroot = nullptr;
+    bool is_msvc = false; /* cfg(target_env = "msvc") */
     int errfd = 2;
 };
 

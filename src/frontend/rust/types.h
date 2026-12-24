@@ -47,6 +47,24 @@ struct TraitRef {
     }
 };
 
+struct Environment;
+
+/* what a generic's body knows of its T, of Self in a trait, or of a type of
+   such a one's trait (T::Item): the bounds.  While an instance is checked it
+   is a type of its own, whatever type it stands for there; the lowering has
+   only that one (TypeTable::erase) */
+struct TypeParameter {
+    Name name;
+    /* <T as from>::name; none: a parameter */
+    TraitRef from;
+    Type *stands_for = nullptr;
+    bool is_self = false;
+    bool may_be_unsized = false;
+    List<Path *> bounds;
+    const Environment *bounds_in = nullptr;
+    Type *next = nullptr; /* the scope's next projected one */
+};
+
 struct Type {
     enum class Kind : uint8_t {
         Bool,
@@ -65,6 +83,7 @@ struct Type {
         Definition, /* the type of a function's name: its instance for the
                        arguments (its impl's, then its own; a trait's
                        function: Self, the trait's, then its own) */
+        Parameter,
         Unknown,
     };
     enum class Unknown : uint8_t { Any, Integer, Float };
@@ -75,6 +94,7 @@ struct Type {
     uint8_t bits = 0;
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
+    bool has_parameter = false;
     /* how many types it is written with, at most most_parts */
     static constexpr uint32_t most_parts = 1u << 30;
     uint32_t parts = 1;
@@ -86,12 +106,7 @@ struct Type {
     /* what an unknown was found to be */
     Type *found = nullptr;
     uint32_t serial = 0; /* an unknown's, by when it was made */
-    /* while an instance of a generic function is checked, the type its T or a
-       trait's Self stands for: an unknown that is found.  What the source
-       says of it are T's bounds and the trait of Self */
-    bool is_parameter = false;
-    bool is_self = false; /* a trait's Self */
-    List<Path *> bounds;
+    TypeParameter *parameter = nullptr;
 
     Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
@@ -116,7 +131,8 @@ struct Type {
     }
     bool is_unsized() const
     {
-        return kind == Kind::Str || kind == Kind::Slice;
+        return kind == Kind::Str || kind == Kind::Slice ||
+               (kind == Kind::Parameter && parameter->may_be_unsized);
     }
     bool is_number() const
     {
@@ -159,8 +175,9 @@ class TypeTable
 
     /* t, or what it was found to be, as far as its outermost part */
     static Type *known(Type *t);
-    /* the T that t was written as, or null */
-    static Type *parameter_of(Type *t);
+    Type *parameter(const TypeParameter &of);
+    /* t with the types its parameters stand for */
+    Type *erase(Type *t);
     /* t with everything found put in.  defaults: a number nothing decides is
        an i32 or f64 (reference.expressions.literal) */
     Type *resolve(Type *t, bool defaults);
@@ -190,6 +207,7 @@ class TypeTable
     void bind(Type *variable, Type *to);
     bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
+    void write(OwnedArray<char> &out, Name name);
     void write_list(List<Type *> list, OwnedArray<char> &out);
 
     Unit &unit;

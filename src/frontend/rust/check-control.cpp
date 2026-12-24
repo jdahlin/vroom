@@ -109,7 +109,7 @@ void Checker::check_condition(Expression *e)
         demand(e, types.boolean);
         return;
     }
-    if (depth > deepest_nesting) {
+    if (depth > deepest_nesting || port::stack_guard_low()) {
         unit.unsupported(e->at, "a condition of this many parts");
         return;
     }
@@ -251,11 +251,8 @@ Type *Checker::for_element(Expression *e)
         }
     }
     e->source = LoopSource::Iterator;
-    FoundImpl found;
     const Trait &iterator = *program.iterator_trait;
-    if (t->is(Type::Kind::Unknown) ||
-        program.find_impl(program.standard_ref(iterator, t), true, found) ==
-            Match::None) {
+    if (t->is(Type::Kind::Unknown) || !program.satisfies(t, iterator)) {
         Spelled spelled(types, t);
         unit.error(over->at, "E0277", "`%s` is not an iterator",
                    spelled.c_str());

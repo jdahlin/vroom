@@ -50,8 +50,8 @@ static bool is_repetition(TokenKind kind)
 /* after $: ( ... ) separator? operator */
 void Parser::macro_repetition(MacroNodes &out, Location dollar)
 {
-    constexpr uint32_t deepest = 100;
-    if (++depth > deepest) {
+    depth++;
+    if (is_too_deep()) {
         unsupported("a repetition nested this deep");
         depth--;
         return;
@@ -88,17 +88,19 @@ void Parser::macro_repetition(MacroNodes &out, Location dollar)
         return;
     }
     advance();
-    bool may_be_empty = out.is_matcher && !repeat.has_separator;
+    bool may_be_empty = true;
     for (uint32_t i = start + 1; i < out.nodes.size(); i++) {
         const MacroNode &n = out.nodes[i];
-        may_be_empty = may_be_empty && ((n.kind == MacroNode::Kind::Variable &&
-                                         n.fragment == Fragment::Visibility) ||
-                                        (n.kind == MacroNode::Kind::Repeat &&
-                                         n.operation != TokenKind::Plus));
+        may_be_empty = may_be_empty &&
+                       ((n.kind == MacroNode::Kind::Variable &&
+                         n.fragment == Fragment::Visibility) ||
+                        (n.kind == MacroNode::Kind::Repeat &&
+                         (n.operation != TokenKind::Plus || n.may_be_empty)));
         if (n.kind == MacroNode::Kind::Repeat)
             i = n.other;
     }
-    if (may_be_empty) {
+    repeat.may_be_empty = may_be_empty;
+    if (may_be_empty && out.is_matcher && !repeat.has_separator) {
         unit.error(dollar, nullptr, "repetition matches empty token tree");
         stop();
         return;
@@ -261,6 +263,46 @@ void Parser::macro_definition(const Attributes &given)
 
 /* ---- matching ---- */
 
+/* ... with a fragment that another macro matched, which is one token
+   (reference.macros-by-example.transcription.fragment) */
+bool Parser::group_begins(Fragment wanted) const
+{
+    const Fragment given = current.fragment;
+    switch (wanted) {
+    case Fragment::Expression:
+        return given == Fragment::Expression || given == Fragment::Literal ||
+               given == Fragment::Block || given == Fragment::Path;
+    case Fragment::Literal: {
+        if (given != Fragment::Expression)
+            return given == Fragment::Literal;
+        uint32_t n = 1;
+        if (ahead(n).kind == TokenKind::Minus)
+            n++;
+        Token first = ahead(n);
+        bool is_literal = (first.kind >= TokenKind::Integer &&
+                           first.kind <= TokenKind::Byte) ||
+                          first.kind == TokenKind::True ||
+                          first.kind == TokenKind::False;
+        return is_literal && ahead(n + 1).kind == TokenKind::CloseGroup;
+    }
+    case Fragment::Type:
+        return given == Fragment::Type || given == Fragment::Path;
+    case Fragment::Block:
+        return given == Fragment::Block || given == Fragment::Expression ||
+               given == Fragment::Literal;
+    case Fragment::Meta:
+    case Fragment::Path:
+    case Fragment::Pattern:
+    case Fragment::PatternAlternative:
+        return given != Fragment::Block;
+    case Fragment::Identifier:
+    case Fragment::Lifetime:
+        return false;
+    default:
+        return true;
+    }
+}
+
 /* whether a fragment may start with the current token: the rule is given up
    if not; what then does not parse is an error
    (reference.macros-by-example.transcription.fragment) */
@@ -295,16 +337,16 @@ bool Parser::begins(Fragment fragment) const
     case TokenKind::SelfValue:
     case TokenKind::SelfType:
     case TokenKind::Super:
-    case TokenKind::OpenGroup:
         is_type = true;
         break;
     default:
         break;
     }
-    const bool is_group = at(TokenKind::OpenGroup);
+    if (at(TokenKind::OpenGroup))
+        return group_begins(fragment);
     switch (fragment) {
     case Fragment::Block:
-        return at(TokenKind::LeftBrace) || is_group;
+        return at(TokenKind::LeftBrace);
     case Fragment::Expression:
         switch (current.kind) {
         case TokenKind::Minus:
@@ -339,11 +381,11 @@ bool Parser::begins(Fragment fragment) const
     case Fragment::Lifetime:
         return at(TokenKind::Lifetime);
     case Fragment::Literal:
-        return is_literal || is_group || at(TokenKind::Minus) ||
-               at(TokenKind::True) || at(TokenKind::False);
+        return is_literal || at(TokenKind::Minus) || at(TokenKind::True) ||
+               at(TokenKind::False);
     case Fragment::Meta:
     case Fragment::Path:
-        return is_word || is_group || at(TokenKind::PathSeparator) ||
+        return is_word || at(TokenKind::PathSeparator) ||
                at(TokenKind::DollarCrate) ||
                (fragment == Fragment::Path &&
                 (at(TokenKind::Less) || at(TokenKind::ShiftLeft)));
@@ -352,13 +394,12 @@ bool Parser::begins(Fragment fragment) const
             return true;
         [[fallthrough]];
     case Fragment::PatternAlternative:
-        return is_literal || is_word || is_group ||
-               at(TokenKind::DollarCrate) || at(TokenKind::LeftParenthesis) ||
-               at(TokenKind::LeftBracket) || at(TokenKind::And) ||
-               at(TokenKind::AndAnd) || at(TokenKind::Minus) ||
-               at(TokenKind::DotDot) || at(TokenKind::DotDotEqual) ||
-               at(TokenKind::PathSeparator) || at(TokenKind::Less) ||
-               at(TokenKind::ShiftLeft);
+        return is_literal || is_word || at(TokenKind::DollarCrate) ||
+               at(TokenKind::LeftParenthesis) || at(TokenKind::LeftBracket) ||
+               at(TokenKind::And) || at(TokenKind::AndAnd) ||
+               at(TokenKind::Minus) || at(TokenKind::DotDot) ||
+               at(TokenKind::DotDotEqual) || at(TokenKind::PathSeparator) ||
+               at(TokenKind::Less) || at(TokenKind::ShiftLeft);
     case Fragment::Type:
         return is_type || at(TokenKind::For) || at(TokenKind::Impl) ||
                at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
@@ -366,7 +407,7 @@ bool Parser::begins(Fragment fragment) const
     case Fragment::Visibility:
         return is_type || is_word || at(TokenKind::Comma);
     default:
-        return true;
+        return !closes(current.kind);
     }
 }
 
@@ -670,8 +711,7 @@ void Parser::go_back(const Stream &to)
    what follows the call.  false: it cannot be expanded, which is reported */
 bool Parser::expand(const MacroRules &m, const Path &name, Stream &outside)
 {
-    constexpr uint32_t most_expansions = 128;
-    if (expansions >= most_expansions) {
+    if (expansions >= unit.recursion_limit) {
         unit.error(name.at, nullptr,
                    "recursion limit reached while expanding `%.*s!`",
                    unit.length_of(m.name), unit.text_of(m.name));
@@ -714,6 +754,8 @@ bool Parser::expand(const MacroRules &m, const Path &name, Stream &outside)
                    unit.length_of(m.name), unit.text_of(m.name));
     } else {
         std::string_view found = unit.text_at(tokens[farthest]);
+        if (tokens[farthest].kind == TokenKind::OpenGroup)
+            found = "a macro's fragment";
         unit.error(tokens[farthest].at, nullptr,
                    "no rules of `%.*s!` expected the token `%.*s`",
                    unit.length_of(m.name), unit.text_of(m.name),
@@ -819,9 +861,9 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
     advance();
     const bool braces = at(TokenKind::LeftBrace);
     const TokenKind after = tokens[closing(position) + 1].kind;
+    /* (m!() that ends a block is an expression) */
     const bool is_statement =
-        after == TokenKind::Semicolon || after == TokenKind::RightBrace ||
-        after == TokenKind::End ||
+        after == TokenKind::Semicolon ||
         (braces && after != TokenKind::Dot && after != TokenKind::Question);
     const MacroRules *m = find_macro(unit, *name, textual);
     if (!is_statement || (!m && !braces)) {

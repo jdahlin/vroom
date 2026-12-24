@@ -54,7 +54,6 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
 
 bool Checker::coerce(Expression *e, Type *to)
 {
-    Type *written = to;
     Type *from = TypeTable::known(e->type);
     to = TypeTable::known(to);
     if (from == to)
@@ -82,7 +81,7 @@ bool Checker::coerce(Expression *e, Type *to)
         adjust(e, Adjustment::FunctionValue, to);
         return true;
     }
-    return types.unify(e->type, written);
+    return types.unify(e->type, to);
 }
 
 void Checker::demand(Expression *e, Type *to)
@@ -511,7 +510,7 @@ Type *Checker::check_array(Expression *e, Type *expected)
 Type *Checker::check_struct(Expression *e, Type *expected)
 {
     Type *t = nullptr;
-    e->variant = variant_of_path(*e->path, t);
+    e->variant = variant_of_path(*e->path, Namespace::Type, t);
     if (!e->variant) {
         unit.error(e->at, "E0422", "cannot find struct or variant `%.*s`",
                    unit.length_of(e->path->last().name),
@@ -671,7 +670,7 @@ Type *Checker::check(Expression *e, Type *expected)
     e->constant = nullptr;
     e->variant = nullptr;
     e->is_known = false;
-    if (depth > deepest_nesting) {
+    if (depth > deepest_nesting || port::stack_guard_low()) {
         unit.unsupported(e->at, "an expression nested this deep");
         e->type = types.unknown();
         return e->type;

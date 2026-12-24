@@ -86,17 +86,11 @@ bool Checker::check_constant(Constant &c)
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
     /* (once: what overflows is part of all that uses it) */
-    for (size_t i = expressions.size(); good && i-- > 0;) {
-        const Expression &e = *expressions[i];
-        uint64_t bits = 0;
-        if ((e.kind == Expression::Kind::Binary ||
-             e.kind == Expression::Kind::Negate) &&
-            program.evaluate(e, e.type, environment, bits) ==
-                Evaluation::Overflow) {
-            unit.error(e.at, "E0080", "evaluation of constant value failed");
+    if (good)
+        if (const Expression *e = program.overflowing(c.value, environment)) {
+            unit.error(e->at, "E0080", "evaluation of constant value failed");
             good = false;
         }
-    }
     c.state = Constant::State::Checked;
     return good;
 }
@@ -123,13 +117,26 @@ void Checker::check_impl_function(const Impl &i, Function *own,
                    unit.length_of(own->name), unit.text_of(own->name));
         return;
     }
-    if (!i.generics.empty() || !own->generics.empty())
-        return;
-    Type *of_impl = types.definition(own, {});
+    /* (for any arguments: what the parameters stand for is not looked at) */
+    OwnedArray<Type *> given;
+    for (uint32_t n = 0; n < Program::generic_count(*own); n++)
+        given.append(types.unit_type);
+    Type *of_impl =
+        program.with_parameters(types.definition(own, unit.pool.list(given)));
+    const uint32_t errors = unit.errors;
     TraitRef trait = program.environment_of(of_impl).trait;
+    if (!trait)
+        return;
+    OwnedArray<Type *> arguments;
+    for (Type *argument : trait.arguments)
+        arguments.append(argument);
+    for (uint32_t n = i.generics.count; n < of_impl->arguments.count; n++)
+        arguments.append(of_impl->arguments[n]);
     SignatureTypes a = program.signature_of(of_impl);
-    SignatureTypes b =
-        program.signature_of(types.definition(declared, trait.arguments));
+    SignatureTypes b = program.signature_of(
+        types.definition(declared, unit.pool.list(arguments)));
+    if (unit.errors != errors)
+        return;
     bool agrees = types.unify(a.result, b.result);
     for (uint32_t n = 0; n < a.parameters.count; n++)
         agrees = agrees && types.unify(a.parameters[n], b.parameters[n]);
@@ -529,6 +536,36 @@ Type *Checker::settled(Type *t)
     return TypeTable::known(t);
 }
 
+/* the types the parameters stand for, in all that the lowering reads */
+void Checker::erase()
+{
+    for (Expression *e : expressions) {
+        e->type = types.erase(e->type);
+        if (e->adjusted)
+            e->adjusted = types.erase(e->adjusted);
+        if (e->callee)
+            e->callee = types.erase(e->callee);
+    }
+    for (Pattern *p : patterns)
+        p->type = types.erase(p->type);
+    for (Local *local : locals)
+        local->type = types.erase(local->type);
+    for (Expression *e : expressions) {
+        /* f() of an F: Fn() that stands for a function or references to one */
+        if (e->kind != Expression::Kind::Call || e->callee || e->variant)
+            continue;
+        Expression *f = e->left;
+        uint32_t count = 0;
+        Type *t = peel(f->type, count);
+        if (count) {
+            adjust(f, Adjustment::Read, t);
+            f->adjusted_count = count;
+        }
+        if (t->is(Type::Kind::Definition))
+            e->callee = t;
+    }
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
     if (unit.errors != errors_before)
@@ -578,13 +615,8 @@ bool Checker::finish(uint32_t errors_before)
         finish_pattern(p);
     if (unit.errors != errors_before)
         return false;
-    for (Expression *e : expressions) {
+    for (Expression *e : expressions)
         finish_expression(e);
-        Type *t = e->type;
-        while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
-            t = t->element;
-        program.layout_of(t);
-    }
     for (Pattern *p : irrefutable) {
         OwnedArray<Pattern *> one;
         one.append(p);
@@ -592,6 +624,15 @@ bool Checker::finish(uint32_t errors_before)
         Type *t = p->type;
         if (patterns_cover(program, one, t, missing) != Coverage::All)
             unit.error(p->at, "E0005", "refutable pattern in local binding");
+    }
+    if (unit.errors != errors_before)
+        return false;
+    erase();
+    for (const Expression *e : expressions) {
+        Type *t = e->type;
+        while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
+            t = t->element;
+        program.layout_of(t);
     }
     return unit.errors == errors_before;
 }

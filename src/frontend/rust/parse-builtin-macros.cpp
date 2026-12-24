@@ -268,6 +268,9 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         stop();
         return call;
     }
+    if (!unit.is_named(macro, "file") && !unit.is_named(macro, "line") &&
+        !unit.is_named(macro, "column"))
+        return nullptr;
     /* (where the crate's own text has the call that led to this one) */
     Place place = unit.place_of(unit.outermost_call(call->at));
     if (unit.is_named(macro, "file")) {
@@ -275,14 +278,12 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         call->text =
             text_piece(unit, place.source->path, strlen(place.source->path))
                 .text;
-    } else if (unit.is_named(macro, "line") || unit.is_named(macro, "column")) {
+    } else {
         call->kind = Expression::Kind::Integer;
         call->suffix = unit.intern("u32");
         call->value = place.line;
         if (unit.is_named(macro, "column"))
             call->value = place.column;
-    } else {
-        return nullptr;
     }
     expect(end);
     return call;

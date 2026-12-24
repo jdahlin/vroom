@@ -1,3 +1,12 @@
-guard-choices.rs:5:9: error: a guard on this many alternatives is not supported yet
-    5 |         ((1 | _, 1 | _, 1 | _), (1 | _, 1 | _, 1 | _), (1 | _, 1 | _, 1 | _)) if false => {}
+guard-choices.rs:6:9: error: a guard on this many alternatives is not supported yet
+    6 |         ((1 | _, 1 | _, 1 | _), (1 | _, 1 | _, 1 | _), (1 | _, 1 | _, 1 | _)) if false => {}
+      |         ^
+guard-choices.rs:18:17: error: a guard on this many alternatives is not supported yet
+   18 |                 (1 | _, 1 | _, 1 | _, 1 | _, 1 | _, 1 | _, 1 | _) if false => true,
+      |                 ^
+guard-choices.rs:17:13: error: a guard on this many alternatives is not supported yet
+   17 |             (1 | _, 1 | _, 1 | _, 1 | _, 1 | _, 1 | _, 1 | _) if match t {
+      |             ^
+guard-choices.rs:16:9: error: a guard on this many alternatives is not supported yet
+   16 |         (1 | _, 1 | _, 1 | _, 1 | _, 1 | _, 1 | _, 1 | _) if match t {
       |         ^

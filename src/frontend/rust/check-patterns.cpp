@@ -60,15 +60,19 @@ bool Checker::names_associated(const Path &path)
 }
 
 /* the struct or the enum's variant a path names, type then its type */
-Variant *Checker::variant_of_path(const Path &path, Type *&type)
+Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
 {
     const PathSegment &last = path.last();
     uint32_t segments = path.segments.count;
     if (!path.of) {
-        Resolved r = unit.resolve(path, segments, Namespace::Value, true);
-        if (r.found && r.next == segments && r.found->variant) {
+        Resolved r = unit.resolve(path, segments, n, true);
+        Variant *v = nullptr;
+        if (r.found && r.next == segments && n == Namespace::Value)
+            v = r.found->variant;
+        else if (r.found && r.next == segments)
+            v = r.found->struct_variant;
+        if (v) {
             /* (None::<T>: the enum's arguments) */
-            Variant *v = r.found->variant;
             type = types.adt(v->adt, program.arguments_of(
                                          last, v->adt->generics, environment));
             return v;
@@ -92,7 +96,19 @@ Variant *Checker::variant_of_path(const Path &path, Type *&type)
     type = TypeTable::known(of);
     if (type->adt->is_enum)
         return nullptr;
-    return &type->adt->variants[0];
+    Variant &only = type->adt->variants[0];
+    /* (names.cpp: `S` of `struct S(T)` may be named where all fields may) */
+    bool may_be_named = true;
+    if (n == Namespace::Value && only.shape != Variant::Shape::Named)
+        for (const FieldSyntax &f : only.fields)
+            may_be_named =
+                may_be_named && sees(environment.module, f.visibility);
+    if (!may_be_named)
+        unit.error(last.at, "E0423",
+                   "tuple struct `%.*s` has private fields: its constructor "
+                   "cannot be used here",
+                   unit.length_of(last.name), unit.text_of(last.name));
+    return &only;
 }
 
 void Checker::check_binding(Pattern *p, Type *type, Binding mode)
@@ -155,7 +171,10 @@ void Checker::check_alternatives(Pattern *p, Type *type, Binding mode)
 void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
 {
     Type *of = nullptr;
-    p->variant = variant_of_path(*p->path, of);
+    Namespace n = Namespace::Value;
+    if (p->kind == Pattern::Kind::Struct)
+        n = Namespace::Type;
+    p->variant = variant_of_path(*p->path, n, of);
     if (!p->variant) {
         const PathSegment &last = p->path->last();
         unit.error(p->at, "E0531",

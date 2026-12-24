@@ -108,9 +108,17 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
 {
     switch (e.kind) {
     case Expression::Kind::Bool:
+    case Expression::Kind::LogicalAnd:
+    case Expression::Kind::LogicalOr:
         return types.boolean;
     case Expression::Kind::Character:
         return types.character;
+    case Expression::Kind::If:
+        if (Type *stated = stated_type(*e.third, in))
+            return stated;
+        if (e.right)
+            return stated_type(*e.right, in);
+        return nullptr;
     case Expression::Kind::Integer:
         return types.named(e.suffix);
     case Expression::Kind::Path: {
@@ -261,6 +269,67 @@ Evaluation Program::evaluate_binary(const Expression &e, Type *type,
     return Evaluation::Done;
 }
 
+/* what an `if`, && or || goes on to where its condition or left side is as
+   `holds` says; null: nothing */
+static const Expression *next_of(const Expression &e, bool holds)
+{
+    if (e.kind == Expression::Kind::If && holds)
+        return e.third;
+    if (holds == (e.kind == Expression::Kind::LogicalAnd))
+        return e.right;
+    return nullptr;
+}
+
+const Expression *Program::overflowing(const Expression *e,
+                                       const Environment &in)
+{
+    if (!e || depth > deepest_constant)
+        return nullptr;
+    depth++;
+    const Expression *found = overflowing(e->left, in);
+    uint64_t bits = 0;
+    switch (e->kind) {
+    case Expression::Kind::LogicalAnd:
+    case Expression::Kind::LogicalOr:
+    case Expression::Kind::If:
+        if (!found &&
+            evaluate(*e->left, types.boolean, in, bits) == Evaluation::Done)
+            found = overflowing(next_of(*e, bits != 0), in);
+        break;
+    /* (which arm, and whether a loop's body, is not known) */
+    case Expression::Kind::Match:
+    case Expression::Kind::While:
+    case Expression::Kind::Loop:
+    case Expression::Kind::For:
+        break;
+    default:
+        for (const Expression *child : {e->right, e->third})
+            if (!found)
+                found = overflowing(child, in);
+        for (const Expression *item : e->items)
+            if (!found)
+                found = overflowing(item, in);
+        for (const FieldValue &f : e->fields)
+            if (!found)
+                found = overflowing(f.value, in);
+        if (!e->block)
+            break;
+        for (const Statement &s : e->block->statements)
+            if (!found)
+                found = overflowing(s.value, in);
+        if (!found)
+            found = overflowing(e->block->tail, in);
+        break;
+    }
+    if (!found &&
+        (e->kind == Expression::Kind::Binary ||
+         e->kind == Expression::Kind::Negate) &&
+        evaluate(*e, e->type, in, bits) == Evaluation::Overflow)
+        found = e;
+    depth--;
+    return found;
+}
+
 Evaluation Program::evaluate(const Expression &e, Type *type,
                              const Environment &in, uint64_t &bits)
 {
@@ -312,6 +381,17 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         bits = integer_wrapped(bits, *type);
         break;
     }
+    case Expression::Kind::LogicalAnd:
+    case Expression::Kind::LogicalOr:
+    case Expression::Kind::If:
+        done = evaluate(*e.left, types.boolean, in, bits);
+        if (done != Evaluation::Done)
+            break;
+        if (const Expression *next = next_of(e, bits != 0))
+            done = evaluate(*next, type, in, bits);
+        else if (e.kind == Expression::Kind::If)
+            done = Evaluation::NotConstant;
+        break;
     case Expression::Kind::Block:
         if (e.block->statements.empty() && e.block->tail)
             done = evaluate(*e.block->tail, type, in, bits);
@@ -366,7 +446,7 @@ Constant *Program::constant_of_path(const Path &path)
 Evaluation Program::evaluate_associated(Type *definition, uint64_t &bits)
 {
     /* (one that is still being looked for) */
-    definition = types.resolve(definition, false);
+    definition = types.erase(types.resolve(definition, false));
     Type *own = implementation_of(definition);
     if (!own || !own->function->constant->value)
         return Evaluation::NotConstant;
@@ -380,12 +460,13 @@ bool Program::associated_constant(Type *of, Name name, const Environment &in,
                                   AssociatedConstant &out)
 {
     Constant *first = unit.entry(name).first_constant;
-    if (Type *parameter = TypeTable::parameter_of(of))
+    if (TypeTable::known(of)->is(Type::Kind::Parameter))
         for (const Constant *c = first; c; c = c->same_name) {
             if (!c->function->trait)
                 continue;
-            TraitRef from = bounded(parameter, *c->function->trait, in);
-            if (!from)
+            TraitRef from = open_ref(*c->function->trait, of);
+            const Bound *by = nullptr;
+            if (match_bounds(from, true, by) == Match::None)
                 continue;
             out.definition = types.definition(c->function, from.arguments);
             return true;
@@ -404,8 +485,7 @@ bool Program::associated_constant(Type *of, Name name, const Environment &in,
         if (!c->function->trait)
             continue;
         TraitRef from = open_ref(*c->function->trait, of);
-        FoundImpl found;
-        if (find_impl(from, true, found) == Match::None)
+        if (satisfies(from, true) == Match::None)
             continue;
         out.definition = types.definition(c->function, from.arguments);
         return true;

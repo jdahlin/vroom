@@ -188,7 +188,7 @@ static bool next_choice(const OwnedArray<Pattern *> &choices)
 void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
                                      Value address, Label no)
 {
-    constexpr uint32_t most = 256;
+    constexpr uint32_t most = 256, most_in_function = 4096;
     Label holds = b.label();
     OwnedArray<Pattern *> choices;
     find_choices(arm.pattern, choices);
@@ -199,7 +199,7 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
         match_pattern(arm.pattern, matched, address, next);
         condition(arm.guard, holds, next);
         b.place(next);
-        if (++made == most) {
+        if (++made == most || ++guards > most_in_function) {
             unit.unsupported(arm.pattern->at,
                              "a guard on this many alternatives");
             for (Pattern *p : choices)

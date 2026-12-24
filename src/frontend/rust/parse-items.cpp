@@ -36,27 +36,10 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
 /* ---- attributes ---- */
 
 /* what is said of code that this compiler does the same without */
-static constexpr auto hints =
-    std::to_array<const char *>({"inline",
-                                 "cold",
-                                 "allow",
-                                 "warn",
-                                 "deny",
-                                 "forbid",
-                                 "expect",
-                                 "must_use",
-                                 "doc",
-                                 "track_caller",
-                                 "rustfmt",
-                                 "clippy",
-                                 "deprecated",
-                                 "non_exhaustive",
-                                 "should_panic",
-                                 "ignore",
-                                 "automatically_derived",
-                                 "no_std",
-                                 "feature",
-                                 "recursion_limit"});
+static constexpr auto hints = std::to_array<const char *>(
+    {"inline", "cold", "allow", "warn", "deny", "forbid", "expect", "must_use",
+     "doc", "track_caller", "rustfmt", "clippy", "deprecated", "non_exhaustive",
+     "should_panic", "ignore", "automatically_derived", "no_std", "feature"});
 
 /* ... and of core's, by its beginning */
 static constexpr auto core_hints = std::to_array<const char *>(
@@ -75,17 +58,13 @@ static bool is_hint(const Unit &unit, Name name, bool in_core)
     return found;
 }
 
-/* the rest of an attribute, up to its ] */
+/* the rest of an attribute, up to what ends it: its ], or in a cfg_attr a
+   comma or the ) */
 void Parser::skip_attribute_arguments()
 {
-    uint32_t open = 0;
-    while (!at(TokenKind::End) && (open || !at(TokenKind::RightBracket))) {
-        if (at(TokenKind::LeftBracket) || at(TokenKind::LeftParenthesis))
-            open++;
-        if (at(TokenKind::RightBracket) || at(TokenKind::RightParenthesis))
-            open--;
-        advance();
-    }
+    while (!at(TokenKind::End) && !closes(current.kind) &&
+           !at(TokenKind::Comma))
+        skip_tree();
 }
 
 struct DeriveRow {
@@ -174,6 +153,15 @@ void Parser::attribute(Attributes &given)
                 skip_attribute_arguments();
         }
         expect(TokenKind::RightParenthesis);
+    } else if (unit.is_named(name, "recursion_limit")) {
+        expect(TokenKind::Equal);
+        uint32_t limit = 0;
+        constexpr uint32_t most = 100000, ten = 10;
+        for (uint8_t digit : current.text)
+            if (digit >= '0' && digit <= '9' && limit < most)
+                limit = limit * ten + (digit - '0');
+        unit.recursion_limit = limit;
+        expect(TokenKind::String);
     } else if (unit.is_named(name, "path")) {
         expect(TokenKind::Equal);
         given.path = current.text;
@@ -238,11 +226,20 @@ static bool target_has(const Unit &unit, Name name, std::string_view value)
     if (unit.is_named(name, "target_has_atomic") ||
         unit.is_named(name, "target_has_atomic_load_store"))
         return value == "8" || value == "16" || value == "32" ||
-               value == "64" || value == "ptr";
+               value == "64" || value == "ptr" ||
+               (value == "128" && (unit.target == pp::PpLinuxAarch64 ||
+                                   unit.target == pp::PpDarwin));
     std::string_view arch = "aarch64", os = "linux", family = "unix",
                      vendor = "unknown", env = "gnu";
     if (unit.target == pp::PpLinuxX8664 || unit.target == pp::PpWin64)
         arch = "x86_64";
+    if (unit.is_named(name, "target_feature")) {
+        if (arch == "aarch64")
+            return value == "neon";
+        return value == "fxsr" || value == "sse" || value == "sse2";
+    }
+    if (unit.is_msvc)
+        env = "msvc";
     if (unit.target == pp::PpWin64) {
         os = family = "windows";
         vendor = "pc";
@@ -261,7 +258,7 @@ static bool target_has(const Unit &unit, Name name, std::string_view value)
         return value == vendor;
     if (unit.is_named(name, "target_env"))
         return value == env;
-    /* (a crate's feature, a target's: none is chosen) */
+    /* (a crate's feature: none is chosen) */
     return false;
 }
 
@@ -291,8 +288,8 @@ bool Parser::configuration()
             return target_has(unit, unit.intern("target_family"), "windows");
         return false;
     }
-    constexpr uint32_t deepest = 100;
-    if (++depth > deepest) {
+    depth++;
+    if (is_too_deep()) {
         unsupported("a condition nested this deep");
         depth--;
         return false;
@@ -827,10 +824,9 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
     a->name = identifier();
     a->generics = generics();
     if (declared_only) {
-        List<Path *> unread;
         bool unused = false;
         if (take(TokenKind::Colon))
-            bounds(unread, unused);
+            bounds(a->bounds, unused);
     } else {
         expect(TokenKind::Equal);
         a->type = type();
@@ -843,8 +839,8 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
 void Parser::use_tree(Visibility visible, bool is_global,
                       OwnedArray<PathSegment> &prefix)
 {
-    constexpr uint32_t deepest = 100;
-    if (++depth > deepest) {
+    depth++;
+    if (is_too_deep()) {
         unsupported("a `use` nested this deep");
         depth--;
         return;
@@ -871,8 +867,12 @@ void Parser::use_tree(Visibility visible, bool is_global,
             prefix.size() == outside && outside && take(TokenKind::SelfValue);
         if (!made.all && !made.type_only) {
             bool is_group = take(TokenKind::OpenGroup);
-            if (at(TokenKind::DollarCrate))
-                fail("a path within one crate");
+            if (at(TokenKind::DollarCrate)) {
+                if (!prefix.empty())
+                    fail("a path within one crate");
+                else
+                    use_crate = crate_of(unit, current.at);
+            }
             prefix.append(segment(true));
             while (is_group && take(TokenKind::PathSeparator))
                 prefix.append(segment(true));
@@ -898,6 +898,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
     made.path->at = made.at;
     made.path->scope = made.in = scope;
     made.path->is_global = is_global;
+    made.path->macro_crate = use_crate;
     made.path->segments = unit.pool.list(prefix);
     made.visibility = visible;
     auto *kept = unit.pool.make<Import>();
@@ -915,6 +916,7 @@ void Parser::use_declaration(Visibility visible)
 {
     OwnedArray<PathSegment> prefix;
     bool is_global = take(TokenKind::PathSeparator);
+    use_crate = nullptr;
     use_tree(visible, is_global, prefix);
     expect(TokenKind::Semicolon);
 }
@@ -1005,7 +1007,10 @@ void Parser::file_module(Module *m, const Attributes &given)
     constexpr uint32_t most_files = 100;
     for (const Parser *p = this; p; p = p->outer)
         if (++files > most_files ||
-            !strcmp(unit.sources[p->source].path, path)) {
+            !strcmp(unit.sources[p->source].path, path) ||
+            (unit.sources[loaded].file &&
+             unit.sources[p->source].file == unit.sources[loaded].file &&
+             unit.sources[p->source].device == unit.sources[loaded].device)) {
             unit.error(m->at, nullptr, "circular modules: %s", path);
             return;
         }
@@ -1026,8 +1031,8 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->parent = scope;
     m->visibility = visible;
     m->in_core = scope->in_core;
-    unit.modules.append(m);
     if (take(TokenKind::Semicolon)) {
+        unit.modules.append(m);
         bool in_block = false;
         for (const Module *around = scope; around; around = around->parent)
             in_block = in_block || around->is_block;
@@ -1037,21 +1042,38 @@ void Parser::module(Visibility visible, const Attributes &given)
             file_module(m, given);
         return;
     }
-    constexpr uint32_t deepest = 100;
-    if (++depth > deepest) {
+    depth++;
+    if (is_too_deep()) {
         unsupported("a module nested this deep");
         depth--;
         return;
     }
     expect(TokenKind::LeftBrace);
     const char *around = inside;
-    inside = unit.pool.text(inside, strlen(inside), unit.text_of(m->name),
-                            static_cast<size_t>(unit.length_of(m->name)), "/");
+    if (given.path.empty()) {
+        inside =
+            unit.pool.text(inside, strlen(inside), unit.text_of(m->name),
+                           static_cast<size_t>(unit.length_of(m->name)), "/");
+    } else {
+        const char *said = static_cast<const char *>(
+            static_cast<const void *>(given.path.items));
+        const char *from = inside;
+        if (!inline_modules)
+            from = beside;
+        if (said[0] == '/')
+            from = "";
+        inside =
+            unit.pool.text(from, strlen(from), said, given.path.count, "/");
+    }
     inline_modules++;
     scope = m;
     const MacroRules *outside = textual;
-    Attributes unused;
-    inner_attributes(unused);
+    Attributes own;
+    inner_attributes(own);
+    if (!own.is_left_out)
+        unit.modules.append(m);
+    while (own.is_left_out && !at(TokenKind::RightBrace) && !at(TokenKind::End))
+        skip_tree();
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
         item(attributes());
     expect(TokenKind::RightBrace);

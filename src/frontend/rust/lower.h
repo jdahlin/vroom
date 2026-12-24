@@ -249,6 +249,8 @@ class FunctionLowering
     Type *result = nullptr;
     Value result_address;
     LoopTarget *loops = nullptr;
+    /* the times a match's guard has been lowered, once for each choice */
+    uint32_t guards = 0;
 };
 
 } // namespace rust

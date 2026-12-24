@@ -140,6 +140,7 @@ void Mangler::type(Type *t)
         out.append('e');
         return;
     case Type::Kind::Never:
+    case Type::Kind::Parameter:
     case Type::Kind::Unknown:
         out.append('z');
         return;

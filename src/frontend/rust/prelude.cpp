@@ -579,7 +579,7 @@ impl<T> Option<T> {
     pub fn unwrap_or(self, other: T) -> T {
         match self { Some(value) => value, None => other }
     }
-    pub fn unwrap_or_default(self) -> T {
+    pub fn unwrap_or_default(self) -> T where T: Default {
         match self { Some(value) => value, None => T::default() }
     }
     pub fn or(self, other: Option<T>) -> Option<T> { if self.is_some() { self } else { other } }
@@ -596,8 +596,8 @@ impl<T> Option<T> {
     }
 }
 impl<T> Option<&T> {
-    pub fn copied(self) -> Option<T> { match self { Some(value) => Some(*value), None => None } }
-    pub fn cloned(self) -> Option<T> { match self { Some(value) => Some(value.clone()), None => None } }
+    pub fn copied(self) -> Option<T> where T: Copy { match self { Some(value) => Some(*value), None => None } }
+    pub fn cloned(self) -> Option<T> where T: Clone { match self { Some(value) => Some(value.clone()), None => None } }
 }
 
 #[rustc_diagnostic_item = "result_type"]
@@ -608,19 +608,19 @@ impl<T, E> Result<T, E> {
     pub fn is_err(&self) -> bool { !self.is_ok() }
     pub fn ok(self) -> Option<T> { match self { Ok(value) => Some(value), Err(_) => None } }
     pub fn err(self) -> Option<E> { match self { Ok(_) => None, Err(error) => Some(error) } }
-    pub fn unwrap(self) -> T {
+    pub fn unwrap(self) -> T where E: Debug {
         match self {
             Ok(value) => value,
             Err(error) => panic!("called `Result::unwrap()` on an `Err` value: {:?}", error),
         }
     }
-    pub fn unwrap_err(self) -> E {
+    pub fn unwrap_err(self) -> E where T: Debug {
         match self {
             Ok(value) => panic!("called `Result::unwrap_err()` on an `Ok` value: {:?}", value),
             Err(error) => error,
         }
     }
-    pub fn expect(self, message: &str) -> T {
+    pub fn expect(self, message: &str) -> T where E: Debug {
         match self { Ok(value) => value, Err(error) => panic!("{}: {:?}", message, error) }
     }
     pub fn unwrap_or(self, other: T) -> T { match self { Ok(value) => value, Err(_) => other } }
@@ -697,7 +697,7 @@ pub trait Iterator {
         StepBy { of: self, skipped: step - 1, is_first: true }
     }
 }
-pub trait DoubleEndedIterator { fn next_back(&mut self) -> Option<Self::Item>; }
+pub trait DoubleEndedIterator: Iterator { fn next_back(&mut self) -> Option<Self::Item>; }
 
 pub struct Enumerate<I> { pub of: I, pub at: usize }
 impl<I: Iterator> Iterator for Enumerate<I> {
@@ -935,26 +935,26 @@ impl<T> [T] {
         for i in 0..n / 2 { self.swap(i, n - 1 - i); }
     }
     pub fn split_at(&self, at: usize) -> (&[T], &[T]) { (&self[..at], &self[at..]) }
-    pub fn contains(&self, x: &T) -> bool {
+    pub fn contains(&self, x: &T) -> bool where T: PartialEq {
         for y in self { if *y == *x { return true; } }
         false
     }
-    pub fn starts_with(&self, start: &[T]) -> bool {
+    pub fn starts_with(&self, start: &[T]) -> bool where T: PartialEq {
         start.len() <= self.len() && self[..start.len()] == *start
     }
-    pub fn ends_with(&self, end: &[T]) -> bool {
+    pub fn ends_with(&self, end: &[T]) -> bool where T: PartialEq {
         end.len() <= self.len() && self[self.len() - end.len()..] == *end
     }
-    pub fn fill(&mut self, x: T) { for i in 0..self.len() { self[i] = x.clone(); } }
-    pub fn copy_from_slice(&mut self, from: &[T]) {
+    pub fn fill(&mut self, x: T) where T: Clone { for i in 0..self.len() { self[i] = x.clone(); } }
+    pub fn copy_from_slice(&mut self, from: &[T]) where T: Copy {
         assert!(self.len() == from.len());
         for i in 0..from.len() { self[i] = unsafe { *(&from[i] as *const T) }; }
     }
-    pub fn is_sorted(&self) -> bool {
+    pub fn is_sorted(&self) -> bool where T: PartialOrd {
         for i in 1..self.len() { if self[i] < self[i - 1] { return false; } }
         true
     }
-    pub fn binary_search(&self, x: &T) -> Result<usize, usize> {
+    pub fn binary_search(&self, x: &T) -> Result<usize, usize> where T: Ord {
         let mut low = 0;
         let mut high = self.len();
         while low < high {
@@ -968,7 +968,7 @@ impl<T> [T] {
         Err(low)
     }
     /* stable, by insertion: core's merges in memory it allocates */
-    pub fn sort(&mut self) {
+    pub fn sort(&mut self) where T: Ord {
         for i in 1..self.len() {
             let mut at = i;
             while at > 0 && self[at].cmp(&self[at - 1]) == Ordering::Less {
@@ -977,7 +977,7 @@ impl<T> [T] {
             }
         }
     }
-    fn __sift(&mut self, start: usize, end: usize) {
+    fn __sift(&mut self, start: usize, end: usize) where T: Ord {
         let mut root = start;
         loop {
             let mut child = 2 * root + 1;
@@ -989,7 +989,7 @@ impl<T> [T] {
         }
     }
     /* a heapsort */
-    pub fn sort_unstable(&mut self) {
+    pub fn sort_unstable(&mut self) where T: Ord {
         let n = self.len();
         for i in (0..n / 2).rev() { self.__sift(i, n); }
         for end in (1..n).rev() {

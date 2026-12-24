@@ -210,6 +210,7 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Slice:
     case Type::Kind::Never:
     case Type::Kind::Definition:
+    case Type::Kind::Parameter:
     case Type::Kind::Unknown:
         return made;
     }
@@ -224,6 +225,8 @@ const Layout &Program::layout_of(Type *t)
 {
     if (t->layout)
         return *t->layout;
+    if (t->has_parameter)
+        return layout_of(types.erase(t));
     /* (a type is in itself, or in ever larger ones, through a struct or
        an enum of the crate) */
     constexpr uint32_t deepest = 400;

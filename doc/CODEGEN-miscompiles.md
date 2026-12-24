@@ -72,7 +72,32 @@ Template:
 - **Fix and test**: `rust/run/bounds.rs`, `rust/fail/ambiguous.rs`; both fail without the fixes.
 - **Class**: A (what the source said of a type was not recorded).
 - **Structure**: while an instance is checked, `T` is a type of its own that knows its bounds
-  (`Type::is_parameter`).  Checking a generic body once, before any instance, would be better.
+  (it was not yet: see the next entry).
+
+### 2026-12-24 Rust: a generic body still sees what `T` stands for
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: with `trait A { fn name(&self) -> i32; }` and `trait B { fn name(self) -> i32; }`,
+  `fn f<T: A>(x: T) -> i32 { same(&x).name() }` called `B`'s for a `T` that has both.  So did
+  `(&mut *x).name()` and a method on a struct's field of type `&T`.
+- **Root cause**: the fix of the entry above made `T` a variable already found to be the instance's
+  type.  Whatever looked through variables, unification first of all, lost that it was a `T`.
+- **Why nothing caught it**: the test for that entry called the method on a parameter itself, never on
+  what a call or a field gave back.  A body that uses more than its bounds was accepted without a word.
+- **Fix and test**: `rust/run/parameters.rs`, `rust/fail/parameter-uses.rs`; both fail without the fix.
+- **Class**: A (a fact about a type kept where one careless read loses it).
+- **Structure**: `T` is a kind of type, equal to itself only (`Type::Kind::Parameter`); nothing can read
+  through it, and `TypeTable::erase` is the one way to the instance's type.
+
+### 2026-12-24 Rust: a macro takes the rule for a literal
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `outer!(1 + 2)`, whose `$e:expr` is given on to a macro with the rules `($l:literal)`,
+  then `($e:expr)`, took the first.
+- **Root cause**: a fragment that a macro gives on is one token.  Whether a rule's fragment can begin
+  with it was decided without looking at what kind of fragment it is.
+- **Why nothing caught it**: the tests gave fragments on only to macros with one rule.
+- **Fix and test**: `rust/run/macro-groups.rs` fails without the fix.
+- **Class**: new: a rule of the language that was not known.
+- **Structure**: none known.
 
 ### 2026-12-24 Rust: a guard sees only the first alternative that matches
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.

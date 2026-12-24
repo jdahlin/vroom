@@ -113,11 +113,11 @@ TypeSyntax *Parser::type()
     t->at = current.at;
     /* (a type nests as deep as its brackets) */
     constexpr uint32_t deepest = 200;
-    if (depth > deepest) {
+    if (inner_depth > deepest || port::stack_guard_low()) {
         unsupported("a type nested this deep");
         return t;
     }
-    depth++;
+    inner_depth++;
     if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
         advance();
         t = type();
@@ -156,7 +156,7 @@ TypeSyntax *Parser::type()
             comma = take(TokenKind::Comma);
         }
         expect(TokenKind::RightParenthesis);
-        depth--;
+        inner_depth--;
         if (elements.size() == 1 && !comma)
             return elements[0];
         t->elements = unit.pool.list(elements);
@@ -194,7 +194,7 @@ TypeSyntax *Parser::type()
         if (at_bang(0))
             t = macro_type(t->path);
     }
-    depth--;
+    inner_depth--;
     return t;
 }
 
@@ -284,8 +284,7 @@ PathSegment Parser::segment(bool in_expression)
     return s;
 }
 
-/* the crate of the macro that $crate is written in */
-static Module *crate_of(const Unit &unit, Location at)
+Module *crate_of(const Unit &unit, Location at)
 {
     uint32_t in = at.expansion;
     while (unit.expansions[in].outside)
@@ -489,11 +488,11 @@ Pattern *Parser::pattern_alternative()
     auto *p = unit.pool.make<Pattern>();
     p->at = current.at;
     constexpr uint32_t deepest = 200;
-    if (depth > deepest) {
+    if (inner_depth > deepest || port::stack_guard_low()) {
         unsupported("a pattern nested this deep");
         return p;
     }
-    depth++;
+    inner_depth++;
     if (at(TokenKind::OpenGroup) &&
         (current.fragment == Fragment::Pattern ||
          current.fragment == Fragment::PatternAlternative)) {
@@ -526,7 +525,7 @@ Pattern *Parser::pattern_alternative()
     } else {
         p = pattern_path();
     }
-    depth--;
+    inner_depth--;
     return p;
 }
 

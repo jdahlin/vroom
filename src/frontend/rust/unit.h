@@ -23,6 +23,10 @@ struct SourceText {
     uint32_t length = 0;
     /* the Location of its first byte */
     uint32_t base = 0;
+    /* which file it is, whatever path led to it; 0: none */
+    uint64_t device = 0, file = 0;
+    /* where its lines begin, once a place in it was asked for */
+    List<uint32_t> lines;
 };
 
 /* reference.names.namespaces */
@@ -43,13 +47,13 @@ struct Binding {
 struct Definitions {
     Name name;
     Module *module = nullptr;
-    /* in another module; another name */
-    Definitions *next_of_name = nullptr, *next_in_module = nullptr;
+    Definitions *next_of_hash = nullptr, *next_in_module = nullptr;
 
     Adt *adt = nullptr;
     Alias *alias = nullptr;
     Trait *trait = nullptr;
     Module *submodule = nullptr;
+    Variant *struct_variant = nullptr; /* V in `V { }`, as it is for V(x) */
     Binding type;
 
     /* (its visibility is not looked at) */
@@ -65,7 +69,7 @@ struct Definitions {
     bool has(Namespace n) const
     {
         if (n == Namespace::Type)
-            return adt || alias || trait || submodule;
+            return adt || alias || trait || submodule || struct_variant;
         return function || constant || variant || constructor;
     }
     Binding &binding(Namespace n)
@@ -109,7 +113,6 @@ struct Resolved {
 struct NameEntry {
     const char *text = nullptr;
     uint32_t length = 0;
-    Definitions *first = nullptr; /* by Definitions::next_of_name */
     /* the methods and associated functions of the name (Function::same_name) */
     Function *first_method = nullptr;
     Constant *first_constant = nullptr; /* Constant::same_name */
@@ -154,6 +157,7 @@ class Unit
     /* what cfg() asks of the target */
     int target = 0; /* pp::PpLinuxX8664, ... */
     bool has_debug_assertions = false;
+    bool is_msvc = false;
     int errfd = 2;
     uint32_t errors = 0;
 
@@ -175,6 +179,7 @@ class Unit
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
     uint32_t tokens_expanded = 0;
+    uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     /* #![no_main] */
     bool no_main = false;
 
@@ -205,7 +210,7 @@ class Unit
     {
         return at.at < sources[main_source].base;
     }
-    Place place_of(Location at) const;
+    Place place_of(Location at);
     /* a token as it is written */
     std::string_view text_at(const Token &token) const;
     /* the call in the crate's own text that led to what is at `at` */
@@ -239,6 +244,8 @@ class Unit
 
   private:
     const SourceText *place_of_source(Location at) const;
+    void grow_definitions();
+    Definitions **definitions_at(const Module *m, Name name) const;
 
     void report(Location at, const char *code, const char *format,
                 va_list arguments);
@@ -248,6 +255,9 @@ class Unit
     };
     OwnedArray<Reported> reported;
     OwnedArray<NameEntry> names;
+    /* by module and name */
+    OwnedArray<Definitions *> definition_buckets;
+    uint32_t definition_count = 0;
     common::StringIndex index{};
 };
 

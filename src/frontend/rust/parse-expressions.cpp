@@ -236,7 +236,7 @@ static bool ends_range(TokenKind kind, bool no_struct)
 
 Expression *Parser::binary(uint32_t least)
 {
-    if (depth > deepest_nesting) {
+    if (is_too_deep()) {
         unsupported("an expression nested this deep");
         return make(Expression::Kind::Tuple, current.at);
     }
@@ -483,7 +483,7 @@ Expression *Parser::condition()
 Expression *Parser::if_expression()
 {
     Expression *e = make(Expression::Kind::If, current.at);
-    if (depth > deepest_nesting) {
+    if (is_too_deep()) {
         unsupported("an `else if` chain this long");
         e->kind = Expression::Kind::Tuple;
         return e;
@@ -740,7 +740,7 @@ Block *Parser::block()
         skip_tree();
         return b;
     }
-    if (depth > deepest_nesting) {
+    if (is_too_deep()) {
         unsupported("a block nested this deep");
         return b;
     }
@@ -786,11 +786,25 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     out.append(s);
 }
 
+/* `{ 1 } #[cfg(...)] { 2 }`: behind what is left out, the block's end is that
+   of the statement before */
+void Parser::last_is_tail(OwnedArray<Statement> &out, Expression *&tail)
+{
+    if (out.empty() || (!at(TokenKind::RightBrace) && !at(TokenKind::End)))
+        return;
+    const Statement &last = out[out.size() - 1];
+    if (last.has_semicolon || last.pattern || !last.value)
+        return;
+    tail = last.value;
+    out.resize(out.size() - 1);
+}
+
 void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
 {
     if (take(TokenKind::Semicolon))
         return;
     Attributes given = attributes();
+    size_t before = out.size();
     if (at_item()) {
         if (!scope->number)
             scope->number = ++unit.blocks_numbered;
@@ -801,9 +815,10 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
         s.defines = textual;
         if (defines && !failed)
             out.append(s);
+        if (given.is_left_out)
+            last_is_tail(out, tail);
         return;
     }
-    size_t before = out.size();
     bool was_matching = matching;
     matching = matching || given.is_left_out;
     if (at(TokenKind::Let))
@@ -814,6 +829,7 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
     if (given.is_left_out) {
         out.resize(before);
         tail = nullptr;
+        last_is_tail(out, tail);
     }
 }
 
@@ -834,16 +850,29 @@ static bool starts_with_block(TokenKind first)
     }
 }
 
+/* whether the group here has no more in it than what a primary() reads */
+bool Parser::is_one_primary()
+{
+    const Stream before = here();
+    bool was_matching = matching;
+    matching = true;
+    advance();
+    primary();
+    bool is_all = at(TokenKind::CloseGroup);
+    matching = was_matching;
+    go_back(before);
+    return is_all;
+}
+
 void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
 {
     Statement s;
     s.at = current.at;
-    TokenKind first = current.kind;
-    /* ($e:expr of a block too) */
+    bool starts_block = starts_with_block(current.kind);
+    /* ($e:expr too, if a block is all it is) */
     if (at(TokenKind::OpenGroup) && (current.fragment == Fragment::Block ||
                                      current.fragment == Fragment::Expression))
-        first = ahead(1).kind;
-    bool starts_block = starts_with_block(first);
+        starts_block = starts_with_block(ahead(1).kind) && is_one_primary();
     /* reference.statements.expression: a block-like expression is a statement
        of its own, `*x` after it another one; only a . or ? goes on with it */
     if (starts_block) {

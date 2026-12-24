@@ -15,6 +15,7 @@
 #define VCC_FRONTEND_RUST_CHECKER_H
 
 #include "macros.h"
+#include "port/stack-guard.h"
 #include "program.h"
 
 namespace rust
@@ -67,6 +68,7 @@ class Checker
        not known yet */
     void settle();
     bool settle_once();
+    void erase();
     /* t as far as it is known, settled if it is not */
     Type *settled(Type *t);
     void check_parts(Expression *e, Type *of, const Trait &trait);
@@ -127,6 +129,8 @@ class Checker
     Type *use_constant(Expression *e, Type *definition);
     bool is_in_scope(const Trait &t);
     Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
+    Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
+    Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
@@ -142,7 +146,7 @@ class Checker
     void check_binding(Pattern *p, Type *type, Binding mode);
     void check_variant_pattern(Pattern *p, Type *type, Binding mode);
     void check_alternatives(Pattern *p, Type *type, Binding mode);
-    Variant *variant_of_path(const Path &path, Type *&type);
+    Variant *variant_of_path(const Path &path, Namespace n, Type *&type);
     /* what a lone name is a pattern of, if not a new variable */
     bool names_value(Name name) const;
     bool names_associated(const Path &path);
@@ -163,6 +167,8 @@ class Checker
     Module *block_scope = nullptr;
     /* the last method found of a trait that is not in scope */
     const Trait *out_of_scope = nullptr;
+    /* ... of a type's own that may not be named here */
+    const Function *private_method = nullptr;
     /* null: a constant's value */
     Type *result = nullptr;
     OwnedArray<Local *> scope;

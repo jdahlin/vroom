@@ -47,6 +47,7 @@ struct MacroNode {
     /* a Repeat's: Star, Plus or Question */
     TokenKind operation = TokenKind::Star;
     bool has_separator = false;
+    bool may_be_empty = false; /* a Repeat's round, of no token */
     /* the token, the variable's name, the separator */
     Token token;
     Location at;
@@ -82,6 +83,8 @@ struct MatchEvent {
 
 bool opens(TokenKind kind);
 bool closes(TokenKind kind);
+/* the crate of the macro that $crate is written in */
+Module *crate_of(const Unit &unit, Location at);
 /* an identifier's or keyword's name, or none */
 Name word_of(Unit &unit, const Token &token);
 /* whether a matcher's token is the call's */

@@ -7,6 +7,7 @@ mod bank {
         fn audit(&self) -> i64 { self.balance }
     }
     fn vault() {}
+    mod vault {}
     mod safe { pub fn open() {} pub(super) fn drill() {} }
     pub mod desk { pub(in crate::bank) fn drawer() {} }
     pub trait Audited { fn check(&self) -> bool { true } }

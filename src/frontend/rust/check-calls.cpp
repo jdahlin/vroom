@@ -110,8 +110,8 @@ bool Checker::is_in_scope(const Trait &t)
     return found || unit.is_trait_in_scope(block_scope, t);
 }
 
-/* the function s names of a T by its bounds, which come before anything the
-   type T stands for has (reference.expressions.method.candidate-search) */
+/* the function s names of a T by its bounds, which come before the traits that
+   all types have (reference.expressions.method.candidate-search) */
 Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
                             SelfMode mode)
 {
@@ -122,8 +122,9 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
             continue;
         if (!f->trait)
             continue;
-        TraitRef bound = program.bounded(parameter, *f->trait, environment);
-        if (!bound)
+        TraitRef bound = program.open_ref(*f->trait, parameter);
+        const Bound *by = nullptr;
+        if (program.match_bounds(bound, true, by) == Match::None)
             continue;
         if (chosen)
             unit.error(s.at, "E0034", "multiple applicable items in scope");
@@ -135,38 +136,45 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
     return nullptr;
 }
 
-/* the function s names of type `of`: of its own impls, else of a trait it
-   implements; as a method, one that takes self by `mode` */
-Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
+/* ... of type `of`: by a T's bounds, else of its own impls; as a method, one
+   that takes self by `mode` */
+Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
 {
-    Type *parameter = TypeTable::parameter_of(of);
-    if (parameter)
-        if (Type *found = find_bounded(parameter, s, mode))
+    of = TypeTable::known(of);
+    if (of->is(Type::Kind::Parameter))
+        if (Type *found = find_bounded(of, s, mode))
             return found;
-    Function *first = unit.entry(s.name).first_method;
-    /* (a T has none, but the stand-in core calls a number's on its T) */
-    bool has_own = !parameter || environment.module->in_core;
-    for (Function *f = first; f && has_own; f = f->same_name) {
+    for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
         List<Type *> arguments;
         if (f->impl && program.match_self(*f->impl, of, arguments)) {
-            require_visible(s.at, "E0624", "function", f->name, f->visibility);
+            if (!sees(environment.module, f->visibility)) {
+                private_method = f;
+                continue;
+            }
             return instance_of(f, arguments, s);
         }
     }
+    return nullptr;
+}
+
+/* ... of a trait it implements */
+Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
+{
+    of = TypeTable::known(of);
     /* of several traits' (Display::fmt, Debug::fmt) the one in scope */
     Function *chosen = nullptr;
     TraitRef from;
     bool is_ambiguous = false;
-    for (Function *f = first; f; f = f->same_name) {
+    for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
-        FoundImpl found;
-        if (!f->trait)
+        /* (f.call(args) is not stable Rust) */
+        if (!f->trait || f->trait->marker == Marker::Callable)
             continue;
         TraitRef wanted = program.open_ref(*f->trait, of);
-        if (program.find_impl(wanted, true, found) == Match::None)
+        if (program.satisfies(wanted, true) == Match::None)
             continue;
         if (!is_in_scope(*f->trait)) {
             out_of_scope = f->trait;
@@ -181,6 +189,13 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
     if (chosen)
         return instance_of(chosen, from.arguments, s);
     return nullptr;
+}
+
+Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
+{
+    if (Type *found = find_own(of, s, mode))
+        return found;
+    return find_of_trait(of, s, mode);
 }
 
 /* e, the last segment of its path, of a trait: Trait::f, <T as Trait>::N */
@@ -264,9 +279,15 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
         e->floating = constant.floating;
         return constant.type;
     }
+    private_method = nullptr;
     if (!of->is(Type::Kind::Unknown))
         if (Type *found = find_associated(written, last, SelfMode::Any))
             return found;
+    if (private_method) {
+        require_visible(last.at, "E0624", "function", last.name,
+                        private_method->visibility);
+        return types.unknown();
+    }
     Spelled spelled(types, of);
     unit.error(last.at, "E0599",
                "no variant, function or constant named `%.*s` found for type "
@@ -305,7 +326,7 @@ Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
         return program.constant_type(*c);
     }
     Type *of = nullptr;
-    Variant *v = variant_of_path(path, of);
+    Variant *v = variant_of_path(path, Namespace::Value, of);
     if (v) {
         size_t mark = types.mark();
         if (expected && !types.unify(of, expected))
@@ -399,6 +420,19 @@ Type *Checker::check_call(Expression *e, Type *expected)
         check_arguments(e, t->arguments, 0, false);
         return t->element;
     }
+    /* F: Fn(A) -> B */
+    TraitRef callable = program.open_ref(*program.call_trait, t);
+    const Bound *by = nullptr;
+    if (t->is(Type::Kind::Parameter) &&
+        program.match_bounds(callable, true, by) == Match::One) {
+        if (count) {
+            adjust(callee, Adjustment::Read, t);
+            callee->adjusted_count = count;
+        }
+        check_arguments(e, TypeTable::known(callable.arguments[1])->arguments,
+                        0, false);
+        return program.associated_type(callable, unit.intern("Output"));
+    }
     for (Expression *item : e->items)
         check(item, nullptr);
     if (!t->is_open()) {
@@ -417,42 +451,46 @@ Type *Checker::find_method(Expression *e, Type *receiver)
     const PathSegment &s = *e->method;
     Type *t = receiver;
     for (;;) {
-        /* (what a T refers to is not known, only what it stands for here) */
-        Type *parameter = TypeTable::parameter_of(t);
         t = TypeTable::known(t);
-        Type *written = t;
-        if (parameter)
-            written = parameter;
-        e->borrows = e->borrows_mutable = false;
-        if (Type *found = find_associated(written, s, SelfMode::Value))
-            return found;
-        bool is_reference = !parameter && t->is(Type::Kind::Reference);
-        /* (a `self: &T` takes a &T as it is) */
-        if (is_reference) {
-            Type *of = t->element;
-            e->borrows = true;
-            e->peeled++;
-            if (Type *found = find_associated(of, s, SelfMode::Reference))
+        const bool is_reference = t->is(Type::Kind::Reference);
+        SelfMode referred = SelfMode::Reference;
+        if (t->is_mutable)
+            referred = SelfMode::MutableReference;
+        /* (a &T is as it is what a `self: &T` takes; a type's own functions
+           come before a trait's) */
+        for (bool of_trait : {false, true}) {
+            e->borrows = e->borrows_mutable = false;
+            Type *found = nullptr;
+            if (of_trait)
+                found = find_of_trait(t, s, SelfMode::Value);
+            else
+                found = find_own(t, s, SelfMode::Value);
+            if (found)
                 return found;
-            e->borrows_mutable = true;
-            if (t->is_mutable)
-                if (Type *found =
-                        find_associated(of, s, SelfMode::MutableReference))
-                    return found;
-            e->peeled--;
+            if (!is_reference)
+                continue;
+            if (of_trait)
+                found = find_of_trait(t->element, s, referred);
+            else
+                found = find_own(t->element, s, referred);
+            if (found) {
+                e->borrows = true;
+                e->borrows_mutable = t->is_mutable;
+                e->peeled++;
+                return found;
+            }
         }
         e->borrows = true;
         e->borrows_mutable = false;
-        if (Type *found = find_associated(written, s, SelfMode::Reference))
+        if (Type *found = find_associated(t, s, SelfMode::Reference))
             return found;
         e->borrows_mutable = true;
-        if (Type *found =
-                find_associated(written, s, SelfMode::MutableReference))
+        if (Type *found = find_associated(t, s, SelfMode::MutableReference))
             return found;
         if (is_reference) {
             t = t->element;
             e->peeled++;
-        } else if (!parameter && t->is(Type::Kind::Array)) {
+        } else if (t->is(Type::Kind::Array)) {
             t = types.slice(t->element);
             e->unsizes = true;
         } else {
@@ -463,6 +501,11 @@ Type *Checker::find_method(Expression *e, Type *receiver)
 
 void Checker::no_method(const Expression *e, const char *type)
 {
+    if (private_method) {
+        require_visible(e->at, "E0624", "method", e->name,
+                        private_method->visibility);
+        return;
+    }
     if (out_of_scope)
         unit.error(e->at, "E0599",
                    "no method named `%.*s` found for type `%s`: trait `%.*s`, "
@@ -486,6 +529,7 @@ Type *Checker::check_method_call(Expression *e)
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
     out_of_scope = nullptr;
+    private_method = nullptr;
     if (!is_open || of->unknown != Type::Unknown::Any)
         found = find_method(e, written);
     if (!found || (is_open && found->function->impl)) {

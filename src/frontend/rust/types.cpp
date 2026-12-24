@@ -114,11 +114,13 @@ static bool is_same(const Type &a, const Type &b)
 Type *TypeTable::make(const Type &from)
 {
     bool has_unknown = from.element && from.element->has_unknown;
+    bool has_parameter = from.element && from.element->has_parameter;
     uint64_t parts = 1;
     if (from.element)
         parts += from.element->parts;
     for (const Type *argument : from.arguments) {
         has_unknown = has_unknown || argument->has_unknown;
+        has_parameter = has_parameter || argument->has_parameter;
         parts += argument->parts;
     }
     Type **bucket = nullptr;
@@ -134,6 +136,11 @@ Type *TypeTable::make(const Type &from)
     made->arguments =
         unit.pool.list(from.arguments.items, from.arguments.count);
     made->has_unknown = has_unknown;
+    made->has_parameter = has_parameter;
+    made->next_of_hash = nullptr;
+    made->layout = nullptr;
+    made->symbol = 0;
+    made->asked_by = nullptr;
     made->parts =
         static_cast<uint32_t>(std::min<uint64_t>(parts, Type::most_parts));
     if (bucket) {
@@ -237,20 +244,37 @@ Type *TypeTable::known(Type *t)
     return t;
 }
 
-Type *TypeTable::parameter_of(Type *t)
+Type *TypeTable::parameter(const TypeParameter &of)
 {
-    while (t->kind == Type::Kind::Unknown && t->found && !t->is_parameter)
-        t = t->found;
-    if (t->is_parameter)
+    Type *made = unit.pool.make<Type>();
+    made->kind = Type::Kind::Parameter;
+    made->has_parameter = true;
+    made->parameter = unit.pool.make<TypeParameter>();
+    *made->parameter = of;
+    return made;
+}
+
+Type *TypeTable::erase(Type *t)
+{
+    t = known(t);
+    if (t->is(Type::Kind::Parameter))
+        return t->parameter->stands_for;
+    if (!t->has_parameter && !t->has_unknown)
         return t;
-    return nullptr;
+    if (t->is(Type::Kind::Unknown))
+        return t;
+    Type made = *t;
+    if (t->element)
+        made.element = erase(t->element);
+    OwnedArray<Type *> arguments;
+    for (Type *argument : t->arguments)
+        arguments.append(erase(argument));
+    made.arguments = {.items = arguments.data(), .count = arguments.size()};
+    return make(made);
 }
 
 Type *TypeTable::resolve(Type *t, bool defaults)
 {
-    if (!defaults)
-        if (Type *parameter = parameter_of(t))
-            return parameter;
     t = known(t);
     if (!t->has_unknown)
         return t;
@@ -317,7 +341,6 @@ bool TypeTable::found_older(size_t since, uint32_t serial) const
 
 bool TypeTable::unify(Type *a, Type *b)
 {
-    Type *written = b, *other = a;
     a = known(a);
     b = known(b);
     if (a == b)
@@ -328,7 +351,6 @@ bool TypeTable::unify(Type *a, Type *b)
         Type *swapped = a;
         a = b;
         b = swapped;
-        written = other;
     }
     if (a->is(Type::Kind::Unknown)) {
         bool fits = !contains(b, a);
@@ -336,9 +358,8 @@ bool TypeTable::unify(Type *a, Type *b)
             fits = b->is_integral();
         else if (a->unknown == Type::Unknown::Float)
             fits = b->is_number() && !b->is_integral();
-        /* (it stays the T it was written as) */
         if (fits)
-            bind(a, written);
+            bind(a, b);
         return fits;
     }
     if (!a->has_unknown && !b->has_unknown)
@@ -363,6 +384,12 @@ void TypeTable::write(OwnedArray<char> &out, const char *text)
         out.append(*c);
 }
 
+void TypeTable::write(OwnedArray<char> &out, Name name)
+{
+    for (int i = 0; i < unit.length_of(name); i++)
+        out.append(unit.text_of(name)[i]);
+}
+
 void TypeTable::write_list(List<Type *> list, OwnedArray<char> &out)
 {
     for (uint32_t i = 0; i < list.count; i++) {
@@ -383,8 +410,7 @@ void TypeTable::spell(const TraitRef &t, OwnedArray<char> &out)
         given.resize(given.size() - 1);
     spell(resolve(t.self(), false), out);
     write(out, ": ");
-    for (int i = 0; i < unit.length_of(t.trait->name); i++)
-        out.append(unit.text_of(t.trait->name)[i]);
+    write(out, t.trait->name);
     if (given.empty())
         return;
     out.append('<');
@@ -481,6 +507,16 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             spell(t->element, out);
         }
         return;
+    case Type::Kind::Parameter:
+        if (t->parameter->from) {
+            out.append('<');
+            spell(t->parameter->from.self(), out);
+            write(out, " as ");
+            write(out, t->parameter->from.trait->name);
+            write(out, ">::");
+        }
+        write(out, t->parameter->name);
+        break;
     case Type::Kind::Unknown:
         if (t->unknown == Type::Unknown::Integer)
             write(out, "{integer}");

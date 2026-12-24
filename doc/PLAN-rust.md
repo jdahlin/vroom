@@ -34,6 +34,14 @@ that is used and each set of generic arguments: checked (`checker.h`, results
 kept in the tree) and lowered at once (`lower.h`).  So a generic function's
 body is checked only when it is instantiated, like a C++ template.
 
+While it is, `T` is a type of its own (`TypeParameter` in `types.h`), whatever
+type it stands for there: the body can use what `T`'s bounds say of it and no
+more, as rustc checks it once for all.  So are a trait's `Self` and
+`T::Item`, unless a bound says which type that is.  Once the body is checked,
+`Checker::erase` puts in the types they stand for, which the lowering reads.
+The stand-in library's own markers (`T: __Integer`) say of a parameter that it
+is one of the language's types; such a one is that type in the body too.
+
 Every path keeps the module it is written in, so it means the same wherever
 its function is instantiated.  A block is a module of its own whose names hide
 those around it.  Core is the first crate of every unit; `std` is another name
@@ -126,7 +134,7 @@ everything on the heap (`String`, `Vec`, `Box`).
 Found by a review of the first version, not fixed yet:
 
 - Arithmetic that overflows in a constant is E0080 only where `constant.cpp`
-  can evaluate it: behind a call or an `if` it wraps from `-O1` on.
+  can evaluate it: behind a call or in a `match`'s arm it wraps from `-O1` on.
 - A large literal without a suffix under a cast is typed `i32` in an array's
   length or a discriminant.
 - An or-pattern inside an or-pattern gives a wrong E0408.
@@ -134,9 +142,22 @@ Found by a review of the first version, not fixed yet:
 - `v++ -E x.rs` exits with 0 without doing anything.
 - An `f32` literal is rounded twice, through `f64`.
 - `{:?}` of a float such as 0.00001 does not switch to rustc's exponent form.
+- A generic function that is never used is not checked, and one whose
+  constants fail for one instance is reported for that one only.
+- `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
+  `pub use x::*` leaves the names private.
+- `cfg` on a parameter, an array's element, or a field in a struct expression
+  or pattern is refused.
+- `S { a: 5, ..base }` with a private field in `base`, `cfg(not(a, b))`, two
+  `#[no_mangle]` functions of one name, and a source text that is not UTF-8
+  are accepted; one that begins with a byte order mark is refused.
+- In a matcher, a doc comment is not `#[doc = $l:literal]`, `$p:path` accepts
+  what begins with `<`, and `$d:path` cannot be derived.
+- `println!(concat!("{", "x}"))` names the variable `x`; rustc refuses it.
+- A macro's call may become 4 million tokens, for which the compiler uses 1 to
+  2 GB of memory.
 - A trait's or an impl's own bounds are checked where it is used, not where it
-  is written, and an impl with generics is not compared with the types its
-  trait declares.  Impls that overlap are not reported.
+  is written.  Impls that overlap are not reported.
 - A call that several impls fit is E0282, rustc's E0283.
 - What core's own files derive beyond the five supported traits (`Hash`,
   `Default`, `PartialOrd`, `Ord`) is passed over.

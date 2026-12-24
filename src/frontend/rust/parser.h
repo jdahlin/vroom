@@ -12,6 +12,7 @@
 #define VCC_FRONTEND_RUST_PARSER_H
 
 #include "macros.h"
+#include "port/stack-guard.h"
 
 namespace rust
 {
@@ -191,6 +192,8 @@ class Parser
     void statement(OwnedArray<Statement> &out, Expression *&tail);
     void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
     void let_statement(OwnedArray<Statement> &out);
+    void last_is_tail(OwnedArray<Statement> &out, Expression *&tail);
+    bool is_one_primary();
 
     /* ---- macros ---- */
     uint32_t closing(uint32_t open) const;
@@ -202,6 +205,7 @@ class Parser
     void macro_repetition(MacroNodes &out, Location dollar);
     bool macro_variable(MacroNodes &out, Location dollar, Name name);
     bool begins(Fragment fragment) const;
+    bool group_begins(Fragment wanted) const;
     void fragment(Fragment fragment);
     List<Token> matched_tokens(Fragment kind);
     bool match_rule(const MacroRule &rule, uint32_t end,
@@ -226,6 +230,8 @@ class Parser
     /* the module or block the current token is in */
     Module *scope;
     const Parser *const outer;
+    /* the crate that the $crate of the `use` being read is */
+    Module *use_crate = nullptr;
     /* `mod m { }` around the current token */
     uint32_t inline_modules = 0;
     List<Token> tokens;
@@ -233,8 +239,13 @@ class Parser
     uint32_t position = 0;
     bool failed = false;
     bool no_struct = false;
-    static constexpr uint32_t deepest_nesting = 400;
+    static constexpr uint32_t deepest_nesting = 1000;
     uint32_t depth = 0;
+    bool is_too_deep() const
+    {
+        return depth > deepest_nesting || port::stack_guard_low();
+    }
+    uint32_t inner_depth = 0; /* of types and patterns in each other */
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;
     /* the calls this is in what they became of */

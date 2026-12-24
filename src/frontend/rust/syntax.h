@@ -730,6 +730,7 @@ struct Alias {
     Visibility visibility;
     Generics generics;
     TypeSyntax *type = nullptr;
+    List<Path *> bounds; /* of a trait's: type Name: A + B */
     bool converting = false;
 };
 

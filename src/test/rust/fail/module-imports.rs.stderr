@@ -1,15 +1,15 @@
-module-imports.rs:21:5: error: the name `Twice` is defined multiple times [E0252]
-   21 | use bank::Sealed as Twice;
+module-imports.rs:22:5: error: the name `Twice` is defined multiple times [E0252]
+   22 | use bank::Sealed as Twice;
       |     ^
-module-imports.rs:17:11: error: unresolved import `missing` [E0432]
-   17 | use bank::missing;
+module-imports.rs:18:11: error: unresolved import `missing` [E0432]
+   18 | use bank::missing;
       |           ^
-module-imports.rs:18:5: error: unresolved import `nowhere` [E0432]
-   18 | use nowhere::thing;
+module-imports.rs:19:5: error: unresolved import `nowhere` [E0432]
+   19 | use nowhere::thing;
       |     ^
-module-imports.rs:19:11: error: `vault` is private [E0603]
-   19 | use bank::vault;
+module-imports.rs:20:11: error: `vault` is private [E0603]
+   20 | use bank::vault;
       |           ^
-module-imports.rs:22:9: error: `given` is private, and cannot be re-exported [E0364]
-   22 | pub use inside::given;
+module-imports.rs:23:9: error: `given` is private, and cannot be re-exported [E0364]
+   23 | pub use inside::given;
       |         ^

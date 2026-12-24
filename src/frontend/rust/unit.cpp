@@ -148,6 +148,11 @@ bool Unit::load(const char *path, uint32_t &source)
     memcpy(kept, read, length + 1);
     free(read);
     source = add_source(path, kept, length);
+    port::FileStat st{};
+    if (!port::path_stat(joined.data(), &st)) {
+        sources[source].device = st.st_dev;
+        sources[source].file = st.st_ino;
+    }
     return true;
 }
 
@@ -159,19 +164,28 @@ const SourceText *Unit::place_of_source(Location at) const
     return &sources[of];
 }
 
-Place Unit::place_of(Location at) const
+Place Unit::place_of(Location at)
 {
-    Place place{.source = place_of_source(at), .line = 1, .column = 1};
-    uint32_t offset = at.at - place.source->base;
-    for (uint32_t i = 0; i < offset && i < place.source->length; i++) {
-        /* (a column counts characters: not UTF-8's continuation bytes) */
-        if (place.source->text[i] == '\n') {
-            place.line++;
-            place.column = 1;
-        } else if ((place.source->text[i] & 0xc0) != 0x80) {
-            place.column++;
-        }
+    const SourceText *found = place_of_source(at);
+    SourceText &source = sources[static_cast<size_t>(found - sources.data())];
+    if (source.lines.empty()) {
+        OwnedArray<uint32_t> lines;
+        lines.append(0);
+        for (uint32_t i = 0; i < source.length; i++)
+            if (source.text[i] == '\n')
+                lines.append(i + 1);
+        source.lines = pool.list(lines);
     }
+    uint32_t offset = std::min(at.at - source.base, source.length);
+    const uint32_t *after =
+        std::upper_bound(source.lines.begin(), source.lines.end(), offset);
+    Place place{.source = found,
+                .line = static_cast<uint32_t>(after - source.lines.begin()),
+                .column = 1};
+    /* (a column counts characters: not UTF-8's continuation bytes) */
+    for (uint32_t i = after[-1]; i < offset; i++)
+        if ((source.text[i] & 0xc0) != 0x80)
+            place.column++;
     return place;
 }
 
