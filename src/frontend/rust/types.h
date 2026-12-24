@@ -49,10 +49,39 @@ struct TraitRef {
 
 struct Environment;
 
+/* how a closure uses a variable of the function around it, the least first */
+enum class Use : uint8_t { Read, Write, Move };
+
+struct Capture {
+    Local *local = nullptr;
+    Use use = Use::Read;
+    /* the variable's type, or a reference to it */
+    Type *type = nullptr;
+    bool is_reference = false;
+};
+
+/* the type of a closure in one instance of the function it is written in */
+struct ClosureType {
+    Expression *expression = nullptr;
+    /* the function's instance, or the constant whose value has it */
+    Type *in = nullptr;
+    const Constant *constant = nullptr;
+    Type *outer = nullptr; /* the closure it is written in */
+    uint32_t number = 0;   /* among those in it */
+    List<Type *> parameters;
+    Type *result = nullptr;
+    /* what is found once its body's types are known */
+    bool has_captures = false;
+    List<Capture> captures;
+    /* Read: it is Fn; Write: FnMut; Move: FnOnce */
+    Use use = Use::Read;
+    Type *next = nullptr; /* Expression::closure_types */
+};
+
 /* what a generic's body knows of its T, of Self in a trait, or of a type of
    such a one's trait (T::Item): the bounds.  While an instance is checked it
-   is a type of its own, whatever type it stands for there; the lowering has
-   only that one (TypeTable::erase) */
+   is a type of its own, whatever type it stands for there (none: not looked
+   for yet); the lowering has only that one (TypeTable::erase) */
 struct TypeParameter {
     Name name;
     /* <T as from>::name; none: a parameter */
@@ -84,6 +113,8 @@ struct Type {
                        arguments (its impl's, then its own; a trait's
                        function: Self, the trait's, then its own) */
         Parameter,
+        Closure,
+        Opaque, /* a function's `impl A`, the length-th, for its arguments */
         Unknown,
     };
     enum class Unknown : uint8_t { Any, Integer, Float };
@@ -107,6 +138,7 @@ struct Type {
     Type *found = nullptr;
     uint32_t serial = 0; /* an unknown's, by when it was made */
     TypeParameter *parameter = nullptr;
+    ClosureType *closure = nullptr;
 
     Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
@@ -115,6 +147,11 @@ struct Type {
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
     const Type *asked_by = nullptr;
+    /* a definition's: the types behind its opaque ones, found by its body */
+    List<Type *> hidden;
+    bool is_revealing = false;
+    /* an opaque type's: where its bounds are written */
+    const Environment *bounds_in = nullptr;
 
     bool is(Kind k) const
     {
@@ -123,6 +160,16 @@ struct Type {
     bool is_unit() const
     {
         return kind == Kind::Tuple && arguments.empty();
+    }
+    /* an opaque type's, as its function's result has it */
+    const TypeSyntax &opaque_syntax() const
+    {
+        return *function->opaques[static_cast<uint32_t>(length)];
+    }
+    /* no more is known of it than its bounds */
+    bool is_bounded() const
+    {
+        return kind == Kind::Parameter || kind == Kind::Opaque;
     }
     /* nothing is known of it, not even that it is a number */
     bool is_open() const
@@ -150,10 +197,12 @@ struct Type {
 uint64_t integer_least(const Type &type);
 uint64_t integer_greatest(const Type &type);
 
+class Program;
+
 class TypeTable
 {
   public:
-    explicit TypeTable(Unit &crate_unit);
+    TypeTable(Unit &crate_unit, Program &crate_program);
 
     Type *boolean, *character, *str, *never, *unit_type;
     Type *i32, *u8, *u32, *isize, *usize, *f32, *f64;
@@ -171,6 +220,8 @@ class TypeTable
     Type *adt(Adt *of, List<Type *> arguments);
     Type *function(List<Type *> parameters, Type *result);
     Type *definition(Function *of, List<Type *> arguments);
+    Type *closure(const ClosureType &of);
+    Type *opaque(Function *of, List<Type *> arguments, uint32_t number);
     Type *unknown(Type::Unknown kind = Type::Unknown::Any);
 
     /* t, or what it was found to be, as far as its outermost part */
@@ -178,6 +229,8 @@ class TypeTable
     Type *parameter(const TypeParameter &of);
     /* t with the types its parameters stand for */
     Type *erase(Type *t);
+    /* t with `to` in the place of `from` */
+    Type *replaced(Type *t, const Type *from, Type *to);
     /* t with everything found put in.  defaults: a number nothing decides is
        an i32 or f64 (reference.expressions.literal) */
     Type *resolve(Type *t, bool defaults);
@@ -217,6 +270,7 @@ class TypeTable
     void write_list(List<Type *> list, OwnedArray<char> &out);
 
     Unit &unit;
+    Program &program;
     static constexpr size_t bucket_count = 1024;
     List<Type *> buckets;
     OwnedArray<Type *> trail;

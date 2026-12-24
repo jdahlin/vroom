@@ -531,6 +531,8 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
         return make_fat(evaluate_kind(e, {}),
                         size_constant(e->type->element->length), into);
     case Adjustment::FunctionValue:
+        if (e->type->is(Type::Kind::Closure))
+            return b.symbol_address(crate.closure_symbol(e->type));
         return b.symbol_address(crate.function_symbol(e->type));
     case Adjustment::Diverges:
         evaluate_kind(e, {});
@@ -628,6 +630,8 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
         return evaluate_try(e, into);
     case Expression::Kind::Macro:
         return evaluate_macro(e, into);
+    case Expression::Kind::Closure:
+        return evaluate_closure(e, into);
     }
     return {};
 }

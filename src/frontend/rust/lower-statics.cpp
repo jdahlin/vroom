@@ -116,13 +116,19 @@ bool CrateLowering::write_static(const Expression &e, Type *t, uint64_t at,
     case Adjustment::Unsize:
         write_bytes(out, at + 8, e.type->element->length, 8);
         return write_static_value(e, e.type, at, out);
-    case Adjustment::FunctionValue:
+    case Adjustment::FunctionValue: {
+        Symbol function = 0;
+        if (e.type->is(Type::Kind::Closure))
+            function = closure_symbol(e.type);
+        else
+            function = function_symbol(e.type);
         out.addresses.append({.offset = static_cast<uint32_t>(at),
-                              .reference = function_symbol(e.type),
+                              .reference = function,
                               .addend = 0,
                               .size = 8,
                               .image_relative = false});
         return true;
+    }
     default:
         return false;
     }

@@ -295,6 +295,7 @@ struct TypeSyntax {
         Tuple,
         Never,
         Function,
+        Opaque, /* a function's result: impl A + B */
         Inferred,
     };
     Kind kind = Kind::Inferred;
@@ -304,6 +305,12 @@ struct TypeSyntax {
     TypeSyntax *element = nullptr; /* pointee, element; a function's result */
     Expression *length = nullptr;  /* an array's */
     List<TypeSyntax *> elements;   /* a tuple's, a function's parameters */
+    /* of an opaque type: the function it is a result of, and the how manieth
+       of Function::opaques it is */
+    Function *function = nullptr;
+    uint32_t number = 0;
+    bool may_be_unsized = false;
+    List<Path *> bounds;
 };
 
 /* Iterator<Item = T>, and the result of Fn(A) -> T as its Output */
@@ -352,6 +359,7 @@ struct Generic {
     List<Path *> bounds;
     TypeSyntax *standard = nullptr;
     bool may_be_unsized = false; /* ?Sized */
+    bool is_implicit = false;    /* a parameter's `impl A` */
 };
 
 /* where Vec<T>: A + B; a parameter's own are in its Generic */
@@ -377,6 +385,8 @@ struct Local {
     const MacroRules *macro = nullptr;
     bool is_mutable = false;
     Type *type = nullptr;
+    /* the closure whose own it is, or null */
+    const Type *closure = nullptr;
     /* its memory in the function made last that has it */
     codegen::gen::Value slot;
     uint32_t slot_of = 0;
@@ -513,6 +523,11 @@ enum class Adjustment : uint8_t {
     Diverges,      /* an expression of type ! as any type */
 };
 
+struct Parameter {
+    Pattern *pattern = nullptr;
+    TypeSyntax *type = nullptr;
+};
+
 struct Expression {
     enum class Kind : uint8_t {
         Integer,
@@ -554,6 +569,7 @@ struct Expression {
         Continue,
         Try,
         Macro,
+        Closure, /* |parameters| -> annotation { left } */
     };
     Kind kind = Kind::Tuple;
     Operator op = Operator::Add;
@@ -562,6 +578,7 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
+    bool is_move = false; /* a closure's */
     Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
@@ -578,6 +595,7 @@ struct Expression {
     List<Arm> arms;
     List<FieldValue> fields;
     List<FormatPiece> format;
+    List<Parameter> parameters; /* a closure's */
 
     /* result */
     Type *type = nullptr;
@@ -600,6 +618,11 @@ struct Expression {
     /* a break's or continue's loop */
     Expression *loop = nullptr;
     LoopSource source = LoopSource::Range;
+    /* a &mut T used where a reference is wanted: it is borrowed from, not
+       moved */
+    bool is_reborrowed = false;
+    /* the types of a closure in each instance of its function */
+    Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or
        floating */
     /* a number after a minus sign */
@@ -630,11 +653,6 @@ struct Block {
 
 /* ---- items ---- */
 
-struct Parameter {
-    Pattern *pattern = nullptr;
-    TypeSyntax *type = nullptr;
-};
-
 enum class Intrinsic : uint8_t;
 
 struct Function {
@@ -643,6 +661,9 @@ struct Function {
     Generics generics;
     List<Parameter> parameters;
     TypeSyntax *result = nullptr; /* null: () */
+    List<TypeSyntax *> opaques;   /* the result's `impl A` */
+    /* the instance that its body was checked for last */
+    const Type *checked_for = nullptr;
     Block *body = nullptr;
     bool is_unsafe = false;
     bool is_c = false; /* extern "C" */

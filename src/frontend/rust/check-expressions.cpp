@@ -56,6 +56,8 @@ bool Checker::coerce(Expression *e, Type *to)
 {
     Type *from = TypeTable::known(e->type);
     to = TypeTable::known(to);
+    e->is_reborrowed = from->is_mutable && to->is(Type::Kind::Reference) &&
+                       from->is(Type::Kind::Reference);
     if (from == to)
         return true;
     if (from->is(Type::Kind::Never)) {
@@ -90,11 +92,20 @@ bool Checker::coerce(Expression *e, Type *to)
         adjust(e, Adjustment::FunctionValue, to);
         return true;
     }
+    if (from->is(Type::Kind::Closure) && to->is(Type::Kind::Function)) {
+        /* (whether it captures anything is known later) */
+        const ClosureType &c = *from->closure;
+        if (!types.unify(types.function(c.parameters, c.result), to))
+            return false;
+        adjust(e, Adjustment::FunctionValue, to);
+        return true;
+    }
     return types.unify(e->type, to);
 }
 
 void Checker::demand(Expression *e, Type *to)
 {
+    const uint32_t errors = unit.errors;
     if (e->kind == Expression::Kind::Block || e->kind == Expression::Kind::If ||
         e->kind == Expression::Kind::Match ||
         e->kind == Expression::Kind::Loop) {
@@ -127,7 +138,9 @@ void Checker::demand(Expression *e, Type *to)
     } else {
         check(e, to);
     }
-    if (!coerce(e, to))
+    /* (a block whose tail is not one has been reported) */
+    if (!coerce(e, to) &&
+        (unit.errors == errors || e->kind != Expression::Kind::Block))
         mismatch(e->at, to, e->type);
 }
 
@@ -598,6 +611,13 @@ Type *Checker::check_try(Expression *e)
     Type *returned = types.unit_type;
     if (result)
         returned = TypeTable::known(result);
+    if (returned->is_open()) {
+        /* (a closure's: what `?` returns says it) */
+        std::array<Type *, 2> arguments = {types.unknown(), types.unknown()};
+        types.unify(returned, types.adt(t->adt, {.items = arguments.data(),
+                                                 .count = t->arguments.count}));
+        returned = TypeTable::known(result);
+    }
     if (!returned->is(Type::Kind::Adt) || returned->adt != t->adt) {
         unit.error(e->at, "E0277",
                    "the `?` operator can only be used in a function that "
@@ -689,6 +709,7 @@ Type *Checker::check(Expression *e, Type *expected)
     e->constant = nullptr;
     e->variant = nullptr;
     e->is_known = false;
+    e->is_reborrowed = false;
     if (depth > deepest_nesting || port::stack_guard_low()) {
         unit.unsupported(e->at, "an expression nested this deep");
         e->type = types.unknown();
@@ -853,6 +874,8 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         return check_try(e);
     case Expression::Kind::Macro:
         return check_macro(e);
+    case Expression::Kind::Closure:
+        return check_closure(e, expected);
     }
     return types.unknown();
 }

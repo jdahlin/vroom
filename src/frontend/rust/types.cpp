@@ -3,6 +3,8 @@
  */
 #include "types.h"
 
+#include "program.h"
+
 #include <stdio.h>
 
 #include <array>
@@ -48,7 +50,8 @@ static constexpr auto integer_names = std::to_array<IntegerName>({
     {.name = "usize", .bits = 64, .is_signed = false, .is_size = true},
 });
 
-TypeTable::TypeTable(Unit &crate_unit) : unit(crate_unit)
+TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
+    : unit(crate_unit), program(crate_program)
 {
     OwnedArray<Type *> none;
     none.resize(bucket_count);
@@ -93,6 +96,7 @@ static uint64_t hash_of(const Type &t)
     hash = mixed(hash, address_of(t.element));
     hash = mixed(hash, address_of(t.adt));
     hash = mixed(hash, address_of(t.function));
+    hash = mixed(hash, address_of(t.closure));
     for (const Type *argument : t.arguments)
         hash = mixed(hash, address_of(argument));
     return hash;
@@ -103,7 +107,8 @@ static bool is_same(const Type &a, const Type &b)
     if (a.kind != b.kind || a.bits != b.bits || a.is_signed != b.is_signed ||
         a.is_size != b.is_size || a.is_mutable != b.is_mutable ||
         a.length != b.length || a.element != b.element || a.adt != b.adt ||
-        a.function != b.function || a.arguments.count != b.arguments.count)
+        a.function != b.function || a.closure != b.closure ||
+        a.arguments.count != b.arguments.count)
         return false;
     for (uint32_t i = 0; i < a.arguments.count; i++)
         if (a.arguments[i] != b.arguments[i])
@@ -114,8 +119,12 @@ static bool is_same(const Type &a, const Type &b)
 Type *TypeTable::make(const Type &from)
 {
     bool has_unknown = from.element && from.element->has_unknown;
-    bool has_parameter = from.element && from.element->has_parameter;
+    bool has_parameter = from.is(Type::Kind::Opaque) ||
+                         (from.element && from.element->has_parameter);
     uint64_t parts = 1;
+    /* (its name has its function's) */
+    if (from.closure && from.closure->in)
+        parts += from.closure->in->parts;
     if (from.element)
         parts += from.element->parts;
     for (const Type *argument : from.arguments) {
@@ -141,6 +150,8 @@ Type *TypeTable::make(const Type &from)
     made->layout = nullptr;
     made->symbol = 0;
     made->asked_by = nullptr;
+    made->hidden = {};
+    made->bounds_in = nullptr;
     made->parts =
         static_cast<uint32_t>(std::min<uint64_t>(parts, Type::most_parts));
     if (bucket) {
@@ -225,6 +236,21 @@ Type *TypeTable::definition(Function *of, List<Type *> arguments)
                  .function = of});
 }
 
+Type *TypeTable::closure(const ClosureType &of)
+{
+    auto *kept = unit.pool.make<ClosureType>();
+    *kept = of;
+    return make({.kind = Type::Kind::Closure, .closure = kept});
+}
+
+Type *TypeTable::opaque(Function *of, List<Type *> arguments, uint32_t number)
+{
+    return make({.kind = Type::Kind::Opaque,
+                 .length = number,
+                 .arguments = arguments,
+                 .function = of});
+}
+
 Type *TypeTable::unknown(Type::Unknown kind)
 {
     Type *made = unit.pool.make<Type>();
@@ -257,8 +283,12 @@ Type *TypeTable::parameter(const TypeParameter &of)
 Type *TypeTable::erase(Type *t)
 {
     t = known(t);
-    if (t->is(Type::Kind::Parameter))
-        return t->parameter->stands_for;
+    if (t->is(Type::Kind::Parameter)) {
+        TypeParameter &p = *t->parameter;
+        if (!p.stands_for)
+            p.stands_for = program.projected(p);
+        return p.stands_for;
+    }
     if (!t->has_parameter && !t->has_unknown)
         return t;
     if (t->is(Type::Kind::Unknown))
@@ -269,6 +299,25 @@ Type *TypeTable::erase(Type *t)
     OwnedArray<Type *> arguments;
     for (Type *argument : t->arguments)
         arguments.append(erase(argument));
+    made.arguments = {.items = arguments.data(), .count = arguments.size()};
+    if (t->is(Type::Kind::Opaque))
+        return program.hidden_type(make(made));
+    return make(made);
+}
+
+Type *TypeTable::replaced(Type *t, const Type *from, Type *to)
+{
+    t = known(t);
+    if (t == from)
+        return to;
+    if (!t->element && t->arguments.empty())
+        return t;
+    Type made = *t;
+    if (t->element)
+        made.element = replaced(t->element, from, to);
+    OwnedArray<Type *> arguments;
+    for (Type *argument : t->arguments)
+        arguments.append(replaced(argument, from, to));
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     return make(made);
 }
@@ -530,7 +579,26 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             write(out, ">::");
         }
         write(out, t->parameter->name);
-        break;
+        return;
+    case Type::Kind::Closure: {
+        const Place place = unit.place_of(t->closure->expression->at);
+        std::array<char, 32> at{};
+        snprintf(at.data(), at.size(), ":%u:%u}", place.line, place.column);
+        write(out, "{closure@");
+        write(out, place.source->path);
+        write(out, at.data());
+        return;
+    }
+    case Type::Kind::Opaque: {
+        const List<Path *> &bounds = t->opaque_syntax().bounds;
+        write(out, "impl ");
+        for (uint32_t i = 0; i < bounds.count; i++) {
+            if (i)
+                write(out, " + ");
+            write(out, bounds[i]->last().name);
+        }
+        return;
+    }
     case Type::Kind::Unknown:
         if (t->unknown == Type::Unknown::Integer)
             write(out, "{integer}");

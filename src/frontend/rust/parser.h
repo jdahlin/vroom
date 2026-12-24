@@ -148,6 +148,7 @@ class Parser
 
     /* ---- types and patterns ---- */
     TypeSyntax *type();
+    TypeSyntax *implemented_type(TypeSyntax *t);
     Path *path(bool in_expression);
     PathSegment segment(bool in_expression);
     void generic_arguments(PathSegment &s);
@@ -180,6 +181,7 @@ class Parser
     Expression *match_expression();
     Expression *block_expression();
     Expression *jump();
+    Expression *closure();
     /* the language's own, after its ! */
     Expression *built_in_macro(Path *name);
     Expression *token_macro(Name macro, TokenKind end, Expression *call);
@@ -252,6 +254,10 @@ class Parser
     uint32_t expansions = 0;
     /* the body being read is a function's of core: Block::refused */
     Block *lenient = nullptr;
+    /* the function whose parameters or result is being read: what an `impl A`
+       there is */
+    Function *impl_of = nullptr;
+    OwnedArray<TypeSyntax *> *opaques = nullptr;
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
     bool matching = false;

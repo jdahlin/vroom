@@ -37,6 +37,8 @@ Scalar scalar_of(const Type &t);
 /* the Rust v0 symbol name of an instance, and of a static
    (mangle.cpp) */
 void mangle_function(Program &program, Type *definition, OwnedArray<char> &out);
+void mangle_closure(Program &program, const ClosureType &c,
+                    OwnedArray<char> &out);
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out);
 
 class CrateLowering
@@ -50,6 +52,8 @@ class CrateLowering
     bool run();
 
     Form form_of(Type *t);
+    /* a closure's function, which is made with the one it is in */
+    Symbol closure_symbol(Type *closure);
     /* the symbol of an instance, which is made if it is not yet */
     Symbol function_symbol(Type *definition);
     Symbol static_symbol(Constant &c);
@@ -84,9 +88,13 @@ class CrateLowering
     static void write_bytes(StaticData &out, uint64_t at, uint64_t bits,
                             uint64_t size);
     void lower_main();
+    /* an instance's function, or a closure's */
+    void lower_body(Type *of, const SignatureTypes &types, Location at);
 
     Checker checker;
     OwnedArray<Type *> pending;
+    /* of constants: their trees keep what was found */
+    OwnedArray<Type *> pending_closures;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
     uint32_t promoted_count = 0;
@@ -118,8 +126,12 @@ class FunctionLowering
     {
     }
     void run(const SignatureTypes &signature);
+    void run_closure(const SignatureTypes &signature);
 
   private:
+    /* the parameters' values, each in memory of its own */
+    void receive(const SignatureTypes &signature, OwnedArray<Value> &out);
+
     /* ---- values in memory (lower.cpp) ---- */
     Form form_of(Type *t)
     {
@@ -227,6 +239,8 @@ class FunctionLowering
     Value call_prelude(const char *name, const Value *arguments,
                        Value into = {});
     Value evaluate_call(Expression *e, Value into);
+    Value call_closure(Expression *e, Value into);
+    Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
     Value equal_parts(Type *t, Value x, Value y);

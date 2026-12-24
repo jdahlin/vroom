@@ -388,7 +388,7 @@ void FunctionLowering::lower_for_iterator(Expression *e)
     open_loop(target, e);
     Label again = b.label(), enters = b.label();
     b.place(again);
-    Type *option = program.signature_of(e->callee).result;
+    Type *option = program.lowered_signature(e->callee).result;
     Value next = spill(option, call_function(e->callee, &iterator, {}));
     /* enum Option { None, Some(T) } */
     const FieldLayout &field = program.layout_of(option).variants[1][0];

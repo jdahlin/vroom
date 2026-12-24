@@ -590,6 +590,41 @@ Expression *Parser::jump()
     return e;
 }
 
+/* reference.expressions.closure */
+Expression *Parser::closure()
+{
+    Expression *e = make(Expression::Kind::Closure, current.at);
+    if (is_too_deep()) {
+        unsupported("a closure nested this deep");
+        return e;
+    }
+    depth++;
+    e->is_move = take(TokenKind::Move);
+    OwnedArray<Parameter> parameters;
+    if (!take(TokenKind::OrOr)) {
+        expect(TokenKind::Or);
+        while (!at(TokenKind::Or) && !at(TokenKind::End)) {
+            Parameter p;
+            p.pattern = pattern_alternative();
+            if (take(TokenKind::Colon))
+                p.type = type();
+            parameters.append(p);
+            if (!take(TokenKind::Comma))
+                break;
+        }
+        expect(TokenKind::Or);
+    }
+    e->parameters = unit.pool.list(parameters);
+    if (take(TokenKind::Arrow)) {
+        e->annotation = type();
+        e->left = block_expression();
+    } else {
+        e->left = binary(precedence::Assign);
+    }
+    depth--;
+    return e;
+}
+
 /* what a macro's fragment matched, as one operand */
 Expression *Parser::group()
 {
@@ -672,8 +707,7 @@ Expression *Parser::primary()
     case TokenKind::Or:
     case TokenKind::OrOr:
     case TokenKind::Move:
-        unsupported("a closure");
-        return e;
+        return closure();
     case TokenKind::Identifier:
     case TokenKind::PathSeparator:
     case TokenKind::Crate:

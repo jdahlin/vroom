@@ -618,9 +618,15 @@ Function *Parser::function(bool in_block)
     f->at = current.at;
     f->name = identifier();
     f->generics = generics();
+    impl_of = f;
     function_parameters(f);
+    OwnedArray<TypeSyntax *> found;
+    opaques = &found;
     if (take(TokenKind::Arrow))
         f->result = type();
+    f->opaques = unit.pool.list(found);
+    opaques = nullptr;
+    impl_of = nullptr;
     where_clause(f->generics);
     if (in_block && take(TokenKind::Semicolon))
         return f;

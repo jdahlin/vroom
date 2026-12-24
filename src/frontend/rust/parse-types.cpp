@@ -2,6 +2,7 @@
  * parse-types.cpp: the parser's tokens, types, paths and patterns.
  */
 #include <stdio.h>
+#include <string.h>
 
 #include <array>
 
@@ -184,8 +185,10 @@ TypeSyntax *Parser::type()
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow))
             t->element = type();
-    } else if (at(TokenKind::Dyn) || at(TokenKind::Impl)) {
-        unsupported("a trait object or `impl Trait` type");
+    } else if (at(TokenKind::Impl)) {
+        t = implemented_type(t);
+    } else if (at(TokenKind::Dyn)) {
+        unsupported("a trait object");
     } else if (at_word("_")) {
         advance();
     } else {
@@ -195,6 +198,45 @@ TypeSyntax *Parser::type()
             t = macro_type(t->path);
     }
     inner_depth--;
+    return t;
+}
+
+/* reference.types.impl-trait: of a parameter, a generic one more; of a result,
+   a type that only the function's body knows */
+TypeSyntax *Parser::implemented_type(TypeSyntax *t)
+{
+    if (!impl_of) {
+        unsupported("`impl Trait` here");
+        return t;
+    }
+    Function &f = *impl_of;
+    advance();
+    if (opaques) {
+        t->kind = TypeSyntax::Kind::Opaque;
+        t->function = &f;
+        t->number = opaques->size();
+        bounds(t->bounds, t->may_be_unsized);
+        opaques->append(t);
+        return t;
+    }
+    std::array<char, 32> name{};
+    snprintf(name.data(), name.size(), "impl#%u", f.generics.count);
+    const List<char> kept = unit.pool.list(
+        name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
+    Generic made{
+        .name = unit.intern(kept.items), .at = t->at, .is_implicit = true};
+    bounds(made.bounds, made.may_be_unsized);
+    OwnedArray<Generic> all;
+    for (const Generic &g : f.generics)
+        all.append(g);
+    all.append(made);
+    static_cast<List<Generic> &>(f.generics) = unit.pool.list(all);
+    t->kind = TypeSyntax::Kind::Path;
+    t->path = unit.pool.make<Path>();
+    t->path->at = t->at;
+    t->path->scope = scope;
+    PathSegment s{.name = made.name, .at = t->at};
+    t->path->segments = unit.pool.list(&s, 1);
     return t;
 }
 

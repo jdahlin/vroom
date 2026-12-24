@@ -9,6 +9,19 @@ namespace rust
 
 /* ---- the type of several expressions ---- */
 
+/* the fn pointer that a function's name or a closure is coerced to, or null */
+Type *Checker::pointer_to(Type *callable)
+{
+    callable = TypeTable::known(callable);
+    if (callable->is(Type::Kind::Closure))
+        return types.function(callable->closure->parameters,
+                              callable->closure->result);
+    if (!callable->is(Type::Kind::Definition))
+        return nullptr;
+    SignatureTypes signature = program.signature_of(callable);
+    return types.function(signature.parameters, signature.result);
+}
+
 /* e is one of j's: a value of j's type, or it does not end */
 void Checker::join(Join &j, Expression *e, Type *expected)
 {
@@ -19,12 +32,23 @@ void Checker::join(Join &j, Expression *e, Type *expected)
     if (j.type)
         expected = j.type;
     check(e, expected);
+    /* (reference.type-coercions.least-upper-bound) */
+    Type *pointer = pointer_to(e->type);
+    if (pointer && !j.callables.empty() &&
+        TypeTable::known(e->type) != j.type) {
+        for (Expression *callable : j.callables)
+            coerce(callable, pointer);
+        j.type = pointer;
+        j.callables.resize(0);
+    }
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
         j.endless.append(e);
     else if (!j.type)
-        j.type = e->type;
+        j.type = TypeTable::known(e->type);
     else if (!coerce(e, j.type))
         mismatch(e->at, j.type, e->type);
+    if (pointer && j.type == TypeTable::known(e->type))
+        j.callables.append(e);
 }
 
 Type *Checker::joined(Join &j)
@@ -321,12 +345,14 @@ Type *Checker::check_jump(Expression *e)
     while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
     if (!target) {
+        const char *code = "E0268";
+        if (closure)
+            code = "E0267";
         if (e->name)
             unit.error(e->at, "E0426", "use of undeclared label `%.*s`",
                        unit.length_of(e->name), unit.text_of(e->name));
         else
-            unit.error(e->at, "E0268",
-                       "`break` or `continue` outside of a loop");
+            unit.error(e->at, code, "`break` or `continue` outside of a loop");
         if (e->left)
             check(e->left, nullptr);
         return types.never;

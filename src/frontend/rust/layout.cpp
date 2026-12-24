@@ -196,6 +196,12 @@ Layout *Program::laid_out(Type *t)
         place_fields(fields, 0, *made);
         variants.append(unit.pool.list(fields));
         break;
+    case Type::Kind::Closure:
+        for (const Capture &c : t->closure->captures)
+            fields.append({.type = c.type});
+        place_fields(fields, 0, *made);
+        variants.append(unit.pool.list(fields));
+        break;
     case Type::Kind::Adt: {
         uint64_t tag_size = 0;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
@@ -230,6 +236,7 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Never:
     case Type::Kind::Definition:
     case Type::Kind::Parameter:
+    case Type::Kind::Opaque:
     case Type::Kind::Unknown:
         return made;
     }

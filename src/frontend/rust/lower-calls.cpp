@@ -88,7 +88,7 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
 {
     if (definition->function->intrinsic != Intrinsic::None)
         return intrinsic(definition, arguments, into);
-    SignatureTypes signature = program.signature_of(definition);
+    SignatureTypes signature = program.lowered_signature(definition);
     return call(b.symbol_address(crate.function_symbol(definition)),
                 signature.parameters, signature.result, arguments, into,
                 nullptr);
@@ -101,10 +101,56 @@ Value FunctionLowering::call_prelude(const char *name, const Value *arguments,
     return call_function(types.definition(f, {}), arguments, into);
 }
 
+/* f(a), of a closure or references to one */
+Value FunctionLowering::call_closure(Expression *e, Value into)
+{
+    Type *t = nullptr;
+    Reached at = reach_through(e->left, e->peeled, t);
+    SignatureTypes signature = program.closure_signature(t);
+    OwnedArray<Value> arguments;
+    if (!t->closure->captures.empty())
+        arguments.append(at.address);
+    for (Expression *item : e->items)
+        arguments.append(evaluate(item));
+    return call(b.symbol_address(crate.closure_symbol(t)), signature.parameters,
+                signature.result, arguments.data(), into, nullptr);
+}
+
+/* the variables it captures, or where they are */
+Value FunctionLowering::evaluate_closure(Expression *e, Value into)
+{
+    Type *t = e->type;
+    crate.closure_symbol(t);
+    if (form_of(t) == Form::Nothing)
+        return {};
+    if (!into.id)
+        into = slot_of(t);
+    const ClosureType &c = *t->closure;
+    const Layout &layout = program.layout_of(t);
+    for (uint32_t i = 0; i < c.captures.count; i++) {
+        const Capture &capture = c.captures[i];
+        Value at =
+            b.offset(into, static_cast<int64_t>(layout.variants[0][i].offset));
+        Value from = local_slot(capture.local);
+        if (capture.is_reference)
+            store_scalar(Scalar::Ptr, at, from);
+        else
+            store(capture.type, at, load(capture.type, from));
+    }
+    return into;
+}
+
 Value FunctionLowering::evaluate_call(Expression *e, Value into)
 {
     if (e->variant)
         return evaluate_parts(e, into);
+    if (!e->callee) {
+        const Type *t = e->left->type;
+        for (uint32_t i = 0; i < e->peeled; i++)
+            t = t->element;
+        if (t->is(Type::Kind::Closure))
+            return call_closure(e, into);
+    }
     OwnedArray<Value> arguments;
     if (!e->callee) {
         Value callee = evaluate(e->left);
@@ -124,7 +170,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     }
     if (!f.is_variadic)
         return call_function(e->callee, arguments.data(), into);
-    SignatureTypes signature = program.signature_of(e->callee);
+    SignatureTypes signature = program.lowered_signature(e->callee);
     return call(b.symbol_address(crate.function_symbol(e->callee)),
                 signature.parameters, signature.result, arguments.data(), into,
                 &unnamed);

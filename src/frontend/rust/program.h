@@ -141,12 +141,27 @@ class Program
     Function *prelude_function(const char *name) const;
 
     /* ---- functions ---- */
+    /* signature_of() with the types behind the opaque ones, for the
+       lowering */
+    SignatureTypes lowered_signature(Type *definition);
+    /* a closure's function: a reference to the closure, if it has captures,
+       and its parameters */
+    SignatureTypes closure_signature(Type *closure);
+    /* the type behind the opaque one, by the body of its function
+       (check.cpp) */
+    Type *hidden_type(Type *opaque);
+    /* what <T as Trait>::Name stands for */
+    Type *projected(const TypeParameter &p);
+    /* how a call of f uses it, itself or through a reference */
+    Use use_of_call(Type *f);
     /* the bounds in scope say that wanted.self() has the trait; the only one
        that does is `by` */
     Match match_bounds(const TraitRef &wanted, bool commits, const Bound *&by);
     /* the instance with parameters as its generic arguments, whose bounds the
        scope is */
     Type *with_parameters(Type *definition);
+    /* ... or the one of what is not generic */
+    void open_scope(const Environment &in);
     /* of the function being checked; null: nothing generic is */
     GenericScope *scope = nullptr;
     Environment environment_of(Type *definition);
@@ -201,6 +216,8 @@ class Program
        what the bounds say of unknown arguments is found */
     bool fails(const Generics &generics, uint32_t first, const Environment &in,
                Unmet &missing);
+    bool bound_holds(const Path &bound, Type *of, const Environment &in,
+                     Unmet &missing);
     bool is_copy(Type *t)
     {
         return satisfies(t, *copy_trait);
@@ -237,7 +254,8 @@ class Program
           *compare_trait = nullptr, *clone_trait = nullptr,
           *debug_trait = nullptr, *display_trait = nullptr,
           *iterator_trait = nullptr, *sized_trait = nullptr,
-          *call_trait = nullptr;
+          *call_trait = nullptr, *call_mutable_trait = nullptr,
+          *call_shared_trait = nullptr;
     /* the trait of an operator, by Operator, and of the one that assigns */
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};
@@ -276,9 +294,8 @@ class Program
     const Environment *kept(const Environment &in);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Match is_callable(const TraitRef &wanted, bool commits);
+    TraitRef with_self(const TraitRef &of, Type *self);
     bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
-    bool bound_holds(const Path &bound, Type *of, const Environment &in,
-                     Unmet &missing);
     /* from, or the supertrait of it that declares the type */
     TraitRef declaring(const TraitRef &from, Name name);
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,

@@ -26,11 +26,15 @@ Type *Checker::instance_of(Function *f, List<Type *> outer,
     OwnedArray<Type *> arguments;
     for (Type *argument : outer)
         arguments.append(argument);
-    if (s.has_arguments && s.arguments.count != f->generics.count)
+    uint32_t wanted = 0;
+    for (const Generic &g : f->generics)
+        if (!g.is_implicit)
+            wanted++;
+    if (s.has_arguments && s.arguments.count != wanted)
         unit.error(s.at, "E0107",
                    "`%.*s` takes %u generic arguments but %u were supplied",
-                   unit.length_of(s.name), unit.text_of(s.name),
-                   f->generics.count, s.arguments.count);
+                   unit.length_of(s.name), unit.text_of(s.name), wanted,
+                   s.arguments.count);
     for (uint32_t i = 0; i < f->generics.count; i++) {
         if (i < s.arguments.count)
             arguments.append(program.convert(*s.arguments[i], environment));
@@ -119,7 +123,7 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
 Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
 {
     of = TypeTable::known(of);
-    if (of->is(Type::Kind::Parameter))
+    if (of->is_bounded())
         if (Type *found = find_bounded(of, s, mode))
             return found;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
@@ -325,11 +329,29 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
                               uint32_t first, bool is_variadic)
 {
     uint32_t wanted = parameters.count - first;
+    const char *code = "E0061";
+    if (e->kind == Expression::Kind::Call && !e->variant && !e->callee)
+        code = "E0057";
     if (e->items.count < wanted || (e->items.count > wanted && !is_variadic))
-        unit.error(e->at, "E0061",
+        unit.error(e->at, code,
                    "this function takes %u arguments but %u were supplied",
                    wanted, e->items.count);
+    /* (what a closure takes may be known by the other arguments) */
+    bool has_closure = false;
     for (uint32_t i = 0; i < e->items.count; i++) {
+        if (e->items[i]->kind == Expression::Kind::Closure)
+            has_closure = true;
+        else if (i < wanted)
+            demand(e->items[i], parameters[first + i]);
+        else
+            check(e->items[i], nullptr);
+    }
+    if (!has_closure)
+        return;
+    settle();
+    for (uint32_t i = 0; i < e->items.count; i++) {
+        if (e->items[i]->kind != Expression::Kind::Closure)
+            continue;
         if (i < wanted)
             demand(e->items[i], parameters[first + i]);
         else
@@ -397,10 +419,15 @@ Type *Checker::check_call(Expression *e, Type *expected)
         check_arguments(e, t->arguments, 0, false);
         return t->element;
     }
+    if (t->is(Type::Kind::Closure)) {
+        const ClosureType c = *t->closure;
+        check_arguments(e, c.parameters, 0, false);
+        return c.result;
+    }
     /* F: Fn(A) -> B */
     TraitRef callable = program.open_ref(*program.call_trait, t);
     const Bound *by = nullptr;
-    if (t->is(Type::Kind::Parameter) &&
+    if (t->is_bounded() &&
         program.match_bounds(callable, true, by) == Match::One) {
         if (count) {
             adjust(callee, Adjustment::Read, t);

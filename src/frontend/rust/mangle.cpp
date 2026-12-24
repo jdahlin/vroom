@@ -20,6 +20,7 @@ class Mangler
     {
     }
     void function(Type *definition);
+    void closure(const ClosureType &c);
     void item(char name_space, Name name, const Module &in);
 
   private:
@@ -28,6 +29,7 @@ class Mangler
         for (const char *c = text; *c; c++)
             out.append(*c);
     }
+    void base_62(uint32_t number);
     void identifier(const char *text, uint32_t length);
     void crate(const Module &root);
     void module(const Module &m);
@@ -96,14 +98,38 @@ void Mangler::module(const Module &m)
     out.append('C');
     module(*m.parent);
     out.append('s');
+    base_62(m.number);
+    write("_0");
+}
+
+void Mangler::base_62(uint32_t number)
+{
     std::array<char, 8> digits{};
     size_t n = 0;
-    for (uint32_t left = m.number; left; left /= 62)
+    do {
         digits[n++] = "0123456789abcdefghijklmnopqrstuvwxyz"
-                      "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[left % 62];
+                      "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[number % 62];
+        number /= 62;
+    } while (number);
     while (n)
         out.append(digits[--n]);
-    write("_0");
+}
+
+/* NC, the function it is in, its number there, no name */
+void Mangler::closure(const ClosureType &c)
+{
+    write("NC");
+    if (c.in)
+        function(c.in);
+    else
+        item('v', c.constant->name, *c.constant->module);
+    if (c.number) {
+        out.append('s');
+        if (c.number > 1)
+            base_62(c.number - 2);
+        out.append('_');
+    }
+    out.append('0');
 }
 
 /* N, a namespace (v a value, t a type), the module, a name */
@@ -141,6 +167,7 @@ void Mangler::type(Type *t)
         return;
     case Type::Kind::Never:
     case Type::Kind::Parameter:
+    case Type::Kind::Opaque:
     case Type::Kind::Unknown:
         out.append('z');
         return;
@@ -211,6 +238,9 @@ void Mangler::type(Type *t)
     case Type::Kind::Adt:
         path(t->adt->name, *t->adt->module, t->arguments);
         return;
+    case Type::Kind::Closure:
+        closure(*t->closure);
+        return;
     case Type::Kind::Definition:
         path(t->function->name, *t->function->module, {});
         return;
@@ -266,6 +296,14 @@ void mangle_function(Program &program, Type *definition, OwnedArray<char> &out)
     out.append('_');
     out.append('R');
     Mangler(program, out).function(definition);
+}
+
+void mangle_closure(Program &program, const ClosureType &c,
+                    OwnedArray<char> &out)
+{
+    out.append('_');
+    out.append('R');
+    Mangler(program, out).closure(c);
 }
 
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out)

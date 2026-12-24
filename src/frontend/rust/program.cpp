@@ -81,7 +81,7 @@ Adt *Program::lang_adt(const char *name) const
     return found;
 }
 
-Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
+Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
 {
     for (const MarkerRow &row : lang_markers)
         if (Trait *t = lang_trait(row.name))
@@ -91,6 +91,8 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
     copy_trait = lang_trait("copy");
     sized_trait = lang_trait("sized");
     call_trait = lang_trait("fn_once");
+    call_mutable_trait = lang_trait("fn_mut");
+    call_shared_trait = lang_trait("fn");
     equal_trait = lang_trait("eq");
     compare_trait = lang_trait("partial_ord");
     clone_trait = lang_trait("clone");
@@ -330,6 +332,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             result = convert(*syntax.element, in);
         return types.function(unit.pool.list(elements), result);
     }
+    case TypeSyntax::Kind::Opaque:
+        return types.opaque(syntax.function, in.arguments, syntax.number);
     case TypeSyntax::Kind::Inferred:
         if (!in.allows_unknown)
             unit.error(syntax.at, "E0121",
@@ -371,11 +375,22 @@ bool Program::is_transparent(const List<Path *> &bounds) const
     return is_marked;
 }
 
+void Program::open_scope(const Environment &in)
+{
+    scope = unit.pool.make<GenericScope>();
+    scope->in = in;
+    OwnedArray<Type *> subjects;
+    subjects.resize(in.outer.predicates.count + in.inner.predicates.count);
+    scope->subjects = unit.pool.list(subjects);
+}
+
 Type *Program::with_parameters(Type *definition)
 {
     scope = nullptr;
-    if (definition->arguments.empty())
+    if (definition->arguments.empty()) {
+        open_scope(environment_of(definition));
         return definition;
+    }
     const Function &f = *definition->function;
     OwnedArray<const Generic *> generics;
     if (f.trait) {
@@ -466,6 +481,26 @@ SignatureTypes Program::signature_of(Type *definition)
     if (f.result)
         signature.result = convert(*f.result, in);
     return signature;
+}
+
+SignatureTypes Program::lowered_signature(Type *definition)
+{
+    SignatureTypes signature = signature_of(definition);
+    for (Type *&t : signature.parameters)
+        t = types.erase(t);
+    signature.result = types.erase(signature.result);
+    return signature;
+}
+
+SignatureTypes Program::closure_signature(Type *closure)
+{
+    const ClosureType &c = *closure->closure;
+    OwnedArray<Type *> parameters;
+    if (!c.captures.empty())
+        parameters.append(types.reference(closure, false));
+    for (Type *t : c.parameters)
+        parameters.append(t);
+    return {.parameters = unit.pool.list(parameters), .result = c.result};
 }
 
 Type *Program::implementation_of(Type *definition)

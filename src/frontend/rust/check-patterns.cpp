@@ -142,6 +142,7 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local->expansion = p->name_at.expansion;
     p->local->is_mutable = p->is_mutable;
     p->local->type = type;
+    p->local->closure = closure;
     scope.append(p->local);
     locals.append(p->local);
 }

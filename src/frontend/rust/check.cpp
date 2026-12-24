@@ -32,6 +32,9 @@ void Checker::enter(const Environment &in)
     open_instances.resize(0);
     program.projections.resize(0);
     irrefutable.resize(0);
+    closures.resize(0);
+    hidden.resize(0);
+    closure = nullptr;
     loops = nullptr;
     in_alternative = false;
     in_unsafe = false;
@@ -51,18 +54,43 @@ void Checker::require_size(Location at, Type *t)
                spelled.c_str());
 }
 
-bool Checker::check_function(Type *definition)
+bool Checker::check_function(Type *of)
+{
+    /* (its types may need what another instance of it returns, whose check
+       leaves other types in the tree: that one is known the second time) */
+    constexpr uint32_t most = 8;
+    Function &f = *of->function;
+    for (uint32_t i = 0; i < most; i++) {
+        f.checked_for = of;
+        if (!check_body(of))
+            return false;
+        if (f.checked_for == of)
+            return true;
+    }
+    unit.unsupported(f.at, "a function that returns this many types of itself");
+    return false;
+}
+
+bool Checker::check_body(Type *of)
 {
     uint32_t before = unit.errors;
-    const Function &f = *definition->function;
+    const Function &f = *of->function;
     if (f.body->refused) {
         unit.unsupported(f.at, f.body->refused);
         return false;
     }
-    Type *viewed = program.with_parameters(definition);
+    Type *viewed = program.with_parameters(of);
     enter(program.environment_of(viewed));
+    checked = of;
+    checked_constant = f.constant;
     SignatureTypes signature = program.signature_of(viewed);
     result = signature.result;
+    for (uint32_t i = 0; i < f.opaques.count; i++) {
+        hidden.append({.syntax = f.opaques[i], .type = types.unknown()});
+        result = types.replaced(
+            result, types.opaque(of->function, viewed->arguments, i),
+            hidden[i].type);
+    }
     if (f.result)
         require_size(f.result->at, result);
     in_unsafe = f.is_unsafe;
@@ -92,6 +120,9 @@ bool Checker::check_constant(Constant &c)
     uint32_t before = unit.errors;
     c.state = Constant::State::Checking;
     enter(program.environment_of(c));
+    program.open_scope(environment);
+    checked = nullptr;
+    checked_constant = &c;
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
@@ -275,6 +306,30 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
                    self.c_str(), unit.length_of(t.name), unit.text_of(t.name),
                    unit.length_of(missing.binding),
                    unit.text_of(missing.binding), wanted.c_str());
+        return;
+    }
+    const Type *self = TypeTable::known(missing.trait.self());
+    if (t.marker == Marker::Callable && self->is(Type::Kind::Closure)) {
+        const ClosureType &c = *self->closure;
+        Type *wanted = TypeTable::known(missing.trait.arguments[1]);
+        Spelled takes(types, types.tuple(c.parameters)), asked(types, wanted);
+        if (types.tuple(c.parameters) == wanted) {
+            const char *use = "moves a variable out of it";
+            if (c.use == Use::Write)
+                use = "changes a variable";
+            unit.error(c.expression->at, "E0525",
+                       "expected a closure that is `%.*s`, but this one %s",
+                       unit.length_of(t.name), unit.text_of(t.name), use);
+            return;
+        }
+        const char *code = "E0631";
+        if (wanted->arguments.count != c.parameters.count)
+            code = "E0593";
+        unit.error(c.expression->at, code,
+                   "expected a closure that is `%.*s` of `%s`, found one of "
+                   "`%s`",
+                   unit.length_of(t.name), unit.text_of(t.name), asked.c_str(),
+                   takes.c_str());
         return;
     }
     if (&t == program.sized_trait) {
@@ -478,6 +533,7 @@ void Checker::finish_macro(Expression *e)
 
 void Checker::finish_expression(Expression *e)
 {
+    finish_closure_use(e);
     switch (e->kind) {
     case Expression::Kind::Integer: {
         if (!e->type->is(Type::Kind::Integer))
@@ -560,6 +616,36 @@ void Checker::finish_expression(Expression *e)
     }
 }
 
+Type *Program::hidden_type(Type *opaque)
+{
+    Type *of = types.definition(opaque->function, opaque->arguments);
+    if (of->hidden.empty() && of->is_revealing)
+        unit.error(of->function->result->at, "E0720",
+                   "cannot resolve opaque type");
+    if (of->hidden.empty() && !of->is_revealing) {
+        if (port::stack_guard_low()) {
+            unit.unsupported(of->function->at,
+                             "`impl Trait` results nested this deep");
+            return types.unit_type;
+        }
+        /* (what asks is in the middle of a check of its own) */
+        GenericScope *asker = scope;
+        OwnedArray<Projection> open = std::move(projections);
+        const uint32_t outer_depth = depth, outer_matching = matching;
+        depth = matching = 0;
+        of->is_revealing = true;
+        Checker(*this).check_function(of);
+        of->is_revealing = false;
+        depth = outer_depth;
+        matching = outer_matching;
+        projections = std::move(open);
+        scope = asker;
+    }
+    if (of->hidden.empty())
+        return types.unit_type;
+    return of->hidden[static_cast<uint32_t>(opaque->length)];
+}
+
 /* false: nothing new was found */
 bool Checker::settle_once()
 {
@@ -582,6 +668,8 @@ bool Checker::settle_once()
             open_instances[kept++] = instance;
     }
     open_instances.resize(kept);
+    Unmet unmet;
+    settle_hidden(unmet);
     kept = 0;
     for (size_t i = 0; i < program.projections.size(); i++) {
         Projection p = program.projections[i];
@@ -596,11 +684,21 @@ bool Checker::settle_once()
     return types.found_older(before, serial);
 }
 
+bool Checker::settle_hidden(Unmet &missing)
+{
+    for (const Hidden &h : hidden)
+        for (const Path *bound : h.syntax->bounds)
+            if (!program.bound_holds(*bound, h.type, environment, missing))
+                return false;
+    return true;
+}
+
 void Checker::settle()
 {
     /* (impls that make a type of the one they are asked for would go on) */
     constexpr uint32_t most_rounds = 100;
-    bool goes_on = !open_instances.empty() || !program.projections.empty();
+    bool goes_on = !open_instances.empty() || !program.projections.empty() ||
+                   !hidden.empty();
     for (uint32_t i = 0; goes_on && i < most_rounds; i++)
         goes_on = settle_once();
 }
@@ -612,6 +710,32 @@ Type *Checker::settled(Type *t)
         return t;
     settle();
     return TypeTable::known(t);
+}
+
+/* (before what uses it in the function's own body) */
+void Checker::reveal()
+{
+    if (hidden.empty() || !checked->hidden.empty())
+        return;
+    const bool outer = checked->is_revealing;
+    checked->is_revealing = true;
+    OwnedArray<Type *> found;
+    for (const Hidden &h : hidden)
+        found.append(types.erase(types.resolve(h.type, true)));
+    checked->hidden = unit.pool.list(found);
+    checked->is_revealing = outer;
+}
+
+void Checker::erase_closures()
+{
+    for (const Type *t : closures) {
+        ClosureType &c = *t->closure;
+        for (Type *&parameter : c.parameters)
+            parameter = types.erase(parameter);
+        c.result = types.erase(c.result);
+        for (Capture &capture : c.captures)
+            capture.type = types.erase(capture.type);
+    }
 }
 
 /* the types the parameters stand for, in all that the lowering reads */
@@ -635,7 +759,11 @@ void Checker::erase()
         Expression *f = e->left;
         uint32_t count = 0;
         Type *t = peel(f->type, count);
-        if (count) {
+        e->peeled = count;
+        if (t->is(Type::Kind::Closure)) {
+            /* (called where it is) */
+            adjust(f, Adjustment::None, nullptr);
+        } else if (count) {
             adjust(f, Adjustment::Read, t);
             f->adjusted_count = count;
         }
@@ -651,6 +779,7 @@ bool Checker::finish(uint32_t errors_before)
     if (unit.errors != errors_before)
         return false;
     settle();
+    settle_results();
     if (!open_instances.empty() || !program.projections.empty()) {
         /* (a number that nothing decides may decide others) */
         for (Expression *e : expressions)
@@ -691,6 +820,7 @@ bool Checker::finish(uint32_t errors_before)
         unit.error(open->at, "E0282", "type annotations needed");
         return false;
     }
+    find_captures();
     for (Pattern *p : patterns)
         finish_pattern(p);
     for (const Local *local : locals)
@@ -699,6 +829,9 @@ bool Checker::finish(uint32_t errors_before)
         return false;
     for (Expression *e : expressions)
         finish_expression(e);
+    Unmet unmet;
+    if (!settle_hidden(unmet))
+        unsatisfied(checked->function->result->at, unmet);
     for (Pattern *p : irrefutable) {
         OwnedArray<Pattern *> one;
         one.append(p);
@@ -709,6 +842,8 @@ bool Checker::finish(uint32_t errors_before)
     }
     if (unit.errors != errors_before)
         return false;
+    erase_closures();
+    reveal();
     erase();
     for (const Expression *e : expressions) {
         Type *t = e->type;

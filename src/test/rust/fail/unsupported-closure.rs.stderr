@@ -1,3 +1,0 @@
-unsupported-closure.rs:3:15: error: a closure is not supported yet
-    3 |     let add = |a: i32| a + 1;
-      |               ^

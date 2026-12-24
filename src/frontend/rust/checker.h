@@ -29,6 +29,15 @@ struct Join {
     bool is_demanded = false;
     /* those that do not end, of any type */
     OwnedArray<Expression *> endless;
+    /* functions and closures of j.type, for one that differs */
+    OwnedArray<Expression *> callables;
+};
+
+/* a function's own `impl A` result while its body is checked: unknown until
+   that says what it is */
+struct Hidden {
+    const TypeSyntax *syntax = nullptr;
+    Type *type = nullptr;
 };
 
 struct OpenLoop {
@@ -47,8 +56,13 @@ class Checker
     {
     }
     /* false: errors were reported */
-    bool check_function(Type *definition);
+    bool check_function(Type *of);
     bool check_constant(Constant &c);
+    /* the closures in what was checked, one in another after it */
+    const OwnedArray<Type *> &own_closures() const
+    {
+        return closures;
+    }
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
     void check_copies(Adt &a);
@@ -56,6 +70,11 @@ class Checker
   private:
     /* ---- the frame (check.cpp) ---- */
     void enter(const Environment &in);
+    bool check_body(Type *of);
+    /* false: a bound of the function's `impl A` does not hold */
+    bool settle_hidden(Unmet &missing);
+    void erase_closures();
+    void reveal();
     bool finish(uint32_t errors_before);
     void finish_expression(Expression *e);
     void finish_macro(Expression *e);
@@ -121,6 +140,7 @@ class Checker
     Type *check_for(Expression *e);
     Type *for_element(Expression *e);
     Type *check_jump(Expression *e);
+    Type *pointer_to(Type *callable);
     void join(Join &j, Expression *e, Type *expected);
     Type *joined(Join &j);
 
@@ -143,6 +163,16 @@ class Checker
     Type *find_method(Expression *e, Type *receiver);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic);
+
+    /* ---- closures (check-closures.cpp) ---- */
+    Type *closure_type(Expression *e);
+    bool expects_call(const List<Path *> &bounds, Type *of,
+                      const Environment &in, SignatureTypes &out);
+    bool expected_call(Type *expected, SignatureTypes &out);
+    Type *check_closure(Expression *e, Type *expected);
+    void settle_results();
+    void find_captures();
+    void finish_closure_use(Expression *e);
 
     /* ---- patterns (check-patterns.cpp) ---- */
     enum class Binding : uint8_t { Value, Reference, MutableReference };
@@ -173,6 +203,13 @@ class Checker
     const Function *private_method = nullptr;
     /* null: a constant's value */
     Type *result = nullptr;
+    /* what is being checked, as it is instantiated; null: a constant */
+    Type *checked = nullptr;
+    const Constant *checked_constant = nullptr;
+    /* the closure whose body is being checked, or null */
+    Type *closure = nullptr;
+    OwnedArray<Type *> closures;
+    OwnedArray<Hidden> hidden;
     OwnedArray<Local *> scope;
     OwnedArray<Expression *> expressions;
     /* instances whose arguments are not all known yet */
