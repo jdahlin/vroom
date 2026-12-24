@@ -1642,8 +1642,8 @@ static int x64_float_compare_alias(as::Context *a, const char *mn, as::XOp *o,
         if (strlen(predicates[p]) != n - 6 ||
             memcmp(mn + 4, predicates[p], n - 6))
             continue;
-        const std::array<char, 7> name = {'v',        'c',        'm', 'p',
-                                          element[0], element[1], 0};
+        std::array<char, 7> name = {'v',        'c',        'm', 'p',
+                                    element[0], element[1], 0};
         std::array<as::XOp, 4> operands = {};
         operands[0].kind = as::XkImm;
         operands[0].v.c = static_cast<int64_t>(p);

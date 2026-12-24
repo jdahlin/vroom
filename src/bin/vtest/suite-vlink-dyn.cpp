@@ -195,7 +195,10 @@ char *judge(void *, const Instance &instance)
     char *err = nullptr;
     if (compile_capture(c->root, a.v, a.n, &err, nullptr))
         return text_format("compile: %.300s", text_or_empty(err));
-    /* a shared object beside the program (NAME-lib.c, always -fPIC), which it loads by the image's directory */
+    /* a shared object beside the program (NAME-lib.c, always -fPIC), which it loads by the image's directory, or
+       is linked against (a program named *imported*) */
+    Array<char *> inputs;
+    inputs.add() = obj;
     char *lib_source =
         text_format("%s/src/test/vlink-dyn/%s-lib.c", c->root, program);
     if (file_exists(lib_source)) {
@@ -211,20 +214,27 @@ char *judge(void *, const Instance &instance)
         char *lib_err = nullptr;
         if (compile_capture(c->root, b.v, b.n, &lib_err, nullptr))
             return text_format("compile lib: %.300s", text_or_empty(lib_err));
-        if (char *why = native_link_shared(
-                c->host, c->work, text_format("%s/%s-lib.so", c->work, tag),
-                &lib_object, 1))
+        char *lib = text_format("%s/%s-lib.so", c->work, tag);
+        if (char *why =
+                native_link_shared(c->host, c->work, lib, &lib_object, 1))
             return why;
+        if (strstr(program, "imported"))
+            inputs.add() = lib;
     }
     Array<char *> extra;
     for (const char *f : m.link)
         if (*f)
             extra.add() = text_dup(f);
+    if (inputs.n > 1) {
+        extra.add() = text_dup("-rpath");
+        extra.add() = c->work;
+    }
     if (!strcmp(m.name, "dynlist"))
         extra.add() = text_format(
             "--dynamic-list=%s/src/test/vlink-dyn/exported.list", c->root);
-    NativeResult r = native_link_and_run(
-        c->host, c->work, tag, &obj, 1, extra.v, extra.n, m.pie, m.static_link);
+    NativeResult r =
+        native_link_and_run(c->host, c->work, tag, inputs.v, inputs.n, extra.v,
+                            extra.n, m.pie, m.static_link);
     if (r.why)
         return r.why;
     if (r.exit_code)
