@@ -13,6 +13,8 @@
 namespace cplusplus::sema2
 {
 
+static Failed constrained_specialization(Context &context,
+                                         SyntaxElement clause);
 static Analysed<LookupResult> class_specialized(Context &context,
                                                 NestedNameSpecifier qualifier,
                                                 Name name, SyntaxElement at);
@@ -85,7 +87,10 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written,
                     none, static_cast<uint16_t>(specialization_heads)));
             Restore<bool> member(specializing_member_template, true);
             uint32_t errors = context.errors();
-            template_declaration(inner);
+            if (context.scope().enclosing()->kind() == ScopeKind::Class)
+                body = member_template(inner);
+            else
+                template_declaration(inner);
             if (context.errors() != errors)
                 result = Failed{Failure::Diagnosed};
         },
@@ -143,6 +148,25 @@ Checked DeclarationRules::template_headers(Scope member_of, bool templated,
                                   "extraneous template parameter list in "
                                   "template specialization");
     return done;
+}
+
+bool DeclarationRules::dependent(Specialization made)
+{
+    bool found = false;
+    for (TemplateArgument argument : made.arguments())
+        found = found || context.is_dependent(argument);
+    return found;
+}
+
+/* [temp.expl.spec]/3: whether an explicit specialization of `of`, written
+   where the class template `of` is a member of is, is of each specialization
+   of that class template: one like a partial specialization without template
+   parameters, whose arguments the class's are substituted into */
+bool DeclarationRules::kept_by_class_template(Template of)
+{
+    auto owner = of.scope().owner();
+    return owner && owner->as_class() && owner->as_class()->is_pattern() &&
+           context.scope() == of.scope();
 }
 
 /* [temp.expl.spec]/1: a class's or an enumeration's, of which
@@ -227,6 +251,11 @@ Checked DeclarationRules::explicit_class_specialization(
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
+    if (qualifier && context.scope().kind() == ScopeKind::Class)
+        return context.ill_formed(name_written, "dcl.meaning",
+                                  "non-friend class member '{}' cannot have a "
+                                  "qualified name",
+                                  name);
     auto found = class_specialized(context, qualifier, name, name_written);
     if (!found)
         return found.failure();
@@ -249,6 +278,17 @@ Checked DeclarationRules::explicit_class_specialization(
     auto key = class_key(class_keyword);
     if (!key)
         return context.not_yet(id, "class.pre", "this class-head");
+    /* /3: kept by the class template the primary template is a member of */
+    if (kept_by_class_template(*of)) {
+        ScratchFrame<TemplateParameter> none(context.scratch);
+        EnteredScope head(context, context.template_parameter_scope(none));
+        if (written)
+            return partial_class_specialization(*written, id, none, {});
+        auto declared = partial_specialization(*of, id, none, {});
+        if (!declared)
+            return declared.failure();
+        return done;
+    }
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
@@ -526,20 +566,6 @@ Checked DeclarationRules::explicit_function_specialization(
     if (!chosen)
         return chosen.failure();
     context.access_as = *chosen;
-    /* /2: one a class template keeps stands for all of its specializations
-       only when its arguments are the same for each */
-    if (chosen->is_templated()) {
-        bool dependent = chosen->return_type().is_dependent();
-        for (Parameter parameter : chosen->parameters())
-            dependent = dependent || parameter.type.is_dependent();
-        if (auto made = chosen->specialization())
-            for (TemplateArgument argument : made->arguments())
-                dependent = dependent || context.is_dependent(argument);
-        if (dependent)
-            return context.not_yet(meaning->id, "temp.expl.spec",
-                                   "an explicit specialization in a class "
-                                   "template that depends on its parameters");
-    }
     /* (in a member template's specialization the template's own head
        follows) */
     if (!specializing_member_template)
@@ -586,6 +612,8 @@ Analysed<Scope> DeclarationRules::specialized_in(SyntaxElement declarator)
     QualifiedId id = syntax::qualified_declarator_id(declarator);
     if (!id)
         return context.scope();
+    if (context.scope().kind() == ScopeKind::Class)
+        return qualified_member(id);
     auto nominated = declarator_qualifier(id);
     if (!nominated)
         return nominated;
@@ -621,12 +649,11 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "an explicit specialization with these "
                                "specifiers");
-    /* [dcl.stc]/1: none but thread_local in an explicit specialization
-       ([impl.clang]'s message) */
-    if (specifiers.storage.kind != StorageClass::None)
-        return context.ill_formed(specifiers.storage.at, "dcl.stc",
-                                  "explicit specialization cannot have a "
-                                  "storage class");
+    storage_of_specialization(specifiers);
+    if (auto owner = context.scope().owner();
+        owner && owner->as_class() && qualified_declarator)
+        storage_outside_class(specifiers, *owner->as_class(),
+                              DeclarationKind::Function);
     if (!meaning.function)
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "an explicit specialization of a variable "
@@ -651,6 +678,12 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
     Name name = named->name;
     /* (clang: "no function template matches function template
        specialization 'f'") */
+    if (auto owner = context.scope().owner();
+        !matches && owner && Declaration(*owner).is_pattern())
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "no candidate function template was found "
+                                  "for dependent member function template "
+                                  "specialization");
     if (matches != 1)
         return context.ill_formed(id, "temp.expl.spec",
                                   "no function template matches function "
@@ -670,6 +703,9 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
                                   "explicit specialization of '{}' after "
                                   "instantiation",
                                   Declaration(*chosen));
+    if (auto made = chosen->specialization();
+        made && kept_by_class_template(made->of()) && dependent(*made))
+        context.kept_specializations.append(chosen->index());
     if (chosen->explicitly() == Explicitly::Specialized) {
         if (Checked same = same_constexpr(context, id, *chosen,
                                           specifiers.constexpr_.kind);
@@ -698,7 +734,12 @@ DeclarationRules::explicit_specialization_declaration(SimpleDeclaration written)
                              &declarators);
     syntax::InitDeclaratorParts parts =
         syntax::init_declarator_parts(declarators[0]);
-    if (declarators.size() != 1 || parts.requires_clause)
+    SyntaxElement clause = parts.requires_clause;
+    if (!clause)
+        clause = syntax::simple_declaration_requires_clause(written);
+    if (clause)
+        return constrained_specialization(context, clause);
+    if (declarators.size() != 1)
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit-specialization");
     return specialization_declarator(written.decl_specifier_seq(),
@@ -715,14 +756,16 @@ Checked DeclarationRules::explicit_member_specialization_declaration(
     syntax::MemberSimpleDeclaration written,
     const ScratchFrame<SyntaxElement> &declarators)
 {
+    if (SyntaxElement clause = syntax::member_requires_clause(written))
+        return constrained_specialization(context, clause);
     SyntaxElement member = declarators[0];
     SpecializationDeclarator parts{.declarator = member};
     if (!member.is_token() &&
         MemberDeclaratorWithParts::accepts(member.kind())) {
         MemberDeclaratorWithParts with(member);
         syntax::MemberDeclaratorParts p = syntax::member_declarator_parts(with);
-        if (with.requires_clause() || with.pure_specifier() || p.bit_field ||
-            p.virt_specifiers || with.attribute_specifier_seq())
+        if (with.pure_specifier() || p.bit_field || p.virt_specifiers ||
+            with.attribute_specifier_seq())
             return context.not_yet(written, "temp.expl.spec",
                                    "this explicit-specialization");
         parts.declarator = p.declarator;
@@ -818,10 +861,10 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
     if (!member || !member->instantiated_from())
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
-    if (specifiers.storage.kind != StorageClass::None)
-        return context.ill_formed(specifiers.storage.at, "dcl.stc",
-                                  "explicit specialization cannot have a "
-                                  "storage class");
+    storage_of_specialization(specifiers);
+    if (!initializer)
+        storage_outside_class(specifiers, *member->scope().owner()->as_class(),
+                              DeclarationKind::Variable);
     if (Checked counted = template_headers(context.scope(), false, meaning.id);
         !counted)
         return counted;
@@ -854,6 +897,17 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
     if (!defined)
         return defined.failure();
     return variable_effects(*defined, meaning.effects);
+}
+
+/* [dcl.decl]/4: "The optional requires-clause in an init-declarator or
+   member-declarator shall be present only if the declarator declares a
+   templated function" */
+static Failed constrained_specialization(Context &context, SyntaxElement clause)
+{
+    return context.ill_formed(clause, "dcl.decl",
+                              "explicit specialization cannot have a trailing "
+                              "requires clause unless it declares a function "
+                              "template");
 }
 
 /* whether `f`, declared by an unqualified name in `here`, is a member of

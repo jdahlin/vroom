@@ -940,10 +940,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     /* [class.static.mfct]/... (clang: "'static' can only be specified
        inside the class definition"): a member declared out of its class
        ([dcl.stc]/4 has static on class members alone) */
-    if (static_ && member)
-        return context.ill_formed(specifiers.storage.at, "dcl.stc",
-                                  "'static' can only be specified inside "
-                                  "the class definition");
+    if (member) {
+        storage_outside_class(specifiers, *owner->as_class(),
+                              DeclarationKind::Function);
+        static_ = false;
+    }
     if (meaning.parameters.of_object() && !member &&
         !meaning.object_cv_written) {
         auto function = function_type(id, returns, meaning.parameters);
@@ -1535,6 +1536,9 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
        [basic.link]/5, in its class or defined out of it) */
     Optional<Declaration> owner = context.scope().owner();
     bool class_member = owner && owner->as_class();
+    if (class_member && !static_member_declaration)
+        storage_outside_class(specifiers, *owner->as_class(),
+                              DeclarationKind::Variable);
     /* [class.static.data]/4: "An inline static data member may be defined
        in the class definition and may specify a
        brace-or-equal-initializer" */

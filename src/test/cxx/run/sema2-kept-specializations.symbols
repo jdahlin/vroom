@@ -1,0 +1,14 @@
+_ZN4KeptIcE4callIPcEEiv weak comdat
+_ZN4KeptIcE4callIPlEEiv weak comdat
+_ZN4KeptIcE4callIiEEiv weak comdat
+_ZN4KeptIcE5InnerIPPcE5whichEv weak comdat
+_ZN4KeptIcE5InnerIPcE5whichEv weak comdat
+_ZN4KeptIcE5InnerIPlE5whichEv weak comdat
+_ZN4KeptIcE5InnerIiE5whichEv weak comdat
+_ZN4KeptIcE6storedIcEE weak comdat
+_ZN4KeptIcE6storedIiEE weak comdat
+_ZN4KeptIlE4callIPlEEiv weak comdat
+_ZN4KeptIlE5InnerIPlE5whichEv weak comdat
+_ZN5Outer1EIcE1FIsE4readEv weak comdat
+_ZN5Outer1EIiE1FIsE4readEv weak comdat
+main global

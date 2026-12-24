@@ -2587,6 +2587,12 @@ void Context::names_refused(SyntaxElement e, Lost lost)
 {
     if (!e || e.is_token())
         return;
+    /* (an ill-formed one that specializes or instantiates names what another
+       declares) */
+    if (lost.why == Failure::Diagnosed &&
+        (ExplicitInstantiation::accepts(e.kind()) ||
+         ExplicitSpecialization::accepts(e.kind())))
+        return;
     /* (one the parser did not finish: what may be a declarator's name) */
     if (e.is(SyntaxKind::Erroneous)) {
         syntax::DeclaredTokens names(e);

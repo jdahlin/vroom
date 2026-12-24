@@ -591,6 +591,11 @@ class DeclarationRules
     templated_declaration(SyntaxElement declaration,
                           const ScratchFrame<TemplateParameter> &parameters,
                           const TemplateConstraints &constraints);
+    bool kept_by_class_template(Template of);
+    Checked initialized_in_class(Template of,
+                                 CheckedSpan<const TemplateArgument> arguments,
+                                 SyntaxElement at);
+    bool dependent(Specialization made);
     bool names_class(SyntaxElement id);
     bool named_as_class(SyntaxElement id);
     Optional<MemberFunctionBody>
@@ -1156,7 +1161,8 @@ class DeclarationRules
                               SyntaxElement initializer);
     Checked explicitly_instantiated_variable(const DeclaratorMeaning &meaning,
                                              bool definition);
-    Checked specialized_in_scope(Template of, SyntaxElement name);
+    Checked specialized_in_scope(Template of, SyntaxElement name,
+                                 const char *form = "specialization");
     Checked explicitly_instantiated_function(SimpleDeclaration written,
                                              Type returns,
                                              const DeclSpecifiers &specifiers,
@@ -1358,6 +1364,9 @@ class DeclarationRules
     no_member_defaults(const ScratchFrame<TemplateParameter> &parameters);
     Analysed<bool> own_head(QualifiedRegion region, SyntaxElement at);
     Checked function_template_storage(const DeclSpecifiers &specifiers);
+    void storage_outside_class(const DeclSpecifiers &specifiers, Class of,
+                               DeclarationKind kind);
+    void storage_of_specialization(const DeclSpecifiers &specifiers);
     Scope head_scope(Scope target);
     void
     qualified_class_template(syntax::ClassSpecifier written, ClassHeadName name,

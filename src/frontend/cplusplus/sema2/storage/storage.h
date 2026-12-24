@@ -318,7 +318,8 @@ struct Storage {
            whose right operand is sequenced before the left ([expr.ass]/1) */
         bool right_first : 1 = false;
         /* Call, MemberCall: an operator function's call written with the
-           operator, which its mangled name writes ([abi:expressions]) */
+           operator, which its mangled name writes ([abi:expressions]);
+           Indirection: [expr.sub]/1, written as a subscript */
         bool operator_syntax : 1 = false;
         /* ... of a rewritten or reversed candidate ([over.match.oper]/8),
            another operation than was written */

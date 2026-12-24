@@ -21,7 +21,7 @@ sema2-ill-formed-declarations.cpp:65:32: error: missing 'typename' prior to depe
 sema2-ill-formed-declarations.cpp:74:6: error: expected function body after function declarator [dcl.fct]
 sema2-ill-formed-declarations.cpp:78:6: error: expected ';' after top level declarator [dcl.fct]
 sema2-ill-formed-declarations.cpp:83:12: error: explicit specialization cannot have a storage class [-Werror,-Wexplicit-specialization-storage-class]
-sema2-ill-formed-declarations.cpp:88:12: error: explicit specialization cannot have a storage class [dcl.stc]
+sema2-ill-formed-declarations.cpp:88:12: error: explicit specialization cannot have a storage class [-Werror,-Wexplicit-specialization-storage-class]
 sema2-ill-formed-declarations.cpp:93:24: error: function template partial specialization is not allowed [temp.class.spec]
 sema2-ill-formed-declarations.cpp:99:24: error: function template partial specialization is not allowed [temp.class.spec]
 sema2-ill-formed-declarations.cpp:104:16: error: template parameter has a different kind in template redeclaration [temp.over.link]

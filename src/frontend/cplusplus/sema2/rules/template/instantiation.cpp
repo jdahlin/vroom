@@ -397,6 +397,9 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
            template, of this specialization's member template, is its
            definition, with the class's arguments */
         if (auto kept = class_scope_specialization(*specialization)) {
+            /* (declared alone: another definition cannot follow) */
+            if (!kept->body() && needed == Needed::Definition)
+                return done;
             Substitution of_class(context, kept->where());
             Optional<Class> in = used.member_of();
             if (!in || !enclose(*in, of_class))
@@ -493,12 +496,30 @@ TemplateRules::class_scope_specialization(Specialization made)
         arguments.append(argument);
     auto kept =
         Specializations(context).find(*member->as_template(), arguments.span());
-    if (!kept)
-        return none_value;
-    auto f = kept->declaration().as_function();
-    if (!f || f->explicitly() != Explicitly::Specialized || !f->body())
-        return none_value;
-    return *f;
+    if (kept)
+        if (auto f = kept->declaration().as_function();
+            f && f->explicitly() == Explicitly::Specialized)
+            return *f;
+    /* (its arguments the class's are substituted into) */
+    for (DeclarationIndex i : context.kept_specializations) {
+        Function f = *context.declaration(i).as_function();
+        if (!(f.specialization()->of() == *member->as_template()))
+            continue;
+        Substitution of_class(context, made.declaration().where());
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        if (!enclose(made.of(), of_class))
+            continue;
+        auto valid = of_class.substituted_complete_arguments(
+            f.specialization()->index(), given);
+        if (!valid || !*valid || given.size() != arguments.size())
+            continue;
+        bool same = true;
+        for (auto [mine, theirs] : std::views::zip(given, arguments))
+            same = same && equivalent(mine, theirs) == Equivalence::Same;
+        if (same)
+            return f;
+    }
+    return none_value;
 }
 
 Checked TemplateRules::define(Enumeration used)
@@ -2614,6 +2635,60 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
     return done;
 }
 
+/* whether `kept`, an explicit specialization a class template keeps, is for
+   `arguments` with the class's in `substitution` */
+bool TemplateRules::specialized_for(
+    Substitution &substitution, Template kept,
+    CheckedSpan<const TemplateArgument> arguments)
+{
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    auto valid = substitution.substituted_complete_arguments(
+        *kept.partial_of()->as_dependent_specialization(), given);
+    bool same = valid && *valid && given.size() == arguments.size();
+    for (auto [mine, theirs] : std::views::zip(given, arguments))
+        same = same && equivalent(mine, theirs) == Equivalence::Same;
+    return same;
+}
+
+/* [temp.expl.spec]/3, [class.mem]/5, [basic.def.odr]/1 ([impl.clang]: a
+   class template declared twice is not looked for) */
+Checked TemplateRules::specialized_once(Substitution &substitution,
+                                        Template member)
+{
+    /* (the newest first) */
+    for (Optional<Template> later = member.first_partial(); later;
+         later = later->next_partial()) {
+        if (later->parameter_count())
+            continue;
+        for (Optional<Template> first = later->next_partial(); first;
+             first = first->next_partial()) {
+            if (first->parameter_count())
+                continue;
+            ScratchFrame<TemplateArgument> given(context.scratch);
+            auto valid = substitution.substituted_complete_arguments(
+                *later->partial_of()->as_dependent_specialization(), given);
+            if (!valid || !*valid ||
+                !specialized_for(substitution, *first, given.span()))
+                continue;
+            if (member.templated() == DeclarationKind::Variable) {
+                Failed failed =
+                    context.ill_formed(later->where(), "class.mem",
+                                       "duplicate member '{}'", member.name());
+                context.note(first->where(), "previous declaration is here");
+                return failed;
+            }
+            if (!first->pattern() || !later->pattern())
+                continue;
+            Failed failed = context.ill_formed(
+                later->where(), "basic.def.odr", "redefinition of '{}'",
+                Specializations(context).written(member, given.span()));
+            context.note(first->where(), "previous definition is here");
+            return failed;
+        }
+    }
+    return done;
+}
+
 /* [temp.inst]/3: a member template's declaration, with the class's
    arguments: a template of the specialization, its own parameters left
    ([temp.mem]/1) */
@@ -2646,7 +2721,7 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
                                                   "a member template's type");
                 !valid)
                 return valid.failure();
-        return done;
+        return specialized_once(substitution, *t);
     }
     if (!t->pattern())
         return context.not_yet(at, "temp.mem",

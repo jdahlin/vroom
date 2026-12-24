@@ -81,8 +81,6 @@ static Checked explicitly_instantiated_class(Context &context, Class c,
                                              SyntaxElement at, bool definition);
 static Checked explicitly_instantiated_member(Context &context, Variable v,
                                               bool definition);
-static Checked static_outside_class(Context &context,
-                                    const DeclSpecifiers &specifiers);
 static Checked template_default_arguments(Context &context,
                                           const DeclaratorMeaning &meaning,
                                           Optional<Template> earlier);
@@ -312,6 +310,13 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
         abbreviated_head, none_value);
     if (!placeholders.empty())
         abbreviated_head = invents;
+    /* (a member template of a specialization of this class's template: its
+       head is counted as outside a class) */
+    TemplateHeads own{
+        .outer = {}, .parameters = parameters, .constraints = constraints};
+    Restore<Optional<const TemplateHeads &>> written_heads(heads, heads);
+    if (specializing_member_template)
+        heads = own;
     return templated_member(declared, parameters, constraints);
 }
 
@@ -1567,8 +1572,6 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
         return context.not_yet(written, "temp.static",
                                "a member's definition with these "
                                "specifiers");
-    if (Checked checked = static_outside_class(context, specifiers); !checked)
-        return checked.failure();
     auto nominated = declarator_qualifier(id);
     if (!nominated)
         return nominated.failure();
@@ -1610,16 +1613,41 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
     return variable_effects(*defined, meaning->effects);
 }
 
-/* [class.static.data]/1: static is the member-declaration's, not of the
-   definition outside the class ([impl.clang]'s message) */
-static Checked static_outside_class(Context &context,
-                                    const DeclSpecifiers &specifiers)
+/* [dcl.stc]/5, [class.static.data]/1: a storage-class-specifier is the
+   member-declaration's, not of `kind` of `of` declared outside it; reported
+   ([impl.clang]: a warning of a class template's function) */
+void DeclarationRules::storage_outside_class(const DeclSpecifiers &specifiers,
+                                             Class of, DeclarationKind kind)
 {
+    if (specifiers.storage.kind == StorageClass::Extern &&
+        kind == DeclarationKind::Variable)
+        context.ill_formed(specifiers.storage.at, "dcl.stc",
+                           "static data member definition cannot specify a "
+                           "storage class");
     if (specifiers.storage.kind != StorageClass::Static)
-        return done;
-    return context.ill_formed(specifiers.storage.at, "dcl.stc",
-                              "'static' can only be specified inside the "
-                              "class definition");
+        return;
+    if (kind == DeclarationKind::Function && of.is_pattern())
+        context.extension_warning(
+            context.location(specifiers.storage.at), "microsoft-template",
+            "'static' can only be specified inside the class definition");
+    else
+        context.ill_formed(specifiers.storage.at, "dcl.stc",
+                           "'static' can only be specified inside the "
+                           "class definition");
+}
+
+/* [dcl.stc]/1: "A storage-class-specifier other than thread_local shall not
+   be specified in an explicit specialization": a warning alone
+   ([impl.clang]) */
+void DeclarationRules::storage_of_specialization(
+    const DeclSpecifiers &specifiers)
+{
+    if (specifiers.storage.kind == StorageClass::Static ||
+        specifiers.storage.kind == StorageClass::Extern)
+        context.extension_warning(
+            context.location(specifiers.storage.at),
+            "explicit-specialization-storage-class",
+            "explicit specialization cannot have a storage class");
 }
 
 /* [dcl.stc]/8, /1: a function template's storage-class-specifiers are a
@@ -1638,9 +1666,12 @@ DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
     if (specifiers.storage.kind == StorageClass::Mutable)
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
                                   "a mutable function");
-    if (qualified_declarator && context.scope().enclosing()->owner() &&
-        context.scope().enclosing()->owner()->as_class())
-        return static_outside_class(context, specifiers);
+    if (specializing_member_template)
+        storage_of_specialization(specifiers);
+    if (auto owner = context.scope().enclosing()->owner();
+        owner && owner->as_class() && qualified_declarator)
+        storage_outside_class(specifiers, *owner->as_class(),
+                              DeclarationKind::Function);
     return done;
 }
 
@@ -1655,7 +1686,8 @@ static Checked template_redeclared(Context &context, SyntaxElement id,
     if (!first && pattern.constexpr_kind() != specifiers.constexpr_.kind)
         return same_constexpr(context, id, pattern, specifiers.constexpr_.kind);
     if (specifiers.storage.kind != StorageClass::Static ||
-        pattern.has_internal_linkage())
+        pattern.has_internal_linkage() ||
+        declared.scope().kind() == ScopeKind::Class)
         return done;
     if (!first)
         return context.ill_formed(pattern.where(), "dcl.stc",
@@ -1934,10 +1966,17 @@ void DeclarationRules::qualified_class_template(
 bool DeclarationRules::encloses_primary(SimpleTemplateId id,
                                         QualifiedRegion region)
 {
-    if (region.kind() != QualifiedRegion::Kind::Namespace ||
-        context.scope().outside_template_parameters().encloses(
-            region.members()))
+    Scope here = context.scope().outside_template_parameters();
+    if (here.encloses(region.members()))
         return true;
+    if (region.kind() == QualifiedRegion::Kind::Class) {
+        context.ill_formed(id, "temp.class.spec",
+                           "class template partial specialization of '{}' not "
+                           "in class '{}' or an enclosing namespace",
+                           context.name(id.template_id().name()),
+                           *region.owner());
+        return false;
+    }
     context.ill_formed(id, "temp.class.spec",
                        "class template partial specialization of '{}' not in a "
                        "namespace enclosing '{}'",
@@ -1956,10 +1995,19 @@ void DeclarationRules::qualified_partial_declaration(
     auto region = member_region(written.nested_name_specifier());
     if (!region)
         return;
+    if (context.scope().outside_template_parameters().kind() ==
+        ScopeKind::Class) {
+        SyntaxElement name = id.template_id().name();
+        context.ill_formed(name, "dcl.meaning",
+                           "non-friend class member '{}' cannot have a "
+                           "qualified name",
+                           context.name(name));
+        return;
+    }
     auto own = own_head(*region, written);
     if (!own)
         return;
-    if (!*own || region->kind() != QualifiedRegion::Kind::Namespace) {
+    if (!*own || region->kind() == QualifiedRegion::Kind::Enumeration) {
         context.not_yet(written, "temp.class.spec",
                         "a partial specialization of a member template "
                         "declared by a qualified name");

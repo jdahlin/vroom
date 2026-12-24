@@ -574,6 +574,10 @@ class Context : public Diagnostics
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
+    /* [temp.expl.spec]/3: the explicit specializations class templates keep
+       of their member function templates, of arguments that depend on the
+       class template's parameters */
+    OwnedArray<DeclarationIndex> kept_specializations;
     /* [namespace.udecl]/1, [enum.udecl]/2: a class's
        using-enum-declarations and its using-declarations of enumerators,
        in the order written: what says one is repeated, and what each
@@ -1064,6 +1068,10 @@ class Context : public Diagnostics
     {
         storage.expressions[call.index()].operator_syntax = true;
         storage.expressions[call.index()].rewritten_operator = rewritten;
+    }
+    void mark_subscript(Expression subscript)
+    {
+        storage.expressions[subscript.index()].operator_syntax = true;
     }
     void mark_array_element(Expression subscript)
     {

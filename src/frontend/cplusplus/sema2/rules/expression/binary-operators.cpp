@@ -495,6 +495,8 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     if (!sum)
         return sum.failure();
     auto element = built_in_address_or_indirection(at, true, *sum);
+    if (element && element->kind() == ExpressionKind::Indirection)
+        context.mark_subscript(*element);
     if (element && element->kind() == ExpressionKind::Indirection &&
         (left.type().as_array() || right.type().as_array()))
         context.mark_array_element(*element);

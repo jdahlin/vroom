@@ -58,7 +58,8 @@ Checked DeclarationRules::variable_template(
     if (syntax::is_template_id(meaning.id))
         name_written = syntax::unqualified_name(meaning.id).name;
     Name name = context.name(name_written);
-    if (member && !static_)
+    /* (an explicit specialization in a class template has no parameters) */
+    if (member && !static_ && !parameters.empty())
         return context.ill_formed(meaning.id, "temp.pre",
                                   "non-static data member '{}' cannot be "
                                   "declared as a template",
@@ -67,6 +68,14 @@ Checked DeclarationRules::variable_template(
         return checked;
     if (Checked checked = not_mutable(specifiers, meaning.id); !checked)
         return checked;
+    if (specializing_member_template)
+        storage_of_specialization(specifiers);
+    if (auto owner = context.scope().enclosing()->owner();
+        owner && owner->as_class() && qualified_declarator) {
+        storage_outside_class(specifiers, *owner->as_class(),
+                              DeclarationKind::Variable);
+        static_ = false;
+    }
     bool constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None;
     bool inline_ = static_cast<bool>(specifiers.inline_);
     /* [class.static.data]/3: a static data member's declaration in its
@@ -203,22 +212,32 @@ Checked DeclarationRules::variable_template(
 /* [temp.expl.spec]/3: "in any scope in which the corresponding primary
    template may be defined": a namespace enclosing its template's
    ([namespace.memdef]/2), or for a member its class */
-Checked DeclarationRules::specialized_in_scope(Template of, SyntaxElement name)
+Checked DeclarationRules::specialized_in_scope(Template of, SyntaxElement name,
+                                               const char *form)
 {
     const char *kind = "class";
     if (of.templated() == DeclarationKind::Variable)
         kind = "variable";
-    if (context.scope().encloses(of.scope()))
+    Scope here = context.scope().outside_template_parameters();
+    if (here == of.scope() ||
+        (here.encloses(of.scope()) && here.kind() != ScopeKind::Class))
         return done;
     if (!of.scope().enclosing())
         return context.ill_formed(name, "temp.expl.spec",
-                                  "{} template specialization of '{}' must "
-                                  "occur at global scope",
-                                  kind, of.name());
-    return context.ill_formed(name, "temp.expl.spec",
-                              "{} template specialization of '{}' not in a "
-                              "namespace enclosing '{}'",
-                              kind, of.name(), *of.scope().owner());
+                                  "{} template {} of '{}' must occur at global "
+                                  "scope",
+                                  kind, form, of.name());
+    if (of.scope().kind() != ScopeKind::Class)
+        return context.ill_formed(name, "temp.expl.spec",
+                                  "{} template {} of '{}' not in a namespace "
+                                  "enclosing '{}'",
+                                  kind, form, of.name(), *of.scope().owner());
+    Failed failed = context.ill_formed(
+        name, "temp.expl.spec",
+        "{} template {} of '{}' not in class '{}' or an enclosing namespace",
+        kind, form, of.name(), *of.scope().owner());
+    context.note(of.where(), "explicitly specialized declaration is here");
+    return failed;
 }
 
 /* [temp.expl.spec]/1: an explicit specialization of a variable template,
@@ -240,14 +259,19 @@ Checked DeclarationRules::explicit_variable_specialization(
     if (Checked checked = specialized_in_scope(*of, id.template_id().name());
         !checked)
         return checked;
-    /* [dcl.stc]/1: none ([impl.clang] warns of one, and an extern one is
-       a declaration that the specialization's definition follows) */
-    if (specifiers.storage.kind != StorageClass::None &&
-        specifiers.storage.kind != StorageClass::Extern)
-        context.extension_warning(
-            context.location(specifiers.storage.at),
-            "explicit-specialization-storage-class",
-            "explicit specialization cannot have a storage class");
+    storage_of_specialization(specifiers);
+    if (auto owner = of->scope().owner();
+        owner && owner->as_class() && qualified_declarator)
+        storage_outside_class(specifiers, *owner->as_class(),
+                              DeclarationKind::Variable);
+    if (kept_by_class_template(*of)) {
+        ScratchFrame<TemplateParameter> none_written(context.scratch);
+        EnteredScope head(context,
+                          context.template_parameter_scope(none_written));
+        Restore<bool> member(static_member_declaration, true);
+        return variable_template(meaning, specifiers, initializer, none_written,
+                                 {});
+    }
     ScratchFrame<TemplateArgument> arguments(context.scratch);
     {
         ScratchFrame<SyntaxElement> items(context.scratch);
@@ -267,6 +291,35 @@ Checked DeclarationRules::explicit_variable_specialization(
         return explicit_variable(*of, {kept.data(), kept.size()}, meaning,
                                  specifiers, initializer);
     }
+}
+
+/* [class.static.data]/3: the specialization for `arguments` a class template
+   keeps, not inline, has its initializer in the class */
+Checked DeclarationRules::initialized_in_class(
+    Template of, CheckedSpan<const TemplateArgument> arguments,
+    SyntaxElement at)
+{
+    if (!Declaration(of).instantiated_from())
+        return done;
+    TemplateRules rules(context);
+    Substitution of_class(context, context.location(at));
+    (void)rules.enclose(of, of_class);
+    for (auto kept = of.origin().first_partial(); kept;
+         kept = kept->next_partial()) {
+        if (kept->parameter_count() || !kept->pattern())
+            continue;
+        Variable variable = *kept->pattern()->as_variable();
+        if (variable.is_inline() || !variable.initializer())
+            continue;
+        if (!rules.specialized_for(of_class, *kept, arguments))
+            continue;
+        Failed failed = context.ill_formed(
+            at, "class.static.data",
+            "static data member '{}' already has an initializer", of.name());
+        context.note(variable.where(), "previous initialization is here");
+        return failed;
+    }
+    return done;
 }
 
 Checked DeclarationRules::explicit_variable(
@@ -332,6 +385,9 @@ Checked DeclarationRules::explicit_variable(
         context.define_variable(*made, context.location(meaning.id),
                                 made->is_inline());
     } else {
+        if (Checked once = initialized_in_class(of, arguments, meaning.id);
+            defines && !once)
+            return once;
         made = context.declare_hidden_variable(
             of.scope(), context.location(meaning.id), of.name(), type,
             {.duration = StorageDuration::Static,

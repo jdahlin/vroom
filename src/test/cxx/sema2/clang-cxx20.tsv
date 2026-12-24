@@ -89,7 +89,7 @@ CXX/drs/cwg273.cpp	agree
 CXX/drs/cwg2771.cpp	agree
 CXX/drs/cwg27xx.cpp	agree
 CXX/drs/cwg2881.cpp	agree
-CXX/drs/cwg28xx.cpp	not-yet	temp.expl.spec
+CXX/drs/cwg28xx.cpp	not-yet	expr.prim.lambda.capture
 CXX/drs/cwg292.cpp	agree
 CXX/drs/cwg29xx.cpp	agree
 CXX/drs/cwg2xx.cpp	agree
@@ -122,7 +122,7 @@ CXX/drs/cwg672.cpp	agree
 CXX/drs/cwg6xx.cpp	not-yet	expr.new
 CXX/drs/cwg722.cpp	agree
 CXX/drs/cwg787.cpp	agree
-CXX/drs/cwg7xx.cpp	not-yet	temp.class.spec
+CXX/drs/cwg7xx.cpp	agree
 CXX/drs/cwg8xx.cpp	agree
 CXX/drs/cwg98.cpp	agree
 CXX/drs/cwg9xx.cpp	agree
@@ -185,7 +185,7 @@ CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/p3.cpp	agree
-CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.expl.spec
+CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-parsed
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.normal/p1.cpp	not-yet	temp.constr.normal
 CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	agree
@@ -212,9 +212,9 @@ CXX/temp/temp.pre/p6.cpp	not-yet	temp.mem.enum
 CXX/temp/temp.res/p4.cpp	agree
 CXX/temp/temp.res/temp.local/p8.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	agree
-CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	not-yet	temp.expl.spec
+CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p7.cpp	agree
-CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.expl.spec
+CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.dep.constexpr
 SemaCXX/GH156458.cpp	agree
 SemaCXX/GH161671.cpp	agree
 SemaCXX/GH190333.cpp	agree

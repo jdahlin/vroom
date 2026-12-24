@@ -1374,16 +1374,6 @@ void DeclarationRules::member_specification(
             },
             /* [temp.expl.spec]/3: in the class that declares the template */
             [&](ExplicitSpecialization d) {
-                /* /2: of a class template's member template, kept with
-                   the template: a function's definition only so far */
-                SyntaxElement declared = syntax::specialized_declaration(d);
-                if (defined.is_pattern() &&
-                    !FunctionDefinition::accepts(declared.kind())) {
-                    context.not_yet(d, "temp.expl.spec",
-                                    "an explicit specialization in a class "
-                                    "template of this form");
-                    return;
-                }
                 Optional<MemberFunctionBody> body;
                 Restore<uint32_t> own(specialization_heads, 0);
                 (void)explicit_specialization(d, body);
@@ -1410,9 +1400,11 @@ void DeclarationRules::member_specification(
                 {.condition = checks.requires_expression(at), .written = 0});
         }
         /* (an ill-formed one that declared nothing: its name is not reported
-           again where it is used) */
-        bool failed =
-            context.errors() != errors && context.scope().last() == before;
+           again where it is used; an explicit specialization names what
+           another declares) */
+        bool failed = context.errors() != errors &&
+                      context.scope().last() == before &&
+                      !ExplicitSpecialization::accepts(e.kind());
         if (context.refusals() != refusals || failed) {
             Failure why = Failure::Diagnosed;
             if (context.refusals() != refusals)
@@ -2375,6 +2367,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     if (meaning.trailing_requires_clause)
         declared.constrain(context, *meaning.trailing_requires_clause);
     Class of = *context.scope().owner()->as_class();
+    /* [dcl.constexpr]/1: "A destructor ... shall not be declared with the
+       consteval specifier" (reported) */
+    if (name.is_destructor() &&
+        declared.constexpr_kind() == ConstexprKind::Consteval)
+        context.ill_formed(id, "dcl.constexpr",
+                           "destructor cannot be declared consteval");
     if (name.is_destructor())
         declared.mark_destructor_of(context, of);
     else if (meaning.names_constructor) {

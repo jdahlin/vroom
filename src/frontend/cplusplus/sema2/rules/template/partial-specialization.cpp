@@ -270,6 +270,12 @@ Analysed<Template> DeclarationRules::partial_specialization(
     const char *kind = "class";
     if (of.templated() == DeclarationKind::Variable)
         kind = "variable";
+    /* (one a class template keeps is checked as an explicit one) */
+    if (of.scope().kind() == ScopeKind::Class && !parameters.empty())
+        if (Checked checked = specialized_in_scope(of, name_written,
+                                                   "partial specialization");
+            !checked)
+            return checked.failure();
     /* [temp.class.spec]/9: "The template parameter list of a
        specialization shall not contain default template argument
        values." */
@@ -364,7 +370,7 @@ Analysed<Template> DeclarationRules::partial_specialization(
     bool any = false;
     for (bool named : used)
         any = any || named;
-    if (!any)
+    if (!any && !parameters.empty())
         return context.ill_formed(name_written, "temp.class.spec.match",
                                   "partial specialization of '{}' does not "
                                   "use any of its template parameters",
@@ -694,6 +700,10 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
             return matches.failure();
         if (!*matches)
             continue;
+        /* [temp.expl.spec]/3: an explicit specialization in the class
+           template, of the very arguments */
+        if (!partial.parameter_count())
+            return Optional<Template>(partial);
         matched.append(partial);
         counts.append(mine.size());
         for (TemplateArgument argument : mine)

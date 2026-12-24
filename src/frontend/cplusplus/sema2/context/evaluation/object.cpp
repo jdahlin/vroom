@@ -838,7 +838,8 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         return locate_through_pointer(glvalue);
     case ExpressionKind::Indirection: {
         Evaluated pointer = prvalue(glvalue.operand());
-        if (pointer && !pointer.value && !numbers())
+        /* ([impl.clang]: p[0] is not said to be one) */
+        if (pointer && !pointer.value && !numbers() && !glvalue.is_subscript())
             return stated(glvalue, "dereferencing a null pointer is not "
                                    "allowed in a constant expression");
         return pointer;

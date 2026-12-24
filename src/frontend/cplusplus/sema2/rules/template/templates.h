@@ -243,6 +243,18 @@ class TemplateRules
        keeps that `made`, of one of its specializations' member template,
        is defined by */
     Optional<Function> class_scope_specialization(Specialization made);
+    /* [temp.class.spec.match]/1: the partial specialization that `of`'s
+       specialization for `arguments`, needed at `at`, is instantiated from
+       (none: the primary), its deduced arguments */
+    Analysed<Optional<Template>>
+    instantiated_from(Template of,
+                      CheckedSpan<const TemplateArgument> arguments,
+                      Location at, OwnedArray<TemplateArgument> &deduced);
+    bool specialized_for(Substitution &substitution, Template kept,
+                         CheckedSpan<const TemplateArgument> arguments);
+    /* ... of `member`, a class or variable template, two of which the
+       class's arguments in `substitution` make the same */
+    Checked specialized_once(Substitution &substitution, Template member);
     /* whether `used` is a member template's specialization named in the
        class template the member is of */
     static bool of_class_pattern(Function used);
@@ -747,13 +759,6 @@ class TemplateRules
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */
     void partial_specializations(Template of, ScratchFrame<Template> &found);
-    /* [temp.class.spec.match]/1: the partial specialization that `of`'s
-       specialization for `arguments`, needed at `at`, is instantiated from
-       (none: the primary), its deduced arguments */
-    Analysed<Optional<Template>>
-    instantiated_from(Template of,
-                      CheckedSpan<const TemplateArgument> arguments,
-                      Location at, OwnedArray<TemplateArgument> &deduced);
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
     bool deduce_from_list(Type parameter, Expression list,
                           ScratchFrame<Deduced> &deduced);
