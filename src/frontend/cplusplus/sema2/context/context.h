@@ -462,6 +462,9 @@ class Context : public Diagnostics
     Optional<Expression> parameter_bounds(Scope parameters) const;
     /* [ext:gnu_labels_as_values]: each && of the functions being analysed */
     OwnedArray<Location> label_addresses;
+    /* [temp.param]/11: the template parameters whose type-constraint was
+       refused, each of another type than any other declaration's */
+    OwnedArray<Location> refused_constraints;
     /* [basic.lookup.unqual]/10: while a friend's qualified declarator is
        read in the class granting friendship: the region it names, whose
        names come first */

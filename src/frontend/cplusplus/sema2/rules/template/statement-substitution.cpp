@@ -231,6 +231,7 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         ScratchFrame<Statement> made(context.scratch);
         Failures failed;
         for (Statement s : pattern.statements()) {
+            only_initializers = false;
             auto one = statement(s);
             if (!one) {
                 failed.add(one.failure());
@@ -239,7 +240,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 bool implied = s.kind() == StatementKind::StaticAssert &&
                                !s.assertion_written() &&
                                one.failure().why == Failure::Diagnosed;
-                if (implied || !declares_nothing_after(s.kind()))
+                bool declared = declares_nothing_after(s.kind()) ||
+                                (s.kind() == StatementKind::Declaration &&
+                                 only_initializers &&
+                                 one.failure().why == Failure::Diagnosed);
+                if (implied || !declared)
                     break;
                 continue;
             }
@@ -843,6 +848,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
         if (auto made = type(named); !made)
             return made.failure();
     }
+    Failures not_initialized;
     for (Variable variable : pattern.variables()) {
         /* [dcl.struct.bind]: made with the variable they are of */
         if (variable.binding())
@@ -933,6 +939,12 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                       .place = variable.where()});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
+            /* (the variable is declared all the same: what names it is
+               analysed; a constexpr one's value is asked for) */
+            if (!value && !instance.is_constexpr()) {
+                not_initialized.add(value.failure());
+                continue;
+            }
             if (!value)
                 return value.failure();
             /* [dcl.init.aggr]/6: an array of unknown bound has as many
@@ -940,7 +952,10 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             if (auto array = declared->as_array();
                 array && !array->has_bound() && value->type().as_array())
                 context.complete_variable_type(instance, value->type());
-            if (Checked made = initialized(instance, *value); !made)
+            Checked made = initialized(instance, *value);
+            if (!made && !instance.is_constexpr())
+                not_initialized.add(made.failure());
+            else if (!made)
                 return made.failure();
         } else if (variable.type().is_instantiation_dependent() ||
                    !(*declared == variable.type())) {
@@ -962,6 +977,10 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 context.initialize_variable(instance, *value);
             }
         }
+    }
+    if (not_initialized) {
+        only_initializers = true;
+        return not_initialized.failed();
     }
     ScratchFrame<Variable> made(context.scratch);
     for (Declaration d : block.members_after(before))

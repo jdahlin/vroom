@@ -28,6 +28,12 @@ ConstantExpressionRules::evaluate(Expression prvalue, Report report)
     return answered(prvalue, evaluator.evaluate(prvalue), report);
 }
 
+Analysed<Optional<ConstantValue>>
+ConstantExpressionRules::evaluate_operand(Expression prvalue, Report report)
+{
+    return answered(prvalue, evaluator.evaluate_operand(prvalue), report);
+}
+
 Analysed<Optional<ConstantValue>> ConstantExpressionRules::result(Expression e,
                                                                   Report report)
 {

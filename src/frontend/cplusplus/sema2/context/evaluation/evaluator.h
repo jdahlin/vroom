@@ -155,6 +155,9 @@ class Evaluator
     /* ... of a condition evaluated at run time: [meta.const.eval]: not
        manifestly constant-evaluated */
     EvaluationResult evaluate_condition(Expression prvalue);
+    /* ... of a new-expression's bound or a value converted in a list, as
+       constant as in a constant expression otherwise */
+    EvaluationResult evaluate_operand(Expression prvalue);
     /* ... that a read of the variable `name` names is */
     EvaluationResult evaluate_read(Expression name);
     /* [impl.clang]: does __builtin_constant_p's operand have a value, the

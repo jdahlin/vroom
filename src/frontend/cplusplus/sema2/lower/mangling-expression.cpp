@@ -637,6 +637,11 @@ void Mangler::fold(Expression e)
         writer.write(logical_of(operation.op == 1));
     else if (operation.form == DependentForm::Comma)
         writer.write(itanium::OperatorName::CmComma);
+    else if (operation.form == DependentForm::MemberPointer &&
+             operation.op == 0)
+        writer.write(itanium::OperatorName::DsDotStar);
+    else if (operation.form == DependentForm::MemberPointer)
+        writer.write(itanium::OperatorName::PmPointerToMember);
     else if (operation.form == DependentForm::Binary)
         writer.write(operator_of(static_cast<BinaryOperator>(operation.op)));
     else if (operation.op == 0)

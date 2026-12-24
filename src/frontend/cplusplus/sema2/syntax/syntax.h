@@ -3224,6 +3224,24 @@ inline QualifiedClassHeadName qualified_class_head_name(ClassHeadName written)
     return parts;
 }
 
+/* [class.pre]/1, [dcl.type.elab]: whether the class a class-specifier or an
+   elaborated-type-specifier names is written with a nested-name-specifier */
+inline bool names_class_qualified(SyntaxElement specifier)
+{
+    if (ClassSpecifier::accepts(specifier.kind()))
+        specifier = ClassSpecifier(specifier).class_head();
+    bool found = false;
+    for (SyntaxElement e : specifier.elements()) {
+        if (e.is_token())
+            continue;
+        found =
+            found || NestedNameSpecifier::accepts(e.kind()) ||
+            (ClassHeadName::accepts(e.kind()) &&
+             qualified_class_head_name(ClassHeadName(e)).nested_name_specifier);
+    }
+    return found;
+}
+
 /* [dcl.spec]: `friend` among them */
 inline bool has_friend_specifier(DeclSpecifierSeq seq)
 {

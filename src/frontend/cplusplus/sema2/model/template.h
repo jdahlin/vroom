@@ -233,6 +233,9 @@ class Template : public Declaration
     /* [temp.param]: its parameters' depth, one more than the
        template-heads around it */
     inline uint16_t depth() const;
+    /* ... of an explicit specialization a class template keeps
+       ([temp.expl.spec]/3): its primary template's */
+    uint16_t depth_without_parameters() const;
     Parameters parameters() const
     {
         return Parameters(*this);
@@ -295,6 +298,9 @@ class Specialization : public Handle<SpecializationIndex>
        template, never defined) */
     Declaration declaration() const;
     inline uint32_t argument_count() const;
+    /* a concept's or variable template's written template-id: how many of
+       its arguments come before the default ones */
+    uint32_t written_argument_count() const;
     inline TemplateArgument argument(uint32_t i) const;
     /* a Value argument's value */
     ConstantValue argument_value(uint32_t i) const;

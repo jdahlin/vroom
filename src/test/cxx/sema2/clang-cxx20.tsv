@@ -146,7 +146,7 @@ CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	agree
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	expr.prim.req
+CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	temp.friend
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	agree
 CXX/expr/expr.unary/expr.delete/p10.cpp	agree
 CXX/module/dcl.dcl/dcl.module/p2.cpp	agree
@@ -167,7 +167,7 @@ CXX/over/over.load/p2-0x.cpp	agree
 CXX/over/over.match/over.match.best/over.best.ics/p6.cpp	agree
 CXX/over/over.match/over.match.best/p1-2a.cpp	agree
 CXX/over/over.match/over.match.best/p2.cpp	agree
-CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp	not-yet	over.match.oper
+CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp	agree
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp#2	agree
 CXX/over/over.match/over.match.funcs/over.match.oper/p8-2a.cpp	agree
 CXX/over/over.match/over.match.funcs/over.match.oper/p9-2a.cpp	agree
@@ -187,7 +187,7 @@ CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/p3.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-parsed
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	agree
-CXX/temp/temp.constr/temp.constr.normal/p1.cpp	not-yet	temp.constr.normal
+CXX/temp/temp.constr/temp.constr.normal/p1.cpp	agree
 CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	agree
 CXX/temp/temp.constr/temp.constr.order/function-templates.cpp	agree
 CXX/temp/temp.constr/temp.constr.order/non-template-functions.cpp	agree
@@ -205,7 +205,7 @@ CXX/temp/temp.deduct/p5.cpp	not-parsed
 CXX/temp/temp.deduct/p9.cpp	agree
 CXX/temp/temp.explicit/p8.cpp	agree
 CXX/temp/temp.fct.spec/temp.deduct/p7.cpp	agree
-CXX/temp/temp.param/p10-2a.cpp	not-yet	temp.param
+CXX/temp/temp.param/p10-2a.cpp	agree
 CXX/temp/temp.param/p7.cpp	agree
 CXX/temp/temp.param/p8-cxx20.cpp	agree
 CXX/temp/temp.pre/p6.cpp	not-yet	temp.mem.enum
@@ -253,7 +253,7 @@ SemaCXX/builtin-bit-cast.cpp	agree
 SemaCXX/builtin-constant-p.cpp	not-yet	expr.const
 SemaCXX/builtin-dump-struct.cpp	not-yet	lex.name
 SemaCXX/builtin-get-vtable-pointer.cpp	agree
-SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	dcl.array
+SemaCXX/builtin-is-constant-evaluated.cpp	agree
 SemaCXX/builtin-is-within-lifetime.cpp	not-yet	lex.name
 SemaCXX/builtin-object-size-cxx14.cpp	agree
 SemaCXX/builtin-overload-resolution.cpp	agree
@@ -614,7 +614,7 @@ SemaTemplate/concepts-PR54629.cpp	agree
 SemaTemplate/concepts-friends.cpp	agree
 SemaTemplate/concepts-inherited-ctor.cpp	agree
 SemaTemplate/concepts-lambda.cpp	not-yet	temp.dep.constexpr
-SemaTemplate/concepts-no-early-substitution.cpp	not-yet	expr.prim.req
+SemaTemplate/concepts-no-early-substitution.cpp	agree
 SemaTemplate/concepts-out-of-line-def.cpp	agree
 SemaTemplate/concepts-recovery-expr.cpp	agree
 SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.constr.atomic
@@ -623,7 +623,7 @@ SemaTemplate/concepts.cpp	not-yet	temp.dep.constexpr
 SemaTemplate/constraints.cpp	agree
 SemaTemplate/constraints.cpp#2	agree
 SemaTemplate/ctad.cpp	not-yet	over.match.class.deduct
-SemaTemplate/cxx1z-fold-expressions.cpp	not-yet	expr.prim.fold
+SemaTemplate/cxx1z-fold-expressions.cpp	agree
 SemaTemplate/cxx2a-constraint-caching.cpp	agree
 SemaTemplate/cxx2a-constraint-exprs.cpp	agree
 SemaTemplate/deduction-guide-partial-ordering.cpp	agree
@@ -646,7 +646,7 @@ SemaTemplate/instantiate-expanded-type-constraint.cpp	agree
 SemaTemplate/instantiate-local-class.cpp	not-parsed
 SemaTemplate/instantiate-member-specialization.cpp	agree
 SemaTemplate/instantiate-requires-clause.cpp	agree
-SemaTemplate/instantiate-requires-expr.cpp	not-yet	temp.inst
+SemaTemplate/instantiate-requires-expr.cpp	agree
 SemaTemplate/instantiate-static-local.cpp	agree
 SemaTemplate/instantiate-template-argument.cpp	agree
 SemaTemplate/lambda-capture-pack.cpp	agree
@@ -662,7 +662,7 @@ SemaTemplate/sort-types-builtin.cpp#2	not-yet	lex.name
 SemaTemplate/subst-into-subst.cpp	agree
 SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
 SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	temp.arg.nontype
-SemaTemplate/temp_arg_nontype_ref.cpp	not-yet	temp.class.spec
+SemaTemplate/temp_arg_nontype_ref.cpp	agree
 SemaTemplate/temp_arg_string_printing.cpp	agree
 SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.arg.template
 SemaTemplate/temp_explicit.cpp	agree

@@ -56,10 +56,14 @@ uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
                     if (made.constraint == constraint.index() &&
                         made.mapping == *inner)
                         return made.form;
+                normalizing.append(e.where());
                 uint32_t form = normalize(constraint, concept_.depth(), inner);
-                normalized.append({.constraint = constraint.index(),
-                                   .mapping = *inner,
-                                   .form = form});
+                normalizing.resize(normalizing.size() - 1);
+                /* (what has none says so for each constraint that asks) */
+                if (!no_normal_form)
+                    normalized.append({.constraint = constraint.index(),
+                                       .mapping = *inner,
+                                       .form = form});
                 return form;
             }
         }
@@ -78,14 +82,14 @@ uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
 
 /* the arguments of the concept-id `e`, written in a template of `depth`
    whose parameters are `mapping`'s (none: one is invalid with them, for
-   which "the program is ill-formed, no diagnostic is required", /1.4) */
+   which "the program is ill-formed, no diagnostic is required", /1.4,
+   reported) */
 Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
                                         Optional<uint32_t> mapping)
 {
     ScratchFrame<TemplateArgument> made(context.scratch);
     bool invalid = false;
     if (mapping) {
-        Diagnostics::Trap trap(context);
         const Mapping &outer = mappings[*mapping];
         Substitution substitution(
             context, e.where(), depth,
@@ -93,19 +97,26 @@ Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
                                                 outer.count));
         auto valid = substitution.substituted_complete_arguments(
             e.written_variable(), made);
-        /* (refused, and reported: no second refusal for the arguments) */
-        if (!valid && valid.unsupported())
+        if (!valid) {
+            no_normal_form = true;
             return none_value;
-        invalid = !valid || !*valid;
+        }
+        invalid = !*valid;
     } else {
         for (TemplateArgument argument :
              context.specialization(e.written_variable()).arguments())
             made.append(argument);
     }
     if (invalid) {
-        context.not_yet(e.where(), "temp.constr.normal",
-                        "a concept-id whose arguments are invalid in the "
-                        "constraint's normal form");
+        context.ill_formed(e.where(), "temp.constr.normal",
+                           "substitution into concept arguments failed while "
+                           "normalizing the constraint");
+        for (uint32_t i = normalizing.size(); i > 0; i--)
+            context.note(normalizing[i - 1],
+                         "while substituting into concept arguments here; "
+                         "substitution failures not allowed in concept "
+                         "arguments");
+        no_normal_form = true;
         return none_value;
     }
     /* (the same arguments, one mapping) */
@@ -427,7 +438,7 @@ bool ConstraintOrder::more_constrained(Template a, Template b)
         return true;
     uint32_t p = normalize(*ca, a.depth(), none_value);
     uint32_t q = normalize(*cb, b.depth(), none_value);
-    return subsumes(p, q) && !subsumes(q, p);
+    return !no_normal_form && subsumes(p, q) && !subsumes(q, p);
 }
 
 bool ConstraintOrder::at_least_as_constrained(Template a, Template b)

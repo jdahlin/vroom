@@ -433,6 +433,19 @@ Analysed<bool> TemplateRules::defaulted(Template of,
 }
 
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
+uint16_t DeclarationRules::defaulted_arguments(
+    Template of, const ScratchFrame<SyntaxElement> &written, uint32_t first)
+{
+    for (SyntaxElement argument : written)
+        if (argument.is(PreprocessingOpOrPunc::Ellipsis) ||
+            syntax::expanded_type_id(argument).ellipsis)
+            return 0;
+    uint32_t given = first + written.size();
+    if (given >= of.parameter_count())
+        return 0;
+    return static_cast<uint16_t>(of.parameter_count() - given);
+}
+
 Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
     ScratchFrame<TemplateArgument> *out, bool leading, uint32_t first)

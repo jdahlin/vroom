@@ -193,6 +193,49 @@ Analysed<bool> DeclarationRules::heads_of_classes(
     return written <= region->members().template_levels();
 }
 
+/* [temp.mem]/1: a template-declaration of several template-heads, the first
+   `outer`'s, that declares no member: reported */
+bool DeclarationRules::extraneous_head(syntax::TemplateDeclaration outer)
+{
+    syntax::TemplateDeclaration written = outer;
+    for (SyntaxElement inner = syntax::templated_declaration(written);
+         inner && syntax::TemplateDeclaration::accepts(inner.kind());
+         inner = syntax::templated_declaration(written))
+        written = syntax::TemplateDeclaration(inner);
+    if (ConceptDefinition concept_ = written.concept_definition()) {
+        context.ill_formed(syntax::concept_name(concept_), "temp.concept",
+                           "extraneous template parameter list in concept "
+                           "definition");
+        return true;
+    }
+    SyntaxElement declared = syntax::templated_declaration(written);
+    if (!declared)
+        return false;
+    if (AliasDeclaration::accepts(declared.kind())) {
+        context.ill_formed(declared, "temp.mem",
+                           "extraneous template parameter list in alias "
+                           "template declaration");
+        return true;
+    }
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    declarators_of(declared, &declarators);
+    if (!declarators.empty()) {
+        if (syntax::qualified_declarator_id(declarators[0]))
+            return false;
+    } else {
+        if (!SimpleDeclaration::accepts(declared.kind()))
+            return false;
+        auto only = sole_class_specifier(
+            SimpleDeclaration(declared).decl_specifier_seq());
+        if (!only || !*only || only->is_token() ||
+            syntax::names_class_qualified(*only))
+            return false;
+    }
+    Restore<SyntaxElement> first(first_member_head, outer);
+    (void)extraneous_member_head();
+    return true;
+}
+
 DeclarationRules::AbbreviatedTemplate
 DeclarationRules::abbreviated_template(SyntaxElement declaration)
 {

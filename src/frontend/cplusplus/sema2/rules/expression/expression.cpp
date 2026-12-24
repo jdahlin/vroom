@@ -222,7 +222,9 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         if (dependent || in_constraint)
             return new (context) VariableTemplateIdNode(
                 written, bool_,
-                Specializations(context).written(*of, given.span()),
+                Specializations(context).written(
+                    *of, given.span(),
+                    DeclarationRules::defaulted_arguments(*of, items)),
                 ValueCategory::Prvalue, qualifier);
         auto satisfied = TemplateRules(context).concept_satisfied(
             *of, given.span(), context.location(written));
@@ -235,7 +237,9 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (dependent) {
         return new (context) VariableTemplateIdNode(
             written, context.dependent_type(),
-            Specializations(context).written(*of, given.span()),
+            Specializations(context).written(
+                *of, given.span(),
+                DeclarationRules::defaulted_arguments(*of, items)),
             ValueCategory::Lvalue, qualifier);
     }
     auto variable = TemplateRules(context).variable_specialization(

@@ -183,10 +183,9 @@ Substituted<Type> Substitution::type(Type pattern)
     }
     CvQualifiers cv = pattern.qualifiers();
     Type unqualified = pattern.unqualified();
+    /* (the type of a dependent expression: known with the expression) */
     if (unqualified.is_undeduced())
-        return context.not_yet(point, "temp.inst",
-                               "the type of a dependent expression "
-                               "substituted");
+        return made(pattern);
     if (auto position = unqualified.as_template_parameter()) {
         Optional<TemplateArgument> found = argument(*position);
         if (!found)
@@ -213,8 +212,11 @@ Substituted<Type> Substitution::type(Type pattern)
             return valid.failure();
         if (!*valid)
             return invalid();
-        Template of = context.specialization(*constraint).of();
-        Type written = Specializations(context).written(of, given.span());
+        Specialization id = context.specialization(*constraint);
+        Type written = Specializations(context).written(
+            id.of(), given.span(),
+            static_cast<uint16_t>(id.argument_count() -
+                                  id.written_argument_count()));
         Type base = Type::placeholder();
         if (unqualified.is_decltype_auto())
             base = context.decltype_auto();

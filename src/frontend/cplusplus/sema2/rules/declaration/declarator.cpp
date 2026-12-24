@@ -898,6 +898,10 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     }
     /* [ext:gnu_zero_length_array]: an array of no elements, of no bytes */
     auto n = static_cast<common::UInt128>(asked);
+    if (n >= uint64_t{1} << 61)
+        return context.ill_formed(bound, "dcl.array",
+                                  "array is too large ({} elements)",
+                                  GroupedInteger{asked});
     if (n > UINT32_MAX)
         return context.not_yet(bound, "dcl.array",
                                "an array of more than 2^32 - 1 elements");

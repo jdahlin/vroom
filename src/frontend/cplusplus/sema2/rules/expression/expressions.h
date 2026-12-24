@@ -719,7 +719,6 @@ class ExpressionRules
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);
-    Analysed<Expression> required_expression(SyntaxElement written);
     Analysed<Expression> variable_template_id(SimpleTemplateId written,
                                               LookupResult found,
                                               WrittenQualifier qualifier);

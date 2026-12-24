@@ -302,7 +302,10 @@ class DeclarationRules
        requires-clause of `earlier`, so that it may redeclare it */
     Analysed<bool> same_constraint(Function earlier,
                                    const DeclaratorMeaning &meaning);
-    Analysed<Expression> clause_expression(SyntaxElement written);
+    /* (`nested`: a nested-requirement's, whose packs an expansion around the
+       requires-expression may expand) */
+    Analysed<Expression> clause_expression(SyntaxElement written,
+                                           bool nested = false);
     /* `atom` and what its constrained alias templates require, the
        obligations of `checks`: [temp.constr.atomic]/3 makes a failed one
        "not satisfied" */
@@ -448,6 +451,11 @@ class DeclarationRules
        its type `specified` was written as, added to its effects */
     Checked take_alias(DeclaratorMeaning &meaning, Type specified,
                        AliasAlignment alias, bool object);
+    /* how many of `of`'s parameters after the first `first` take default
+       arguments where a template-id gives `written` */
+    static uint16_t
+    defaulted_arguments(Template of, const ScratchFrame<SyntaxElement> &written,
+                        uint32_t first = 0);
     /* [temp.arg]: the template-arguments `written` (of
        template_argument_items) for `of`'s parameters, appended to `out`
        (`first`: the count of the first parameters' arguments, already its last) */
@@ -1088,6 +1096,7 @@ class DeclarationRules
                            const AttributeEffects &effects);
     Optional<SyntaxElement>
     sole_class_specifier(syntax::DeclSpecifierSeq specifiers);
+    bool extraneous_head(syntax::TemplateDeclaration outer);
     Checked explicit_type_specialization(syntax::DeclSpecifierSeq specifiers,
                                          SyntaxElement at);
     Checked

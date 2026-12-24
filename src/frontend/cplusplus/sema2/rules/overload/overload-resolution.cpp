@@ -841,8 +841,12 @@ Analysed<bool> OverloadResolution::built_in_is_better(
         other_better = other_better || c > 0;
     }
     if (best_better && other_better)
-        return context.not_yet(at, "over.match.oper",
-                               "an operator ambiguous with a built-in one");
+        return context.ill_formed(
+            at, "over.match.oper",
+            "use of overloaded operator '{}' is ambiguous (with operand types "
+            "'{}' and '{}')",
+            preprocessing_op_or_punc_spelling(name.operator_token()),
+            arguments[0].type(), arguments[1].type());
     if (best_better || other_better)
         return other_better;
     /* [over.match.oper]/3.3.4: a built-in candidate is not one that "has the

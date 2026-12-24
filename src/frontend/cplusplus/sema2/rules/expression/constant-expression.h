@@ -24,6 +24,9 @@ class ConstantExpressionRules
     /* [expr.const]: the value of a constant expression */
     Analysed<Optional<ConstantValue>> evaluate(Expression prvalue,
                                                Report report);
+    /* ... of one that is not manifestly constant-evaluated */
+    Analysed<Optional<ConstantValue>> evaluate_operand(Expression prvalue,
+                                                       Report report);
     /* ... of any constant expression ([expr.const]/11): a glvalue's is the
        ConstantAddress it designates, a class prvalue's its kept object */
     Analysed<Optional<ConstantValue>> result(Expression e, Report report);

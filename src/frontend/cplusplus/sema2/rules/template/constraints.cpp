@@ -602,6 +602,37 @@ Analysed<Satisfaction> Substitution::requirements(Expression pattern)
     return Satisfaction::Satisfied;
 }
 
+/* the arguments of a return-type-requirement's `constraint` that name its
+   first, decltype((E)), as the concept's defaults may (Unsatisfied: one is
+   invalid with it) */
+Analysed<Satisfaction>
+Substitution::constrained_defaults(Expression constraint,
+                                   ScratchFrame<TemplateArgument> &made)
+{
+    Specialization written =
+        context.specialization(constraint.written_variable());
+    auto invented =
+        context.bound_type(written.argument(0).type).as_template_parameter();
+    if (!invented)
+        return Satisfaction::Satisfied;
+    std::array<const TemplateArgument, 1> first{made[0]};
+    for (uint32_t i = 1; i < made.size(); i++) {
+        if (!context.is_dependent(made[i]))
+            continue;
+        Diagnostics::Trap trap(context);
+        Substitution named(context, point, invented->depth,
+                           {first.data(), first.size()});
+        auto argument =
+            named.substituted_argument(made[i], ArgumentMatching::Matched);
+        if (!argument && argument.failure().why != Failure::Diagnosed)
+            return argument.failure();
+        if (!argument || !*argument)
+            return Satisfaction::Unsatisfied;
+        made.set(i, **argument);
+    }
+    return Satisfaction::Satisfied;
+}
+
 Analysed<Satisfaction> Substitution::requirement(Expression pattern)
 {
     switch (pattern.requirement_kind()) {
@@ -662,6 +693,9 @@ Analysed<Satisfaction> Substitution::requirement(Expression pattern)
         return valid.failure();
     if (!*valid)
         return Satisfaction::Unsatisfied;
+    if (auto refused = constrained_defaults(*constraint, made);
+        !refused || *refused != Satisfaction::Satisfied)
+        return refused;
     Template concept_ =
         context.specialization(constraint->written_variable()).of();
     return TemplateRules(context).concept_satisfied(concept_, made.span(),

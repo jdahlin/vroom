@@ -131,7 +131,8 @@ Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
         return checked.failure();
     return new (context) VariableTemplateIdNode(
         written, Type::fundamental(FundamentalType::Bool),
-        Specializations(context).written(*concept_, given.span()),
+        Specializations(context).written(
+            *concept_, given.span(), defaulted_arguments(*concept_, items, 1)),
         ValueCategory::Prvalue, written_qualifier);
 }
 
@@ -154,7 +155,8 @@ Checked DeclarationRules::conjoin(TemplateConstraints &constraints,
 /* [temp.pre]/1: a requires-clause's expression, its operators the
    built-in && and || ([expr.log.and], [expr.log.or]) over its
    primary-expressions (syntax::constraint_operands) */
-Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
+Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written,
+                                                         bool nested)
 {
     bool and_ = false;
     ScratchFrame<SyntaxElement> operands(context.scratch);
@@ -167,15 +169,16 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
         auto atom = ExpressionRules(context, true).expression(written);
         if (!atom)
             return atom;
-        if (Checked checked =
-                expanded(context, *atom, atom->where(), "requires clause");
-            !checked)
-            return checked.failure();
+        if (!nested)
+            if (Checked checked =
+                    expanded(context, *atom, atom->where(), "requires clause");
+                !checked)
+                return checked.failure();
         return with_implied(*atom, implied);
     }
     Optional<Expression> joined;
     for (SyntaxElement e : operands) {
-        auto operand = clause_expression(e);
+        auto operand = clause_expression(e, nested);
         if (!operand)
             return operand;
         if (!joined) {
@@ -220,10 +223,16 @@ Checked DeclarationRules::parameter_constraint(
            type-constraint for the invented type parameter corresponding to
            the placeholder", the type deduced: decltype(V) where that is
            all of V's type ([impl.clang] too refuses another) */
-        if (!context.bound_type(parameter.type).unqualified().is_placeholder())
-            return context.not_yet(written, "temp.param",
-                                   "a constrained placeholder in a template "
-                                   "parameter's type");
+        if (!context.bound_type(parameter.type)
+                 .unqualified()
+                 .is_placeholder()) {
+            context.refused_constraints.append(parameter.where);
+            context.ill_formed(
+                written, "temp.param",
+                "constrained placeholder types other than simple 'auto' on "
+                "non-type template parameters not supported yet");
+            return done;
+        }
         Expression value = new (context) TemplateParameterValueNode(
             parameter.where, parameter, context.value_type(parameter));
         constrained = context.dependent_decltype(value);

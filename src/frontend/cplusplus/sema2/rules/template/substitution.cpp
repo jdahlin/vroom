@@ -94,7 +94,8 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
                                   "template's arguments");
     /* [temp.dep.type]/1: a member template of the current instantiation is
        the specialization's */
-    Template of = context.specialization(pattern.written_variable()).of();
+    Specialization id = context.specialization(pattern.written_variable());
+    Template of = id.of();
     if (Checked found = member_specialization(of); !found)
         return found.failure();
     if (auto mapped = declaration(of)->as_template())
@@ -105,7 +106,10 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     if (dependent)
         return new (context) VariableTemplateIdNode(
             at, pattern.type(),
-            Specializations(context).written(of, made.span()),
+            Specializations(context).written(
+                of, made.span(),
+                static_cast<uint16_t>(id.argument_count() -
+                                      id.written_argument_count())),
             pattern.category(), pattern.written_qualifier());
     if (of.is_concept()) {
         auto satisfied =

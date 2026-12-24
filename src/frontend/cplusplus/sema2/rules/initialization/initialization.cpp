@@ -547,8 +547,8 @@ Checked InitializationRules::check_narrowing(Type destination,
     if (!may_narrow || source.is_value_dependent())
         return done;
     constants.forget_refusals();
-    auto value =
-        constants.evaluate(source, ConstantExpressionRules::Report::Nothing);
+    auto value = constants.evaluate_operand(
+        source, ConstantExpressionRules::Report::Nothing);
     if (!value)
         return value.failure();
     if (!*value) {
@@ -1855,7 +1855,17 @@ Checked InitializationRules::fold_static_member(Variable member,
     auto constant = constants.variable(member, value);
     if (!constant)
         return constant.failure();
-    return done;
+    if (*constant || member.is_inline() || member.is_initialized_outside() ||
+        constants.refused_quietly())
+        return done;
+    /* [class.static.data]/4: "a brace-or-equal-initializer in which every
+       initializer-clause that is an assignment-expression is a constant
+       expression" */
+    Failed failed = context.ill_formed(value.where(), "class.static.data",
+                                       "in-class initializer for static data "
+                                       "member is not a constant expression");
+    explain_not_constant(value, member.type());
+    return failed;
 }
 
 /* [dcl.constinit]/2: "If a variable declared with the constinit specifier

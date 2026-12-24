@@ -2365,6 +2365,22 @@ Declaration Specialization::declaration() const
     return {*home, home->specializations[slot].made};
 }
 
+uint16_t Template::depth_without_parameters() const
+{
+    const Storage::TemplateRecord &t = template_record(*home, slot);
+    if (!t.partial)
+        return 0;
+    return Specialization(*home, *Type::bound(*home, t.partial_of)
+                                      .as_dependent_specialization())
+        .of()
+        .depth();
+}
+
+uint32_t Specialization::written_argument_count() const
+{
+    return argument_count() - home->specializations[slot].defaulted;
+}
+
 Type Specialization::argument_type(uint32_t i) const
 {
     return Type::bound(*home, argument(i).type);

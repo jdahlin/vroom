@@ -1028,6 +1028,11 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
         own = context.reference_to(own, true);
     own = own.unqualified();
     Type given = context.bound_type(found.type).unqualified();
+    /* ([impl.clang]: another template's reference parameter, an expression
+       of the type referred to) */
+    if (own.is_dependent() && found.kind == TemplateArgumentKind::Expression &&
+        context.expression(*found.dependent).names_reference_parameter())
+        given = given.without_reference().unqualified();
     TemplateArgument value = found;
     /* (of a placeholder type: the value's, matched when all are deduced) */
     if (own == context.dependent_type())

@@ -295,7 +295,12 @@ void run_one(Run &r)
         if (!error)
             error = strstr(line, ": note: in evaluation of exception ");
         if (!error)
-            error = strstr(line, ": note: while substituting ");
+            if (char *note = strstr(line, ": note: while substituting "))
+                if (!next || !next_line_instantiation(next + 1))
+                    error = note;
+        /* (a comparison's operator<=>, whose result it compares) */
+        if (!error)
+            error = strstr(line, ": note: while rewriting comparison ");
         /* (a constraint's check and a concept's too) */
         if (!error)
             if (char *note = strstr(line, ": note: while checking "))

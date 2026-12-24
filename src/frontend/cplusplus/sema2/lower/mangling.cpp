@@ -1031,7 +1031,7 @@ void Mangler::dependent_unqualified(const Type::DependentNameParts &parts)
 void Mangler::written_args(Specialization written, uint32_t from,
                            uint32_t count)
 {
-    common::keep_min(count, written.argument_count());
+    common::keep_min(count, written.written_argument_count());
     writer.write(itanium::Terminal::ITemplateArgs);
     for (uint32_t i = from; i < count; i++) {
         TemplateArgument argument = written.argument(i);
@@ -1127,7 +1127,7 @@ void Mangler::concept_name(Specialization written)
     Template concept_ = written.of();
     Scope region = concept_.scope();
     bool any = false;
-    for (uint32_t i = 1; i < written.argument_count(); i++)
+    for (uint32_t i = 1; i < written.written_argument_count(); i++)
         any = any || written.argument(i).kind != TemplateArgumentKind::Pack ||
               written.elements(i).argument_count() != 0;
     bool nested = !is_std(region) && !region.is_global();

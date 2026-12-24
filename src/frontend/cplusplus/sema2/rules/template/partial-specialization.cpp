@@ -350,13 +350,14 @@ Analysed<Template> DeclarationRules::partial_specialization(
     uint32_t next = 0;
     for (TemplateArgument argument : arguments.span()) {
         TemplateParameter parameter = of.parameter(next++);
+        if (argument.kind == TemplateArgumentKind::Pack &&
+            context.elements(argument).argument_count())
+            argument = context.elements(argument).argument(0);
         if (parameter.kind == TemplateParameterKind::NonType &&
             context.bound_type(parameter.type).is_dependent() &&
             argument.kind == TemplateArgumentKind::Expression &&
             context.expression(*argument.dependent).names_reference_parameter())
-            return context.not_yet(id, "temp.class.spec",
-                                   "a reference parameter as the argument of "
-                                   "a parameter of dependent type");
+            general = true;
     }
     Type specialized = Specializations(context).written(of, arguments.span());
     /* [temp.class.spec.match]/3: "If the template arguments of a partial
@@ -431,13 +432,12 @@ Analysed<Template> DeclarationRules::partial_specialization(
         spread = spread || argument.expansion;
     if ((general || *matches || spread) &&
         (!own || !ConstraintOrder(context).more_constrained(partial, of))) {
-        Failed failed =
-            context.ill_formed(id, "temp.class.spec",
-                               "{} template partial specialization is not "
-                               "more specialized than the primary template",
-                               kind);
+        /* (it is one all the same) */
+        context.ill_formed(id, "temp.class.spec",
+                           "{} template partial specialization is not more "
+                           "specialized than the primary template",
+                           kind);
         context.note(of.where(), "template is declared here");
-        return failed;
     }
     return partial;
 }

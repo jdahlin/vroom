@@ -308,6 +308,12 @@ EvaluationResult Evaluator::evaluate_condition(Expression prvalue)
     return evaluate(prvalue);
 }
 
+EvaluationResult Evaluator::evaluate_operand(Expression prvalue)
+{
+    Restore<bool> dynamic(dynamic_initializer, true);
+    return evaluate(prvalue);
+}
+
 /* [dcl.constexpr] */
 EvaluationResult Evaluator::definition(Function f, Statement body)
 {

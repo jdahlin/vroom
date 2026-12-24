@@ -106,6 +106,10 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
        head's "followed by" the invented ones, unless its heads are the
        classes' ([temp.mem]/1) */
     SyntaxElement declared = syntax::templated_declaration(written);
+    if (!heads && declared &&
+        syntax::TemplateDeclaration::accepts(declared.kind()) &&
+        extraneous_head(written))
+        return;
     auto clause = abbreviated_clause(declared);
     if (!clause)
         return;
@@ -2351,6 +2355,15 @@ static const char *parameter_kind(TemplateParameterKind kind)
     VBUG("no kind of template-parameter");
 }
 
+static bool constraint_refused(const Context &context,
+                               const TemplateParameter &parameter)
+{
+    bool refused = false;
+    for (Location where : context.refused_constraints)
+        refused = refused || where == parameter.where;
+    return refused;
+}
+
 /* [temp.param]/13, [temp.class]: how the template-head of a redeclaration
    of `earlier` differs from its own (clang's words) */
 Failed DeclarationRules::other_template_head(
@@ -2398,8 +2411,9 @@ Failed DeclarationRules::other_template_head(
                          before_pack);
             continue;
         }
-        if (TemplateRules(context).equivalent(before, mine) !=
-            Equivalence::Different)
+        if (!constraint_refused(context, mine) &&
+            TemplateRules(context).equivalent(before, mine) !=
+                Equivalence::Different)
             continue;
         if (mine.kind == TemplateParameterKind::Template) {
             failed.add(context.ill_formed(mine.where, label,

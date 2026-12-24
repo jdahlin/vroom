@@ -654,9 +654,16 @@ ExpressionRules::rewritten_comparison(Location at, PreprocessingOpOrPunc op,
         LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
                           LiteralCategory::Integer);
     Optional<BinaryOperator> comparison = binary_operator_of(op);
+    Expression left = called;
+    Expression right = zero;
     if (chosen.reversed)
-        return binary_values(at, *comparison, zero, called);
-    return binary_values(at, *comparison, called, zero);
+        std::swap(left, right);
+    auto compared = binary_values(at, *comparison, left, right);
+    if (!compared)
+        context.note(chosen.function.where(),
+                     "while rewriting comparison as call to 'operator<=>' "
+                     "declared here");
+    return compared;
 }
 
 } // namespace cplusplus::sema2

@@ -568,7 +568,8 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
     if (!prvalue)
         return prvalue.failure();
     if (!prvalue->is_value_dependent()) {
-        auto constant = initialization.constant_value(*prvalue);
+        auto constant = ConstantExpressionRules(context).evaluate_operand(
+            *prvalue, ConstantExpressionRules::Report::Refusals);
         if (!constant)
             return constant.failure();
         /* /8: "If the expression is a core constant expression that is
@@ -585,9 +586,9 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
             constexpr uint64_t most = (uint64_t{1} << 61) - 1;
             if (layout && layout->size &&
                 static_cast<common::UInt128>(asked) > most / layout->size)
-                return context.ill_formed(
-                    at, "expr.new", "array is too large ({} elements)",
-                    context.shown_integer(**constant, given));
+                return context.ill_formed(at, "expr.new",
+                                          "array is too large ({} elements)",
+                                          GroupedInteger{asked});
         }
     }
     return ConversionRules(context).integral(*prvalue, context.size_type());
@@ -654,7 +655,10 @@ ExpressionRules::new_initializer(const NewParts &parts,
         } else {
             Optional<uint32_t> bound;
             if (parts.count && !parts.count->is_value_dependent()) {
-                auto constant = initialization.constant_value(*parts.count);
+                auto constant =
+                    ConstantExpressionRules(context).evaluate_operand(
+                        *parts.count,
+                        ConstantExpressionRules::Report::Refusals);
                 if (!constant)
                     return constant.failure();
                 if (*constant) {

@@ -887,6 +887,9 @@ class Substitution
     Analysed<bool> substituted_complete_arguments(
         SpecializationIndex written, ScratchFrame<TemplateArgument> &made,
         uint32_t from = 0, Optional<Template> named = {});
+    /* what failed in the declaration-statement last made: initializers
+       alone, its variables declared */
+    bool only_initializers = false;
     /* [temp.dep.candidate]/1: of a body: the first declaration after the
        pattern's definition */
     Optional<DeclarationIndex> definition;
@@ -1144,6 +1147,9 @@ class Substitution
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
     /* a list's arguments from the `from`th on, in order, none arranged:
        whether each is valid */
+    [[gnu::noinline]] Analysed<Satisfaction>
+    constrained_defaults(Expression constraint,
+                         ScratchFrame<TemplateArgument> &made);
     Analysed<bool> each_argument(Specialization of, uint32_t from,
                                  ArgumentMatching matching,
                                  ScratchFrame<TemplateArgument> &made);

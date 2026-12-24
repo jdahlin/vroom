@@ -89,6 +89,10 @@ static Optional<FoldOperator> fold_operator(SyntaxElement op)
         return FoldOperator{.form = DependentForm::Logical, .op = 0};
     if (op.is(PreprocessingOpOrPunc::Comma))
         return FoldOperator{.form = DependentForm::Comma};
+    if (op.is(PreprocessingOpOrPunc::DotStar))
+        return FoldOperator{.form = DependentForm::MemberPointer};
+    if (op.is(PreprocessingOpOrPunc::ArrowStar))
+        return FoldOperator{.form = DependentForm::MemberPointer, .op = 1};
     if (auto binary = ExpressionRules::binary_operator(op))
         return FoldOperator{.form = DependentForm::Binary,
                             .op = static_cast<uint8_t>(*binary)};
@@ -110,8 +114,7 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
     bool ellipsis_first = syntax::fold_parts(written, &parts);
     ScratchFrame<SyntaxElement> operands(context.scratch);
     for (SyntaxElement e : parts) {
-        if (fold_operator(e) || e.is(PreprocessingOpOrPunc::DotStar) ||
-            e.is(PreprocessingOpOrPunc::ArrowStar))
+        if (fold_operator(e))
             op = e;
         else
             operands.append(e);

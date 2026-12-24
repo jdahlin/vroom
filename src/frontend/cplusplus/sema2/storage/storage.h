@@ -1104,6 +1104,9 @@ struct Storage {
            (the same arguments may name one of each: f<int>(x), x
            dependent) */
         bool written = false;
+        /* ... how many of its last arguments are default ones, not written
+           (a concept's or a variable template's) */
+        uint16_t defaulted = 0;
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
         Optional<Satisfaction> satisfied;

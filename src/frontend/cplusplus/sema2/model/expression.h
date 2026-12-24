@@ -359,8 +359,14 @@ struct FoldOperator {
             group = 2;
         else if (form == DependentForm::Comma)
             group = 3;
+        /* (beside the two logical ones) */
+        uint32_t which = op;
+        if (form == DependentForm::MemberPointer) {
+            group = 2;
+            which += 2;
+        }
         return static_cast<uint8_t>(uint32_t{left} << 7 | uint32_t{group} << 5 |
-                                    op);
+                                    which);
     }
     static constexpr FoldOperator unpacked(uint8_t packed)
     {
@@ -372,6 +378,10 @@ struct FoldOperator {
             break;
         case 2:
             made.form = DependentForm::Logical;
+            if (made.op > 1) {
+                made.form = DependentForm::MemberPointer;
+                made.op = static_cast<uint8_t>(made.op - 2);
+            }
             break;
         case 3:
             made.form = DependentForm::Comma;

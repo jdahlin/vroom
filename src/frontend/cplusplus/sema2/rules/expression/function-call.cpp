@@ -296,12 +296,14 @@ static Optional<Function> current_member_template(Optional<Template> t)
 }
 
 /* a call of `t`, a member template of the current instantiation, is the
-   instantiation's: its return type is deduced from a templated body
-   ([dcl.spec.auto]/12), or its constraint may name the class's parameters */
+   instantiation's: its object is type-dependent ([impl.clang]), its return
+   type is deduced from a templated body ([dcl.spec.auto]/12), or its
+   constraint may name the class's parameters */
 static bool instantiation_decides(Optional<Template> t)
 {
     auto pattern = current_member_template(t);
-    return pattern && (t->constraint() || pattern->has_undeduced_return());
+    return pattern && (t->constraint() || pattern->has_undeduced_return() ||
+                       !pattern->is_static_member());
 }
 
 /* whether the arguments of a call may convert to `parameters`: one of a
@@ -373,7 +375,8 @@ static bool within_its_deduction(Context &context, Optional<Template> t)
 }
 
 /* [temp.dep]/1: overload resolution of a call of `found` is the
-   instantiation's: an argument is type-dependent, or a function's return
+   instantiation's: an argument is type-dependent, or the object of one of the
+   class's own member functions is ([impl.clang]), or a function's return
    type is deduced from a templated body ([dcl.spec.auto]/12), or its
    constraint, or that of a member template (whose default arguments may name
    the class's parameters), is one of the class's arguments */
@@ -388,8 +391,9 @@ bool ExpressionRules::waits_for_instantiation(
     DependentRanking ranking;
     for (Declaration d : found)
         if (auto f = d.as_function()) {
+            auto of = f->object_class();
             decides =
-                decides ||
+                decides || (!f->is_static_member() && of && of->is_pattern()) ||
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
             ranking.add(*f, arguments.size());
