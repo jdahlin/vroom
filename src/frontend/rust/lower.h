@@ -203,6 +203,11 @@ struct Reached {
     Owned *owned = nullptr;
 };
 
+/* how large a value is, and its alignment */
+struct Extent {
+    Value size, align;
+};
+
 struct LoopTarget {
     const Expression *loop = nullptr;
     Label next, end;
@@ -418,7 +423,7 @@ class FunctionLowering
     static bool extends(const Pattern *p);
     void drop_owned(const Owned &place);
     void drop_at(Type *t, Value address);
-    void call_drop(Value function, Value address);
+    void call_drop(Value function, Type *of, Value address);
     void drop_elements(Type *element, Value address, Value at, Value end);
     void drop_parts(Type *t, Value address, const Owned *place);
     void drop_part(Type *whole, Type *t, Value address, const Owned *place,
@@ -448,10 +453,18 @@ class FunctionLowering
     Value unsize_struct(Value v, Type *from, Type *to, Value into);
     Value call_dispatched(Type *definition, const Value *arguments, Value into);
     Value table_part(Scalar s, Value object, uint32_t part);
+    Value table_word(Scalar s, Value table, uint32_t part);
+    Value rounded_up(Value n, Value align);
+    Extent extent_of(Type *t, Value length);
+    Reached field_of(Type *t, const Reached &whole, uint32_t index);
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
+    Value atomic(Type *definition, const Value *arguments, Value into);
+    Value update(Intrinsic how, Type *t, const codegen::gen::Place &at,
+                 Value with);
+    Value updated(Intrinsic how, Type *t, Value old, Value with);
     Value equal_parts(Type *t, Value x, Value y);
     Value order_parts(const Trait &trait, Type *made, Type *t,
                       const Value *arguments, Value into);

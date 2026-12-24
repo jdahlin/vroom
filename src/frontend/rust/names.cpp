@@ -436,7 +436,7 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
     const Binding &given = from.binding(n);
     if (!from.has(n) || &to == &from)
         return;
-    if (!i.all && !takes_private && !sees(i.in, given.visibility))
+    if ((i.all || !takes_private) && !sees(i.in, given.visibility))
         return;
     if (!i.is_resolved)
         i.is_narrowed = true;

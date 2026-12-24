@@ -26,7 +26,7 @@ Reached FunctionLowering::reach_through(Expression *e, uint32_t peeled,
         v = load(t, v);
     }
     t = t->element;
-    if (t->is_unsized())
+    if (program.unsized_tail(t))
         return open_fat(v);
     Reached at{.address = v};
     if (t->is(Type::Kind::Array))
@@ -41,11 +41,11 @@ Reached FunctionLowering::reach_index(Expression *e)
     Reached whole = reach_through(e->left, e->peeled, t);
     if (e->callee) {
         std::array<Value, 2> arguments = {reference_to(whole, {}), {}};
-        if (!t->is_unsized() && !t->is(Type::Kind::Array))
+        if (!program.unsized_tail(t) && !t->is(Type::Kind::Array))
             arguments[0] = whole.address;
         arguments[1] = evaluate(e->right);
         Value found = call_function(e->callee, arguments.data(), {});
-        if (e->type->is_unsized())
+        if (program.unsized_tail(e->type))
             return open_fat(found);
         return {.address = found};
     }
@@ -161,16 +161,14 @@ Reached FunctionLowering::reach_place(Expression *e)
         } else {
             v = evaluate(e->left);
         }
-        if (e->type->is_unsized())
+        if (program.unsized_tail(e->type))
             return open_fat(v);
         return {.address = v};
     }
     case Expression::Kind::Field: {
         Type *t = nullptr;
         Reached whole = reach_through(e->left, e->peeled, t);
-        const FieldLayout &field = program.layout_of(t).variants[0][e->field];
-        return {.address = b.offset(whole.address,
-                                    static_cast<int64_t>(field.offset))};
+        return field_of(t, whole, e->field);
     }
     case Expression::Kind::Index:
         return reach_index(e);
@@ -246,7 +244,7 @@ Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
     else
         at = reach_shared(e, 0, t);
     /* (an array's length is in its type) */
-    if (!t->is_unsized())
+    if (!program.unsized_tail(t))
         at.length = {};
     return reference_to(at, into);
 }

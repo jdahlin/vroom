@@ -107,8 +107,40 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "abort", .is = Intrinsic::Trap},
 });
 
+/* ... and its atomics', whose names go on with the order: atomic_or_acq */
+static constexpr auto atomic_names = std::to_array<IntrinsicRow>({
+    {.name = "load", .is = Intrinsic::AtomicLoad},
+    {.name = "store", .is = Intrinsic::AtomicStore},
+    {.name = "xchg", .is = Intrinsic::AtomicExchange},
+    {.name = "cxchg", .is = Intrinsic::AtomicCompareExchange},
+    {.name = "cxchgweak", .is = Intrinsic::AtomicCompareExchange},
+    {.name = "xadd", .is = Intrinsic::AtomicAdd},
+    {.name = "xsub", .is = Intrinsic::AtomicSubtract},
+    {.name = "and", .is = Intrinsic::AtomicAnd},
+    {.name = "or", .is = Intrinsic::AtomicOr},
+    {.name = "xor", .is = Intrinsic::AtomicXor},
+    {.name = "nand", .is = Intrinsic::AtomicNand},
+    {.name = "min", .is = Intrinsic::AtomicLesser},
+    {.name = "umin", .is = Intrinsic::AtomicLesser},
+    {.name = "max", .is = Intrinsic::AtomicGreater},
+    {.name = "umax", .is = Intrinsic::AtomicGreater},
+    {.name = "fence", .is = Intrinsic::AtomicFence},
+    {.name = "singlethreadfence", .is = Intrinsic::Nothing},
+});
+
 static Intrinsic intrinsic_named(const Unit &unit, Name name)
 {
+    std::string_view text{unit.text_of(name),
+                          static_cast<size_t>(unit.length_of(name))};
+    constexpr std::string_view atomic = "atomic_";
+    if (text.starts_with(atomic)) {
+        text.remove_prefix(atomic.size());
+        text = text.substr(0, text.find('_'));
+        for (const IntrinsicRow &row : atomic_names)
+            if (text == row.name)
+                return row.is;
+        return Intrinsic::None;
+    }
     for (const IntrinsicRow &row : intrinsic_names)
         if (unit.is_named(name, row.name))
             return row.is;

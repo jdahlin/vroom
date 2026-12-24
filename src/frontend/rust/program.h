@@ -320,6 +320,7 @@ class Program
     Function *box_free = nullptr, *box_allocate = nullptr;
     /* a pointer to a `from`, in a struct that can be made one to a `to` */
     static bool takes_value(const Function &f);
+    Type *unsized_tail(Type *t);
     SignatureTypes callable_signature(Type *definition);
     bool is_coercible(const Type &t) const;
     Type *box_of(Type *content);
@@ -355,7 +356,6 @@ class Program
     void add_candidate(const Constant &c, const TraitRef &from, Location at,
                        AssociatedConstant &out);
     /* the unsized last field of the struct t, or null */
-    const FieldSyntax *unsized_field(Type *t);
     Type *converted(const TypeSyntax &syntax, const Environment &in);
     Type *converted_object(const TypeSyntax &syntax, const Environment &in);
     void require_dispatched(const Trait &of, Location at);

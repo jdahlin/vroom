@@ -680,6 +680,11 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     e->borrows = e->borrows_mutable = e->unsizes = false;
     uint32_t count = 0;
     Type *of = peel(written, count);
+    /* (a literal's type too, by what else has it) */
+    if (of->is(Type::Kind::Unknown)) {
+        settle();
+        of = peel(written, count = 0);
+    }
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
     out_of_scope = nullptr;

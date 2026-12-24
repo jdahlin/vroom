@@ -1878,17 +1878,6 @@ pub mod prelude {
     pub use crate::convert::{TryFrom, TryInto};
     pub use crate::iter::FromIterator;
 }
-pub mod alloc;
-pub mod any;
-pub mod pin;
-pub mod raw;
-pub mod panic;
-pub mod panicking;
-pub mod time;
-pub mod sync;
-pub mod future;
-pub mod task;
-pub mod ffi;
 #[macro_use]
 mod internal_macros;
 pub mod marker;
@@ -1930,6 +1919,21 @@ pub mod result;
 pub mod iter;
 pub mod cell;
 pub mod fmt;
+pub mod alloc;
+pub mod any;
+pub mod pin;
+pub mod raw;
+pub mod panic;
+pub mod panicking;
+pub mod time;
+pub mod sync;
+pub mod future;
+pub mod task;
+pub mod ffi;
+mod arch {
+    pub mod x86_64 { pub unsafe fn _mm_pause() {} }
+    pub mod aarch64 { pub unsafe fn __yield() {} }
+}
 mod unit;
 )rust";
 
@@ -1965,7 +1969,8 @@ pub use core::{any, array, ascii, cell, char, clone, cmp, convert, default, f32,
     ptr, result, task, time, u8, u16, u32, u64, u128, usize};
 pub use core::{assert_eq, assert_ne, dbg, debug_assert, debug_assert_eq, debug_assert_ne, eprint, eprintln,
     matches, panic, print, println, todo, unimplemented, unreachable, write, writeln};
-pub use ::alloc::{borrow, boxed, collections, fmt, format, rc, slice, str, string, sync, vec};
+pub use ::alloc::{borrow, boxed, collections, fmt, format, rc, slice, str, string, vec};
+pub mod sync { pub use core::sync::*; pub use ::alloc::sync::*; }
 pub mod prelude {
     pub use core::prelude::*;
     pub use core::prelude::v1::*;

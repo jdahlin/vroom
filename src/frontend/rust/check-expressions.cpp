@@ -42,20 +42,48 @@ bool Checker::coerce_struct(Expression *e, Type *from, Type *to)
         element = settled(element->element);
         wanted = settled(wanted->element);
     }
-    bool holds = false;
-    if (wanted->is(Type::Kind::Slice) && element->is(Type::Kind::Array)) {
-        holds = types.unify(element->element, wanted->element);
-        if (holds)
-            adjust(e, Adjustment::Unsize, to);
-    } else if (!coerce_struct(e, element, wanted)) {
-        holds = coerce_to_object(e, element, wanted, to);
-    } else {
-        holds = true;
+    if (coerce_struct(e, element, wanted)) {
         adjust(e, Adjustment::Unsize, to);
+        return true;
     }
-    if (!holds)
+    if (unsizes(e, element, wanted, to))
+        return true;
+    types.undo(mark);
+    return false;
+}
+
+/* e, a pointer to a `from`, as one of type `whole` to a `to` without a size: an
+   array as a slice, a value as an object, or a struct that ends in one as the
+   same that ends in the other */
+bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
+{
+    from = settled(from);
+    to = settled(to);
+    const size_t mark = types.mark();
+    if (to->is(Type::Kind::Slice) && from->is(Type::Kind::Array)) {
+        if (types.unify(from->element, to->element)) {
+            adjust(e, Adjustment::Unsize, whole);
+            return true;
+        }
         types.undo(mark);
-    return holds;
+        return false;
+    }
+    if (!from->is(Type::Kind::Adt) || !to->is(Type::Kind::Adt))
+        return coerce_to_object(e, from, to, whole);
+    if (from->adt != to->adt || from == to || !program.unsized_tail(to) ||
+        program.unsized_tail(from))
+        return false;
+    for (uint32_t i = 0; i < from->arguments.count; i++) {
+        if (program.unsized_tail(to->arguments[i])) {
+            if (unsizes(e, from->arguments[i], to->arguments[i], whole))
+                continue;
+        } else if (types.unify(from->arguments[i], to->arguments[i])) {
+            continue;
+        }
+        types.undo(mark);
+        return false;
+    }
+    return e->adjustment == Adjustment::Unsize;
 }
 
 /* e, a reference or pointer to a value of type `from`, as one to the object
@@ -108,12 +136,7 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
     size_t mark = types.mark();
     Type *element = TypeTable::known(from->element);
     Type *wanted = TypeTable::known(to->element);
-    if (wanted->is(Type::Kind::Slice) && element->is(Type::Kind::Array) &&
-        types.unify(element->element, wanted->element)) {
-        adjust(e, Adjustment::Unsize, to);
-        return true;
-    }
-    if (coerce_to_object(e, element, wanted, to))
+    if (unsizes(e, element, wanted, to))
         return true;
     if (types.unify(element, wanted)) {
         adjust(e, Adjustment::None, to);
@@ -192,13 +215,7 @@ bool Checker::coerce(Expression *e, Type *to)
             return false;
         Type *element = TypeTable::known(from->element);
         Type *wanted = TypeTable::known(to->element);
-        if (from->is(Type::Kind::Reference) && wanted->is(Type::Kind::Slice) &&
-            element->is(Type::Kind::Array) &&
-            types.unify(element->element, wanted->element)) {
-            adjust(e, Adjustment::Unsize, to);
-            return true;
-        }
-        if (coerce_to_object(e, element, wanted, to))
+        if (unsizes(e, element, wanted, to))
             return true;
         if (!types.unify(element, wanted))
             return false;

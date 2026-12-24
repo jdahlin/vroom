@@ -562,7 +562,7 @@ void FunctionLowering::drop_at(Type *t, Value address)
         const Value drop = table_part(Scalar::Ptr, address, 0);
         test(b.compare(Compare::Ne, drop, b.integer(vir::Type::Ptr, 0), false),
              none);
-        call_drop(drop, open_fat(address).address);
+        call_drop(drop, types.unit_type, open_fat(address).address);
         b.branch(none);
         b.place(none);
     } else if (t->is(Type::Kind::Slice)) {
@@ -572,13 +572,13 @@ void FunctionLowering::drop_at(Type *t, Value address)
         drop_elements(t->element, address, size_constant(0),
                       size_constant(t->length));
     } else {
-        call_drop(b.symbol_address(crate.drop_symbol(t)), address);
+        call_drop(b.symbol_address(crate.drop_symbol(t)), t, address);
     }
 }
 
-void FunctionLowering::call_drop(Value function, Value address)
+void FunctionLowering::call_drop(Value function, Type *of, Value address)
 {
-    Type *parameter = types.pointer(types.unit_type, true);
+    Type *parameter = types.pointer(of, true);
     call(function, {.items = &parameter, .count = 1}, types.unit_type, &address,
          {}, nullptr);
 }
@@ -662,7 +662,10 @@ void FunctionLowering::drop_part(Type *whole, Type *t, Value address,
         drop_owned(*part);
         return;
     }
-    drop_at(t, b.offset(address, offset_in(whole, variant, index)));
+    if (program.unsized_tail(whole))
+        drop_at(t, reference_to(field_of(whole, open_fat(address), index), {}));
+    else
+        drop_at(t, b.offset(address, offset_in(whole, variant, index)));
 }
 
 /* a Box, whose destructor is the compiler's: what it has, then its memory */
@@ -693,8 +696,12 @@ void FunctionLowering::free_box(Type *t, Value address)
 /* the function that drops the `of` its parameter has the address of */
 void FunctionLowering::run_drop(Type *of)
 {
-    const Value address =
-        b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
+    Type *parameter = types.pointer(of, true);
+    OwnedArray<Value> received;
+    receive({.parameters = unit.pool.list(&parameter, 1),
+             .result = types.unit_type},
+            received);
+    const Value address = load(parameter, received[0]);
     if (program.has_destructor(of) && !program.is_box(*of))
         call_function(program.method_named(*program.drop_trait, "drop", of),
                       &address, {});
@@ -715,7 +722,7 @@ Symbol CrateLowering::drop_symbol(Type *of)
 
 void CrateLowering::make_drop(Type *of)
 {
-    Type *parameter = program.types.pointer(program.types.unit_type, true);
+    Type *parameter = program.types.pointer(of, true);
     lower_body(of, of->drop_symbol, Role::Drop,
                {.parameters = program.unit.pool.list(&parameter, 1),
                 .result = program.types.unit_type},

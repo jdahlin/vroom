@@ -45,15 +45,42 @@ void Checker::enter(const Environment &in)
     pattern_scope = 0;
 }
 
-void Checker::require_size(Location at, Type *t)
+/* a t in a type that is written, where its size matters */
+bool Checker::require_size(Location at, Type *t)
 {
-    if (!TypeTable::known(t)->is_unsized())
-        return;
+    if (!program.unsized_tail(t))
+        return require_parts(at, t);
     Spelled spelled(types, t);
     unit.error(at, "E0277",
                "the size for values of type `%s` cannot be known at "
                "compilation time",
                spelled.c_str());
+    return false;
+}
+
+/* ... and of the types in t.  Core's own are taken as they are */
+bool Checker::require_parts(Location at, Type *t)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
+        return require_parts(at, t->element);
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        return require_size(at, t->element);
+    if (!t->is(Type::Kind::Tuple) && !t->is(Type::Kind::Adt))
+        return true;
+    for (uint32_t i = 0; i < t->arguments.count; i++) {
+        bool may_be_unsized = false;
+        if (t->is(Type::Kind::Adt))
+            may_be_unsized = t->adt->generics[i].may_be_unsized;
+        bool holds = true;
+        if (may_be_unsized)
+            holds = require_parts(at, t->arguments[i]);
+        else
+            holds = require_size(at, t->arguments[i]);
+        if (!holds)
+            return false;
+    }
+    return true;
 }
 
 bool Checker::check_function(Type *of)
@@ -358,18 +385,23 @@ void Checker::check_generics(const Generics &of)
     }
 }
 
-/* the types of a generic struct's fields, whatever it is made of */
+/* the types of a struct's fields, whatever it is made of */
 void Checker::check_fields(Adt &a)
 {
     check_generics(a.generics);
-    if (a.generics.empty())
-        return;
     Environment in{.module = a.module};
     program.open_generics(a.generics, in);
     in.self = types.adt(&a, in.arguments);
     for (const Variant &v : a.variants)
-        for (const FieldSyntax &field : v.fields)
-            program.convert(*field.type, in);
+        for (uint32_t i = 0; i < v.fields.count; i++) {
+            const FieldSyntax &field = v.fields[i];
+            Type *t = program.convert(*field.type, in);
+            /* (a struct's last field may have no size) */
+            if (a.is_enum || a.is_union || i + 1 < v.fields.count)
+                require_size(field.type->at, t);
+            else
+                require_parts(field.type->at, t);
+        }
     program.scope = nullptr;
 }
 
@@ -556,6 +588,12 @@ void Checker::check_parts(Type *of, const Trait &trait)
         }
 }
 
+static bool is_thin_pointer(Program &program, const Type &t)
+{
+    return (t.is(Type::Kind::Pointer) || t.is(Type::Kind::Reference)) &&
+           !program.unsized_tail(t.element);
+}
+
 void Checker::finish_call(Expression *e)
 {
     const Function &f = *e->callee->function;
@@ -600,7 +638,7 @@ void Checker::finish_call(Expression *e)
     for (uint32_t i = f.parameters.count; i < e->items.count; i++) {
         const Type &t = *used_type(e->items[i]);
         bool passes = t.is(Type::Kind::Pointer) || t.is(Type::Kind::Function) ||
-                      (t.is(Type::Kind::Reference) && !t.element->is_unsized());
+                      is_thin_pointer(program, t);
         if (t.is_number())
             passes = t.bits >= 32 && !(t.is(Type::Kind::Float) && t.bits == 32);
         if (!passes)
@@ -609,10 +647,17 @@ void Checker::finish_call(Expression *e)
     }
 }
 
-static bool is_thin_pointer(const Type &t)
+/* whether two pointers have the same beside their addresses: a length, or the
+   table of an object */
+static bool has_same_metadata(Program &program, const Type &a, const Type &b)
 {
-    return (t.is(Type::Kind::Pointer) || t.is(Type::Kind::Reference)) &&
-           !t.element->is_unsized();
+    const Type *x = program.unsized_tail(a.element);
+    const Type *y = program.unsized_tail(b.element);
+    if (!x || !y)
+        return false;
+    /* (what stands for a parameter is checked for each instance) */
+    return x->is(Type::Kind::Parameter) || y->is(Type::Kind::Parameter) ||
+           x->is(Type::Kind::Object) == y->is(Type::Kind::Object);
 }
 
 /* reference.expressions.operator-expr.type-cast */
@@ -629,25 +674,26 @@ void Checker::finish_cast(Expression *e)
                from.is(Type::Kind::Character) || Program::is_plain_enum(from) ||
                from.is(Type::Kind::Function) ||
                from.is(Type::Kind::Definition) ||
-               (from.is(Type::Kind::Pointer) && is_thin_pointer(from));
+               (from.is(Type::Kind::Pointer) && is_thin_pointer(program, from));
     else if (to.is(Type::Kind::Character))
         good = from_integer && from.bits == 8 && !from.is_signed;
-    else if (to.is(Type::Kind::Pointer) && is_thin_pointer(to))
-        good = from_integer || is_thin_pointer(from) ||
+    else if (to.is(Type::Kind::Pointer) && is_thin_pointer(program, to))
+        good = from_integer || is_thin_pointer(program, from) ||
                from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function);
     else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
         /* (what stands for a parameter is checked for each instance) */
         good = to.element->is(Type::Kind::Parameter) ||
-               (to.element->is_unsized() && from.element->is_unsized() &&
-                to.element->is(Type::Kind::Object) ==
-                    from.element->is(Type::Kind::Object));
+               has_same_metadata(program, from, to);
     /* (a reference's coercion to the pointer has been tried) */
     if (from.is(Type::Kind::Reference))
         good = false;
     if (good)
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
-    if (to.is(Type::Kind::Character) && from_integer)
+    if (to_integer && from.is(Type::Kind::Pointer))
+        unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
+                   source.c_str(), target.c_str());
+    else if (to.is(Type::Kind::Character) && from_integer)
         unit.error(e->at, "E0604", "only `u8` can be cast as `char`, not `%s`",
                    source.c_str());
     else

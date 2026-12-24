@@ -900,7 +900,7 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     case Marker::Always:
         return Match::One;
     case Marker::Sized:
-        return match_if(!t->is_unsized());
+        return match_if(!unsized_tail(t));
     case Marker::Copy:
         if (is_primitive(*t))
             return Match::One;
@@ -973,7 +973,7 @@ bool Program::fails(const Generics &generics, uint32_t first,
     for (uint32_t i = 0; i < generics.count; i++) {
         const Generic &g = generics[i];
         Type *argument = in.arguments[first + i];
-        if (!g.may_be_unsized && TypeTable::known(argument)->is_unsized()) {
+        if (!g.may_be_unsized && unsized_tail(argument)) {
             missing = {.trait = standard_ref(*sized_trait, argument)};
             return true;
         }

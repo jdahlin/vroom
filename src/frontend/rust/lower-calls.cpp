@@ -293,7 +293,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
         else
             at = reach_through(e->left, e->peeled, t);
         if (e->borrows) {
-            if (!e->unsizes && !t->is_unsized())
+            if (!e->unsizes && !program.unsized_tail(t))
                 at.length = {};
             arguments.append(reference_to(at, {}));
         } else {
@@ -381,6 +381,20 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return overflowing(Binary::Sub, definition, arguments, into);
     case Intrinsic::MultiplyOverflows:
         return overflowing(Binary::Mul, definition, arguments, into);
+    case Intrinsic::AtomicLoad:
+    case Intrinsic::AtomicStore:
+    case Intrinsic::AtomicExchange:
+    case Intrinsic::AtomicCompareExchange:
+    case Intrinsic::AtomicAdd:
+    case Intrinsic::AtomicSubtract:
+    case Intrinsic::AtomicAnd:
+    case Intrinsic::AtomicOr:
+    case Intrinsic::AtomicXor:
+    case Intrinsic::AtomicNand:
+    case Intrinsic::AtomicLesser:
+    case Intrinsic::AtomicGreater:
+    case Intrinsic::AtomicFence:
+        return atomic(definition, arguments, into);
     case Intrinsic::Divide:
         return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
                                   nullptr);
@@ -461,23 +475,13 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return format_parts(t, arguments[0], arguments[1], into);
     case Intrinsic::SizeOfValue:
     case Intrinsic::AlignOfValue: {
-        const bool wants_size =
-            definition->function->intrinsic == Intrinsic::SizeOfValue;
-        if (t->is(Type::Kind::Slice)) {
-            const Layout &element = program.layout_of(t->element);
-            if (!wants_size)
-                return size_constant(element.align);
-            return b.binary(Binary::Mul, open_fat(arguments[0]).length,
-                            size_constant(element.size), false, false);
-        }
-        if (t->is(Type::Kind::Object))
-            return table_part(Scalar::U64, arguments[0],
-                              2 - static_cast<uint32_t>(wants_size));
-        if (t->is(Type::Kind::Str) && wants_size)
-            return open_fat(arguments[0]).length;
-        if (wants_size)
-            return size_constant(layout.size);
-        return size_constant(std::max(layout.align, 1u));
+        Value length;
+        if (program.unsized_tail(t))
+            length = open_fat(arguments[0]).length;
+        const Extent extent = extent_of(t, length);
+        if (definition->function->intrinsic == Intrinsic::SizeOfValue)
+            return extent.size;
+        return extent.align;
     }
     case Intrinsic::DropInPlace:
         drop_at(t, arguments[0]);

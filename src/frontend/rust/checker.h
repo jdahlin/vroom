@@ -131,6 +131,7 @@ class Checker
     void demand(Expression *e, Type *to);
     /* e, checked, coerced to `to`; false: there is no such coercion */
     bool coerce(Expression *e, Type *to);
+    bool unsizes(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);
     bool coerce_struct(Expression *e, Type *from, Type *to);
@@ -145,7 +146,8 @@ class Checker
     bool check_right_operand(Expression *e, const Trait &t, Type *left);
     void check_coherence(Impl &i);
     /* t is known at last: a place or a result of it has a size */
-    void require_size(Location at, Type *t);
+    bool require_size(Location at, Type *t);
+    bool require_parts(Location at, Type *t);
     void read_operand(Expression *e);
     Type *check_cast(Expression *e);
     bool has_field(const Type &t, const Expression &e) const;

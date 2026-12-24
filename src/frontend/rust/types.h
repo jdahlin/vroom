@@ -152,6 +152,8 @@ struct Type {
     Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
     bool is_laying_out = false;
+    /* what has no size at its end (Program::unsized_tail) */
+    std::optional<Type *> tail;
     /* whether it, or a part of it, has a destructor (Program::needs_drop) */
     std::optional<bool> needs_drop;
     /* whether a part of it is an UnsafeCell (Program::has_cell) */

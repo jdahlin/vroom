@@ -66,7 +66,7 @@ Form CrateLowering::form_of(Type *t)
         return Form::Scalar;
     case Type::Kind::Reference:
     case Type::Kind::Pointer:
-        if (t->element->is_unsized())
+        if (program.unsized_tail(t->element))
             return Form::Memory;
         return Form::Scalar;
     case Type::Kind::Adt:

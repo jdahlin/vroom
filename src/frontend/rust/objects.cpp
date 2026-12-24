@@ -417,6 +417,12 @@ void FunctionLowering::run_callable(Type *definition,
 
 Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
 {
+    /* (what is at the ends of two structs) */
+    while (to->is(Type::Kind::Adt)) {
+        const uint32_t last = to->adt->variants[0].fields.count - 1;
+        from = program.layout_of(from).variants[0][last].type;
+        to = program.layout_of(to).variants[0][last].type;
+    }
     if (!to->is(Type::Kind::Object))
         return make_fat(v, size_constant(from->length), into);
     Value table;
@@ -465,10 +471,74 @@ Value FunctionLowering::unsize_struct(Value v, Type *from, Type *to, Value into)
 /* the how manieth word of the table that the reference `object` has */
 Value FunctionLowering::table_part(Scalar s, Value object, uint32_t part)
 {
+    return table_word(s, open_fat(object).length, part);
+}
+
+Value FunctionLowering::table_word(Scalar s, Value table, uint32_t part)
+{
     constexpr int64_t word = 8;
-    const Value table =
-        b.convert(open_fat(object).length, Scalar::U64, Scalar::Ptr);
-    return load_scalar(s, b.offset(table, word * static_cast<int64_t>(part)));
+    return load_scalar(s, b.offset(b.convert(table, Scalar::U64, Scalar::Ptr),
+                                   word * static_cast<int64_t>(part)));
+}
+
+/* ---- what has no size ---- */
+
+/* n as the next multiple of a power of two */
+Value FunctionLowering::rounded_up(Value n, Value align)
+{
+    const Value most =
+        combine(Binary::Sub, combine(Binary::Add, n, align), size_constant(1));
+    return combine(Binary::And, most,
+                   combine(Binary::Sub, size_constant(0), align));
+}
+
+/* the size and alignment of a t, whose pointers have `length` beside the
+   address if it has no size itself */
+Extent FunctionLowering::extent_of(Type *t, Value length)
+{
+    const Layout &layout = program.layout_of(t);
+    const Value align = size_constant(std::max(layout.align, 1u));
+    if (!program.unsized_tail(t))
+        return {.size = size_constant(layout.size), .align = align};
+    if (t->is(Type::Kind::Str))
+        return {.size = length, .align = align};
+    if (t->is(Type::Kind::Slice)) {
+        const uint64_t stride = program.layout_of(t->element).size;
+        return {.size = combine(Binary::Mul, length, size_constant(stride)),
+                .align = align};
+    }
+    if (t->is(Type::Kind::Object))
+        return {.size = table_word(Scalar::U64, length, 1),
+                .align = table_word(Scalar::U64, length, 2)};
+    const List<FieldLayout> &fields = layout.variants[0];
+    const FieldLayout &last = fields[fields.count - 1];
+    const Extent end = extent_of(last.type, length);
+    const Value size =
+        combine(Binary::Add, rounded_up(size_constant(last.offset), end.align),
+                end.size);
+    /* (the larger of two powers of two) */
+    const Value most = rounded_up(align, end.align);
+    return {.size = rounded_up(size, most), .align = most};
+}
+
+/* the index-th field of the t at whole.  An object's place in what it ends
+   depends on its alignment */
+Reached FunctionLowering::field_of(Type *t, const Reached &whole,
+                                   uint32_t index)
+{
+    const FieldLayout &field = program.layout_of(t).variants[0][index];
+    const Type *tail = program.unsized_tail(field.type);
+    if (!tail)
+        return {.address = b.offset(whole.address,
+                                    static_cast<int64_t>(field.offset))};
+    if (!tail->is(Type::Kind::Object))
+        return {.address =
+                    b.offset(whole.address, static_cast<int64_t>(field.offset)),
+                .length = whole.length};
+    const Value align = extent_of(field.type, whole.length).align;
+    return {.address = b.offset(whole.address,
+                                rounded_up(size_constant(field.offset), align)),
+            .length = whole.length};
 }
 
 Value FunctionLowering::call_dispatched(Type *definition,

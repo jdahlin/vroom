@@ -162,19 +162,27 @@ bool Program::is_nullable(Type *t, Layout &made)
     return made.is_tagless;
 }
 
-const FieldSyntax *Program::unsized_field(Type *t)
+/* what has no size at the end of a t: t itself, or the last field of a struct
+   and so on; null if t has a size */
+Type *Program::unsized_tail(Type *t)
 {
-    constexpr uint32_t deepest = 100;
-    for (uint32_t i = 0; i < deepest; i++) {
-        if (!t->is(Type::Kind::Adt) || t->adt->is_enum ||
-            t->adt->variants[0].fields.empty())
-            return nullptr;
-        const Variant &v = t->adt->variants[0];
-        t = TypeTable::known(field_type(t, v, v.fields.count - 1));
-        if (t->is_unsized())
-            return &v.fields[v.fields.count - 1];
-    }
-    return nullptr;
+    t = TypeTable::known(t);
+    if (t->is_unsized())
+        return t;
+    if (!t->is(Type::Kind::Adt) || t->adt->is_enum || t->adt->is_union ||
+        t->adt->variants[0].fields.empty())
+        return nullptr;
+    if (t->tail)
+        return *t->tail;
+    const Variant &v = t->adt->variants[0];
+    /* (what is in itself has been reported, or will be) */
+    t->tail = nullptr;
+    Type *tail = unsized_tail(field_type(t, v, v.fields.count - 1));
+    if (t->has_unknown)
+        t->tail.reset();
+    else
+        t->tail = tail;
+    return tail;
 }
 
 Layout *Program::laid_out(Type *t)
@@ -198,10 +206,8 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Pointer:
         made->size = pointer_size;
         made->align = pointer_size;
-        if (t->element->is_unsized())
+        if (unsized_tail(t->element))
             made->size *= 2;
-        else if (const FieldSyntax *field = unsized_field(t->element))
-            unit.unsupported(field->at, "a field of a type without a size");
         return made;
     case Type::Kind::Function:
         made->size = pointer_size;
@@ -268,8 +274,10 @@ Layout *Program::laid_out(Type *t)
         }
         break;
     }
-    case Type::Kind::Str:
     case Type::Kind::Slice:
+        made->align = layout_of(t->element).align;
+        return made;
+    case Type::Kind::Str:
     case Type::Kind::Never:
     case Type::Kind::Definition:
     case Type::Kind::Parameter:
