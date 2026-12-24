@@ -106,12 +106,13 @@ by its effect, whoever found it and however sure it is.
   `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
   `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
-- [ ] **R24-111 [R] C++: a closure in the initializer of a static data member is each unit's own**:
-  `struct M { static inline auto lam = [](int x) { return x + 1; }; };` gives a local `M::lam` and a closure called `$_0`, so
-  each unit has its own object, and a function that takes `decltype(M::lam)` cannot be called from another unit; clang has the
-  weak `_ZN1M3lamE` and `_ZNK1M3lamMUliE_clEi`.  The first analysis for every member; `-fsema2` only for a `constexpr` one.
-  Setting `closure_variable` is not enough: the mangler then leaves out `1M`, and the closures of two classes get one name.
-  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-111 [R] sema2: a closure in the initializer of a constexpr or a class template's static member is each unit's own**:
+  `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
+  [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
+  `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
+- [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
+  `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
+  *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
 - [ ] **R24-124 [R] C++: temporaries bound to a member of an extended aggregate are destroyed too early.**  With
   `struct R { const D &r; };`, first analysis: `const R &l = R{D(9)};` and
   `static const std::initializer_list<R> &m = {{D(3)}, {D(4)}};`; `static const R (&z)[2] = {{D(8)}, {D(9)}};` crashes the
@@ -170,6 +171,12 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-92 [P] sema2 does not analyse `new auto(t)` of a type-dependent `t`**, nor `new auto(t...)`: a NewNode of a
   template has no place for the placeholder its instantiations deduce (`rules/expression/new-expression.cpp`).  Validate:
   `template <class... T> auto f(T... t) { return new auto(t...); }  int *p = f(1);`.
+- [ ] **R24-116 [P, reviewer] sema2's internal error (owned.h:81) for `o.::~S()`**: clang: no member named '~S' in the global
+  namespace (`destructor_call`, `rules/expression/destructor-call.cpp`: a qualifier of no components).
+- [ ] **R24-117 [P, reviewer] sema2 accepts `using A = int[]; auto *w = new A{1};`** with `-fsyntax-only` and fails on it when
+  compiling; clang: allocation of incomplete type 'A', GCC accepts it (`rules/expression/new-expression.cpp`).
+- [ ] **R24-118 [P, reviewer] sema2: `template <class... U> struct Y<int(U......)>` matches no function type**, not even
+  `int(char, long, ...)` (`rules/template/argument-deduction.cpp`).
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
@@ -1311,6 +1318,13 @@ clang reports again in each instantiation and its uses fail
 (cxx2d-defaulted-postfix-operators.cpp:51).  Record on the node which kind
 of failure made it and drop only syntax errors.  Validated: both tests'
 declarations as clang's, cxx-sema no worse.
+
+## C++ front end: a lambda in a static member's definition outside its class template (2026-12-24)
+`template <class T> Timer Q<T>::shared = {1, [](auto) { return 1; }};` with
+`shared` declared `static Timer shared;` is refused where it is instantiated
+([temp.inst], caused by [expr.prim.lambda]).  Validated by the form added to
+`src/test/cxx/mangle/closure-member-initializer.cpp`: clang's symbol is
+`_Z3useIN1QIiE6sharedMUlT_E_EEvS3_`.
 
 ## C++ front end: unexpanded packs in a template's lambda or block body (2026-12-12)
 `[](Args *...a) { return f(a); }` in a template's definition (the same

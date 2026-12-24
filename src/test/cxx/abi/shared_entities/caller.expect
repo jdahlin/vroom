@@ -13,3 +13,5 @@ explicitly instantiated: 104 104
 closure of a partial specialization: 10 20
 friend: 10 20
 static of a friend: 11 21
+closures in an unnamed namespace: 101213 202223
+closure of a shared static member: 2 3

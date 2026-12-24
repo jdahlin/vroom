@@ -81,8 +81,18 @@ static void deducible(const Context &context, Type type, uint16_t depth,
             if (of.kind() == ExpressionKind::TemplateParameterValue)
                 deducible(of.template_parameter(), depth, used);
         }
-        for (Type parameter : function->parameter_types())
-            deducible(context, parameter, depth, used);
+        /* [temp.deduct.type]/5.7: a function parameter pack that is not the
+           last is a non-deduced context */
+        Optional<Type> expansion;
+        for (Type parameter : function->parameter_types()) {
+            expansion = none_value;
+            if (parameter.as_pack_expansion())
+                expansion = parameter;
+            else
+                deducible(context, parameter, depth, used);
+        }
+        if (expansion)
+            deducible(context, *expansion, depth, used);
         return;
     }
     if (auto array = type.as_array()) {

@@ -40,5 +40,9 @@ int main()
     result("friend", read(Iterator<OfUnit>()), read_in_callee());
     here = counted(Iterator<OfUnit>());
     result("static of a friend", here, counted_in_callee());
+    here = closures();
+    result("closures in an unnamed namespace", here, closures_in_callee());
+    here = applied(SharedClosure::shared);
+    result("closure of a shared static member", here, shared_closure_in_callee());
     return 0;
 }

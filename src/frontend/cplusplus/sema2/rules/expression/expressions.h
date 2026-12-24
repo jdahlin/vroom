@@ -102,6 +102,8 @@ bool cast_by_static(WrittenCast kinds);
 bool cast_by_const(WrittenCast kinds);
 bool cast_by_reinterpret(WrittenCast kinds);
 const char *cast_spelling(WrittenCast kinds);
+/* [expr.const.cast]/7, of pointer or pointer-to-member types */
+bool casts_away_constness(Type from, Type to);
 
 /* [impl.clang]: whether `name` is one of the builtin functions' */
 bool is_builtin_function(const Context &context, Name name);
