@@ -56,7 +56,7 @@ CXX/drs/cwg12xx.cpp	agree
 CXX/drs/cwg13xx.cpp	agree
 CXX/drs/cwg14xx.cpp	agree
 CXX/drs/cwg158.cpp	agree
-CXX/drs/cwg15xx.cpp	not-yet	class.inhctor.init
+CXX/drs/cwg15xx.cpp	agree
 CXX/drs/cwg16xx.cpp	not-parsed
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
@@ -89,7 +89,7 @@ CXX/drs/cwg273.cpp	agree
 CXX/drs/cwg2771.cpp	agree
 CXX/drs/cwg27xx.cpp	agree
 CXX/drs/cwg2881.cpp	agree
-CXX/drs/cwg28xx.cpp	not-yet	expr.prim.lambda.capture
+CXX/drs/cwg28xx.cpp	agree
 CXX/drs/cwg292.cpp	agree
 CXX/drs/cwg29xx.cpp	agree
 CXX/drs/cwg2xx.cpp	agree
@@ -236,7 +236,7 @@ SemaCXX/PR68885.cpp	agree
 SemaCXX/PR86790.cpp	agree
 SemaCXX/PR98671.cpp	agree
 SemaCXX/addr-label-in-coroutines.cpp	agree
-SemaCXX/aggregate-default-member-initializers.cpp	not-yet	class.temporary
+SemaCXX/aggregate-default-member-initializers.cpp	agree
 SemaCXX/aggregate-initialization.cpp	agree
 SemaCXX/anonymous-struct.cpp	agree
 SemaCXX/array-type-trait-with-template.cpp	agree
@@ -424,7 +424,7 @@ SemaCXX/gh138098.cpp	not-yet	temp.names
 SemaCXX/gh138775.cpp	agree
 SemaCXX/gh138775.cpp#2	agree
 SemaCXX/gh183887.cpp	agree
-SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	expr.const
+SemaCXX/gh196469-default-member-init-lambda-capture.cpp	agree
 SemaCXX/gh53815.cpp	agree
 SemaCXX/gh65522.cpp	agree
 SemaCXX/gnu-constexpr-computed-goto.cpp	agree
@@ -472,7 +472,7 @@ SemaCXX/paren-list-agg-init.cpp	agree
 SemaCXX/paren-list-agg-init.cpp#2	agree
 SemaCXX/paren-list-init-expr.cpp	agree
 SemaCXX/pr62174.cpp	agree
-SemaCXX/pr64462.cpp	not-yet	temp.inst
+SemaCXX/pr64462.cpp	agree
 SemaCXX/pr98102.cpp	agree
 SemaCXX/ptrauth-qualifier.cpp	not-parsed
 SemaCXX/recovery-expr-type.cpp	agree
@@ -622,7 +622,7 @@ SemaTemplate/concepts-using-decl.cpp	agree
 SemaTemplate/concepts.cpp	not-yet	temp.dep.constexpr
 SemaTemplate/constraints.cpp	agree
 SemaTemplate/constraints.cpp#2	agree
-SemaTemplate/ctad.cpp	not-yet	over.match.class.deduct
+SemaTemplate/ctad.cpp	agree
 SemaTemplate/cxx1z-fold-expressions.cpp	agree
 SemaTemplate/cxx2a-constraint-caching.cpp	agree
 SemaTemplate/cxx2a-constraint-exprs.cpp	agree
@@ -632,7 +632,7 @@ SemaTemplate/default-arguments-cxx0x.cpp	agree
 SemaTemplate/default-member-init.cpp	agree
 SemaTemplate/defaulted.cpp	agree
 SemaTemplate/deferred-concept-inst.cpp	agree
-SemaTemplate/dependent-expr.cpp	not-yet	ext:gnu_statement_expressions
+SemaTemplate/dependent-expr.cpp	agree
 SemaTemplate/dependent-friend-constraints.cpp	agree
 SemaTemplate/diagnose-enable-if-t.cpp	agree
 SemaTemplate/explicit-instantiation-cxx20.cpp	agree
@@ -651,7 +651,7 @@ SemaTemplate/instantiate-static-local.cpp	agree
 SemaTemplate/instantiate-template-argument.cpp	agree
 SemaTemplate/lambda-capture-pack.cpp	agree
 SemaTemplate/ms-lookup-template-base-classes.cpp	not-parsed
-SemaTemplate/ms-unqualified-base-class.cpp	not-yet	temp.dep
+SemaTemplate/ms-unqualified-base-class.cpp	agree
 SemaTemplate/nested-implicit-deduction-guides.cpp	agree
 SemaTemplate/operator-template.cpp	agree
 SemaTemplate/pr52909.cpp	agree

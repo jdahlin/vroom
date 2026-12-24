@@ -174,11 +174,12 @@ static Optional<Expression> captured_local(Expression e)
 /* [expr.prim.lambda]/2, [temp.constr.decl]/3: the default arguments and
    the constraints of a generic lambda's operator(), analysed in its
    parameters' scope */
-Checked LambdaRules::operator_constraints(
-    LambdaExpression written, const LambdaBody &lambda,
-    const Placeholders &auto_, ScratchFrame<TemplateParameter> &parameters,
-    const FunctionParameters &declared_parameters,
-    TemplateConstraints &constraints)
+Checked
+LambdaRules::operator_constraints(LambdaExpression written, LambdaBody &lambda,
+                                  const Placeholders &auto_,
+                                  ScratchFrame<TemplateParameter> &parameters,
+                                  const FunctionParameters &declared_parameters,
+                                  TemplateConstraints &constraints)
 {
     DeclarationRules declarations(context);
     TemplateParameterList list = written.template_parameter_list();
@@ -193,10 +194,13 @@ Checked LambdaRules::operator_constraints(
             captured_local(context.expression(*parameter.default_value));
         if (!name)
             continue;
-        if (lambda.capture_default != CaptureDefault::None)
-            return context.not_yet(written, "expr.prim.lambda.capture",
-                                   "a lambda's default template argument "
-                                   "capturing a local object");
+        /* [impl.clang]: it is captured (CWG2883 has it named without) */
+        if (lambda.capture_default != CaptureDefault::None) {
+            if (auto made = captured(name->where(), name->named(), lambda);
+                !made)
+                return made.failure();
+            continue;
+        }
         context.ill_formed(name->where(), "expr.prim.lambda.capture",
                            "variable '{}' cannot be implicitly captured in a "
                            "lambda with no capture-default specified",

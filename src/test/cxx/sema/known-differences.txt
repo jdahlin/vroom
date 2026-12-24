@@ -107,3 +107,7 @@ SemaCXX/microsoft-constexpr.cpp:135 -fms-compatibility: FIELD_OFFSET is a consta
 SemaCXX/microsoft-constexpr.cpp:136 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
 SemaCXX/microsoft-constexpr.cpp:137 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
 SemaCXX/microsoft-constexpr.cpp:142 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/aggregate-default-member-initializers.cpp:46 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
+SemaCXX/aggregate-default-member-initializers.cpp:47 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
+SemaCXX/aggregate-default-member-initializers.cpp:48 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
+SemaCXX/gh196469-default-member-init-lambda-capture.cpp:17 the immediate invocation in the init-capture has no value; the test expects the error, clang 23 reports none

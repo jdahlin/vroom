@@ -45,6 +45,26 @@ static bool declares_nothing_after(StatementKind kind)
     }
 }
 
+/* whether a statement or what it declares waits for template arguments: those
+   of a generic lambda's operator() in an instantiation */
+struct DependentStatements {
+    bool found = false;
+    void add(Optional<Expression> e)
+    {
+        found = found || (e && e->is_value_dependent());
+    }
+    void operator()(Statement s)
+    {
+        if (s.kind() == StatementKind::Declaration)
+            for (Variable v : s.variables()) {
+                found = found || v.type().is_dependent();
+                add(v.initializer());
+            }
+        each_in_header(s, *this);
+        each_substatement(s, *this);
+    }
+};
+
 /* [ext:gnu_statement_expressions]: its statements substituted */
 Analysed<Expression> Substitution::statement_expression(Expression pattern)
 {
@@ -82,8 +102,10 @@ Analysed<Expression> Substitution::statement_expression(Expression pattern)
     }
     if (last)
         made.append(*last);
-    return statements.block_expression(
-        at, new (context) CompoundNode(pattern.body().where(), made));
+    Statement body = new (context) CompoundNode(pattern.body().where(), made);
+    DependentStatements dependent;
+    dependent(body);
+    return statements.block_expression(at, body, dependent.found);
 }
 
 /* [stmt.pre]/4: a condition contextually converted to bool, which the
@@ -912,8 +934,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
         if (Checked made = TemplateRules(context).complete(*declared); !made)
             return made.failure();
         /* [basic.def]/5 */
-        if (declared->as_class() && !declared->is_dependent() &&
-            !declared->is_complete())
+        if (declared->is_void() ||
+            (declared->as_class() && !declared->is_dependent() &&
+             !declared->is_complete()))
             return context.ill_formed(variable.where(), "basic.def",
                                       "variable has incomplete type '{}'",
                                       *declared);

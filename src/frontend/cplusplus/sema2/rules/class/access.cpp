@@ -139,6 +139,9 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
 {
     if (r.template_ && befriends(n, *r.template_))
         return true;
+    /* (a constructor's deduction guide has the constructor's access) */
+    if (r.template_ && within_member_or_friend(r.template_->scope(), n))
+        return true;
     /* [impl.clang] a friend declaration clang does not support, of the class
        or its pattern, befriends everything */
     for (DeclarationIndex open : context.open_classes) {
@@ -221,6 +224,8 @@ bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
         return true;
     if (access != MemberAccess::Protected)
         return false;
+    if (r.template_ && within_derived(r.template_->scope(), n, object))
+        return true;
     return within_derived(r.scope, n, object) ||
            within_derived(r.instance, n, object);
 }

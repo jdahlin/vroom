@@ -895,6 +895,9 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
         if (forwarding && argument.category() == ValueCategory::Lvalue)
             a = context.reference_to(a, true);
         p = referred;
+        /* /4.1 */
+        if (a.as_function_type())
+            p = p.unqualified();
     } else {
         /* /2: "If P is not a reference type: If A is an array type, the
            pointer type produced by the array-to-pointer standard
@@ -1265,6 +1268,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         /* [temp.deduct.type]/1: no T makes a reference type a
            cv-qualified one: `T const` is no `U&` */
         if (argument.as_reference() && required.any())
+            return false;
+        /* CWG1584: nor a function type */
+        if (argument.as_function_type() && required.any())
             return false;
         /* [temp.deduct.call]/4.1: "the deduced A can be more
            cv-qualified than the transformed A": P's cv-qualifiers are

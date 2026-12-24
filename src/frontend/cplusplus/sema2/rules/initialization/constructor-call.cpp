@@ -344,6 +344,9 @@ Analysed<Expression> InitializationRules::constructor_call(
             return bound.failure();
         return new (context) LvalueToRvalue{*bound};
     }
+    if (constructor.inherited_from() &&
+        SpecialMemberRules(context).inherited_deleted(constructor, at))
+        return Failed{Failure::Diagnosed};
     /* [over.match.ctor]/1: each parameter initialized as a call's is
        ([expr.call]/7) */
     InitializationRules initialization(
@@ -413,6 +416,14 @@ Analysed<Expression> InitializationRules::constructor_call(
         context.within.unevaluated == 0)
         if (Checked used = use_default_constructor(c, at); !used)
             return used.failure();
+    if (constructor.inherited_from() && constructor.parameters().variadic() &&
+        context.within.unevaluated == 0) {
+        auto passing = SpecialMemberRules(context).inherited_ellipsis(
+            constructor, converted);
+        if (!passing)
+            return passing.failure();
+        constructor = *passing;
+    }
     Expression construction =
         new (context) Construction(at, constructor, c, converted, converting);
     if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried) {

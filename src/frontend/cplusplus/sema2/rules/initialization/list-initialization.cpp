@@ -420,9 +420,13 @@ Analysed<Expression> InitializationRules::reference_list_initialize(
 {
     ReferenceType reference = *destination.as_reference();
     Type referred = reference.referred();
+    if (single && single->kind() == ExpressionKind::OverloadSet)
+        return copy_initialize(destination, *single);
     if (single) {
         Type from = single->type();
+        /* (a function's list is of the function, or of its overload set) */
         bool related =
+            referred.as_function_type() ||
             context.unqualified(referred) == context.unqualified(from) ||
             derived_to_base(from, referred);
         if (related)

@@ -512,7 +512,10 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
         Expression call = context.expression(pending.call);
         failed = none_value;
         EvaluationResult result = evaluator.evaluate_result(call);
-        return not_constant(call.where(), call.called(), result);
+        /* (the object is initialized all the same, as clang goes on) */
+        Failed never = not_constant(call.where(), call.called(), result);
+        if (never.why != Failure::Diagnosed || context.is_trapping())
+            return never;
     }
     return done;
 }

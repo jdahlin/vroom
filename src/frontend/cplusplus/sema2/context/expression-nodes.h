@@ -971,12 +971,14 @@ struct Materialize : ExpressionNode {
    statement has no value */
 struct StatementExpressionNode : ExpressionNode {
     template <class At>
-    StatementExpressionNode(At at, Statement body, Type type)
-        : ExpressionNode(at, type, ValueCategory::Prvalue,
-                         ExpressionKind::StatementExpression,
-                         {.block = {.body = body.index(), .templated = false}})
+    StatementExpressionNode(At at, Statement body, Type type, bool dependent)
+        : ExpressionNode(
+              at, type, ValueCategory::Prvalue,
+              ExpressionKind::StatementExpression,
+              {.block = {.body = body.index(), .templated = dependent}})
     {
-        record.payload.block.templated = made_in().scope().is_templated();
+        if (made_in().scope().is_templated())
+            record.payload.block.templated = true;
     }
 };
 

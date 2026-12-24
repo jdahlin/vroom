@@ -51,13 +51,11 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
         context.scope().kind() != ScopeKind::Block &&
         e->kind() != ExpressionKind::Lambda && holds_lambda(*e))
         return context.dependent_decltype(*e);
-    /* (a lambda's return type or a redeclaration of such a type in a
-       template is not yet what clang makes it) */
+    /* [impl.clang] a statement expression's statements are known in each
+       instantiation */
     if (context.scope().is_templated() &&
         e->kind() == ExpressionKind::StatementExpression)
-        return context.not_yet(operand, "ext:gnu_statement_expressions",
-                               "decltype of a statement expression in a "
-                               "template");
+        return context.dependent_decltype(*e);
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type."; in a signature, one of any
        operand that involves a template parameter is kept to be substituted,

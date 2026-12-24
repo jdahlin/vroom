@@ -241,22 +241,8 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
         /* (a default member initializer's `this` is the aggregate's,
            [class.mem]/9) */
         Restore<ConstantAddress> outer(frame.object);
-        if (element->by_default()) {
+        if (element->by_default())
             frame.object = place;
-            /* [class.temporary]/6: how long a temporary lives that such
-               an initializer binds: one with a destructor, or of an
-               aggregate that is no variable's */
-            Expression bound = element->initializer.without_conversions();
-            auto object = bound.type().as_class();
-            if (element->member->type().as_reference() &&
-                bound.kind() == ExpressionKind::Materialize &&
-                (!extend || (object && object->has_nontrivial_destructor()))) {
-                (void)unsupported(bound.where(), "class.temporary",
-                                  "a temporary a default member initializer "
-                                  "binds, in a constant expression");
-                return false;
-            }
-        }
         if (!initialize_member(place, *element->member, element->initializer,
                                extend)) {
             if (!overlooked())

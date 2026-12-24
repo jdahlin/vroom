@@ -1577,6 +1577,13 @@ class Context : public Diagnostics
         bool value_read = false;
     };
     OwnedArray<ConstantName> constant_names;
+    /* [class.inhctor.init]/1: the constructor `made` that passes the arguments
+       of a call of `inherited`, one with an ellipsis */
+    struct EllipsisConstructor {
+        Function inherited;
+        Function made;
+    };
+    OwnedArray<EllipsisConstructor> ellipsis_constructors;
     /* ... `value_read` of those from `first` on set by the expressions made
        since `from` */
     void find_value_reads(ExpressionIndex from, uint32_t first);

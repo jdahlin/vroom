@@ -102,6 +102,16 @@ void Diagnostics::extension_warning(Location at, const char *group,
          message);
 }
 
+void Diagnostics::pedantic_extension(Location at, const char *group,
+                                     const char *message)
+{
+    warn(at,
+         {.kind = DiagnosticClass::Extension,
+          .mapping = DefaultMapping::Ignore,
+          .group = group},
+         message);
+}
+
 Checked Diagnostics::extension_error(Location at, const char *group,
                                      const char *message)
 {

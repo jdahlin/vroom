@@ -1,0 +1,3 @@
+sema2-main-named.cpp:4:22: error: referring to 'main' within an expression is a Clang extension [-Werror,-Wmain]
+sema2-main-named.cpp:5:23: error: referring to 'main' within an expression is a Clang extension [-Werror,-Wmain]
+sema2-main-named.cpp:6:21: error: referring to 'main' within an expression is a Clang extension [-Werror,-Wmain]

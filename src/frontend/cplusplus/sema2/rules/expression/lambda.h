@@ -114,8 +114,7 @@ class LambdaRules
     Checked
     captures_not_shadowed(Closure closure, FunctionParameters list,
                           const ScratchFrame<TemplateParameter> &parameters);
-    Checked operator_constraints(LambdaExpression written,
-                                 const LambdaBody &lambda,
+    Checked operator_constraints(LambdaExpression written, LambdaBody &lambda,
                                  const Placeholders &auto_,
                                  ScratchFrame<TemplateParameter> &parameters,
                                  const FunctionParameters &declared_parameters,

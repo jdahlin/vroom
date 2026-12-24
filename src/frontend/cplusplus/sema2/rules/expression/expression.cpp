@@ -7,6 +7,7 @@
 #include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
 #include "expressions.h"
+#include "../basic/main-function.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/allocation-functions.h"
 #include "../basic/name-lookup.h"
@@ -505,6 +506,8 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
     if (Checked checked = EnableIfRules(context).addressable(at, function);
         !checked)
         return checked.failure();
+    if (function.is_main())
+        MainFunction(context).used(at);
     /* [except.spec]/13.1: "in an expression, the function is the unique
        lookup result": its type has the exception specification */
     if (Checked known = TemplateRules(context).exception_needed(function);

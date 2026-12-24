@@ -581,7 +581,6 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   "list",
                                   name);
     DeclarationRules declarations(context);
-    uint32_t immediate = context.pending_invocations.size();
     auto initial = declarations.placeholder_initializer(
         parts.identifier, parts.identifier, parts.initializer);
     if (!initial)
@@ -596,12 +595,6 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   "unexpanded parameter packs");
     if (!pack)
         left_to_expansion(context, *lambda.closure.closure(), *initial);
-    /* (clang 23 accepts one that is no constant expression, later editions
-       do not) */
-    if (context.pending_invocations.size() != immediate)
-        return context.not_yet(at, "expr.const",
-                               "an immediate invocation without a value in an "
-                               "init-capture of a default member initializer");
     Type declared = Type::placeholder();
     if (parts.reference)
         declared = context.reference_to(declared, true);

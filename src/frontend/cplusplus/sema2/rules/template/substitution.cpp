@@ -470,6 +470,14 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
             return captured.failure();
         return Optional<Expression>(*captured);
     }
+    /* (a constraint's or another unevaluated operand's name of a constant that
+       is the same in each instantiation) */
+    if (auto local = from.as_variable();
+        local && local->is_constexpr() &&
+        (context.within.unevaluated > 0 || context.constraint_depth > 0) &&
+        !local->type().is_dependent() && local->initializer() &&
+        !local->initializer()->is_value_dependent())
+        return Optional<Expression>(pattern);
     /* (a default argument's of a local class, used after the body that
        has the variable was made) */
     if (from.scope().is_block() && from.scope().function() && from.is_pattern())

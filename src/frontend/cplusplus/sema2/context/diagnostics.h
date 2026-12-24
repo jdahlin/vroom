@@ -124,6 +124,9 @@ class Diagnostics : public SourceReader
     void warning(Location at, const char *group, const char *message);
     /* ... of an extension, clang's ExtWarn: an error by -pedantic-errors */
     void extension_warning(Location at, const char *group, const char *message);
+    /* ... clang's Extension: a warning by -pedantic only */
+    void pedantic_extension(Location at, const char *group,
+                            const char *message);
     /* ... that is an error unless the options say otherwise (clang's ExtWarn
        of DefaultError): analysis goes on, but a substitution fails */
     Checked extension_error(Location at, const char *group,

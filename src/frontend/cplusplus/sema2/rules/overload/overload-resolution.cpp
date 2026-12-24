@@ -4,6 +4,7 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "../basic/main-function.h"
 #include "../class/access.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/special-members.h"
@@ -742,6 +743,8 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     /* [impl.sema2]: what a defaulted member is was refused */
     if (chosen.is_refused())
         return context.refused_quietly();
+    if (chosen.is_main())
+        MainFunction(context).used(at);
     /* (a comparison's body is defined with its class) */
     if (SpecialMemberRules::is_copy_member(chosen) && chosen.is_defaulted())
         if (Checked defined =

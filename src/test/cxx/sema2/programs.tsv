@@ -2530,6 +2530,7 @@ sema2-diagnose-if-warning-group	compiles
 sema2-discarded-uses-nothing	compiles
 sema2-elementwise-builtins-of-long-double	compiles
 sema2-elementwise-math	compiles
+sema2-ellipsis-constructors	compiles
 sema2-empty-pack-substitution	compiles
 sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles
@@ -2581,6 +2582,7 @@ sema2-friend-template-members	compiles
 sema2-friend-template	compiles
 sema2-friend-with-deduced-return-in-a-template	compiles
 sema2-friends	compiles
+sema2-function-lists	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles

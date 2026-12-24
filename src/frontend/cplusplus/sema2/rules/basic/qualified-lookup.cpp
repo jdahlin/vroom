@@ -161,14 +161,13 @@ static uint8_t written_arguments(Context &context, Template of,
     return static_cast<uint8_t>(items.size());
 }
 
-static bool in_class_of_dependent_bases(Context &context)
+static Optional<Class> class_of_dependent_bases(Context &context)
 {
-    bool dependent = false;
     for (Optional<Scope> at = context.scope(); at; at = at->enclosing())
         if (auto owner = at->owner())
-            if (auto c = owner->as_class())
-                dependent = dependent || c->dependent_base_count();
-    return dependent;
+            if (auto c = owner->as_class(); c && c->dependent_base_count())
+                return c;
+    return none_value;
 }
 
 /* [basic.lookup.classref]/4: the class, enumeration or template `name` is in
@@ -427,12 +426,21 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             before.levels = WrittenQualifier::Unnamed;
             continue;
         }
-        /* [temp.names]: a template is named with its arguments.  [impl.sema2]:
-           -fms-compatibility finds a dependent base's there */
-        if (found->as_template() && in_class_of_dependent_bases(context))
-            return context.not_yet(id, "temp.dep",
-                                   "a template named without arguments in a "
-                                   "class with dependent bases");
+        /* [temp.names]: a template is named with its arguments.  [impl.clang]:
+           with -fms-compatibility it is a dependent base's name */
+        if (auto derived = class_of_dependent_bases(context);
+            found->as_template() && derived && context.microsoft_compatible()) {
+            context.extension_warning(
+                context.location(id), "microsoft-template",
+                "use of undeclared identifier '{}'; unqualified lookup into "
+                "dependent bases of class template '{}' is a Microsoft "
+                "extension",
+                name, Declaration(*derived).name());
+            dependent =
+                context.dependent_name_type(Type::of_class(*derived), name);
+            before.levels = WrittenQualifier::Unnamed;
+            continue;
+        }
         if (found->as_template())
             return context.ill_formed(id, "temp.names",
                                       "use of class template '{}' requires "

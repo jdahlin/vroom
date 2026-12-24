@@ -296,6 +296,10 @@ void unexpanded_packs(const Context &context, Type pattern,
         unexpanded_packs(context, made->operand, packs);
     else if (auto operand = unqualified.as_dependent_decltype())
         unexpanded_packs(context, context.expression(*operand), packs);
+    /* (a template template parameter's placeholder, [dcl.type.class.deduct]) */
+    else if (auto of = unqualified.as_deduced_class())
+        if (auto parameter = of->parameter_position())
+            add(packs, *parameter);
 }
 
 void unexpanded_packs(const Context &context, Expression pattern,

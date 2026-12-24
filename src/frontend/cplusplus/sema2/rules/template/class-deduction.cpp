@@ -388,9 +388,11 @@ Checked ClassDeduction::implicit_guides(Template of, Type written,
     for (Declaration d : context.lookup_in(pattern.members(), name))
         if (d.as_template() || !d.as_function()->is_implicit())
             constructors.append(d);
+    /* (the others are made after one in error) */
     for (Declaration constructor : constructors)
         if (Checked made = constructor_guide(of, written, pattern, constructor);
-            !made)
+            !made &&
+            (made.failure().why != Failure::Diagnosed || context.is_trapping()))
             return made;
     OwnedArray<Context::Guide> further;
     hypothetical_guides(of, written, constructors.empty(), further);
@@ -532,7 +534,14 @@ Checked ClassDeduction::constructor_guide(Template of, Type written,
     auto list = substitution.parameters(*declared);
     if (!list)
         return list.failure();
-    if (!*list || substitution.names_member)
+    /* (a member template's, of a specialization whose arguments make a
+       parameter's type invalid) */
+    if (!*list && !substitution.names_member) {
+        Failed failed = context.ill_formed(
+            at, "temp.inst", "a type invalid with the template's arguments");
+        return failed;
+    }
+    if (substitution.names_member)
         return context.not_yet(at, "over.match.class.deduct",
                                "deduction from a constructor of these "
                                "parameters");

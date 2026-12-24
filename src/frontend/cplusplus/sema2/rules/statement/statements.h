@@ -44,7 +44,9 @@ class StatementRules
     /* [ext:gnu_statement_expressions], [ext:gnu_labels_as_values] */
     Analysed<Expression> statement_expression(ParenthesizedOrThis written);
     /* ... of `block`, whose last statement is its value */
-    Expression block_expression(Location at, Statement block);
+    /* (`dependent`: its statements are a pattern's, wherever it is made) */
+    Expression block_expression(Location at, Statement block,
+                                bool dependent = false);
     /* [ext:gnu_statement_expressions]: `last`, the operand of a statement
        expression's last statement, as its value */
     Analysed<Expression> block_value(Expression last);
