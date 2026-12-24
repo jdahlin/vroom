@@ -244,14 +244,17 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         if (((whole == "memcpy" && r.builtin_memcpy) ||
              whole == "__builtin_memcpy") &&
             size.evaluation == Constness::Constant && size.value &&
-            size.value <= 64) {
+            size.value <= inline_copy_limit()) {
             Value to = value(items[0]);
             if (!to)
                 return {};
             Value from = value(items[1]);
             if (!from)
                 return {};
-            b->copy(to, 1, from, 1, size.value);
+            if (size.value < 64 ||
+                !lane_operations().copy({.address = to}, {.address = from},
+                                        size.value))
+                b->copy(to, 1, from, 1, size.value);
             return to;
         }
     }

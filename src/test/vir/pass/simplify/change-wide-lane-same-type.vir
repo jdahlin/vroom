@@ -1,0 +1,30 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; ... of a vector of doubles: no cast left
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v4:f64x2 = load.8 v0
+-  v5:f32x4 = bitcast v4
+-  v6:f32 = vextract v5, 0
+-  v7:f32 = vextract v5, 1
+-  v8:f32x4 = vsplat v6
+-  v9:f32x4 = vinsert v8, v7, 1
+-  v10:f64x2 = bitcast v9
+-  v11:f64 = vextract v10, 0
+-  store.8 v1, v11
++  v2:f64x2 = load.8 v0
++  v3:f64 = vextract v2, 0
++  store.8 v1, v3
+  ret
+}
++; pass simplify @f: changed, 7 instructions

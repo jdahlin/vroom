@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: no
+-; EQUIV: @f 3
+-; and with a mask of some bits
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64x2 = load.8 v0
+-  v3:i64x2 = load.8 v1
+-  v10:ptr = ptradd v0, 16:i64
+-  v4:i64x2 = load.8 v10
+-  v5:i64x2 = vsplat 255:i64
+-  v9:i64x2 = and v2, v5
+-  store.8 v1, v9
++  v3:i64x2 = vsplat 255
++  v4:i64x2 = and v2, v3
++  store.8 v1, v4
+  ret
+}

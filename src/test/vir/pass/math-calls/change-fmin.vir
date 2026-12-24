@@ -1,0 +1,25 @@
+; FORMAT: diff
+-; PASSES: canon,math-calls
+-; CHANGES: yes
+-; EQUIV: @f 4
+-; the smaller of two doubles
+vir 1
+target x86_64-linux
+extern @fmin
+-sig %s = (f64, f64) -> f64
+-func @f %s {
++sig %s0 = (f64, f64) -> f64
++
++func @f %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+-  v2:f64 = call @fmin %s (v0, v1)
+-  ret v2
++  v2:i32 = fcmp.olt v1, v0
++  v3:f64 = select v2, v1, v0
++  v4:i32 = fcmp.une v0, v0
++  v5:f64 = select v4, v1, v3
++  ret v5
+}
++; pass math-calls @f: changed, 1 instructions

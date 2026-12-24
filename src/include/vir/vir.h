@@ -107,6 +107,9 @@ static inline vir::Type type_vector_integer(vir::Type ty)
     if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
         return vir::Type::I64x2;
     }
+    if (ty == vir::Type::I64x4 || ty == vir::Type::I64x8) {
+        return ty;
+    }
     return vir::Type::Void;
 }
 static inline vir::Type type_vector_float(vir::Type ty)
@@ -249,6 +252,19 @@ enum class Op : uint8_t {
         109, /* a rotated left by b, a constant in 1 .. width - 1 (the rotate-form pass) */
     X87 =
         108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
+    Vconst =
+        110, /* x86-64: a constant vector: a is [its 32-bit words, low first] in extra */
+    Vshuffle =
+        111, /* x86-64: 16 bytes of a and b; c is [the 16 choices, 4 to a word] in extra:
+                0-31 a byte of a then b, 32 zero (include/vir/byte-shuffle.h) */
+    Vjoin =
+        112, /* x86-64: a vector of 32 or 64 bytes: a its low half, b its high one */
+    Vhalf =
+        113, /* x86-64: the low (b 0) or high (b 1) half of the wider vector a */
+    Fmin = 114, /* x86-64: a < b ? a : b (b where equal or unordered) */
+    Fmax = 115, /* x86-64: a > b ? a : b (b where equal or unordered) */
+    Umulwide =
+        116, /* x86-64: the unsigned 128-bit product of a and b: proj 0 its low half, 1 its high */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -306,7 +322,8 @@ enum {
     VirInsnFlagDotMaskBlendPs = 4,
     VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
-    VirInsnFlagVol = 0x100, /* load store atomics: volatile */
+    VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
+    VirInsnFlagVol = 0x100,     /* load store atomics: volatile */
     VirInsnFlagCallNoreturn = 1,
     VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,
@@ -747,7 +764,9 @@ enum {                     /* operand kinds (a, b, c) */
        VirOperandKindElem, /* a value of the result's lane type (vsplat) */
        VirOperandKindVred, /* the integer vector whose lanes have the result's type (vreduce) */
        VirOperandKindVlanes, /* vector whose element type is the scalar result */
-       VirOperandKindMulti,  /* a value of type multi (proj) */
+       VirOperandKindVnarrow, /* a vector of half the result's bytes (vjoin) */
+       VirOperandKindVwide,   /* a vector of twice the result's bytes (vhalf) */
+       VirOperandKindMulti,   /* a value of type multi (proj) */
        VirOperandKindBitc, /* bitcast: i32 for f32, f32 for i32, i64 for f64, f64 for i64 */
        VirOperandKindImm, /* an immediate */
        VirOperandKindBlk, /* a block id */
@@ -790,6 +809,8 @@ enum { /* text forms, 11.4 */
        VirFormConst,
        VirFormBparam,
        VirFormTls,
+       VirFormVshuffle,   /* `vshuffle v1, v2, n0, n1, ...` */
+       VirFormVconst,     /* `vconst w0, w1, ...` */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VirFormSymbol      /* `ehtypeid @T` */
@@ -1008,6 +1029,13 @@ inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
     }
     vir::operand_iterator_init_lists(it, f, in, blocks);
 }
+/* whether in is a volatile access.  A memcpy has no such bit: its flags have the source's alignment
+   there, and a volatile copy is made of volatile loads and stores */
+inline bool is_volatile(const vir::Insn &in)
+{
+    return in.op != vir::Op::Memcpy && (in.flags & vir::VirInsnFlagVol);
+}
+
 /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
 inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
 {

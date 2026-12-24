@@ -1,7 +1,8 @@
 // The cxx-libcxx-apps suite: small programs using libc++ headers never crash v++.  Each program of
 // src/test/libcxx-apps includes one std header and uses it; `v++ -x c++ -std=c++20 -c` compiles it
 // against libc++ (no run) at -O0 for all, and -O1..-O3 for the ones in DEEP.  A refusal (an error with
-// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  LIBCXX_INC names
+// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  With -fsema2 (x86-64, at
+// -O0) each shall compile: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
 #include "check.h"
 #include "collector.h"
@@ -60,35 +61,51 @@ bool deep(const char *name)
     return found;
 }
 
+/* the status of `path` compiled at -O`level`, its messages in `err` */
+int compile_app(const AppsContext &apps, const char *path, int index, int level,
+                bool sema2, char **err)
+{
+    char *object =
+        text_format("%s/apps-%d-%d-%d.o", apps.scratch, index, level, sema2);
+    Array<char *> args;
+    for (const char *a : std::array<const char *, 5>{"-x", "c++", "-std=c++20",
+                                                     "-nostdinc++", "-isystem"})
+        args.add() = text_dup(a);
+    args.add() = apps.library;
+    if (sema2)
+        args.add() = text_dup("-fsema2");
+    args.add() = text_format("-O%d", level);
+    args.add() = text_dup("-c");
+    args.add() = text_dup(path);
+    args.add() = text_dup("-o");
+    args.add() = object;
+    int status = compile_capture(apps.directory, args.v, args.n, err, nullptr);
+    unlink(object);
+    return status;
+}
+
 char *judge_apps(void *, const Instance &instance)
 {
     const AppsContext &apps = instance.get(workspace);
     const char *name = instance.test;
-    int index = instance.index;
     char *path = text_format("%s/%s", apps.directory, name);
+    char *err = nullptr;
     int levels = 1;
     if (deep(name))
         levels = 4;
     for (int level = 0; level < levels; level++) {
-        char *object =
-            text_format("%s/apps-%d-%d.o", apps.scratch, index, level);
-        Array<char *> args;
-        for (const char *a : std::array<const char *, 5>{
-                 "-x", "c++", "-std=c++20", "-nostdinc++", "-isystem"})
-            args.add() = text_dup(a);
-        args.add() = apps.library;
-        args.add() = text_format("-O%d", level);
-        args.add() = text_dup("-c");
-        args.add() = path;
-        args.add() = text_dup("-o");
-        args.add() = object;
-        char *err = nullptr;
         int status =
-            compile_capture(apps.directory, args.v, args.n, &err, nullptr);
-        unlink(object);
+            compile_app(apps, path, instance.index, level, false, &err);
         if (status != 0 && status != 1)
             return text_format("-O%d: exit %d", level, status);
     }
+    /* (arm64's glibc has SVE vectors in <math.h>, which the C++ front end
+       does not know: chrono.cpp is refused there, by either analysis) */
+    if (strcmp(suite_host.cpu, "x86_64"))
+        return nullptr;
+    int status = compile_app(apps, path, instance.index, 0, true, &err);
+    if (status != 0)
+        return text_format("-fsema2: exit %d: %.300s", status, err);
     return nullptr;
 }
 
@@ -125,7 +142,8 @@ int run_apps(const Host &h, const Options &o)
 Suite apps_suite = {.name = "cxx-libcxx-apps",
                     .covers = "src/test/libcxx-apps",
                     .about = "small programs using libc++ headers never crash "
-                             "v++ (src/test/libcxx-apps)",
+                             "v++, and compile with -fsema2 "
+                             "(src/test/libcxx-apps)",
                     .run = run_apps};
 SuiteRegistration apps_registration(&apps_suite);
 

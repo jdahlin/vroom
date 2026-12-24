@@ -39,92 +39,12 @@ static bool mingw_triple(const char *t)
            (strstr(t, "-mingw32") || strstr(t, "-windows-gnu"));
 }
 
-/* compile options whose value is the next argument */
-bool link_option_takes_value(const char *a)
-{
-    static const auto v = std::to_array<const char *const>({
-        "-o",
-        "-I",
-        "-D",
-        "-U",
-        "-include",
-        "-imacros",
-        "-isystem",
-        "-idirafter",
-        "-iquote",
-        "-iprefix",
-        "-iwithprefix",
-        "-isysroot",
-        "-MF",
-        "-MT",
-        "-MQ",
-        "-x",
-        "-Xclang",
-        "-Xassembler",
-        "-Xpreprocessor",
-        "-mllvm",
-        "--param",
-        "-arch",
-        "-target",
-        "-resource-dir",
-        "-include-pch",
-        "--sysroot",
-        "-L",
-        "-l",
-        "-Xlinker",
-        "-e",
-        "-u",
-    });
-
-    bool found = false;
-    for (const auto *entry : v)
-        found = found || !strcmp(a, entry);
-    return found;
-}
-
-bool link_is_source(const char *a)
-{
-    static constexpr std::array extensions{".c",  ".S",  ".s",   ".i",   ".ii",
-                                           ".cc", ".cp", ".cpp", ".cxx", ".c++",
-                                           ".C",  ".sx", ".rs"};
-
-    if (!strcmp(a, "-"))
-        return true;
-    const char *dot = strrchr(a, '.');
-    if (!dot)
-        return false;
-    bool found = false;
-    for (const char *extension : extensions)
-        found = found || !strcmp(dot, extension);
-    return found;
-}
-
 bool mingw_link_wanted(int argc, char **argv)
 {
-    bool mingw = false, inputs = false;
+    const char *triple = nullptr;
 
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-
-        if (!strncmp(a, "--target=", 9))
-            mingw = driver::mingw_triple(a + 9);
-        else if ((!strcmp(a, "-target") || !strcmp(a, "--target")) &&
-                 i + 1 < argc)
-            mingw = driver::mingw_triple(argv[++i]);
-        else if (!strcmp(a, "-c") || !strcmp(a, "-S") || !strcmp(a, "-E") ||
-                 !strcmp(a, "-fsyntax-only") || !strcmp(a, "-M") ||
-                 !strcmp(a, "-MM") || !strcmp(a, "--cmp") ||
-                 !strncmp(a, "--vcc-", 6) || !strncmp(a, "--explain", 9) ||
-                 !strcmp(a, "--fix") || !strncmp(a, "-print-", 7) ||
-                 !strcmp(a, "-dumpmachine") || !strcmp(a, "-###"))
-            return false;
-        else if (a[0] == '-' && a[1]) {
-            if (driver::link_option_takes_value(a))
-                i++;
-        } else
-            inputs = true;
-    }
-    return mingw && inputs;
+    return driver::link_requested(argc, argv, &triple) && triple &&
+           driver::mingw_triple(triple);
 }
 
 /* libvccrt.a: VCC_VCCRT, else vccrt/libvccrt.a beside the running program */
@@ -269,6 +189,12 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             !strncmp(a, "--unwindlib=", 12) || !strcmp(a, "-static-libgcc") ||
             !strcmp(a, "-rdynamic") || !strcmp(a, "-v"))
             continue;
+        if (driver::option_takes_value(a) &&
+            !driver::link_option_takes_value(a)) {
+            /* (the compile job would take the next word for its value) */
+            i++;
+            continue;
+        }
         if (a[0] == '-' && a[1]) {
             cav[nc++] = VUNCONST(char *, a);
             if (driver::link_option_takes_value(a) && i + 1 < argc)

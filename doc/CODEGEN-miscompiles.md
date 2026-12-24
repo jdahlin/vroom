@@ -1,0 +1,269 @@
+# Miscompiles: what went wrong, and what structure would have prevented it
+
+A log of the programs vcc compiled to the wrong code without saying so: one entry per
+bug, newest first.  It is the evidence for redesigning the code generator: a fix closes
+one bug, the entries together show which structure keeps making them.  The bug classes
+(A-F) and the rules for new code are [PLAN-invariants.md](PLAN-invariants.md)'s.
+
+The log starts 2026-12-24.  It is not a history: of the earlier miscompiles only those
+that a document here already describes are included.
+
+## Keeping it updated
+
+Every fix of a miscompile adds an entry here, in the pull request that has the fix.
+
+- **What counts**: accepted source, wrong behaviour at run time (a wrong value, a crash,
+  a wrong layout or symbol).  Not an internal error, a refusal, or slow code.
+- **A test comes with it**, one that fails without the fix: run it against a compiler
+  that does not have the fix, and say so in the entry.
+- **Root cause, not the line changed**: which assumption was false, and where it was made.
+- **Why nothing caught it** names the suites and checks that ran on such code and passed.
+- **Structure** says what design would make the bug impossible or loud.  Write "none
+  known" rather than something vague.
+- When a structure is built, mark its row in "What the entries ask for" with the commit;
+  do not delete the entry.
+
+Template:
+
+```
+### YYYY-MM-DD Title: the wrong behaviour in a few words
+- **Symptom**: what was seen, where, at which levels and targets.
+- **Reduced**: the smallest source.
+- **Root cause**:
+- **Why nothing caught it**:
+- **Fix and test**: commit, test file.
+- **Class**: A-F (PLAN-invariants.md), or a new one.
+- **Structure**: what would have prevented it.
+```
+
+## What the entries ask for
+
+| Structure | Entries | Status |
+|---|---|---|
+| Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
+| A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; other shapes open |
+| A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
+| The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
+| A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
+| A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
+
+## Entries
+
+### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `u64::MAX > 5` was false, `!(5 > 3) as i32` was -2; and `const X: i32 = i32::MAX + 1`
+  wrapped from `-O1` on, where rustc refuses it.
+- **Root cause**: `constant.cpp` guessed the type of an operand from its syntax, with `i32` for what it
+  did not know, although the checker had recorded the type.  Overflow in a constant was left to the
+  code that uses it, which checks only at `-O0`.
+- **Why nothing caught it**: the programs of `rust-run` had no comparison of a number wider than `i32` with a literal.
+- **Fix and test**: `rust/run/semantics.rs`, `rust/fail/constant-overflow.rs`; both fail without the fixes.
+- **Class**: B (the type of an expression was decided twice).
+- **Structure**: an expression has one type, read through one function; a guess is an error.
+
+### 2026-12-24 Rust: a method is found by what the instance's type has
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: with a function `name` of its own on the type `Own`, `fn one<T: One>(x: T) { x.name() }`
+  called that one for `one(Own)`, not `One`'s; of two traits' methods of one name the last was taken.
+- **Root cause**: a generic body is checked once for each instance, with `T` replaced by its type, so
+  that a method written on a `T` could not be told from one on the type.
+- **Why nothing caught it**: no test had two functions of one name for a type.
+- **Fix and test**: `rust/run/bounds.rs`, `rust/fail/ambiguous.rs`; both fail without the fixes.
+- **Class**: A (what the source said of a type was not recorded).
+- **Structure**: while an instance is checked, `T` is a type of its own that knows its bounds
+  (`Type::is_parameter`).  Checking a generic body once, before any instance, would be better.
+
+### 2026-12-24 Rust: a guard sees only the first alternative that matches
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `match (1, 2) { (x, _) | (_, x) if x == 2 => x, _ => 99 }` gave 99, not 2.
+- **Root cause**: an or-pattern was lowered to one label that all alternatives go to, with the guard
+  behind it, so nothing could go back to the next alternative.
+- **Why nothing caught it**: the tests had guards and or-patterns, but not both in one arm.
+- **Fix and test**: `rust/run/semantics.rs` (`guards`) fails without the fix.
+- **Class**: new: a rule of the language that was not known.
+- **Structure**: none known.
+
+### 2026-12-24 Rust: enums are not laid out as C and Rust promise
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: a `repr(C)` enum was 1 byte, not an `int`; `Option<&T>` was 16 bytes, also as an
+  `extern "C"` function's parameter or result, where C has a pointer.
+- **Root cause**: `repr(C)` was accepted and ignored; the layout without a tag that core documents for
+  `Option<&T>` was left out, and nothing refused it where it is seen from outside.
+- **Why nothing caught it**: layouts were compared only within the program itself.
+- **Fix and test**: `rust/run/semantics.rs` (`representation`, `pointers`: a call of `strchr`) fails without the fix.
+- **Class**: new: an attribute accepted without an effect.
+- **Structure**: what is parsed and has no effect is refused.
+
+### 2026-12-24 Rust: an error, an order and an end that are dropped
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `write!(f, "{}", x)?` went on when `x`'s `fmt` returned `Err`; `S { a: f(), ..g() }` called
+  `g` first; `&a[0..=usize::MAX]` was an empty slice, not a panic.
+- **Root cause**: the result of `fmt` was not looked at; the base was made in place and then written over;
+  the inclusive end was made exclusive by an addition that wraps.
+- **Why nothing caught it**: no test had a failing `fmt`, a base with a side effect, or the greatest index.
+- **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
+- **Class**: new: three rules of the language that were not known.
+- **Structure**: none known.
+
+### 2026-12-24 A store behind a load is not seen in a loop
+- **Symptom**: none in a project; found by a review of the pass, before it reached main.
+- **Reduced**: a loop whose block reads all 16 bytes of an object, then writes the upper 8,
+  and has another load that `pair-loads` replaces: from the second round the upper half read
+  is the lower half (or 0, for the padding of an integer).
+- **Root cause**: `pair-loads` asks whether anything in the function writes the bytes no store
+  before the load has written.  It asked `f->blocks`, but `Editor::block_restart` empties the
+  record of the block that is being written again, so the stores behind the load were not in it.
+- **Why nothing caught it**: no fixture of the pass had a loop, nor did the random functions of
+  `vtest vir-slots`; and the pass is right when the load is the only one it finds in its block.
+  The checker would have excused it too: `virtest --equiv` runs a function that reads bytes nothing
+  wrote again with other such bytes, to see whether they reach its log, and changed the memory
+  behind its pointers along with them, so every such function was "unwritten before".
+- **Fix and test**: the commit that adds this entry;
+  `vir/pass/pair-loads/change-loop-high-written-behind.vir` and
+  `change-loop-padding-written-behind.vir` fail without the fix.
+- **Class**: A (that a block's record is not valid while it is edited is written nowhere).
+  `vtest vir-slots`, whose loops now read a slot before its last bytes are written, finds it in 8
+  of 44 cases without the fix; `equiv-dump-unwritten-unused` holds the checker to it.
+- **Structure**: decide on the function as it was, edit after.
+
+### 2026-12-24 A masked builtin does not evaluate the source its mask replaces
+- **Symptom**: none in a project; found by two reviews, before it reached main.  x86-64, C and C++,
+  every level.
+- **Reduced**: `_mm512_mask_roundscale_ps(g(x), 0xffff, x, 9)` did not call `g`; the same for the
+  extracts of an upper half, `vcvtps2ph`, `vrcp14ps` and, found first, the gathers.
+- **Root cause**: a builtin that is one instruction evaluates the instruction's operands.  With a
+  mask of all ones the source is not one of them.  Each of the three front ends had its own loop.
+- **Why nothing caught it**: the intrinsics' tests pass values.  The first fix was of the gathers
+  only, where the review had found it, and did not ask which other builtins drop an argument.
+- **Fix and test**: the commit that adds this entry; `cxx/run/masked-blend-narrowed.cpp` and
+  `vcc/avx512-masked-source.c` fail without it.
+- **Class**: B.
+- **Structure**: `X86Operator::drops` says which arguments an operator does not read, once, and
+  every lowering evaluates those.
+
+### 2026-12-24 A blend by a mask that has lost lanes chooses by all of them
+- **Symptom**: none in a project; found by a review, before it reached main.  x86-64 with
+  AVX-512, `-O1` and up.
+- **Reduced**: `_mm512_mask_blend_epi32((__mmask8)_mm512_test_epi32_mask(c, c), x, y)`, `c` a
+  compare of lanes: lanes 8 to 15 came from `y` too.  Also with `(c & 1) & 2`, which is 0, as
+  the vector tested.
+- **Root cause**: `blend_by_lanes` (`arch/x64/vir/operators.cpp`) goes from the mask back to the
+  compare it was made of.  It took every `ext` for a widening, but `ext.1u` also cuts to 8 bits;
+  and `lanes_set` checked each constant and'ed to the lanes alone, not what all of them leave.
+- **Why nothing caught it**: the run test had masks of all 16 lanes.  VIR's interpreter does not
+  run the target's operations, so `vir-equiv` skips these functions.
+- **Fix and test**: the commit that adds this entry; `cxx/run/masked-blend-narrowed.cpp` fails
+  without it.
+- **Class**: B (what bits a value can have is known to known-bits, and decided again here).
+- **Structure**: the second new row of the table.
+
+### 2026-12-24 A gather reads lanes its mask leaves out, or drops a call
+- **Symptom**: none in a project; found by a review.  The C part was on main before.
+- **Reduced**: `__builtin_ia32_gatherd_d256(src, p, at, f(-1), 4)` loaded every lane whatever `f`
+  returned; so did a mask variable that was all ones first and assigned later.  And
+  `_mm512_mask_i32gather_epi32(g(), 0xffff, at, p, 4)` never called `g`, in C and in C++.
+- **Root cause**: the C walker takes the mask for all ones by the shape of its expression, a call
+  with one argument of -1, without looking at which function is called or at later writes.  The
+  operand that gives no lane was left out as if to evaluate it did nothing.
+- **Why nothing caught it**: the tests have only the intrinsics' own masks and pure operands.
+- **Fix and test**: the commit that adds this entry; `vcc/avx-gather-mask.c` and
+  `cxx/run/masked-blend-narrowed.cpp` fail without it.
+- **Class**: B.
+- **Structure**: recognize a constant mask on VIR, where it is a value, not in the AST.
+
+### 2026-12-24 A lane of a splat becomes a lane of another vector
+- **Symptom**: none in a project; the first full run of `vtest vir-slots`, before it reached main.
+- **Reduced**: `r = {b, b}; r[0] = a[0];` gave `a`, so `r[1]` was `a[1]`.
+- **Root cause**: `rebuilt_vector` (`vir/pass/simplify/lanes.cpp`) finds the vector whose lanes are
+  put back in their places.  One variable meant both "the vector that has the lanes not inserted"
+  and "the vector found so far".  When lane 0 came from `a`, lane 1, which was the splat's, was
+  taken for one `a` already had.
+- **Why nothing caught it**: the fixtures of the rule had splats whose lanes all come from one
+  vector, or an insert in the first lane checked.  No function of the suites has the pattern.
+- **Fix and test**: the commit that adds this entry;
+  `vir/pass/simplify/keep-never-splat-lane-of-another.vir` and `vtest vir-slots --full`, which
+  found it (unit 17), fail without the fix.  No C++ program is known to reach it:
+  `cxx/run/splat-lane.cpp` has the source forms and passed before as well.
+- **Class**: A (a fact the loop relied on, that the base was no splat, was not recorded).
+- **Structure**: random programs per pass (`vir-slots`); none known for the rule itself.
+
+### 2026-12-24 A store is lost when two objects are filled in turn
+- **Symptom**: none in a project; found while extending the pass, before it reached main.
+  x86-64 at `-O1` and up; arm64's code for the program below is the same with and without the fix.
+- **Reduced**:
+  ```
+  struct Pair { double low, high; } x, y;
+  x.low = a; y.low = b; x.high = b; y.high = a;   // then both read as vectors, in another block
+  ```
+- **Root cause**: `slot-lanes` joins the two halves of 16 bytes that are stored one after the
+  other.  It remembered one open half per block, while its search for the other half skipped
+  stores to other objects.  The first half of `y` replaced that of `x`, whose own store
+  had already been left out.
+- **Why nothing caught it**: the fixtures filled one object at a time.  vir-equiv compares
+  every pass on the C and C++ suites' functions, and none of them fills two objects in turn.
+- **Fix and test**: the commit that adds this entry; `cxx/run/slot-lanes-interleaved.cpp`
+  (fails at `-O1` and `-O2` without the fix), `vir/pass/promote/change-lanes-interleaved*.vir`,
+  `change-lanes-nested.vir`.
+- **Class**: B (which stores form a group was decided twice, by the search and by the rewrite).
+- **Structure**: one description of a group (`Filling`), made by the search and used by the
+  rewrite; and random slot programs (`vtest vir-slots`), which find the old bug.
+  Since then the pass is gone: `promote` makes such a vector an SSA value, whose lanes need no
+  search for the other half.
+
+### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
+- **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at
+  every level, and on main as well.
+- **Reduced**:
+  ```
+  template <int I> constexpr int id() { return I; }
+  __builtin_shufflevector(x, x, id<3>(), id<2>(), id<1>(), id<0>())   // {x[0], x[0], x[0], x[0]}
+  ```
+- **Root cause**: the analysis evaluated each index and checked its range, then handed on the
+  expression's node.  Code generation read `node.value`, which only a literal's node has; a
+  call's says 0, a valid index.
+- **Why nothing caught it**: the tests had literals and plain packs (`I...`), whose nodes are
+  literals.  A node without a value reads as the value 0, so nothing could tell.
+- **Fix and test**: the list holds literals of the values that were checked;
+  `cxx/run/vector-shuffle-sizes.cpp` (without the fix: 7518 failures).  sema2 did not have it.
+- **Class**: A (whether a node has a value is recorded nowhere).
+- **Structure**: a node's constant is read through an accessor that knows which kinds have one.
+
+### 2026-12-24 Static tables of a function that is only inlined are zeros
+- **Symptom**: 58 of 485 Skia benchmarks drew different pixels from clang's, the same ones
+  at `-O0`, `-O1` and `-O2`: gradients, morphology filters, shadows, Perlin noise.  Every
+  pixel of a vector got the same position.
+- **Reduced**:
+  ```
+  __attribute__((always_inline)) static inline const float *k()
+  { static constexpr float t[] = {0.5f, 1.5f}; return t; }
+  const float *f() { return k(); }      // t: .zero 8
+  ```
+- **Root cause**: the direct builder puts an `always_inline` body in place of its call
+  (`Emitter::inline_call`), but the function's static locals are defined by another path,
+  the lowering of the function itself (`define_static_locals`).  A function with internal
+  linkage is lowered only when its symbol is used, and inlining did not count as a use.
+  The inlined code then named a symbol that nobody had given an initializer.
+- **Why nothing caught it**: no test had a static local in an internal `always_inline`
+  function without an out-of-line use.  The object looked right: the symbol was there,
+  with the right size, so symbol comparisons passed.  Data emission cannot tell "zero
+  initialized" from "never defined" and writes `.zero` for both.  Skia's differing hashes
+  were known before they were explained.
+- **Fix and test**: b9f6f1b81c, `cxx/run/always-inline-static-local.cpp` (without the fix:
+  zeros, a null pointer, a counter that starts at 0).  sema2's lowering did not have it.
+- **Class**: A (whether a static has been defined is recorded nowhere) and B (two paths
+  lower a function's body, one of them only part of it).
+- **Structure**: the first two rows of the table.  Either is enough: the first makes the
+  bug loud, the second impossible.
+
+### 2026-12-15 An inline asm output overwritten before it is read (liblzma)
+- **Symptom**: liblzma's decoder crashed at `-O1` and up.
+- **Reduced**: not kept here; an inline asm with 8 outputs under register pressure.
+- **Root cause**: the outputs of a multi-result instruction sit in fixed registers until
+  their projections, which the liveness model did not record.  The allocator moved the
+  first projection into `rbx`, which still held a later output.
+- **Why nothing caught it**: the verifier and `-fvir-check` were on and silent: the
+  allocation checker shared the allocator's view.
+- **Fix and test**: ae7b7f245; PLAN-invariants.md, "The trigger", has the account.
+- **Class**: A and C.
+- **Structure**: PLAN-invariants.md rules 1 and 3.

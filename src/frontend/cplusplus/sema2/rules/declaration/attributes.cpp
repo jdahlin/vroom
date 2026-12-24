@@ -181,6 +181,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("align_value"),
     /* (a static or thread variable is destroyed at exit in any case) */
     hint("always_destroy"),
+    /* (vcc has no pointer authentication and no pointer field protection: no
+       pointer is signed) */
+    hint("ptrauth_vtable_pointer"),
+    hint("no_field_protection"),
     hint("restrict"),
     hint("noalias"),
     hint("allocator"),

@@ -1,13 +1,14 @@
 /*
  * slot-address-loads (doc/PLAN-vir-passes.md P5, the port of codegen/vir/load-of-slot-address.cpp):
  * a load through a pointer that is one of several frame slots' addresses (a select or a block
- * parameter of them: an inlined std::min, max or clamp returning a reference to an argument)
- * loads the values instead and chooses between them.  The addresses then go no further, so
+ * parameter of them: an inlined std::min, max or clamp returning a reference to an argument, or
+ * `c ? a : b` of two objects, whose fields are at an offset from the address chosen) loads the
+ * values instead and chooses between them.  The addresses then go no further, so
  * promote-again turns the slots into SSA values.  Loading a slot that is not chosen is safe: a
  * frame slot can always be read.
  *
  * A load is rewritten only when its whole tree of selects and parameters ends in slot addresses
- * whose slots nothing writes between where the tree merges and the load.  The rewrite then goes
+ * whose bytes nothing writes between where the tree merges and the load.  The rewrite then goes
  * one level a round, on the editing layer (vir/edit.h): load(select c, x, y) becomes select c,
  * load x, load y in place; load(parameter p of block m) becomes a new parameter of m, its
  * argument from each predecessor a load at that predecessor's end.  The loads made are of the
@@ -46,6 +47,7 @@ struct Action {
     uint32_t
         pred_load; /* the load whose new parameter this block's br passes an argument to */
     uint32_t pred_arg;   /* ... the address that argument loads */
+    int64_t pred_offset; /* ... how far from it */
     uint32_t pred_count; /* ... the target's parameters before */
     uint32_t round;      /* the round that claimed the block, + 1 */
     bool
@@ -60,6 +62,8 @@ struct State {
     uint32_t *
         select_round; /* per instruction: the round that rewrites this load through a
                                select, + 1 */
+    uint8_t *exposed; /* per slot, once exposed_known */
+    bool exposed_known;
     uint32_t *made; /* per block: the new parameter it got this round */
     uint32_t *list; /* a br's new argument list */
 };
@@ -81,6 +85,7 @@ void state_reserve()
     reserve(state.stack, VIR_MAX_INS);
     reserve(state.select_round, VIR_MAX_INS);
     reserve(state.made, VIR_MAX_BLK);
+    reserve(state.exposed, VIR_MAX_SLOT);
     reserve(state.list, VIR_MAX_BPARAM + 1);
 }
 
@@ -90,6 +95,25 @@ uint32_t pointer_of(const vir::Function *f, uint32_t v)
     while (v < f->insn_count &&
            (f->insns[v].op == vir::Op::I2p || f->insns[v].op == vir::Op::P2i))
         v = f->insns[v].a;
+    return v;
+}
+
+/* the farthest from an address that a field is looked for */
+constexpr int64_t OFFSET_MAX = 1 << 20;
+
+/* ... and without the constants added on the way, which go to *offset */
+uint32_t base_of(const vir::Function *f, uint32_t v, int64_t *offset)
+{
+    int64_t k = 0;
+
+    v = pointer_of(f, v);
+    while (v < f->insn_count && f->insns[v].op == vir::Op::Ptradd &&
+           vir::alias::integer_constant(f, f->insns[v].b, &k) &&
+           k <= OFFSET_MAX && k >= -OFFSET_MAX && *offset + k <= OFFSET_MAX &&
+           *offset + k >= -OFFSET_MAX) {
+        *offset += k;
+        v = pointer_of(f, f->insns[v].a);
+    }
     return v;
 }
 
@@ -115,8 +139,131 @@ uint32_t br_of(const vir::Function *f, uint32_t b)
     return t;
 }
 
-/* whether no instruction of block b before `at` (the block's end if not in it) writes memory */
-bool unwritten(const vir::Function *f, uint32_t b, uint32_t at)
+/* the bytes of the slots that a load may read: found first, then nothing may write them */
+struct Leaves {
+    std::array<vir::alias::SlotRange, LOAD_LEAVES> range = {};
+    uint32_t count = 0;
+    bool found = false;
+};
+
+/* v, seen for the first time, onto the stack */
+void mark(uint32_t *n, uint32_t v)
+{
+    if (!state.live[v]) {
+        state.live[v] = 1;
+        state.stack[(*n)++] = v;
+    }
+}
+
+/* a use of a slot's address that does not expose the slot (SPEC-vir 6.4), operand k of in */
+bool use_keeps_private(const vir::Insn &in, uint32_t k)
+{
+    switch (in.op) {
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Memset:
+    case vir::Op::Ptradd:
+        return k == 0;
+    case vir::Op::Memcpy:
+        return k <= 1;
+    case vir::Op::Select:
+    case vir::Op::Icmp:
+    case vir::Op::Br: /* (their results' uses are looked at) */
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* the slots that v may be based on, exposed */
+void based_on_expose(const vir::Function *f, uint32_t v)
+{
+    uint32_t n = 0;
+    mark(&n, v);
+    while (n) {
+        v = state.stack[--n];
+        const vir::Insn &in = f->insns[v];
+        uint32_t j = 0;
+        if (in.op == vir::Op::Slotaddr && in.a < f->slot_count) {
+            state.exposed[in.a] = 1;
+        } else if (in.op == vir::Op::Ptradd) {
+            mark(&n, in.a);
+        } else if (in.op == vir::Op::Select) {
+            mark(&n, in.b);
+            mark(&n, in.c);
+        } else if (parameter_of(f, v, &j)) {
+            const vir::Block &m = f->blocks[state.block_of[v]];
+            for (uint32_t k = 0; k < m.predecessor_count; k++) {
+                const uint32_t br = br_of(f, f->extra[m.predecessor_first + k]);
+                if (br)
+                    mark(&n, f->extra[f->insns[br].c + j]);
+            }
+        }
+    }
+}
+
+/* the slots exposed (SPEC-vir 6.4), for this round: a pointer that is based on none of the
+   others does not reach them (6.5) */
+void exposed_find(vir::Function *f)
+{
+    if (state.exposed_known)
+        return;
+    state.exposed_known = true;
+    for (uint32_t i = 0; i < f->slot_count; i++)
+        state.exposed[i] = 0;
+    for (uint32_t i = 0; i < f->insn_count; i++)
+        state.live[i] = 0;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::OperandIterator it{};
+        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        while (const uint32_t *p = vir::operand_iterator_next(&it))
+            if (*p < f->insn_count && !use_keeps_private(f->insns[i], it.pos))
+                based_on_expose(f, *p);
+    }
+}
+
+/* whether x, which may write memory, may write bytes of the leaves */
+bool may_write_leaves(vir::Function *f, const vir::Insn &x,
+                      const Leaves &leaves)
+{
+    vir::alias::SlotRange range = {};
+    bool through_pointer = x.op == vir::Op::Store || x.op == vir::Op::Memset;
+    int64_t length = 0;
+
+    if (x.op == vir::Op::Store && (x.flags & vir::VirInsnFlagVol))
+        return true;
+    bool known = vir::alias::slot_access(f, &x, &range);
+    if (vir::alias::memcpy_length(f, &x, &length)) {
+        through_pointer = true;
+        known = vir::alias::slot_address(f, x.a, &range.slot, &range.offset);
+        range.size = static_cast<uint64_t>(length);
+    }
+    if (!known && !through_pointer && x.op != vir::Op::Call)
+        return true;
+    if (!known && through_pointer) {
+        uint32_t base = x.a;
+        while (base < f->insn_count && f->insns[base].op == vir::Op::Ptradd)
+            base = f->insns[base].a;
+        /* (what a select or a parameter is based on is not followed) */
+        if (base < f->insn_count && (f->insns[base].op == vir::Op::Slotaddr ||
+                                     f->insns[base].op == vir::Op::Select ||
+                                     f->insns[base].op == vir::Op::Bparam))
+            return true;
+    }
+    if (!known)
+        exposed_find(f);
+    for (uint32_t k = 0; k < leaves.count; k++) {
+        if (known && vir::alias::overlap(range, leaves.range[k]))
+            return true;
+        if (!known && state.exposed[leaves.range[k].slot])
+            return true;
+    }
+    return false;
+}
+
+/* whether no instruction of block b before `at` (the block's end if not in it) writes the
+   leaves' bytes */
+bool unwritten(vir::Function *f, uint32_t b, uint32_t at, const Leaves &leaves)
 {
     const vir::Block *k = &f->blocks[b];
 
@@ -124,9 +271,10 @@ bool unwritten(const vir::Function *f, uint32_t b, uint32_t at)
          i < k->first + k->insn_count && i != at; i++) {
         const vir::Insn *x = &f->insns[i];
 
-        if (vir::opcode_info(x->op).effects &
-            (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA |
-             vir::VirEffectF))
+        if ((vir::opcode_info(x->op).effects &
+             (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA |
+              vir::VirEffectF)) &&
+            may_write_leaves(f, *x, leaves))
             return false;
         if (x->op == vir::Op::Load && (x->flags & vir::VirInsnFlagVol))
             return false;
@@ -135,22 +283,29 @@ bool unwritten(const vir::Function *f, uint32_t b, uint32_t at)
 }
 
 /*
- * Whether v, read at the point before instruction `at` of block b (0: b's end), is a tree of
- * slot addresses whose slots hold there what they held where the tree merges.
+ * Whether v + distance, read at the point before instruction `at` of block b (0: b's end), is a
+ * tree of slot addresses whose slots hold there what they held where the tree merges.
  */
-bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
-              uint32_t size, uint64_t align, int depth, uint32_t *leaves)
+bool tree_possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
+                   uint32_t at, uint32_t size, uint64_t align, int depth,
+                   Leaves *leaves)
 {
     uint32_t slot = 0, j = 0;
     int64_t offset = 0;
 
-    v = pointer_of(f, v);
+    v = base_of(f, v, &distance);
     if (vir::alias::slot_address(f, v, &slot, &offset)) {
-        (*leaves)++;
+        offset += distance;
+        if (leaves->found)
+            return true;
+        if (leaves->count == LOAD_LEAVES)
+            return false;
+        leaves->range[leaves->count++] = {
+            .slot = slot, .offset = offset, .size = size};
         /* (a negative offset is outside the slot: a load of an arm not chosen would read
            before it) */
         /* (and as aligned as the load says: each leaf's load makes that claim) */
-        return *leaves <= LOAD_LEAVES && slot < f->slot_count && offset >= 0 &&
+        return slot < f->slot_count && offset >= 0 &&
                static_cast<uint64_t>(offset) + size <= f->slot[slot].size &&
                f->slot[slot].align >= align &&
                static_cast<uint64_t>(offset) % align == 0;
@@ -160,14 +315,16 @@ bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
     const vir::Insn *x = &f->insns[v];
 
     if (x->op == vir::Op::Select)
-        return possible(f, x->b, b, at, size, align, depth + 1, leaves) &&
-               possible(f, x->c, b, at, size, align, depth + 1, leaves);
+        return tree_possible(f, x->b, distance, b, at, size, align, depth + 1,
+                             leaves) &&
+               tree_possible(f, x->c, distance, b, at, size, align, depth + 1,
+                             leaves);
     if (!parameter_of(f, v, &j))
         return false;
     /* back from the load to the parameter's block, nothing writing */
     uint32_t merge = state.block_of[v];
     for (int steps = 0;; steps++) {
-        if (!unwritten(f, b, at))
+        if (leaves->found && !unwritten(f, b, at, *leaves))
             return false;
         if (b == merge)
             break;
@@ -181,11 +338,22 @@ bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
     for (uint32_t k = 0; k < m->predecessor_count; k++) {
         uint32_t p = f->extra[m->predecessor_first + k], br = br_of(f, p);
 
-        if (!br || !possible(f, f->extra[f->insns[br].c + j], p, 0, size, align,
-                             depth + 1, leaves))
+        if (!br || !tree_possible(f, f->extra[f->insns[br].c + j], distance, p,
+                                  0, size, align, depth + 1, leaves))
             return false;
     }
     return true;
+}
+
+bool possible(vir::Function *f, uint32_t v, int64_t distance, uint32_t b,
+              uint32_t at, uint32_t size, uint64_t align)
+{
+    Leaves leaves;
+
+    if (!tree_possible(f, v, distance, b, at, size, align, 0, &leaves))
+        return false;
+    leaves.found = true;
+    return tree_possible(f, v, distance, b, at, size, align, 0, &leaves);
 }
 
 /* whether some load reads through a select or a block parameter: the others need no CFG */
@@ -194,7 +362,8 @@ bool candidates(const vir::Function *f)
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         if (f->insns[i].op != vir::Op::Load)
             continue;
-        uint32_t pointer = pointer_of(f, f->insns[i].a);
+        int64_t offset = 0;
+        uint32_t pointer = base_of(f, f->insns[i].a, &offset);
 
         if (pointer < f->insn_count &&
             (f->insns[pointer].op == vir::Op::Select ||
@@ -218,6 +387,7 @@ void block_claim(uint32_t b, uint32_t round)
                                  .parameter = 0,
                                  .pred_load = 0,
                                  .pred_arg = 0,
+                                 .pred_offset = 0,
                                  .pred_count = 0,
                                  .round = round + 1,
                                  .selects = false};
@@ -254,17 +424,17 @@ bool round_plan(vir::Function *f, uint32_t round)
             if (load->op != vir::Op::Load ||
                 (load->flags & vir::VirInsnFlagVol))
                 continue;
-            uint32_t pointer = pointer_of(f, load->a), j = 0, leaves = 0;
+            int64_t offset = 0;
+            uint32_t pointer = base_of(f, load->a, &offset), j = 0;
             uint32_t size = vir::alias::access_bytes(f, load);
             bool select = pointer < f->insn_count &&
                           f->insns[pointer].op == vir::Op::Select;
 
-            if ((!select && !parameter_of(f, pointer, &j)) || size > 8 ||
+            if ((!select && !parameter_of(f, pointer, &j)) || size > 16 ||
                 (select && !block_takes_select(b, round)) ||
                 (!select && !block_free(b, round)) ||
-                !possible(f, pointer, b, q, size,
-                          1ull << VIR_INSN_FLAG_ALIGN_LOG2(load->flags), 0,
-                          &leaves))
+                !possible(f, pointer, offset, b, q, size,
+                          1ull << VIR_INSN_FLAG_ALIGN_LOG2(load->flags)))
                 continue;
             if (select) {
                 block_claim(b, round);
@@ -295,6 +465,7 @@ bool round_plan(vir::Function *f, uint32_t round)
                 block_claim(p, round);
                 state.action[p].pred_load = q;
                 state.action[p].pred_arg = f->extra[f->insns[br].c + j];
+                state.action[p].pred_offset = offset;
                 state.action[p].pred_count = m->parameter_count;
             }
             any = true;
@@ -303,11 +474,11 @@ bool round_plan(vir::Function *f, uint32_t round)
     return any;
 }
 
-/* a load like `load` (its type and flags) of the address v points to, made before
+/* a load like `load` (its type and flags) `offset` bytes from the address v points to, made before
    instruction `at`: its address a pointer, never the integer under an i2p (a round the budget
    ends after keeps it) */
 uint32_t load_of(vir::Editor &ed, const vir::Function *f, const vir::Insn &load,
-                 uint32_t v, uint32_t at)
+                 uint32_t v, int64_t offset, uint32_t at)
 {
     vir::Insn y = load;
     uint32_t pointer = pointer_of(f, v);
@@ -319,6 +490,7 @@ uint32_t load_of(vir::Editor &ed, const vir::Function *f, const vir::Insn &load,
     else
         y.a = ed.insert(
             vir::Insn{.op = vir::Op::I2p, .type = vir::Type::Ptr, .a = v}, at);
+    y.a = vir::address_past(ed, y.a, offset, at);
     return ed.insert(y, at);
 }
 
@@ -342,7 +514,8 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
 
         if (a.selects && x.op == vir::Op::Load &&
             state.select_round[i] == round + 1) {
-            const vir::Insn &select = f->insns[pointer_of(f, x.a)];
+            int64_t offset = 0;
+            const vir::Insn select = f->insns[base_of(f, x.a, &offset)];
             vir::Insn y = select;
 
             y.type = x.type;
@@ -351,8 +524,8 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
             vir::Insn arm = x;
 
             arm.b = 0;
-            y.b = load_of(ed, f, arm, select.b, i);
-            y.c = load_of(ed, f, arm, select.c, i);
+            y.b = load_of(ed, f, arm, select.b, offset, i);
+            y.c = load_of(ed, f, arm, select.c, offset, i);
             ed.replace(i, ed.insert(y, i));
             continue;
         }
@@ -361,7 +534,8 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
             continue;
         }
         if (a.pred_load && x.op == vir::Op::Br) {
-            uint32_t v = load_of(ed, f, f->insns[a.pred_load], a.pred_arg, i);
+            uint32_t v = load_of(ed, f, f->insns[a.pred_load], a.pred_arg,
+                                 a.pred_offset, i);
 
             for (uint32_t k = 0; k < a.pred_count; k++)
                 state.list[k] = f->extra[x.c + k];
@@ -397,15 +571,7 @@ bool round_edit(vir::Function *f, uint32_t round)
 bool passes_on(vir::Op op)
 {
     return op == vir::Op::Select || op == vir::Op::I2p || op == vir::Op::P2i ||
-           op == vir::Op::Bparam;
-}
-
-void mark(uint32_t *n, uint32_t v)
-{
-    if (!state.live[v]) {
-        state.live[v] = 1;
-        state.stack[(*n)++] = v;
-    }
+           op == vir::Op::Bparam || op == vir::Op::Ptradd;
 }
 
 /* the operands of instruction i, live */
@@ -569,6 +735,7 @@ bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx)
             state.action[b].round = 0;
         for (uint32_t i = 0; i < f->insn_count; i++)
             state.select_round[i] = 0;
+        state.exposed_known = false;
         if (!round_plan(f, round))
             break;
         for (uint32_t b = 0; b < f->block_count; b++)

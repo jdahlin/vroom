@@ -199,7 +199,12 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                     size_t name_length = 0;
                     while (word_start(rest[name_length]))
                         name_length++;
-                    if (colon && colon == rest + name_length && name_length) {
+                    if (!colon || colon != rest + name_length || !name_length)
+                        problems->add() = text_format(
+                            "%s: %s: not `function: pattern`, so nothing is "
+                            "checked",
+                            kinds[k], rest);
+                    else {
                         *colon = 0;
                         char *pattern = colon + 2;
                         const char *kind = kinds[k];

@@ -20,8 +20,8 @@ set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes
 if(MSVC)
   # (vtest reads ELF objects and images through include/host-windows/elf.h; the suites of Linux's process model are left out)
   set(vtest_windows_files ${vtest_files})
-  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64 check-accounting interrupt probe-barrier probe-crash probe-outcomes s1-acceptance)
-  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(check-accounting|host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv|interrupt|probe-barrier|probe-crash|probe-outcomes|s1-acceptance)\\.cpp$")
+  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64 vir-slots check-accounting interrupt probe-barrier probe-crash probe-outcomes s1-acceptance)
+  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(check-accounting|host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv|vir-slots|interrupt|probe-barrier|probe-crash|probe-outcomes|s1-acceptance)\\.cpp$")
   set(vtest_files ${vtest_windows_files} bin/vtest/check-forked-windows.cpp bin/vtest/image-windows.cpp)
   set(vtest_link "")
 else()
@@ -105,6 +105,10 @@ vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LE
 # ambient-analysis-test: SEP-1 S2 isolation, concurrency, longjmp and prefix tests
 vcc_objects(ambient_analysis_test_main SOURCES test/cxx/ambient-analysis-test.cpp)
 vcc_tool(ambient-analysis-test HOST_LIBS OBJECTS ambient_analysis_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# command-lines-test: the driver on command lines that gave a wrong result without a message
+vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
+vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # sema2-model-test: sema2's storage checks that only a failing program reaches
 vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp)
