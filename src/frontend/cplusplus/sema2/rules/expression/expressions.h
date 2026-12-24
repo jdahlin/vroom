@@ -709,6 +709,8 @@ class ExpressionRules
     Analysed<Optional<Expression>>
     destructor_call(PostfixOperationCall written,
                     PostfixOperationMemberAccess access);
+    Analysed<Expression> own_destructor_call(PostfixOperationCall written,
+                                             syntax::DestructorName name);
     Analysed<Expression> destructor_values(Location at, Expression object,
                                            Type named, bool qualified);
     /* [expr.prim.req] (requires-expression.cpp) */

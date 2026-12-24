@@ -1,0 +1,25 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-ill-formed-declarations.cpp:11:36: error: qualified reference to 'S' is a constructor name rather than a type in this context [class.qual]
+sema2-ill-formed-declarations.cpp:12:20: error: call to non-static member function without an object argument [class.mfct.non-static]
+sema2-ill-formed-declarations.cpp:24:11: error: structured binding declaration cannot be declared with type 'auto *'; declared type must be 'auto' or reference to 'auto' [dcl.struct.bind]
+sema2-ill-formed-declarations.cpp:25:17: error: structured binding declaration cannot be declared with type 'auto *const'; declared type must be 'auto' or reference to 'auto' [dcl.struct.bind]
+sema2-ill-formed-declarations.cpp:26:16: error: structured binding declaration cannot be declared with type 'auto Two::*'; declared type must be 'auto' or reference to 'auto' [dcl.struct.bind]
+sema2-ill-formed-declarations.cpp:4:6: error: expected an expression ([expr.prim])
+    4 | pair<, > auto equal = 0;
+      |      ^
+sema2-ill-formed-declarations.cpp:17:6: error: a declarator after a type-name that names no template ([temp.names])
+   17 | ns::B<int> *no_template;
+      |      ^
+sema2-ill-formed-declarations.cpp:18:52: error: expected ']' to end the lambda-introducer ([expr.prim.lambda])
+   18 | template <int... a> constexpr auto capture = [z = a...](auto f) { return f(z...); };
+      |                                                    ^
+sema2-ill-formed-declarations.cpp:29:47: error: expected a declarator ([dcl.decl])
+   29 | template <typename T> __attribute__((unused)) concept C = true;
+      |                                               ^
+sema2-ill-formed-declarations.cpp:33:28: error: a requires-clause only after a function's declarator ([dcl.decl])
+   33 | template <typename T> R(T) requires true->R<T>;
+      |                            ^
+sema2-ill-formed-declarations.cpp:34:1: error: an attribute-specifier-seq after an alias-declaration's identifier ([dcl.pre])
+   34 | [[deprecated]] using Alias = int;
+      | ^
+6 errors generated.

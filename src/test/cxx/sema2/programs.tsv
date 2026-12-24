@@ -2730,6 +2730,7 @@ sema2-protected-inherited-constructor	compiles
 sema2-protected-member-of-this	compiles
 sema2-protected-of-dependent-base	compiles
 sema2-protected-through-object	compiles
+sema2-qualified-destructor	compiles
 sema2-qualified-names	compiles
 sema2-qualified-single-function	compiles
 sema2-qualified-template-id	compiles

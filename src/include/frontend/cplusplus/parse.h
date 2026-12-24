@@ -1647,6 +1647,7 @@ class Parser
     /* [dcl.struct.bind]: ref-qualifier_opt [ identifier-list ], each
        identifier declared */
     bool structured_binding_follows();
+    bool structured_binding_after_pointers();
     NodeIndex structured_binding_identifiers();
     NodeIndex static_assert_declaration();
     NodeIndex alias_declaration();
@@ -1665,6 +1666,7 @@ class Parser
 
     /* ---- [namespace.udecl], [dcl.asm] */
     NodeIndex using_declaration();
+    NodeIndex attributed_using_declaration(unsigned using_);
     NodeIndex using_declarator();
     NodeIndex asm_declaration();
 

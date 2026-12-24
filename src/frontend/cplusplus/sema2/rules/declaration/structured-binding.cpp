@@ -80,6 +80,28 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
     }
     if (failed)
         return failed.failed();
+    /* ([impl.clang]: the names are declared as without the ptr-operators) */
+    if (parts.pointer) {
+        Type pointer = type;
+        ScratchFrame<SyntaxElement> operators(context.scratch);
+        syntax::structured_binding_pointers(written, &operators);
+        for (SyntaxElement op : operators) {
+            if (op.is_token())
+                pointer = context.pointer_to(pointer);
+            else if (auto built =
+                         ptr_operator(syntax::PtrOperator(op), pointer, false))
+                pointer = *built;
+        }
+        if (parts.lvalue_reference || parts.rvalue_reference)
+            pointer = context.reference_to(pointer, parts.lvalue_reference);
+        context.ill_formed(syntax::structured_binding_bracket(written),
+                           "dcl.struct.bind",
+                           "structured binding declaration cannot be declared "
+                           "with type '{}'; declared type must be 'auto' or "
+                           "reference to 'auto'",
+                           pointer);
+        return type;
+    }
     if (parts.lvalue_reference || parts.rvalue_reference)
         return context.reference_to(type, parts.lvalue_reference);
     return type;

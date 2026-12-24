@@ -558,11 +558,9 @@ NodeIndex Parser::member_declaration_alternative()
     if (at(StandardKeyword::Export))
         return violates("an export-declaration only at namespace scope",
                         "module.interface", position);
-    /* an attribute-specifier-seq before a using-declaration: clang's
-       extension, P9's */
     unsigned after_attributes = attribute_specifier_seq_end(0);
     if (after_attributes && at(StandardKeyword::Using, after_attributes))
-        return beyond_this_step();
+        return attributed_using_declaration(after_attributes);
 
     /* [ext:clang_access_declarations] "using-declaration:
        using-declarator ;": C++03's access declaration, a qualified-id

@@ -83,7 +83,16 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         /* a '<' after a name is read by what the name is (id_expression,
            decl_specifier_seq) */
         unsigned length = 0;
-        switch (classify_name(ahead, &length, false)) {
+        NameClass named = classify_name(ahead, &length, false);
+        /* [stmt.ambig]: X::~X() and X::X(a), no declaration in a block
+           ([dcl.meaning]/1) */
+        if (tokens.files.behavior.sema2 &&
+            (named == NameClass::Constructor ||
+             at(PreprocessingOpOrPunc::Tilde, ahead + length) ||
+             (length > 1 &&
+              at(PreprocessingOpOrPunc::Tilde, ahead + length - 1))))
+            return Reading::Expression;
+        switch (named) {
         case NameClass::Type:
             return Reading::Either;
         /* a concept-name: C<T> is an expression, C auto x a declaration */

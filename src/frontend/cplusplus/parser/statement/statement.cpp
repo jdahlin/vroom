@@ -254,8 +254,9 @@ NodeIndex Parser::statement()
        error even when it names something the parser does not know, as for
        a declaration) */
     if (!unterminated && !failed_with.whatever_the_names &&
-        (failed_with.beyond_step || unknown ||
-         statement_uses_later_grammar(*this, first, position))) {
+        (failed_with.beyond_step ||
+         (!tokens.files.behavior.sema2 &&
+          (unknown || statement_uses_later_grammar(*this, first, position))))) {
         counters.beyond_step++;
         return n;
     }

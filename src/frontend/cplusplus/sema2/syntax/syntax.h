@@ -1110,9 +1110,25 @@ template <class Written> SyntaxElement structured_binding_first(Written d)
     return d;
 }
 
+/* the ptr-operators before its [ that are no references: a `*` token or a
+   PtrOperator */
+template <class Written, class Out>
+void structured_binding_pointers(Written d, Out *out)
+{
+    for (SyntaxElement e : d.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBracket))
+            break;
+        if (e.is(PreprocessingOpOrPunc::Star) ||
+            (!e.is_token() && e.kind() == SyntaxKind::PtrOperator))
+            out->append(e);
+    }
+}
+
 /* its identifiers, in order, and its ref-qualifier */
 struct StructuredBindingParts {
     bool lvalue_reference = false, rvalue_reference = false;
+    /* a ptr-operator that is no reference, before its [ */
+    bool pointer = false;
 };
 template <class Written, class Out>
 StructuredBindingParts structured_binding_parts(Written d, Out *out)
@@ -1128,6 +1144,11 @@ StructuredBindingParts structured_binding_parts(Written d, Out *out)
         if (e.is(PreprocessingOpOrPunc::RightBracket))
             break;
         inside = inside || e.is(PreprocessingOpOrPunc::LeftBracket);
+        parts.pointer =
+            parts.pointer ||
+            (!inside &&
+             (e.is(PreprocessingOpOrPunc::Star) ||
+              (!e.is_token() && e.kind() == SyntaxKind::PtrOperator)));
         if (inside && e.is_identifier())
             out->append(e);
     }

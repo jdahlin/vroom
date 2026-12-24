@@ -779,6 +779,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
        operator.": the object and the member's lookup first (clang reports
        them before the arguments) */
     Optional<MemberLookup> member;
+    if (!name_written.is_token() && QualifiedId::accepts(name_written.kind()))
+        if (syntax::DestructorName name = syntax::destructor_name(name_written);
+            name.type)
+            return own_destructor_call(written, name);
     if (!name_written.is_token() &&
         PostfixOperation::accepts(name_written.kind()))
         if (auto access = PostfixOperation(name_written).member_access()) {

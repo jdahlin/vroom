@@ -763,9 +763,18 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (region->kind() == QualifiedRegion::Kind::Class &&
         !found->first()->as_enumerator() && !found->first()->as_variable() &&
         !found->first()->as_function() && !found->first()->as_template() &&
-        !found->first()->as_data_member() && !found->first()->as_property())
+        !found->first()->as_data_member() && !found->first()->as_property()) {
+        /* [class.qual]/2: "the name is instead considered to name the
+           constructor of class C" */
+        if (region->owner()->name() == name)
+            return context.ill_formed(identifier, "class.qual",
+                                      "qualified reference to '{}' is a "
+                                      "constructor name rather than a type in "
+                                      "this context",
+                                      name);
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
+    }
     /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
        of which the member's class may be one base of several */
     auto data_member = found->first()->as_data_member();

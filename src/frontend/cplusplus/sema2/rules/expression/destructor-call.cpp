@@ -164,6 +164,46 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
     return Optional<Expression>(*made);
 }
 
+/* [class.dtor]/14, [class.mfct.non-static]/3: X::~X() in a member function,
+   (*this).X::~X() */
+Analysed<Expression>
+ExpressionRules::own_destructor_call(PostfixOperationCall written,
+                                     syntax::DestructorName name)
+{
+    Location at = context.location(SyntaxElement(written.node));
+    auto class_ = qualifier(context, name.qualifier);
+    if (!class_)
+        return class_.failure();
+    Optional<Type> named = class_->dependent;
+    if (!named) {
+        auto destroyed = destroyed_qualified(*class_, name.type);
+        if (!destroyed)
+            return destroyed.failure();
+        named = *destroyed;
+    }
+    Optional<Type> own = this_object();
+    if (own && !own->is_dependent() && !named->is_dependent()) {
+        Optional<Class> c = own->as_class();
+        Optional<Class> of = named->as_class();
+        if (!c || !of ||
+            (!same_unqualified(*own, *named) && !c->derives_from(*of)))
+            own = none_value;
+    }
+    if (!own)
+        return context.ill_formed(at, "class.mfct.non-static",
+                                  "call to non-static member function "
+                                  "without an object argument");
+    if (SyntaxElement(written.arguments()))
+        return context.ill_formed(written.arguments(), "class.dtor",
+                                  "a destructor takes no arguments");
+    auto pointer = this_expression(at);
+    if (!pointer)
+        return pointer.failure();
+    Expression object = new (context)
+        Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
+    return destructor_values(at, object, *named, true);
+}
+
 /* [basic.lookup.qual]/6: "the second type-name is looked up in the same
    scope as the first": the type it names, of an object of the scalar type
    `object` */
@@ -345,7 +385,8 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
     /* [temp.inst]: a destructor written and not defined here destroys the
        subobjects where it is, so their destructors are not needed here (one
        defined later marks the class then) */
-    if (!context.within.unevaluated && !of->is_destroyed_elsewhere())
+    if (!context.within.unevaluated && !of->is_pattern() &&
+        !of->is_destroyed_elsewhere())
         context.mark_constructed(*of, at);
     return new (context) DestructorCall(at, object, Type::of_class(*of),
                                         !qualified && virtual_destructor(*of));

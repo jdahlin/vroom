@@ -569,7 +569,10 @@ Type Expression::destroyed_type() const
 
 bool Expression::destroys_dependent() const
 {
-    return destroyed_type().is_dependent() || operand().is_type_dependent();
+    /* (the class template's own class, [temp.dep.type]/1) */
+    auto c = destroyed_type().as_class();
+    return destroyed_type().is_dependent() || operand().is_type_dependent() ||
+           (c && c->is_pattern());
 }
 
 bool Expression::destroys_virtually() const

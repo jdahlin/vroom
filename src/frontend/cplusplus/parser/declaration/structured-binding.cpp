@@ -55,6 +55,24 @@ bool Parser::structured_binding_follows()
            !at(PreprocessingOpOrPunc::LeftBracket, i + 1);
 }
 
+/* [impl.clang] ptr-operators between the decl-specifier-seq and the [,
+   which the analysis rejects ("declared type must be 'auto' or reference
+   to 'auto'") */
+bool Parser::structured_binding_after_pointers()
+{
+    if (!at_ptr_operator())
+        return false;
+    TentativeParse attempt(*this);
+    while (!failed() && at_ptr_operator()) {
+        Derivation kind = Derivation::None;
+        ptr_operator(&kind);
+    }
+    return !failed() && at(PreprocessingOpOrPunc::LeftBracket) &&
+           at_identifier(1) &&
+           (at(PreprocessingOpOrPunc::Comma, 2) ||
+            at(PreprocessingOpOrPunc::RightBracket, 2));
+}
+
 /*
  * ref-qualifier_opt [ identifier-list ]: the tokens are added to the
  * caller's node, the identifier-list is a node when it has more than one
@@ -65,6 +83,11 @@ NodeIndex Parser::structured_binding_identifiers()
 {
     if (!tokens.files.behavior.has(LanguageFeature::StructuredBindings))
         return beyond_this_step();
+    if (!structured_binding_follows())
+        while (!failed() && at_ptr_operator()) {
+            Derivation kind = Derivation::None;
+            ptr_operator(&kind);
+        }
     if (!accept(PreprocessingOpOrPunc::Ampersand))
         accept(PreprocessingOpOrPunc::AmpersandAmpersand);
     add_token(); /* [ */

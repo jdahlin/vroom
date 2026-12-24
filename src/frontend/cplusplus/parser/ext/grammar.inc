@@ -311,6 +311,8 @@ PRODUCTION(gnu_thread_local, "storage-class-specifier", "__thread")
 
 PRODUCTION(clang_using_declarator_attributes, "using-declaration",
            "using using-declarator-list attribute-specifier-seq ;")
+PRODUCTION(clang_using_declarator_attributes, "using-declaration",
+           "attribute-specifier-seq using using-declarator-list ;")
 PRODUCTION(clang_using_declarator_attributes, "using-declarator-list",
            "using-declarator-list attribute-specifier-seq")
 PRODUCTION(clang_access_declarations, "using-declaration", "using-declarator ;")

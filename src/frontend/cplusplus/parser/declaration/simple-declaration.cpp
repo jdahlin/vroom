@@ -212,8 +212,10 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
     /* a declaration that named something the parser does not know may have
        failed for what the name is (a type, a template): a later step's */
     if (!limit && !failed_with.whatever_the_names &&
-        (failed_with.beyond_step || unknown_name ||
-         uses_later_grammar(*this, first, position, false))) {
+        (failed_with.beyond_step ||
+         (!tokens.files.behavior.sema2 &&
+          (unknown_name ||
+           uses_later_grammar(*this, first, position, false))))) {
         /* whatever grammar its tokens are, a declaration ends with ';' or
            with the '}' of its own braces: one that runs into the '}' of
            the region it is in is erroneous in every step (the splitter
@@ -285,9 +287,7 @@ NodeIndex Parser::declaration_alternative()
                      LiteralKind::StringLiteral)
             n = linkage_specification();
         else if (at(StandardKeyword::Using, after_attributes))
-            /* before a using-declaration or alias-declaration: clang's
-               extension, P9's */
-            return beyond_this_step();
+            n = attributed_using_declaration(after_attributes);
         else if (deduction_guide_follows())
             n = deduction_guide();
         else
@@ -427,7 +427,9 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         add_token();
         return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
     }
-    if (structured_binding_follows()) {
+    if (structured_binding_follows() ||
+        (tokens.files.behavior.sema2 && specifiers.node &&
+         structured_binding_after_pointers())) {
         /* attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt
            [ identifier-list ] initializer ; */
         if (!specifiers.node) {
