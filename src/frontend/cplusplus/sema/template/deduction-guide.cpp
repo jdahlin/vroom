@@ -132,6 +132,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
                      first, parameters.size());
     record.declarator = n;
     record.guide_of = ct;
+    record.default_arguments = trailing_default_arguments(function_parameters);
     entity_table[record.entity].type = type;
     if (!is_namespace(declared_or_none(outer)))
         entity_table[record.entity].inline_ = true;
@@ -174,6 +175,8 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
                              n, index, first, 0);
             record.declarator = n;
             record.guide_of = ct;
+            record.default_arguments =
+                trailing_default_arguments(function_parameters);
             entity_table[record.entity].type = type;
             if (!is_namespace(declared_or_none(outer)))
                 entity_table[record.entity].inline_ = true;
@@ -398,6 +401,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
                                            index, first, parameters.size());
     record.declarator = ctor.parameters();
     record.guide_of = ct;
+    record.default_arguments = trailing_default_arguments(function_parameters);
     record.implicit_guide = true;
     record.explicit_guide = is_explicit;
     record.explicit_conditional = is_conditional;

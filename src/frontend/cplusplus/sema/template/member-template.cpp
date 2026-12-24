@@ -361,12 +361,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument, which a call may leave out (deduce_from_call) and its
        specializations take (instantiate) */
-    for (const ParameterMeaning &p : function_parameters) {
-        if (!p.default_argument)
-            record.default_arguments = 0;
-        else
-            record.default_arguments++;
-    }
+    record.default_arguments = trailing_default_arguments(function_parameters);
     record.gnu_flags = attributes.gnu_flags;
     record.enable_if = attributes.enable_if;
     record.abi_tag = attributes.abi_tag;
