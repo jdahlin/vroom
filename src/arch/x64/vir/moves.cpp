@@ -973,6 +973,19 @@ VPRIV void vx_edge_moves(X64VirContext *context, uint32_t g)
     }
 }
 
+/* t's label for the code being lowered: behind the save point a return in front of it is a copy,
+   with the epilogue */
+VPRIV uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t)
+{
+    if (context->save_point == VIR_BLOCK_NONE ||
+        context->is_before_save_point ||
+        vir::block_dominates(context->function, context->save_point, t))
+        return context->label[t];
+    if (!context->copy_labels[t])
+        context->copy_labels[t] = virbuild_walk_label_new(context->context);
+    return context->copy_labels[t];
+}
+
 /* Put edge copies out of line. Branches without copies name their real block. */
 VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
                                    uint32_t k, uint32_t target)
@@ -980,7 +993,7 @@ VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
     if (g == VIR_BLOCK_NONE || !context->allocation->edge[g].count)
-        return context->label[context->chase[target]];
+        return x64_vir_block_label(context, context->chase[target]);
     if (!context->edge_labels[g])
         context->edge_labels[g] = virbuild_walk_label_new(context->context);
     return context->edge_labels[g];
@@ -996,7 +1009,14 @@ VPRIV uint32_t x64_vir_block_next(const X64VirContext *context)
     while (++p < nb && context->order[p] &&
            context->chase[context->order[p]] != context->order[p])
         ;
-    return p < nb ? context->order[p] : VIR_BLOCK_NONE;
+    if (p >= nb)
+        return VIR_BLOCK_NONE;
+    /* (at the save point what is asked for of edge blocks comes first) */
+    if (context->order[p] == context->save_point)
+        for (uint32_t g = 0; g < context->allocation->edge_count; g++)
+            if (context->edge_labels[g])
+                return VIR_BLOCK_NONE;
+    return context->order[p];
 }
 
 VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
@@ -1004,7 +1024,12 @@ VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
 {
     uint32_t t = context->chase[target], next = x64_vir_block_next(context);
 
-    if (vir::layout_duplicate(context->function, context->loops,
+    /* (the code behind the save point runs behind the prologue: no copy in front of it) */
+    const bool into_frame =
+        context->is_before_save_point &&
+        vir::block_dominates(context->function, context->save_point, t);
+    if (!into_frame &&
+        vir::layout_duplicate(context->function, context->loops,
                               context->rotations, b, t, next, context->dup,
                               !context->context->unit->cleanups_disabled)) {
         context->dup++;
@@ -1013,6 +1038,6 @@ VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
         return;
     }
     if (t != next)
-        x64_jump(context->context, context->label[t]);
+        x64_jump(context->context, x64_vir_block_label(context, t));
 }
 } // namespace codegen

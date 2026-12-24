@@ -275,6 +275,50 @@ static bool virbuild_block_tops_loop(const VirbuildLowering *d, uint32_t b)
     return false;
 }
 
+/* whether block k is a return and nothing else: code behind the save point gets a copy of it */
+static bool virbuild_block_only_returns(const vir::Function *f,
+                                        const vir::Block &k)
+{
+    return !(k.flags & vir::VirBlockFlagAddr) &&
+           k.insn_count - k.parameter_count == 1 &&
+           f->insns[k.first + k.insn_count - 1].op == vir::Op::Ret;
+}
+
+VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
+                                         uint32_t save)
+{
+    vir::Function *f = d->f;
+    uint32_t n = f->block_count, before = 0, behind = 0;
+
+    if (save == VIR_BLOCK_NONE)
+        return save;
+    for (auto b : common::vspan(d->order, n))
+        if (vir::block_dominates(f, save, b))
+            d->path[behind++] = b;
+        else
+            d->order[before++] = b;
+    memcpy(&d->order[before], d->path,
+           static_cast<size_t>(behind) * sizeof *d->path);
+    for (uint32_t p = 0; p < n; p++)
+        d->position[d->order[p]] = p;
+    /* (never the case in dominator order; the order stays) */
+    if (d->chase[save] != save || d->order[before] != save)
+        return VIR_BLOCK_NONE;
+    for (uint32_t p = before; p < n; p++) {
+        const vir::Block &k = f->blocks[d->order[p]];
+        vir::Insn t = f->insns[k.first + k.insn_count - 1];
+        vir::OperandIterator it{};
+        uint32_t *x = nullptr;
+
+        vir::operand_iterator_init(&it, f, &t, true);
+        while ((x = vir::operand_iterator_next(&it)))
+            if (!vir::block_dominates(f, save, d->chase[*x]) &&
+                !virbuild_block_only_returns(f, f->blocks[d->chase[*x]]))
+                return VIR_BLOCK_NONE;
+    }
+    return save;
+}
+
 VPRIV void virbuild_lower_body(const VirbuildLowering *d)
 {
     const VirbuildLoweringTarget *t = d->target;
@@ -293,11 +337,10 @@ VPRIV void virbuild_lower_body(const VirbuildLowering *d)
 
         if (b && d->chase[b] != b)
             continue; /* (a block every branch goes past: not emitted) */
-        if (!cold && b && (f->blocks[b].flags & vir::VirBlockFlagCold)) {
-            cold = true;
-            if (t->before_cold)
-                t->before_cold(d->ctx);
-        }
+        if (!cold && b && (f->blocks[b].flags & vir::VirBlockFlagCold))
+            cold = !t->before_cold || t->before_cold(d->ctx, b);
+        if (t->before_label)
+            t->before_label(d->ctx, b);
         if (t->loop_align && d->optimize && virbuild_block_tops_loop(d, b))
             t->loop_align(d->ctx);
         t->label(d->ctx, d->block_label[b]);

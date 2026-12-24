@@ -527,7 +527,7 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
     X(rotate_loops, "rotate-loops",                                            \
       1) /* the lowering puts a loop's test at its end */                      \
     X(shrink_wrap, "shrink-wrap",                                              \
-      2) /* arm64: the prologue moves to the paths that need a frame */        \
+      1) /* the prologue moves to the paths that need a frame */               \
     X(vectorize, "vectorize",                                                  \
       2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                    \
     X(hoist_loop_constants, "hoist-loop-constants",                            \

@@ -164,7 +164,9 @@ enum {
     X64OpProbe, /* Windows: the stack pages rax bytes below rsp touched (callq ___chkstk_ms; it keeps every register) */
     X64OpFrameaddr, /* the Windows frame: r0 = rbp less its save area (print.c), the unwinder's establisher frame */
     X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *%rax) */
-    X64OpReturn, /* the epilogue and the return, in front of the cold blocks (else they are the end) */
+    X64OpReturn, /* the epilogue and the return, in front of the cold blocks (else they are the end);
+                   condition 1: the return alone, in front of the prologue */
+    X64OpPrologue, /* the frame is made here, not at the entry (shrink-wrapping) */
     X64OpAlum, /* r0 = r2 op [r1 + off]: sz 4 or 8, op by cond: X64OpAdd, X64OpSub, X64OpAnd,
                   X64OpOr, X64OpXor or X64OpImul; a frame slot read as the operand (two-address:
                   a mov r0, r2 in front, then r2 is r0) */

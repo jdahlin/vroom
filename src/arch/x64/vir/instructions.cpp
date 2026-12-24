@@ -3258,7 +3258,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
                 r2->condition = X64ConditionP;
                 r2->label = go;
-                if (other == context->label[context->chase[other_target]])
+                if (other ==
+                    x64_vir_block_label(context, context->chase[other_target]))
                     x64_vir_goto_emit(context, b, other_target);
                 else
                     x64_jump(e, other);
@@ -3294,7 +3295,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         Record *r = x64_record_emit(e, X64OpJcc);
         r->condition = cc;
         r->label = yes;
-        if (no == context->label[context->chase[nt]])
+        if (no == x64_vir_block_label(context, context->chase[nt]))
             x64_vir_goto_emit(context, b, nt);
         else
             x64_jump(e, no);
@@ -3306,7 +3307,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             !x64_vir_passes_wide(context->function,
                                  context->function->signature, true))
             x64_vir_text_append(context, "\tvzeroupper\n");
-        x64_jump(e, context->ret);
+        if (context->is_before_save_point)
+            x64_record_emit(e, X64OpReturn)->condition = 1;
+        else
+            x64_jump(e, context->ret);
         return;
     case vir::Op::Trap:
         x64_record_emit(e, X64OpUd2);

@@ -358,8 +358,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
    per function.
 11. **Lowering** (`arch/a64/vir/`, `arch/x64/vir/`): block layout with loop
     rotation (the test at the bottom of a loop) and duplication of a loop's
-    entry test; on arm64, shrink-wrapping (the prologue only on the paths
-    that need a frame; not with `-fasynchronous-unwind-tables` on ELF).
+    entry test; shrink-wrapping (the prologue only on the paths
+    that need a frame, from `-O1`; arm64: not with `-fasynchronous-unwind-tables` on ELF).
 12. **Records**: the same clean-up passes as `-O1`.
 
 ### The vectorizer (`-O2` and up)
@@ -390,7 +390,7 @@ up.  An option overrides the level whatever their order.  The VIR clean-up passe
 | Option | From | What it does |
 |---|---|---|
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
-| `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
+| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
 | `-faddress-clone` | `-O1` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |

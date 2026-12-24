@@ -112,6 +112,12 @@ struct X64VirContext {
     uint8_t *uses;
     const vir::Loops *loops;
     uint32_t *order, *position, *rotations, *chase, block_current;
+    /* shrink-wrapping: the block the prologue stands in front of (VIR_BLOCK_NONE: at the entry),
+       whether the code being lowered runs in front of it, and per block in front of it the label
+       of the copy that code behind it goes to (0 none) */
+    uint32_t save_point;
+    bool is_before_save_point;
+    uint32_t *copy_labels;
     bool map;
     unsigned probe, site;
     uint32_t map_block, map_value;
@@ -265,6 +271,7 @@ VPRIV void vx_edge_moves(X64VirContext *context6, uint32_t g);
 VPRIV uint32_t x64_vir_edge_target(X64VirContext *context7, uint32_t b,
                                    uint32_t k, uint32_t target);
 VPRIV uint32_t x64_vir_block_next(const X64VirContext *context8);
+VPRIV uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t);
 VPRIV void x64_vir_goto_emit(X64VirContext *context9, uint32_t b,
                              uint32_t target);
 VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v);

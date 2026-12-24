@@ -14,6 +14,13 @@
 namespace codegen
 {
 
+static bool x64_vir_is_before_save_point(const X64VirContext *context,
+                                         uint32_t b)
+{
+    return context->save_point != VIR_BLOCK_NONE &&
+           !vir::block_dominates(context->function, context->save_point, b);
+}
+
 /* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
 
 static void vx_target_block_begin(void *ctx, uint32_t b)
@@ -41,6 +48,8 @@ static void vx_target_block_enter(void *ctx, uint32_t b)
 
     l->block_current = b;
     l->may_fall_through = true;
+    if (b == l->save_point)
+        x64_record_emit(l->context, X64OpPrologue);
 }
 
 static void vx_target_instruction(void *ctx, uint32_t b, uint32_t i,
@@ -88,31 +97,33 @@ static void vx_target_loop_align(void *ctx)
 
 /* The epilogue in front of the cold blocks, so that the last block that returns falls into it: only
    where something returned before them.  (Windows' unwinder and an interrupt handler's want it at the end.) */
-static void vx_target_before_cold(void *ctx)
+static bool vx_target_before_cold(void *ctx, uint32_t b)
 {
     auto *l = static_cast<X64VirContext *>(ctx);
     X64LoweringContext *x = l->context->x64_context;
     bool returns = false;
 
+    if (x64_vir_is_before_save_point(l, b))
+        return false;
     if (x->winframe || x->interrupt || x64_tail_ref(l->context))
-        return;
+        return true;
     for (uint32_t k = 0; k < x->record_count; k++)
         returns = returns || (x->records[k].opcode == X64OpJmp &&
                               x->records[k].label == l->ret);
     if (!returns)
-        return;
+        return true;
     x64_label(l->context, l->ret);
     l->return_record = x->record_count;
     /* (where the hidden result pointer goes to rax: known when all is lowered) */
     x64_record_emit(l->context, X64OpBarrier);
     x64_record_emit(l->context, X64OpReturn);
     x->returns_in_body = true;
+    return true;
 }
 
-/* the edge blocks, all after the last block: a label, the edge's moves, a jump */
-static void vx_target_after_blocks(void *ctx)
+/* the edge blocks asked for: a label, the edge's moves, a jump */
+static void vx_edge_blocks(X64VirContext *l)
 {
-    auto *l = static_cast<X64VirContext *>(ctx);
     const vir::AllocOut *o = l->allocation;
 
     for (uint32_t g = 0; g < o->edge_count; g++)
@@ -120,9 +131,45 @@ static void vx_target_after_blocks(void *ctx)
             const vir::AllocEdge *edge = &o->edge[g];
 
             virbuild_lower_edge_block(&l->drv, l->edge_labels[g], g);
+            l->edge_labels[g] = 0;
             l->may_fall_through = false;
             l->drv.mark_depth++; /* (a copy here marks nothing) */
             x64_vir_goto_emit(l, edge->from, edge->to);
+            l->drv.mark_depth--;
+        }
+}
+
+/* the edge blocks of what runs in front of the save point stand in front of the prologue */
+static void vx_target_before_label(void *ctx, uint32_t b)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+
+    if (b == l->save_point)
+        vx_edge_blocks(l);
+    l->is_before_save_point = x64_vir_is_before_save_point(l, b);
+}
+
+static void vx_target_order_adjust(void *ctx)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+
+    l->save_point = virbuild_save_point_order(&l->drv, l->save_point);
+}
+
+/* after the last block: the edge blocks, and the copies of the returns in front of the save point */
+static void vx_target_after_blocks(void *ctx)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+
+    vx_edge_blocks(l);
+    if (l->save_point == VIR_BLOCK_NONE)
+        return;
+    for (uint32_t b = 0; b < l->function->block_count; b++)
+        if (l->copy_labels[b]) {
+            x64_label(l->context, l->copy_labels[b]);
+            l->block_current = b;
+            l->drv.mark_depth++;
+            virbuild_lower_block(&l->drv, b);
             l->drv.mark_depth--;
         }
 }
@@ -136,7 +183,9 @@ static const VirbuildLoweringTarget vx_lowering_target = {
     .edge_moves = vx_target_edge_moves,
     .label = vx_target_label,
     .loop_align = vx_target_loop_align,
+    .order_adjust = vx_target_order_adjust,
     .before_cold = vx_target_before_cold,
+    .before_label = vx_target_before_label,
     .after_blocks = vx_target_after_blocks,
     /* unresolved differences from arm64 (Q-VIRB-02) */
     .params_in_loop = true,
@@ -563,8 +612,14 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                                      x64_vir_context.has_returns_twice,
                                  .entry = selected_2,
                                  .entry_context = &entries};
+    /* (a result in memory: its address is kept in the frame from the entry on) */
+    options.shrink =
+        spframe && e->unit->options->optimize.shrink_wrap &&
+        !x64_vir_context.has_returns_twice &&
+        VIR_GROUP_KIND(f->extra[f->signature + 1]) != vir::VirGroupSret;
     const vir::AllocOptions *dopt = nullptr;
-    if (x64_vir_context.map || x64_vir_context.has_returns_twice) {
+    if (options.shrink || x64_vir_context.map ||
+        x64_vir_context.has_returns_twice) {
         dopt = &options;
     } else {
         dopt = nullptr;
@@ -624,6 +679,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         fprintf(stderr, "%.*s", static_cast<int>(pb.n), selected_3);
         free(pb.p);
     }
+    x64_vir_context.save_point = VIR_BLOCK_NONE;
+    if (options.shrink && allocated)
+        x64_vir_context.save_point = context->allocation.save_point;
     if (r10) {
         x64_vir_context.general_temporary = R11;
     } else {
@@ -785,7 +843,10 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     uint32_t *layout = context->lowering_layout =
         static_cast<uint32_t *>(common::vector_reserve(
             context->lowering_layout, &context->lowering_layout_capacity,
-            5 * f->block_count, sizeof(uint32_t)));
+            6 * f->block_count, sizeof(uint32_t)));
+    x64_vir_context.copy_labels = layout + 5 * f->block_count;
+    memset(x64_vir_context.copy_labels, 0,
+           f->block_count * sizeof *x64_vir_context.copy_labels);
     x64_vir_context.order = layout;
     x64_vir_context.position = layout + f->block_count;
     x64_vir_context.rotations = layout + 2 * f->block_count;
