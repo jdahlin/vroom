@@ -368,7 +368,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
   innermost loops of straight-line bodies with 4- and 8-byte elements at
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
-  sums and ordered floating-point reductions (no reassociation).  A loop whose
+  sums, counted comparisons (`n += a[i] < b`) and ordered floating-point
+  reductions (no reassociation); shifts by a constant, `int` from `float`, and
+  the smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
   a search (a maximum and its index).  Loops over 2-byte elements become
   eight lanes (`i16x8`) when the stored values need only add, subtract, and,

@@ -650,6 +650,14 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                          static_cast<unsigned>(in->flags & 15));
         return;
     }
+    if ((op == vir::Op::Shl || op == vir::Op::Lshr || op == vir::Op::Ashr) &&
+        vir::type_is_vector(in->type) &&
+        f->insns[in->b].op != vir::Op::Iconst) {
+        vir::verify_fail(v, "T2", b, i,
+                         "%s: the count of a vector's shift is not a constant",
+                         oi->name);
+        return;
+    }
     /* T4: widths */
     {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);

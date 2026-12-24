@@ -1351,14 +1351,23 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
                       false);
     }
     if (float_from) {
+        /* (to 32 bits where every number of the result's type is one there: the shorter
+           instruction, and one the vectorizer has lanes for) */
+        const bool narrow = scalar_size(to) < 4 ||
+                            (scalar_size(to) == 4 && scalar_is_signed(to));
         vir::Type wide = vir::Type::I64;
+        Scalar made = Scalar::I64;
+        if (narrow) {
+            wide = vir::Type::I32;
+            made = Scalar::I32;
+        }
         vir::Op o = vir::Op::F2u;
         /* (x86-64 has no f2u to 64 bits: a narrower unsigned result is the
            signed one's low bits) */
         if (scalar_is_signed(to) || (x86_64 && scalar_size(to) < 8))
             o = vir::Op::F2s;
         Value w = emit_of<vir::Op::F2u, vir::Op::F2s>(o, wide, 0, a);
-        return convert(w, Scalar::I64, to);
+        return convert(w, made, to);
     }
     if (t == vir::Type::Ptr || a.type == vir::Type::Ptr) {
         if (a.type == t)

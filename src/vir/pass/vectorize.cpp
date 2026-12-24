@@ -566,6 +566,18 @@ void classify_additive(State *state, const vir::Insn &in, uint32_t q,
     }
 }
 
+/* the kind of a shift of lanes: 32-bit ones, all by one constant (a count of its own per lane is
+   an instruction SSE2 has not) */
+void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
+                    Info *r)
+{
+    r->kind = Kind::Bad;
+    if (in.type == vir::Type::I32 && state->ity == vir::Type::I32 &&
+        state->lg == 2 && info_is_lane(o[0]) && info_is_constant(o[1]) &&
+        o[1]->constant >= 0 && o[1]->constant < 32)
+        r->kind = Kind::Vec;
+}
+
 /* the kind of a mul or shl */
 void classify_multiplicative(State *state, const vir::Insn &in, uint32_t q,
                              Operands &o, bool allinv, Info *r)
@@ -614,6 +626,8 @@ void classify_multiplicative(State *state, const vir::Insn &in, uint32_t q,
             r->kind = Kind::Bad;
     } else if (allinv) {
         info_opaque_set(state, q, r);
+    } else if (in.op == vir::Op::Shl) {
+        classify_shift(state, in, o, r);
     } else if (in.op == vir::Op::Mul && in.type == vir::Type::I32 &&
                state->ity == vir::Type::I32 && info_is_lane(o[0]) &&
                info_is_lane(o[1])) {
@@ -659,9 +673,12 @@ void classify_extension(State *state, const vir::Insn &in, uint32_t q,
                   .step = o[0]->step,
                   .term_value = q,
                   .term_factor = 1};
-    } else if (state->lg == 1 && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= 1 &&
-               info_is_lane(o[0])) {
-        r->kind = Kind::Vec; /* (the low half is kept) */
+    } else if (info_is_lane(o[0]) &&
+               ((state->lg == 2 && in.type == vir::Type::I32 &&
+                 f->insns[w[0]].type == vir::Type::I32) ||
+                (state->lg == 1 && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= 1))) {
+        r->kind = Kind::
+            Vec; /* (a mask or two shifts; 16-bit lanes: the low half is kept) */
     } else if (from_i32 && state->ity == vir::Type::I32 && info_is_lane(o[0])) {
         r->kind = Kind::
             W32; /* (the walker selects int values as i64 and truncates) */
@@ -797,7 +814,9 @@ bool insn_classify(State *state, uint32_t q)
         }
     for (uint32_t i = 0; i < state->reduction_count && !done; i++)
         if (state->reductions[i].update == q) {
-            if (!info_is_lane(info_get(state, state->reductions[i].operand)))
+            const Info *operand = info_get(state, state->reductions[i].operand);
+
+            if (!info_is_lane(operand) && operand->kind != Kind::Mask)
                 return vectorize_reject(state, "a sum of what is not a lane");
             r.kind = Kind::Redupd;
             done = true;
@@ -812,6 +831,13 @@ bool insn_classify(State *state, uint32_t q)
         case vir::Op::Mul:
         case vir::Op::Shl:
             classify_multiplicative(state, in, q, o, allinv, &r);
+            break;
+        case vir::Op::Lshr:
+        case vir::Op::Ashr:
+            if (allinv)
+                info_opaque_set(state, q, &r);
+            else
+                classify_shift(state, in, o, &r);
             break;
         case vir::Op::And:
         case vir::Op::Or:
@@ -932,12 +958,18 @@ bool insn_classify(State *state, uint32_t q)
                                     !o[0]->is_unsigned)),
                               &r);
             break;
+        case vir::Op::F2s:
+            classify_lanewise(state, q, allinv,
+                              fp_lanes_allowed(state) && state->lg == 2 &&
+                                  in.type == vir::Type::I32 &&
+                                  f->insns[w[0]].type == vir::Type::F32 &&
+                                  info_is_lane(o[0]),
+                              &r);
+            break;
         case vir::Op::Sdiv:
         case vir::Op::Udiv:
         case vir::Op::Srem:
         case vir::Op::Urem:
-        case vir::Op::Lshr:
-        case vir::Op::Ashr:
         case vir::Op::Umulhi:
         case vir::Op::Smulhi:
         case vir::Op::Clz:
@@ -945,7 +977,6 @@ bool insn_classify(State *state, uint32_t q)
         case vir::Op::Popcnt:
         case vir::Op::Bswap:
         case vir::Op::U2f:
-        case vir::Op::F2s:
         case vir::Op::F2u:
         case vir::Op::Fext:
         case vir::Op::Ftrunc:
@@ -1780,6 +1811,33 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
         if (!(a = vector_make(state, in.a)) || !(b = vector_make(state, in.b)))
             return 0;
         return insn_append(state, vb, in.op, vt, 0, a, b, 0);
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+        if (!(a = vector_make(state, in.a)))
+            return 0;
+        return insn_append(state, vb, in.op, vt, 0, a,
+                           constant_integer(state, vb, vir::Type::I32,
+                                            info_get(state, in.b)->constant),
+                           0);
+    case vir::Op::Ext: { /* (from the low bits of an i32 lane) */
+        const int64_t width = 8 << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+
+        if (!(a = vector_make(state, in.a)) || width >= 32)
+            return a;
+        if (!(in.flags & vir::VirInsnFlagMs)) {
+            uint32_t vph = state->vector_header_block;
+
+            b = insn_append(state, vph, vir::Op::Vsplat, vt, 0,
+                            constant_integer(state, vph, vir::Type::I32,
+                                             (int64_t{1} << width) - 1),
+                            0, 0);
+            return insn_append(state, vb, vir::Op::And, vt, 0, a, b, 0);
+        }
+        b = constant_integer(state, vb, vir::Type::I32, 32 - width);
+        a = insn_append(state, vb, vir::Op::Shl, vt, 0, a, b, 0);
+        return insn_append(state, vb, vir::Op::Ashr, vt, 0, a, b, 0);
+    }
     case vir::Op::Fma:
         if (!(a = vector_make(state, in.a)) ||
             !(b = vector_make(state, in.b)) || !(c = vector_make(state, in.c)))
@@ -1812,6 +1870,10 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
             return 0;
         }
         return insn_append(state, vb, vir::Op::Vs2f, vt, 0, a, 0, 0);
+    case vir::Op::F2s:
+        if (!(a = vector_make(state, in.a)))
+            return 0;
+        return insn_append(state, vb, vir::Op::Vf2s, vt, 0, a, 0, 0);
     case vir::Op::Select: {
         uint32_t m = 0, bound = 0;
 
@@ -2638,7 +2700,14 @@ bool reduction_update_build(State *state, uint32_t q, const vir::Insn &in)
         bool real = state->insn(reduction->parameter).type == state->fty;
         bool direct = real && ordered_load_direct(state, reduction->operand);
 
-        if (!direct && !(x = vector_make(state, reduction->operand)))
+        /* a comparison counted: its mask is -1 where the scalar loop adds 1 */
+        bool counted = info_get(state, reduction->operand)->kind == Kind::Mask;
+
+        if (counted)
+            x = mask_make(state, reduction->operand);
+        else if (!direct)
+            x = vector_make(state, reduction->operand);
+        if (!direct && !x)
             return false;
         if (real) {
             /* Preserve the scalar recurrence, including rounding at every step. */
@@ -2679,8 +2748,14 @@ bool reduction_update_build(State *state, uint32_t q, const vir::Insn &in)
             }
             reduction->accumulator_next = acc;
         } else {
+            vir::Op op = in.op;
+
+            if (counted && op == vir::Op::Add)
+                op = vir::Op::Sub;
+            else if (counted)
+                op = vir::Op::Add;
             reduction->accumulator_next =
-                insn_append(state, vb, in.op, vector_type(state, state->ity), 0,
+                insn_append(state, vb, op, vector_type(state, state->ity), 0,
                             reduction->accumulator, x, 0);
         }
     }

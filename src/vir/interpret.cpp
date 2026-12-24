@@ -1168,6 +1168,17 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         }
         return true;
     }
+    case vir::Op::Vf2s:
+        for (uint32_t i = 0; i < n; i++) {
+            const double x = trunc(as_f32(lane_get(a, t, i)));
+
+            if (!(x >= -2147483648.0 && x <= 2147483647.0)) { /* (or a NaN) */
+                fail(vir::RunStatus::Ub, "vf2s of a value out of range");
+                return false;
+            }
+            lane_set(r, t, i, static_cast<uint32_t>(static_cast<int32_t>(x)));
+        }
+        return true;
     case vir::Op::Vs2f:
         for (uint32_t i = 0; i < n; i++) {
             int64_t x = sign_extend(lane_get(a, t, i), w);
@@ -1210,6 +1221,13 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
                 z = 0;
                 if (b.lo < w)
                     z = x >> b.lo;
+                break;
+            case vir::Op::Shl:
+                z = x << (b.lo & (w - 1));
+                break;
+            case vir::Op::Ashr:
+                z = static_cast<uint64_t>(sign_extend(x, w) >>
+                                          (b.lo & (w - 1)));
                 break;
             case vir::Op::Udiv:
                 if (!y) {
@@ -1510,7 +1528,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Or:
     case vir::Op::Xor:
     case vir::Op::Udiv:
+    case vir::Op::Shl:
     case vir::Op::Lshr:
+    case vir::Op::Ashr:
     case vir::Op::Umulhi:
     case vir::Op::Neg:
     case vir::Op::Not:
@@ -1523,8 +1543,6 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Sdiv:
     case vir::Op::Srem:
     case vir::Op::Urem:
-    case vir::Op::Shl:
-    case vir::Op::Ashr:
     case vir::Op::Rotl:
     case vir::Op::Smulhi:
     case vir::Op::Clz:
@@ -1854,6 +1872,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Vfcmp:
     case vir::Op::Vbitsel:
     case vir::Op::Vs2f:
+    case vir::Op::Vf2s:
     case vir::Op::Vrev:
     case vir::Op::Vreduce:
     case vir::Op::Vinsert:

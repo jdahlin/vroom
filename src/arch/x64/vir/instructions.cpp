@@ -1230,7 +1230,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     if (i->op == vir::Op::Fmin || i->op == vir::Op::Fmax) {
-        x64_vir_simd_emit(context, x64_vir_scalar_mnemonic(*i), d, a, c);
+        if (vir::type_is_vector(i->type))
+            vector_operation_emit(context, *i, d, a, c);
+        else
+            x64_vir_simd_emit(context, x64_vir_scalar_mnemonic(*i), d, a, c);
         return;
     }
     if (alu[std::to_underlying(i->op)]) {
@@ -2215,13 +2218,20 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Lshr:
     case vir::Op::Ashr: {
         int64_t count = 0;
-        if (vir::type_is_vector(i->type)) { /* (i16x8, by a constant) */
+        if (vir::type_is_vector(i->type)) { /* (by a constant) */
             std::array<char, 48> text = {};
+            const char *name = "psrad";
             x64_vir_value_immediate(context->function, i->b, &count);
             if (d != a)
                 x64_record_emit_three_registers(e, X64OpMov, 16, d, a,
                                                 X64RegisterNone);
-            snprintf(text.data(), sizeof text, "\tpsrlw\t$%d, %%xmm%d\n",
+            if (i->type == vir::Type::I16x8)
+                name = "psrlw";
+            else if (i->op == vir::Op::Shl)
+                name = "pslld";
+            else if (i->op == vir::Op::Lshr)
+                name = "psrld";
+            snprintf(text.data(), sizeof text, "\t%s\t$%d, %%xmm%d\n", name,
                      static_cast<int>(count), d - Xmm0);
             x64_vir_text_append(context, text.data());
             return;
@@ -2577,6 +2587,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                             X64RegisterNone);
         }
         return;
+    case vir::Op::Vf2s: {
+        std::array<char, 48> text = {};
+        snprintf(text.data(), sizeof text, "\tcvttps2dq %%xmm%d, %%xmm%d\n",
+                 a - Xmm0, d - Xmm0);
+        x64_vir_text_append(context, text.data());
+        return;
+    }
     case vir::Op::Vs2f:
         if (i->type == vir::Type::F32x4) {
             std::array<char, 100> text;

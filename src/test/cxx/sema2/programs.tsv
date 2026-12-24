@@ -3588,6 +3588,7 @@ vector-shuffle-registers	compiles
 vector-shuffle-sizes	compiles
 vector-size-specifier	compiles
 vector-type-overload	compiles
+vectorized-lanes	compiles
 vir-direct-aggregate-calls	compiles
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles

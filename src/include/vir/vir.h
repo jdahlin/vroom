@@ -265,6 +265,7 @@ enum class Op : uint8_t {
     Fmax = 115, /* x86-64: a > b ? a : b (b where equal or unordered) */
     Umulwide =
         116, /* x86-64: the unsigned 128-bit product of a and b: proj 0 its low half, 1 its high */
+    Vf2s = 117,        /* float lanes to signed i32 ones, toward zero */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;

@@ -116,6 +116,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Vbitsel:
     case vir::Op::X86Dot:
     case vir::Op::Vs2f:
+    case vir::Op::Vf2s:
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
@@ -359,6 +360,18 @@ VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in)
          .qwords = "",
          .floats = "divps",
          .doubles = "divpd"},
+        {.op = vir::Op::Fmin,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "minps",
+         .doubles = "minpd"},
+        {.op = vir::Op::Fmax,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "maxps",
+         .doubles = "maxpd"},
     });
     for (const Row &row : rows) {
         if (row.op != in.op)
