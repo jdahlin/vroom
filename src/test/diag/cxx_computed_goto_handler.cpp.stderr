@@ -1,7 +1,21 @@
-cxx_computed_goto_handler.cpp:13:9: error: a computed goto shall not leave or enter a try block or a handler ([ext.gnu])
+cxx_computed_goto_handler.cpp:13:9: error: cannot jump from this indirect goto statement to one of its possible targets [stmt.dcl]
    13 |         goto *t;
       |         ^
-cxx_computed_goto_handler.cpp:22:9: error: a computed goto shall not leave or enter a try block or a handler ([ext.gnu])
+   14 |     }
+   15 | out:;
+      | - possible target of indirect goto statement
+      | |
+      | jump exits catch block
+cxx_computed_goto_handler.cpp:15:1: note: possible target of indirect goto statement
+cxx_computed_goto_handler.cpp:15:1: note: jump exits catch block
+cxx_computed_goto_handler.cpp:22:9: error: cannot jump from this indirect goto statement to one of its possible targets [stmt.dcl]
    22 |         goto *t;
       |         ^
+  ...
+   25 | out:;
+      | - possible target of indirect goto statement
+      | |
+      | jump exits try block
+cxx_computed_goto_handler.cpp:25:1: note: possible target of indirect goto statement
+cxx_computed_goto_handler.cpp:25:1: note: jump exits try block
 2 errors generated.

@@ -399,7 +399,13 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         !same)
         return same.failure();
     defined->add_symbol_attributes(context, effects.symbol);
-    return class_body(written, *defined);
+    auto body = class_body(written, *defined);
+    if (body && effects.signs_vtable)
+        if (Checked checked = vtable_signed(
+                context, context.location(effects.signs_vtable), *defined);
+            !checked)
+            return checked.failure();
+    return body;
 }
 
 /* [dcl.align]/6: "every defining declaration of that entity shall specify

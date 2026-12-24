@@ -3614,6 +3614,7 @@ vector-mixed-kinds	compiles
 vector-select	compiles
 vector-select-by-sign-bit	compiles
 vector-shift-count	compiles
+vector-shift-of-scalar	compiles
 vector-shuffle-registers	compiles
 vector-shuffle-sizes	compiles
 vector-size-specifier	compiles

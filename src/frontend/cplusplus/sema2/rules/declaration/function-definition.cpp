@@ -952,6 +952,12 @@ Analysed<Statement> DeclarationRules::function_body_statement(
                 !checked)
                 return checked.failure();
     }
+    /* (the statement refused is another than a return's) */
+    if (!body && defined && defined->has_undeduced_return() &&
+        !context.return_refused) {
+        Function f(*defined);
+        f.refuse_deduction(context);
+    }
     return body;
 }
 

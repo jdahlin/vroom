@@ -1,22 +1,26 @@
-cxx_enum_fixed_converted_constant.cpp:20:28: error: the constant-expression in the enumerator-definition shall be a converted constant expression of the underlying type ([dcl.enum])
+cxx_enum_fixed_converted_constant.cpp:20:28: error: enumerator value evaluates to 300, which cannot be narrowed to type 'char' [dcl.init.list]
    20 | enum Narrowed : char { a = 300 };
       |                            ^
-cxx_enum_fixed_converted_constant.cpp:21:32: error: the constant-expression in the enumerator-definition shall be a converted constant expression of the underlying type ([dcl.enum])
+cxx_enum_fixed_converted_constant.cpp:21:32: error: enumerator value evaluates to -1, which cannot be narrowed to type 'unsigned int' [dcl.init.list]
    21 | enum Negative : unsigned { b = -1 };
       |                                ^
-cxx_enum_fixed_converted_constant.cpp:22:27: error: the constant-expression shall be an integral constant expression ([dcl.enum])
+cxx_enum_fixed_converted_constant.cpp:22:27: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]
    22 | enum Floating : int { c = 1.0 };
       |                           ^
-cxx_enum_fixed_converted_constant.cpp:23:1: error: an ambiguous conversion function ([over.match.conv])
+cxx_enum_fixed_converted_constant.cpp:23:34: error: conversion from 'Both' to 'short' is ambiguous [dcl.init]
    23 | enum Ambiguous : short { d = Both{} };
-      | ^
-cxx_enum_fixed_converted_constant.cpp:25:1: error: an explicit conversion function is not used for a converted constant expression ([over.match.conv])
+      |                                  ^
+cxx_enum_fixed_converted_constant.cpp:25:37: error: value of type 'Explicit' is not implicitly convertible to 'int' [expr.const]
    25 | enum NoExplicit : int { f = Explicit{} };
-      | ^
-cxx_enum_fixed_converted_constant.cpp:26:1: error: the expression is not a constant expression: read of non-const variable is not allowed in a constant expression ([expr.const])
+      |                                     ^
+cxx_enum_fixed_converted_constant.cpp:26:27: error: enumerator value is not a constant expression [expr.const]
    26 | enum Variable : int { g = not_constant };
-      | ^
-cxx_enum_fixed_converted_constant.cpp:27:23: error: the constant-expression in the enumerator-definition shall be a converted constant expression of the underlying type ([dcl.enum])
+      |                           ^ read of non-const variable 'not_constant' is not allowed in a constant expression
+cxx_enum_fixed_converted_constant.cpp:26:27: note: read of non-const variable 'not_constant' is not allowed in a constant expression
+cxx_enum_fixed_converted_constant.cpp:19:5: note: declared here
+   19 | int not_constant = 3;
+      |     ^
+cxx_enum_fixed_converted_constant.cpp:27:23: error: enumerator value evaluates to 5000000000, which cannot be narrowed to type 'int' [dcl.init.list]
    27 | enum Huge : int { h = 5000000000 };
       |                       ^
 7 errors generated.

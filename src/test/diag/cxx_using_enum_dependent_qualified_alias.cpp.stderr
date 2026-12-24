@@ -1,10 +1,10 @@
-cxx_using_enum_dependent_qualified_alias.cpp:18:22: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+cxx_using_enum_dependent_qualified_alias.cpp:18:22: error: using-enum cannot name a dependent type [enum.udecl]
    18 |     using enum M::N::A<T>;
       |                      ^
-cxx_using_enum_dependent_qualified_alias.cpp:21:19: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+cxx_using_enum_dependent_qualified_alias.cpp:21:19: error: using-enum cannot name a dependent type [enum.udecl]
    21 |     using enum K::A<T>;
       |                   ^
-cxx_using_enum_dependent_qualified_alias.cpp:35:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+cxx_using_enum_dependent_qualified_alias.cpp:35:16: error: 'T' is not an enumerated type [enum.udecl]
    35 |     using enum T;
       |                ^
 3 errors generated.

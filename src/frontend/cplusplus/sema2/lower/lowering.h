@@ -396,6 +396,9 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
     bool destroyed_at_exit(Variable v);
+    /* [impl.clang] -Wglobal-constructors, -Wexit-time-destructors: `v` is
+       initialized (`dynamic`) or destroyed by code */
+    void warn_static_storage(Variable v, bool dynamic);
     /* (constants.cpp) */
     /* (wide.cpp: the values held as 16-byte objects) */
     WideKind wide_kind(Type type) const;

@@ -23,28 +23,28 @@ static Type pointed_type(Expression argument)
 }
 
 /* element `i` of the array of `type` the pointer `from` is into; `bytes`: as
-   memcmp and memchr read integers, byte `i` of it */
+   memcmp and memchr, which [impl.clang] read the elements of arrays of
+   narrow character types alone in a constant expression */
 Evaluated Evaluator::element_at(Expression at, ConstantAddress from, uint64_t i,
                                 Type type, bool bytes)
 {
     auto layout = context.layout(type);
     if (!type.is_integral() || !layout || !layout->size)
         return unsupported(at, "this builtin on objects of this type");
+    if (bytes && !type.is_byte_character())
+        return stated(at, "only arrays of narrow character types can be read "
+                          "as bytes in a constant expression");
     uint64_t step = layout->size;
-    if (bytes)
-        step = 1;
     if (from.is_past_end())
         return stated(at, "read of dereferenced one-past-the-end pointer is "
                           "not allowed in a constant expression");
     if (i > (UINT32_MAX - from.offset()) / step)
         return unsupported(at, "this builtin on so large an object");
-    uint64_t within = i * step % layout->size;
-    Evaluated element =
-        load_scalar(at, from.moved(static_cast<uint32_t>(i * step - within)),
-                    type, none_value);
+    Evaluated element = load_scalar(
+        at, from.moved(static_cast<uint32_t>(i * step)), type, none_value);
     if (!element || !bytes)
         return element;
-    return value(element.value >> (within * 8) & 0xff);
+    return value(element.value & 0xff);
 }
 
 /* [impl.clang]: `strings` end at a NUL, `bounded` comparisons at their

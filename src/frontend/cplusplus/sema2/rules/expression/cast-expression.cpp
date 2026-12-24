@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "lambda-escape.h"
 #include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../template/templates.h"
@@ -227,6 +228,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     }
     if (Checked complete = enumeration_complete(at, to); !complete)
         return complete.failure();
+    LambdaEscapes(context).converted(at, operand.type(), to);
     if (kinds == WrittenCast::Dynamic)
         return dynamic_cast_value(at, to, operand);
     /* [over.over]/1: the target can be "an explicit type conversion" */
@@ -484,8 +486,14 @@ Analysed<Expression> ExpressionRules::with_bounds(Optional<Expression> bounds,
 Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
 {
     auto cast = written.cast();
-    return written_cast(written, cast.type(), cast.operand(),
-                        WrittenCast::Notation);
+    auto made = written_cast(written, cast.type(), cast.operand(),
+                             WrittenCast::Notation);
+    /* [impl.clang]: to any type but cv void, and not of a macro of a system
+       header (MAP_FAILED) */
+    Location at = context.location(SyntaxElement(written));
+    if (made && !made->type().is_void() && !context.in_system_macro(at))
+        context.optional_warning(at, "old-style-cast", "use of old-style cast");
+    return made;
 }
 
 Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,

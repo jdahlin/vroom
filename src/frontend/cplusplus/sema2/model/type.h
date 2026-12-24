@@ -631,6 +631,15 @@ class Type
             return FundamentalType::None;
         return stored_.which;
     }
+    /* [basic.fundamental]/7, /9: a type whose values are a byte's: a narrow
+       character type */
+    constexpr bool is_byte_character() const
+    {
+        FundamentalType f = fundamental_type();
+        return f == FundamentalType::Char || f == FundamentalType::SignedChar ||
+               f == FundamentalType::UnsignedChar ||
+               f == FundamentalType::Char8T;
+    }
     /* the fundamental type whose values represent this type's: its own,
        or an enumeration's underlying type ([basic.fundamental]/10,
        [dcl.enum]/8: the same representation); None of another form */

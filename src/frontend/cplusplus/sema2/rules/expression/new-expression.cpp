@@ -19,6 +19,7 @@
 #include "../template/templates.h"
 #include "../../context/exception-specification.h"
 #include "expressions.h"
+#include "lambda-escape.h"
 
 namespace cplusplus::sema2
 {
@@ -359,6 +360,7 @@ ExpressionRules::new_values(NewParts parts,
         return new (context) NewNode(at, context.pointer_to(parts.allocated),
                                      form, kept.span(), none_value, none_value);
     }
+    LambdaEscapes(context).allocated(at, parts.allocated);
     /* /5: "When the allocated type is an array type, ... the new-expression
        yields a pointer to the initial element (if any) of the array": a
        typedef's array too */

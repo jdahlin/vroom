@@ -42,7 +42,7 @@ sema2-exception-specifications-ill-formed.cpp:42:17: error: 'strict' is missing 
    42 |     friend void strict(int);
       |                 ^
 sema2-exception-specifications-ill-formed.cpp:40:6: note: previous declaration is here
-sema2-exception-specifications-ill-formed.cpp:45:23: error: 'f' is missing exception specification 'noexcept' [except.spec]
+sema2-exception-specifications-ill-formed.cpp:45:23: error: 'Base::f' is missing exception specification 'noexcept' [except.spec]
    45 |     friend void Base::f();
       |                       ^
 sema2-exception-specifications-ill-formed.cpp:13:18: note: previous declaration is here

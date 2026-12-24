@@ -332,6 +332,11 @@ class Context : public Diagnostics
     {
         return {storage, index};
     }
+    /* every declaration of the unit, in order */
+    auto declaration_indexes() const
+    {
+        return storage.declarations.indexes();
+    }
     Label label(LabelIndex index) const
     {
         return {storage, index};
@@ -423,6 +428,9 @@ class Context : public Diagnostics
     /* [dcl.constexpr]/3: a goto or label of the constexpr function whose body
        is analysed was warned of, once a function */
     bool jumps_reported = false;
+    /* one of its return statements was refused: [impl.clang], its return
+       type is deduced without it */
+    bool return_refused = false;
     /* the case labels whose constant-expression was ill-formed, so far: a
        switch with one checks its other labels all the same, then fails */
     uint32_t ill_formed_cases = 0;
@@ -1995,6 +2003,7 @@ class FunctionScope
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {}),
           jumps_reported(context.jumps_reported, false),
+          return_refused(context.return_refused, false),
           coroutine(context.coroutine,
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
@@ -2020,7 +2029,7 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
-    Restore<bool> jumps_reported;
+    Restore<bool> jumps_reported, return_refused;
     Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels;
     Context &entered;

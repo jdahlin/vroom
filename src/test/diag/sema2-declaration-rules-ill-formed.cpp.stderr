@@ -1,67 +1,194 @@
 vcc: note: -fsema2: analysed what parsed, after syntax errors
-sema2-declaration-rules-ill-formed.cpp:15:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:16:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:17:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:18:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:19:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:20:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:21:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:22:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:24:11: error: expression contains unexpanded parameter pack 't' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:26:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:27:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-declaration-rules-ill-formed.cpp:35:3: error: no matching function for call to 'five_args' [over.match.viable]
-sema2-declaration-rules-ill-formed.cpp:32:6: note: candidate function not viable: requires 5 arguments, but 6 were provided
-sema2-declaration-rules-ill-formed.cpp:36:15: note: in instantiation of function template specialization 'n3::e' requested here
-sema2-declaration-rules-ill-formed.cpp:41:26: error: allocation of incomplete type 'S' [expr.new]
-sema2-declaration-rules-ill-formed.cpp:41:41: error: allocation of incomplete type 'S' [expr.new]
-sema2-declaration-rules-ill-formed.cpp:42:7: error: allocation of incomplete type 'C' [expr.new]
-sema2-declaration-rules-ill-formed.cpp:43:7: error: allocation of incomplete type 'D' [expr.new]
-sema2-declaration-rules-ill-formed.cpp:55:7: error: type 'n6::A0' binds to 0 elements, but 1 name was provided [dcl.struct.bind]
-sema2-declaration-rules-ill-formed.cpp:61:7: error: type 'int[1]' binds to 1 element, but 2 names were provided [dcl.struct.bind]
-sema2-declaration-rules-ill-formed.cpp:68:11: error: address of vector element requested [ext:gnu_vector_size]
-sema2-declaration-rules-ill-formed.cpp:69:8: error: type 'float __attribute__((ext_vector_type(3)))' binds to 3 elements, but only 2 names were provided [dcl.struct.bind]
-sema2-declaration-rules-ill-formed.cpp:80:8: error: type '_Complex float' binds to 2 elements, but only 1 name was provided [dcl.struct.bind]
-sema2-declaration-rules-ill-formed.cpp:87:8: error: type '(lambda at sema2-declaration-rules-ill-formed.cpp:86:11)' binds to 0 elements, but 1 name was provided [dcl.struct.bind]
-sema2-declaration-rules-ill-formed.cpp:91:21: error: use of undeclared identifier 'foobar_' [basic.lookup.unqual]
-sema2-declaration-rules-ill-formed.cpp:95:7: warning: duplicate 'short' declaration specifier [-Wduplicate-decl-specifier]
-sema2-declaration-rules-ill-formed.cpp:96:11: warning: duplicate 'short' declaration specifier [-Wduplicate-decl-specifier]
-sema2-declaration-rules-ill-formed.cpp:102:15: error: static assertion failed due to requirement '!__is_trivially_copyable(n13::ABC)' [dcl.pre]
-sema2-declaration-rules-ill-formed.cpp:107:1: error: 'constinit' specifier added after initialization of variable [dcl.constinit]
-sema2-declaration-rules-ill-formed.cpp:106:34: note: add the 'constinit' specifier to the initializing declaration here
-sema2-declaration-rules-ill-formed.cpp:108:1: error: 'constinit' specifier added after initialization of variable [dcl.constinit]
-sema2-declaration-rules-ill-formed.cpp:106:58: note: add the 'constinit' specifier to the initializing declaration here
-sema2-declaration-rules-ill-formed.cpp:109:1: error: 'constinit' specifier added after initialization of variable [dcl.constinit]
-sema2-declaration-rules-ill-formed.cpp:106:89: note: add the 'constinit' specifier to the initializing declaration here
-sema2-declaration-rules-ill-formed.cpp:115:5: error: an explicitly-defaulted default constructor cannot be variadic [dcl.fct.def.default]
-sema2-declaration-rules-ill-formed.cpp:116:5: error: an explicitly-defaulted copy constructor cannot be variadic [dcl.fct.def.default]
-sema2-declaration-rules-ill-formed.cpp:117:9: error: an explicitly-defaulted copy assignment operator may not have 'const' or 'volatile' qualifiers [dcl.fct.def.default]
-sema2-declaration-rules-ill-formed.cpp:122:21: error: non-templated function cannot have a requires clause [dcl.decl]
-sema2-declaration-rules-ill-formed.cpp:123:22: error: non-templated function cannot have a requires clause [dcl.decl]
-sema2-declaration-rules-ill-formed.cpp:128:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:129:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:130:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:131:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:132:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:134:3: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:135:11: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:136:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
-sema2-declaration-rules-ill-formed.cpp:141:48: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
-sema2-declaration-rules-ill-formed.cpp:140:18: note: target of using declaration
-sema2-declaration-rules-ill-formed.cpp:141:32: note: conflicting declaration
-sema2-declaration-rules-ill-formed.cpp:149:18: error: 'E' is a private member of 'n19::Dave' [class.access]
-sema2-declaration-rules-ill-formed.cpp:148:25: note: implicitly declared private here
-sema2-declaration-rules-ill-formed.cpp:153:20: error: -fsema2 does not analyse this template-declaration of an enumeration yet [temp.mem.enum]
-sema2-declaration-rules-ill-formed.cpp:155:12: error: 'n20::A<int>' is not an enumerated type [enum.udecl]
-sema2-declaration-rules-ill-formed.cpp:160:14: error: unknown type name Bob [basic.lookup.unqual]
-sema2-declaration-rules-ill-formed.cpp:173:39: error: non-const static data member must be initialized out of line [class.static.data]
-sema2-declaration-rules-ill-formed.cpp:174:10: note: in instantiation of template class 'n23::A<int>' requested here
-sema2-declaration-rules-ill-formed.cpp:178:45: error: in-class initializer for static data member of type 'const float' requires 'constexpr' specifier [class.static.data]
-sema2-declaration-rules-ill-formed.cpp:179:10: note: in instantiation of template class 'n24::A<float>' requested here
-sema2-declaration-rules-ill-formed.cpp:187:45: error: static const volatile data member must be initialized out of line [class.static.data]
-sema2-declaration-rules-ill-formed.cpp:188:10: note: in instantiation of template class 'n26::A<volatile int>' requested here
-sema2-declaration-rules-ill-formed.cpp:201:24: error: friend declaration of 'm' does not match any declaration in 'n29::F' [dcl.meaning]
 sema2-declaration-rules-ill-formed.cpp:100:14: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
   100 | struct ABC { ABCD ptr; };
       |              ^
-1 error generated.
+sema2-declaration-rules-ill-formed.cpp:15:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   15 |     swallow([=] { void h(T); });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:16:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   16 |     swallow([=] { struct A : T {}; });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:17:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   17 |     swallow([=] { struct A : T... { using T::x; }; });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:18:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   18 |     swallow([=] { struct A : T... { using typename T::U; }; });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:19:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   19 |     swallow([=] { int arr[] = {T().x}; });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:20:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   20 |     swallow([=] { struct B : T... { B() : T{0} {} }; });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:21:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   21 |     swallow([=] { f<T>(); });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:22:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   22 |     swallow([=] { alignas(T) int y; });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:24:11: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   24 |           [t]{}();
+      |           ^
+sema2-declaration-rules-ill-formed.cpp:26:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   26 |     swallow([=] { T x; });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:27:5: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   27 |     swallow([=] { return T(); });
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:35:3: error: no matching function for call to 'five_args' [over.match.viable]
+   32 | void five_args(int, int, int, int, int);
+      |      - candidate function not viable: requires 5 arguments, but 6 were provided
+  ...
+   35 |   five_args(Values...); }
+      |   ^
+   36 | template void e<1, 2, 3, 4, 5, 6>();
+      |               - in instantiation of function template specialization 'n3::e' requested here
+sema2-declaration-rules-ill-formed.cpp:32:6: note: candidate function not viable: requires 5 arguments, but 6 were provided
+sema2-declaration-rules-ill-formed.cpp:36:15: note: in instantiation of function template specialization 'n3::e' requested here
+sema2-declaration-rules-ill-formed.cpp:41:26: error: allocation of incomplete type 'S' [expr.new]
+   41 | struct S *a = (1 == 1) ? new struct S : new struct S;
+      |                          ^
+sema2-declaration-rules-ill-formed.cpp:41:41: error: allocation of incomplete type 'S' [expr.new]
+   41 | struct S *a = (1 == 1) ? new struct S : new struct S;
+      |                                         ^
+sema2-declaration-rules-ill-formed.cpp:42:7: error: allocation of incomplete type 'C' [expr.new]
+   42 | (void)new struct C{};
+      |       ^
+sema2-declaration-rules-ill-formed.cpp:43:7: error: allocation of incomplete type 'D' [expr.new]
+   43 | (void)new struct D; }
+      |       ^
+sema2-declaration-rules-ill-formed.cpp:55:7: error: type 'n6::A0' binds to 0 elements, but 1 name was provided [dcl.struct.bind]
+   55 |  auto [v1] = A0{}; }
+      |       ^
+sema2-declaration-rules-ill-formed.cpp:61:7: error: type 'int[1]' binds to 1 element, but 2 names were provided [dcl.struct.bind]
+   61 |  auto [v3, v4] = a1; }
+      |       ^
+sema2-declaration-rules-ill-formed.cpp:68:11: error: address of vector element requested [ext:gnu_vector_size]
+   68 |   auto *p=&x;
+      |           ^
+sema2-declaration-rules-ill-formed.cpp:69:8: error: type 'float __attribute__((ext_vector_type(3)))' binds to 3 elements, but only 2 names were provided [dcl.struct.bind]
+   69 |   auto [x1,y1]=v;
+      |        ^
+sema2-declaration-rules-ill-formed.cpp:80:8: error: type '_Complex float' binds to 2 elements, but only 1 name was provided [dcl.struct.bind]
+   80 |   auto [q] = c;
+      |        ^
+sema2-declaration-rules-ill-formed.cpp:87:8: error: type '(lambda at sema2-declaration-rules-ill-formed.cpp:86:11)' binds to 0 elements, but 1 name was provided [dcl.struct.bind]
+   87 |   auto [q]=cl; }
+      |        ^
+sema2-declaration-rules-ill-formed.cpp:91:21: error: use of undeclared identifier 'foobar_' [basic.lookup.unqual]
+   91 | auto foo() { return foobar_; }
+      |                     ^
+sema2-declaration-rules-ill-formed.cpp:95:7: warning: duplicate 'short' declaration specifier [-Wduplicate-decl-specifier]
+   95 | short short ss;
+      |       ^
+sema2-declaration-rules-ill-formed.cpp:96:11: warning: duplicate 'short' declaration specifier [-Wduplicate-decl-specifier]
+   96 | short int short s2;
+      |           ^
+sema2-declaration-rules-ill-formed.cpp:102:15: error: static assertion failed due to requirement '!__is_trivially_copyable(n13::ABC)' [dcl.pre]
+  102 | static_assert(!__is_trivially_copyable(ABC));
+      |               ^
+sema2-declaration-rules-ill-formed.cpp:107:1: error: 'constinit' specifier added after initialization of variable [dcl.constinit]
+  106 | struct S2 { static constexpr int b = 1; static const int c = 1; inline static const int d = 1; static int e; };
+      |                                  - add the 'constinit' specifier to the initializing declaration here
+  107 | constinit const int S2::b;
+      | ^
+sema2-declaration-rules-ill-formed.cpp:106:34: note: add the 'constinit' specifier to the initializing declaration here
+sema2-declaration-rules-ill-formed.cpp:108:1: error: 'constinit' specifier added after initialization of variable [dcl.constinit]
+  106 | struct S2 { static constexpr int b = 1; static const int c = 1; inline static const int d = 1; static int e; };
+      |                                                          - add the 'constinit' specifier to the initializing declaration here
+  107 | constinit const int S2::b;
+  108 | constinit const int S2::c;
+      | ^
+sema2-declaration-rules-ill-formed.cpp:106:58: note: add the 'constinit' specifier to the initializing declaration here
+sema2-declaration-rules-ill-formed.cpp:109:1: error: 'constinit' specifier added after initialization of variable [dcl.constinit]
+  106 | struct S2 { static constexpr int b = 1; static const int c = 1; inline static const int d = 1; static int e; };
+      |                                                                                         - add the 'constinit' specifier to the initializing declaration here
+  ...
+  109 | constinit inline const int S2::d;
+      | ^
+sema2-declaration-rules-ill-formed.cpp:106:89: note: add the 'constinit' specifier to the initializing declaration here
+sema2-declaration-rules-ill-formed.cpp:115:5: error: an explicitly-defaulted default constructor cannot be variadic [dcl.fct.def.default]
+  115 | A2::A2(...) = default;
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:116:5: error: an explicitly-defaulted copy constructor cannot be variadic [dcl.fct.def.default]
+  116 | A2::A2(const A2 &, ...) = default;
+      |     ^
+sema2-declaration-rules-ill-formed.cpp:117:9: error: an explicitly-defaulted copy assignment operator may not have 'const' or 'volatile' qualifiers [dcl.fct.def.default]
+  117 | A2 &A2::operator=(const A2&) const = default;
+      |         ^
+sema2-declaration-rules-ill-formed.cpp:122:21: error: non-templated function cannot have a requires clause [dcl.decl]
+  122 |   void h() requires true;
+      |                     ^
+sema2-declaration-rules-ill-formed.cpp:123:22: error: non-templated function cannot have a requires clause [dcl.decl]
+  123 |   void h2() requires (sizeof(T) > 1); }
+      |                      ^
+sema2-declaration-rules-ill-formed.cpp:128:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  128 |  [[no_unique_address]] void f();
+      |    ^
+sema2-declaration-rules-ill-formed.cpp:129:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  129 |  [[no_unique_address]] static int sa;
+      |    ^
+sema2-declaration-rules-ill-formed.cpp:130:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  130 |  [[no_unique_address]] static void sf();
+      |    ^
+sema2-declaration-rules-ill-formed.cpp:131:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  131 |  [[no_unique_address]] int b : 3;
+      |    ^
+sema2-declaration-rules-ill-formed.cpp:132:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  132 |  [[no_unique_address]] typedef int t;
+      |    ^
+sema2-declaration-rules-ill-formed.cpp:134:3: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  134 | [[no_unique_address]] int gg;
+      |   ^
+sema2-declaration-rules-ill-formed.cpp:135:11: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  135 | void hh([[no_unique_address]] int p) {
+      |           ^
+sema2-declaration-rules-ill-formed.cpp:136:4: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  136 |  [[no_unique_address]] int l; }
+      |    ^
+sema2-declaration-rules-ill-formed.cpp:141:48: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+  140 | enum class Bob { a };
+      |                  - target of using declaration
+  141 | namespace Te { extern "C" void a(); using enum Bob; }
+      |                                -               ^
+      |                                |
+      |                                conflicting declaration
+sema2-declaration-rules-ill-formed.cpp:140:18: note: target of using declaration
+sema2-declaration-rules-ill-formed.cpp:141:32: note: conflicting declaration
+sema2-declaration-rules-ill-formed.cpp:149:18: error: 'E' is a private member of 'n19::Dave' [class.access]
+  148 | class Dave { enum class E { x }; };
+      |                         - implicitly declared private here
+  149 | using enum Dave::E;
+      |                  ^
+sema2-declaration-rules-ill-formed.cpp:148:25: note: implicitly declared private here
+sema2-declaration-rules-ill-formed.cpp:153:20: error: -fsema2 does not analyse this template-declaration of an enumeration yet [temp.mem.enum]
+  153 | template <class T> enum class AA { x };
+      |                    ^
+sema2-declaration-rules-ill-formed.cpp:155:12: error: 'n20::A<int>' is not an enumerated type [enum.udecl]
+  155 | using enum A<int>;
+      |            ^
+sema2-declaration-rules-ill-formed.cpp:160:14: error: unknown type name Bob [basic.lookup.unqual]
+  160 |   using enum Bob;
+      |              ^
+sema2-declaration-rules-ill-formed.cpp:173:39: error: non-const static data member must be initialized out of line [class.static.data]
+  173 | template<class T> struct A { static T x = 5; };
+      |                                       ^
+  174 | template struct A<int>;
+      |          - in instantiation of template class 'n23::A<int>' requested here
+sema2-declaration-rules-ill-formed.cpp:174:10: note: in instantiation of template class 'n23::A<int>' requested here
+sema2-declaration-rules-ill-formed.cpp:178:45: error: in-class initializer for static data member of type 'const float' requires 'constexpr' specifier [class.static.data]
+  178 | template<class T> struct A { static const T x = 5; };
+      |                                             ^
+  179 | template struct A<float>;
+      |          - in instantiation of template class 'n24::A<float>' requested here
+sema2-declaration-rules-ill-formed.cpp:179:10: note: in instantiation of template class 'n24::A<float>' requested here
+sema2-declaration-rules-ill-formed.cpp:187:45: error: static const volatile data member must be initialized out of line [class.static.data]
+  187 | template<class T> struct A { static const T x = 5; };
+      |                                             ^
+  188 | template struct A<volatile int>;
+      |          - in instantiation of template class 'n26::A<volatile int>' requested here
+sema2-declaration-rules-ill-formed.cpp:188:10: note: in instantiation of template class 'n26::A<volatile int>' requested here
+sema2-declaration-rules-ill-formed.cpp:201:24: error: friend declaration of 'm' does not match any declaration in 'n29::F' [dcl.meaning]
+  201 | struct F { friend void F::m(); static void m(); };
+      |                        ^
+2 warnings and 50 errors generated.

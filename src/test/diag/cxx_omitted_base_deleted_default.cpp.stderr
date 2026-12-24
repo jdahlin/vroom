@@ -1,4 +1,7 @@
-cxx_omitted_base_deleted_default.cpp:11:8: error: call to deleted constructor of an omitted base ([dcl.init.aggr])
+cxx_omitted_base_deleted_default.cpp:11:3: error: call to deleted constructor of 'B' [dcl.fct.def.delete]
    11 | D d = {};
-      |        ^
+      |   ^
+cxx_omitted_base_deleted_default.cpp:5:5: note: 'B' has been explicitly marked deleted here
+    5 |     B() = delete;
+      |     ^
 1 error generated.

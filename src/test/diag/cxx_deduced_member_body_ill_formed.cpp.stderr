@@ -1,4 +1,4 @@
-cxx_deduced_member_body_ill_formed.cpp:6:5: error: the break statement shall occur only in an iteration-statement or a switch statement ([stmt.break])
+cxx_deduced_member_body_ill_formed.cpp:6:5: error: 'break' statement not in loop or switch statement [stmt.break]
     6 |     break; return i;
       |     ^
 1 error generated.

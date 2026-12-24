@@ -110,6 +110,31 @@ bool Lowering::destroyed_at_exit(Variable v)
            !asked_of(v).asks(SymbolRequest::NoDestroy);
 }
 
+/* (a class with a destructor to run gets only the warnings of that; a
+   thread's variable, a template's and those of its functions none; a block
+   variable's initialization is no global constructor) */
+void Lowering::warn_static_storage(Variable v, bool dynamic)
+{
+    if (v.is_thread_local() || v.specialization() || v.instantiated_from())
+        return;
+    bool in_block = v.scope().kind() == ScopeKind::Block;
+    if (in_block && lowered &&
+        (lowered->specialization() || lowered->instantiated_from()))
+        return;
+    if (destroyed_at_exit(v)) {
+        context.optional_warning(v.where(), "exit-time-destructors",
+                                 "declaration requires an exit-time "
+                                 "destructor");
+        if (!in_block)
+            context.optional_warning(v.where(), "global-constructors",
+                                     "declaration requires a global "
+                                     "destructor");
+    } else if (dynamic && !in_block) {
+        context.optional_warning(v.where(), "global-constructors",
+                                 "declaration requires a global constructor");
+    }
+}
+
 /* [basic.start.static]/1: a namespace-scope variable or static data member
    defined here */
 void Lowering::variable(Variable v)
@@ -179,6 +204,7 @@ void Lowering::namespace_object(Variable v)
         return;
     if (!by_code)
         return;
+    warn_static_storage(v, dynamic);
     dynamic_initializers.append(
         {.of = v,
          .object = *symbols[v.index()],
@@ -527,6 +553,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
             return;
         if (!dynamic && !destroyed_at_exit(v))
             return;
+        warn_static_storage(v, dynamic);
         earlier_body = StaticLocal{.of = v,
                                    .guard = guard_variable(name, linkage),
                                    .initialize = dynamic};

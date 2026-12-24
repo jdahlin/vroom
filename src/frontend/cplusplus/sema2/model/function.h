@@ -646,6 +646,8 @@ class Function : public Declaration
            ill-formed: a subobject is of an _Atomic class */
         bool atomic_copy = false;
     };
+    /* the body its return type is deduced from was refused */
+    void refuse_deduction(Context &context);
     void settle_defaulted(Context &context, const Defaulted &found);
 
   private:

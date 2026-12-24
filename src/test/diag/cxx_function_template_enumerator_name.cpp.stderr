@@ -1,7 +1,7 @@
-cxx_function_template_enumerator_name.cpp:7:1: error: a function template shall not be declared in a scope that declares the name of a variable or enumerator ([basic.scope.declarative])
+cxx_function_template_enumerator_name.cpp:7:25: error: redefinition as a different kind of entity [basic.scope.declarative]
     7 | template <class T> void a(T);
-      | ^
-cxx_function_template_enumerator_name.cpp:9:1: error: a function template shall not be declared in a scope that declares the name of a variable or enumerator ([basic.scope.declarative])
+      |                         ^
+cxx_function_template_enumerator_name.cpp:9:25: error: redefinition as a different kind of entity [basic.scope.declarative]
     9 | template <class T> void b(T);
-      | ^
+      |                         ^
 2 errors generated.

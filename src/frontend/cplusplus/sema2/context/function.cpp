@@ -418,6 +418,11 @@ void Function::mark_inherited(Context &context, Class of, Function constructor)
     }
 }
 
+void Function::refuse_deduction(Context &context)
+{
+    mutable_record(context).refused = true;
+}
+
 void Function::settle_defaulted(Context &context, const Defaulted &found)
 {
     auto &record = mutable_record(context);

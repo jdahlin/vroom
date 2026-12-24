@@ -77,6 +77,24 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
          message);
 }
 
+bool Diagnostics::enables(const char *group) const
+{
+    DiagnosticNature d = {.kind = DiagnosticClass::Warning,
+                          .mapping = DefaultMapping::Ignore,
+                          .group = group};
+    return severity(d) != DiagnosticSeverity::Ignored;
+}
+
+void Diagnostics::optional_warning(Location at, const char *group,
+                                   const char *message)
+{
+    warn(at,
+         {.kind = DiagnosticClass::Warning,
+          .mapping = DefaultMapping::Ignore,
+          .group = group},
+         message);
+}
+
 void Diagnostics::extension_warning(Location at, const char *group,
                                     const char *message)
 {

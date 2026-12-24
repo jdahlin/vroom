@@ -82,6 +82,13 @@ class SourceReader
     /* what the -W options, -w, -Werror, -pedantic-errors and the pragmas
        before `at` make of a diagnostic */
     DiagnosticSeverity severity(const DiagnosticNature &d, Location at) const;
+    /* ... before the unit's first token */
+    DiagnosticSeverity severity(const DiagnosticNature &d) const
+    {
+        if (!severities)
+            return DiagnosticSeverity::Ignored;
+        return severities->severity_at_token(d, 0);
+    }
     bool in_system_header(Location at) const;
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */

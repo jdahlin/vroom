@@ -754,6 +754,13 @@ Checked DeclarationRules::return_deduced(Location at, Function f)
         return context.not_yet(at, "dcl.spec.auto",
                                "a templated function of deduced return type "
                                "used in its template");
+    /* (or its template's: the error is in the body) */
+    bool refused = f.is_refused();
+    if (auto made_from = f.specialization())
+        if (auto pattern = made_from->of().pattern())
+            refused = refused || pattern->as_function()->is_refused();
+    if (refused)
+        return context.refused_quietly();
     Failed failed = context.ill_formed(
         at, "dcl.spec.auto",
         "function '{}' with deduced return type cannot be used before it is "

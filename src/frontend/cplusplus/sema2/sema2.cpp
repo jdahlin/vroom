@@ -10,6 +10,7 @@
 #include "lower/lowering.h"
 #include "rules/class/special-members.h"
 #include "rules/declaration/declarations.h"
+#include "rules/expression/lambda-escape.h"
 #include "rules/template/templates.h"
 
 namespace cplusplus::sema2
@@ -88,6 +89,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
                              "ext:gnu_attributes",
                              "'clang::unsafe_buffer_usage' attribute takes no "
                              "arguments");
+    LambdaEscapes(s.context).unit();
     analysis.stop();
     if (s.statistics)
         s.context.print_statistics(s.errfd, analysis);

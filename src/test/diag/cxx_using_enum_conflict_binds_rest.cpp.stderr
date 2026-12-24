@@ -1,13 +1,29 @@
-cxx_using_enum_conflict_binds_rest.cpp:9:1: error: the target of a using-declaration conflicts with a declaration of the name in its scope ([basic.scope.declarative])
+cxx_using_enum_conflict_binds_rest.cpp:9:12: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    5 | enum class E1 { b, a };
+      |                 - target of using declaration
+    6 | enum class E2 { c, d };
+    7 | int b;
+      |     - conflicting declaration
+    8 | int d;
     9 | using enum E1;
-      | ^
-cxx_using_enum_conflict_binds_rest.cpp:10:1: error: the target of a using-declaration conflicts with a declaration of the name in its scope ([basic.scope.declarative])
+      |            ^
+cxx_using_enum_conflict_binds_rest.cpp:5:17: note: target of using declaration
+cxx_using_enum_conflict_binds_rest.cpp:7:5: note: conflicting declaration
+cxx_using_enum_conflict_binds_rest.cpp:10:12: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    6 | enum class E2 { c, d };
+      |                    - target of using declaration
+    7 | int b;
+    8 | int d;
+      |     - conflicting declaration
+    9 | using enum E1;
    10 | using enum E2;
-      | ^
-cxx_using_enum_conflict_binds_rest.cpp:11:7: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+      |            ^
+cxx_using_enum_conflict_binds_rest.cpp:6:20: note: target of using declaration
+cxx_using_enum_conflict_binds_rest.cpp:8:5: note: conflicting declaration
+cxx_using_enum_conflict_binds_rest.cpp:11:9: error: use of undeclared identifier 'a' [basic.lookup.unqual]
    11 | int x = a;
-      |       ^
-cxx_using_enum_conflict_binds_rest.cpp:12:7: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+      |         ^
+cxx_using_enum_conflict_binds_rest.cpp:12:5: error: cannot initialize a variable of type 'int' with an rvalue of type 'E2' [dcl.init]
    12 | int y = c;
-      |       ^
+      |     ^
 4 errors generated.
