@@ -902,8 +902,8 @@ Checked OverloadResolution::append_sequences(
     return done;
 }
 
-/* `failed`, the error of no viable candidate; refused where clang would add
-   the errors of an assignment that a candidate's constraint asked about */
+/* `failed`, the error of no viable candidate, with clang's errors of an
+   assignment that a candidate's constraint asked about */
 Failed OverloadResolution::unexplained(Failed failed)
 {
     bool assignment = context.deductions_failed_by_assignment != assignments;
@@ -912,9 +912,8 @@ Failed OverloadResolution::unexplained(Failed failed)
                                        Satisfaction::UnsatisfiedByAssignment;
     if (!assignment || context.is_trapping())
         return failed;
-    return context.not_yet(at, "temp.constr.atomic",
-                           "explaining an unsatisfied constraint on an "
-                           "assignment");
+    TemplateRules(context).explain_assignments(explained);
+    return failed;
 }
 
 Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)

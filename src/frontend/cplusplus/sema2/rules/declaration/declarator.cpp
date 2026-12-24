@@ -137,8 +137,22 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     Scope nominated = region->members();
     /* [dcl.meaning]/1: a friend's may be a member of any class or
        namespace */
-    if (befriends)
+    if (befriends) {
+        /* [impl.clang] (the closure type's members are unspecified,
+           [expr.prim.lambda.closure]/2) */
+        if (region->kind() == QualifiedRegion::Kind::Class &&
+            region->members().owner()->as_class()->is_closure())
+            return context.ill_formed(identifier, "class.friend",
+                                      "a member of a lambda should not be the "
+                                      "target of a friend declaration");
         return nominated;
+    }
+    /* [dcl.meaning]/1: "The nested-name-specifier of a qualified
+       declarator-id shall not begin with a decltype-specifier." */
+    if (syntax::begins_with_decltype(written.nested_name_specifier()))
+        context.ill_formed(identifier, "dcl.meaning",
+                           "a 'decltype' specifier cannot be used in a "
+                           "declarative nested name specifier");
     if (region->kind() == QualifiedRegion::Kind::Class)
         member_not_exported(context, identifier);
     if (here.kind() != ScopeKind::Namespace)

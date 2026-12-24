@@ -184,15 +184,6 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
             if (failure.status == EvaluationStatus::Unsupported)
                 return failed();
         }
-        /* ([dcl.constexpr]/3: a lambda with one is no constexpr function,
-           which is not modelled) */
-        if (auto in = frame.function;
-            in && in->object_class() && in->object_class()->is_closure()) {
-            (void)unsupported(at, "dcl.constexpr",
-                              "a static variable in a lambda's constant "
-                              "evaluation");
-            return failed();
-        }
         const char *note = "control flows through the definition of a static "
                            "variable";
         if (variable.is_thread_local())

@@ -66,6 +66,14 @@ class StatementRules
     Label label_named(Name name, Location at, bool address);
     Analysed<Label> placed_label(Name name, Location at);
     Statement jump_to(Location at, Label to);
+    /* [dcl.constexpr]/3: the function whose body is analysed when it is
+       written constexpr.  A lambda's operator() that is not is no constexpr
+       function: called where the body has what /3 excludes
+       ([expr.prim.lambda.closure]/4) */
+    Optional<Function> constexpr_function();
+    void jumps_in_constexpr(Location at);
+    /* ... a variable an instantiation made of its pattern's */
+    void instantiated_in_lambda(Variable variable);
     Analysed<Statement> jump_through(Location at, Expression target);
     /* `complete`: every labeled statement was analysed */
     Checked check_jumps(bool complete);

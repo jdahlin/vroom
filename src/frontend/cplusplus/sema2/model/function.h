@@ -517,6 +517,9 @@ class Function : public Declaration
        await-expression, or a yield-expression"; [dcl.constexpr]/3: then no
        constexpr function (a lambda's operator()) */
     void mark_coroutine(Context &context);
+    /* [dcl.constexpr]/3: a lambda's operator() that defines a variable of
+       static or thread storage duration is no constexpr function */
+    void mark_not_constexpr(Context &context);
     bool is_coroutine() const;
     /* [ext:gnu_attributes]: the position, from 1, of its first
        parameter with that attribute (0: none) */

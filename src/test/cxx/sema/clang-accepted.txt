@@ -358,6 +358,8 @@ CXX/dcl.decl/dcl.meaning/dcl.fct/p6.cpp:22 -std=gnu++17
 CXX/dcl.decl/dcl.meaning/dcl.ref/p5.cpp:41 -std=gnu++17
 CXX/dcl.decl/dcl.meaning/dcl.ref/p5.cpp:76 -std=gnu++17
 CXX/dcl.decl/dcl.meaning/dcl.ref/p5.cpp:83 -std=gnu++17
+CXX/dcl.decl/dcl.meaning/p1-0x.cpp:10 -std=c++11
+CXX/dcl.decl/dcl.meaning/p1-0x.cpp:9 -std=c++11
 CXX/drs/cwg0xx.cpp:1037 -std=c++98 -pedantic-errors
 CXX/drs/cwg0xx.cpp:1040 -std=c++98 -pedantic-errors
 CXX/drs/cwg0xx.cpp:1043 -std=c++98 -pedantic-errors
@@ -3769,6 +3771,7 @@ SemaCXX/writable-strings-deprecated.cpp:13 -std=c++98 -Werror=deprecated -Wno-er
 SemaTemplate/GH198890.cpp:15 -std=c++14
 SemaTemplate/GH55509.cpp:129 -std=c++26
 SemaTemplate/GH71595.cpp:18 -std=c++20
+SemaTemplate/GH75426.cpp:11 -std=c++20
 SemaTemplate/address-spaces.cpp:51 -std=gnu++17
 SemaTemplate/address_space-dependent.cpp:147 -std=c++14
 SemaTemplate/address_space-dependent.cpp:26 -std=c++14

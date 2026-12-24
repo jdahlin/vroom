@@ -407,6 +407,9 @@ class Context : public Diagnostics
         Optional<const TemplateHeads &> member_heads;
     };
     Nesting nesting;
+    /* [dcl.constexpr]/3: a goto or label of the constexpr function whose body
+       is analysed was warned of, once a function */
+    bool jumps_reported = false;
     /* the case labels whose constant-expression was ill-formed, so far: a
        switch with one checks its other labels all the same, then fails */
     uint32_t ill_formed_cases = 0;
@@ -711,6 +714,14 @@ class Context : public Diagnostics
     /* the literals satisfaction_value() made for UnsatisfiedByAssignment, as
        they were made: ascending */
     OwnedArray<ExpressionIndex> false_by_assignment;
+    /* the assignments that made those constraints false, at the atomic
+       constraint: what a diagnostic of one explains
+       (TemplateRules::explain_assignments) */
+    struct FalseAssignment {
+        Location at;
+        Type to, from;
+    };
+    OwnedArray<FalseAssignment> false_assignments;
     /* the function template deductions that failed by a constraint
        unsatisfied by assignment, among the candidates of the overload
        resolution under way (OverloadResolution sets it back) */
@@ -1491,6 +1502,7 @@ class Context : public Diagnostics
        named as the operator()'s specialization `call` is */
     void closure_invoker(Function invoker, Function call);
     void closure_written_captures(Closure closure, CaptureDefault by);
+    void closure_written_constexpr(Closure closure);
     /* [temp.variadic]/5: a construct in the lambda-expression names `pack`,
        declared outside it, unexpanded */
     void closure_names_pack(Closure closure, const ClosurePack &pack);
@@ -1799,6 +1811,7 @@ class FunctionScope
                   Optional<Function> function, ParameterList written)
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {}),
+          jumps_reported(context.jumps_reported, false),
           coroutine(context.coroutine,
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
@@ -1824,6 +1837,7 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
+    Restore<bool> jumps_reported;
     Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels;
     Context &entered;

@@ -3424,6 +3424,24 @@ NestedNameParts nested_name_components(SyntaxRef written, Out *out)
     return parts;
 }
 
+/* [dcl.meaning]/1: the nested-name-specifier's first component is a
+   decltype-specifier */
+inline bool begins_with_decltype(SyntaxElement written)
+{
+    while (written && !written.is_token()) {
+        if (DecltypeSpecifier::accepts(written.kind()))
+            return true;
+        if (written.kind() != SyntaxKind::NestedNameSpecifier)
+            return false;
+        SyntaxElement first;
+        for (SyntaxElement e : written.elements())
+            if (!first)
+                first = e;
+        written = first;
+    }
+    return false;
+}
+
 /* [temp.names]/5: whether the keyword `template` is written before the
    part `name` of a qualified-id or nested-name-specifier (`previous`: what
    the walk saw last) */

@@ -61,9 +61,11 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
                 context, *lambda.call, context.parameter_list(parameters));
             !literal)
             return literal.failure();
+    bool has_result = true;
     if (lambda.constexpr_)
-        (void)DeclarationRules(context).constexpr_result(
-            *lambda.call, static_cast<bool>(analysed));
+        has_result =
+            static_cast<bool>(DeclarationRules(context).constexpr_result(
+                *lambda.call, static_cast<bool>(analysed)));
     if (!analysed)
         return analysed.failure();
     if (Checked deduced =
@@ -80,6 +82,9 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     if (Checked checked = special.parameters_destroyed(call); !checked)
         return checked.failure();
     call.define(context, *analysed, parameters, parameter_scope);
+    if (lambda.constexpr_ && has_result &&
+        call.constexpr_kind() == ConstexprKind::Constexpr)
+        (void)ConstantExpressionRules(context).definition(call, *analysed);
     return done;
 }
 
@@ -294,8 +299,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (declared) {
         lambda_specifiers(SyntaxRef(declared), &specifiers);
-        if (specifiers.constexpr_)
+        if (specifiers.constexpr_ || specifiers.consteval_) {
             lambda.constexpr_ = true;
+            context.closure_written_constexpr(closure);
+        }
         if (specifiers.throws)
             declarations.dynamic_exceptions(specifiers.throws);
         if (specifiers.static_)

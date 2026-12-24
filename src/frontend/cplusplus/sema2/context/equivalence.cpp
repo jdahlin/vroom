@@ -78,6 +78,17 @@ static Scope outside_declaration(Scope region)
     return outside;
 }
 
+/* the first declaration of `name` that a lookup from `region` outwards
+   meets, none when it meets none */
+static Optional<Declaration> looked_up(const Context &context, Scope region,
+                                       Name name)
+{
+    for (Optional<Scope> s = region; s; s = s->enclosing())
+        if (auto first = context.lookup_in(*s, name).first())
+            return first;
+    return none_value;
+}
+
 static Equivalence equivalent_arguments(const Context &context,
                                         Specialization a, Specialization b);
 
@@ -365,7 +376,14 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         if (outside_declaration(a.unresolved_scope()) ==
             outside_declaration(b.unresolved_scope()))
             return types;
-        return both(types, Equivalence::Unknown);
+        /* (a member's declaration in its class and its definition outside) */
+        auto one = looked_up(context, outside_declaration(a.unresolved_scope()),
+                             a.unresolved_name());
+        auto other =
+            looked_up(context, outside_declaration(b.unresolved_scope()),
+                      b.unresolved_name());
+        return both(types, same_if(one.has_value() == other.has_value() &&
+                                   (!one || Declaration(*one) == *other)));
     }
     /* (the name with its qualifier and template arguments) */
     case ExpressionKind::DependentMember:
@@ -578,6 +596,10 @@ Equivalence equivalent(const Context &context, Type a, Type b)
     if (static_cast<bool>(na) != static_cast<bool>(nb) ||
         static_cast<bool>(sa) != static_cast<bool>(sb))
         return Equivalence::Different;
+    /* [dcl.type.class.deduct]: the same template's placeholder */
+    if (auto deduced = a.as_deduced_class())
+        if (auto other = b.as_deduced_class())
+            return equivalent_templates(*deduced, *other);
     if (!sa)
         return Equivalence::Unknown;
     Specialization xa = context.specialization(*sa);

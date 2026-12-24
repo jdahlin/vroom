@@ -38,6 +38,11 @@ bool Closure::has_lambda_capture() const
     return home->closures[at].lambda_capture;
 }
 
+bool Closure::is_written_constexpr() const
+{
+    return home->closures[at].constexpr_;
+}
+
 CaptureDefault Closure::capture_default() const
 {
     return home->closures[at].capture_default;

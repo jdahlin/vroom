@@ -70,6 +70,8 @@ class Closure
     /* /13: written with a lambda-capture */
     bool has_lambda_capture() const;
     CaptureDefault capture_default() const;
+    /* [expr.prim.lambda.closure]/4: written with constexpr or consteval */
+    bool is_written_constexpr() const;
     /* [expr.prim.lambda.capture]/10: its captures, in the order of their
        members */
     Optional<CaptureIndex> first_capture() const;

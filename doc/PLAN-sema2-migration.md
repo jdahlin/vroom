@@ -124,6 +124,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | 2026-12-24, with clang's check of never-constant functions, string literals evaluated twice, recovery after failed initializers | | | | 768 of 1,017 | 1,716 |
 | 2026-12-24, qualified pseudo-destructors, layout-compatible unions, constrained non-generic lambdas, template arguments that name union members, unnamed classes' linkage | | | | 787 of 1,017 | 1,590 |
 | 2026-12-24, enumerations defined outside their namespace, reference-temporary traits of conversions, init-captures in the lambda-declarator, atomic placeholders | | | | 798 of 1,017 | 1,501 |
+| 2026-12-24, unsatisfied assignability constraints explained, unresolved names compared by what they find, lambdas whose body no constexpr function has, friends and declarators qualified by decltype | | | | 806 of 1,017 | 1,487 |
 
 Module units (`rules/module/export-declaration.cpp`): the parser recognizes
 the module-keyword and import-keyword, and sema2 has the rules of

@@ -260,6 +260,7 @@ struct ClosureRecord {
     Optional<CaptureIndex> first, last;
     Optional<ClosurePackIndex> packs;
     bool lambda_capture = false;
+    bool constexpr_ = false;
     CaptureDefault capture_default = CaptureDefault::None;
     Optional<DeclarationIndex> context;
     uint32_t default_argument_of = 0;

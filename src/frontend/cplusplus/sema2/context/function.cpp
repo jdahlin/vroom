@@ -120,6 +120,11 @@ void Function::mark_coroutine(Context &context)
     record.constexpr_kind = ConstexprKind::None;
 }
 
+void Function::mark_not_constexpr(Context &context)
+{
+    mutable_record(context).constexpr_kind = ConstexprKind::None;
+}
+
 void Function::mark_nonnull(Context &context)
 {
     auto &record = mutable_record(context);

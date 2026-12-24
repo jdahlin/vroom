@@ -125,6 +125,8 @@ class ExpressionRules
     explicit ExpressionRules(Context &context) : context(context)
     {
     }
+    /* the error of an assignment is_assignable is false for */
+    void explain_assignment(Location at, Type to, Type from);
     /* [temp.constr.normal]/1: of a constraint-expression: a concept-id
        stays one, whether its arguments depend on a parameter or not */
     ExpressionRules(Context &context, bool of_constraint)

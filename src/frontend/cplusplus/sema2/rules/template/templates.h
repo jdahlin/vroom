@@ -301,6 +301,9 @@ class TemplateRules
        false by performing an assignment again: of its conjuncts the first
        false one is a concept-id false by one */
     bool explained_by_assignment(Expression failed);
+    /* clang's errors of the assignments recorded from `start` on
+       (context.false_assignments), forgotten then */
+    void explain_assignments(uint32_t start);
     /* [temp.names]/7: "the associated constraints ([temp.constr.decl])
        of the constrained template shall be satisfied
        ([temp.constr.constr])", of a non-function template's

@@ -930,8 +930,10 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
     }
     ScratchFrame<Variable> made(context.scratch);
     for (Declaration d : block.members_after(before))
-        if (auto variable = d.as_variable())
+        if (auto variable = d.as_variable()) {
             made.append(*variable);
+            StatementRules(context).instantiated_in_lambda(*variable);
+        }
     return new (context) DeclarationNode(pattern.where(), made);
 }
 

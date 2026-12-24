@@ -185,6 +185,8 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
+        if (!type.is_complete())
+            return Optional<Expression>(none_value);
         return unrelated(context,
                          [&] { return class_assignment(at, left, right); });
     }
@@ -195,6 +197,26 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
         return hypothetical(context, at)
             .copy_initialize(type.unqualified(), right);
     });
+}
+
+/* (clang's words) */
+void ExpressionRules::explain_assignment(Location at, Type to, Type from)
+{
+    Type type = to.without_reference();
+    if (type.as_class()) {
+        context.ill_formed(at, "over.match.viable", "no viable overloaded '='");
+        if (!type.is_complete())
+            context.note(at, "type '{}' is incomplete", type.unqualified());
+    } else if (!to.as_reference() || !to.as_reference()->is_lvalue()) {
+        context.ill_formed(at, "expr.ass", "expression is not assignable");
+    } else if (type.is_const()) {
+        context.ill_formed(at, "dcl.type.cv",
+                           "read-only variable is not assignable");
+    } else {
+        context.ill_formed(at, "expr.ass",
+                           "assigning to '{}' from incompatible type '{}'",
+                           type, from.without_reference());
+    }
 }
 
 Analysed<Optional<Type>> ExpressionRules::common_conditional(Location at,

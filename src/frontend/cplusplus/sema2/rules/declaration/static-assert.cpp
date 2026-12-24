@@ -148,6 +148,7 @@ Analysed<Optional<Expression>>
 DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
+    uint32_t explained = context.false_assignments.size();
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
@@ -164,9 +165,17 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
     if (Checked held = static_assert_holds(written, *analysed); !held) {
         if (!context.is_trapping() &&
             TemplateRules(context).explained_by_assignment(*analysed))
-            return context.not_yet(written, "temp.constr.atomic",
-                                   "explaining an unsatisfied constraint on "
-                                   "an assignment");
+            TemplateRules(context).explain_assignments(explained);
+        /* (and of the trait itself) */
+        if (!context.is_trapping() &&
+            analysed->kind() == ExpressionKind::TypeTrait &&
+            analysed->trait() == TypeTraitKind::IsAssignable) {
+            ScratchFrame<Type> types(context.scratch);
+            for (Type type : analysed->trait_arguments())
+                types.append(type);
+            ExpressionRules(context).explain_assignment(analysed->where(),
+                                                        types[0], types[1]);
+        }
         return held.failure();
     }
     return Optional<Expression>();

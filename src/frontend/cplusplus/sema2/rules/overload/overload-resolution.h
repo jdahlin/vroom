@@ -53,12 +53,15 @@ class OverloadResolution
                        const ScratchFrame<Expression> &arguments)
         : context(context), at(at), name(name), arguments(arguments),
           candidates(context.scratch), ranking(context),
-          assignments(context.deductions_failed_by_assignment)
+          assignments(context.deductions_failed_by_assignment),
+          explained(context.false_assignments.size())
     {
     }
     ~OverloadResolution()
     {
         context.deductions_failed_by_assignment = assignments;
+        if (context.false_assignments.size() > explained)
+            context.false_assignments.truncate(explained);
     }
     OverloadResolution(const OverloadResolution &) = delete;
     OverloadResolution &operator=(const OverloadResolution &) = delete;
@@ -271,8 +274,8 @@ class OverloadResolution
     ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
     /* context.deductions_failed_by_assignment before the candidates were
-       gathered */
-    uint32_t assignments;
+       gathered, and the size of context.false_assignments */
+    uint32_t assignments, explained;
 };
 
 /* [expr.ass]/1: = and the compound assignment operators */

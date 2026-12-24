@@ -311,7 +311,10 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     } else if (form != DeclaratorForm::Abstract &&
                (at_identifier() || at(PreprocessingOpOrPunc::ColonColon) ||
                 at(PreprocessingOpOrPunc::Tilde) || named_pack_follows() ||
-                at(StandardKeyword::Operator))) {
+                at(StandardKeyword::Operator) ||
+                /* decltype-specifier :: ([expr.prim.id.qual]) */
+                (at(StandardKeyword::Decltype) &&
+                 at(PreprocessingOpOrPunc::ColonColon, group_end(1))))) {
         declarator_id(facts);
         if (failed())
             return 0;

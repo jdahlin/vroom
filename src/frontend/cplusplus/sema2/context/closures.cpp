@@ -88,6 +88,11 @@ void Context::closure_written_captures(Closure closure, CaptureDefault by)
     storage.closures[closure.index()].lambda_capture = true;
 }
 
+void Context::closure_written_constexpr(Closure closure)
+{
+    storage.closures[closure.index()].constexpr_ = true;
+}
+
 void Context::closure_pattern(Closure closure, Closure pattern)
 {
     storage.closures[closure.index()].pattern = pattern.index();

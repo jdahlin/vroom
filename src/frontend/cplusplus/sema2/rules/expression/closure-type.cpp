@@ -75,6 +75,8 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     context.closure_pattern(closure, from);
     if (from.has_lambda_capture())
         context.closure_written_captures(closure, from.capture_default());
+    if (from.is_written_constexpr())
+        context.closure_written_constexpr(closure);
     substitution.current_instantiation(from.type(), made_class);
     LambdaBody lambda{.closure = made_class,
                       .call = none_value,
@@ -195,7 +197,8 @@ LambdaRules::instantiated_body(Function call, Optional<LambdaBody &> outer)
                       .outer = outer,
                       .enclosing = enclosing,
                       .introducer = Declaration(closure.type()).where(),
-                      .capture_default = closure.capture_default()};
+                      .capture_default = closure.capture_default(),
+                      .constexpr_ = closure.is_written_constexpr()};
 }
 
 bool TemplateRules::enclose(Closure closure, Substitution &substitution)

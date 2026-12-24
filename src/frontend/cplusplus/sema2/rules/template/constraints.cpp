@@ -102,7 +102,8 @@ TemplateRules::concept_satisfied(Template concept_,
 
 Analysed<bool> TemplateRules::satisfies(Function f, Location at)
 {
-    if (auto known = f.satisfied())
+    if (auto known = f.satisfied();
+        known && *known != Satisfaction::UnsatisfiedByAssignment)
         return holds(*known);
     Optional<Expression> constraint = f.trailing_requires_clause();
     if (!constraint)
@@ -195,16 +196,36 @@ static bool is_std_assignable(const Context &context, Template t)
 /* [impl.clang]: whether clang explains the false atomic constraint,
    written `pattern` and substituted `e`, by performing an assignment:
    __is_assignable itself, std::is_assignable_v<T, U>,
-   std::is_assignable<T, U>::value or a concept-id false by one.  Its own expression tells, nothing else
-   of the unit */
+   std::is_assignable<T, U>::value or a concept-id false by one.  Its own
+   expression tells, nothing else of the unit.  `types`: the assignment's,
+   where they are its own */
 static bool false_by_assignment(Context &context, Expression pattern,
-                                Expression e)
+                                Expression e, ScratchFrame<Type> *types)
 {
+    auto add = [&](Specialization of) {
+        for (TemplateArgument argument : of.arguments())
+            if (argument.kind == TemplateArgumentKind::Type)
+                types->append(context.bound_type(argument.type));
+    };
     while (e.kind() == ExpressionKind::Conversion ||
            e.kind() == ExpressionKind::LvalueToRvalue)
         e = e.operand();
-    if (e.kind() == ExpressionKind::TypeTrait)
-        return e.trait() == TypeTraitKind::IsAssignable;
+    if (e.kind() == ExpressionKind::TypeTrait) {
+        if (e.trait() != TypeTraitKind::IsAssignable)
+            return false;
+        for (Type type : e.trait_arguments())
+            types->append(type);
+        return true;
+    }
+    if (e.kind() == ExpressionKind::Name && e.declaration())
+        if (auto variable = e.declaration()->as_variable()) {
+            auto owner = variable->scope().owner();
+            if (auto made = variable->specialization())
+                add(*made);
+            else if (owner && owner->as_class())
+                if (auto within = owner->as_class()->specialization())
+                    add(*within);
+        }
     if (context.is_false_by_assignment(e))
         return true;
     while (pattern.kind() == ExpressionKind::Conversion ||
@@ -233,6 +254,22 @@ static bool false_by_assignment(Context &context, Expression pattern,
         return false;
     auto made = owner->as_class()->specialization();
     return made && is_std_assignable(context, made->of());
+}
+
+void TemplateRules::explain_assignments(uint32_t start)
+{
+    for (uint32_t i = start; i < context.false_assignments.size(); i++) {
+        Context::FalseAssignment failed = context.false_assignments[i];
+        bool again = false;
+        for (uint32_t j = start; j < i; j++)
+            again = again || (context.false_assignments[j].at == failed.at &&
+                              context.false_assignments[j].to == failed.to &&
+                              context.false_assignments[j].from == failed.from);
+        if (!again)
+            ExpressionRules(context).explain_assignment(failed.at, failed.to,
+                                                        failed.from);
+    }
+    context.false_assignments.truncate(start);
 }
 
 bool TemplateRules::explained_by_assignment(Expression failed)
@@ -265,7 +302,9 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
     /* (the same arguments answer each enclosing specialization's: not
        remembered) */
     bool member = within && within->scope() != of.scope();
-    if (auto known = published.satisfied(of, arguments); known && !member)
+    /* (one false by an assignment is explained by its check, made again) */
+    if (auto known = published.satisfied(of, arguments);
+        known && !member && *known != Satisfaction::UnsatisfiedByAssignment)
         return *known;
     OwnedArray<TemplateArgument> asked;
     for (TemplateArgument argument : arguments)
@@ -345,12 +384,15 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
            satisfied, the satisfaction of the first operand is checked.
            If that is not satisfied, the conjunction is not satisfied.";
            /3: "If that is satisfied, the disjunction is satisfied." */
+        uint32_t explained = context.false_assignments.size();
         auto first = satisfied(parts->left);
         if (!first)
             return first;
         if (holds(*first) != parts->and_)
             return *first;
         auto second = satisfied(parts->right);
+        if (second && holds(*second))
+            context.false_assignments.truncate(explained);
         /* (a disjunction that is not is so by both) */
         if (second && !parts->and_ && !holds(*second) &&
             *first == Satisfaction::UnsatisfiedByAssignment)
@@ -406,8 +448,29 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
                                   "resulted in a non-constant expression");
     if (!(**constant == ConstantValue{}))
         return Satisfaction::Satisfied;
-    if (false_by_assignment(context, constraint, **substituted))
+    ScratchFrame<Type> types(context.scratch);
+    if (false_by_assignment(context, constraint, **substituted, &types)) {
+        /* (its value is inherited: the arguments of the class named) */
+        Expression named = constraint;
+        while (named.kind() == ExpressionKind::Conversion ||
+               named.kind() == ExpressionKind::LvalueToRvalue)
+            named = named.operand();
+        if (types.size() != 2 &&
+            named.kind() == ExpressionKind::DependentScopeName) {
+            types.truncate(0);
+            auto qualifier = this->type(named.scoped_qualifier());
+            if (qualifier && *qualifier)
+                if (auto c = (*qualifier)->as_class())
+                    if (auto made = c->specialization())
+                        for (TemplateArgument argument : made->arguments())
+                            if (argument.kind == TemplateArgumentKind::Type)
+                                types.append(context.bound_type(argument.type));
+        }
+        if (types.size() == 2)
+            context.false_assignments.append(
+                {.at = constraint.where(), .to = types[0], .from = types[1]});
         return Satisfaction::UnsatisfiedByAssignment;
+    }
     return Satisfaction::Unsatisfied;
 }
 
@@ -650,6 +713,7 @@ Checked TemplateRules::constraints_hold(
         kept.append(argument);
     arguments = {kept.data(), kept.size()};
     uint32_t errors = context.errors();
+    uint32_t explained = context.false_assignments.size();
     auto satisfied = constraint_satisfied(*constraint, of, arguments, at);
     if (!satisfied) {
         /* [temp.constr.atomic]/3: the program is ill-formed, not the
@@ -686,9 +750,7 @@ Checked TemplateRules::constraints_hold(
                                     what, of.name(), TemplateBindings{written});
     if (*satisfied == Satisfaction::UnsatisfiedByAssignment &&
         !context.is_trapping())
-        return context.not_yet(at, "temp.constr.atomic",
-                               "explaining an unsatisfied constraint on an "
-                               "assignment");
+        explain_assignments(explained);
     return *failed;
 }
 

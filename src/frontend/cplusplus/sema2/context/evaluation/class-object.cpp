@@ -184,6 +184,12 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
         return initialize(place, type, init.if_false(), extend);
     }
     default:
+        /* [expr.prim.lambda.capture]/15: an array captured by copy is, its
+           elements in turn */
+        if (array && !init.is_prvalue()) {
+            Evaluated source = locate(init);
+            return source && copy(place, source.address(), type, init);
+        }
         break;
     }
     (void)unsupported(init, "this initialization of an object");

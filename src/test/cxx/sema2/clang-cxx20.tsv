@@ -183,7 +183,7 @@ CXX/temp/temp.constr/temp.constr.constr/function-templates.cpp	agree
 CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	agree
 CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	not-yet	temp.over.link
-CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	temp.over.link
+CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/p3.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.expl.spec
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	agree
@@ -271,11 +271,11 @@ SemaCXX/co_await-range-for.cpp	agree
 SemaCXX/compare-function-pointer.cpp	agree
 SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	dcl.pre
 SemaCXX/concept-fatal-error.cpp	not-parsed
-SemaCXX/concepts-subsumption.cpp	not-yet	temp.over.link
+SemaCXX/concepts-subsumption.cpp	agree
 SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx14.cpp	agree
 SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const
-SemaCXX/constant-expression-cxx2b.cpp	not-yet	dcl.constexpr
+SemaCXX/constant-expression-cxx2b.cpp	agree
 SemaCXX/consteval-builtin.cpp	not-yet	lex.name
 SemaCXX/consteval-cleanup.cpp	not-yet	ext:clang_blocks
 SemaCXX/consteval-operators.cpp	agree
@@ -349,7 +349,7 @@ SemaCXX/cxx11-default-member-initializers.cpp	not-yet	class.mem
 SemaCXX/cxx17-compat.cpp	agree
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
 SemaCXX/cxx1y-variable-templates_top_level.cpp	not-yet	expr.prim.id.unqual
-SemaCXX/cxx1z-constexpr-lambdas.cpp	not-yet	dcl.constexpr
+SemaCXX/cxx1z-constexpr-lambdas.cpp	agree
 SemaCXX/cxx1z-decomposition.cpp	agree
 SemaCXX/cxx20-c99-designator.cpp	agree
 SemaCXX/cxx20-c99-designator.cpp#2	agree
@@ -491,9 +491,9 @@ SemaCXX/try-print-as-string-literal-type-check.cpp	agree
 SemaCXX/type-trait-common-type.cpp	not-yet	dcl.attr.grammar
 SemaCXX/type-trait-synthesizes-from-spaceship.cpp	agree
 SemaCXX/type-traits-nonobject.cpp	agree
-SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	temp.constr.atomic
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	not-yet	temp.constr.atomic
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	not-yet	temp.constr.atomic
+SemaCXX/type-traits-unsatisfied-diags-std.cpp	agree
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	agree
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	agree
 SemaCXX/type-traits-unsatisfied-diags.cpp	not-yet	ext:clang_vla
 SemaCXX/type-traits.cpp	not-yet	dcl.attr.grammar
 SemaCXX/typeid-requires-typeinfo.cpp	agree
@@ -604,7 +604,7 @@ SemaTemplate/GH161657.cpp	agree
 SemaTemplate/GH164330.cpp	agree
 SemaTemplate/GH176155.cpp	agree
 SemaTemplate/GH71595.cpp	agree
-SemaTemplate/GH75426.cpp	not-yet	dcl.pre
+SemaTemplate/GH75426.cpp	agree
 SemaTemplate/PR77189.cpp	agree
 SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	over.match.class.deduct
 SemaTemplate/alias-template-nondependent.cpp	agree

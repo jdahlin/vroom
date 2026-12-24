@@ -74,6 +74,13 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     access.collected();
+    /* (clang goes on with the first name declared, of an unknown type) */
+    if (!type && list && type.failure().why == Failure::Diagnosed) {
+        ScratchFrame<SyntaxElement> declarators(context.scratch);
+        syntax::init_declarators(list, &declarators);
+        if (!declarators.empty())
+            context.declarator_refused(declarators[0]);
+    }
     if (!type)
         return type.failure();
     /* [dcl.pre]/2: "The attribute-specifier-seq appertains to each of
