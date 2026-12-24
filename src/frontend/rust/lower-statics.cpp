@@ -50,6 +50,15 @@ void CrateLowering::write_bytes(StaticData &out, uint64_t at, Bits bits,
         out.bytes[at + i] = static_cast<uint8_t>(bits >> (bits_per_byte * i));
 }
 
+void CrateLowering::write_address(StaticData &out, uint64_t at, Symbol symbol)
+{
+    out.addresses.append({.offset = static_cast<uint32_t>(at),
+                          .reference = symbol,
+                          .addend = 0,
+                          .size = 8,
+                          .image_relative = false});
+}
+
 /* a constant's data, or nothing if it has none, go to `at` of out */
 bool CrateLowering::copy_constant(Symbol constant, StaticData &out, uint64_t at)
 {
@@ -183,7 +192,11 @@ bool CrateLowering::write_adjusted(Expression &e, Type *t, uint64_t at,
     case Adjustment::None:
         return write_static_value(e, t, at, out);
     case Adjustment::Unsize:
-        write_bytes(out, at + 8, e.type->element->length, 8);
+        if (t->element->is(Type::Kind::Object))
+            write_address(out, at + 8,
+                          table_symbol(e.type->element, t->element));
+        else
+            write_bytes(out, at + 8, e.type->element->length, 8);
         return write_static_value(e, e.type, at, out);
     case Adjustment::FunctionValue: {
         Symbol function = 0;
@@ -535,19 +548,20 @@ Symbol CrateLowering::static_symbol(Constant &c)
         c.symbol = object.declare_data(name, layout.size, layout.align);
         return c.symbol;
     }
+    const bool is_constant = !c.is_mutable && !program.has_cell(c.type);
     StaticData data;
     data.is_run = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
     /* (its value may have its own address, but not read it) */
     c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
                                  c.visibility.is_public() || c.keeps_name,
-                                 !c.is_mutable);
+                                 is_constant);
     open_statics.append(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,
                                  "this expression as a static's value");
     open_statics.resize(open_statics.size() - 1);
-    object.end_data(c.symbol, data, !c.is_mutable);
+    object.end_data(c.symbol, data, is_constant);
     return c.symbol;
 }
 

@@ -128,7 +128,11 @@ exhaustiveness, `if let` chains, `let else`, `?`, labelled loops, `for` over
 iterators; generics, traits with default methods and associated types,
 operator and comparison traits with any right side, `derive` of `Debug`,
 `Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`;
-`println!` and the like with their options, `assert!`, `panic!`, `matches!`.
+`println!` and the like with all their options (`{:e}` only with core's `fmt`),
+`format_args!`, `write!`, `assert!`, `panic!`, `matches!`, `dbg!`.
+
+Trait objects: `dyn Trait` with arguments, associated types, supertraits and
+auto traits, behind references and pointers; upcasting; closures as `dyn Fn`.
 
 Generic traits, with defaults for their arguments; `<T as Trait>::name` and
 `Trait::<A>::name`; associated constants, also in patterns and array lengths;
@@ -177,7 +181,7 @@ compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
 Refused with an error at the construct: `macro` items, `${count(x)}`,
-negative impls, `dyn Trait`, `async`, `const { }` in a pattern, a value with a
+negative impls, a trait object that is dropped, `async`, `const { }` in a pattern, a value with a
 destructor that moves or is a part of another (`drop(x)` too), and everything
 on the heap (`String`, `Vec`, `Box`).
 
@@ -197,6 +201,10 @@ Found by a review of the first version, not fixed yet:
   no value of the type has, an address turned into an integer, a misaligned
   access, a read of a `static mut`, `to_int_unchecked` of what does not fit.
 - An address 2^28 bytes or more into a static is refused in a constant.
+- In a constant, references to an array and to its element, or to a struct and
+  to its field, are to separate copies, and so are those in `[&f(4); 3]`.
+- `[x; 0]` does not evaluate `x` in a static.  `&(1i32 << 40)` is an error under
+  `#![allow(arithmetic_overflow)]` too.
 - `struct S<const N: u32 = 7>;` and `let s: S = S;` is E0282; the default is used
   where `S` is written as a type.
 - `impl Drop for D<u8>` is accepted (E0366).
@@ -204,7 +212,17 @@ Found by a review of the first version, not fixed yet:
   never moves works.  Refused: assigning to it again, a temporary, `let _ =`, one
   inside `Some`, an array or a struct, and a constant of such a type (one
   without bytes too).
-- `{:?}` does not escape characters such as `\u{200b}`.
+- Without `--sysroot`, `{:?}` does not escape characters such as `\u{200b}`.
+  With it, numbers and text are written as 1.49 did: `{:?}` of a float has no
+  exponent, `-0.0` is `0`, `{:.0}` of 0.5 is `1`; `{:?}` of `"it's\0"` is
+  `"it\'s\u{0}"` (now `"it's\0"`), and of `'"'` it is `'\"'` (now `'"'`).
+- Without `--sysroot`, `{:?}` of a float such as 0.00001 is `0.00001`, rustc's
+  `1e-5`.
+- A panic in `unwrap`, `expect` and the like names the library's line, not the
+  caller's: there is no `#[track_caller]`.
+- Of a supertrait that a trait has twice (`trait X: C<u8> + C<u16>`), a trait
+  object has only the first: `<dyn X as C<u16>>::c(x)` and the upcast to
+  `&dyn C<u16>` are refused.
 - `vir::ContextScope` is not restored when `job_fail` leaves it by `longjmp`
   (found by reading; the compile ends there).
 - `x + 1` where `x` is a `!` is accepted (rustc: E0277).
@@ -215,7 +233,6 @@ Found by a review of the first version, not fixed yet:
 - No tests for deep `else if` and `&&` chains (tried by hand).
 - `v++ -E x.rs` exits with 0 without doing anything.
 - An `f32` literal is rounded twice, through `f64`.
-- `{:?}` of a float such as 0.00001 does not switch to rustc's exponent form.
 - A generic function that is never used is not checked, and one whose
   constants fail for one instance is reported for that one only.
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
@@ -228,6 +245,7 @@ Found by a review of the first version, not fixed yet:
 - In a matcher, a doc comment is not `#[doc = $l:literal]`, `$p:path` accepts
   what begins with `<`, and `$d:path` cannot be derived.
 - `println!(concat!("{", "x}"))` names the variable `x`; rustc refuses it.
+- `RefCell` compiles, but its guards are values with destructors that move.
 - A macro's call may become 4 million tokens, for which the compiler uses 1 to
   2 GB of memory.
 - A trait's or an impl's own bounds are checked where it is used, not where it
@@ -310,7 +328,14 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   `char`, `unicode`, `array`, `ascii`, `borrow` and `hash` are core's own too;
   what the stand-in still gives there is `fmt`, and what `std` or `alloc` add
   (`sort`, the float functions of the C library).
-- **R6**: `dyn`, `fmt::Arguments`; `fmt`.  `prelude.cpp` is deleted.
+- **R6** (done but for the stand-in): trait objects, with upcasting; `format_args!`
+  is a `fmt::Arguments`, and printing, panics and assertions are `macro_rules!`
+  of the library on it.  With `--sysroot`, `fmt` and `cell` are core's own.
+  `prelude.cpp` is not deleted.  About 450 lines of it are what core's files
+  leave to `std` and the compiler: the macros, intrinsics, output and panics,
+  the float functions.  The other 1,500 stand in for core without `--sysroot`,
+  which is all that CI can run: it does not fetch core's sources.  They go when
+  it does.
 - **R7**: `Drop` of values that move, `alloc` (`Box`, `Vec`, `String`) on `malloc`, then what of
   `std` is worth having.  Move and borrow checking is a project of its own.
 

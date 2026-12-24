@@ -190,15 +190,9 @@ TypeSyntax *Parser::type()
     } else if (at(TokenKind::Impl)) {
         t = implemented_type(t);
     } else if (at(TokenKind::Dyn)) {
-        /* (core's `&dyn Debug` parameters are only used by their methods:
-           until there are trait objects, a function for each type does) */
-        if (!impl_of || opaques || !scope->in_core) {
-            unsupported("a trait object");
-            return t;
-        }
-        t = implemented_type(t);
-        const Generics &own = impl_of->generics;
-        own[own.count - 1].may_be_unsized = true;
+        advance();
+        t->kind = TypeSyntax::Kind::Object;
+        bounds(t->bounds, t->may_be_unsized);
     } else if (at_word("_")) {
         advance();
     } else {

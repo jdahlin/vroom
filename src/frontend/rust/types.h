@@ -117,6 +117,8 @@ struct Type {
         Parameter,
         Closure,
         Opaque,   /* a function's `impl A`, the length-th, for its arguments */
+        Object,   /* dyn A<B, C = D>: trait's arguments but Self, then its
+                     types (Program::object_types) */
         Constant, /* a const parameter's value: length, of type element */
         Unknown,
     };
@@ -138,6 +140,8 @@ struct Type {
     List<Type *> arguments;
     Adt *adt = nullptr;
     Function *function = nullptr;
+    /* an object's; null: only auto traits */
+    const Trait *trait = nullptr;
     /* what an unknown was found to be */
     Type *found = nullptr;
     uint32_t serial = 0; /* an unknown's, by when it was made */
@@ -149,6 +153,8 @@ struct Type {
     bool is_laying_out = false;
     /* whether it, or a part of it, has a destructor (Program::needs_drop) */
     std::optional<bool> needs_drop;
+    /* whether a part of it is an UnsafeCell (Program::has_cell) */
+    std::optional<bool> has_cell;
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
@@ -179,7 +185,8 @@ struct Type {
     /* no more is known of it than its bounds */
     bool is_bounded() const
     {
-        return kind == Kind::Parameter || kind == Kind::Opaque;
+        return kind == Kind::Parameter || kind == Kind::Opaque ||
+               kind == Kind::Object;
     }
     /* nothing is known of it, not even that it is a number */
     bool is_open() const
@@ -189,6 +196,7 @@ struct Type {
     bool is_unsized() const
     {
         return kind == Kind::Str || kind == Kind::Slice ||
+               kind == Kind::Object ||
                (kind == Kind::Parameter && parameter->may_be_unsized);
     }
     bool is_number() const
@@ -245,6 +253,7 @@ class TypeTable
     Type *function(List<Type *> parameters, Type *result);
     Type *definition(Function *of, List<Type *> arguments);
     Type *closure(const ClosureType &of);
+    Type *object(const Trait *of, List<Type *> arguments);
     Type *opaque(Function *of, List<Type *> arguments, uint32_t number);
     Type *unknown(Type::Unknown kind = Type::Unknown::Any);
 
@@ -260,7 +269,8 @@ class TypeTable
     Type *resolve(Type *t, bool defaults);
     /* makes a and b the same type by finding their unknowns; false: they
        differ (some may have been found) */
-    bool unify(Type *a, Type *b);
+    /* (a difference that is dropped is a wrong type that nobody reports) */
+    [[nodiscard]] bool unify(Type *a, Type *b);
     /* what was found since a mark is unknown again */
     /* whether an unknown made before the serial was found since mark(): to be
        more than another unknown that stands for as little */

@@ -96,6 +96,7 @@ static uint64_t hash_of(const Type &t)
     hash = mixed(hash, address_of(t.adt));
     hash = mixed(hash, address_of(t.function));
     hash = mixed(hash, address_of(t.closure));
+    hash = mixed(hash, address_of(t.trait));
     for (const Type *argument : t.arguments)
         hash = mixed(hash, address_of(argument));
     return hash;
@@ -107,7 +108,7 @@ static bool is_same(const Type &a, const Type &b)
         a.is_size != b.is_size || a.is_mutable != b.is_mutable ||
         a.length != b.length || a.element != b.element || a.adt != b.adt ||
         a.function != b.function || a.closure != b.closure ||
-        a.arguments.count != b.arguments.count)
+        a.trait != b.trait || a.arguments.count != b.arguments.count)
         return false;
     for (uint32_t i = 0; i < a.arguments.count; i++)
         if (a.arguments[i] != b.arguments[i])
@@ -251,6 +252,12 @@ Type *TypeTable::closure(const ClosureType &of)
     auto *kept = unit.pool.make<ClosureType>();
     *kept = of;
     return make({.kind = Type::Kind::Closure, .closure = kept});
+}
+
+Type *TypeTable::object(const Trait *of, List<Type *> arguments)
+{
+    return make(
+        {.kind = Type::Kind::Object, .arguments = arguments, .trait = of});
 }
 
 Type *TypeTable::opaque(Function *of, List<Type *> arguments, uint32_t number)
@@ -438,7 +445,7 @@ bool TypeTable::unify(Type *a, Type *b)
     if (!a->has_unknown && !b->has_unknown)
         return false;
     if (a->kind != b->kind || a->adt != b->adt || a->function != b->function ||
-        a->is_mutable != b->is_mutable ||
+        a->trait != b->trait || a->is_mutable != b->is_mutable ||
         a->arguments.count != b->arguments.count)
         return false;
     if (a->element && !unify(a->element, b->element))
@@ -617,6 +624,28 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         write(out, "{closure@");
         write(out, place.source->path);
         write(out, at.data());
+        return;
+    }
+    case Type::Kind::Object: {
+        write(out, "dyn ");
+        if (!t->trait)
+            return;
+        write(out, t->trait->name);
+        const uint32_t given = t->trait->generics.count;
+        const List<ObjectType> names = program.object_types(*t->trait);
+        for (uint32_t i = 0; i < t->arguments.count; i++) {
+            if (i)
+                write(out, ", ");
+            else
+                out.append('<');
+            if (i >= given) {
+                write(out, names[i - given].name);
+                write(out, " = ");
+            }
+            spell(t->arguments[i], out);
+        }
+        if (!t->arguments.empty())
+            out.append('>');
         return;
     }
     case Type::Kind::Opaque: {

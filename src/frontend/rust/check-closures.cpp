@@ -58,6 +58,13 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
         out = {.parameters = expected->arguments, .result = expected->element};
         return true;
     }
+    if (expected->is(Type::Kind::Object) && expected->trait &&
+        expected->trait->marker == Marker::Callable) {
+        out = {.parameters =
+                   TypeTable::known(expected->arguments[0])->arguments,
+               .result = expected->arguments[1]};
+        return true;
+    }
     if (!expected->is_open())
         return false;
     for (const Hidden &h : hidden)
@@ -116,7 +123,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
             t = program.convert(*p.type, environment);
         /* (one that disagrees is reported by the bound) */
         if (t && wanted.parameters.count)
-            types.unify(t, wanted.parameters[i]);
+            static_cast<void>(types.unify(t, wanted.parameters[i]));
         if (!t && wanted.parameters.count)
             t = wanted.parameters[i];
         if (!t)
@@ -150,7 +157,7 @@ void Checker::settle_results()
         const ClosureType &c = *t->closure;
         if (TypeTable::known(c.result)->is_open() &&
             TypeTable::known(c.expression->left->type)->is(Type::Kind::Never))
-            types.unify(c.result, types.unit_type);
+            static_cast<void>(types.unify(c.result, types.unit_type));
     }
 }
 
@@ -444,17 +451,6 @@ void CaptureWalk::value(Expression *e)
         place(e->left, use);
         return;
     }
-    case Expression::Kind::Macro:
-        /* (what is written or compared is borrowed) */
-        for (Expression *part : {e->left, e->right})
-            if (part &&
-                (e->macro == Macro::Write || e->macro == Macro::WriteLine))
-                through(part, e->peeled, Use::Write);
-            else if (part)
-                place(part, Use::Read);
-        for (Expression *item : e->items)
-            place(item, Use::Read);
-        return;
     default:
         break;
     }
@@ -515,6 +511,16 @@ void Checker::finish_closure_use(Expression *e)
         !e->type->closure->captures.empty()) {
         mismatch(e->at, e->adjusted, e->type);
         return;
+    }
+    if (e->adjustment == Adjustment::Unsize) {
+        Type *object = TypeTable::known(e->adjusted->element);
+        Type *f = TypeTable::known(e->type->element);
+        if (object->is(Type::Kind::Object) && object->trait &&
+            f->is(Type::Kind::Closure)) {
+            const TraitRef wanted = program.principal_of(*object, f);
+            if (program.satisfies(wanted, false) == Match::None)
+                unsatisfied(e->at, {.trait = wanted});
+        }
     }
     if (e->kind != Expression::Kind::Call || e->variant || e->callee)
         return;

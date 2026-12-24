@@ -213,8 +213,18 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
     switch (t->kind) {
     case Type::Kind::Reference:
     case Type::Kind::Pointer:
-    case Type::Kind::Function:
-        return keep_address(memory, *t, at, out, depth);
+    case Type::Kind::Function: {
+        if (t->is(Type::Kind::Function) || !t->element->is(Type::Kind::Object))
+            return keep_address(memory, *t, at, out, depth);
+        /* (what it points to, of a type that only its table knows, is not made
+           data) */
+        const Type &table =
+            *program.types.pointer(program.types.unit_type, false);
+        return memory.place(memory.run, number_at(out, at, 8)).kind !=
+                   vir::RunPlace::Kind::Frame &&
+               keep_address(memory, table, at, out, depth) &&
+               keep_address(memory, table, at + 8, out, depth);
+    }
     case Type::Kind::Array: {
         /* (an array of numbers may be long) */
         if (form_of(t->element) == Form::Scalar &&

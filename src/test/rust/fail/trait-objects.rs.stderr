@@ -1,0 +1,60 @@
+trait-objects.rs:35:27: error: the trait `NoSelf` is not dyn compatible: its function `make` has no `self` parameter [E0038]
+   35 | fn not_compatible(_: &dyn NoSelf, _: &dyn Generic, _: &dyn NamesSelf) {}
+      |                           ^
+trait-objects.rs:35:43: error: the trait `Generic` is not dyn compatible: its function `take` has generic type parameters [E0038]
+   35 | fn not_compatible(_: &dyn NoSelf, _: &dyn Generic, _: &dyn NamesSelf) {}
+      |                                           ^
+trait-objects.rs:35:60: error: the trait `NamesSelf` is not dyn compatible: its function `same` references the `Self` type in its signature [E0038]
+   35 | fn not_compatible(_: &dyn NoSelf, _: &dyn Generic, _: &dyn NamesSelf) {}
+      |                                                            ^
+trait-objects.rs:36:16: error: the trait `Constant` is not dyn compatible: it has associated constants [E0038]
+   36 | fn nor(_: &dyn Constant, _: &dyn Clone, _: &dyn Copies) {}
+      |                ^
+trait-objects.rs:36:34: error: the trait `Clone` is not dyn compatible: its function `clone` references the `Self` type in its signature [E0038]
+   36 | fn nor(_: &dyn Constant, _: &dyn Clone, _: &dyn Copies) {}
+      |                                  ^
+trait-objects.rs:36:49: error: the trait `Clone` is not dyn compatible: its function `clone` references the `Self` type in its signature [E0038]
+   36 | fn nor(_: &dyn Constant, _: &dyn Clone, _: &dyn Copies) {}
+      |                                                 ^
+trait-objects.rs:37:24: error: only auto traits can be used as additional traits in a trait object [E0225]
+   37 | fn two(_: &(dyn Good + Above)) {}
+      |                        ^
+trait-objects.rs:38:20: error: the value of the associated type `B` in `Pair` must be specified [E0191]
+   38 | fn unbound(_: &dyn Pair<A = u8>) {}
+      |                    ^
+trait-objects.rs:40:10: error: cannot move a value of type `dyn Eats`, whose size is not known [E0161]
+   40 |     (*e).eat_all();
+      |          ^
+trait-objects.rs:44:5: error: cannot borrow this as mutable, as it is behind a `&` reference [E0596]
+   44 |     g.change();
+      |     ^
+trait-objects.rs:45:7: error: no method named `nothing` found for type `dyn Good` [E0599]
+   45 |     g.nothing();
+      |       ^
+trait-objects.rs:48:5: error: the size for values of type `dyn Good` cannot be known at compilation time [E0277]
+   48 |     sized_only(g);
+      |     ^
+trait-objects.rs:51:7: error: non-primitive cast: `*const dyn Good` as `*const [u8]` [E0605]
+   51 |     g as *const [u8]
+      |       ^
+trait-objects.rs:54:5: error: mismatched types: expected `&dyn Above`, found `&dyn Good` [E0308]
+   54 |     g
+      |     ^
+trait-objects.rs:60:24: error: the trait bound `char: Good` is not satisfied [E0277]
+   60 |     let _: &dyn Good = &'c';
+      |                        ^
+trait-objects.rs:61:24: error: the size for values of type `str` cannot be known at compilation time [E0277]
+   61 |     let _: &dyn Good = "text";
+      |                        ^
+trait-objects.rs:62:28: error: mismatched types: expected `&mut dyn Good`, found `&u8` [E0308]
+   62 |     let _: &mut dyn Good = &1u8;
+      |                            ^
+trait-objects.rs:64:44: error: type mismatch resolving `<Range<u8> as Iterator>::Item == i32` [E0271]
+   64 |     let _: &mut dyn Iterator<Item = i32> = &mut numbers;
+      |                                            ^
+trait-objects.rs:65:12: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
+   65 |     calls(&|a: u8| 1);
+      |            ^
+trait-objects.rs:28:12: error: the size for values of type `str` cannot be known at compilation time [E0277]
+   28 |     fn eat(self) where Self: Sized {}
+      |            ^

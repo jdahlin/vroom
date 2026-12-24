@@ -323,11 +323,10 @@ const Expression *Program::overflowing(const Expression *e,
             found = overflowing(e->block->tail, in);
         break;
     }
-    if (e->kind == Expression::Kind::Macro &&
-        (e->macro == Macro::Panic ||
-         (e->macro == Macro::Assert &&
-          evaluate(*e->left, types.boolean, in, bits) == Evaluation::Done &&
-          !bits)))
+    /* (a panic) */
+    if (e->kind == Expression::Kind::Call && e->callee &&
+        e->callee->function->result &&
+        e->callee->function->result->kind == TypeSyntax::Kind::Never)
         found = e;
     if (!found &&
         (e->kind == Expression::Kind::Binary ||

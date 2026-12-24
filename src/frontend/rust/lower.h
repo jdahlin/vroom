@@ -65,6 +65,9 @@ class CrateLowering
     Symbol promoted(Expression &e, Type *t, bool is_run = false);
     /* e names memory */
     static bool is_place(const Expression &e);
+    /* the functions of `of` that the object's type calls, behind its
+       destructor, size and alignment (objects.cpp) */
+    Symbol table_symbol(Type *of, Type *as);
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
     Symbol associated_symbol(Type *own, Type *t);
@@ -111,6 +114,8 @@ class CrateLowering
     bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
     Symbol constant_data(const StaticData &data, uint32_t align);
     void report_cycle(const Constant &c);
+    static void write_address(StaticData &out, uint64_t at, Symbol symbol);
+    Symbol callable_symbol(Type *of, Type *definition);
     bool write_constant(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_static(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_adjusted(Expression &e, Type *t, uint64_t at, StaticData &out);
@@ -132,6 +137,12 @@ class CrateLowering
     OwnedArray<Type *> pending_closures;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
+    struct Table {
+        const Type *of = nullptr;
+        const Type *object = nullptr;
+        Symbol symbol = 0;
+    };
+    OwnedArray<Table> tables;
     OwnedArray<const Constant *> open_statics; /* being written */
     /* what a run's references are to, once it is data */
     struct Kept {
@@ -174,6 +185,9 @@ class FunctionLowering
     }
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
+    /* calls the value of type `of` at its first parameter with the elements
+       of the tuple that is the second */
+    void run_callable(Type *of, const SignatureTypes &signature);
     /* writes e's value, or what `called` returns, to its parameter */
     void run_constant(Expression *e, Type *called, Type *t);
 
@@ -181,6 +195,8 @@ class FunctionLowering
     /* (a constant's value overflows at every level) */
     static bool is_of_constant(const Type *definition)
     {
+        while (definition && definition->is(Type::Kind::Closure))
+            definition = definition->closure->in;
         return !definition || !definition->function ||
                definition->function->constant;
     }
@@ -337,6 +353,10 @@ class FunctionLowering
     Value swap_bytes(Type *t, Value x);
     Value evaluate_call(Expression *e, Value into);
     Value call_callable(Expression *e, Value into);
+    /* a reference to a `from` as one to the slice or object `to` */
+    Value unsize(Value v, Type *from, Type *to, Value into);
+    Value call_dispatched(Type *definition, const Value *arguments, Value into);
+    Value table_part(Scalar s, Value object, uint32_t part);
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
@@ -345,18 +365,8 @@ class FunctionLowering
     Value order_parts(const Trait &trait, Type *made, Type *t,
                       const Value *arguments, Value into);
     void clone_parts(Type *t, Value from, Value into);
-    /* whether every part was written */
-    Value format_parts(Type *t, Value x, Value formatter);
-    /* a call of f, Display's or Debug's fmt; goes to failed on its Err */
-    void format_value(Function *f, Type *t, Value address, Value formatter,
-                      Label failed);
-    void format_field(Type *t, Value address, Value formatter, Label failed);
-    void write_text(Value formatter, const char *s);
-    void write_name(Value formatter, Name name);
-    Value evaluate_macro(Expression *e, Value into);
-    void format_pieces(const Expression *e, const OwnedArray<Value> &arguments,
-                       Value formatter, Label failed);
-    void assertion(Expression *e);
+    Value format_parts(Type *t, Value x, Value formatter, Value into);
+    void append_name(Name name, OwnedArray<uint8_t> &out) const;
 
     CrateLowering &crate;
     Program &program;

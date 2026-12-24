@@ -78,6 +78,13 @@ struct Projection {
     Type *result = nullptr;
 };
 
+/* an associated type that `dyn` names; two supertraits may each have one of
+   the same name */
+struct ObjectType {
+    const Trait *trait = nullptr;
+    Name name;
+};
+
 /* a bound that does not hold: the trait, or its type `binding`, which is not
    the wanted one */
 struct Unmet {
@@ -237,6 +244,27 @@ class Program
     /* an impl of no trait, for t */
     bool match_self(Impl &i, Type *t, List<Type *> &arguments);
 
+    /* ---- trait objects (objects.cpp) ---- */
+    /* the types of the trait and its supertraits that `dyn` names */
+    List<ObjectType> object_types(const Trait &of);
+    /* the trait whose type of::name is: of, or its one supertrait that has
+       one; null: none, or several */
+    const Trait *type_owner(const Trait &of, Name name);
+    /* the trait `wanted` as the object's type has it; none: it has not */
+    TraitRef object_ref(Type *object, const Trait &wanted);
+    /* what `of`::name is, of one of its supertraits */
+    Type *object_type(const Type &object, const Trait &of, Name name);
+    /* the object's type as one of the supertrait; null: it is none */
+    Type *object_of_super(Type *object, const Trait *super);
+    /* its trait as the type `self` has it */
+    TraitRef principal_of(const Type &object, Type *self);
+    /* from, or its supertrait `wanted` */
+    TraitRef super_named(const TraitRef &from, const Trait &wanted);
+    /* the functions in its table, as those of self */
+    void object_functions(const TraitRef &of, OwnedArray<Type *> &out);
+    /* the supertraits, whose tables it has behind the functions */
+    void object_supers(const Trait &of, OwnedArray<const Trait *> &out);
+
     /* ---- constants ---- */
     /* an integer, bool or char constant's bits */
     /* the part of the checked e that is reached and overflows, or null */
@@ -281,8 +309,10 @@ class Program
                       double &floating);
 
     bool has_destructor(Type *t);
-    bool is_manually_dropped(const Type &t) const;
+    bool is_lang(const Type &t, const char *name) const;
     bool needs_drop(Type *t);
+    /* whether a shared reference to a t may change it */
+    bool has_cell(Type *t);
     bool parts_need_drop(Type *t);
 
     Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,
@@ -314,6 +344,10 @@ class Program
     /* the unsized last field of the struct t, or null */
     const FieldSyntax *unsized_field(Type *t);
     Type *converted(const TypeSyntax &syntax, const Environment &in);
+    Type *converted_object(const TypeSyntax &syntax, const Environment &in);
+    void require_dispatched(const Trait &of, Location at);
+    Type *bound_by_super(const TraitRef &from, const ObjectType &which);
+    bool is_dispatched(const Function &f);
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);

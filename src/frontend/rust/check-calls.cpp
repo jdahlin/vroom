@@ -610,6 +610,14 @@ Type *Checker::check_method_call(Expression *e)
         unit.error(e->at, "E0040", "explicit use of destructor method");
     if (found->function->is_unsafe)
         require_unsafe(e->at, "call to unsafe method");
+    if (!e->borrows && found->arguments.count &&
+        TypeTable::known(found->arguments[0])->is(Type::Kind::Object) &&
+        mode_of(*found->function) == SelfMode::Value) {
+        Spelled spelled(types, found->arguments[0]);
+        unit.error(e->at, "E0161",
+                   "cannot move a value of type `%s`, whose size is not known",
+                   spelled.c_str());
+    }
     if (e->borrows_mutable) {
         Type *through = settled(used_type(e->left));
         bool is_mutable = true;

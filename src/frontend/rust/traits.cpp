@@ -126,12 +126,33 @@ bool Program::has_destructor(Type *t)
     return drop_trait && t->is(Type::Kind::Adt) && satisfies(t, *drop_trait);
 }
 
-bool Program::is_manually_dropped(const Type &t) const
+bool Program::is_lang(const Type &t, const char *name) const
 {
     bool found = false;
     for (const LangItem &item : unit.lang_items)
         found = found || (t.is(Type::Kind::Adt) && item.adt == t.adt &&
-                          unit.is_named(item.name, "manually_drop"));
+                          unit.is_named(item.name, name));
+    return found;
+}
+
+bool Program::has_cell(Type *t)
+{
+    if (t->has_cell)
+        return *t->has_cell;
+    bool found = is_lang(*t, "unsafe_cell");
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || has_cell(element);
+    if (t->is(Type::Kind::Array))
+        found = has_cell(t->element);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || has_cell(c.type);
+    if (t->is(Type::Kind::Adt))
+        for (const Variant &v : t->adt->variants)
+            for (uint32_t i = 0; i < v.fields.count && !found; i++)
+                found = has_cell(field_type(t, v, i));
+    t->has_cell = found;
     return found;
 }
 
@@ -141,7 +162,8 @@ bool Program::needs_drop(Type *t)
     if (t->needs_drop)
         return *t->needs_drop;
     t->needs_drop = false;
-    t->needs_drop = has_destructor(t) || parts_need_drop(t);
+    t->needs_drop =
+        t->is(Type::Kind::Object) || has_destructor(t) || parts_need_drop(t);
     return *t->needs_drop;
 }
 
@@ -156,7 +178,8 @@ bool Program::parts_need_drop(Type *t)
     if (t->is(Type::Kind::Closure))
         for (const Capture &c : t->closure->captures)
             found = found || needs_drop(c.type);
-    if (t->is(Type::Kind::Adt) && !t->adt->is_union && !is_manually_dropped(*t))
+    if (t->is(Type::Kind::Adt) && !t->adt->is_union &&
+        !is_lang(*t, "manually_drop"))
         for (const Variant &v : t->adt->variants)
             for (uint32_t i = 0; i < v.fields.count && !found; i++)
                 found = needs_drop(field_type(t, v, i));
@@ -299,6 +322,23 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
 {
     by = nullptr;
     Type *self = types.resolve(wanted.self(), false);
+    if (self->is(Type::Kind::Object)) {
+        const TraitRef own = object_ref(self, *wanted.trait);
+        if (!own)
+            return Match::None;
+        const size_t mark = types.mark();
+        bool fits = true;
+        for (uint32_t i = 1; i < wanted.arguments.count; i++)
+            fits = fits && types.unify(own.arguments[i], wanted.arguments[i]);
+        if (!fits || !commits)
+            types.undo(mark);
+        if (!fits)
+            return Match::None;
+        auto *made = unit.pool.make<Bound>();
+        made->trait = own;
+        by = made;
+        return Match::One;
+    }
     /* (where f64: Mul<T>, of a literal too) */
     const bool may_be_subject = scope && (scope->in.outer.predicates.count ||
                                           scope->in.inner.predicates.count);
@@ -375,7 +415,8 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         return Match::None;
     by = chosen;
     for (uint32_t i = 0; commits && i < wanted.arguments.count; i++)
-        types.unify(by->trait.arguments[i], wanted.arguments[i]);
+        static_cast<void>(
+            types.unify(by->trait.arguments[i], wanted.arguments[i]));
     if (!commits)
         types.undo(before);
     return Match::One;
@@ -383,11 +424,15 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
 
 Type *Program::bounded_type(const Bound &by, Name name)
 {
+    const Type *self = TypeTable::known(by.trait.self());
+    if (self->is(Type::Kind::Object))
+        return object_type(*self, *by.trait.trait, name);
     for (const Bound *same = &by; same; same = same->other)
         for (const Bound *b = same; b; b = b->by)
             if (b->path)
                 for (const TypeBinding &binding : b->path->last().bindings)
-                    if (binding.name == name)
+                    if (binding.name == name &&
+                        type_owner(*b->trait.trait, name) == by.trait.trait)
                         return convert(*binding.type, *b->in);
     OwnedArray<Type *> arguments;
     for (Type *argument : by.trait.arguments)
@@ -755,6 +800,7 @@ Use Program::use_of_call(Type *f)
     case Type::Kind::Closure:
         return f->closure->use;
     case Type::Kind::Parameter:
+    case Type::Kind::Object:
     case Type::Kind::Opaque: {
         const Bound *by = nullptr;
         if (match_bounds(open_ref(*call_shared_trait, f), false, by) !=
@@ -869,7 +915,9 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     case Marker::CloneParts:
         return match_if(parts_satisfy(t, *clone_trait, derive::Clone));
     case Marker::DebugParts:
-        return match_if(parts_satisfy(t, *debug_trait, derive::Debug));
+        /* (tuples and arrays have impls in the library) */
+        return match_if(t->is(Type::Kind::Adt) &&
+                        parts_satisfy(t, *debug_trait, derive::Debug));
     case Marker::None:
         return find_impl(wanted, commits, found);
     }
