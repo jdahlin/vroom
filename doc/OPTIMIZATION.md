@@ -59,7 +59,9 @@ load of what a store just wrote to a compiler temporary is that value
 
 On x86-64 an integer load whose one reader is an add, sub, and, or, xor, imul
 or compare of its width is that reader's memory operand, at every level
-(`arch/x64/codegen/copies.cpp`, on the records): `subl (%rsi), %edi`.
+(`arch/x64/codegen/copies.cpp`, on the records): `subl (%rsi), %edi`.  So is a
+spilled value's reload, where its register is written again before anything
+else reads it.
 
 ### -O1
 

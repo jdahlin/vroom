@@ -871,6 +871,10 @@ VPRIV void x64_vir_slot_access(X64VirContext *context, bool load, uint8_t reg,
     x64_record_emit_memory(context->context, load ? X64OpLd : X64OpSt,
                            context->allocation->slot_sizes[s],
                            x64_vir_register_number(reg), &a, false);
+    X64LoweringContext *x = context->context->x64_context;
+    Record *r = &x->records[x->record_count - 1];
+    if (load && r->opcode == X64OpLd)
+        r->shift = codegen::X64LoadReloads;
 }
 
 /* a register copy at the width of value v: x64_mov copies 16 bytes of an xmm

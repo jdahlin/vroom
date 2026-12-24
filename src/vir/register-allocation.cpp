@@ -2727,7 +2727,14 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                                              << VIR_REGISTER_NUMBER(r_value);
         byte[j] = static_cast<uint8_t>(r_value);
     }
-    /* 2: the other operands */
+    /* 2: the other operands.  First the registers that some of them are in already: the reload
+       of one does not take another's, which would only be reloaded for this instruction too */
+    std::array<uint64_t, 2> held = {0, 0};
+    for (uint32_t j = 0; j < n; j++)
+        if (byte[j] == vir::VirRegisterNone &&
+            vir::alloc_value_is_in_register(a, ops[j]))
+            held[VIR_REGISTER_CLASS(ax.reg[ops[j]])] |=
+                1ull << VIR_REGISTER_NUMBER(ax.reg[ops[j]]);
     for (uint32_t j = 0; j < n; j++) {
         uint32_t v = ops[j], c = vir::alloc_value_class(f, v);
         bool mem = (j < 32 && (fx.mem >> j & 1)) ||
@@ -2759,8 +2766,11 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                     ax.slot[v] != VIR_BLOCK_NONE))
             continue; /* an immediate, or memory */
         {
-            int r = vir::alloc_register_get(a, v, c, lock[c] | fixm[c], i);
+            int r = vir::alloc_register_get(a, v, c,
+                                            lock[c] | fixm[c] | held[c], i);
 
+            if (r < 0)
+                r = vir::alloc_register_get(a, v, c, lock[c] | fixm[c], i);
             if (r < 0)
                 return vir::alloc_failure_set(
                     a, "no register for an operand at instruction %u", i);

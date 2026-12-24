@@ -249,13 +249,16 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             load->registers[1] >= 32 || load->registers[3] >= 32 ||
             (load->size != 4 && load->size != 8))
             return false;
-    } else if (load->shift != X64LoadDiesAtReader || (r >= Xmm0 && !xmm) ||
-               r == R11 || load->reference || load->condition ||
+    } else if ((load->shift != X64LoadDiesAtReader &&
+                load->shift != X64LoadReloads) ||
+               (r >= Xmm0 && !xmm) || r == R11 || load->reference ||
+               load->condition ||
                (load->registers[1] != X64RegisterFrame &&
                 load->registers[1] >= 16) ||
                (load->size != 4 && load->size != 8)) {
         return false;
     }
+    const bool reload = !indexed && load->shift == X64LoadReloads;
     uint64_t bit = X_COPY_BIT(r);
     uint64_t frame = X_COPY_BIT(Rbp) | X_COPY_BIT(Rsp);
     uint64_t address = 0;
@@ -284,7 +287,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
               frame))) /* (the frame registers are another load's own business: its address registers, tested below) */
             return false;
         /* (another read of memory before the reader: the slot would be read after it) */
-        if ((f.flags & RecordEffectLoad) && !(f.used & bit) && slot)
+        if ((f.flags & RecordEffectLoad) && !(f.used & bit) && slot && !reload)
             return false; /* (another load moves past loads: nothing writes memory between) */
         if (!(f.used & bit)) {
             if (f.defines & (bit | address))
@@ -308,7 +311,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
                 return false;
             }
             if (reader->registers[0] != r &&
-                !load_operand_dead_after(e, j, bit, false, true))
+                !load_operand_dead_after(e, j, bit, false, !reload))
                 return false;
             uint8_t op = reader->opcode, result = reader->registers[0];
             *reader = *load;
@@ -332,7 +335,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             } else {
                 other = reader->registers[2];
             }
-            if (!load_operand_dead_after(e, j, bit, false, true))
+            if (!load_operand_dead_after(e, j, bit, false, !reload))
                 return false;
             uint8_t size = reader->size;
             *reader = *load;
@@ -354,7 +357,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
         if (lea && reader->registers[0] != other)
             return false;
         if (reader->registers[0] != r &&
-            !load_operand_dead_after(e, j, bit, lea, true))
+            !load_operand_dead_after(e, j, bit, lea, !reload))
             return false;
         if (reader->registers[0] == r && lea &&
             !load_operand_dead_after(e, j, 0, true, false))
