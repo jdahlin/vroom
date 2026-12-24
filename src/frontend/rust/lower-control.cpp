@@ -124,10 +124,10 @@ static bool may_overlap(const Pattern &a, const Pattern &b)
     if (!are_scalars)
         return true;
     if (a.type->is_signed) {
-        auto a_low = static_cast<int64_t>(a.low);
-        auto b_low = static_cast<int64_t>(b.low);
-        return a_low <= static_cast<int64_t>(b.high) &&
-               b_low <= static_cast<int64_t>(a.high);
+        auto a_low = static_cast<SignedBits>(a.low);
+        auto b_low = static_cast<SignedBits>(b.low);
+        return a_low <= static_cast<SignedBits>(b.high) &&
+               b_low <= static_cast<SignedBits>(a.high);
     }
     return a.low <= b.high && b.low <= a.high;
 }
@@ -292,8 +292,6 @@ void FunctionLowering::lower_for_range(Expression *e)
 {
     const Expression &range = *e->left;
     Type *t = used_type(range.left);
-    Scalar s = scalar_of(*t);
-    vir::Type kept = codegen::gen::scalar_type(s);
     LoopTarget target;
     open_loop(target, e);
     Value counter = slot_of(t), limit, element = slot_of(t);
@@ -306,15 +304,15 @@ void FunctionLowering::lower_for_range(Expression *e)
     /* (the last value of an inclusive one may be the type's: it is compared
        before the step) */
     if (range.is_inclusive) {
-        b.branch_if(b.compare(Compare::Le, load(t, counter), load(t, limit),
-                              t->is_signed),
-                    again, target.end);
+        b.branch_if(
+            compare_numbers(Compare::Le, t, load(t, counter), load(t, limit)),
+            again, target.end);
         b.place(again);
     } else {
         b.place(again);
         if (range.right) {
-            b.branch_if(b.compare(Compare::Lt, load(t, counter), load(t, limit),
-                                  t->is_signed),
+            b.branch_if(compare_numbers(Compare::Lt, t, load(t, counter),
+                                        load(t, limit)),
                         enters, target.end);
             b.place(enters);
         }
@@ -322,10 +320,10 @@ void FunctionLowering::lower_for_range(Expression *e)
     store(t, element, load(t, counter));
     match_all(e->pattern, t, element);
     lower_body(target, e);
-    Value at = load(t, counter), one = b.integer(kept, 1);
+    Value at = load(t, counter), one = number(t, 1);
     if (range.is_inclusive) {
         Label steps = b.label();
-        b.branch_if(b.compare(Compare::Eq, at, load(t, limit), false),
+        b.branch_if(compare_numbers(Compare::Eq, t, at, load(t, limit)),
                     target.end, steps);
         b.place(steps);
     }

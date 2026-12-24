@@ -197,7 +197,7 @@ class Checker
     void require_visible(Location at, const char *code, const char *what,
                          Name name, Visibility visibility);
     void finish_pattern(Pattern *p);
-    uint64_t pattern_value(Expression *e, Type *type);
+    Bits pattern_value(Expression *e, Type *type);
 
     Local *find_local(Name name, uint32_t expansion) const;
     bool is_label(const Expression &jump, const Expression &loop) const;

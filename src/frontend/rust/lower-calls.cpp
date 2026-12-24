@@ -244,16 +244,10 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         integer_arithmetic(Binary::Mul, t, arguments[0], arguments[1],
                            &overflows);
         return overflows;
-    /* (of a u64: the prelude widens) */
     case Intrinsic::CountOnes:
-        return b.convert(b.population(arguments[0], false), Scalar::U64,
-                         Scalar::U32);
     case Intrinsic::LeadingZeros:
-        return b.convert(b.bits(vir::Op::Clz, arguments[0], vir::VirInsnFlagNz),
-                         Scalar::U64, Scalar::U32);
     case Intrinsic::TrailingZeros:
-        return b.convert(b.bits(vir::Op::Ctz, arguments[0], vir::VirInsnFlagNz),
-                         Scalar::U64, Scalar::U32);
+        return count_bits(definition->function->intrinsic, t, arguments[0]);
     case Intrinsic::SquareRoot:
         return b.square_root(arguments[0]);
     case Intrinsic::SizeOf:

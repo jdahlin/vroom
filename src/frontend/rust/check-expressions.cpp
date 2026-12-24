@@ -863,7 +863,7 @@ Type *Checker::check_macro(Expression *e)
 Type *Checker::check_integer(Expression *e, Type *expected)
 {
     if (e->suffix) {
-        Type *t = program.language_type(e->suffix, e->at);
+        Type *t = types.named(e->suffix);
         if (t && t->is_number())
             return t;
         unit.error(e->at, nullptr, "invalid suffix `%.*s` for number literal",

@@ -58,6 +58,10 @@ Form CrateLowering::form_of(Type *t)
     case Type::Kind::Array:
     case Type::Kind::Closure:
         return Form::Memory;
+    case Type::Kind::Integer:
+        if (t->is_wide())
+            return Form::Memory;
+        return Form::Scalar;
     case Type::Kind::Reference:
     case Type::Kind::Pointer:
         if (t->element->is_unsized())
@@ -87,6 +91,11 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
     case Form::Memory:
         break;
     }
+    if (t->is_wide()) {
+        out.append({.offset = at, .scalar = Scalar::U64});
+        out.append({.offset = at + 8, .scalar = Scalar::U64});
+        return;
+    }
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer)) {
         out.append({.offset = at, .scalar = Scalar::Ptr});
         out.append({.offset = at + 8, .scalar = Scalar::U64});
@@ -110,6 +119,8 @@ Passing CrateLowering::passing_of(Type *t, bool is_result)
     const Layout &layout = program.layout_of(t);
     codegen::gen::PassingRules rules{.target = object.target(),
                                      .microsoft = object.is_windows()};
+    if (t->is_wide())
+        return rules.extended(codegen::gen::Extended::Int128, is_result);
     codegen::gen::Extent extent{.size = layout.size,
                                 .align = layout.align,
                                 .natural_align = layout.align};

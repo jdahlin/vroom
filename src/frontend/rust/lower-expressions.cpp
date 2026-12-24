@@ -170,15 +170,12 @@ Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
 /* a literal, or the language's own number a path names */
 Value FunctionLowering::evaluate_number(const Expression *e)
 {
-    Scalar s = scalar_of(*e->type);
-    if (codegen::gen::scalar_is_float(s)) {
-        double value = e->floating;
-        if (e->kind == Expression::Kind::Integer)
-            value = static_cast<double>(e->value); /* 1f64 */
-        return b.floating(codegen::gen::scalar_type(s), value);
-    }
-    return b.integer(codegen::gen::scalar_type(s),
-                     static_cast<int64_t>(e->value));
+    if (!e->type->is(Type::Kind::Float))
+        return number(e->type, e->value);
+    double value = e->floating;
+    if (e->kind == Expression::Kind::Integer)
+        value = static_cast<double>(e->value); /* 1f64 */
+    return b.floating(codegen::gen::scalar_type(scalar_of(*e->type)), value);
 }
 
 Value FunctionLowering::evaluate_constant(Constant &c, Type *t, Value into)
@@ -199,11 +196,10 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
         VBUG("no impl has a constant that was checked");
     if (own->arguments.empty())
         return evaluate_constant(*own->function->constant, t, into);
-    uint64_t bits = 0;
+    Bits bits = 0;
     switch (program.evaluate_associated(own, bits)) {
     case Evaluation::Done:
-        return b.integer(codegen::gen::scalar_type(scalar_of(*t)),
-                         static_cast<int64_t>(bits));
+        return number(t, bits);
     case Evaluation::Overflow:
         unit.error(own->function->body->at, "E0080",
                    "evaluation of constant value failed");
@@ -340,7 +336,7 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
         return {};
     if (!into.id)
         into = slot_of(t);
-    uint64_t bits = 0;
+    Bits bits = 0;
     if (form_of(element) == Form::Scalar &&
         program.evaluate(*e->left, element, {}, bits) == Evaluation::Done &&
         !bits) {
@@ -444,7 +440,8 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         t = types.reference(t, false);
         left = borrow(e->left, false, {});
         right = borrow(e->right, false, {});
-    } else if (form_of(t) == Form::Memory && !t->is(Type::Kind::Reference)) {
+    } else if (form_of(t) == Form::Memory && !t->is(Type::Kind::Reference) &&
+               !t->is_wide()) {
         left = reach(e->left).address;
         right = reach(e->right).address;
     } else {
@@ -466,33 +463,26 @@ Value FunctionLowering::evaluate_unary(Expression *e, Value into)
         Value argument = evaluate(e->left);
         return call_function(e->callee, &argument, into);
     }
-    Scalar s = scalar_of(*t);
-    vir::Type kept = codegen::gen::scalar_type(s);
     if (e->kind == Expression::Kind::Not) {
-        int64_t flipped = -1;
-        if (s == Scalar::Bool)
-            flipped = 1;
-        Value v = b.binary(Binary::Xor, evaluate(e->left),
-                           b.integer(kept, flipped), false, false);
-        /* (an unsigned narrow one is kept extended by zeros) */
-        if (codegen::gen::scalar_size(s) < 4 && s != Scalar::Bool)
-            v = b.convert(v, Scalar::U32, s);
-        return v;
+        /* (all its bits, as its type keeps them) */
+        Bits flipped = 1;
+        if (!t->is(Type::Kind::Bool))
+            flipped = integer_wrapped(~Bits{0}, *t);
+        return integer_arithmetic(Binary::Xor, t, evaluate(e->left),
+                                  number(t, flipped), nullptr);
     }
     /* -128i8 is a number, not a subtraction */
     if (e->left->kind == Expression::Kind::Integer &&
         t->is(Type::Kind::Integer))
-        return b.integer(kept,
-                         static_cast<int64_t>(uint64_t{0} - e->left->value));
+        return number(t, Bits{0} - e->left->value);
     Value v = evaluate(e->left);
     if (t->is(Type::Kind::Float))
         return b.negate(v);
-    if (crate.object.is_unoptimized()) {
-        auto least = static_cast<int64_t>(integer_least(*t));
-        panic_if(b.compare(Compare::Eq, v, b.integer(kept, least), true), e->at,
-                 "attempt to negate with overflow");
-    }
-    return integer_arithmetic(Binary::Sub, t, b.integer(kept, 0), v, nullptr);
+    if (crate.object.is_unoptimized())
+        panic_if(
+            compare_numbers(Compare::Eq, t, v, number(t, integer_least(*t))),
+            e->at, "attempt to negate with overflow");
+    return integer_arithmetic(Binary::Sub, t, number(t, 0), v, nullptr);
 }
 
 Value FunctionLowering::evaluate_cast(Expression *e)
@@ -507,15 +497,11 @@ Value FunctionLowering::evaluate_cast(Expression *e)
     if (from->is(Type::Kind::Pointer) && form_of(from) == Form::Memory &&
         form_of(to) == Form::Scalar)
         v = open_fat(v).address;
-    if (form_of(to) != Form::Scalar)
-        return v;
-    Scalar source = Scalar::Ptr;
-    if (form_of(from) == Form::Scalar)
-        source = scalar_of(*from);
     if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
-        return float_to_integer(v, *from, *to);
-    /* (an enum of one variant is no scalar less) */
-    return b.convert(v, source, scalar_of(*to));
+        return float_to_integer(v, from, to);
+    if (form_of(to) != Form::Scalar && !to->is_wide())
+        return v;
+    return convert_number(v, from, to);
 }
 
 /* ---- all of them ---- */

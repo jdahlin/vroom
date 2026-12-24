@@ -14,10 +14,16 @@
 #include <string.h>
 
 #include "codegen/gen.h"
+#include "common/int128.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace rust
 {
+
+/* an integer, a bool or a character as the compiler knows it: extended from
+   its type's width by its signedness */
+using Bits = common::UInt128;
+using SignedBits = common::Int128;
 
 using cplusplus::OwnedArray;
 
@@ -221,9 +227,9 @@ struct Token {
     Fragment fragment{}; /* a group's */
     Location at;
     uint32_t length = 0;
-    Name name;          /* an identifier's or lifetime's */
-    Name suffix;        /* a number's: u8, f32 */
-    uint64_t value = 0; /* an integer's or character's */
+    Name name;      /* an identifier's or lifetime's */
+    Name suffix;    /* a number's: u8, f32 */
+    Bits value = 0; /* an integer's or character's */
     double floating = 0;
     List<uint8_t> text; /* a string's bytes */
 };
@@ -440,7 +446,7 @@ struct Pattern {
     Constant *constant = nullptr;
     /* a literal's, constant's or range's first and last value: an integer's,
        bool's or char's bits */
-    uint64_t low = 0, high = 0;
+    Bits low = 0, high = 0;
 };
 
 enum class Operator : uint8_t {
@@ -592,7 +598,7 @@ struct Expression {
     List<Expression *> items;
     Name name;   /* a field or method, a loop's label */
     Name suffix; /* a literal's */
-    uint64_t value = 0;
+    Bits value = 0;
     double floating = 0;
     List<uint8_t> text;
     Path *path = nullptr;

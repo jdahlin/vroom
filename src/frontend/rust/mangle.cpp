@@ -172,11 +172,13 @@ void Mangler::type(Type *t)
         out.append('z');
         return;
     case Type::Kind::Integer: {
-        /* by size: i8, i16, i32, i64, isize */
-        constexpr auto of_signed = std::to_array({'a', 's', 'l', 'x', 'i'});
-        constexpr auto of_unsigned = std::to_array({'h', 't', 'm', 'y', 'j'});
-        size_t at = 4;
-        for (size_t i = 0; i < 4 && !t->is_size; i++)
+        /* by size: i8, i16, i32, i64, i128, isize */
+        constexpr auto of_signed =
+            std::to_array({'a', 's', 'l', 'x', 'n', 'i'});
+        constexpr auto of_unsigned =
+            std::to_array({'h', 't', 'm', 'y', 'o', 'j'});
+        size_t at = 5;
+        for (size_t i = 0; i < 5 && !t->is_size; i++)
             if (t->bits == 8 << i)
                 at = i;
         if (t->is_signed)

@@ -66,7 +66,7 @@ extern "C" {
 
 impl<T: __Integer> T {
     /* the value's own bits, the rest 0 */
-    fn __bits(self) -> u64 { self as u64 & !0u64 >> 64 - T::BITS }
+    fn __bits(self) -> u128 { self as u128 & !0u128 >> 128 - T::BITS }
 
     pub fn wrapping_add(self, b: T) -> T { __wrapping_add(self, b) }
     pub fn wrapping_sub(self, b: T) -> T { __wrapping_sub(self, b) }
@@ -147,15 +147,10 @@ impl<T: __Integer> T {
     pub fn abs_diff(self, b: T) -> T {
         if self < b { __wrapping_sub(b, self) } else { __wrapping_sub(self, b) }
     }
-    pub fn count_ones(self) -> u32 { __count_ones(self.__bits()) }
+    pub fn count_ones(self) -> u32 { __count_ones(self) }
     pub fn count_zeros(self) -> u32 { T::BITS - self.count_ones() }
-    pub fn leading_zeros(self) -> u32 {
-        if self == 0 { T::BITS }
-        else { __leading_zeros(self.__bits()) - (64 - T::BITS) }
-    }
-    pub fn trailing_zeros(self) -> u32 {
-        if self == 0 { T::BITS } else { __trailing_zeros(self.__bits()) }
-    }
+    pub fn leading_zeros(self) -> u32 { __leading_zeros(self) }
+    pub fn trailing_zeros(self) -> u32 { __trailing_zeros(self) }
     pub fn rotate_left(self, n: u32) -> T {
         let n = n % T::BITS;
         if n == 0 { return self; }
@@ -1215,7 +1210,7 @@ pub trait Display { fn fmt(&self, f: &mut Formatter) -> __FormatResult; }
 #[rustc_diagnostic_item = "debug_trait"]
 pub trait Debug { fn fmt(&self, f: &mut Formatter) -> __FormatResult; }
 
-pub fn __integer(f: &mut Formatter, is_negative: bool, value: u64) -> __FormatResult {
+pub fn __integer(f: &mut Formatter, is_negative: bool, value: u128) -> __FormatResult {
     let letter = (f.flags >> 8) as u8;
     let (base, prefix) = match letter {
         b'x' | b'X' => (16, "0x"),
@@ -1223,16 +1218,18 @@ pub fn __integer(f: &mut Formatter, is_negative: bool, value: u64) -> __FormatRe
         b'b' => (2, "0b"),
         _ => (10, ""),
     };
-    let mut digits = [0u8; 64];
-    let mut at = 64;
+    let mut digits = [0u8; 128];
+    let mut at = 128;
     let mut left = value;
     loop {
-        let digit = (left % base) as u8;
+        let low = left as u64;
+        let is_word = left >> 64 == 0;
+        let digit = if is_word { (low % base) as u8 } else { (left % base as u128) as u8 };
         at -= 1;
         digits[at] = if digit < 10 { b'0' + digit }
             else if letter == b'X' { b'A' + digit - 10 }
             else { b'a' + digit - 10 };
-        left /= base;
+        left = if is_word { (low / base) as u128 } else { left / base as u128 };
         if left == 0 { break; }
     }
     f.__number(is_negative, if f.alternate() { prefix } else { "" }, __transmute(&digits[at..]))
@@ -1241,7 +1238,7 @@ impl<T: __Integer> Display for T {
     fn fmt(&self, f: &mut Formatter) -> __FormatResult {
         let x = *self;
         if f.flags >> 8 != 100 { return __integer(f, false, x.__bits()); }
-        if x < 0 { __integer(f, true, __wrapping_sub(0, x as u64)) } else { __integer(f, false, x as u64) }
+        if x < 0 { __integer(f, true, __wrapping_sub(0, x as u128)) } else { __integer(f, false, x as u128) }
     }
 }
 impl<T: __Integer> Debug for T {

@@ -37,15 +37,46 @@ void FunctionLowering::panic_if(Value condition, Location at,
     b.place(good);
 }
 
+Value FunctionLowering::number(Type *t, Bits bits)
+{
+    if (t->is_wide())
+        return make_wide(
+            {.low = size_constant(static_cast<uint64_t>(bits)),
+             .high = size_constant(static_cast<uint64_t>(bits >> 64))});
+    return b.integer(scalar_type(scalar_of(*t)), static_cast<int64_t>(bits));
+}
+
+Value FunctionLowering::compare_numbers(Compare how, Type *t, Value x, Value y)
+{
+    if (t->is_wide())
+        return wide_compare(how, t, x, y);
+    return b.compare(how, x, y, t->is_signed);
+}
+
+/* between integers, floats, characters, bools, enums and pointers; not from a
+   float to an integer */
+Value FunctionLowering::convert_number(Value v, Type *from, Type *to)
+{
+    if (from->is_wide() || to->is_wide())
+        return wide_convert(v, from, to);
+    /* (an enum of one variant is no scalar less) */
+    Scalar source = Scalar::Ptr;
+    if (form_of(from) == Form::Scalar)
+        source = scalar_of(*from);
+    return b.convert(v, source, scalar_of(*to));
+}
+
 /* x op y as t keeps it, wrapped; overflows, if asked for: whether it did
    not fit */
 Value FunctionLowering::integer_arithmetic(Binary op, Type *t, Value x, Value y,
                                            Value *overflows)
 {
+    if (t->is_wide())
+        return wide_arithmetic(op, t, x, y, overflows);
     Scalar s = scalar_of(*t);
     if (!overflows) {
         Value v = b.binary(op, x, y, t->is_signed, false);
-        if (scalar_size(s) < 4)
+        if (scalar_size(s) < 4 && s != Scalar::Bool)
             v = b.convert(v, Scalar::U32, s);
         return v;
     }
@@ -69,7 +100,6 @@ Value FunctionLowering::integer_arithmetic(Binary op, Type *t, Value x, Value y,
 Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y,
                                Location at)
 {
-    vir::Type kept = scalar_type(scalar_of(*t));
     const char *by_zero = "attempt to divide by zero";
     const char *too_large = "attempt to divide with overflow";
     Binary how = Binary::Div;
@@ -78,32 +108,48 @@ Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y,
         by_zero = "attempt to calculate the remainder with a divisor of zero";
         too_large = "attempt to calculate the remainder with overflow";
     }
-    panic_if(b.compare(Compare::Eq, y, b.integer(kept, 0), false), at, by_zero);
+    panic_if(compare_numbers(Compare::Eq, t, y, number(t, 0)), at, by_zero);
     if (t->is_signed) {
-        auto least = static_cast<int64_t>(integer_least(*t));
         Value is_least =
-            b.compare(Compare::Eq, x, b.integer(kept, least), true);
+            compare_numbers(Compare::Eq, t, x, number(t, integer_least(*t)));
         Value is_minus_one =
-            b.compare(Compare::Eq, y, b.integer(kept, -1), true);
+            compare_numbers(Compare::Eq, t, y, number(t, ~Bits{0}));
         panic_if(b.binary(Binary::And, is_least, is_minus_one, false, false),
                  at, too_large);
     }
-    return b.binary(how, x, y, t->is_signed, false);
+    return integer_arithmetic(how, t, x, y, nullptr);
 }
 
 Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
                               Type *amount, Location at)
 {
-    Scalar s = scalar_of(*t), by = scalar_of(*amount);
     const char *message = "attempt to shift left with overflow";
     if (op == Operator::ShiftRight)
         message = "attempt to shift right with overflow";
-    vir::Type counted = scalar_type(by);
+    /* (a negative one is too far too, by its top bits) */
     if (crate.object.is_unoptimized())
-        panic_if(b.compare(Compare::Ge, y, b.integer(counted, t->bits), false),
+        panic_if(compare_numbers(
+                     Compare::Ne, amount,
+                     integer_arithmetic(
+                         Binary::And, amount, y,
+                         number(amount,
+                                integer_wrapped(~Bits{t->bits - 1u}, *amount)),
+                         nullptr),
+                     number(amount, 0)),
                  at, message);
     /* (only as many bits of the amount count as say how far) */
-    y = b.binary(Binary::And, y, b.integer(counted, t->bits - 1), false, false);
+    if (amount->is_wide()) {
+        y = wide_word(y, 0);
+        amount = types.usize;
+    }
+    Scalar by = scalar_of(*amount);
+    y = b.binary(Binary::And, y, b.integer(scalar_type(by), t->bits - 1), false,
+                 false);
+    if (t->is_wide())
+        return make_wide(b.shift_words(op == Operator::ShiftLeft, t->is_signed,
+                                       open_wide(x),
+                                       b.convert(y, by, Scalar::I32)));
+    Scalar s = scalar_of(*t);
     Scalar same = Scalar::U32;
     if (scalar_size(s) == 8)
         same = Scalar::U64;
@@ -146,11 +192,11 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
         message = "attempt to multiply with overflow";
         break;
     case Operator::And:
-        return b.binary(Binary::And, x, y, false, false);
+        return integer_arithmetic(Binary::And, t, x, y, nullptr);
     case Operator::Or:
-        return b.binary(Binary::Or, x, y, false, false);
+        return integer_arithmetic(Binary::Or, t, x, y, nullptr);
     case Operator::Xor:
-        return b.binary(Binary::Xor, x, y, false, false);
+        return integer_arithmetic(Binary::Xor, t, x, y, nullptr);
     default:
         break;
     }
@@ -166,43 +212,39 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
 
 /* reference.expressions.operator-expr.type-cast.numeric.float-as-int: the
    nearest value there is, and 0 for a NaN */
-Value FunctionLowering::float_to_integer(Value v, const Type &from,
-                                         const Type &to)
+Value FunctionLowering::float_to_integer(Value v, Type *from, Type *to)
 {
-    Scalar source = scalar_of(from), s = scalar_of(to);
-    vir::Type kept = scalar_type(s), floating = scalar_type(source);
+    vir::Type floating = scalar_type(scalar_of(*from));
     double past = 1; /* the first power of two that is too large */
-    uint32_t bits = to.bits;
-    if (to.is_signed)
+    uint32_t bits = to->bits;
+    if (to->is_signed)
         bits--;
     for (uint32_t i = 0; i < bits; i++)
         past *= 2;
     double least = 0;
-    if (to.is_signed)
+    if (to->is_signed)
         least = -past;
-    Value made = b.slot(scalar_size(s), scalar_size(s));
+    Value made = slot_of(to);
     Label is_low = b.label(), not_low = b.label(), is_high = b.label();
     Label not_high = b.label(), converts = b.label(), end = b.label();
-    store_scalar(s, made,
-                 b.integer(kept, static_cast<int64_t>(integer_least(to))));
+    store(to, made, number(to, integer_least(*to)));
     b.branch_if(b.compare(Compare::Le, v, b.floating(floating, least), true),
                 is_low, not_low);
     b.place(is_low);
     b.branch(end);
     b.place(not_low);
-    store_scalar(s, made,
-                 b.integer(kept, static_cast<int64_t>(integer_greatest(to))));
+    store(to, made, number(to, integer_greatest(*to)));
     b.branch_if(b.compare(Compare::Ge, v, b.floating(floating, past), true),
                 is_high, not_high);
     b.place(is_high);
     b.branch(end);
     b.place(not_high);
-    store_scalar(s, made, b.integer(kept, 0));
+    store(to, made, number(to, 0));
     b.branch_if(b.compare(Compare::Eq, v, v, true), converts, end);
     b.place(converts);
-    store_scalar(s, made, b.convert(v, source, s));
+    store(to, made, convert_number(v, from, to));
     b.place(end);
-    return load_scalar(s, made);
+    return load(to, made);
 }
 
 /* ---- comparisons ---- */
@@ -231,7 +273,7 @@ Value FunctionLowering::equals(Type *t, Value x, Value y, bool is_negated)
     if (is_negated)
         how = Compare::Ne;
     if (compares_directly(*t))
-        return b.compare(how, x, y, t->is_signed);
+        return compare_numbers(how, t, x, y);
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
@@ -281,7 +323,7 @@ Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
             how = Compare::Gt;
         else if (op == Operator::GreaterEqual)
             how = Compare::Ge;
-        return b.compare(how, x, y, t->is_signed);
+        return compare_numbers(how, t, x, y);
     }
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {

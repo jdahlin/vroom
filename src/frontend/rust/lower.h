@@ -87,7 +87,7 @@ class CrateLowering
                             StaticData &out);
     bool write_fields(const Expression &e, Type *t, uint64_t at,
                       StaticData &out);
-    static void write_bytes(StaticData &out, uint64_t at, uint64_t bits,
+    static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
     void lower_main();
     /* an instance's function, or a closure's */
@@ -186,6 +186,14 @@ class FunctionLowering
     Reached reach_index(Expression *e);
 
     /* ---- arithmetic (lower-arithmetic.cpp) ---- */
+    /* of whole words, wrapping, as unsigned ones */
+    Value combine(Binary op, Value x, Value y)
+    {
+        return b.binary(op, x, y, false, false);
+    }
+    /* an integer, a bool or a character */
+    Value number(Type *t, Bits bits);
+    Value compare_numbers(Compare how, Type *t, Value x, Value y);
     Value arithmetic(Operator op, Type *t, Value x, Value y, Type *amount,
                      Location at);
     Value integer_arithmetic(Binary op, Type *t, Value x, Value y,
@@ -193,13 +201,32 @@ class FunctionLowering
     Value divide(Operator op, Type *t, Value x, Value y, Location at);
     Value shift(Operator op, Type *t, Value x, Value y, Type *amount,
                 Location at);
-    Value float_to_integer(Value v, const Type &from, const Type &to);
+    Value convert_number(Value v, Type *from, Type *to);
+    Value float_to_integer(Value v, Type *from, Type *to);
     /* is_negated: != */
     Value tuples_differ(Type *t, Value x, Value y);
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
     void panic_if(Value condition, Location at, const char *message);
     Value place_text(Location at);
+
+    /* ---- 128-bit integers, by address (lower-wide.cpp) ---- */
+    Value wide_word(Value x, uint32_t i);
+    Value make_wide(FunctionBuilder::Words words);
+    FunctionBuilder::Words open_wide(Value x);
+    Value wide_arithmetic(Binary op, Type *t, Value x, Value y,
+                          Value *overflows);
+    Value wide_multiply(Type *t, Value x, Value y, Value *overflows);
+    Value wide_magnitude(Value v, Value sign);
+    Value have_signs(Value left, Value right);
+    Value wide_divide(Binary op, Type *t, Value x, Value y);
+    Value wide_compare(Compare how, Type *t, Value x, Value y);
+    /* a call of a function of the compiler's run-time library */
+    Value call_runtime(codegen::gen::Runtime helper, List<Type *> parameters,
+                       Type *returned, const Value *arguments);
+    /* where one of the two types is wide */
+    Value wide_convert(Value v, Type *from, Type *to);
+    Value count_bits(Intrinsic what, Type *t, Value x);
 
     /* ---- control flow (lower-control.cpp) ---- */
     Value evaluate_block(const Block *block, Value into);

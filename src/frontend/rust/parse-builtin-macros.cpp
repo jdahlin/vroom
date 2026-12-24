@@ -194,13 +194,12 @@ static const char *spelled(bool value)
     return "false";
 }
 
-static void append_number(OwnedArray<uint8_t> &out, uint64_t value)
+static void append_number(OwnedArray<uint8_t> &out, Bits value)
 {
-    std::array<char, 24> digits{};
-    snprintf(digits.data(), digits.size(), "%llu",
-             static_cast<unsigned long long>(value));
-    for (const char *c = digits.data(); *c; c++)
-        out.append(static_cast<uint8_t>(*c));
+    constexpr uint32_t base = 10;
+    if (value >= base)
+        append_number(out, value / base);
+    out.append(static_cast<uint8_t>('0' + static_cast<uint32_t>(value % base)));
 }
 
 /* concat!(literals): a string */

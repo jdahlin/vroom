@@ -231,17 +231,6 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     return t;
 }
 
-Type *Program::language_type(Name name, Location at)
-{
-    Type *t = types.named(name);
-    constexpr uint8_t too_wide = 128;
-    if (t && t->bits == too_wide && !unit.is_in_core(at)) {
-        unit.unsupported(at, "a 128-bit integer");
-        return types.i32;
-    }
-    return t;
-}
-
 Type *Program::type_of_path(const Path &path, uint32_t segments,
                             const Environment &in)
 {
@@ -273,7 +262,7 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             /* (a module may have the name of one) */
             if (!t && r.next <= 1 && !path.is_global) {
                 next = 1;
-                t = language_type(path.segments[0].name, path.segments[0].at);
+                t = types.named(path.segments[0].name);
             }
         }
     }

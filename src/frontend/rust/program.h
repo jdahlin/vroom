@@ -92,7 +92,7 @@ struct AssociatedConstant {
     Type *definition = nullptr;
     /* the number's, its bits or its value */
     Type *type = nullptr;
-    uint64_t bits = 0;
+    Bits bits = 0;
     double floating = 0;
 };
 
@@ -100,7 +100,7 @@ struct AssociatedConstant {
 enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
 
 /* bits as type keeps them: extended from its width by its signedness */
-uint64_t integer_wrapped(uint64_t bits, const Type &type);
+Bits integer_wrapped(Bits bits, const Type &type);
 
 class Program
 {
@@ -115,7 +115,6 @@ class Program
     /* the type a path of one or two segments names; null: none does (not
        reported) */
     /* the language's own type of the name written at a place; null: none */
-    Type *language_type(Name name, Location at);
     Type *type_of_path(const Path &path, uint32_t segments,
                        const Environment &in);
     /* <of as some trait>::name; null: no impl has one */
@@ -238,7 +237,7 @@ class Program
     /* the part of the checked e that is reached and overflows, or null */
     const Expression *overflowing(const Expression *e, const Environment &in);
     Evaluation evaluate(const Expression &e, Type *type, const Environment &in,
-                        uint64_t &bits);
+                        Bits &bits);
     /* the constant or static a path names, or null */
     Constant *constant_of_path(const Path &path);
     /* T::NAME, for a path to one or a type and its name; false: none */
@@ -248,14 +247,14 @@ class Program
                              const Environment &in, AssociatedConstant &out);
     /* the value of the constant that definition, a trait's or an impl's, is
        the function of */
-    Evaluation evaluate_associated(Type *definition, uint64_t &bits);
+    Evaluation evaluate_associated(Type *definition, Bits &bits);
     /* where a constant's type and value are written */
     Environment environment_of(const Constant &c);
     /* an array's length */
     uint64_t length_of(const Expression &e, const Environment &in);
     Type *constant_type(Constant &c);
     /* u8::MAX: the number a type calls name, its bits or its value */
-    bool known_number(Type *of, Name name, Type *&type, uint64_t &bits,
+    bool known_number(Type *of, Name name, Type *&type, Bits &bits,
                       double &floating);
 
     Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,
@@ -319,7 +318,7 @@ class Program
     Type *stated_type(const Expression &e, const Environment &in);
     Type *stated_by_kind(const Expression &e, const Environment &in);
     Evaluation evaluate_binary(const Expression &e, Type *type,
-                               const Environment &in, uint64_t &bits);
+                               const Environment &in, Bits &bits);
     /* the impl being matched names a type that is not there */
     bool names_missing = false;
     uint32_t matching = 0, matches_made = 0; /* match_impl's */

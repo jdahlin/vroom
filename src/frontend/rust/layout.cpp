@@ -70,7 +70,7 @@ void Program::number_variants(Adt &a)
     int64_t next = 0, least = 0, greatest = 0;
     for (Variant &v : a.variants) {
         if (v.discriminant) {
-            uint64_t bits = 0;
+            Bits bits = 0;
             if (evaluate(*v.discriminant, types.isize, {}, bits) !=
                 Evaluation::Done)
                 unit.unsupported(v.discriminant->at,

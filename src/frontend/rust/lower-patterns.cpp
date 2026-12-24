@@ -165,9 +165,8 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         test(equals(t, v, evaluate(p->first)), no);
         return;
     }
-    Value low = b.integer(v.type, static_cast<int64_t>(p->low));
     if (p->low == p->high) {
-        test(b.compare(Compare::Eq, v, low, false), no);
+        test(compare_numbers(Compare::Eq, t, v, number(t, p->low)), no);
         return;
     }
     /* (an end that every value is past needs no test) */
@@ -177,12 +176,9 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         to_greatest = p->high == integer_greatest(*t);
     }
     if (!from_least)
-        test(b.compare(Compare::Ge, v, low, t->is_signed), no);
+        test(compare_numbers(Compare::Ge, t, v, number(t, p->low)), no);
     if (!to_greatest)
-        test(b.compare(Compare::Le, v,
-                       b.integer(v.type, static_cast<int64_t>(p->high)),
-                       t->is_signed),
-             no);
+        test(compare_numbers(Compare::Le, t, v, number(t, p->high)), no);
 }
 
 } // namespace rust

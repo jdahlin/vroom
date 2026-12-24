@@ -128,6 +128,7 @@ struct Type {
     bool has_parameter = false;
     /* how many types it is written with, at most most_parts */
     static constexpr uint32_t most_parts = 1u << 30;
+    static constexpr uint8_t wide_bits = 128;
     uint32_t parts = 1;
     uint64_t length = 0;
     Type *element = nullptr;
@@ -186,6 +187,11 @@ struct Type {
         return kind == Kind::Integer || kind == Kind::Float ||
                (kind == Kind::Unknown && unknown != Unknown::Any);
     }
+    /* of 128 bits: two words in memory, not a scalar */
+    bool is_wide() const
+    {
+        return kind == Kind::Integer && bits == wide_bits;
+    }
     bool is_integral() const
     {
         return kind == Kind::Integer ||
@@ -193,9 +199,9 @@ struct Type {
     }
 };
 
-/* an integer type's least and greatest value, as its bits in 64 */
-uint64_t integer_least(const Type &type);
-uint64_t integer_greatest(const Type &type);
+/* an integer type's least and greatest value */
+Bits integer_least(const Type &type);
+Bits integer_greatest(const Type &type);
 
 class Program;
 

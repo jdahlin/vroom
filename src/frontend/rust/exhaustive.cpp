@@ -138,16 +138,16 @@ bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
 {
     Type *t = looked_through(columns[0]);
     /* compared as unsigned, a signed one's order moved to start at 0 */
-    uint64_t bias = 0, first = 0, last = 1;
+    Bits bias = 0, first = 0, last = 1;
     if (t->is(Type::Kind::Integer)) {
         if (t->is_signed)
-            bias = uint64_t{1} << 63;
+            bias = Bits{1} << 127;
         first = integer_least(*t) ^ bias;
         last = integer_greatest(*t) ^ bias;
     } else if (t->is(Type::Kind::Character)) {
         last = 0x10ffff;
     }
-    OwnedArray<uint64_t> starts;
+    OwnedArray<Bits> starts;
     starts.append(first);
     if (t->is(Type::Kind::Character)) {
         /* (the surrogates, which are no characters) */
@@ -162,9 +162,9 @@ bool CoverageSearch::misses_number(const OwnedArray<Row> &rows,
             starts.append((row[0]->high ^ bias) + 1);
     }
     std::sort(starts.data(), starts.data() + starts.size(),
-              [](uint64_t a, uint64_t b) { return a < b; });
+              [](Bits a, Bits b) { return a < b; });
     for (size_t i = 0; i < starts.size(); i++) {
-        uint64_t at = starts[i];
+        Bits at = starts[i];
         bool is_surrogate =
             t->is(Type::Kind::Character) && at >= 0xd800 && at < 0xe000;
         if ((i && at == starts[i - 1]) || is_surrogate)

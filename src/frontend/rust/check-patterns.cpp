@@ -387,9 +387,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
 
 /* ---- after inference ---- */
 
-uint64_t Checker::pattern_value(Expression *e, Type *type)
+Bits Checker::pattern_value(Expression *e, Type *type)
 {
-    uint64_t bits = 0;
+    Bits bits = 0;
     if (program.evaluate(*e, type, environment, bits) ==
         Evaluation::NotConstant)
         unit.unsupported(e->at, "this pattern's value");
@@ -418,7 +418,7 @@ void Checker::finish_pattern(Pattern *p)
         p->high = p->low;
         return;
     }
-    constexpr uint64_t last_character = 0x10ffff;
+    constexpr uint32_t last_character = 0x10ffff;
     p->low = 0;
     p->high = last_character;
     if (t->is(Type::Kind::Integer)) {
@@ -435,7 +435,8 @@ void Checker::finish_pattern(Pattern *p)
         p->high = pattern_value(p->last, t);
     bool is_empty = p->low > p->high;
     if (t->is_signed)
-        is_empty = static_cast<int64_t>(p->low) > static_cast<int64_t>(p->high);
+        is_empty =
+            static_cast<SignedBits>(p->low) > static_cast<SignedBits>(p->high);
     if (p->last && p->excludes_last) {
         is_empty = is_empty || p->low == p->high;
         p->high--;

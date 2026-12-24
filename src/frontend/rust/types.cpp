@@ -13,20 +13,19 @@
 namespace rust
 {
 
-uint64_t integer_least(const Type &type)
+Bits integer_least(const Type &type)
 {
     if (!type.is_signed)
         return 0;
-    return ~uint64_t{0} << (type.bits - 1);
+    return ~Bits{0} << (type.bits - 1);
 }
 
-uint64_t integer_greatest(const Type &type)
+Bits integer_greatest(const Type &type)
 {
     uint32_t bits = type.bits;
     if (type.is_signed)
         bits--;
-    /* (no more of a 128-bit one is kept) */
-    return ~uint64_t{0} >> (64 - std::min(bits, 64u));
+    return ~Bits{0} >> (Type::wide_bits - bits);
 }
 
 struct IntegerName {

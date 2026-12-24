@@ -37,7 +37,7 @@ bool CrateLowering::open(Constant &c)
     return true;
 }
 
-void CrateLowering::write_bytes(StaticData &out, uint64_t at, uint64_t bits,
+void CrateLowering::write_bytes(StaticData &out, uint64_t at, Bits bits,
                                 uint64_t size)
 {
     constexpr uint32_t bits_per_byte = 8;
@@ -137,7 +137,8 @@ bool CrateLowering::write_static(const Expression &e, Type *t, uint64_t at,
 bool CrateLowering::write_static_value(const Expression &e, Type *t,
                                        uint64_t at, StaticData &out)
 {
-    uint64_t size = program.layout_of(t).size, bits = 0;
+    uint64_t size = program.layout_of(t).size;
+    Bits bits = 0;
     switch (program.evaluate(e, t, {}, bits)) {
     case Evaluation::Done:
         write_bytes(out, at, bits, size);

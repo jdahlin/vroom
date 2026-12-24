@@ -638,7 +638,7 @@ void Checker::finish_expression(Expression *e)
     case Expression::Kind::Integer: {
         if (!e->type->is(Type::Kind::Integer))
             return;
-        uint64_t greatest = integer_greatest(*e->type);
+        Bits greatest = integer_greatest(*e->type);
         /* -128i8 */
         if (e->is_negated && e->type->is_signed)
             greatest++;

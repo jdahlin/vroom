@@ -9,20 +9,18 @@
 #include <array>
 #include <limits>
 
-#include "common/checked-arithmetic.h"
+#include "common/constant-arithmetic.h"
 #include "program.h"
 
 namespace rust
 {
 
-uint64_t integer_wrapped(uint64_t bits, const Type &type)
+Bits integer_wrapped(Bits bits, const Type &type)
 {
-    if (!type.is(Type::Kind::Integer) || type.bits == 64)
+    if (!type.is(Type::Kind::Integer))
         return bits;
-    uint64_t low = bits & (~uint64_t{0} >> (64 - type.bits));
-    if (type.is_signed && (low >> (type.bits - 1)))
-        low |= ~uint64_t{0} << type.bits;
-    return low;
+    return static_cast<Bits>(common::integer_extend(
+        {.bits = type.bits, .is_signed = type.is_signed}, bits));
 }
 
 Environment Program::environment_of(const Constant &c)
@@ -39,7 +37,7 @@ Type *Program::constant_type(Constant &c)
     return c.type;
 }
 
-bool Program::known_number(Type *of, Name name, Type *&type, uint64_t &bits,
+bool Program::known_number(Type *of, Name name, Type *&type, Bits &bits,
                            double &floating)
 {
     of = TypeTable::known(of);
@@ -154,35 +152,38 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
     }
 }
 
-template <class T> static bool calculate(Operator op, T a, T b, uint64_t &bits)
+/* a op b in t, + to %; false: it does not fit, or there is none */
+static bool calculate(Operator op, const Type &t, Bits a, Bits b, Bits &bits)
 {
-    T result = 0;
+    using common::IntegerOperation;
+    IntegerOperation operation = IntegerOperation::Add;
     bool fits = true;
     switch (op) {
-    case Operator::Add:
-        fits = common::checked_add(a, b, &result);
-        break;
     case Operator::Subtract:
-        fits = common::checked_subtract(a, b, &result);
+        operation = IntegerOperation::Subtract;
+        fits = a >= b;
         break;
     case Operator::Multiply:
-        fits = common::checked_multiply(a, b, &result);
+        operation = IntegerOperation::Multiply;
+        fits = !a || b <= integer_greatest(t) / a;
         break;
     case Operator::Divide:
+        operation = IntegerOperation::Divide;
+        break;
     case Operator::Remainder:
-        /* (the least value over -1) */
-        fits = b != 0 && (T(-1) > 0 || b != T(-1) ||
-                          common::checked_subtract(T(0), a, &result));
-        if (fits && op == Operator::Divide)
-            result = a / b;
-        else if (fits)
-            result = a % b;
+        operation = IntegerOperation::Remainder;
         break;
     default:
+        fits = a <= integer_greatest(t) - b;
         break;
     }
-    bits = static_cast<uint64_t>(result);
-    return fits;
+    common::IntegerResult made = common::integer_operate(
+        operation, {.bits = t.bits, .is_signed = t.is_signed},
+        static_cast<SignedBits>(a), static_cast<SignedBits>(b));
+    bits = static_cast<Bits>(made.value);
+    if (t.is_signed)
+        fits = !made.overflowed;
+    return fits && !made.trapped;
 }
 
 template <class T> static bool holds(Operator op, T a, T b)
@@ -204,7 +205,7 @@ template <class T> static bool holds(Operator op, T a, T b)
 }
 
 Evaluation Program::evaluate_binary(const Expression &e, Type *type,
-                                    const Environment &in, uint64_t &bits)
+                                    const Environment &in, Bits &bits)
 {
     Type *operands = type;
     if (operator_compares(e.op)) {
@@ -217,7 +218,7 @@ Evaluation Program::evaluate_binary(const Expression &e, Type *type,
     Type *amount = operands;
     if (operator_shifts(e.op))
         amount = types.u32;
-    uint64_t a = 0, b = 0;
+    Bits a = 0, b = 0;
     Evaluation done = evaluate(*e.left, operands, in, a);
     if (done == Evaluation::Done)
         done = evaluate(*e.right, amount, in, b);
@@ -226,9 +227,9 @@ Evaluation Program::evaluate_binary(const Expression &e, Type *type,
     if (operator_compares(e.op)) {
         bool result = holds(e.op, a, b);
         if (operands->is_signed)
-            result =
-                holds(e.op, static_cast<int64_t>(a), static_cast<int64_t>(b));
-        bits = uint64_t{result};
+            result = holds(e.op, static_cast<SignedBits>(a),
+                           static_cast<SignedBits>(b));
+        bits = Bits{result};
         return Evaluation::Done;
     }
     bool fits = true;
@@ -247,21 +248,17 @@ Evaluation Program::evaluate_binary(const Expression &e, Type *type,
         fits = b < type->bits;
         if (!fits)
             break;
-        bits = a << b;
+        bits = a << static_cast<uint32_t>(b);
         if (e.op == Operator::ShiftRight) {
-            bits = a >> b;
+            bits = a >> static_cast<uint32_t>(b);
             if (type->is_signed)
-                bits = static_cast<uint64_t>(static_cast<int64_t>(a) >> b);
+                bits = static_cast<Bits>(static_cast<SignedBits>(a) >>
+                                         static_cast<uint32_t>(b));
         }
         bits = integer_wrapped(bits, *type);
         break;
     default:
-        if (type->is_signed)
-            fits = calculate(e.op, static_cast<int64_t>(a),
-                             static_cast<int64_t>(b), bits);
-        else
-            fits = calculate(e.op, a, b, bits);
-        fits = fits && integer_wrapped(bits, *type) == bits;
+        fits = calculate(e.op, *type, a, b, bits);
         break;
     }
     if (!fits)
@@ -287,7 +284,7 @@ const Expression *Program::overflowing(const Expression *e,
         return nullptr;
     depth++;
     const Expression *found = overflowing(e->left, in);
-    uint64_t bits = 0;
+    Bits bits = 0;
     switch (e->kind) {
     case Expression::Kind::LogicalAnd:
     case Expression::Kind::LogicalOr:
@@ -339,7 +336,7 @@ const Expression *Program::overflowing(const Expression *e,
 }
 
 Evaluation Program::evaluate(const Expression &e, Type *type,
-                             const Environment &in, uint64_t &bits)
+                             const Environment &in, Bits &bits)
 {
     bool is_scalar = type->is(Type::Kind::Integer) ||
                      type->is(Type::Kind::Bool) ||
@@ -360,16 +357,16 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     case Expression::Kind::Negate:
         /* (-128 as an i8: 128 is none) */
         if (e.left->kind == Expression::Kind::Integer && type->is_signed) {
-            bits = uint64_t{0} - e.left->value;
+            bits = Bits{0} - e.left->value;
             done = Evaluation::Done;
-            if (e.left->value > uint64_t{0} - integer_least(*type))
+            if (e.left->value > Bits{0} - integer_least(*type))
                 done = Evaluation::Overflow;
             break;
         }
         done = evaluate(*e.left, type, in, bits);
         if (done == Evaluation::Done && bits == integer_least(*type))
             done = Evaluation::Overflow;
-        bits = uint64_t{0} - bits;
+        bits = Bits{0} - bits;
         break;
     case Expression::Kind::Not:
         done = evaluate(*e.left, type, in, bits);
@@ -461,7 +458,7 @@ Constant *Program::constant_of_path(const Path &path)
     return r.found->constant;
 }
 
-Evaluation Program::evaluate_associated(Type *definition, uint64_t &bits)
+Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
 {
     /* (one that is still being looked for) */
     definition = types.erase(types.resolve(definition, false));
@@ -551,10 +548,10 @@ bool Program::associated_constant(const Path &path, const Environment &in,
 
 uint64_t Program::length_of(const Expression &e, const Environment &in)
 {
-    uint64_t length = 0;
+    Bits length = 0;
     switch (evaluate(e, types.usize, in, length)) {
     case Evaluation::Done:
-        return length;
+        return static_cast<uint64_t>(length);
     case Evaluation::NotConstant:
         unit.unsupported(e.at, "this expression as an array's length");
         return 0;
