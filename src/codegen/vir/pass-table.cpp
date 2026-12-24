@@ -528,8 +528,10 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-scalars", 14)},
-    /* (an x and a y are often the smaller and the larger of some) */
-    {.name = "float-extremes-early",
+    /* a float compare and the select of its operands: one minss or maxss (x86-64); behind the
+       vectorizer and if-conversion, which know the select, and in front of float-pairs, as an x
+       and a y are often the smaller and the larger of some */
+    {.name = "float-extremes",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes", 14)},
@@ -732,11 +734,11 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("increment-sink", 14),
      .option =
          &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
-    /* a float compare and the select of its operands: one minss or maxss (x86-64); behind the
-       vectorizer and if-conversion, which know the select */
-    {.name = "float-extremes",
+    /* (the levels without float-pairs) */
+    {.name = "float-extremes-below",
      .run = nullptr,
-     .flags = VirbuildPassFlagEveryLevel | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagEveryLevel | VirbuildPassFlagBelowO2 |
+              VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes",
                            14)}, /* vir/pass/float-extremes.cpp */
     /* two chained compares of the smaller and larger of floats that are side by side in memory: one
