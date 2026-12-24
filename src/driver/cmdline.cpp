@@ -1414,6 +1414,10 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              true),
     opt_help(OptionGroup::Developer, "-fcxx-prefix=", "FILE",
              "Stop C++ analysis after prefix header FILE.", true),
+    opt_help(OptionGroup::Developer, "-f[no-]sema2", nullptr,
+             "Select the C++ analysis: sema2 (default from C++20) or the old "
+             "one.",
+             true),
     opt_help(OptionGroup::Developer, "-f[no-]vir-verify", nullptr,
              "Verify VIR invariants after passes.", true),
     opt_help(OptionGroup::Developer, "-f[no-]vir-dump", nullptr,
@@ -1602,6 +1606,7 @@ bool is_cxx_argument(const char *a)
         "-pedantic-errors",
         "--pedantic-errors",
         "-fsema2",
+        "-fno-sema2",
         "-fms-extensions",
         "-fms-compatibility",
         "-fchar8_t",
@@ -1696,7 +1701,7 @@ bool parse_input_file(Job *job, const char *a)
 void resolve_cxx_default_standard(Job *job)
 {
     if (job->cxx < 0 || (job->cxx > 0 && !job->cxx_given)) {
-        job->cxx = 17;
+        job->cxx = 20;
         job->strict_standard = 0;
     }
     if (job->cxx_given && job->cxx > 0 && !job->language_given &&
@@ -1914,7 +1919,8 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                            sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
             /* the front end's own developer options: nothing here */
-            if (!strncmp(a, "-fcxx-", 6) || !strcmp(a, "-fsema2"))
+            if (!strncmp(a, "-fcxx-", 6) || !strcmp(a, "-fsema2") ||
+                !strcmp(a, "-fno-sema2"))
                 continue;
             /* (the C++ front end reads it; a C file takes it and clang
                checks its value all the same) */

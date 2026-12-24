@@ -584,13 +584,6 @@ static int analyse_translation_unit(
     /* -fsema2: the rewritten rules alone, lowered by sema2/lower
        (doc/PLAN-sema2.md) */
     if (tokens.files.behavior.sema2) {
-        /* sema2 follows C++20 (n4861); what a later edition adds is behind
-           its LanguageFeature */
-        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
-            dprintf(o->errfd, "vcc: error: -fsema2 analyses C++20 and later: "
-                              "use -std=c++20 or -std=gnu++20\n");
-            return 1;
-        }
         /* after syntax errors, what parsed is checked all the same; there
            is nothing to lower or to claim then, nor anything to read after a
            fatal one */
@@ -782,8 +775,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = decimal_at(a + 33) > 0;
-        else if (!strcmp(a, "-fsema2"))
-            behavior.sema2 = true;
+        else if (!strcmp(a, "-fsema2") || !strcmp(a, "-fno-sema2"))
+            continue; /* (o->sema2 says which) */
         else if (is_template_depth(a))
             /* (the driver refused a value that is none) */
             template_depth_value(a, behavior.template_depth);
@@ -815,6 +808,7 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         else
             settings.parse(a);
     }
+    behavior.sema2 = o->sema2;
     /* the outputs of one phase: each takes the translation unit as far as
        its phase, and parser-tokens stops before the parse */
     DumpPhase phase = r.phase();
