@@ -726,6 +726,19 @@ class ExpressionRules
                                        SyntaxElement last,
                                        Optional<QualifiedRegion> searched,
                                        SyntaxElement name);
+    /* (of `->`, the operand is the pointer) */
+    struct DestroyedObject {
+        Expression operand;
+        Expression glvalue;
+    };
+    Analysed<DestroyedObject>
+    destroyed_object(Location at, PostfixOperationMemberAccess access);
+    Analysed<Optional<Type>> destroyed_by_class(Class c, SyntaxElement name);
+    Analysed<Optional<Type>>
+    destroyed_by_template(Type destroyed, SyntaxElement name, bool in_class);
+    Analysed<Optional<Type>> destroyed_by_qualified(Location at,
+                                                    syntax::DestructorName name,
+                                                    Expression glvalue);
     /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
        no destructor */
     Analysed<Optional<Expression>>
