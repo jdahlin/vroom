@@ -4269,7 +4269,8 @@ class SemanticAnalysis
        ([dcl.typedef]/3) */
     void set_typedef_alignment(sema::Declared declared, uint32_t alignment);
     AnalysisResult typedef_name_alignment(SyntaxRef at, QualifiedType type,
-                                          uint64_t asked, uint32_t inherited,
+                                          uint64_t asked, QualifiedType named,
+                                          uint32_t inherited,
                                           uint32_t &alignment);
     /* [temp.pre], [temp.expl.spec], [temp.explicit], [temp.deduct.guide]
        (template/): the declarations of templates and of their
@@ -5797,6 +5798,7 @@ class SemanticAnalysis
     AnalysisResult gnu_mode_type(SyntaxRef at, TokenIndex mode,
                                  QualifiedType &type);
     AnalysisResult array_element_alignment(SyntaxRef at, QualifiedType declared,
+                                           QualifiedType element,
                                            uint32_t through);
     uint32_t leading_gnu_attributes(SyntaxRef n) const;
     /* a variable's declaration whose one declarator has a

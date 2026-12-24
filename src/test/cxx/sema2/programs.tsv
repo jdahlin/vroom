@@ -116,6 +116,7 @@ alias-template-redeclared	compiles
 alias-template-sfinae-parameter	compiles
 alias-template-type-constraint	compiles
 alias-unused-parameter-call	compiles
+aligned-array-typedef	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
 always-inline-static-local	compiles

@@ -175,7 +175,8 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
     AliasAlignment alias = own;
     if (!own) {
         alias = kept_alias(specified, type, specifiers.alias);
-        if (Checked divides = aligned_elements(meaning->id, type, alias);
+        if (Checked divides =
+                aligned_elements(meaning->id, specified, type, alias);
             !divides)
             return divides;
     } else if (own.bytes && !type.is_dependent()) {
@@ -254,7 +255,8 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
     *alias = own;
     if (!own && *made == named.type) {
         *alias = kept_alias(named.specified, *made, named.alias);
-        if (Checked divides = aligned_elements(written, *made, *alias);
+        if (Checked divides =
+                aligned_elements(written, named.specified, *made, *alias);
             !divides)
             return divides.failure();
     } else if (own.bytes && !made->is_dependent()) {

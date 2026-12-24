@@ -8,8 +8,8 @@ __attribute__((noinline)) Address misaligned(void *p) {
 }
 
 // (a typedef-name's alignment is not the declaration's own)
-typedef long Eight;
-typedef long AlignedLess[8] __attribute__((aligned(8)));
+typedef long long Eight;
+typedef long long AlignedLess[8] __attribute__((aligned(8)));
 
 struct Text {
     char text[3];

@@ -37,7 +37,7 @@ Checked DeclarationRules::new_alignment(SyntaxElement at, Type specified,
         return context.not_yet(at, "expr.new",
                                "aligned allocation of a typedef-name's "
                                "alignment");
-    if (!array || !kept.bytes || built.is_dependent())
+    if (!array || !kept.bytes || built.is_dependent() || specified.as_array())
         return done;
     return aligned_element(at, built, kept.bytes);
 }
