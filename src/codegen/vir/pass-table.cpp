@@ -358,6 +358,20 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a slot whose address was kept in one of the slots that are values now has got free: what a
+       lambda captures by reference is known through the closure alone, and that was a slot */
+    {.name = "merge-slot-stores-freed",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("merge-slot-stores", 17)},
+    {.name = "promote-freed",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("promote", 7)},
+    {.name = "simplify-freed",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* (the lanes that promotion and the copies above made constants) */
     {.name = "vector-constants-again",
      .run = nullptr,
