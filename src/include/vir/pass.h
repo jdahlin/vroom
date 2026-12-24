@@ -211,6 +211,7 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
+bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 /* an invariant address addition of an innermost loop made in front of it */
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);

@@ -43,7 +43,7 @@
 #include <algorithm>
 #include <array>
 
-#include "loop-accesses.h"
+#include "loop-motion.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -53,20 +53,9 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t HOIST_OUT = 1, HOIST_IN = 2;
-
-struct Hoist : LoopAccesses {
-    uint32_t *order, *rebuild; /* per block */
+struct Hoist : LoopMotion {
+    uint32_t *order; /* per block */
 };
-
-/* v leaves its block for the end of block pre (the block it is in then is where it came from) */
-void hoist_move(Hoist *hoist, uint32_t v, uint32_t pre)
-{
-    if (!(hoist->home[v] & HOIST_MOVED))
-        hoist->rebuild[hoist_home(hoist, v)] |= HOIST_OUT;
-    hoist->home[v] = pre | HOIST_MOVED;
-    hoist->rebuild[pre] |= HOIST_IN;
-}
 
 /* the loads of the loop (H->queue[0..count)) that move, into pre */
 bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
@@ -106,8 +95,8 @@ bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
                                        vir::access_tag(in)))
                 continue;
             for (uint32_t c = 0; c < nc; c++)
-                hoist_move(hoist, chain[c], pre);
-            hoist_move(hoist, v, pre);
+                motion_move(hoist, chain[c], pre);
+            motion_move(hoist, v, pre);
             any = true;
         }
     }
@@ -126,9 +115,7 @@ bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
         return false;
     hoist_values_home(&hoist, f);
     hoist.order = x->bs[8];
-    hoist.rebuild = x->bs[10];
-    for (uint32_t b = 0; b < nb; b++)
-        hoist.rebuild[b] = 0;
+    motion_begin(&hoist, x->bs[10]);
     /* a later header is the inner one */
     for (uint32_t h = nb; h-- > 1;) {
         uint32_t pre = 0, count = hoist.find(h, &pre);
@@ -139,30 +126,7 @@ bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
     }
     if (!any)
         return false;
-    uint32_t values = f->insn_count;
-    vir::Editor ed(f);
-
-    for (uint32_t b = 0; b < nb; b++) {
-        const vir::Block *k = &f->blocks[b];
-        uint32_t first = k->first, np = k->parameter_count,
-                 t = vir::block_terminator(f, b);
-
-        if (!hoist.rebuild[b])
-            continue;
-        ed.block_restart(b);
-        for (uint32_t v = first; v < first + np; v++)
-            ed.copy(v);
-        for (uint32_t v = first + np; v < t; v++)
-            if (!(hoist.home[v] & HOIST_MOVED))
-                ed.copy(v);
-        if (hoist.rebuild[b] & HOIST_IN)
-            for (uint32_t v = f->constant_count; v < values; v++)
-                if ((hoist.home[v] & HOIST_MOVED) && hoist_home(&hoist, v) == b)
-                    ed.copy(v);
-        ed.copy(t);
-    }
-    ctx->changes += ed.changes;
-    *failed = !ed.finish();
+    *failed = !motion_apply(&hoist, ctx);
     return true;
 }
 

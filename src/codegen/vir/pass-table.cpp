@@ -536,6 +536,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
+    /* what a loop computes from values it does not change, made once in front of it */
+    {.name = "hoist-loop-values",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("hoist-loop-values", 17),
+     .option = &cc::Optimizations::
+                   hoist_loop_values}, /* vir/pass/hoist-loop-values.cpp */
     /* the pointers a loop advances by a constant made from its counter (vir/pass/pointer-inductions.cpp) */
     {.name = "pointer-inductions",
      .run = nullptr,
@@ -596,6 +603,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
+    /* ... and from what the loads read that have left it since */
+    {.name = "hoist-loop-values-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("hoist-loop-values", 17),
+     .option = &cc::Optimizations::
+                   hoist_loop_values}, /* vir/pass/hoist-loop-values.cpp */
     /* `sum[x] += ...` round by round without waiting for its own store */
     {.name = "loop-carried-loads",
      .run = nullptr,

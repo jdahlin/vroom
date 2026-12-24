@@ -3276,6 +3276,44 @@ bool terminator_redirect(State *state, uint32_t b, uint32_t old, uint32_t to,
     return true;
 }
 
+/* Whether a loop with accesses that are not side by side still does less on lanes.  Such an access
+   is one of each lane: a load each and what joins them, a store each and what takes it out.  Work
+   on lanes saves all but one of `vf` rounds of itself.  (Skia's memset stores four numbers a round:
+   on lanes eight extractions more for the same eight stores.) */
+bool strided_lanes_pay(State *state)
+{
+    const vir::Function *f = state->f;
+    const auto lane = static_cast<int64_t>(state->esz);
+    uint32_t taken_apart = 0, saved = 0;
+
+    for (const Access &access :
+         common::vspan(state->accesses.data(), state->access_count)) {
+        const int64_t step = info_get(state, f->insns[access.insn].a)->step;
+
+        if (step == lane || step == -lane)
+            saved += state->vf - 1;
+        else
+            taken_apart += state->vf;
+    }
+    if (!taken_apart)
+        return true;
+    for (uint32_t i = 0; i < state->loop_block_count; i++) {
+        BodyRange r = block_body(f, state->loop_blocks[i]);
+
+        for (uint32_t q = r.first; q < r.end; q++) {
+            const Kind kind = info_get(state, q)->kind;
+            const vir::Op op = f->insns[q].op;
+
+            if (op != vir::Op::Load && op != vir::Op::Trunc &&
+                op != vir::Op::Ext &&
+                (kind == Kind::Vec || kind == Kind::Mask ||
+                 kind == Kind::Redupd))
+                saved += state->vf - 1;
+        }
+    }
+    return saved >= taken_apart;
+}
+
 /* the loop headed by S->header (its blocks, P, the latch and the exit set): analysed and, when
    it can be, vectorized */
 bool loop_vectorize(State *state)
@@ -3341,6 +3379,9 @@ bool loop_vectorize(State *state)
             return vectorize_reject(state, "a sum used inside the loop");
     if (state->lg == 1 && !halves_check(state))
         return false;
+    if (!strided_lanes_pay(state))
+        return vectorize_reject(
+            state, "more work to take the lanes apart than they save");
     if (!dependences_check(state))
         return false;
     ExitTest test;

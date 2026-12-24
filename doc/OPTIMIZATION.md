@@ -218,6 +218,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
    (`induction-offsets`), where the index does not overflow and the offset takes its place, or the
    size is none that an address multiplies by.  `hoist-loop-loads-early` runs before it, for a
    bound that is loaded (`i < s->n`).
+   What a loop computes from values it does not change (`x / y`, `x * y + 3`, a vector of one value)
+   is computed once in front of it (`hoist-loop-values`), also where a round might not have reached it:
+   overflow that is undefined in the loop is then defined, unless every round computes it.  An
+   integer division, which can trap, stays.  When the values that live through the loop would be
+   more than the registers only float divisions and square roots go; a compare, a displacement and
+   an address's scale are never worth a register.
    A number that only goes between memory and vectors is loaded and stored as a float
    (`vector-scalars`), and on x86-64 two computed doubles stored side by side are one vector
    (`pair-stores`), as the lanes of one vector are on both targets.
@@ -252,7 +258,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
    unit, or `-mgeneral-regs-only`.
    `merge-stores` (`vir/pass/merge-stores.cpp`, from `-O1`) makes one store of constants stored
    side by side, or of one value stored again and again (`v & 255` times `0x01010101`, then a
-   splat), up to 16 bytes; `merge-slot-stores` is the same for private slots alone and earlier,
+   splat), up to 16 bytes, two 64-bit ones where a loop stores a value from in front of it;
+   `merge-slot-stores` is the same for private slots alone and earlier,
    where a copy of 8 or 16 bytes out of or into such a slot also becomes a load and a store, so
    that `promote-again` takes the slot.  Not past an access of the same bytes or a call, not
    narrower than a slot's loads can follow, no vector with `-mno-sse`/`-mgeneral-regs-only`, none
@@ -327,8 +334,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
    bytes.  A vector loaded in one type and read in another is loaded in that.  The lowering then
    makes it the reader's memory operand: a scalar float's, a 256- or 512-bit vector's, one of 16
    bytes that is aligned (a constant vector is), any of a fused multiply-add's three, and with AVX-512 a broadcast load
-   or a constant vector as `{1to16}` (`arch/x64/vir/folds.cpp`).  An integer's is a todo
-   (`src/test/vir/pass/load-sink/keep-todo-*`).
+   or a constant vector as `{1to16}` (`arch/x64/vir/folds.cpp`).  Integer
+   arithmetic and compares have one of their own width.
 8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
@@ -372,7 +379,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
   reductions (no reassociation); shifts by a constant, `int` from `float`, and
   the smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
-  a search (a maximum and its index).  Loops over 2-byte elements become
+  a search (a maximum and its index), and one whose elements at a stride cost more to put
+  together and take apart than its lanes save (two fields of a record filled with one value).  Loops over 2-byte elements become
   eight lanes (`i16x8`) when the stored values need only add, subtract, and,
   or and xor, at forward unit strides.  An index `off + i` of 32-bit
   unsigned values counts as linear, behind a run-time test that it does not
@@ -399,6 +407,7 @@ up.  An option overrides the level whatever their order.  The VIR clean-up passe
 | `-fsink-increments` | `-O1` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
 | `-fhoist-loop-addresses` | `-O1` | VIR: in an innermost loop without calls, a pointer addition of a base and a non-constant index that the loop does not change (with the extensions and scalings that make them) is made once in front of the loop (`vir/pass/hoist-loop-addresses.cpp`), at most four to a loop: Stanford/Puzzle's `p[i][j]` row address |
 | `-fhoist-loop-loads` | `-O1` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, a store through another pointer stops it |
+| `-fhoist-loop-values` | `-O1` | VIR: pure arithmetic that a loop repeats on values it does not change is made once in front of it (`vir/pass/hoist-loop-values.cpp`), innermost loops first; twice, the second time behind the loads that left the loop |
 | `-fcarry-flags` | `-O1` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 | `-fredundant-extensions` | `-O1` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
 | `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default: a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute, and C++, has none yet (the type does not keep the attribute) |
