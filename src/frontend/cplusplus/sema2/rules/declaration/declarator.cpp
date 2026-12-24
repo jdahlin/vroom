@@ -147,6 +147,17 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                       "target of a friend declaration");
         return nominated;
     }
+    /* [impl.clang] */
+    if (region->kind() == QualifiedRegion::Kind::Class && instantiating &&
+        region->members().owner()->as_class()->is_closure()) {
+        const char *how = "instantiated";
+        if (specialization_heads != 0)
+            how = "specialized";
+        return context.ill_formed(identifier, "temp.expl.spec",
+                                  "a member of a lambda should not be "
+                                  "explicitly {}",
+                                  how);
+    }
     /* [dcl.meaning]/1: "The nested-name-specifier of a qualified
        declarator-id shall not begin with a decltype-specifier." */
     if (syntax::begins_with_decltype(written.nested_name_specifier()))

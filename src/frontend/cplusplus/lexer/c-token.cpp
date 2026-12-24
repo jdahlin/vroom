@@ -215,6 +215,16 @@ Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
 void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                          IdentifierTable &table)
 {
+    /* [over.literal]/1 ([impl.clang]): a suffix the implementation reserves
+       is a token of its own, after an error */
+    for (size_t i = 0; i < count; i++)
+        if (pieces[i].reserved_suffix) [[unlikely]] {
+            DiagnosticId reserved = DiagnosticId::ExtReservedUserDefinedLiteral;
+            if (behavior.microsoft_extensions)
+                reserved = DiagnosticId::ExtMsReservedUserDefinedLiteral;
+            diagnostics.issue(reserved,
+                              pieces[i].token.loc + pieces[i].token.len);
+        }
     /* OPTIMIZATION: nearly every token is of one piece, and allocates
        nothing */
     if (count == 1) {

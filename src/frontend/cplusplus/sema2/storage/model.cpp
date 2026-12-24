@@ -700,6 +700,19 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::Noexcept:
         return operand().is_value_dependent() ||
                operand().has_dependent_exception();
+    /* /5: "An expression of the form & cast-expression is also
+       value-dependent if evaluating cast-expression as a core constant
+       expression succeeds and the result of the evaluation refers to a
+       templated entity that is an object with static or thread storage
+       duration or a member function" */
+    case ExpressionKind::AddressOf:
+        if (auto named = operand().declaration())
+            if (auto variable = named->as_variable();
+                variable &&
+                variable->storage_duration() != StorageDuration::Automatic &&
+                variable->scope().is_templated())
+                return true;
+        break;
     /* ([impl.clang]) an unevaluated operand */
     case ExpressionKind::ConstantProbe:
         return operand().is_value_dependent();

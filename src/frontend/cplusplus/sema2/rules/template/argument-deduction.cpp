@@ -865,6 +865,7 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
     OwnedArray<Class> bases;
     base_matches(*derived, context.specialization(*pattern), bases);
     OwnedArray<Deduced> only;
+    Optional<Class> matched;
     /* (the list grows: a base that gives no deduction has its own bases
        tried) */
     for (uint32_t b = 0; b < bases.size(); b++) {
@@ -876,8 +877,14 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
             base_matches(c, context.specialization(*pattern), bases);
             continue;
         }
-        if (!only.empty())
+        /* ([impl.clang], CWG2303: a base class of another that matches is
+           no other deduced A) */
+        if (matched && (*matched == c || matched->derives_from(c)))
+            continue;
+        if (matched && !c.derives_from(*matched))
             return false;
+        matched = c;
+        only.clear();
         for (Deduced d : deduced)
             only.append(d);
     }

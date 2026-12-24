@@ -585,6 +585,8 @@ class DeclarationRules
     templated_declaration(SyntaxElement declaration,
                           const ScratchFrame<TemplateParameter> &parameters,
                           const TemplateConstraints &constraints);
+    bool names_class(SyntaxElement id);
+    bool named_as_class(SyntaxElement id);
     Optional<MemberFunctionBody>
     templated_member(SyntaxElement declaration,
                      const ScratchFrame<TemplateParameter> &parameters,

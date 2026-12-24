@@ -7,6 +7,7 @@
 #include "../class/special-members.h"
 #include "../expression/expressions.h"
 #include "../template/templates.h"
+#include <utility>
 
 namespace cplusplus::sema2
 {
@@ -79,10 +80,16 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
        specified as inline.  No diagnostic is required." (clang's one) */
     if (!of && inline_ &&
         replaceable(context, name, parameters) != ReplaceableAllocation::None)
-        return context.ill_formed(inline_, "replacement.functions",
+        context.extension_warning(context.location(inline_),
+                                  "inline-new-delete",
                                   "replacement function '{}' cannot be "
                                   "declared 'inline'",
                                   name);
+    if (!of && replaceable(context, name, parameters) ==
+                   ReplaceableAllocation::Implicit)
+        if (Checked checked = implicit_exception(id, name, parameters);
+            !checked)
+            return checked.failure();
     Type void_ = Type::fundamental(FundamentalType::Void);
     Type returned = context.pointer_to(void_);
     if (name.is_deallocation())
@@ -152,6 +159,42 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
                                   "'{}'",
                                   name, wanted);
     return done;
+}
+
+/* [except.spec]/4, [basic.stc.dynamic]/2: the first declaration of a function
+   every translation unit declares implicitly has the exception
+   specification of that declaration (clang's words) */
+Checked AllocationRules::implicit_exception(SyntaxElement id, Name name,
+                                            ParameterList parameters)
+{
+    if (parameters.exception_state() != ExceptionState::Known)
+        return done;
+    /* (each declaration is compared with the one before) */
+    bool written = true;
+    bool declared = false;
+    for (Declaration d : context.lookup_in(context.global_scope(), name))
+        if (auto f = d.as_function(); f && f->parameters() == parameters) {
+            written = f->parameters().declared().noexcept_written;
+            declared = true;
+        }
+    if (name.is_deallocation() && parameters.non_throwing() &&
+        written != parameters.declared().noexcept_written) {
+        const char *before = "implicit";
+        const char *now = "explicit";
+        if (written)
+            std::swap(before, now);
+        context.warning(context.location(id),
+                        "implicit-exception-spec-mismatch",
+                        "function previously declared with an {} exception "
+                        "specification redeclared with an {} exception "
+                        "specification",
+                        before, now);
+    }
+    if (declared || parameters.non_throwing() == name.is_deallocation())
+        return done;
+    return context.ill_formed(id, "except.spec",
+                              "exception specification in declaration does "
+                              "not match previous declaration");
 }
 
 /* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/2: the

@@ -57,11 +57,11 @@ CXX/drs/cwg13xx.cpp	not-yet	stmt.block
 CXX/drs/cwg14xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg158.cpp	agree
 CXX/drs/cwg15xx.cpp	not-yet	ext:gnu_typeof
-CXX/drs/cwg16xx.cpp	not-yet	dcl.pre
+CXX/drs/cwg16xx.cpp	not-yet	temp.explicit
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
 CXX/drs/cwg177x.cpp	agree
-CXX/drs/cwg17xx.cpp	not-parsed
+CXX/drs/cwg17xx.cpp	agree
 CXX/drs/cwg1807.cpp	agree
 CXX/drs/cwg1818.cpp	agree
 CXX/drs/cwg185.cpp	agree
@@ -75,11 +75,11 @@ CXX/drs/cwg2026.cpp	agree
 CXX/drs/cwg20xx.cpp	not-yet	class.local
 CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
-CXX/drs/cwg21xx.cpp	not-parsed
+CXX/drs/cwg21xx.cpp	agree
 CXX/drs/cwg22xx.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg2335.cpp	not-yet	temp.inst
 CXX/drs/cwg2353.cpp	agree
-CXX/drs/cwg23xx.cpp	not-parsed
+CXX/drs/cwg23xx.cpp	agree
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg2504.cpp	agree
@@ -990,7 +990,7 @@ SemaCXX/builtin-invoke.cpp	agree
 SemaCXX/builtin-is-bitwise-cloneable-fsanitize.cpp	agree
 SemaCXX/builtin-is-bitwise-cloneable.cpp	agree
 SemaCXX/builtin-metafunctions.cpp	agree
-SemaCXX/builtin-operator-new-delete.cpp	not-parsed
+SemaCXX/builtin-operator-new-delete.cpp	agree
 SemaCXX/builtin-ptrtomember-ambig.cpp	agree
 SemaCXX/builtin-ptrtomember-overload-1.cpp	agree
 SemaCXX/builtin-ptrtomember-overload.cpp	agree

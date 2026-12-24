@@ -317,6 +317,26 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     return templated_member(declared, parameters, constraints);
 }
 
+/* whether `id` is the name of the class analysis is in */
+bool DeclarationRules::names_class(SyntaxElement id)
+{
+    auto owner = context.scope().outside_template_parameters().owner();
+    return id && id.is_identifier() && owner && owner->as_class() &&
+           context.name(id) == owner->name();
+}
+
+/* [class.mem]/20: no member template of a class T that is not a constructor
+   has the name T (clang's words): reported */
+bool DeclarationRules::named_as_class(SyntaxElement id)
+{
+    if (!names_class(id))
+        return false;
+    context.ill_formed(id, "class.mem",
+                       "member '{}' has the same name as its class",
+                       context.name(id));
+    return true;
+}
+
 Optional<MemberFunctionBody> DeclarationRules::templated_member(
     SyntaxElement declaration,
     const ScratchFrame<TemplateParameter> &parameters,
@@ -349,6 +369,9 @@ Optional<MemberFunctionBody> DeclarationRules::templated_member(
         return none_value;
     }
     Optional<MemberFunctionBody> body;
+    if (AliasDeclaration::accepts(declaration.kind()) &&
+        named_as_class(AliasDeclaration(declaration).identifier()))
+        return none_value;
     syntax::Declaration(declaration)
         .visit(Overloaded{
             [&](syntax::Declaration other) {
@@ -470,6 +493,8 @@ DeclarationRules::member_function_template_declared(
        template */
     if (!meaning->function && !specifiers.typeless && !specifiers.typedef_ &&
         !specifiers.friend_ && !specifiers.virtual_ && !specifiers.explicit_) {
+        if (named_as_class(meaning->id))
+            return none_value;
         Restore<bool> in_class(static_member_declaration, true);
         meaning = entity_attributes(context, leading, specifiers.effects, gnu,
                                     *meaning, AttributeSubject::Declared);
@@ -501,6 +526,12 @@ DeclarationRules::member_function_template_declared(
         context.ill_formed(specifiers.virtual_, "temp.mem",
                            "'virtual' cannot be specified on member function "
                            "templates");
+        return none_value;
+    }
+    if (meaning->function && !specifiers.typeless && !specifiers.friend_ &&
+        names_class(meaning->id)) {
+        context.ill_formed(meaning->id, "class.ctor",
+                           "constructor cannot have a return type");
         return none_value;
     }
     /* [temp.mem]/2: "A destructor shall not be a member template." */
@@ -1708,6 +1739,14 @@ void DeclarationRules::class_template(
                         "a template-declaration without declarators");
         return;
     }
+    SyntaxElement named;
+    if (ClassSpecifier::accepts(only.kind()) &&
+        !ClassSpecifier(only).class_head().class_head_name())
+        named = ClassSpecifier(only).class_head().identifier();
+    else if (ElaboratedClassSpecifier::accepts(only.kind()))
+        named = ElaboratedClassSpecifier(only).identifier();
+    if (named_as_class(named))
+        return;
     DeclSpecifier(only).visit(Overloaded{
         [&](DeclSpecifier s) {
             context.not_yet(s, syntax_kind_subclause(s.kind()),

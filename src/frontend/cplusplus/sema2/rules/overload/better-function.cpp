@@ -22,6 +22,9 @@ void BetterFunction::argument(const ConversionSequence &first,
 /* the function template `f` is a specialization of, if it is one */
 Optional<Template> BetterFunction::template_of(Function f)
 {
+    /* (an inherited constructor is its base's) */
+    if (f.is_constructor())
+        f = f.original_constructor();
     auto specialization = f.specialization();
     if (!specialization ||
         specialization->of().templated() != DeclarationKind::Function)

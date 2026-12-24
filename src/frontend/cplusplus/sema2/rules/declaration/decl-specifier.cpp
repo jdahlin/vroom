@@ -295,6 +295,25 @@ Analysed<Type> DeclarationRules::specified_type(
                     return decltype_specifier(s, named_alias);
                 },
                 [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
+                    /* [impl.clang], [class.friend]/3: ignored */
+                    if (specifiers && specifiers->friend_ && !declarators) {
+                        const char *key = "enum";
+                        if (syntax::enum_key_of(s) == StandardKeyword::Class)
+                            key = "enum class";
+                        if (syntax::enum_key_of(s) == StandardKeyword::Struct)
+                            key = "enum struct";
+                        context.extension_warning(
+                            context.location(s), "friend-enum",
+                            "elaborated enum specifier cannot be declared as "
+                            "a friend");
+                        context.note(context.location(s),
+                                     "remove '{}' to befriend an enum", key);
+                        if (syntax::enum_key_of(s) == StandardKeyword::Enum)
+                            if (auto befriended = enumeration_named(s, false);
+                                !befriended)
+                                return befriended.failure();
+                        return Type::fundamental(FundamentalType::Void);
+                    }
                     return elaborated_enumeration(s);
                 },
                 [&](TypenameSpecifier s) -> Analysed<Type> {
@@ -1364,6 +1383,9 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
         if (((key >> int128_field) & 3) < 3)
             key += 1u << int128_field;
         return true;
+    /* [ext:microsoft_type_keywords]: long long (clang's name of it) */
+    case ExtensionKeyword::Int64:
+        return add(StandardKeyword::Long) && add(StandardKeyword::Long);
     case ExtensionKeyword::Complex:
         /* (clang warns of a repeated one and takes it once) */
         complexes = 1;

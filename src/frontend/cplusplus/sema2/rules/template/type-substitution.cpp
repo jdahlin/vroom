@@ -657,6 +657,20 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
     Optional<Template> named;
     if (auto position = of.parameter_position()) {
         auto found = argument(*position);
+        /* (T::template X, dependent still: T::template X<...>) */
+        if (found && found->kind == TemplateArgumentKind::DependentTemplate) {
+            ScratchFrame<TemplateArgument> given(context.scratch);
+            auto valid = substituted_complete_arguments(written, given, 0, of);
+            if (!valid)
+                return valid.failure();
+            if (!*valid)
+                return invalid();
+            auto parts = context.bound_type(found->type).as_dependent_name();
+            Type listed = Specializations(context).written(of, given.span());
+            return made(context.dependent_name_type(
+                parts->qualifier, parts->name,
+                listed.as_dependent_specialization()));
+        }
         if (found && found->kind != TemplateArgumentKind::Template)
             return invalid();
         if (found && of.constraint()) {

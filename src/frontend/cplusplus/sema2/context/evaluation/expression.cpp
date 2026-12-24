@@ -212,6 +212,20 @@ Evaluated Evaluator::conversion(Expression e)
     /* (an address is no number, but a null pointer's) */
     case ConversionKind::PointerToIntegral:
     case ConversionKind::IntegralToPointer: {
+        /* [impl.clang] -fms-compatibility: a pointer that is a number
+           (FIELD_OFFSET) is one */
+        if (!casts_addresses() && context.microsoft_compatible() &&
+            e.conversion() == ConversionKind::PointerToIntegral) {
+            Restore<EvaluationPurpose> as(purpose,
+                                          EvaluationPurpose::StaticData);
+            Evaluated operand = prvalue(e.operand());
+            Optional<uint64_t> number;
+            if (operand)
+                number = number_of(operand.address());
+            if (number)
+                return value(
+                    context.integral_value(*number, e.type().representation()));
+        }
         if (!casts_addresses())
             return violated(Violation::ReinterpretCast, e);
         Evaluated operand = prvalue(e.operand());

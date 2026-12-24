@@ -279,7 +279,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         !found)
         return found.failure();
     for (Function f : inherited)
-        if (arguments.size() != 1 || !copies_through_base(f, c))
+        if (arguments.size() != 1 ||
+            (!copies_through_base(f, c) && !takes_itself_by_value(f, c)))
             resolution.consider(f);
     OverloadResolution::Attempt attempt(resolution);
     /* (the implicit copy constructor's parameter from a braced-init-list,

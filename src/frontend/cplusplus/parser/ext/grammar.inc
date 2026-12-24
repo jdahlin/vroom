@@ -371,6 +371,9 @@ PRODUCTION(clang_later_edition_features, "attribute-argument-clause", "( conditi
    template's specialization */
 PRODUCTION(clang_later_edition_features, "elaborated-enum-specifier",
            "enum nested-name-specifier_opt simple-template-id")
+/* CWG2363: after an error */
+PRODUCTION(clang_later_edition_features, "elaborated-enum-specifier",
+           "enum-key nested-name-specifier_opt identifier")
 /* CWG2428: attributes of a concept */
 PRODUCTION(clang_later_edition_features, "concept-definition",
            "concept concept-name attribute-specifier-seq = constraint-expression ;")

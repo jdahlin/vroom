@@ -30,6 +30,7 @@
 #include "../basic/name-lookup.h"
 #include "../template/templates.h"
 #include "../basic/qualified-lookup.h"
+#include "../../context/evaluation/evaluator.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -554,6 +555,18 @@ EnumerationDefinition::increment(Location id, EnumeratorValue before) const
     return in(before.type);
 }
 
+/* [impl.clang]: the integer `prvalue`, no constant expression, folds to all
+   the same */
+static Optional<ConstantValue> folded_integer(Context &context,
+                                              Expression prvalue)
+{
+    Evaluator folding(context, EvaluationPurpose::StaticData);
+    EvaluationResult folded = folding.evaluate_condition(prvalue);
+    if (folded.status != EvaluationStatus::Value)
+        return none_value;
+    return folded.value;
+}
+
 /* [dcl.enum]/5: "If the underlying type is fixed, ... the
    constant-expression in the enumerator-definition shall be a converted
    constant expression of the underlying type.  If the underlying type is
@@ -633,14 +646,18 @@ EnumerationDefinition::initialized(Expression analysed,
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
         return constant.failure();
-    if (!*constant) {
+    Optional<ConstantValue> known = *constant;
+    /* (with -pedantic a warning) */
+    if (!known && !fixed)
+        known = folded_integer(context, prvalue);
+    if (!known) {
         Failed failed = context.ill_formed(initializer, "expr.const",
                                            "enumerator value is not a "
                                            "constant expression");
         initialization.explain_not_constant(prvalue, type);
         return failed;
     }
-    EnumeratorValue value{.value = **constant, .type = type.representation()};
+    EnumeratorValue value{.value = *known, .type = type.representation()};
     if (type.fundamental_type() == FundamentalType::BitPreciseInt ||
         type.fundamental_type() == FundamentalType::UnsignedBitPreciseInt)
         return context.not_yet(initializer, "dcl.enum",

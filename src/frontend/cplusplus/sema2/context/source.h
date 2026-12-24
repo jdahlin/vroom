@@ -101,6 +101,11 @@ class SourceReader
     {
         return tokens.files.behavior.has(feature);
     }
+    /* [impl.clang]: -fms-compatibility */
+    bool microsoft_compatible() const
+    {
+        return tokens.files.behavior.microsoft_compatibility;
+    }
     /* [ext:clang_matrix_type]: -fenable-matrix */
     bool matrix_enabled() const
     {

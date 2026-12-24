@@ -511,6 +511,10 @@ ExpressionRules::new_array_bound(const NewParts &parts, ArrayType array,
         return context.ill_formed(parts.at, "expr.new",
                                   "array size must be specified in new "
                                   "expression with no initializer");
+    if (clauses.empty() && parts.form == NewInitializerForm::Parenthesized)
+        return context.ill_formed(parts.at, "expr.new",
+                                  "cannot determine allocated array size from "
+                                  "initializer");
     if (clauses.empty())
         return 0;
     bool text = clauses.size() == 1 &&
@@ -537,7 +541,7 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
 {
     Type type = bound.type().loaded_type();
     /* /6: "it is implicitly converted to std::size_t" */
-    if (type.as_class()) {
+    if (type.as_class() || type.is_floating_point()) {
         auto converted =
             InitializationRules(context,
                                 {.kind = InitializedEntity::Kind::Temporary,

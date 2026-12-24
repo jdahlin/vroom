@@ -1033,3 +1033,4 @@ sema1's on Stockfish and OpenTTD; and C++11 to C++26 are either in sema2 or
 kept on sema1 by a decision (C++23 and C++26 are taken, feature by feature:
 PLAN-sema2.md, "Scope").  Then sema1 is removed.
 | 2026-12-24, new of an array sized by its initializer or a class, block-scope default arguments, C99 designators, incomplete enumerations, names of ill-formed declarations | | | | 814 of 1,017 | 1,403 |
+| 2026-12-24, what clang says after a parse error or of literals and names only the parser sees, `__has_builtin` for sema2, folded enumerators, dependent member template arguments, CWG2303 | | | | 819 of 1,017 | 1,400 |

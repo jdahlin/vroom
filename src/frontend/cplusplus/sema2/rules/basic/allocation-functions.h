@@ -23,6 +23,8 @@ class AllocationRules
     Checked declaration(SyntaxElement id, Name name, Type returns,
                         ParameterList parameters, bool static_,
                         SyntaxElement inline_ = {});
+    Checked implicit_exception(SyntaxElement id, Name name,
+                               ParameterList parameters);
     /* [replacement.functions]/2: `declared`, just declared, may be a
        replaceable function, which its handle then says */
     void recognize(Function declared);

@@ -220,8 +220,8 @@ VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                         bool c_attribute);
 VPRIV int64_t clang_declspec_attribute_value(
     const ImplementationDefinedBehavior &b, const char *name, size_t length);
-VPRIV bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                       size_t length);
+VPRIV int64_t has_builtin(const ImplementationDefinedBehavior &b,
+                          const char *name, size_t length);
 /* whether clang has a builtin (function, type trait or keyword) of this
    name, by clang's own __has_builtin answers (this front end's not
    counted) */
