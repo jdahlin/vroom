@@ -1,0 +1,175 @@
+/*
+ * lower-patterns.cpp: patterns tested and their variables bound, one test
+ * after the other in the order the arms are written.
+ */
+#include "lower.h"
+
+namespace rust
+{
+
+/* goes on where condition holds */
+void FunctionLowering::test(Value condition, Label no)
+{
+    Label yes = b.label();
+    b.branch_if(condition, yes, no);
+    b.place(yes);
+}
+
+/* the discriminant of the enum at address */
+Value FunctionLowering::load_tag(Type *t, Value address)
+{
+    const Layout &layout = program.layout_of(t);
+    if (layout.is_tagless) {
+        Value pointer = load_scalar(Scalar::Ptr, address);
+        Compare is_one = Compare::Ne;
+        if (!layout.pointer_variant)
+            is_one = Compare::Eq;
+        return b.compare(is_one, pointer, b.integer(vir::Type::Ptr, 0), false);
+    }
+    return load_scalar(t->adt->tag, address);
+}
+
+Value FunctionLowering::local_slot(Local *local)
+{
+    if (local->slot_of != self) {
+        local->slot_of = self;
+        local->slot = slot_of(local->type);
+    }
+    return local->slot;
+}
+
+Value FunctionLowering::matched_at(Expression *e)
+{
+    Reached at = reach(e);
+    if (used_type(e)->is_unsized())
+        return reference_to(at, {});
+    return at.address;
+}
+
+/* what p names, its value at address: a copy of it, or its address */
+void FunctionLowering::bind(Pattern *p, Type *t, Value address)
+{
+    Value slot = local_slot(p->local);
+    if (p->binds_reference && t->is_unsized())
+        store(p->local->type, slot, address);
+    else if (p->binds_reference)
+        store_scalar(Scalar::Ptr, slot, address);
+    else
+        store(t, slot, load(t, address));
+}
+
+void FunctionLowering::match_all(Pattern *p, Type *t, Value address)
+{
+    if (b.is_terminated())
+        return;
+    if (p->kind == Pattern::Kind::Binding && !p->element) {
+        bind(p, t, address);
+        return;
+    }
+    Label never = b.label(), end = b.label();
+    match_pattern(p, t, address, never);
+    b.branch(end);
+    b.place(never);
+    b.trap();
+    b.place(end);
+}
+
+void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
+                                     Label no)
+{
+    for (uint32_t i = 0; i < p->peeled; i++) {
+        address = load(t, address);
+        t = t->element;
+    }
+    switch (p->kind) {
+    case Pattern::Kind::Wildcard:
+        return;
+    case Pattern::Kind::Binding:
+        if (p->element)
+            match_pattern(p->element, t, address, no);
+        bind(p, t, address);
+        return;
+    case Pattern::Kind::Reference:
+        match_pattern(p->element, t->element, load(t, address), no);
+        return;
+    case Pattern::Kind::Or: {
+        if (p->tried != Pattern::every) {
+            match_pattern(p->alternatives[p->tried], t, address, no);
+            return;
+        }
+        Label yes = b.label();
+        for (uint32_t i = 0; i < p->alternatives.count; i++) {
+            bool is_last = i + 1 == p->alternatives.count;
+            Label next = no;
+            if (!is_last)
+                next = b.label();
+            match_pattern(p->alternatives[i], t, address, next);
+            b.branch(yes);
+            if (!is_last)
+                b.place(next);
+        }
+        b.place(yes);
+        return;
+    }
+    case Pattern::Kind::Tuple: {
+        const Layout &layout = program.layout_of(t);
+        for (const FieldPattern &f : p->fields) {
+            const FieldLayout &field = layout.variants[0][f.position];
+            match_pattern(f.pattern, field.type,
+                          b.offset(address, static_cast<int64_t>(field.offset)),
+                          no);
+        }
+        return;
+    }
+    case Pattern::Kind::Literal:
+    case Pattern::Kind::Range:
+    case Pattern::Kind::Path:
+        if (!p->variant)
+            break;
+        [[fallthrough]];
+    case Pattern::Kind::TupleStruct:
+    case Pattern::Kind::Struct: {
+        const Variant &v = *p->variant;
+        if (t->adt->is_enum && t->adt->variants.count > 1) {
+            Value tag = load_tag(t, address);
+            test(b.compare(Compare::Eq, tag, b.integer(tag.type, v.value),
+                           false),
+                 no);
+        }
+        const List<FieldLayout> &fields =
+            program.layout_of(t).variants[v.index];
+        for (const FieldPattern &f : p->fields) {
+            const FieldLayout &field = fields[f.position];
+            match_pattern(f.pattern, field.type,
+                          b.offset(address, static_cast<int64_t>(field.offset)),
+                          no);
+        }
+        return;
+    }
+    }
+    Value v = load(t, address);
+    if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Float)) {
+        test(equals(t, v, evaluate(p->first)), no);
+        return;
+    }
+    Value low = b.integer(v.type, static_cast<int64_t>(p->low));
+    if (p->low == p->high) {
+        test(b.compare(Compare::Eq, v, low, false), no);
+        return;
+    }
+    /* (an end that every value is past needs no test) */
+    bool from_least = !p->low, to_greatest = false;
+    if (t->is(Type::Kind::Integer)) {
+        from_least = p->low == integer_least(*t);
+        to_greatest = p->high == integer_greatest(*t);
+    }
+    if (!from_least)
+        test(b.compare(Compare::Ge, v, low, t->is_signed), no);
+    if (!to_greatest)
+        test(b.compare(Compare::Le, v,
+                       b.integer(v.type, static_cast<int64_t>(p->high)),
+                       t->is_signed),
+             no);
+}
+
+} // namespace rust

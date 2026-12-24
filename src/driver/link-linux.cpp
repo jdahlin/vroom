@@ -130,9 +130,16 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     if (env->errfd >= 0)
         errfd = env->errfd;
     int nsrc = 0;
+    bool is_rust = false;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
+        size_t length = strlen(a);
+
+        if ((length > 3 && !strcmp(a + length - 3, ".rs")) ||
+            !strcmp(a, "-xrust") ||
+            (!strcmp(a, "rust") && !strcmp(argv[i - 1], "-x")))
+            is_rust = true;
 
         if (!strcmp(a, "-o") && i + 1 < argc)
             out = argv[++i];
@@ -185,6 +192,12 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     }
     std::array<char, PATH_MAX> gcc{}, libc{};
 
+    /* a Rust crate's sysroot is Rust's library: the C one is the host's */
+    std::array<char, PATH_MAX> rust{};
+    snprintf(rust.data(), rust.size(), "%s/lib/rustlib", sysroot);
+    if (is_rust && *sysroot &&
+        port::path_access(rust.data(), port::ACCESS_READ) == 0)
+        sysroot = "";
     if (relocatable) {
         nostdlib = true;
         pie = false;

@@ -801,6 +801,11 @@ class Context : public Diagnostics
         /* [dcl.typedef]/6: the type an earlier declaration gave the
            typedef-name declared as `type` */
         Optional<Type> redeclares = none_value;
+        /* [temp.variadic]/5: written in the pattern of an expansion that
+           names packs `type` does: of each element.  (Of a requirement; a
+           signature's is not asked: its substitution ends at the first
+           element that fails, [temp.deduct]/7, before the next one's) */
+        bool expanded = false;
     };
     OwnedArray<Obliged> obligations;
     /* [temp.names]/7: in a class template's member declaration or a
