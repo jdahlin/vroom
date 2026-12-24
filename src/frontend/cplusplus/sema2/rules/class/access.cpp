@@ -382,6 +382,20 @@ void AccessRules::declared_here(Declaration member, MemberAccess access)
                      spelled(access));
 }
 
+Checked AccessRules::redeclared(SyntaxElement at, Declaration earlier)
+{
+    if (!context.specified_access ||
+        !(earlier.scope() == context.scope().outside_template_parameters()) ||
+        earlier.member_access() == *context.specified_access)
+        return done;
+    Failed failed = context.ill_formed(
+        at, "class.access.spec", "'{}' redeclared with '{}' access",
+        earlier.name(), spelled(*context.specified_access));
+    context.note(earlier.where(), "previously declared '{}' here",
+                 spelled(earlier.member_access()));
+    return failed;
+}
+
 Checked AccessRules::accessible(Location at, Declaration member)
 {
     auto owner = member_class(member);

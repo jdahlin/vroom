@@ -601,6 +601,8 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                              Class defined)
 {
     Restore<Optional<const TemplateHeads &>> outside(heads, none_value);
+    /* (a member template of a class that is a specialization is none) */
+    Restore<bool> members(specializing_member_template, false);
     if (auto key = class_key(syntax::class_key(written.class_head())))
         context.defined_with_key(defined, *key);
     /* (of a class's member, not a namespace's or a block's) */
@@ -1064,6 +1066,8 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
     if (definition && earlier->is_defined())
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a class");
+    if (Checked same = AccessRules(context).redeclared(id, *earlier); !same)
+        return same.failure();
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification, except that a nested class ... can be declared
        and then later defined" (clang: -Wredeclared-class-member) */
@@ -1411,6 +1415,8 @@ void DeclarationRules::member_specification(
             }
             continue;
         }
+        Restore<Optional<MemberAccess>> specified(context.specified_access,
+                                                  access);
         /* [ext:gnu_extension_keyword]: it silences warnings of extensions */
         while (GnuExtensionDeclaration::accepts(e.kind()))
             e = syntax::extended(e);

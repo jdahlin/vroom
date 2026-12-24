@@ -32,9 +32,17 @@ static Scope innermost_namespace(Scope region)
 static Checked block_name(Context &context, Location id, Declaration entity)
 {
     LookupResult here = context.declarations_here(entity.name());
-    for (Declaration earlier : here) {
+    for (auto entry = here.begin(); entry != here.end(); ++entry) {
+        Declaration earlier = *entry;
         if (earlier == entity)
             return done;
+        auto introduced = earlier.as_function();
+        auto declared = entity.as_function();
+        if (entry.entry().is_using() && introduced && declared &&
+            introduced->parameters() == declared->parameters() &&
+            !(earlier.has_c_language_linkage() &&
+              entity.has_c_language_linkage()))
+            return using_conflict(context, id, entry.entry());
         if (earlier.as_function() && entity.as_function())
             continue;
         if (NameLookup::hides(entity, earlier))
@@ -60,10 +68,12 @@ Optional<Function> DeclarationRules::earlier_function(Scope target, Name name,
     /* (a template's own, which each instantiation declares again, is found
        in its block alone; a friend declaration's scope is its class, whose
        members it does not declare again) */
+    LookupResult here = context.declarations_here(name);
     if (context.scope().kind() != ScopeKind::Class)
-        for (Declaration here : context.declarations_here(name))
-            if (auto function = here.as_function();
-                function && function->parameters() == parameters)
+        for (auto entry = here.begin(); entry != here.end(); ++entry)
+            if (auto function = (*entry).as_function();
+                function && !entry.entry().is_using() &&
+                function->parameters() == parameters)
                 earlier = function;
     if (!earlier)
         earlier = context.hidden_friend(target, name, parameters);

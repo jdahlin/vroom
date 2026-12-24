@@ -1744,7 +1744,13 @@ Analysed<Expression> ExpressionRules::member_function_call(
         object = new (context) Indirection(place, *pointer, object.type());
     }
     /* [over.match.funcs]/5: the implicit object parameter of a base's
-       member function is bound to the base class subobject */
+       member function is bound to the base class subobject, which is one */
+    if (auto from = object.type().as_class(), to = best->object_class();
+        from && to && from->derives_from(*to))
+        if (Checked checked = InitializationRules(context).base_conversion(
+                place, *from, *to, false);
+            !checked)
+            return checked.failure();
     object = to_member_class(object, *best);
     /* [class.copy.assign]/9: a trivial one named copies the bytes */
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&

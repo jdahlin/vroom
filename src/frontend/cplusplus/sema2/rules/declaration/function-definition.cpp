@@ -17,6 +17,7 @@
 #include "../class/local-class.h"
 #include "../expression/literal-type.h"
 #include "declarations.h"
+#include "../basic/linkage.h"
 #include "../../context/specializations.h"
 #include "../../context/statement-nodes.h"
 #include "../class/special-members.h"
@@ -218,6 +219,10 @@ Analysed<Function> DeclarationRules::function_defined(
     if (function->is_defined())
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of '{}'", function->name());
+    if (Checked one =
+            LinkageRules(context).c_redefinition(meaning->id, *function);
+        !one)
+        return one.failure();
     /* [ext:gnu_library_builtins]: a builtin of clang's headers is not the
        program's to define (they define some of them static) */
     if (function->header_instruction() != X86Operation::None &&

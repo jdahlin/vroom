@@ -590,6 +590,12 @@ class Context : public Diagnostics
     /* ... one of the two compared was made by substitution, which keeps
        neither redundant parentheses nor where an array bound is evaluated */
     bool equivalent_to_substituted = false;
+    /* [class.access]: the access of the members a member-specification
+       declares now */
+    Optional<MemberAccess> specified_access;
+    /* [dcl.link]/6: the functions and variables with C language linkage
+       declared in a namespace other than the global one */
+    OwnedArray<DeclarationIndex> namespaced_c;
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;

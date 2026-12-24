@@ -1,0 +1,29 @@
+cxx_standard_examples_refused.cpp:12:11: error: 'A' redeclared with 'private' access [class.access.spec]
+cxx_standard_examples_refused.cpp:7:11: note: previously declared 'public' here
+cxx_standard_examples_refused.cpp:13:10: error: 'E' redeclared with 'private' access [class.access.spec]
+cxx_standard_examples_refused.cpp:8:10: note: previously declared 'public' here
+cxx_standard_examples_refused.cpp:14:30: error: 'C' redeclared with 'private' access [class.access.spec]
+cxx_standard_examples_refused.cpp:9:30: note: previously declared 'public' here
+cxx_standard_examples_refused.cpp:24:10: error: base class initializer 'both_bases::A' names both a direct base class and an inherited virtual base class [class.base.init]
+cxx_standard_examples_refused.cpp:35:14: error: no viable conversion from 'const_result::Enigma' to 'const_result::Banana' [dcl.init]
+cxx_standard_examples_refused.cpp:36:5: error: no matching function for call to 'g' [over.match.viable]
+cxx_standard_examples_refused.cpp:45:16: error: declaration of 'variable' with C language linkage conflicts with declaration in global scope [dcl.link]
+cxx_standard_examples_refused.cpp:41:5: note: previous declaration is here
+cxx_standard_examples_refused.cpp:46:16: error: redefinition of 'function' as different kind of symbol [dcl.link]
+cxx_standard_examples_refused.cpp:42:16: note: previous declaration is here
+cxx_standard_examples_refused.cpp:51:16: error: redefinition of 'defined' [basic.def.odr]
+cxx_standard_examples_refused.cpp:47:16: note: previous definition is here
+cxx_standard_examples_refused.cpp:53:16: error: redefinition of 'defined' [basic.def.odr]
+cxx_standard_examples_refused.cpp:47:16: note: previous definition is here
+cxx_standard_examples_refused.cpp:56:12: error: cannot combine with previous 'extern' declaration specifier [dcl.link]
+cxx_standard_examples_refused.cpp:66:10: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+cxx_standard_examples_refused.cpp:61:6: note: target of using declaration
+cxx_standard_examples_refused.cpp:65:27: note: using declaration
+cxx_standard_examples_refused.cpp:76:25: error: ambiguous conversion from derived class 'ambiguous_object::D' to base class 'ambiguous_object::A' [conv.ptr]
+cxx_standard_examples_refused.cpp:83:25: error: lambda expression in default argument cannot capture any entity [expr.prim.lambda.capture]
+cxx_standard_examples_refused.cpp:84:26: error: lambda expression in default argument cannot capture any entity [expr.prim.lambda.capture]
+cxx_standard_examples_refused.cpp:89:39: error: non-type template argument specializes a template parameter with dependent type 'type-parameter-0-0' [temp.class.spec]
+cxx_standard_examples_refused.cpp:88:22: note: template parameter is declared here
+cxx_standard_examples_refused.cpp:99:8: error: no viable constructor or deduction guide for deduction of template arguments of 'Guided' [over.match.viable]
+cxx_standard_examples_refused.cpp:93:24: note: candidate function not viable: no known conversion from 'int' to 'int &&' for 1st argument
+cxx_standard_examples_refused.cpp:106:1: error: cannot specialize (with 'template<>') a member of an unspecialized template [temp.expl.spec]

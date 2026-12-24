@@ -133,6 +133,11 @@ class AccessRules
        protected one too */
     bool subobject_member_usable(Class of, Declaration member, bool base);
 
+    /* [class.access.spec]/4: "When a member is redeclared within its class
+       definition, the access specified at its redeclaration shall be the
+       same as at its initial declaration." */
+    Checked redeclared(SyntaxElement at, Declaration earlier);
+
   private:
     bool of_declared = false;
     /* [namespace.udecl]/19: `member`, found by its name in `naming`, or the

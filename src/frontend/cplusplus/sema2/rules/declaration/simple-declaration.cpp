@@ -42,8 +42,6 @@ static Analysed<Expression> initial_value(InitializationRules &initialization,
                                           Optional<Expression> analysed,
                                           SyntaxElement initializer);
 static bool is_memcpy(Context &context, Function declared);
-static Failed using_conflict(Context &context, SyntaxElement id,
-                             LookupEntry using_);
 
 /* the first run-time bound of the variably sized `type` */
 static Expression bound_of(Context &context, Type type)
@@ -1036,7 +1034,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                               function->has_c_language_linkage();
             if (!c_function && !previous.as_class() &&
                 !previous.as_enumeration())
-                return using_conflict(context, id, entry.entry());
+                return using_conflict(context, context.location(id),
+                                      entry.entry());
         }
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all
@@ -1187,11 +1186,17 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         context.reveal(*hidden);
         return *hidden;
     }
+    if (!static_)
+        if (Checked checked = LinkageRules(context).c_conflict(id, name, true);
+            !checked)
+            return checked.failure();
     Function declared = context.declare_function(
         context.location(id), name, returns, meaning.parameters, is_main,
         constexpr_.kind, static_);
-    if (!static_)
+    if (!static_) {
         LinkageRules(context).declared(declared);
+        LinkageRules(context).c_declared(declared);
+    }
     AllocationRules(context).recognize(declared);
     if (context.c_linkage()) {
         size_t length = 0;
@@ -1295,8 +1300,7 @@ Checked add_default_arguments(Context &context, Function function,
 
 /* [namespace.udecl]/14: a declaration of a name a using-declaration
    introduced in its scope, of another entity (clang's words) */
-static Failed using_conflict(Context &context, SyntaxElement id,
-                             LookupEntry using_)
+Failed using_conflict(Context &context, Location id, LookupEntry using_)
 {
     Failed failed = context.ill_formed(
         id, "namespace.udecl",
@@ -1884,7 +1888,8 @@ DeclarationRules::earlier_variable(const ObjectDeclaration &object)
         !LookupEntry(*introduced).target().as_data_member()) {
         if (object.block && LookupEntry(*introduced).is_block_declaration())
             return redefinition(context, id, introduced->where());
-        return using_conflict(context, id, LookupEntry(*introduced));
+        return using_conflict(context, context.location(id),
+                              LookupEntry(*introduced));
     }
     /* [basic.link]/6: a variable a block-scope declaration first
        declared: this declaration introduces its name */
@@ -1982,7 +1987,14 @@ DeclarationRules::first_declared(const ObjectDeclaration &object, Type type)
     bool const_internal = type.is_const() && !type.is_volatile() &&
                           !object.extern_ && !object.inline_ &&
                           context.const_is_internal();
-    return context.declare_variable(
+    bool shared = !object.block && !object.class_member && !object.static_ &&
+                  !const_internal;
+    if (shared)
+        if (Checked checked =
+                LinkageRules(context).c_conflict(object.id, object.name, false);
+            !checked)
+            return checked.failure();
+    Variable made = context.declare_variable(
         context.location(object.id), object.name, type,
         {.duration = duration,
          .constexpr_ = object.is_constexpr(),
@@ -1992,6 +2004,9 @@ DeclarationRules::first_declared(const ObjectDeclaration &object, Type type)
          .inline_ = object.inline_,
          .constinit_ = static_cast<bool>(specifiers.constinit_),
          .thread_ = specifiers.thread_storage()});
+    if (shared)
+        LinkageRules(context).c_declared(made);
+    return made;
 }
 
 /* [dcl.constexpr]/10, [dcl.constinit]/2: `value` is as constant as the

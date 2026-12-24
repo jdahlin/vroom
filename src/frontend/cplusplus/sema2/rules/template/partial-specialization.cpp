@@ -152,6 +152,20 @@ static void deducible(const Context &context, const TemplateArgument &argument,
     }
 }
 
+/* a template-argument that is the identifier of a non-type parameter, or a
+   type or template */
+static bool names_parameter(const Context &context,
+                            const TemplateArgument &argument)
+{
+    if (argument.kind == TemplateArgumentKind::Value)
+        return false;
+    if (argument.kind != TemplateArgumentKind::Expression)
+        return true;
+    return context.expression(*argument.dependent)
+               .without_conversions()
+               .kind() == ExpressionKind::TemplateParameterValue;
+}
+
 /* the placeholder types of the two template-heads' non-type parameters are
    the same: `auto *` is not `auto **` */
 static bool same_placeholders(const Context &context, Template earlier,
@@ -368,6 +382,29 @@ Analysed<Template> DeclarationRules::partial_specialization(
                 id, "temp.class.spec",
                 "type of specialized non-type template argument depends on a "
                 "template parameter of the partial specialization");
+    }
+    for (uint32_t i = 0; i < arguments.size() && i < of.parameter_count();
+         i++) {
+        TemplateParameter parameter = of.parameter(i);
+        TemplateArgument argument = arguments[i];
+        Type declared = context.bound_type(parameter.type);
+        if (parameter.kind != TemplateParameterKind::NonType ||
+            parameter.pack || declared.has_placeholder() ||
+            !declared.is_dependent() || names_parameter(context, argument))
+            continue;
+        auto type = TemplateRules(context).parameter_type(
+            of, i, arguments.span(), context.location(id));
+        if (!type)
+            return type.failure();
+        if (!*type || !(*type)->is_dependent())
+            continue;
+        Failed failed = context.ill_formed(
+            items[i], "temp.class.spec",
+            "non-type template argument specializes a template parameter with "
+            "dependent type '{}'",
+            declared);
+        context.note(parameter.where, "template parameter is declared here");
+        return failed;
     }
     /* [impl.clang]: clang 23 has template <bool &v> struct X<bool &, v> no
        more specialized than template <class T, T v> struct X, later ones

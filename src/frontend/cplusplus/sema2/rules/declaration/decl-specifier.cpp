@@ -1670,6 +1670,15 @@ static Checked storage_class_specifier(Context &context,
         return context.ill_formed(specifier, "dcl.stc",
                                   "a second storage-class-specifier");
     }
+    /* [dcl.link]/8: of "A declaration directly contained in a
+       linkage-specification": "Such a declaration shall not specify a
+       storage class."
+       ([impl.clang]: extern is one it may) */
+    if (specifier.is(StandardKeyword::Static) && context.linkage_directly() &&
+        context.scope().kind() == ScopeKind::Namespace)
+        return context.ill_formed(specifier, "dcl.link",
+                                  "cannot combine with previous 'extern' "
+                                  "declaration specifier");
     specifiers->storage.at = specifier;
     specifiers->storage.kind = StorageClass::Static;
     if (specifier.is(StandardKeyword::Extern))

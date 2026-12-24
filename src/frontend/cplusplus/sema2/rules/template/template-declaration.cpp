@@ -187,6 +187,15 @@ void DeclarationRules::templated_declaration(
             },
             /* [temp.mem]/1: the class template's, then the member's */
             [&](syntax::TemplateDeclaration d) { template_declaration(d); },
+            /* [temp.expl.spec]/16: "the declaration shall not explicitly
+               specialize a class member template if its enclosing class
+               templates are not explicitly specialized as well" */
+            [&](ExplicitSpecialization d) {
+                context.ill_formed(syntax::specialized_declaration(d),
+                                   "temp.expl.spec",
+                                   "cannot specialize (with 'template<>') a "
+                                   "member of an unspecialized template");
+            },
             [&](SimpleDeclaration d) {
                 templated_simple_declaration(d, parameters, constraints);
             },
@@ -2590,6 +2599,9 @@ Analysed<Template> DeclarationRules::template_named(
     if (definition && earlier->is_defined() && !respecializes(*earlier))
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a template");
+    if (Checked checked = AccessRules(context).redeclared(id, *earlier);
+        !checked)
+        return checked.failure();
     /* [temp.param]/15: "A template-parameter shall not be given default
        arguments by two different declarations in the same scope." */
     uint32_t next = 0;

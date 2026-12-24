@@ -757,6 +757,11 @@ class TemplateRules
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
+    /* [temp.deduct.call]/3: "A forwarding reference is an rvalue reference
+       to a cv-unqualified template parameter that does not represent a
+       template parameter of a class template (during class template argument
+       deduction)": how many of the first parameters are such */
+    uint32_t class_parameters = 0;
     /* [temp.deduct.partial]: deducing for partial ordering, where a P
        must match its A */
     bool ordering = false;

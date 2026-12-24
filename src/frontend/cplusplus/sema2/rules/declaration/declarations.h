@@ -167,6 +167,8 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e);
    nothing */
 bool own_alignment(const Context &context, Type type, AliasAlignment named);
 
+/* [namespace.udecl]/14: `id` conflicts with what `using_` introduced */
+Failed using_conflict(Context &context, Location id, LookupEntry using_);
 /* [dcl.fct.default]/4: the default arguments a redeclaration adds to those
    of `function` in the same scope */
 Checked merge_default_arguments(Context &context, Function function,

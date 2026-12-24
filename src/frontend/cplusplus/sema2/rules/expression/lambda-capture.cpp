@@ -9,6 +9,7 @@
  * between ([expr.prim.lambda.capture]/8).
  */
 #include "lambda.h"
+#include "../class/local-class.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
@@ -530,6 +531,13 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
             "'{}' cannot be captured because it does not have automatic "
             "storage duration",
             name);
+    /* /9: "a lambda-expression appearing in a default argument cannot
+       implicitly or explicitly capture any local entity" */
+    if (variable && !lambda.outer &&
+        LocalClassRules(context).outside_default_argument(*variable))
+        return context.ill_formed(at, "expr.prim.lambda.capture",
+                                  "lambda expression in default argument "
+                                  "cannot capture any entity");
     /* /17: "A simple-capture followed by an ellipsis is a pack expansion" */
     bool pack = names_pack(entity);
     if (parts.ellipsis && !pack)

@@ -3244,6 +3244,7 @@ temp.expl.spec-constructor	compiles
 temp.expl.spec-deleted-function-template	compiles
 temp.expl.spec-member-by-alias	compiles
 temp.expl.spec-member-class-after-instantiation	compiles
+temp.expl.spec-member-class-template-members	compiles
 temp.expl.spec-member-definition-other-qualifiers	compiles
 temp.expl.spec-member-enumeration	compiles
 temp.expl.spec-member-function-before-generic-definition	compiles

@@ -1420,7 +1420,10 @@ Template Context::declare_hidden_template(
 
 void Context::enclose_members(Class c, Scope around)
 {
-    storage.scopes[c.members().index()].enclosing = around.index();
+    Storage::ScopeRecord &members = storage.scopes[c.members().index()];
+    members.enclosing = around.index();
+    /* (its member templates' parameters are below those around it) */
+    members.template_levels = around.template_levels();
 }
 
 Scope Context::template_parameter_scope(
