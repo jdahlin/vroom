@@ -287,11 +287,17 @@ VPRIV void virbuild_lower_body(const VirbuildLowering *d)
         t->order_adjust(d->ctx);
     if (t->body_begin)
         t->body_begin(d->ctx);
+    bool cold = false;
     for (auto entry : common::vspan(d->order, f->block_count)) {
         uint32_t b = entry;
 
         if (b && d->chase[b] != b)
             continue; /* (a block every branch goes past: not emitted) */
+        if (!cold && b && (f->blocks[b].flags & vir::VirBlockFlagCold)) {
+            cold = true;
+            if (t->before_cold)
+                t->before_cold(d->ctx);
+        }
         if (t->loop_align && d->optimize && virbuild_block_tops_loop(d, b))
             t->loop_align(d->ctx);
         t->label(d->ctx, d->block_label[b]);

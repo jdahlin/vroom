@@ -43,6 +43,9 @@ struct VirbuildLoweringTarget {
     void (*order_adjust)(void *ctx);
     /* the layout is final, before the first block (arm64: d8-d15 saved; NULL on x86-64) */
     void (*body_begin)(void *ctx);
+    /* the cold blocks follow (vir/layout.cpp; x86-64: the epilogue stands in front of them; NULL on arm64, whose
+       returns stand where they are) */
+    void (*before_cold)(void *ctx);
     /* after the last block of the layout (arm64: the returns in front of the save point; x86-64: all edge blocks) */
     void (*after_blocks)(void *ctx);
     /* the lowering cannot go on: does not return */

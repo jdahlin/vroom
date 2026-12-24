@@ -655,6 +655,11 @@ static const VirbuildPass virbuild_passes[] = {
      .option =
          &cc::Optimizations::
              redundant_extensions}, /* vir/pass/redundant-extensions.cpp */
+    /* last, for the allocator and the layout: no block is made behind it */
+    {.name = "cold-blocks",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("cold-blocks", 11)}, /* vir/pass/cold-blocks.cpp */
 };
 #define VIRBUILD_PASS_COUNT                                                    \
     ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))

@@ -98,6 +98,8 @@ struct X64VirContext {
     /* of each group of the function's signature (x64_vir_parameters_place) */
     const X64ArgumentPosition *parameters;
     int general_temporary;
+    uint32_t
+        return_record; /* returns_in_body: the record in front of the X64OpReturn */
     uint32_t *label, *edge_labels, ret, compare_condition, compare_block,
         setcc_record;
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as

@@ -567,6 +567,7 @@ clear-padding	compiles
 closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
 closure-of-variable-template-as-argument	compiles
+cold-paths	compiles
 compiler-builtins	compiles
 complex-initialized-from-call	compiles
 complex-list-initialization	compiles
@@ -1304,6 +1305,7 @@ extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
 float-conversion-quiets-snan	compiles
+float-equality	compiles
 float128-literal-and-cast	compiles
 float16-constant-folding	compiles
 fold-lookahead-template-arguments	compiles

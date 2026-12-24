@@ -44,7 +44,8 @@ static constexpr auto x64_two_address_kind =
                                          {X64OpFsub, X64Tied},
                                          {X64OpFmul, X64TiedCommutative},
                                          {X64OpFdiv, X64Tied},
-                                         {X64OpFxor, X64TiedCommutative}});
+                                         {X64OpFxor, X64TiedCommutative},
+                                         {X64OpFequal, X64TiedCommutative}});
 
 /*
  * r0 = r1 op r2 as x86 has it, r0 = r0 op r2: a mov in front when r0 != r1;
@@ -724,13 +725,68 @@ static void x64_tail_call_append(CodegenContext *e, common::Tbuf *b,
         common::vtext_string_append(b, "\n\t.cfi_restore_state");
 }
 
-/* whether control reaches the epilogue at the function's end: not when the last record is a
-   tail call's jump and nothing jumps to the return label */
+/* the return instruction, or the jump to the kernel's thunk that is one */
+static void x64_return_append(const CodegenContext *e, common::Tbuf *b)
+{
+    if (!(e->unit->options->xcf & 2)) {
+        common::vtext_string_append(b, "\tretq");
+        return;
+    }
+    if (e->unit->options->xcf & 8)
+        common::vtext_string_append(b, "\tcs\n");
+    common::vtext_string_append(b, "\tjmp\t__x86_return_thunk");
+}
+
+/* X64OpReturn: the epilogue in the body; the frame's rows are kept aside for the cold blocks */
+static void x64_return_in_body_append(CodegenContext *e, common::Tbuf *b,
+                                      uint32_t s, int64_t frame, bool cfi)
+{
+    if (cfi)
+        common::vtext_string_append(b, "\t.cfi_remember_state\n");
+    x64_epilogue_restores_append(e, b, s, cfi);
+    x64_epilogue_leave_append(e, b, frame, cfi);
+    x64_return_append(e, b);
+    if (cfi)
+        common::vtext_string_append(b, "\n\t.cfi_restore_state");
+}
+
+/* whether the epilogue is the return alone: a jump to it is as well a return */
+static bool x64_epilogue_is_empty(const CodegenContext *e, int64_t frame)
+{
+    const X64LoweringContext *context = e->x64_context;
+
+    if (context->winframe || context->interrupt || x64_tail_ref(e) ||
+        e->walk_state->stack_pointer_needed ||
+        e->walk_state->frame_alignment > 16 ||
+        (context->stack_pointer_frame && frame) ||
+        (!context->stack_pointer_frame && !context->frame_free))
+        return false;
+    for (int r = 0; r < 16; r++)
+        if (context->vector_save_slots[r] || context->callee_save_slots[r])
+            return false;
+    /* (the hidden result pointer goes to rax there) */
+    uint32_t k = 0;
+    while (k < context->record_count &&
+           (context->records[k].opcode != X64OpLabel ||
+            context->records[k].label != context->return_label))
+        k++;
+    while (k < context->record_count &&
+           (context->records[k].opcode == X64OpLabel ||
+            context->records[k].opcode == X64OpBarrier))
+        k++;
+    return k == context->record_count ||
+           context->records[k].opcode == X64OpReturn;
+}
+
+/* whether control reaches the epilogue at the function's end: not when it stands in the body, nor
+   when the last record is a tail call's jump and nothing jumps to the return label */
 static bool x64_end_is_reached(const CodegenContext *e)
 {
     const X64LoweringContext *context = e->x64_context;
     uint32_t last = context->record_count;
 
+    if (context->returns_in_body)
+        return false;
     if (context->winframe || context->interrupt)
         return true;
     while (last && context->records[last - 1].opcode == X64OpLabel) {
@@ -784,6 +840,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         frame = 0; /* (rbp-relative slots: below rsp, which stays put) */
     context->frame_size = frame;
     context->stack_pointer_delta = 0;
+    const bool returns_at_jumps = e->unit->options->opt >= 1 &&
+                                  !e->unit->cleanups_disabled &&
+                                  x64_epilogue_is_empty(e, frame);
     uint64_t wsaves = 0; /* the Windows frame's saved registers */
     bool seh = false, aftercall = false;
     context->wsave = 0;
@@ -1374,6 +1433,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 4);
             break;
         case X64OpJmp:
+            if (returns_at_jumps && i->label == context->return_label) {
+                x64_return_append(e, b);
+                break;
+            }
             common::vtext_string_append(b, "\tjmp\t");
             x64_label_name_append(b, s, i->label);
             break;
@@ -1385,6 +1448,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             break;
         case X64OpTail:
             continue; /* argument uses stay in records; branch follows the epilogue */
+        case X64OpReturn:
+            x64_return_in_body_append(e, b, s, frame, cfi);
+            break;
         case X64OpTailcall:
             x64_tail_call_append(e, b, i, s, frame, cfi, wsaves);
             break;
@@ -1860,6 +1926,19 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
+        case X64OpFequal:
+            if (sz == 4)
+                common::vtext_string_append(b, "\tcmpss\t");
+            else
+                common::vtext_string_append(b, "\tcmpsd\t");
+            if (i->condition)
+                common::vtext_string_append(b, "$4, ");
+            else
+                common::vtext_string_append(b, "$0, ");
+            x64_register_name_append(b, i->registers[2], 8);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[0], 8);
+            break;
         case X64OpFsqrt: {
             const char *selected_28 = nullptr;
             if (sz == 4) {
@@ -2091,17 +2170,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_char_append(b, '\n');
         } else {
             /* Sibling jumps are call edges; interrupts retain their saved-frame return. */
-            const char *selected_39 = nullptr;
-            if ((e->unit->options->xcf & 2)) {
-                if ((e->unit->options->xcf & 8)) {
-                    selected_39 = "\tcs\n\tjmp\t__x86_return_thunk\n";
-                } else {
-                    selected_39 = "\tjmp\t__x86_return_thunk\n";
-                }
-            } else {
-                selected_39 = "\tretq\n";
-            }
-            common::vtext_string_append(b, selected_39);
+            x64_return_append(e, b);
+            common::vtext_char_append(b, '\n');
         }
     }
     if (e->walk_state->stack_pointer_needed)

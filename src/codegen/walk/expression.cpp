@@ -3810,8 +3810,10 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
            generated (as the direct emitter and clang, which then neither
            reference nor emit what only that code calls) */
         if (direct_sym &&
-            (c->syms[direct_sym].flags & cc::AstSymbolFlagNoreturn))
+            (c->syms[direct_sym].flags & cc::AstSymbolFlagNoreturn)) {
+            Target::op_trap(e); /* (what is live behind it is not kept) */
             e->is_reachable = false;
+        }
         CodegenLvalue l = {
             .kind = CodegenLvalueFrame, .align = 8, .offset = r.slot};
 

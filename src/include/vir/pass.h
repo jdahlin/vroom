@@ -186,6 +186,9 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
+/* a block from which every path traps is marked cold, which puts it behind the others
+   (vir/pass/cold-blocks.cpp) */
+bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);

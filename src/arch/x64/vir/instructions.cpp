@@ -617,6 +617,64 @@ static void x64_vir_vector_select(X64VirContext *context, uint32_t b,
     run.end = e->x64_context->record_count;
 }
 
+/* the only reader of v, a float compare for equality, is the branch or the integer select right behind
+   it, which reads the flags: equal is ZF set and PF not */
+static bool x64_vir_equality_is_flags(const X64VirContext *context, uint32_t b,
+                                      uint32_t v)
+{
+    const vir::Function *f = context->function;
+    const vir::Block &block = f->blocks[b];
+
+    if (context->uses[v] != 1 ||
+        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        v + 1 >= block.first + block.insn_count)
+        return false;
+    const vir::Insn &next = f->insns[v + 1];
+    return next.a == v &&
+           (next.op == vir::Op::Brif ||
+            (next.op == vir::Op::Select && !vir::register_class(next.type)));
+}
+
+/* registers of an integer select */
+struct X64SelectOperands {
+    int result, yes, no, size;
+};
+
+/* select v on the float equality in front of it: two conditional moves on its flags, for unequal
+   and for unordered; false where they are not live */
+static bool x64_vir_select_by_equality(X64VirContext *context, uint32_t b,
+                                       uint32_t v, X64SelectOperands at)
+{
+    CodegenContext *e = context->context;
+    X64LoweringContext *x = e->x64_context;
+    const uint32_t compare = context->function->insns[v].a;
+
+    if (context->fsetcc_value != compare || context->fsetcc_block != b ||
+        v != compare + 1 || !x64_vir_equality_is_flags(context, b, compare) ||
+        context->fsetcc_record + 1 != x->record_count)
+        return false;
+    /* (what an unequal or unordered compare selects is moved in) */
+    int equal = at.yes, other = at.no;
+    if (x->records[context->fsetcc_record].condition == 1) {
+        equal = at.no;
+        other = at.yes;
+    }
+    x->record_count--;
+    context->fsetcc_value = 0;
+    if (other == at.result && equal != at.result) {
+        x64_record_emit_three_registers(e, X64OpMov, 8, R11, other,
+                                        X64RegisterNone);
+        other = R11;
+    }
+    x64_record_emit_three_registers(e, X64OpCmov, at.size, at.result, equal,
+                                    other)
+        ->condition = X64ConditionNe;
+    x64_record_emit_three_registers(e, X64OpCmov, at.size, at.result, at.result,
+                                    other)
+        ->condition = X64ConditionP;
+    return true;
+}
+
 VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -2325,6 +2383,22 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         /* (and oeq x, x is `ordered`: jnp) */
         const bool is_ordered = !cc && i->a == i->b;
         bool swap = cc == 2 || cc == 3;
+        /* a value, not the flags of a branch: the mask's low bit, not setcc of two flags */
+        if (cc < 2 && !is_ordered &&
+            !x64_vir_equality_is_flags(context, b, v)) {
+            const int mask = Xmm0 + 15;
+            const int size =
+                x64_vir_type_size(context->function->insns[i->a].type);
+
+            x64_record_emit_three_registers(e, X64OpFequal, size, mask, a, c)
+                ->condition = static_cast<uint8_t>(cc);
+            x64_record_emit_three_registers(e, X64OpMov, 4, d, mask,
+                                            X64RegisterNone);
+            x64_record_emit_three_registers(e, X64OpAndi, 4, d, d,
+                                            X64RegisterNone)
+                ->immediate = 1;
+            return;
+        }
         x64_record_emit_three_registers(
             e, X64OpFcmp,
             x64_vir_type_size(context->function->insns[i->a].type),
@@ -2367,8 +2441,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Select: {
         if (!vir::register_class(i->type)) {
-            uint8_t cc = x64_vir_condition_lower(context, b, v, i->a, a);
             int no = x64_vir_register_number(p[2]);
+            if (x64_vir_select_by_equality(
+                    context, b, v,
+                    {.result = d, .yes = c, .no = no, .size = sz}))
+                return;
+            uint8_t cc = x64_vir_condition_lower(context, b, v, i->a, a);
             if (d == c) {
                 int swap = c;
                 c = no;

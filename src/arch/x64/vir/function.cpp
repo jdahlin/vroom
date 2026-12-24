@@ -86,6 +86,29 @@ static void vx_target_loop_align(void *ctx)
     x64_vir_text_append(static_cast<X64VirContext *>(ctx), "\t.p2align\t4\n");
 }
 
+/* The epilogue in front of the cold blocks, so that the last block that returns falls into it: only
+   where something returned before them.  (Windows' unwinder and an interrupt handler's want it at the end.) */
+static void vx_target_before_cold(void *ctx)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+    X64LoweringContext *x = l->context->x64_context;
+    bool returns = false;
+
+    if (x->winframe || x->interrupt || x64_tail_ref(l->context))
+        return;
+    for (uint32_t k = 0; k < x->record_count; k++)
+        returns = returns || (x->records[k].opcode == X64OpJmp &&
+                              x->records[k].label == l->ret);
+    if (!returns)
+        return;
+    x64_label(l->context, l->ret);
+    l->return_record = x->record_count;
+    /* (where the hidden result pointer goes to rax: known when all is lowered) */
+    x64_record_emit(l->context, X64OpBarrier);
+    x64_record_emit(l->context, X64OpReturn);
+    x->returns_in_body = true;
+}
+
 /* the edge blocks, all after the last block: a label, the edge's moves, a jump */
 static void vx_target_after_blocks(void *ctx)
 {
@@ -113,6 +136,7 @@ static const VirbuildLoweringTarget vx_lowering_target = {
     .edge_moves = vx_target_edge_moves,
     .label = vx_target_label,
     .loop_align = vx_target_loop_align,
+    .before_cold = vx_target_before_cold,
     .after_blocks = vx_target_after_blocks,
     /* unresolved differences from arm64 (Q-VIRB-02) */
     .params_in_loop = true,
@@ -757,6 +781,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         entry = virbuild_walk_label_new(e);
     x64_vir_context.ret = virbuild_walk_label_new(e);
     e->x64_context->return_label = x64_vir_context.ret;
+    e->x64_context->returns_in_body = false;
     uint32_t *layout = context->lowering_layout =
         static_cast<uint32_t *>(common::vector_reserve(
             context->lowering_layout, &context->lowering_layout_capacity,
@@ -824,9 +849,15 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             x64_named(e, context->indirect_targets[k].reference);
             x64_record_emit(e, X64OpUd2);
         }
-    x64_label(e, x64_vir_context.ret);
+    if (!e->x64_context->returns_in_body)
+        x64_label(e, x64_vir_context.ret);
     if (result_in_memory)
         result_pointer_return(e, result_pointer_record, result_pointer);
+    if (result_in_memory && e->x64_context->returns_in_body) {
+        X64LoweringContext *x = e->x64_context;
+        x->records[x64_vir_context.return_record] =
+            x->records[--x->record_count];
+    }
     x64_finish(e, sym, x64_vir_result_registers(f));
     e->vir_try = false;
     *why = nullptr;

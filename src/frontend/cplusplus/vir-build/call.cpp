@@ -381,8 +381,13 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
        operator */
     right_first = call_node.right_first() && !call_node.object();
     psabi_calls(symbol, node(named).at, f.type, items);
-    return call_symbol(b->symbol_address(symbol.index), f.type,
-                       function_cannot_throw(f), object, items, into);
+    Value called = call_symbol(b->symbol_address(symbol.index), f.type,
+                               function_cannot_throw(f), object, items, into);
+    /* [dcl.attr.noreturn]/2: what follows is not reached ([impl.clang] at -O0 the rest of the
+       expression is still lowered: what it names has a symbol) */
+    if (f.gnu_flags.has(GnuFlag::Noreturn) && !*why && !r.keep_variables)
+        b->trap();
+    return called;
 }
 
 } // namespace cplusplus::codegen::virbuild

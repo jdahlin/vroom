@@ -1315,6 +1315,12 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             return true;
         }
     }
+    /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
+    if (direct && (!strcmp(symbol_name(named), "strcmp") ||
+                   !strcmp(symbol_name(named), "strlen")))
+        for (uint32_t k = 0; k < n; k++)
+            if (in_literal(values_[args[k]].lo))
+                report_.literal = true;
     for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
         if (symbol_address(s, 0) == values_[in->a].lo) {
             named = s;

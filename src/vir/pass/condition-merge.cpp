@@ -14,6 +14,8 @@
  * Before the joins, as the pre-IR did: a brif on a constant (or a slot's address) becomes a br,
  * and a jump is threaded where a block M only tests its parameter p (p, p == K, p != K, p ^ K)
  * and a predecessor passes a constant for it: that predecessor goes to M's target directly.
+ * The predecessor may be in front of a relay: a block that only hands its parameters on to M, as
+ * the returns of functions inlined into each other are (`a.x == b.x && equal(a.y, b.y)`).
  * What M's parameters are read for must lie behind M's other target, and that target behind M
  * alone (`if (S *s = find()) use(s);`, find inlined and returning a null pointer).  When either happened the joins wait for the next run, as on the pre-IR.
  *
@@ -295,9 +297,82 @@ struct Pass {
         }
         return false;
     }
+    /* m does nothing but hand its parameters on to another block, and nothing else reads them */
+    bool is_relay(uint32_t m) const
+    {
+        const vir::Block &k = blocks[m];
+        const uint32_t t = terminator(f, m);
+
+        if (!k.parameter_count || k.insn_count != k.parameter_count + 1U ||
+            (k.flags & (vir::VirBlockFlagAddr | vir::VirBlockFlagLpad)) || !t ||
+            f->insns[t].op != vir::Op::Br || f->insns[t].a == m)
+            return false;
+        uint32_t own = 0, reads = 0;
+        for (uint32_t i = 0; i < k.parameter_count; i++)
+            reads += uses[k.first + i];
+        for (uint32_t i = 0; i < blocks[f->insns[t].a].parameter_count; i++)
+            own += block_of[br_argument(f, t, i)] == m;
+        return own == reads;
+    }
+
+    /* a block that jumps to the one asked about with a constant for its parameter */
+    struct Way {
+        uint32_t block;
+        int64_t constant;
+    };
+
+    /* the constants that parameter `position` of m gets, each with the block that chooses it: a
+       predecessor of m, or of a relay in front of m (an inlined function's result, handed from
+       one return to the next), RELAYS of them at most */
+    Way *ways_find(uint32_t m, uint32_t position, uint32_t *count) const;
+
     bool fold_and_thread();
     bool join_round();
 };
+
+/* the ways into one parameter: a block has one br, so there are no more than blocks */
+thread_local Pass::Way *ways_found;
+constexpr uint32_t RELAYS = 32;
+
+Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
+{
+    struct Asked {
+        uint32_t block, position;
+    };
+    std::array<Asked, RELAYS> asked = {};
+    uint32_t nasked = 1;
+
+    if (!ways_found)
+        ways_found = static_cast<Way *>(
+            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(Way),
+                           "vir: condition-merge ways"));
+    asked[0] = {.block = m, .position = position};
+    *count = 0;
+    for (uint32_t i = 0; i < nasked; i++) {
+        const Asked at = asked[i];
+        for (uint32_t j = 0; j < blocks[at.block].predecessor_count; j++) {
+            const uint32_t from = predecessor(f, at.block, j);
+            const uint32_t t = terminator(f, from);
+            int64_t constant = 0;
+
+            if (!t || f->insns[t].op != vir::Op::Br)
+                continue;
+            const uint32_t v = br_argument(f, t, at.position);
+            if (integer_constant(f, v, &constant)) {
+                ways_found[(*count)++] = {.block = from, .constant = constant};
+                continue;
+            }
+            bool seen = nasked == RELAYS || block_of[v] != from ||
+                        f->insns[v].op != vir::Op::Bparam || !is_relay(from);
+            for (uint32_t k = 0; k < nasked && !seen; k++)
+                seen = asked[k].block == from;
+            if (!seen)
+                asked[nasked++] = {.block = from,
+                                   .position = v - blocks[from].first};
+        }
+    }
+    return ways_found;
+}
 
 /* brifs on constants become brs; jumps through a block that only tests its parameter are
    threaded */
@@ -390,14 +465,13 @@ bool Pass::fold_and_thread()
             only &= q == cmp && uses[q] == 1;
         if (!only || is_shared_loop_header(m))
             continue;
-        for (uint32_t j = 0; j < km->predecessor_count; j++) {
-            uint32_t p_value = predecessor(f, m, j),
-                     pt = terminator(f, p_value);
-            int64_t c = 0;
+        uint32_t nways = 0;
+        Way *ways = ways_find(m, position, &nways);
+        for (uint32_t j = 0; j < nways; j++) {
+            const uint32_t p_value = ways[j].block;
+            int64_t c = ways[j].constant;
 
-            if (p_value == m || redirect[p_value] || !pt ||
-                f->insns[pt].op != vir::Op::Br ||
-                !integer_constant(f, br_argument(f, pt, position), &c))
+            if (p_value == m || redirect[p_value])
                 continue;
             int64_t kk = key;
             if (f->insns[p].type == vir::Type::I32)

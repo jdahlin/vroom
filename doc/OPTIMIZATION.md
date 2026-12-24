@@ -292,6 +292,18 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    a compare's lanes as a choice by their bits (`vbitsel`, one `vpternlogd`; the lanes
    may be tested by their sign alone, `vpmovd2m`'s bits), a broadcast of a constant as
    a constant vector.
+8a1. **Cold blocks** (`cold-blocks`, `vir/pass/cold-blocks.cpp`, on VIR, from `-O1`, the last row): a
+   block from which every path traps, a landing pad, and what only those reach are marked `cold`;
+   the layout (`vir/layout.cpp`) puts them behind the others, x86-64 after the return.  A call of a
+   function that does not return ends its block with a trap (both C++ analyses and C), so nothing
+   is kept in registers for the code behind it.
+   Condition merge (6) also threads a jump through blocks that only hand values on, the returns of
+   functions inlined into each other, up to 32 of them; a block that computes or whose value is read
+   behind the test stays.  `pair-loads` makes a 2-byte load of two stored bytes from the bytes.
+   The simplifier puts a compare's constant on the right, folds unsigned compares with 0, and takes
+   the answer of the same compare from a branch above.  x86-64 returns where the block ends when
+   there is nothing to restore, and makes a float equality that is a value from `cmpss`'s mask (a
+   select of integers reads the flags with two conditional moves).
 8a2. **Stepped counters** (`step-compare`, `vir/pass/step-compare.cpp`, on VIR, from `-O1`): a
    compare of a counter with a constant, or a branch on it, beside the counter's step and its
    last use, asks the stepped value: `n-- > 0` is `n1 >= 0`, `n--` is `n1 != -1`.  An order needs
