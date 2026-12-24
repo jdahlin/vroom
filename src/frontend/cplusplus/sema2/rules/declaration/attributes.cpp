@@ -245,6 +245,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("regparm"),
     /* (a warning or error by the deployment target of Apple's systems) */
     hint("availability"),
+    hint("suppress"),
     /* -Wthread-safety and -Wconsumed */
     hint("capability"),
     hint("reentrant_capability"),
