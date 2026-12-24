@@ -235,8 +235,29 @@ bool fields_pass(const vir::alias::SlotRange &from,
     return memcmp(&before, &fields, sizeof fields) != 0;
 }
 
+/* `to` holds the bytes of `from`, one copied into the other: a vector that one is accessed as is one in
+   the other; whether that told anything new */
+bool vector_passes(const vir::alias::SlotRange &from,
+                   const vir::alias::SlotRange &to)
+{
+    const SlotAccess &access = slot_accesses[from.slot];
+    SlotAccess &known = slot_accesses[to.slot];
+
+    if (!vir::type_is_vector(access.type) || from.slot == to.slot ||
+        !vir::alias::covers(from, {.slot = from.slot,
+                                   .offset = access.offset,
+                                   .size = bytes_of(access)}))
+        return false;
+    if (vir::type_is_vector(known.type) && bytes_of(known) >= bytes_of(access))
+        return false;
+    known.type = access.type;
+    known.lane_log2 = access.lane_log2;
+    known.offset = access.offset - from.offset + to.offset;
+    return true;
+}
+
 /* an object copied from slot to slot has one set of fields: those of the first, which its stores
-   tell, in all of them */
+   tell, in all of them; and it is a vector in all when it is one in any */
 void fields_follow_copies(vir::Function *f)
 {
     constexpr uint32_t ROUNDS_MAX = 4;
@@ -257,6 +278,8 @@ void fields_follow_copies(vir::Function *f)
                 continue;
             from.size = to.size = static_cast<uint64_t>(length);
             again = fields_pass(from, to) || again;
+            again = vector_passes(from, to) || again;
+            again = vector_passes(to, from) || again;
         }
     }
 }

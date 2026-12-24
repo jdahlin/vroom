@@ -19,6 +19,9 @@
  *     store.4 $s+4, 0          =>
  *     store.8 $s, v
  *
+ * Of any other slot a later store that covers the bytes counts as well, but whatever may read
+ * memory ends the chance.
+ *
  * (a class's constructor, then the copy assigned over it: the slot then has one width, and is
  * promoted).  A copy of a constant length reads one place and overwrites another; a zero fill of
  * one is a store of its bytes.
@@ -45,6 +48,8 @@ struct Pending {
     uint32_t insn, address, width;
     /* the bytes, of a slot whose address goes nowhere; size 0: any other address */
     vir::alias::SlotRange range;
+    /* the bytes of a slot, also of one whose address goes somewhere; size 0: of no slot */
+    vir::alias::SlotRange bytes;
 };
 
 /* the bytes in writes or reads of a private slot (escaped[] is slots_escaping's) */
@@ -147,11 +152,14 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                 }
                 const vir::alias::SlotRange range =
                     private_range(f, in, escaped);
+                vir::alias::SlotRange bytes = {};
+                if (!vir::alias::slot_access(f, &in, &bytes))
+                    bytes = {};
                 for (uint32_t j = 0; j < count; j++) {
                     bool same =
                         pending[j].address == in.a && pending[j].width <= width;
-                    if (!same && (!range.size || !pending[j].range.size ||
-                                  !vir::alias::covers(range, pending[j].range)))
+                    if (!same && (!bytes.size || !pending[j].bytes.size ||
+                                  !vir::alias::covers(bytes, pending[j].bytes)))
                         continue;
                     f->insns[pending[j].insn] =
                         vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
@@ -163,7 +171,8 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                     pending[count++] = {.insn = i,
                                         .address = in.a,
                                         .width = width,
-                                        .range = range};
+                                        .range = range,
+                                        .bytes = bytes};
                 continue;
             }
             if (in.op == vir::Op::Load) {
@@ -192,7 +201,8 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                                         .address = in.a,
                                         .width =
                                             static_cast<uint32_t>(zeroed.size),
-                                        .range = zeroed};
+                                        .range = zeroed,
+                                        .bytes = zeroed};
                 continue;
             }
             uint32_t eff = vir::opcode_info(in.op).effects &

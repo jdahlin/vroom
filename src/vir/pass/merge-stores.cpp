@@ -19,7 +19,8 @@
  * The merged store stands where the last of them was: nothing between them may read or write their
  * bytes (accessed-bytes.h), and an instruction that touches memory in another way ends the run.
  * Constants of 8 bytes that x86-64 has no immediate for take a register, so two stores are not
- * worth it, three are; sixteen bytes of constants are a vector on x86-64 alone (`vconst`).
+ * worth it, three are; sixteen bytes of constants are a vector on x86-64 alone (`vconst`), two of
+ * eight when one of them needs a register anyway.
  *
  * Without vector registers (-mno-sse) none is of 16 bytes; where every access must be aligned
  * (-mstrict-align) none is wider than the alignment that the lowest store claims.
@@ -100,6 +101,18 @@ uint64_t constant_bits(const vir::Insn &in)
     return in.b | static_cast<uint64_t>(in.c) << 32;
 }
 
+/* x86-64 stores a sign-extended number of 32 bits without a register */
+bool fits_immediate(int64_t number)
+{
+    return number >= INT32_MIN && number <= INT32_MAX;
+}
+
+bool is_immediate(const vir::Insn &constant)
+{
+    return vir::type_size(constant.type) < 8 ||
+           fits_immediate(static_cast<int64_t>(constant_bits(constant)));
+}
+
 /* whether the n stores in a row, `size` bytes, are better as one */
 bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
 {
@@ -119,7 +132,9 @@ bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
     if (size <= 4)
         return true;
     if (size == 16)
-        return f->target == vir::Target::X8664linux && n >= 3;
+        return f->target == vir::Target::X8664linux &&
+               (n >= 3 || !is_immediate(f->insns[run[0].value]) ||
+                !is_immediate(f->insns[run[1].value]));
     uint64_t whole = 0;
     for (uint32_t i = 0; i < n; i++) {
         uint64_t bits = constant_bits(f->insns[run[i].value]);
@@ -127,8 +142,7 @@ bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
             bits &= (uint64_t{1} << (run[i].bytes.size * 8)) - 1;
         whole |= bits << ((run[i].bytes.offset - low.offset) * 8);
     }
-    const auto number = static_cast<int64_t>(whole);
-    return n >= 3 || (number >= INT32_MIN && number <= INT32_MAX);
+    return n >= 3 || fits_immediate(static_cast<int64_t>(whole));
 }
 
 /* how many of the n stores, by address, begin the widest merge: 0 if none does */
