@@ -88,6 +88,8 @@ struct Opts {
                              const char *operand);
     unsigned cxx_dialect;
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
+    const char *
+        target_triple; /* the target as written (x86_64-w64-mingw32): __is_target_arch and its like */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
     int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
     int diag_show_id; /* -fdiagnostics-show-id: " [id]" after the flag */

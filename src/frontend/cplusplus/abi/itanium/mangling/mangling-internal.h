@@ -468,9 +468,30 @@ class ItaniumMangler
     bool unqualified_name(sema::Declared e, bool as_type = false);
     bool unqualified_name_without_tags(sema::Declared e, bool as_type);
     void abi_tags(sema::Declared e);
-    TokenIndex implicit_abi_tag(sema::Declared e);
-    TokenIndex class_abi_tag(QualifiedType t);
+    /* [impl.clang] the tags of the names written: "used" has a namespace's
+       too, which is not spelled */
+    struct AbiTags {
+        OwnedArray<TokenIndex> used, spelled;
+        void truncate(size_t used_count, size_t spelled_count)
+        {
+            used.truncate(used_count);
+            spelled.truncate(spelled_count);
+        }
+    };
+    AbiTags written_tags;
+    /* the tags that the entity being encoded has from its type, until its
+       name is written */
+    OwnedArray<TokenIndex> derived_tags;
+    EntityIndex derived_for = 0;
+    /* a trial encoding finds what tags are written: no name has any from
+       its type in it */
+    bool finding_tags = false;
+    void find_derived_tags(sema::Declared e);
+    bool encoding_with_tags(sema::Declared e);
+    TokenIndex own_abi_tag(sema::Declared e);
     bool same_tag(TokenIndex a, TokenIndex b);
+    bool has_tag(const OwnedArray<TokenIndex> &tags, TokenIndex tag,
+                 size_t from = 0);
     bool has_abi_tag(sema::Declared e);
     bool source_name(uint32_t identifier);
     bool operator_name(const Entity &x);

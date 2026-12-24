@@ -1913,7 +1913,7 @@ void compiler_options_print(bool show_hidden, FILE *out)
 }
 
 /* the target --version and -v name */
-static const char *selected_triple(const driver::Job &job)
+VPRIV const char *selected_triple(const driver::Job &job)
 {
     if (job.target_name)
         return job.target_name;
