@@ -321,12 +321,17 @@ Checked DeclarationRules::instantiated_using(Class made, Declaration member,
         if (auto first = found->first(); first && first->as_enumerator())
             return member_enumerator_declarator(
                 at, *first->as_enumerator(), region->owner()->index(), access);
-        /* (no note of the instantiation that needs it is made) */
-        if (qualifier.as_enumeration())
-            return context.not_yet(at, "namespace.udecl",
-                                   "a using-declarator that names no "
-                                   "enumerator of a specialization's "
-                                   "enumeration");
+        /* [temp.inst]/3: an opaque one, declared and never defined */
+        if (auto e = qualifier.as_enumeration()) {
+            if (e->enumerators().begin() == e->enumerators().end())
+                return context.ill_formed(
+                    at, "temp.inst",
+                    "implicit instantiation of undefined member '{}'",
+                    qualifier);
+            return context.ill_formed(at, "namespace.udecl",
+                                      "no member named '{}' in '{}'",
+                                      member.name(), qualifier);
+        }
     }
     if (!qualifier.as_class())
         return context.ill_formed(at, "namespace.udecl", "'{}' is not a class",

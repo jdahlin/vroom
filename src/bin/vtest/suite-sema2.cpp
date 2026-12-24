@@ -284,6 +284,9 @@ void run_one(Run &r)
             if (char *note = strstr(line, ": note: in instantiation of "))
                 if (!next || !next_line_instantiation(next + 1))
                     error = note;
+        /* (an implicit constructor's exception specification too) */
+        if (!error)
+            error = strstr(line, ": note: in evaluation of exception ");
         /* (a constraint's check and a concept's too) */
         if (!error)
             if (char *note = strstr(line, ": note: while checking "))

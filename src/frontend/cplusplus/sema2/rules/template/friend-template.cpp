@@ -133,8 +133,12 @@ void DeclarationRules::qualified_friend_class_template(
     if (named->dependent) {
         auto current = named->dependent->as_class();
         if (!current) {
-            context.not_yet(written, "temp.friend",
-                            "a friend member template of a dependent class");
+            context.warning(
+                context.location(written), "unsupported-friend",
+                "dependent nested name specifier for friend class declaration "
+                "is not supported; turning off access control for '{}'",
+                Declaration(befriending).name());
+            context.open_classes.append(befriending.index());
             return;
         }
         region = QualifiedRegion::of_class(*current);

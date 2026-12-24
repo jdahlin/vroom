@@ -8,7 +8,6 @@ sema2-local-class-instantiation-ill-formed.cpp:35:35: error: 'int' is not a clas
 sema2-local-class-instantiation-ill-formed.cpp:40:15: note: in instantiation of function template specialization 'nested' requested here
 sema2-local-class-instantiation-ill-formed.cpp:46:27: error: use of undeclared identifier 'undefined' [basic.lookup.unqual]
 sema2-local-class-instantiation-ill-formed.cpp:50:43: error: base class has incomplete type [class.derived]
-sema2-local-class-instantiation-ill-formed.cpp:55:15: note: in instantiation of function template specialization 'derived' requested here
 sema2-local-class-instantiation-ill-formed.cpp:60:12: error: a type cannot be defined in a parameter type [dcl.fct]
 sema2-local-class-instantiation-ill-formed.cpp:66:19: error: constexpr member function not allowed in struct with virtual base class [dcl.constexpr]
 sema2-local-class-instantiation-ill-formed.cpp:71:27: error: defaulted definition of copy assignment operator cannot be marked constexpr before C++23 [dcl.fct.def.default]

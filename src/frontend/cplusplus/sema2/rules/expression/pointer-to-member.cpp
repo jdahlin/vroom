@@ -58,13 +58,21 @@ ExpressionRules::address_of_member(UnaryOperation written)
         auto type = DeclarationRules(context).conversion_type(conversion);
         if (!type)
             return type.failure();
+        found = conversion_lookup(context.location(identifier), c, *type);
         /* [over.over]: beside a template that converts to it too, the
            target chooses */
-        if (has_conversion_template(c))
-            return context.not_yet(identifier, "over.over",
-                                   "the address of a conversion function "
-                                   "beside conversion function templates");
-        found = conversion_lookup(context.location(identifier), c, *type);
+        if (has_conversion_template(c)) {
+            ScratchFrame<Declaration> candidates(context.scratch);
+            for (Declaration d : *found)
+                candidates.append(d);
+            for (Declaration d :
+                 context.lookup_in(c.members(), Name::conversion_function()))
+                if (d.as_template())
+                    candidates.append(d);
+            return Optional<Expression>(new (context) OverloadSetNode(
+                context.location(written), candidates.span(), none_value, true,
+                false));
+        }
     } else {
         found = QualifiedNameRules(context).lookup(
             *named->region, context.name(identifier), identifier);

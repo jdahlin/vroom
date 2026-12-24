@@ -661,6 +661,9 @@ class Context : public Diagnostics
     /* the unnamed classes a used function's template arguments name: their
        linkage is known, and no typedef-name gives them another */
     OwnedArray<DeclarationIndex> linkage_computed;
+    /* [impl.clang] the classes with a friend declaration that clang does not
+       support: their members are accessible everywhere */
+    OwnedArray<DeclarationIndex> open_classes;
     /* ... of the entry being defined */
     uint32_t defining_use = 0;
     /* [class.compare.default]: what the definition of a defaulted

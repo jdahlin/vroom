@@ -320,7 +320,7 @@ Analysed<bool> ExpressionRules::members_compatible(Location at, DataMember a,
 /* [meta.unary.prop] reference_constructs_from_temporary and
    reference_converts_from_temporary: "T is a reference type, and the
    initialization ... is well-formed and binds t to a temporary object
-   whose lifetime is not extended".  Answered where no user-defined
+   whose lifetime is not extended".  Asked directly where no user-defined
    conversion may take part: a source reference-related to the referred
    type ([dcl.init.ref]/4), and arithmetic types */
 Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
@@ -371,8 +371,21 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
     /* (of two types: `one == other` is related, above) */
     if (one.is_arithmetic() && other.is_arithmetic())
         return takes_rvalue;
-    return context.not_yet(at, "dcl.init.ref",
-                           "a reference-temporary trait of a conversion");
+    if (other.is_void())
+        return false;
+    /* a user-defined conversion: what the reference is bound to */
+    Expression operand = declared_value(context, at, from);
+    auto made = unrelated(context, [&] {
+        return hypothetical(context, at).copy_initialize(to, operand);
+    });
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return false;
+    Expression bound = **made;
+    while (bound.kind() == ExpressionKind::Conversion)
+        bound = bound.operand();
+    return bound.kind() == ExpressionKind::Materialize;
 }
 
 /* [ext:clang_type_traits]: the trait's answer for `types`, each class of

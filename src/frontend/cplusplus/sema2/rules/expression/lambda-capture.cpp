@@ -282,6 +282,16 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         return new (context) VariableName(at, *variable);
     /* (an init-capture outside its lambda-expression's body: in its
        lambda-declarator) */
+    if (auto member = entity.as_data_member();
+        member && !lambda && context.within.unevaluated > 0 &&
+        context.lambda_closure &&
+        context.lambda_closure->members() == entity.scope()) {
+        Type object = Type::of_class(*context.lambda_closure);
+        Expression pointer =
+            new (context) ThisPointer(at, context.pointer_to(object));
+        return ExpressionRules(context).data_member_access(
+            at, new (context) Indirection(at, pointer, object), *member, false);
+    }
     if (!lambda)
         return context.not_yet(at, "expr.prim.lambda.capture",
                                "an init-capture named in its "

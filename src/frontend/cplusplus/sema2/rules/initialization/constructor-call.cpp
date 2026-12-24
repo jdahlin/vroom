@@ -245,7 +245,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             if (!resolution.deduces_templates())
                 continue;
             /* [temp.over]/1: its specialization of the arguments */
+            uint32_t errors = context.errors();
             auto candidate = templates.call_candidate(*t, arguments);
+            /* (what the deduction instantiated was ill-formed) */
+            if (context.errors() != errors && !context.is_trapping())
+                context.note(at,
+                             "in instantiation of function template "
+                             "specialization '{}' requested here",
+                             name);
             if (!candidate)
                 return candidate.failure();
             /* [class.copy.ctor]/5: "A member function template is never

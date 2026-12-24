@@ -568,7 +568,12 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */
     if (BaseClause clause = head.base_clause())
-        if (Checked checked = base_clause(defined, clause); !checked) {
+        /* (a base in error is none, and the class is defined without it; a
+           local class's fails the function's instantiation, noted) */
+        if (Checked checked = base_clause(defined, clause);
+            !checked &&
+            (checked.failure().why != Failure::Diagnosed ||
+             context.is_trapping() || context.enclosing_function())) {
             context.definition_refused(defined);
             return checked.failure();
         }

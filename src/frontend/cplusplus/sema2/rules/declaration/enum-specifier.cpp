@@ -234,17 +234,18 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
                                   "cannot define enumeration '{}' here: its "
                                   "namespace or class is not enclosed",
                                   name);
-    /* ([impl.clang] finds a namespace's unscoped enumerators defined in
-       another one where the definition is written, too) */
-    if (region->kind() != QualifiedRegion::Kind::Class && !head.scoped &&
-        !(here == members))
-        return context.not_yet(qualified.identifier(), "dcl.enum",
-                               "an unscoped enumeration of a namespace "
-                               "defined outside it");
     Optional<Enumeration> found;
     if (auto entry = members.introduction(name);
         entry && entry->kind() != DeclarationKind::Using)
         found = entry->as_enumeration();
+    /* [impl.clang] a using-declaration's enumeration, defined where it is a
+       member */
+    if (!found && region->kind() != QualifiedRegion::Kind::Class)
+        for (Declaration d : context.lookup_in(members, name))
+            if (auto used = d.as_enumeration()) {
+                found = used;
+                members = d.scope();
+            }
     if (!found)
         return context.ill_formed(qualified.identifier(), "temp.mem.enum",
                                   "no enum named '{}'", name);
@@ -273,11 +274,21 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
         listed = e.members();
     ScratchFrame<SyntaxElement> definitions(context.scratch);
     syntax::enumerator_definitions(written, &definitions);
-    EnteredScope list(context, listed);
-    EnumerationDefinition definition(context, e, head_scope(listed));
-    if (Checked declared = definition.declare_all(definitions); !declared)
-        return declared.failure();
-    definition.finish();
+    {
+        EnteredScope list(context, listed);
+        EnumerationDefinition definition(context, e, head_scope(listed));
+        if (Checked declared = definition.declare_all(definitions); !declared)
+            return declared.failure();
+        definition.finish();
+    }
+    /* [impl.clang] finds a namespace's unscoped enumerators where the
+       definition is written, too */
+    if (region->kind() != QualifiedRegion::Kind::Class && !e.is_scoped() &&
+        !(here == members)) {
+        EnteredScope around(context, here);
+        for (Enumerator enumerator : e.enumerators())
+            context.declare_using(Declaration(enumerator).where(), enumerator);
+    }
     /* [class.access]: the enumerators of a member enumeration have its
        access */
     if (!e.is_scoped() && region->kind() == QualifiedRegion::Kind::Class)

@@ -1,0 +1,15 @@
+sema2-small-rules-ill-formed.cpp:7:9: error: no enum named 'Missing' [temp.mem.enum]
+sema2-small-rules-ill-formed.cpp:11:51: error: implicit instantiation of undefined member 'Enums::Q' [temp.inst]
+sema2-small-rules-ill-formed.cpp:12:9: note: in instantiation of template class 'Uses<1>' requested here
+sema2-small-rules-ill-formed.cpp:13:52: error: no member named 'absent' in 'Enums::R' [namespace.udecl]
+sema2-small-rules-ill-formed.cpp:14:10: note: in instantiation of template class 'Uses2<1>' requested here
+sema2-small-rules-ill-formed.cpp:17:47: error: redefinition of 'twice' [basic.def.odr]
+sema2-small-rules-ill-formed.cpp:19:13: note: in instantiation of template class 'Twice<char>' requested here
+sema2-small-rules-ill-formed.cpp:23:18: error: reference to overloaded function could not be resolved; did you mean to call it? [over.over]
+sema2-small-rules-ill-formed.cpp:22:48: note: possible target for call
+sema2-small-rules-ill-formed.cpp:22:13: note: possible target for call
+sema2-small-rules-ill-formed.cpp:32:19: error: variable 'y' with type '_Atomic(auto) &' has incompatible initializer of type '_Atomic(int)' [dcl.type.auto.deduct]
+sema2-small-rules-ill-formed.cpp:33:24: error: deduced type 'int' does not satisfy 'Never' [dcl.type.auto.deduct]
+sema2-small-rules-ill-formed.cpp:38:15: error: too many template arguments for class template 'One' [temp.arg]
+sema2-small-rules-ill-formed.cpp:51:8: error: default member initializer for 'k' needed within definition of enclosing class 'Self' outside of member functions [class.mem]
+sema2-small-rules-ill-formed.cpp:51:35: note: in evaluation of exception specification for 'Self' needed here

@@ -137,6 +137,16 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
 {
     if (r.template_ && befriends(n, *r.template_))
         return true;
+    /* [impl.clang] a friend declaration clang does not support, of the class
+       or its pattern, befriends everything */
+    for (DeclarationIndex open : context.open_classes) {
+        if (open == n.index())
+            return true;
+        if (auto made = n.specialization())
+            if (auto pattern = made->of().pattern();
+                pattern && pattern->index() == open)
+                return true;
+    }
     /* (an instantiated member's body is analysed in its template's scope,
        but the function is the specialization's) */
     return within_member_or_friend(r.scope, n) ||

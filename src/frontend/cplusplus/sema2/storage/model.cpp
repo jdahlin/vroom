@@ -3572,6 +3572,8 @@ bool Type::has_placeholder() const
         return array->element().has_placeholder();
     if (auto member = as_member_pointer())
         return member->member_type().has_placeholder();
+    if (auto atomic = as_atomic())
+        return atomic->value().has_placeholder();
     auto function = as_function_type();
     return function && function->return_type().has_placeholder();
 }

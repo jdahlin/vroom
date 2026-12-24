@@ -129,6 +129,11 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](GnuLocalLabelDeclaration s) -> Result { return local_labels(s); },
         [&](GnuComputedGoto s) -> Result { return computed_goto(s); },
         [&](MicrosoftSehTryStatement s) -> Result {
+            /* (Windows' exception handling) */
+            if (!context.is_windows())
+                return context.ill_formed(
+                    s, "ext:microsoft_seh",
+                    "SEH '__try' is not supported on this target");
             return context.not_yet(s, "ext:microsoft_seh", "__try");
         },
         [&](MicrosoftSehLeaveStatement s) -> Result {

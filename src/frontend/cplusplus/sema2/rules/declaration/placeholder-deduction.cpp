@@ -170,6 +170,12 @@ Optional<Type> placeholder_part(Context &context, Type p, Type a)
         return placeholder_part(context, member->member_type(),
                                 from->member_type());
     }
+    /* [impl.clang]: an atomic placeholder is deduced from a value alone */
+    if (auto atomic = p.as_atomic()) {
+        if (a.as_atomic())
+            return none_value;
+        return placeholder_part(context, atomic->value(), a.unqualified());
+    }
     auto function = p.as_function_type();
     auto from = a.as_function_type();
     if (!function || !from)
@@ -209,6 +215,10 @@ Type with_placeholder(Context &context, Location at, Type p, Type u)
                 member->class_type(),
                 with_placeholder(context, at, member->member_type(), u)),
             p.qualifiers());
+    if (auto atomic = p.as_atomic())
+        return context.qualified(context.atomic_of(with_placeholder(
+                                     context, at, atomic->value(), u)),
+                                 p.qualifiers());
     FunctionType function = *p.as_function_type();
     FunctionParameters list = context.parameters_start();
     list.object_cv = function.qualifiers().cv;
@@ -542,6 +552,8 @@ static Optional<Type> constrained_part(Type p)
         return constrained_part(array->element());
     if (auto member = p.as_member_pointer())
         return constrained_part(member->member_type());
+    if (auto atomic = p.as_atomic())
+        return constrained_part(atomic->value());
     if (auto function = p.as_function_type())
         return constrained_part(function->return_type());
     return none_value;

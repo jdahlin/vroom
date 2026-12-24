@@ -2123,9 +2123,7 @@ Checked InitializationRules::initializers_known(Location at, Type type)
     if (!pending || !c || !(*c == *pending) ||
         !c->default_constructor_is_implicit())
         return done;
-    /* (in a function written in the initializer it may be an operand of a
-       static_assert, [expr.const]/5.3: not told apart yet) */
-    if (c->is_pattern() || context.enclosing_function())
+    if (c->is_pattern())
         return context.not_yet(at, "class.mem",
                                "an object of a class initialized in a default "
                                "member initializer of its own");
@@ -2147,11 +2145,16 @@ Checked InitializationRules::initializers_known(Location at, Type type)
                                   "default member initializer for '{}' uses "
                                   "itself",
                                   needed->name());
-    return context.ill_formed(
+    Failed failed = context.ill_formed(
         c->where(), "class.mem",
         "default member initializer for '{}' needed within definition of "
         "enclosing class '{}' outside of member functions",
         needed->name(), Declaration(*c).name());
+    context.note(at,
+                 "in evaluation of exception specification for '{}' "
+                 "needed here",
+                 Declaration(*c).name());
+    return failed;
 }
 
 } // namespace cplusplus::sema2

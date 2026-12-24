@@ -1703,8 +1703,16 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             context.befriend(made, *earlier);
             continue;
         }
-        /* (clang diagnoses a redefinition with a note of the class's
-           instantiation, which is not kept) */
+        /* [basic.def.odr]/1 */
+        if (earlier && function->is_defined() &&
+            (earlier->is_defined() ||
+             (earlier->friend_of_instance() &&
+              Declaration(*earlier).where() == function->where()))) {
+            failed.add(context.ill_formed(function->where(), "basic.def.odr",
+                                          "redefinition of '{}'",
+                                          function->name()));
+            continue;
+        }
         if (earlier) {
             failed.add(context.not_yet(pattern.where(), "temp.friend",
                                        "a friend function two specializations "
@@ -2272,12 +2280,9 @@ Checked TemplateRules::instantiate_explicit(Substitution &substitution,
         value = substitution.expression(*condition);
     if (!value)
         return value.failure();
-    /* (a function it calls was ill-formed when instantiated: clang's note
-       where the constructor is used is not made yet) */
+    /* (a function it calls was ill-formed when instantiated) */
     if (context.errors() != errors)
-        return context.not_yet(value->where(), "dcl.fct.spec",
-                               "an explicit-specifier ill-formed with the "
-                               "template's arguments");
+        return Failed{Failure::Diagnosed};
     auto known = ExpressionRules(context).exception_specification(
         value->where(), *value, "explicit specifier argument");
     if (!known)
