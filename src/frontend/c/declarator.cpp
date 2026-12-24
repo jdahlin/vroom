@@ -293,6 +293,22 @@ static bool declarator_parameter_list_parse(cc::Context *c,
     cc::id_list_freeze(c, &psyms);
     return ok;
 }
+/* the digits of n in groups of three, as clang writes a count: 1'099'511'627'776 */
+static const char *grouped_digits(U128 n, std::array<char, 64> *text)
+{
+    size_t at = text->size() - 1;
+    int digits = 0;
+
+    (*text)[at] = 0;
+    do {
+        if (digits && digits % 3 == 0)
+            (*text)[--at] = '\'';
+        (*text)[--at] = static_cast<char>('0' + n % 10);
+        digits++;
+        n /= 10;
+    } while (n);
+    return text->data() + at;
+}
 
 static void declarator_array_suffix_parse(cc::Context *c,
                                           cc::DeclaratorOperation *op,
@@ -363,7 +379,15 @@ static void declarator_array_suffix_parse(cc::Context *c,
         } else {
             v = bound.i;
         }
-        if (v < 0) {
+        bool negative = v < 0 && cc::type_is_signed(c, AST_NODE(n)->ty);
+        if (!negative && static_cast<U128>(v) >> 64) {
+            std::array<char, 64> text{};
+
+            cc::report_error(c, op->np, "array is too large (%s elements)",
+                             cc::grouped_digits(static_cast<U128>(v), &text));
+            v = 1;
+        }
+        if (negative) {
             pp::DiagSpan r = cc::node_range(c, n);
 
             if (name)
@@ -616,6 +640,15 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
     }
 }
 
+/* clang's limit (ASTContext::getSizeType's 64 bits less the 3 a size in bits takes) */
+static bool array_is_too_large(cc::Context *c, cc::AstQualifiedType element,
+                               uint64_t count)
+{
+    U128 bytes = static_cast<U128>(count) * cc::type_size(c, element);
+
+    return bytes >> 61 != 0;
+}
+
 CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                                  cc::AstQualifiedType t,
                                                  uint32_t first, uint32_t nops)
@@ -668,11 +701,21 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                         static_cast<I128>(static_cast<uint64_t>(o->a) |
                                           static_cast<uint64_t>(o->b) << 32),
                         c->t_size, o->np));
-            else
-                t = cc::type_array(c, t,
-                                   static_cast<uint64_t>(o->a) |
-                                       static_cast<uint64_t>(o->b) << 32,
-                                   o->fl);
+            else {
+                uint64_t count = static_cast<uint64_t>(o->a) |
+                                 static_cast<uint64_t>(o->b) << 32;
+
+                if (!(o->fl & cc::AstTypeFlagIncomplete) &&
+                    cc::array_is_too_large(c, t, count)) {
+                    std::array<char, 64> text{};
+
+                    cc::report_error(c, o->np,
+                                     "array is too large (%s elements)",
+                                     cc::grouped_digits(count, &text));
+                    count = 1;
+                }
+                t = cc::type_array(c, t, count, o->fl);
+            }
             break;
         case 2:
             if (cc::type_is_array(c, t) || cc::type_is_function(c, t))

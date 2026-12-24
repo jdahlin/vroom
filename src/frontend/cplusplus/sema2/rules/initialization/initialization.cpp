@@ -17,6 +17,7 @@
 #include "../overload/implicit-conversion-sequence.h"
 #include "../overload/overloaded-address.h"
 
+#include "port/stack-guard.h"
 #include <array>
 #include <bit>
 #include <math.h>
@@ -1962,6 +1963,9 @@ void InitializationRules::check_full_expression(Expression full)
    full-expression) */
 Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
 {
+    /* (deeper than the stack allows: no warnings) */
+    if (port::stack_guard_low())
+        return none_value;
     /* (a vector is no one value) */
     if (e.type().as_vector() || e.type().as_complex()) {
         for (Expression operand : e.operands())

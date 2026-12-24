@@ -74,11 +74,36 @@ Failed ExpressionRules::not_contextually_bool(Location at, Expression e)
    otherwise."  [expr.log.or]/1: "The operands are both contextually
    converted to bool ([conv]).  It returns true if either of its operands
    is true, and false otherwise."  /2: "The result is a bool." */
-Analysed<Expression> ExpressionRules::logical_operation(SyntaxElement written,
-                                                        BinaryOperands parts,
+template <class Operation>
+Analysed<Expression> ExpressionRules::logical_operation(Operation written,
                                                         bool and_)
 {
-    auto left = expression(parts.left);
+    /* a && b && c && ... groups to the left, as deep as it is long: a loop,
+       from the innermost operation out, not a recursion */
+    ScratchFrame<Operation> chain(context.scratch);
+    chain.append(written);
+    while (true) {
+        SyntaxElement left = chain[chain.size() - 1].binary().left();
+        if (left.is_token() || !Operation::accepts(left.kind()))
+            break;
+        chain.append(Operation(left));
+    }
+    auto value = expression(operands_of(chain[chain.size() - 1]).left);
+    for (uint32_t i = chain.size(); i-- > 0;)
+        value = logical_operation(value, chain[i], operands_of(chain[i]), and_);
+    return value;
+}
+
+template Analysed<Expression>
+ExpressionRules::logical_operation(LogicalAndOperation written, bool and_);
+template Analysed<Expression>
+ExpressionRules::logical_operation(LogicalOrOperation written, bool and_);
+
+Analysed<Expression>
+ExpressionRules::logical_operation(Analysed<Expression> left,
+                                   SyntaxElement written, BinaryOperands parts,
+                                   bool and_)
+{
     auto right = expression(parts.right);
     if (auto poison = poisoned(left, right))
         return *poison;

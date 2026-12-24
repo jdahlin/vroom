@@ -489,8 +489,8 @@ Substitution::dependent(Expression pattern,
             Optional<Declaration> owner = first->scope().owner();
             if (auto naming = found.naming())
                 owner = Declaration(*naming);
-            if (owner && outside_of && !outside_of->named.is_dependent())
-                map_outside(*owner);
+            if (owner)
+                known_outside(*owner);
             if (owner)
                 if (auto instance = instance_of(*owner);
                     instance && instance->as_class()) {

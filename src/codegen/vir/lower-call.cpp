@@ -684,7 +684,7 @@ VPRIV uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr)
         }
         virbuild_register_write(e, q, acc);
         virbuild_store(e, q, &at, 8);
-        at.offset += 8;
+        codegen_lvalue_advance(&at, 8);
     }
     virbuild_tfree(e, q);
     at.offset -= 16;
@@ -1510,7 +1510,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                         e, vir::Op::Lshr, vir::Type::I64, 0, bits,
                         virbuild_constant_integer(e, vir::Type::I64, 8 * i), 0);
             }
-            at.offset += 8;
+            codegen_lvalue_advance(&at, 8);
         }
         virbuild_tfree(e, q);
         virbuild_bool_lanes_store(e, lane_values.data(), 16, r->slot);

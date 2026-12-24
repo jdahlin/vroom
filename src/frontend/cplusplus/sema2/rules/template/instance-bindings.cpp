@@ -127,8 +127,7 @@ Checked Substitution::member_specialization(Declaration named)
             return made;
     /* (a member template's specialization, in the constraint of a guide whose
        arguments are known) */
-    if (outside_of && !outside_of->named.is_dependent())
-        map_outside(named);
+    known_outside(named);
     if (instances.empty())
         return done;
     if (instance_of(named))
@@ -245,6 +244,13 @@ void Substitution::map_outside(Declaration named)
 {
     if (within_outside(named) && !instance_of(outside_of->pattern))
         instantiate_outside();
+}
+
+/* ... when the class is known */
+void Substitution::known_outside(Declaration named)
+{
+    if (outside_of && !outside_of->named.is_dependent())
+        map_outside(named);
 }
 
 Optional<Declaration> Substitution::declaration(Declaration from)

@@ -8,7 +8,7 @@
 # macros for the targets vcc builds for (the kernel: aarch64-linux-gnu;
 # host tools: arm64 darwin), darwin's
 # system include directories, and the
-# answers to every feature-test query (__has_attribute(x), __is_target_os(x),
+# answers to every feature-test query (__has_attribute(x), __has_builtin(x),
 # ...) that the kernel source, the macOS SDK and clang's own headers make.
 # vcc itself never runs clang.
 set -e
@@ -57,7 +57,7 @@ RESINC=$(echo "$SYS" | grep -v framework | sed 's/^ *//' | head -1)
 # clang's headers (they wrap queries in macros: __supports_builtin(x) ...),
 # and every __identifier in the kernel tree.  Each is asked of clang for
 # each name-taking query; only nonzero answers are kept (the rest are 0).
-Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)|__is_target_(arch|os|vendor|environment|variant_os|variant_environment)'
+Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)'
 grep -rhoE "($Q)[[:space:]]*\\([[:space:]]*[A-Za-z_0-9:-]+" --include='*.h' --include='*.c' --include='*.S' \
 	"$L" "$SDKINC" "$RESINC" $EXTRA_INC 2>/dev/null | tr -d ' \t' > $T/lit
 {
@@ -73,7 +73,6 @@ LC_ALL=C comm -23 $T/ids0 $T/macros | grep -vE '^(__has_|__is_target_|__building
 for q in __has_builtin __has_attribute __has_feature __has_extension __has_c_attribute __has_declspec_attribute __has_constexpr_builtin; do
 	sed "s/.*/\"$q\" \"&\" $q(&)/" $T/ids
 done > $T/q.c
-sed -n 's/^\(__is_target_[a-z_]*\)(\(.*\)$/"\1" "\2" \1(\2)/p' $T/lit | LC_ALL=C sort -u >> $T/q.c
 sed -n 's/^\(__has_[a-z_]*\)(\(.*::.*\)$/"\1" "\2" \1(\2)/p' $T/lit | LC_ALL=C sort -u >> $T/q.c
 $CL $FL -ferror-limit=0 -E -P -x c $T/q.c 2>/dev/null | awk 'NF==3 && $3 ~ /^[0-9]+L?$/' > $T/linux
 $CL $FH -ferror-limit=0 -E -P -x c $T/q.c 2>/dev/null | awk 'NF==3 && $3 ~ /^[0-9]+L?$/' > $T/darwin

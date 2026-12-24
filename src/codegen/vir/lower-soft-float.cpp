@@ -117,7 +117,7 @@ CodegenValue quad_constant(CodegenContext *e, U128 q)
         int r = virbuild_toreg(e, &w);
         CodegenLvalue part = at;
 
-        part.offset += 8 * half;
+        codegen_lvalue_advance(&part, static_cast<uint64_t>(8 * half));
         virbuild_store(e, r, &part, 8);
         virbuild_tfree(e, r);
     }
@@ -169,7 +169,7 @@ CodegenValue quad_sign(CodegenContext *e, CodegenValue a, bool clear,
             0);
     }
     virbuild_register_write(e, w, x);
-    to.offset += 8;
+    codegen_lvalue_advance(&to, 8);
     virbuild_store(e, w, &to, 8);
     to.offset -= 8;
     virbuild_tfree(e, w);

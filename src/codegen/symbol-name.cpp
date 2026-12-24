@@ -141,6 +141,15 @@ VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s)
     return s;
 }
 
+VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s)
+{
+    const cc::Sym *y = &c->syms[codegen_symbol_canonical(c, s)];
+
+    if (y->kind != cc::AstSymbolFunction || !y->body)
+        return 0;
+    return N(y->body)->flags;
+}
+
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s)
 {
     static const Attrs none = {};

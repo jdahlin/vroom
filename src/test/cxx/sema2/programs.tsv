@@ -6,6 +6,7 @@ abi-mangle-requires-inline-ns	compiles
 abi-tag-class-template	compiles
 abi-tag-main	compiles
 abi-tag-spelling-and-siblings	compiles
+abi-tag-written-names	compiles
 abi.array-cookies-reserved-placement	compiles
 abi.class-types-primary-virtual-base-destructors	compiles
 abi.class-types-primary-virtual-base-member	compiles
@@ -2155,6 +2156,7 @@ over.match.class.deduct-copy-prvalue-in-specialization	compiles
 over.match.class.deduct-copy	compiles
 over.match.class.deduct-forwarded-specialization	compiles
 over.match.class.deduct-lambda-declaration	compiles
+over.match.class.deduct-member-template-constraint	compiles
 over.match.class.deduct-member-typedef-parameter	compiles
 over.match.class.deduct-user-defined-conversion	compiles
 over.match.class.deduct.overload-lambdas	compiles
@@ -2353,6 +2355,7 @@ secondary-vtables	compiles
 sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
 sema2-abi-tag-components	compiles
+sema2-abi-tag-local	compiles
 sema2-access-paths	compiles
 sema2-address-numbers	compiles
 sema2-address-of-sized-overload	compiles
@@ -2747,6 +2750,7 @@ sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
 sema2-object-arguments	compiles
 sema2-object-of-a-class-never-completed	compiles
+sema2-operator-chain	compiles
 sema2-operator-template-id-ends-in-two-angles	compiles
 sema2-ordering-and-friends	compiles
 sema2-out-of-line-dependent	compiles

@@ -261,6 +261,7 @@ VPRIV void predef_build(driver::Job *job)
     } else {
         job->pp_options.target = pp::PpLinuxAarch64;
     }
+    job->pp_options.target_triple = driver::selected_triple(*job);
     if (job->optimize == 0 && !job->undefine_predefined)
         driver::buffer_append_string(
             &job->predefines, "#undef __OPTIMIZE__\n#define __NO_INLINE__ 1\n");
