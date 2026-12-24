@@ -71,8 +71,9 @@ Template:
 - **Why nothing caught it**: the plan listed it as a difference in size.  There is no borrow
   checker, which in the 2018 edition refuses both programs.  Valgrind sees the first; it was
   not run on such a program.
-- **Fix and test**: captures are places (`Capture::steps`); `rust/run/core-captures.rs`, whose
-  first case fails without the fix (`s.1` above).
+- **Fix and test**: 45f58c254e, captures are places (`Capture::steps`); `rust/run/core-captures.rs`.
+  Without the fix the first program above prints an empty line, and the second, called after
+  its function has returned, crashes at `-O0`.
 - **Class**: a new one: a rule of the language left out with an argument that a later step made
   false.
 - **Structure**: what a front end leaves out is refused, not approximated, where the program
@@ -81,7 +82,8 @@ Template:
 ### 2026-12-24 Rust: `self: &&Self` is given the wrong pointer
 - **Symptom**: a method whose receiver is a reference to a reference, or to an `Rc`, read its
   fields from the pointer's own memory.
-- **Reduced**: `impl S { fn f(self: &Rc<Self>) -> u32 { self.n } }`, called as `rc.f()`.
+- **Reduced**: `impl S { fn f(self: &&Self) -> u32 { self.n } }`, called as `(&&s).f()`: a crash
+  at `-O0` and `-O2`.
 - **Root cause**: only `Box<Self>`, `Rc<Self>` and the like were known as receivers that are not
   `Self` or one reference to it; any other was taken for `&self`.
 - **Why nothing caught it**: no test had such a receiver, and nothing refused one that was not
