@@ -304,6 +304,9 @@ int run_suite(const Host &h, const Options &o)
             if (m.static_link && strstr(program, "shared"))
                 test.exclude({{.axis = "mode", .value = m.name}},
                              "a static image has no dlsym");
+            else if (m.static_link && strstr(program, "imported"))
+                test.exclude({{.axis = "mode", .value = m.name}},
+                             "a static link of a shared object is an error");
             else if (m.static_link &&
                      (!h.libc_a || !h.crtbegin_t || !h.libgcc_eh ||
                       strstr(program, "canon") || strstr(program, "rdynamic")))
