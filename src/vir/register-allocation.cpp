@@ -2193,6 +2193,121 @@ static void alloc_loop_fixed_leave(vir::Allocator *a, uint32_t b, uint32_t l)
     }
 }
 
+/* v is not read in loop l, or only where the loop's rounds do not all pass (a reload there
+   serves) */
+static bool alloc_loop_passes_by(const vir::Allocator *a, uint32_t v,
+                                 uint32_t l)
+{
+    return ax.nu[v] == 0 || ax.nu[v] > ax.lendpos[l] ||
+           !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth, true);
+}
+
+/* registers left for a round's temporaries beyond the values its pressure counts */
+constexpr uint32_t LOOP_SPARE = 2;
+
+/* the registers of class c that loop l, entered at b, takes for its own values: the most live at
+   once in it without those that only pass by, and at least those it reads that come in */
+static uint32_t alloc_loop_needs(const vir::Allocator *a, uint32_t b,
+                                 uint32_t l, uint32_t c)
+{
+    const vir::Function *f = a->function;
+    const vir::Block *k = &f->blocks[b];
+    uint32_t own = 0;
+    uint32_t passing = 0;
+
+    for (uint32_t j = 0; j < k->parameter_count; j++)
+        own += vir::alloc_value_class(f, k->first + j) == c;
+    for (uint32_t j = 0; j < ax.lin_n[b]; j++) {
+        const uint32_t v = ax.pool[ax.lin_off[b] + j];
+        if (vir::alloc_value_is_constant(f, v) ||
+            vir::alloc_value_class(f, v) != c)
+            continue;
+        if (vir::alloc_loop_passes_by(a, v, l))
+            passing++;
+        else
+            own++;
+    }
+    const uint32_t most = ax.maxp[2 * static_cast<size_t>(l) + c];
+    if (most > passing)
+        own = std::max(own, most - passing);
+    return own + LOOP_SPARE;
+}
+
+/* at b, the header of loop l: values of class c that the loop does not read leave their
+   registers, as many as the loop needs.  Those already in their slots go first (no store), then
+   the one read last.  A register that each round needs for something else, or that a call in the
+   loop takes, keeps none when the registers are nearly all taken. */
+static void alloc_loop_room_make(vir::Allocator *a, uint32_t b, uint32_t l,
+                                 uint32_t c)
+{
+    const vir::Function *f = a->function;
+    const uint64_t all = a->registers->alloc[c];
+    const auto count = static_cast<uint32_t>(std::popcount(all));
+    const uint32_t most = ax.maxp[2 * static_cast<size_t>(l) + c];
+    const bool crowded =
+        static_cast<uint32_t>(std::popcount(all & ~ax.fr[c])) + 2 >= count;
+    uint64_t passing = 0;
+
+    for (uint64_t m = all & ~ax.fr[c]; m; m &= m - 1) {
+        const auto n = static_cast<uint32_t>(std::countr_zero(m));
+        const uint32_t v = ax.regval[VIR_REGISTER_MAKE(c, n)];
+        if (v && !vir::alloc_value_is_constant(f, v) &&
+            vir::alloc_loop_passes_by(a, v, l))
+            passing |= 1ull << n;
+    }
+    uint64_t stored = 0;
+    uint64_t read = 0; /* in the loop, on some rounds */
+    for (uint64_t m = passing; m; m &= m - 1) {
+        const auto n = static_cast<uint32_t>(std::countr_zero(m));
+        const uint32_t v = ax.regval[VIR_REGISTER_MAKE(c, n)];
+        if (vir::alloc_value_is_stored(a, v))
+            stored |= 1ull << n;
+        if (ax.nu[v] && ax.nu[v] <= ax.lendpos[l])
+            read |= 1ull << n;
+    }
+    uint32_t excess = 0;
+    uint64_t gone = stored;
+    if (crowded)
+        gone = passing;
+    if (a->linear || ax.lcall[l]) {
+        if (most > count)
+            excess = most - count;
+    } else {
+        const uint32_t needs = vir::alloc_loop_needs(a, b, l, c);
+        excess = static_cast<uint32_t>(std::popcount(passing));
+        if (needs < count)
+            excess -= std::min(excess, count - needs);
+        gone &= ax.loop_fixed[2 * static_cast<size_t>(l) + c];
+        if (!crowded && most <= count)
+            passing &= ~read;
+    }
+    passing &= ~gone;
+    excess -= std::min(excess, static_cast<uint32_t>(std::popcount(gone)));
+    for (; gone; gone &= gone - 1)
+        evict(a, VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(gone)),
+              VIR_ALLOC_NO_POSITION);
+    for (; excess && passing; excess--) {
+        uint32_t best = 0;
+        uint64_t rank = 0;
+        for (uint64_t m = passing; m; m &= m - 1) {
+            const auto n = static_cast<uint32_t>(std::countr_zero(m));
+            const uint32_t v = ax.regval[VIR_REGISTER_MAKE(c, n)];
+            /* (never read again on this path, 0: the furthest) */
+            uint64_t next = ax.nu[v];
+            if (!next)
+                next = UINT32_MAX;
+            if (stored >> n & 1)
+                next += 1ull << 32;
+            if (next > rank) {
+                rank = next;
+                best = n;
+            }
+        }
+        passing &= ~(1ull << best);
+        evict(a, VIR_REGISTER_MAKE(c, best), VIR_ALLOC_NO_POSITION);
+    }
+}
+
 static void alloc_block_enter(vir::Allocator *a, uint32_t b)
 {
     vir::Function *f = a->function;
@@ -2278,60 +2393,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     if (a->options && a->options->entry)
         a->options->entry(a->options->entry_context, b, best, 0,
                           vir::VirRegisterNone, false, "predecessor");
-    /* the loop-header rule: drop values live through the loop without a use in it, or with
-       uses only where the loop's rounds do not all pass */
     if (loop_header)
-        for (int c = 0; c < 2; c++) {
-            uint32_t nr = static_cast<uint32_t>(std::popcount(
-                         static_cast<uint64_t>(a->registers->alloc[c]))),
-                     le = ax.lendpos[l];
-            uint32_t excess =
-                ax.maxp[2 * l + static_cast<uint32_t>(c)] > nr
-                    ? ax.maxp[2 * l + static_cast<uint32_t>(c)] - nr
-                    : 0;
-            uint64_t m = a->registers->alloc[static_cast<size_t>(c)] &
-                         ~ax.fr[static_cast<size_t>(c)];
-
-            bool crowded =
-                static_cast<uint32_t>(std::popcount(static_cast<uint64_t>(
-                    a->registers->alloc[static_cast<size_t>(c)] &
-                    ~ax.fr[static_cast<size_t>(c)]))) +
-                    2 >=
-                nr;
-            /* (a value already in its slot costs nothing to drop: all of them, under pressure,
-               before any that needs a store) */
-            for (uint64_t free_m = m; free_m; free_m &= free_m - 1) {
-                uint32_t r = VIR_REGISTER_MAKE(
-                             c, vir::alloc_mask_lowest_bit(free_m)),
-                         v = ax.regval[r];
-
-                if (v && !vir::alloc_value_is_constant(f, v) &&
-                    (vir::alloc_value_is_stored(a, v) || crowded) &&
-                    (ax.nu[v] == 0 || ax.nu[v] > le ||
-                     !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,
-                                           true))) {
-                    evict(a, r, VIR_ALLOC_NO_POSITION);
-                    m &= ~(1ull << VIR_REGISTER_NUMBER(r));
-                    if (excess)
-                        excess--;
-                }
-            }
-            while (m && excess) {
-                uint32_t r = VIR_REGISTER_MAKE(c,
-                                               vir::alloc_mask_lowest_bit(m)),
-                         v = ax.regval[r];
-
-                m &= m - 1;
-                if (!vir::alloc_value_is_constant(f, v) &&
-                    /* (also one used only in a branch of the loop: a reload there serves) */
-                    (ax.nu[v] == 0 || ax.nu[v] > le ||
-                     !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,
-                                           true))) {
-                    evict(a, r, VIR_ALLOC_NO_POSITION);
-                    excess--;
-                }
-            }
-        }
+        for (uint32_t c = 0; c < 2; c++)
+            vir::alloc_loop_room_make(a, b, l, c);
     if (loop_header)
         alloc_loop_fixed_leave(a, b, l);
     /* block parameters */

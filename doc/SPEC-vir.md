@@ -1292,10 +1292,14 @@ stores go.
 A slot is shared with an earlier value of the same size class whose linear
 range ended before `v`'s definition (bounded probe of a free list).
 
-At a loop header, when the loop's largest `W` (recorded by sweep 5, the loops
-inside included; it counts the values live through the loop) exceeds the
-class's registers, that many values of the entry state without a use before
-the loop's end leave it (they get a slot). In the other direction, a live-in
+At a loop header, values of the entry state that the loop does not read on
+each round leave it (they get a slot), as many as the loop needs room for: its
+need is its largest `W` (recorded by sweep 5, the loops inside included)
+without the values that only pass through it, at least its parameters and the
+live-in values it reads, and two for temporaries. Those already in their slots
+go first, then the one read last. In a loop with a call outside `VB_COLD`
+blocks, and in linear mode, all of them go when at most two registers are
+free, those in slots always. In the other direction, a live-in
 value that reaches the header in its slot and has a use before the loop's end
 takes a register in the entry state, soonest use first (at most 16), so the
 edges into the loop load it once instead of the body on every round. It does
