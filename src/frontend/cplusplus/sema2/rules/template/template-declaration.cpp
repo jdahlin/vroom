@@ -54,12 +54,12 @@ class DeferredHeadAccess
     DeferredHeadAccess &operator=(const DeferredHeadAccess &) = delete;
     void collected()
     {
-        deferring.end();
+        context.defer_access = false;
         context.head_access = first;
     }
     ~DeferredHeadAccess()
     {
-        deferring.end();
+        context.defer_access = false;
         context.head_access = none_value;
         for (uint32_t i = first; i < context.deferred_access.size(); i++) {
             Context::DeferredAccess one = context.deferred_access[i];
@@ -2254,7 +2254,7 @@ void DeclarationRules::function_template_definition(
         return;
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
-    deferring.end();
+    context.defer_access = false;
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     if (!trailing_constraint(written.requires_clause(), *meaning, constraints))

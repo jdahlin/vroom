@@ -1,0 +1,6 @@
+sema2-lambda-body-access-ill-formed.cpp:4:38: error: 'p' is a private member of 'Head' [class.access]
+sema2-lambda-body-access-ill-formed.cpp:3:35: note: implicitly declared private here
+sema2-lambda-body-access-ill-formed.cpp:10:55: error: 'p' is a private member of 'Plain' [class.access]
+sema2-lambda-body-access-ill-formed.cpp:7:36: note: implicitly declared private here
+sema2-lambda-body-access-ill-formed.cpp:13:31: error: 'p' is a private member of 'Returned' [class.access]
+sema2-lambda-body-access-ill-formed.cpp:12:39: note: implicitly declared private here

@@ -486,7 +486,9 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                                       ConstexprKind::Consteval);
     BoundsCollector bounds(context);
     auto meaning = declarator(parts.declarator, type);
-    deferring.end();
+    /* (not what it was before: in a lambda's body the declaration around the
+       lambda-expression defers its own names, none of the body's) */
+    context.defer_access = false;
     if (!meaning)
         return meaning.failure();
     if (meaning->trailing_return)
