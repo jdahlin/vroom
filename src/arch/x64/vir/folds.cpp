@@ -1165,6 +1165,17 @@ bool vir_value_read_once(const X64VirContext *context, uint32_t v)
 }
 } // namespace
 
+/* whether pointer p may be to a slot of f's frame; one that comes out of memory or a call is not,
+   as a call that could be a tail call has no slot whose address went there */
+static bool pointer_may_be_to_frame(const vir::Function *f, uint32_t p)
+{
+    while (f->insns[p].op == vir::Op::Ptradd)
+        p = f->insns[p].a;
+    const vir::Op op = f->insns[p].op;
+    return op != vir::Op::Param && op != vir::Op::Load &&
+           op != vir::Op::Symaddr && op != vir::Op::Call;
+}
+
 VPRIV bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b,
                                     uint32_t v)
 {
@@ -1181,6 +1192,13 @@ VPRIV bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b,
         vir::Op op = f->insns[reader].op;
         /* (a switch lowered as a chain compares its selector once per case) */
         if (op == vir::Op::Switch)
+            return false;
+        /* (a tail call jumps when the frame is gone, and a signal handler may have written there:
+           its target is not read from the frame) */
+        if (op == vir::Op::Call && f->insns[v].op == vir::Op::Load &&
+            pointer_may_be_to_frame(f, f->insns[v].a) &&
+            virbuild_call_is_sibling(context->context, f, context->ret32,
+                                     context->tail, b, reader))
             return false;
         /* (a block argument: the edge's copy to the parameter's register reads v, and v's
            register stays live when the parameter lives in it: a loop's invariant) */

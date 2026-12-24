@@ -1425,6 +1425,8 @@ types no longer fit then, so an instruction whose lowering takes its width from 
 nothing else wants that, mostly for no reader.  `vir::dying_reloads_mark(f, out)` sets `dies` on
 each reload whose register nothing reads after the instruction it stands before, in the block or
 over an edge; x86-64 then reads the slot in that instruction (`cmp 8(%rsp), %eax`).
+A `switch` reads its selector more than once, so its reload is never one; nor is one that a cast
+hands on in the same register, as the cast may be no instruction.
 
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and
