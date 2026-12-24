@@ -1597,8 +1597,8 @@ lambda-invoker-parameter	compiles
 lambda-member-alias-template	compiles
 lambda-namespace-scope	compiles
 lambda-requires-parameter	compiles
-lambda-return-type-names-capture	compiles
 lambda-return-type-names-capture-in-template	compiles
+lambda-return-type-names-capture	compiles
 lambda-static-member-template-param	compiles
 lambda-template	compiles
 lambda-this-in-conversion-trial	compiles
