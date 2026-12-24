@@ -4,7 +4,9 @@
 extern "C" int printf(const char *, ...);
 extern "C" int fesetround(int);
 static_assert(1.0 / 4.0 == 0.25);
-#if defined(__x86_64__)
+#if defined(_WIN32)
+#define UPWARD 0x200
+#elif defined(__x86_64__)
 #define UPWARD 0x800
 #else
 #define UPWARD 0x400000

@@ -13,13 +13,13 @@ __attribute__((noinline)) static int guarded_division(const int *a, int x, int y
 }
 
 // x * y overflows only where no round computes it, and x * y > x is not taken as given
-__attribute__((noinline)) static long guarded_overflow(const int *a, int x, int y, int n)
+__attribute__((noinline)) static long long guarded_overflow(const int *a, int x, int y, int n)
 {
-    long s = 0;
+    long long s = 0;
     for (int i = 0; i < n; i++) {
         s += a[i];
         if (a[i] > 1000)
-            s += (long)(x * y) + (x * y > x);
+            s += (long long)(x * y) + (x * y > x);
     }
     return s;
 }
@@ -35,11 +35,11 @@ __attribute__((noinline)) static float scaled(float *d, const float *s, float x,
 }
 
 static int calls;
-__attribute__((noinline)) static void note(long v) { calls += v & 7; }
+__attribute__((noinline)) static void note(long long v) { calls += v & 7; }
 
-__attribute__((noinline)) static long nested_with_calls(long x, long y, int n)
+__attribute__((noinline)) static long long nested_with_calls(long long x, long long y, int n)
 {
-    long s = 0;
+    long long s = 0;
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++) {
             note(x * y + i);
@@ -49,9 +49,9 @@ __attribute__((noinline)) static long nested_with_calls(long x, long y, int n)
 }
 
 // more values than registers
-__attribute__((noinline)) static unsigned long crowded(unsigned long x, unsigned long y, int n)
+__attribute__((noinline)) static unsigned long long crowded(unsigned long long x, unsigned long long y, int n)
 {
-    unsigned long s = 1;
+    unsigned long long s = 1;
     for (int i = 0; i < n; i++) {
         s = s * (x + 1000) ^ (y * 7);
         s = s * (x + 2000) ^ (y * 11);
@@ -60,7 +60,7 @@ __attribute__((noinline)) static unsigned long crowded(unsigned long x, unsigned
         s = s * (x + 5000) ^ (y * 19);
         s = s * (x + 6000) ^ (y * 23);
         s = s * (x * y + 1) ^ (x >> 5);
-        s += (unsigned long)i;
+        s += (unsigned long long)i;
     }
     return s;
 }
@@ -114,13 +114,13 @@ int main()
 
     printf("%d %d %d\n", guarded_division(a, 7, 2, 6), guarded_division(a, 7, 0, 6),
            guarded_division(a, -2147483647 - 1, -1, 2));
-    printf("%ld %ld\n", guarded_overflow(a, 2147483647, 2147483647, 6),
+    printf("%lld %lld\n", guarded_overflow(a, 2147483647, 2147483647, 6),
            guarded_overflow(a, 3, 4, 0));
     printf("%g %g\n", (double)scaled(d, f, 3, 4, 5), (double)d[0]);
     printf("%g\n", (double)scaled(d, f, 1, 0, 0));
-    printf("%ld %d\n", nested_with_calls(5, 9, 4), calls);
-    printf("%lu\n", crowded(123456789, 987654321, 9));
-    printf("%d %d %d %d %d\n", filled<unsigned long>(0x123456789abcdef0),
+    printf("%lld %d\n", nested_with_calls(5, 9, 4), calls);
+    printf("%llu\n", crowded(123456789, 987654321, 9));
+    printf("%d %d %d %d %d\n", filled<unsigned long long>(0x123456789abcdef0),
            filled<unsigned>(0x12345678), filled<unsigned short>(0x1234), filled<double>(2.5),
            filled<float>(-0.5f));
     return 0;
