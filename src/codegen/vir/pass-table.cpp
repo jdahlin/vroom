@@ -549,6 +549,26 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
+    /* the test at the end, so that what the body loads may move in front of the loop */
+    {.name = "rotate-loops",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("rotate-loops", 12),
+     .option =
+         &cc::Optimizations::rotate_loops}, /* vir/pass/rotate-loops.cpp */
+    {.name = "hoist-loop-loads-rotated",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("hoist-loop-loads", 16),
+     .option = &cc::Optimizations::
+                   hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
+    /* `sum[x] += ...` round by round without waiting for its own store */
+    {.name = "loop-carried-loads",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("loop-carried-loads", 18),
+     .option = &cc::Optimizations::
+                   hoist_loop_loads}, /* vir/pass/loop-carried-loads.cpp */
     /* -O1, x86-64, again (-O0 runs no simplifier): what the simplifier shared (a scaled index two accesses read)
        is computed at each access, so each folds into its addressing mode */
     {.name = "address-sink-late",

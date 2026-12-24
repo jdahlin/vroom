@@ -197,6 +197,10 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx);
 bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that tests first tests at its end when a load can then leave it; a load that reads what the
+   round before stored takes that value */
+bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
+bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
 /* an invariant address addition of an innermost loop made in front of it */
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);

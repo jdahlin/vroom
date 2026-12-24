@@ -200,6 +200,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    only chosen and read through exposes no slot).  On x86-64 selects of float and vector registers
    on one condition in a row share a branch, the moves of one side in front of it
    (`x64_vir_vector_select`).
+   A `for` or `while` whose body loads something the loop does not change is turned round
+   (`rotate-loops`): the test once in front of it and then at its end, so that the load may leave
+   it (`hoist-loop-loads`); the body may not run at all, so before that it could not.  A sum
+   kept in memory (`for (...) *p += a[i];`) is carried in a register and still stored each round
+   (`loop-carried-loads`): the load waited for the store of the round before.  On x86-64 a sum
+   that a loop carries is an addition's first operand, whose register the result takes.
    `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's
    complement and three operations otherwise), and an `and` where one side is zero, at every
    vector width (`vir/pass/simplify/lanes.cpp`, `mask_choice_simplify`).
@@ -333,7 +339,7 @@ up.  An option overrides the level whatever their order.  The VIR clean-up passe
 
 | Option | From | What it does |
 |---|---|---|
-| `-frotate-loops` | `-O1` | the lowering puts a loop's test at its bottom |
+| `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
 | `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |

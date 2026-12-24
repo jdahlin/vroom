@@ -663,19 +663,61 @@ bool address_goes_along(const Operators &operators, uint32_t z)
            block_of(f, a) == block_of(f, z);
 }
 
+/* operand t of instruction q is a sum (or product) that a loop carries and q is its next value:
+   `t = x * y + t`, t not read again in q's block */
+bool operand_is_carried(const Operators &operators, uint32_t q, uint32_t t)
+{
+    vir::Function *f = operators.f;
+
+    if (f->insns[t].op != vir::Op::Bparam)
+        return false;
+    const vir::Block &header = f->blocks[block_of(f, t)],
+                     &here = f->blocks[block_of(f, q)];
+    const uint32_t place = t - header.first;
+    bool carried = false;
+
+    for (uint32_t i = 0; i < header.predecessor_count && !carried; i++) {
+        const uint32_t p = f->extra[header.predecessor_first + i];
+        const vir::Insn &jump =
+            f->insns[f->blocks[p].first + f->blocks[p].insn_count - 1];
+
+        carried = jump.op == vir::Op::Br && f->extra[jump.c + place] == q;
+    }
+    if (!carried)
+        return false;
+    for (uint32_t v = q + 1; v < here.first + here.insn_count; v++) {
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+            if (*o == t)
+                return false;
+    }
+    return true;
+}
+
 } // namespace
 
 /* a scalar floating-point add or multiply whose second operand dies here and whose first lives
    on (a hoisted constant): the operands trade places, so the tied first operand is the one that
    dies and no copy is needed (x86's two-address form overwrites it).  A load stays second: it
-   folds into the instruction as its memory operand. */
+   folds into the instruction as its memory operand.  A sum that a loop carries is first,
+   also when the loop's exit reads it too: the new one is then in the register the next round
+   reads. */
 bool commutative_swap(Operators &operators, uint32_t q)
 {
     vir::Insn &in = operators.f->insns[q];
 
     if ((in.op != vir::Op::Fadd && in.op != vir::Op::Fmul) ||
-        vir::type_is_vector(in.type) || in.b < operators.f->constant_count ||
-        operators.uses[in.b] != 1 ||
+        vir::type_is_vector(in.type) || in.b < operators.f->constant_count)
+        return false;
+    if (operand_is_carried(operators, q, in.a))
+        return false;
+    if (operand_is_carried(operators, q, in.b)) {
+        std::swap(in.a, in.b);
+        return true;
+    }
+    if (operators.uses[in.b] != 1 ||
         operators.f->insns[in.b].op == vir::Op::Load ||
         (in.a >= operators.f->constant_count && operators.uses[in.a] < 2))
         return false;
@@ -825,6 +867,9 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
              shift_immediate(operators, q) || low_lane_reenter(operators, q) ||
              lanes_again(operators, q) || float_broadcast(operators, q)))
             changed++;
+    if (!vir::cfg_build(
+            f)) /* (commutative_swap asks who goes to a loop's header) */
+        return changed;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (commutative_swap(operators, q))
             changed++;
