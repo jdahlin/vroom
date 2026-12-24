@@ -30,7 +30,9 @@
  *    `i < N` holds in the loop.  N may then be any value from outside the loop (`i < count`), and
  *    the compare reads N*S made in the preheader.  Only when i goes and has one scale, or a
  *    scale is none of an address's 1, 2, 4 and 8; when i goes and has several of those, they stay
- *    as they are, scales of one counter of 64 bits (S = 1).
+ *    as they are, scales of one counter of 64 bits (S = 1).  So they do when the loop's body reads i
+ *    as itself too (p[i] = q[i] + i): what reads it reads the low half of that counter, which costs less
+ *    than an extension for each access (x86-64: arm64's accesses extend their index themselves).
  * h gets a parameter o_S: i64, zext(init) * S from P, o_S + c*S from L.  It holds i * S at every
  * point h dominates, so each of those values reads it.  For an i32 counter whose only other readers
  * are its add (read only by L's br) and that compare (read only by the brif), i goes: the compare
@@ -80,6 +82,9 @@ struct Counter {
     bool
         drop; /* i and its add go, the compare reads the first scale's offset */
     bool widen_only; /* the only scale is 1: the scaled values stay */
+    /* widen_only: i goes, and what else reads it is behind this block's head and reads the
+       offset's low half made there; 0: nothing does */
+    uint32_t body;
 };
 
 bool ind_constant(const vir::Function *f, uint32_t v, uint64_t *k)
@@ -378,6 +383,8 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
                         }
                     }
                     other++;
+                    if (counter->body && !ind_dominates(f, counter->body, b))
+                        counter->body = 0;
                 }
                 if (counter->compare && *o == counter->compare)
                     compare_uses++;
@@ -428,7 +435,10 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
         counter->bounded ||
         (counter->most &&
          counter->scale[0] < (uint64_t{1} << 63) / counter->most);
-    counter->drop = exact && !other && compare_uses == 1 && next_uses == 1;
+    const bool exits = other && !counter->body;
+    counter->drop = exact && !exits && compare_uses == 1 && next_uses == 1;
+    if (!other)
+        counter->body = 0;
     if (counter->drop) {
         /* (a widening the scaled values alone read goes with i) */
         for (uint32_t v = 0; v < f->insn_count; v++)
@@ -439,6 +449,20 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
         tag[counter->compare] = IND_COMPARE;
     }
     return true;
+}
+
+/* the block that each round enters from the header, and nothing else does; 0: none */
+uint32_t ind_body(const vir::Function *f, const Counter *counter)
+{
+    const vir::Insn &br = f->insns[vir::block_terminator(f, counter->header)];
+
+    if (br.op != vir::Op::Brif)
+        return 0;
+    for (const uint32_t b : {br.b, br.c})
+        if (b != counter->header && f->blocks[b].predecessor_count == 1 &&
+            ind_dominates(f, b, counter->latch))
+            return b;
+    return 0;
 }
 
 /* the counter of parameter j of header h, if it is one */
@@ -482,7 +506,9 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     if (!counter->signed_only || ind_pays(*counter))
         return true;
     counter->widen_only = true;
-    return counter->drop && ind_uses_classify(f, counter) && counter->drop;
+    if (f->target == vir::Target::X8664linux)
+        counter->body = ind_body(f, counter);
+    return ind_uses_classify(f, counter) && counter->drop;
 }
 
 uint32_t ind_constant_insert(vir::Editor &ed, uint64_t k, uint32_t at)
@@ -533,8 +559,9 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
 
-        rebuilt[b] =
-            b == counter->header || b == counter->pre || b == counter->latch;
+        rebuilt[b] = b == counter->header || b == counter->pre ||
+                     b == counter->latch ||
+                     (counter->body && b == counter->body);
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++)
             rebuilt[b] = rebuilt[b] || tag[v];
     }
@@ -618,6 +645,12 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
                 offset[s] = ed.insert(
                     vir::Insn{.op = vir::Op::Bparam, .type = vir::Type::I64},
                     first);
+        if (counter->body && b == counter->body)
+            ed.replace(counter->value,
+                       ed.insert(vir::Insn{.op = vir::Op::Trunc,
+                                           .type = vir::Type::I32,
+                                           .a = offset[0]},
+                                 first));
         for (uint32_t v = body; v < t; v++) {
             if (tag[v] == IND_DROP)
                 continue;

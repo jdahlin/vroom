@@ -900,9 +900,10 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
 namespace
 {
 
-/* the vector whose register holds v's bits: under casts between vectors of one size, and for a
-   float that is a vector's low lane, when `scalar` allows it; v itself when it is no copy */
-uint32_t copied_vector(const vir::Function *f, uint32_t v, bool scalar)
+/* the value whose register holds v's bits: under casts between vectors of one size, and when
+   `scalar` allows it for a float that is a vector's low lane and for the low half of 64 bits, unless
+   f->scratch says that the half stays; v itself when it is no copy */
+uint32_t copied_value(const vir::Function *f, uint32_t v, bool scalar)
 {
     for (;;) {
         const vir::Insn &in = f->insns[v];
@@ -911,16 +912,19 @@ uint32_t copied_vector(const vir::Function *f, uint32_t v, bool scalar)
                           vir::type_is_vector(f->insns[in.a].type);
         const bool low = scalar && in.op == vir::Op::Vextract && !in.b &&
                          vir::register_class(in.type);
+        const bool half =
+            scalar && in.op == vir::Op::Trunc && in.type == vir::Type::I32 &&
+            f->insns[in.a].type == vir::Type::I64 && !f->scratch[v];
 
-        if (!cast && !low)
+        if (!cast && !low && !half)
             return v;
         v = in.a;
     }
 }
 
-/* in reads the low lane of a register, whatever is above it, and its own type says how much (a
+/* in reads the low part of a register, whatever is above it, and its own type says how much (a
    store and a compare take that from their operand's) */
-bool reads_low_lane(const vir::Insn &in)
+bool reads_low_part(const vir::Insn &in)
 {
     switch (in.op) {
     case vir::Op::Fadd:
@@ -928,8 +932,34 @@ bool reads_low_lane(const vir::Insn &in)
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
         return !vir::type_is_vector(in.type);
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+        return in.type == vir::Type::I32;
     default:
         return false;
+    }
+}
+
+/* f->scratch: the values that something reads, but for those that need the low part alone, when
+   `whole` asks for the others */
+void readers_mark(vir::Function *f, bool whole)
+{
+    memset(f->scratch, 0, size_t{f->insn_count} * 4);
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::OperandIterator it{};
+
+        if (whole && reads_low_part(f->insns[i]))
+            continue;
+        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
+            f->scratch[*p] = 1;
     }
 }
 
@@ -938,18 +968,20 @@ bool reads_low_lane(const vir::Insn &in)
 /* A cast between vectors is no instruction, but its result is a value of its own to the allocator:
    where both live on, a second register and a copy.  What reads the cast reads what it casts
    (arm64 does so with i2p and p2i), a scalar operation the vector that its operand is the low lane
-   of; the types no longer fit after this, which only the lowering sees. */
+   of.  So is the low half of a number (a counter of 64 bits that a sum reads as an int): what reads
+   it reads the number, when that leaves no reader of the half, else both registers live on.  The types no longer fit after this, which only the lowering sees. */
 VPRIV void x64_vir_copies_bypass(vir::Function *f)
 {
     bool changed = false;
 
+    readers_mark(f, true);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::OperandIterator it{};
-        const bool scalar = reads_low_lane(f->insns[i]);
+        const bool scalar = reads_low_part(f->insns[i]);
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));) {
-            const uint32_t v = copied_vector(f, *p, scalar);
+            const uint32_t v = copied_value(f, *p, scalar);
             changed |= v != *p;
             *p = v;
         }
@@ -957,19 +989,11 @@ VPRIV void x64_vir_copies_bypass(vir::Function *f)
     if (!changed)
         return;
     /* (a variable that was a copy nothing reads now is in what it was a copy of) */
-    if (f->debug_value_count) {
-        memset(f->scratch, 0, size_t{f->insn_count} * 4);
-        for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-            vir::OperandIterator it{};
-
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
-            for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
-                f->scratch[*p] = 1;
-        }
-    }
+    if (f->debug_value_count)
+        readers_mark(f, false);
     for (auto &record : common::vspan(f->debug_values, f->debug_value_count))
         if (record.value && !f->scratch[record.value])
-            record.value = copied_vector(f, record.value, true);
+            record.value = copied_value(f, record.value, true);
     vir::dead_values_remove(f);
     vir::function_compact(f);
 }
