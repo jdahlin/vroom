@@ -30,6 +30,11 @@ cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o)
     return c;
 }
 
+void ast_builder_floating_environment(cc::Context *c)
+{
+    c->floating_environment = true;
+}
+
 Ast *ast_builder_ast(cc::Context *c)
 {
     return &c->ast;

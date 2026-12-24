@@ -282,6 +282,8 @@ struct Context {
         [16]; /* #pragma GCC visibility push: the visibilities (string + 1), innermost last */
     int nvis;
     bool ms_struct; /* #pragma ms_struct on/off/reset */
+    bool
+        floating_environment; /* #pragma STDC FENV_ACCESS ON was seen (C's 7.6.1) */
     /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
     struct cc::Pweak *pweak;
     uint32_t npweak,

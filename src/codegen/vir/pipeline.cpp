@@ -135,6 +135,9 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     const VirbuildPass *t = virbuild_pass_list(&n);
     const bool measures = e->measures_inline_cost;
     n = std::min(n, end_row);
+    if (e->unit->options->rounding_math ||
+        e->compile_context->floating_environment)
+        e->vir_builder->f.flags |= vir::VirFunctionFlagFenv;
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 

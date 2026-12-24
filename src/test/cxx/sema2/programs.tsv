@@ -2325,6 +2325,7 @@ return-type-enumerator-using-directive	compiles
 returns	compiles
 reversed-member-ambiguity	compiles
 review-overload-cases	compiles
+rounding-mode-kept	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	compiles
 scalar-reference-from-class-with-conversion	compiles

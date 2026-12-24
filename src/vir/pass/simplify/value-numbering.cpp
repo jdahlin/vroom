@@ -285,32 +285,18 @@ void zero_memset_remember(State *state, uint32_t q)
 ValueEntry pure_key(const State *state, uint32_t q)
 {
     vir::Insn in = state->f->insns[q];
-    /* x86-64: index arithmetic from a dominating block is reused (the same address also lets
-       the numbering of loads see it) */
-    uint32_t generation = state->block;
+    /* a value of a dominating block is reused: every operation but a comparison, which is
+       tested where it is made (its flags are gone in another block, and it would be made a
+       value).  arm64's integers stay in their block */
+    uint32_t generation = 0;
+    const bool floating = vir::opcode_info(in.op).effects & vir::VirEffectF;
 
-    if (state->x64 && (in.type == vir::Type::I32 || in.type == vir::Type::I64 ||
-                       in.type == vir::Type::Ptr)) {
-        switch (in.op) {
-        case vir::Op::Ext:
-        case vir::Op::Trunc:
-        case vir::Op::Shl:
-        case vir::Op::Lshr:
-        case vir::Op::Mul:
-        case vir::Op::Add:
-        case vir::Op::Ptradd:
-        case vir::Op::P2i:
-        case vir::Op::I2p:
-            generation = 0;
-            break;
-        default:
-            break;
-        }
-    }
-    /* (a floating-point operation reads the environment, which only a write (a call, a store
-       through a pointer) may change: the same operation before the next write is one value,
-       as clang's IR does at the default environment) */
-    if (vir::opcode_info(in.op).effects & vir::VirEffectF)
+    if (in.op == vir::Op::Icmp || in.op == vir::Op::Fcmp ||
+        (!state->x64 && !floating))
+        generation = state->block;
+    /* (SPEC-vir.md 7.3: a floating-point operation reads an environment that only a write, a
+       call or a store through a pointer, may change, where the function says so) */
+    if (floating && (state->f->flags & vir::VirFunctionFlagFenv))
         generation = state->memory_generation;
     ValueEntry key = {.opcode = in.op,
                       .type = in.type,

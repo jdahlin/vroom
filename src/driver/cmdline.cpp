@@ -502,6 +502,13 @@ bool handle_no_fast_math(Job *job, const char *, const char *)
     return true;
 }
 
+bool handle_rounding_math(Job *job, const char *, const char *)
+{
+    job->fast_math = 0;
+    job->rounding_math = 1;
+    return true;
+}
+
 bool handle_no_math_errno(Job *job, const char *, const char *)
 {
     job->math_flags = (job->math_flags | 2) & ~16;
@@ -1006,8 +1013,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            ArgKind::Flag, handle_math_errno),
     opt_flag(OptionGroup::Optimization, "-fno-unsafe-math-optimizations",
              nullptr, &Job::fast_math, 0),
-    opt_flag(OptionGroup::Optimization, "-frounding-math", nullptr,
-             &Job::fast_math, 0),
+    opt_fn(OptionGroup::Optimization, "-frounding-math", nullptr, nullptr,
+           ArgKind::Flag, handle_rounding_math),
     opt_flag(OptionGroup::Optimization, "-fsigned-zeros", nullptr,
              &Job::fast_math, 0),
     opt_flag(OptionGroup::Optimization, "-ftrapping-math", nullptr,

@@ -38,6 +38,9 @@ namespace cc
 /* a translation unit's AST, its tables made as C's are for o's target; p
    receives codegen's diagnostics and gives -g's lines */
 cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o);
+/* a pragma says that code may read or change the floating-point environment: no operation that
+   reads it is merged with another or moved past a call */
+void ast_builder_floating_environment(cc::Context *c);
 /* the AST to read (the first member of cc) */
 Ast *ast_builder_ast(cc::Context *c);
 /* generate code for the symbols added with ast_builder_toplevel (as

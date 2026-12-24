@@ -140,7 +140,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.cpp`):
    removes.
 5. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
    `simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp`, on VIR after `canon`):
-   algebraic rules, value numbering over the dominator tree (a load's entry is keyed by its
+   algebraic rules, value numbering over the dominator tree (x86-64: every operation but a
+   comparison; arm64: integers within a block; floating point also past calls, as clang, unless
+   `-frounding-math` or a `#pragma STDC FENV_ACCESS ON` in the unit marks the function `fenv`; a load's entry is keyed by its
    address, width and sign extension, not its result type: an i32 and an i64 load of the same
    bytes with the same extension find each other, subject to the memory checks), loads forwarded from stores and
    earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
