@@ -294,7 +294,12 @@ what a program means.
 outside memory, and never a slot that is not exposed.
 
 6.6 Null is an ordinary address unless the function has `VF_NULLINVALID`; then
-an access at address 0 is immediate UB.
+an access at address 0 is immediate UB.  One pass assumes more, in every
+function: `null-checks` takes an access less than 4096 bytes from address 0, on
+either side, to trap, so that nothing behind it runs with that pointer null.
+`-fno-delete-null-pointer-checks` leaves the pass out, for code that has memory
+there (the Linux kernel).  The interpreter lets such an access be (13.10), so
+an equivalence run of that pass must not be given an argument that makes one.
 
 6.7 `p2i` gives the address. `i2p` gives a pointer to that address based on
 the exposed set. No rule equates `i2p(p2i(p))` with `p` (the simplifier does,
