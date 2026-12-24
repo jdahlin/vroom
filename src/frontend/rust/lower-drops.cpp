@@ -64,8 +64,17 @@ Owned *FunctionLowering::owned_local(Local *local, bool make)
     return local->owned;
 }
 
+static bool is_temporary(const Owned &place)
+{
+    const Owned *whole = &place;
+    while (whole->parent)
+        whole = whole->parent;
+    return !whole->local;
+}
+
 /* the place e names, if it is a variable's or a part of one that can be moved
-   out of; make: it is, now */
+   out of; make: it is, now.  A temporary's parts are made as they are asked
+   for */
 Owned *FunctionLowering::owned_place(const Expression *e, bool make)
 {
     if (e->adjustment != Adjustment::None)
@@ -75,6 +84,12 @@ Owned *FunctionLowering::owned_place(const Expression *e, bool make)
     const bool is_content = e->kind == Expression::Kind::Dereference &&
                             !e->callee && !e->peeled &&
                             program.is_box(*e->left->type);
+    if (!CrateLowering::is_place(*e)) {
+        for (size_t i = scheduled.size(); i-- > 0;)
+            if (scheduled[i].value && scheduled[i].value->temporary == e)
+                return scheduled[i].value;
+        return nullptr;
+    }
     if (!is_content && (e->kind != Expression::Kind::Field || e->peeled))
         return nullptr;
     Owned *whole = owned_place(e->left, make);
@@ -86,7 +101,7 @@ Owned *FunctionLowering::owned_place(const Expression *e, bool make)
         kind = Owned::Kind::Content;
         index = 0;
     }
-    if (make)
+    if (make || is_temporary(*whole))
         return make_part(*whole, kind, 0, index);
     return find_part(*whole, kind, 0, index);
 }
@@ -99,7 +114,8 @@ bool FunctionLowering::can_move(const Expression &e) const
     if (e.kind == Expression::Kind::Path)
         return e.local != nullptr;
     if (e.kind == Expression::Kind::Dereference)
-        return !e.callee && program.is_box(*e.left->type) && can_move(*e.left);
+        return !e.callee && !e.peeled && program.is_box(*e.left->type) &&
+               can_move(*e.left);
     return e.kind == Expression::Kind::Field && !e.peeled && can_move(*e.left);
 }
 
@@ -112,7 +128,7 @@ Value FunctionLowering::address_of(const Owned &place)
     const Owned &whole = *place.parent;
     const Value at = address_of(whole);
     if (place.kind == Owned::Kind::Content)
-        return load(types.pointer(place.type, true), at);
+        return box_pointer(whole.type, at);
     return b.offset(at, offset_in(whole.type, place.variant, place.index));
 }
 
@@ -180,7 +196,7 @@ void FunctionLowering::plan_value(const Expression &e, Owned *place,
 {
     if (!can_move(e) && moves(p))
         refuse_move(e.at);
-    if (!place || place->local || place->parent || b.is_terminated())
+    if (!place || !is_temporary(*place) || b.is_terminated())
         return;
     plan_pattern(place, p);
     set_flags(*place, true);
@@ -653,7 +669,7 @@ void FunctionLowering::drop_part(Type *whole, Type *t, Value address,
 void FunctionLowering::drop_box(Type *t, Value address, const Owned *place)
 {
     Type *content = t->arguments[0];
-    const Value pointer = load(types.pointer(content, true), address);
+    const Value pointer = box_pointer(t, address);
     if (place)
         drop_owned(*place->first);
     else

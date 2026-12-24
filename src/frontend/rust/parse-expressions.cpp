@@ -288,9 +288,25 @@ Expression *Parser::binary(uint32_t least)
     return left;
 }
 
+/* box value */
+bool Parser::at_box() const
+{
+    if (!at_word("box") || !unit.is_in_core(current.at))
+        return false;
+    const TokenKind after = ahead(1).kind;
+    return after == TokenKind::Identifier || after == TokenKind::LeftBracket ||
+           after == TokenKind::Integer || after == TokenKind::OpenGroup;
+}
+
 Expression *Parser::unary()
 {
     Location where = current.at;
+    if (at_box()) {
+        advance();
+        Expression *e = make(Expression::Kind::Box, where);
+        e->left = binary(precedence::Cast + 1);
+        return e;
+    }
     if (at(TokenKind::Minus) || at(TokenKind::Not) || at(TokenKind::Star)) {
         Expression::Kind kind = Expression::Kind::Negate;
         if (at(TokenKind::Not))
@@ -308,7 +324,16 @@ Expression *Parser::unary()
             split(TokenKind::And);
         } else {
             advance();
-            e->is_mutable = take(TokenKind::Mut);
+            const TokenKind after = ahead(1).kind;
+            if (at_word("raw") &&
+                (after == TokenKind::Const || after == TokenKind::Mut)) {
+                advance();
+                e->is_raw = true;
+                e->is_mutable = at(TokenKind::Mut);
+                advance();
+            } else {
+                e->is_mutable = take(TokenKind::Mut);
+            }
         }
         e->left = binary(precedence::Cast + 1);
         return e;

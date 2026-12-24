@@ -496,7 +496,11 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         if (!m->is_block)
             break;
     }
-    return search.in_module(unit.core, name);
+    for (const Module *m : {unit.core, unit.alloc, unit.standard})
+        if (m)
+            if (const MacroRules *found = search.in_module(m, name))
+                return found;
+    return nullptr;
 }
 
 bool may_be_built_in(const Unit &unit, const Path &path)

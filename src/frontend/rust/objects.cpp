@@ -395,6 +395,30 @@ Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
     return make_fat(v, b.convert(table, Scalar::Ptr, Scalar::U64), into);
 }
 
+/* a struct around a pointer, as the same around one with a length or table:
+   the other fields are as they were */
+Value FunctionLowering::unsize_struct(Value v, Type *from, Type *to, Value into)
+{
+    if (b.is_terminated())
+        return anything(to, into);
+    if (!into.id)
+        into = slot_of(to);
+    const List<FieldLayout> &old = program.layout_of(from).variants[0];
+    const List<FieldLayout> &made = program.layout_of(to).variants[0];
+    for (uint32_t i = 0; i < old.count; i++) {
+        const Value part = b.offset(v, static_cast<int64_t>(old[i].offset));
+        const Value at = b.offset(into, static_cast<int64_t>(made[i].offset));
+        Type *type = old[i].type;
+        if (type == made[i].type || !program.layout_of(type).size)
+            store(type, at, load(type, part));
+        else if (type->is(Type::Kind::Adt))
+            unsize_struct(part, type, made[i].type, at);
+        else
+            unsize(load(type, part), type->element, made[i].type->element, at);
+    }
+    return into;
+}
+
 /* the how manieth word of the table that the reference `object` has */
 Value FunctionLowering::table_part(Scalar s, Value object, uint32_t part)
 {

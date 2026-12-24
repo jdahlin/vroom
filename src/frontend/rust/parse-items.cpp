@@ -126,7 +126,7 @@ static constexpr auto hints = std::to_array<const char *>(
 /* ... and of core's, by its beginning */
 static constexpr auto core_hints = std::to_array<const char *>(
     {"stable", "unstable", "rustc_", "fundamental", "allow_internal_unstable",
-     "may_dangle", "prelude_import", "no_core"});
+     "may_dangle", "prelude_import", "no_core", "needs_allocator"});
 
 static bool is_hint(const Unit &unit, Name name, bool in_core)
 {
@@ -265,6 +265,9 @@ void Parser::attribute(Attributes &given)
             return;
         }
         advance();
+        /* (core's atomic types, as aligned as the number they have) */
+        if (scope->in_core && take(TokenKind::Comma))
+            skip_attribute_arguments();
         expect(TokenKind::RightParenthesis);
     } else {
         given.is_never_null =
@@ -367,11 +370,15 @@ bool Parser::configuration()
     }
     Name name = identifier();
     if (take(TokenKind::Equal)) {
+        /* (a macro's $value:literal) */
+        const bool is_group = take(TokenKind::OpenGroup);
         const char *text = static_cast<const char *>(
             static_cast<const void *>(current.text.items));
         bool holds = at(TokenKind::String) &&
                      target_has(unit, name, {text, current.text.count});
         expect(TokenKind::String);
+        if (is_group)
+            expect(TokenKind::CloseGroup);
         return holds;
     }
     if (!at(TokenKind::LeftParenthesis)) {
@@ -561,6 +568,7 @@ Generics Parser::generics()
     if (!take(TokenKind::Less))
         return {};
     while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
+        attributes();
         if (take(TokenKind::Lifetime)) {
             if (take(TokenKind::Colon)) {
                 while (take(TokenKind::Lifetime))
@@ -776,12 +784,14 @@ Function *Parser::function(bool in_block)
 /* extern "C" { fn f(...); static X: T; } */
 void Parser::external_block()
 {
-    bool intrinsics = false;
+    bool intrinsics = false, is_rust = false;
     if (at(TokenKind::String)) {
         List<uint8_t> abi = current.text;
         /* ("intrinsic", "rust-intrinsic") */
         intrinsics = scope->in_core && (abi.count == 9 || abi.count == 14);
-        if (!intrinsics && (abi.count != 1 || abi[0] != 'C'))
+        /* ("Rust": alloc's own, which std has) */
+        is_rust = scope->in_core && abi.count == 4;
+        if (!intrinsics && !is_rust && (abi.count != 1 || abi[0] != 'C'))
             unsupported("this calling convention");
         else
             advance();
@@ -829,7 +839,8 @@ void Parser::external_block()
                 f->body->refused = "this intrinsic";
             }
         } else {
-            f->is_c = f->keeps_name = true;
+            f->is_c = !is_rust;
+            f->keeps_name = true;
         }
         unit.functions.append(f);
     }
@@ -1269,8 +1280,14 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->name = identifier();
     t->generics = generics();
     bool unused = false;
-    if (take(TokenKind::Colon))
-        bounds(t->supertraits, unused);
+    if (take(TokenKind::Colon)) {
+        OwnedArray<Predicate> predicates;
+        for (const Predicate &p : t->generics.predicates)
+            predicates.append(p);
+        bounds_of(named_type(unit.intern("Self"), t->at), t->supertraits,
+                  unused, predicates);
+        t->generics.predicates = unit.pool.list(predicates);
+    }
     where_clause(t->generics);
     /* (where Self: A is trait B: A) */
     OwnedArray<Path *> supertraits;
@@ -1367,6 +1384,8 @@ void Parser::implementation()
     }
     where_clause(i->generics);
     expect(TokenKind::LeftBrace);
+    Attributes own;
+    inner_attributes(own);
     Members members;
     implementation_members(i, members);
     expect(TokenKind::RightBrace);
@@ -1607,6 +1626,8 @@ void Parser::known_item(const Attributes &given)
         /* (its own body only calls itself: the compiler makes it) */
         if (given.lang && unit.is_named(given.lang, "drop_in_place"))
             f->intrinsic = Intrinsic::DropInPlace;
+        if (given.lang)
+            unit.lang_items.append({.name = given.lang, .function = f});
         if (f->has_self)
             unit.error(f->at, nullptr,
                        "`self` parameter is only allowed in associated "

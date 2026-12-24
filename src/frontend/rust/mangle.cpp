@@ -60,7 +60,12 @@ void Mangler::crate(const Module &root)
 {
     out.append('C');
     if (root.in_core) {
-        identifier("core", 4);
+        std::string_view name = "core";
+        if (&root == program.unit.alloc)
+            name = "alloc";
+        else if (&root == program.unit.standard)
+            name = "std";
+        identifier(name.data(), static_cast<uint32_t>(name.size()));
         return;
     }
     const char *base = unit.sources[unit.main_source].path;

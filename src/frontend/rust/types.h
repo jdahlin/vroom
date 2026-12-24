@@ -29,8 +29,9 @@ struct Layout {
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
     /* an enum of a pointer, or a number that is not 0, or nothing has no tag:
-       that is 0 in the variant that is not pointer_variant */
+       that, at niche_offset, is 0 in the variant that is not pointer_variant */
     bool is_tagless = false;
+    uint64_t niche_offset = 0;
     codegen::gen::Scalar niche = codegen::gen::Scalar::Ptr;
     uint32_t pointer_variant = 0;
 };

@@ -173,6 +173,8 @@ struct Owned {
     Type *type = nullptr;
     /* a Whole's */
     Local *local = nullptr;
+    /* ... or a temporary's: what it is the value of, if it is reached there */
+    const Expression *temporary = nullptr;
     Value address;
     /* a Field's: an array's have no variant */
     uint32_t variant = 0, index = 0;
@@ -281,6 +283,9 @@ class FunctionLowering
     Value borrow(Expression *e, bool is_mutable, Value into);
     Value evaluate_path(Expression *e, Value into);
     Value moved(Expression *e, Value into);
+    Type *box_behind(const Expression &e);
+    Value box_pointer(Type *box, Value address);
+    Value evaluate_box(Expression *e, Value into);
     Value evaluate_constant(Constant &c, Type *t, Value into);
     /* where the constant is that e names, or 0 */
     Symbol constant_of(const Expression &e);
@@ -439,6 +444,7 @@ class FunctionLowering
     Value call_callable(Expression *e, Value into);
     /* a reference to a `from` as one to the slice or object `to` */
     Value unsize(Value v, Type *from, Type *to, Value into);
+    Value unsize_struct(Value v, Type *from, Type *to, Value into);
     Value call_dispatched(Type *definition, const Value *arguments, Value into);
     Value table_part(Scalar s, Value object, uint32_t part);
     Value call_closure(Expression *e, Value into);

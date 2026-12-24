@@ -183,6 +183,15 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (definition->symbol)
         return definition->symbol;
     const Function &f = *definition->function;
+    /* (what alloc leaves to the program: std has it) */
+    if (!f.body && !f.trait && f.module->in_core && program.unit.standard)
+        for (Function *own : program.unit.functions)
+            if (own->body && own->module == program.unit.standard &&
+                own->name == f.name) {
+                definition->symbol =
+                    function_symbol(program.types.definition(own, {}));
+                return definition->symbol;
+            }
     if (f.trait && !f.body)
         program.unit.unsupported(
             f.at, "the address of this function of a trait object");

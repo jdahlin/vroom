@@ -173,7 +173,7 @@ bool Program::parts_need_drop(Type *t)
     if (t->is(Type::Kind::Tuple))
         for (Type *element : t->arguments)
             found = found || needs_drop(element);
-    if (t->is(Type::Kind::Array))
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
         found = needs_drop(t->element);
     if (t->is(Type::Kind::Closure))
         for (const Capture &c : t->closure->captures)
@@ -754,18 +754,27 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
         List<Type *> arguments;
         if (!match_impl(*i, wanted, arguments))
             continue;
+        List<TypeTable::Found> with_it;
         if (commits)
-            found = types.found_since(mark);
+            with_it = types.found_since(mark);
         types.undo(mark);
         if (i->is_default) {
             out.general = i;
             out.general_arguments = arguments;
-            if (only)
+        }
+        /* (of an impl and one that specializes it the second is meant, once
+           it is known that it is for these types) */
+        if (only) {
+            if (!only->is_default && !i->is_default)
+                return Match::Several;
+            const bool is_special = overlaps(*i, *only);
+            if (!is_special && !overlaps(*only, *i))
+                return Match::Several;
+            if (is_special == is_open)
                 continue;
         }
-        if (only && !only->is_default)
-            return Match::Several;
         only = i;
+        found = with_it;
         out.impl = i;
         out.arguments = arguments;
         if (!is_open && !wanted.trait->is_specialized)

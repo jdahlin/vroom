@@ -320,14 +320,21 @@ void CaptureWalk::place(Expression *e, Use use)
                 (part == e->right || e->right->kind == Expression::Kind::Range))
                 value(part);
         return;
-    default:
+    default: {
         if (e->callee) {
             /* (deref_mut is called where it is written to) */
             through(e->left, e->peeled, std::min(use, Use::Write));
             return;
         }
-        through(e->left, 1, use);
+        const Type *t = TypeTable::known(e->left->type);
+        for (uint32_t i = 0; i < e->peeled; i++)
+            t = TypeTable::known(t->element);
+        if (program.is_box(*t))
+            through(e->left, e->peeled, use);
+        else
+            through(e->left, 1, use);
         return;
+    }
     }
 }
 
@@ -559,8 +566,18 @@ void Checker::finish_closure_use(Expression *e)
         return;
     }
     if (e->adjustment == Adjustment::Unsize) {
-        Type *object = TypeTable::known(e->adjusted->element);
-        Type *f = TypeTable::known(e->type->element);
+        Type *object = e->adjusted, *f = e->type;
+        /* (what the one pointer in a Pin<Box<dyn A>> is to) */
+        while (object->is(Type::Kind::Adt) && f->is(Type::Kind::Adt) &&
+               object->adt == f->adt) {
+            object = TypeTable::known(object->arguments[0]);
+            f = TypeTable::known(f->arguments[0]);
+        }
+        if (object->is(Type::Kind::Reference) ||
+            object->is(Type::Kind::Pointer)) {
+            object = TypeTable::known(object->element);
+            f = TypeTable::known(f->element);
+        }
         if (object->is(Type::Kind::Object) && object->trait &&
             f->is(Type::Kind::Closure)) {
             const TraitRef wanted = program.principal_of(*object, f);

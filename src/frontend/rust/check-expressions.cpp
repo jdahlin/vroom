@@ -20,6 +20,44 @@ void Checker::adjust(Expression *e, Adjustment how, Type *to)
     e->adjusted = to;
 }
 
+/* e, a struct around a pointer, as `to`, the same around one to an array's
+   slice or to an object: Box<[T; 2]> as Box<[T]>, Pin<Box<T>> as
+   Pin<Box<dyn A>> */
+bool Checker::coerce_struct(Expression *e, Type *from, Type *to)
+{
+    if (!from->is(Type::Kind::Adt) || !to->is(Type::Kind::Adt) ||
+        from->adt != to->adt || !program.is_coercible(*from))
+        return false;
+    const size_t mark = types.mark();
+    for (uint32_t i = 1; i < from->arguments.count; i++)
+        if (!types.unify(from->arguments[i], to->arguments[i])) {
+            types.undo(mark);
+            return false;
+        }
+    Type *element = settled(from->arguments[0]);
+    Type *wanted = settled(to->arguments[0]);
+    if (element->is(Type::Kind::Reference) &&
+        wanted->is(Type::Kind::Reference) &&
+        element->is_mutable == wanted->is_mutable) {
+        element = settled(element->element);
+        wanted = settled(wanted->element);
+    }
+    bool holds = false;
+    if (wanted->is(Type::Kind::Slice) && element->is(Type::Kind::Array)) {
+        holds = types.unify(element->element, wanted->element);
+        if (holds)
+            adjust(e, Adjustment::Unsize, to);
+    } else if (!coerce_struct(e, element, wanted)) {
+        holds = coerce_to_object(e, element, wanted, to);
+    } else {
+        holds = true;
+        adjust(e, Adjustment::Unsize, to);
+    }
+    if (!holds)
+        types.undo(mark);
+    return holds;
+}
+
 /* e, a reference or pointer to a value of type `from`, as one to the object
    `to`; false: the type cannot be one, which is reported if it has not the
    trait */
@@ -184,7 +222,9 @@ bool Checker::coerce(Expression *e, Type *to)
         adjust(e, Adjustment::FunctionValue, to);
         return true;
     }
-    return types.unify(e->type, to);
+    if (types.unify(e->type, to))
+        return true;
+    return coerce_struct(e, from, to);
 }
 
 void Checker::demand(Expression *e, Type *to)
@@ -248,6 +288,9 @@ bool Checker::is_place(const Expression *e) const
 /* what t's impl of Deref leads to, by a call of `callee`; null: it has none */
 Type *Checker::dereferenced(Type *t, bool is_mutable, Type *&callee)
 {
+    callee = nullptr;
+    if (program.is_box(*t))
+        return settled(t->arguments[0]);
     const Trait *wanted = program.dereference_trait;
     const char *name = "deref";
     if (is_mutable) {
@@ -336,7 +379,10 @@ void Checker::require_mutable(Expression *e, Location at)
             }
         } else {
             through = TypeTable::known(used_type(e->left));
-            break;
+            for (uint32_t i = 0; i < e->peeled; i++)
+                through = TypeTable::known(through->element);
+            if (!program.is_box(*through))
+                break;
         }
         [[fallthrough]];
     case Expression::Kind::Field:
@@ -1046,6 +1092,21 @@ Type *Checker::check_kind(Expression *e, Type *expected)
                    spelled.c_str());
         return types.unknown();
     }
+    case Expression::Kind::Box: {
+        Type *element = nullptr;
+        if (expected) {
+            expected = TypeTable::known(expected);
+            if (program.is_box(*expected) &&
+                !TypeTable::known(expected->arguments[0])->is_unsized())
+                element = expected->arguments[0];
+        }
+        if (!program.box) {
+            unit.unsupported(e->at, "`box` without alloc");
+            return types.unknown();
+        }
+        check(e->left, element);
+        return program.box_of(used_type(e->left));
+    }
     case Expression::Kind::Borrow: {
         Type *element = nullptr;
         if (expected) {
@@ -1057,6 +1118,10 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         element = check(e->left, element);
         if (e->is_mutable && is_place(e->left))
             require_mutable(e->left, e->at);
+        if (e->is_raw && !is_place(e->left))
+            unit.error(e->at, "E0745", "cannot take address of a temporary");
+        if (e->is_raw)
+            return types.pointer(element, e->is_mutable);
         return types.reference(element, e->is_mutable);
     }
     case Expression::Kind::Binary:

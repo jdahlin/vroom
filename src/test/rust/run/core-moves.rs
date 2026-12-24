@@ -1,4 +1,4 @@
-// rust-run-needs: core
+/* rust-run-needs: core */
 // The same through closures, patterns, RefCell's guards and ManuallyDrop.
 use std::cell::{Cell, RefCell}; use std::mem;
 struct D(u32);

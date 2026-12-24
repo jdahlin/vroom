@@ -132,6 +132,7 @@ struct LangItem {
     Name name;
     Trait *trait = nullptr;
     Adt *adt = nullptr;
+    Function *function = nullptr;
 };
 
 struct Place {
@@ -171,10 +172,12 @@ class Unit
     OwnedArray<Import *> imports;
     OwnedArray<LangItem> lang_items;
 
-    /* the crate; core; the library's items in it (prelude.cpp); what every
-       module has without a `use`; the crates' names */
-    Module *root = nullptr, *core = nullptr, *library = nullptr,
-           *std_prelude = nullptr, *externs = nullptr;
+    /* the crate; core, alloc and std, the last two null without core's files;
+       the library's items in core (prelude.cpp); what every module has
+       without a `use`; the crates' names */
+    Module *root = nullptr, *core = nullptr, *alloc = nullptr,
+           *standard = nullptr, *library = nullptr, *std_prelude = nullptr,
+           *externs = nullptr;
     uint32_t blocks_numbered = 0;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
@@ -205,10 +208,9 @@ class Unit
     /* the file added to the sources; false: it cannot be read (errno) */
     bool load(const char *path, uint32_t &source);
     bool is_readable(const char *path) const;
-    /* (once the crate's own text is there) */
     bool is_in_core(Location at) const
     {
-        return at.at < sources[main_source].base;
+        return !main_source || at.at < sources[main_source].base;
     }
     Place place_of(Location at);
     /* a token as it is written */
@@ -268,6 +270,7 @@ bool sees(const Module *from, Visibility visibility);
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
 std::string_view prelude_source(bool has_core);
+std::string_view standard_source();
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);

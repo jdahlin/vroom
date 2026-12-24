@@ -543,6 +543,7 @@ struct Expression {
         Not,
         Dereference,
         Borrow,
+        Box, /* box left: alloc's own syntax */
         Binary,
         LogicalAnd,
         LogicalOr,
@@ -578,6 +579,7 @@ struct Expression {
     bool is_inclusive = false;
     bool is_parenthesized = false;
     bool is_move = false;          /* a closure's */
+    bool is_raw = false;           /* a Borrow that is &raw */
     bool is_labeled_block = false; /* a Loop that is one */
     Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;

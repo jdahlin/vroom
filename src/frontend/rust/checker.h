@@ -133,6 +133,7 @@ class Checker
     bool coerce(Expression *e, Type *to);
     bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);
+    bool coerce_struct(Expression *e, Type *from, Type *to);
     void adjust(Expression *e, Adjustment how, Type *to);
     Type *check_kind(Expression *e, Type *expected);
     Type *check_integer(Expression *e, Type *expected);

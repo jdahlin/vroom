@@ -14,9 +14,9 @@ namespace rust
 {
 
 /* whether the sysroot has core's sources (rustup's rust-src).  path: the
-   stand-in's, as if it were next to them */
+   stand-in's, as if it were next to them; alloc: that crate's file */
 static bool find_core(Unit &unit, const CompileOptions &options,
-                      const char *&path)
+                      const char *&path, const char *&alloc)
 {
     constexpr std::string_view sources =
         "/lib/rustlib/src/rust/library/core/src/";
@@ -29,7 +29,15 @@ static bool find_core(Unit &unit, const CompileOptions &options,
     if (!unit.is_readable(unit.pool.text(directory, length, "", 0, "lib.rs")))
         return false;
     path = unit.pool.text(directory, length, "", 0, "<core>");
+    alloc = unit.pool.text(directory, length, "", 0, "../../alloc/src/lib.rs");
     return true;
+}
+
+static Module *library_crate(Unit &unit)
+{
+    auto *root = unit.pool.make<Module>();
+    root->in_core = true;
+    return root;
 }
 
 /* core and the crate as modules, parsed, and their names bound */
@@ -40,22 +48,42 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     unit.core->in_core = true;
     unit.root = unit.pool.make<Module>();
     unit.externs = unit.pool.make<Module>();
-    /* (alloc's part of the library is not there yet) */
-    for (const char *name : {"core", "std"})
-        unit.define(unit.externs, unit.intern(name))->submodule = unit.core;
     const char *path = "<core>";
-    bool has_core = find_core(unit, options, path);
+    const char *alloc = "";
+    bool has_core = find_core(unit, options, path, alloc);
+    if (has_core) {
+        unit.alloc = library_crate(unit);
+        unit.standard = library_crate(unit);
+    }
+    Module *standard = unit.standard;
+    unit.define(unit.externs, unit.intern("core"))->submodule = unit.core;
+    if (has_core)
+        unit.define(unit.externs, unit.intern("alloc"))->submodule = unit.alloc;
+    else
+        standard = unit.core;
+    unit.define(unit.externs, unit.intern("std"))->submodule = standard;
     std::string_view library = prelude_source(has_core);
     parse_crate(unit, unit.add_source(path, library.data(), library.size()),
                 unit.core);
+    if (has_core) {
+        uint32_t source = 0;
+        if (!unit.load(alloc, source)) {
+            dprintf(options.errfd, "error: couldn't read `%s`: %s\n", alloc,
+                    strerror(errno));
+            return false;
+        }
+        parse_crate(unit, source, unit.alloc);
+        library = standard_source();
+        parse_crate(unit,
+                    unit.add_source("<std>", library.data(), library.size()),
+                    unit.standard);
+    }
     if (unit.errors)
         return false;
     for (Module *m : unit.modules) {
-        if (m->parent != unit.core)
-            continue;
-        if (unit.is_named(m->name, "prelude"))
+        if (m->parent == standard && unit.is_named(m->name, "prelude"))
             unit.std_prelude = m;
-        else if (unit.is_named(m->name, "__library"))
+        if (m->parent == unit.core && unit.is_named(m->name, "__library"))
             unit.library = m;
     }
     VCHECK(unit.std_prelude && unit.library);

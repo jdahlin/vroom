@@ -113,6 +113,34 @@ void Program::number_variants(Adt &a)
         unit.unsupported(a.at, "a discriminant that is no C int");
 }
 
+/* a part of t that is never 0: where it is, in an enum of a t */
+bool Program::find_nonzero(Type *t, Layout &in)
+{
+    if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Function))
+        return true;
+    /* (core's NonNull, NonZeroU8 and so on) */
+    if (t->is(Type::Kind::Adt) && t->adt->is_never_null) {
+        const Type *own = types.known(field_type(t, t->adt->variants[0], 0));
+        const bool is_number = own->is(Type::Kind::Integer) && !own->is_wide();
+        if (is_number)
+            in.niche = scalar_of(*own);
+        return own->is(Type::Kind::Pointer) || is_number;
+    }
+    if (!t->is(Type::Kind::Tuple) &&
+        (!t->is(Type::Kind::Adt) || t->adt->is_enum || t->adt->is_union ||
+         is_lang(*t, "unsafe_cell")))
+        return false;
+    const Layout &layout = layout_of(t);
+    if (has_infinite_type || layout.variants.empty())
+        return false;
+    for (const FieldLayout &part : layout.variants[0])
+        if (find_nonzero(part.type, in)) {
+            in.niche_offset += part.offset;
+            return true;
+        }
+    return false;
+}
+
 /* the one field of an enum that needs no tag: the other variant has none */
 bool Program::is_nullable(Type *t, Layout &made)
 {
@@ -129,16 +157,7 @@ bool Program::is_nullable(Type *t, Layout &made)
         !a.variants[1 - with].fields.empty())
         return false;
     Type *field = types.known(field_type(t, a.variants[with], 0));
-    made.is_tagless =
-        field->is(Type::Kind::Reference) || field->is(Type::Kind::Function);
-    /* (core's NonNull, NonZeroU8 and so on) */
-    if (field->is(Type::Kind::Adt) && field->adt->is_never_null) {
-        const Type *own = field_type(field, field->adt->variants[0], 0);
-        const bool is_number = own->is(Type::Kind::Integer) && !own->is_wide();
-        made.is_tagless = own->is(Type::Kind::Pointer) || is_number;
-        if (is_number)
-            made.niche = scalar_of(*own);
-    }
+    made.is_tagless = find_nonzero(field, made);
     made.pointer_variant = with;
     return made.is_tagless;
 }

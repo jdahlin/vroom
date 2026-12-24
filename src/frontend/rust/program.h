@@ -316,8 +316,12 @@ class Program
         return box && t.adt == box;
     }
     /* core's Box, and what gives its memory back; null: alloc is not there */
-    const Adt *box = nullptr;
-    Function *box_free = nullptr;
+    Adt *box = nullptr;
+    Function *box_free = nullptr, *box_allocate = nullptr;
+    /* a pointer to a `from`, in a struct that can be made one to a `to` */
+    bool is_coercible(const Type &t) const;
+    Type *box_of(Type *content);
+    const Trait *coerce_trait = nullptr;
     /* whether a shared reference to a t may change it */
     bool has_cell(Type *t);
     bool parts_need_drop(Type *t);
@@ -384,6 +388,7 @@ class Program
                           bool uses_defaults);
     Layout *laid_out(Type *t);
     bool is_nullable(Type *t, Layout &made);
+    bool find_nonzero(Type *t, Layout &in);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
                       Layout &in);
     Type *stated_type(const Expression &e, const Environment &in);

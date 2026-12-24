@@ -929,7 +929,8 @@ void Checker::erase()
             if (helper)
                 helper = types.erase(helper);
         for (DereferenceStep &step : e->steps)
-            step.callee = types.erase(step.callee);
+            if (step.callee)
+                step.callee = types.erase(step.callee);
     }
     for (Pattern *p : patterns)
         p->type = types.erase(p->type);
@@ -991,7 +992,8 @@ bool Checker::finish(uint32_t errors_before)
             if (helper)
                 helper = types.resolve(helper, true);
         for (DereferenceStep &step : e->steps)
-            step.callee = types.resolve(step.callee, true);
+            if (step.callee)
+                step.callee = types.resolve(step.callee, true);
         bool is_open = e->type->has_unknown ||
                        (e->adjusted && e->adjusted->has_unknown) ||
                        (e->callee && e->callee->has_unknown);
