@@ -129,22 +129,14 @@ class LookupResult
     [[nodiscard]] Optional<BaseUsing> base_using() const;
     /* the scope where the lookup stopped, if it found anything */
     [[nodiscard]] Optional<Scope> scope() const;
-    /* [basic.lookup.unqual]: the declarations are of several scopes that a
-       using-directive or an inline namespace joins */
-    [[nodiscard]] bool of_several_scopes() const
-    {
-        return several;
-    }
-    /* `d`, a visible member of its scope of this name that was declared
-       after those before it in the scope, is among those found */
-    [[nodiscard]] bool declares(Declaration d) const
-    {
-        return found && !several && d.scope() == found->scope() &&
-               (!bound || d.index().precedes(*bound));
-    }
     /* [temp.dep.candidate]: of these, the declarations made before
        `limit` (the lookup as it was at a template's definition) */
     [[nodiscard]] LookupResult declared_before(DeclarationIndex limit) const;
+    /* the declarations of `name` that `region` itself has */
+    static LookupResult in(Scope region, Name name)
+    {
+        return LookupResult(region.introduction(name));
+    }
     /* [class.pre]/2: `c` by its injected-class-name, a public member of
        itself */
     static LookupResult injected_class_name(Class c);

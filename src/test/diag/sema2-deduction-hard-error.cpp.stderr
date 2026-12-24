@@ -1,2 +1,4 @@
 sema2-deduction-hard-error.cpp:4:48: error: static assertion failed due to requirement 'sizeof(Pair<double>) == 8': Unsupported type [dcl.pre]
 sema2-deduction-hard-error.cpp:4:58: note: expression evaluates to '16 == 8'
+sema2-deduction-hard-error.cpp:8:73: note: in instantiation of default argument for 'f' required here
+sema2-deduction-hard-error.cpp:10:21: note: while substituting deduced template arguments into function template 'f'

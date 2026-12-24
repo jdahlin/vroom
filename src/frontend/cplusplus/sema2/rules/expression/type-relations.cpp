@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
 #include "../../context/well-formed.h"
+#include "../class/class-completion.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -90,30 +91,17 @@ bool calls_only_trivial(Expression e)
 
 /* [class.dtor]/7: the declared destructor's access; an implicit one's is its
    subobjects' (a private one of theirs deletes it) */
-Destruction destruction(Context &context, Class c)
+Destruction destruction(Class c)
 {
     Destruction found;
     if (c.is_defined() && !c.has_restricted_destructor())
         return found;
-    auto subobject = [&](Class inner, bool base) {
-        Destruction of = destruction(context, inner);
-        auto declared = inner.destructor();
-        bool usable = of.public_ || inner.is_friend(c) ||
-                      (base && declared &&
-                       declared->member_access() == MemberAccess::Protected);
-        found.subobject_deleted =
-            found.subobject_deleted || of.subobject_deleted || !usable ||
-            (c.key() == ClassKey::Union && inner.has_nontrivial_destructor());
-    };
     /* (a provided one is not deleted by them) */
     if (!c.provided_destructor()) {
-        found.subobject_deleted = c.lacks_deallocation();
-        for (BaseClass base : c.bases())
-            subobject(base.base, true);
-        for (Declaration d : c.members())
-            if (auto member = d.as_data_member())
-                if (auto inner = member->element_type().as_class())
-                    subobject(*inner, false);
+        bool deleted = c.has_undestroyable_subobject();
+        if (!c.is_defined())
+            deleted = undestroyable_subobject(c);
+        found.subobject_deleted = deleted || c.lacks_deallocation();
     }
     if (auto declared = c.destructor()) {
         found.public_ = declared->member_access() == MemberAccess::Public;
@@ -185,6 +173,8 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
+        if (!type.is_complete())
+            return Optional<Expression>(none_value);
         return unrelated(context,
                          [&] { return class_assignment(at, left, right); });
     }
@@ -195,6 +185,26 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
         return hypothetical(context, at)
             .copy_initialize(type.unqualified(), right);
     });
+}
+
+/* (clang's words) */
+void ExpressionRules::explain_assignment(Location at, Type to, Type from)
+{
+    Type type = to.without_reference();
+    if (type.as_class()) {
+        context.ill_formed(at, "over.match.viable", "no viable overloaded '='");
+        if (!type.is_complete())
+            context.note(at, "type '{}' is incomplete", type.unqualified());
+    } else if (!to.as_reference() || !to.as_reference()->is_lvalue()) {
+        context.ill_formed(at, "expr.ass", "expression is not assignable");
+    } else if (type.is_const()) {
+        context.ill_formed(at, "dcl.type.cv",
+                           "read-only variable is not assignable");
+    } else {
+        context.ill_formed(at, "expr.ass",
+                           "assigning to '{}' from incompatible type '{}'",
+                           type, from.without_reference());
+    }
 }
 
 Analysed<Optional<Type>> ExpressionRules::common_conditional(Location at,
@@ -231,8 +241,26 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
     });
 }
 
+/* the non-static data members of a standard-layout class: [class.prop]/3.6,
+   all of one class, itself or a base */
+static void members_with_bases(Class c, ScratchFrame<DataMember> *members)
+{
+    for (BaseClass base : c.bases())
+        members_with_bases(base.base, members);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            members->append(*member);
+}
+
 /* [class.mem]/23, [dcl.enum]/9: layout-compatible types */
 Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
+{
+    ComparedClasses compared;
+    return layout_compatible(at, a, b, compared);
+}
+
+Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b,
+                                                  ComparedClasses &compared)
 {
     /* (arrays: the same bounds of the same type but for cv-qualifiers) */
     bool array = false;
@@ -260,41 +288,72 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
     auto y = b.as_class();
     if (!x || !y || !x->is_standard_layout() || !y->is_standard_layout())
         return false;
-    if (x->key() == ClassKey::Union || y->key() == ClassKey::Union ||
-        !x->bases().empty() || !y->bases().empty())
-        return context.not_yet(at, "class.mem",
-                               "the layout compatibility of unions or of "
-                               "classes with bases");
+    if (auto known = compared.find(x->index(), y->index()))
+        return *known;
+    auto found = classes_compatible(at, *x, *y, compared);
+    if (found)
+        compared.replace(x->index(), y->index(), *found);
+    return found;
+}
+
+/* ... of two standard-layout classes */
+Analysed<bool> ExpressionRules::classes_compatible(Location at, Class x,
+                                                   Class y,
+                                                   ComparedClasses &compared)
+{
+    bool unions = x.key() == ClassKey::Union;
+    if (unions != (y.key() == ClassKey::Union))
+        return false;
     ScratchFrame<DataMember> left(context.scratch);
-    for (Declaration d : x->members())
-        if (auto member = d.as_data_member())
-            left.append(*member);
-    uint32_t i = 0;
-    for (Declaration d : y->members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (i == left.size() || left[i].bit_width() != member->bit_width())
-            return false;
-        /* [class.mem]/22: "either both entities are declared with the
-           no_unique_address attribute or neither is" ([impl.clang] and with
-           the same alignment-specifiers, as CWG2583 has it) */
-        SymbolAttributes one = left[i].symbol_attributes();
-        SymbolAttributes other = member->symbol_attributes();
-        if (one.no_unique_address != other.no_unique_address ||
-            one.alignment != other.alignment)
-            return false;
-        auto same = layout_compatible(at, left[i++].type(), member->type());
-        if (!same || !*same)
-            return same;
+    members_with_bases(x, &left);
+    ScratchFrame<DataMember> right(context.scratch);
+    members_with_bases(y, &right);
+    if (left.size() != right.size())
+        return false;
+    for (uint32_t i = 0; i < left.size(); i++) {
+        /* /24: "Two standard-layout unions are layout-compatible if they
+           have the same number of non-static data members and corresponding
+           non-static data members (in any order) have layout-compatible
+           types": the first one left */
+        uint32_t j = i;
+        for (;; j++) {
+            if (j == right.size() || (j > i && !unions))
+                return false;
+            auto same =
+                members_compatible(at, left[i], right[j], unions, compared);
+            if (!same)
+                return same;
+            if (*same)
+                break;
+        }
+        for (; j > i; j--)
+            right.set(j, right[j - 1]);
     }
-    return i == left.size();
+    return true;
+}
+
+/* [class.mem]/22: "either both entities are declared with the
+   no_unique_address attribute or neither is" ([impl.clang] neither, as
+   CWG2759 has it, and with the same alignment-specifiers, as CWG2583, but of
+   a union's) */
+Analysed<bool> ExpressionRules::members_compatible(Location at, DataMember a,
+                                                   DataMember b, bool unions,
+                                                   ComparedClasses &compared)
+{
+    if (a.bit_width() != b.bit_width())
+        return false;
+    SymbolAttributes one = a.symbol_attributes();
+    SymbolAttributes other = b.symbol_attributes();
+    if (one.no_unique_address || other.no_unique_address ||
+        (!unions && one.alignment != other.alignment))
+        return false;
+    return layout_compatible(at, a.type(), b.type(), compared);
 }
 
 /* [meta.unary.prop] reference_constructs_from_temporary and
    reference_converts_from_temporary: "T is a reference type, and the
    initialization ... is well-formed and binds t to a temporary object
-   whose lifetime is not extended".  Answered where no user-defined
+   whose lifetime is not extended".  Asked directly where no user-defined
    conversion may take part: a source reference-related to the referred
    type ([dcl.init.ref]/4), and arithmetic types */
 Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
@@ -345,8 +404,21 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
     /* (of two types: `one == other` is related, above) */
     if (one.is_arithmetic() && other.is_arithmetic())
         return takes_rvalue;
-    return context.not_yet(at, "dcl.init.ref",
-                           "a reference-temporary trait of a conversion");
+    if (other.is_void())
+        return false;
+    /* a user-defined conversion: what the reference is bound to */
+    Expression operand = declared_value(context, at, from);
+    auto made = unrelated(context, [&] {
+        return hypothetical(context, at).copy_initialize(to, operand);
+    });
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return false;
+    Expression bound = **made;
+    while (bound.kind() == ExpressionKind::Conversion)
+        bound = bound.operand();
+    return bound.kind() == ExpressionKind::Materialize;
 }
 
 /* [ext:clang_type_traits]: the trait's answer for `types`, each class of
@@ -469,7 +541,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     auto c = object.as_class();
     if (!c)
         return true;
-    Destruction ended = destruction(context, *c);
+    Destruction ended = destruction(*c);
     if (!ended.accessible() || (trivially && c->has_nontrivial_destructor()))
         return false;
     if (!nothrow)
@@ -536,8 +608,11 @@ Analysed<bool> ExpressionRules::synthesizes_from_spaceship(Location at,
    copyable); each base passes, and each member (array element) is no
    reference, an enumeration that is trivially equality comparable, or a
    class that passes */
-Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
+Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c,
+                                                       PassedClasses &passed)
 {
+    if (!passed.insert(c.index()))
+        return true;
     if (Checked made = TemplateRules(context).complete(c); !made)
         return made.failure();
     if (c.key() == ClassKey::Union)
@@ -598,7 +673,7 @@ Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
         /* (a captureless lambda's closure compares as nothing) */
         if (inner->is_closure() && !inner->closure()->has_lambda_capture())
             continue;
-        auto passes = equality_of_subobjects(at, *inner);
+        auto passes = equality_of_subobjects(at, *inner, passed);
         if (!passes || !*passes)
             return passes;
     }
@@ -610,7 +685,8 @@ Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
 Analysed<bool> ExpressionRules::equality_comparable(Location at, Type type)
 {
     if (auto c = type.as_class()) {
-        auto compares = equality_of_subobjects(at, *c);
+        PassedClasses passed;
+        auto compares = equality_of_subobjects(at, *c, passed);
         if (!compares || !*compares)
             return compares;
         return unique_representation(at, type, false);

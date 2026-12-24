@@ -1,0 +1,4 @@
+sema2-reference-explicit-constructor.cpp:10:13: error: no viable conversion from 'From' to 'Made' [dcl.init]
+sema2-reference-explicit-constructor.cpp:11:8: error: no viable conversion from 'From' to 'Made' [dcl.init]
+sema2-reference-explicit-constructor.cpp:12:13: error: no viable conversion from 'From' to 'Made' [dcl.init]
+sema2-reference-explicit-constructor.cpp:21:15: error: no viable conversion from 'Source' to 'Target' [dcl.init]

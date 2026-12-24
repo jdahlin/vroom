@@ -206,7 +206,7 @@ bool Parser::at_gnu_scoped_attributes()
             gnu = has_gnu_meaning(i, i + 2);
             i += 2;
         }
-        if (gnu && gnu_attribute_has_effect(i))
+        if (gnu && (gnu_attribute_has_effect(i) || at_annotation(i)))
             return true;
         i++;
         if (at(PreprocessingOpOrPunc::LeftParenthesis, i))
@@ -248,7 +248,7 @@ NodeIndex Parser::gnu_scoped_attribute_specifier()
             if (scoped)
                 gnu = has_gnu_meaning(0, name);
             if (gnu && at_attribute_identifier(name) &&
-                gnu_attribute_known(name)) {
+                (gnu_attribute_known(name) || at_annotation(name))) {
                 if (scoped) {
                     add_token();
                     add_token();
@@ -347,9 +347,10 @@ bool Parser::is_gnu_namespace(unsigned ahead)
 
 /* [dcl.attr.grammar]/6: whether the attribute-scoped-token of the tokens
    ahead has the meaning of __attribute__ of its name: a gnu:: one, and
-   clang's always_inline, noinline, exclude_from_explicit_instantiation and
-   require_constant_initialization by clang:: too (the third is how a newer
-   libc++ spells it, the last LLVM's LLVM_REQUIRE_CONSTANT_INITIALIZATION) */
+   clang's always_inline, noinline, exclude_from_explicit_instantiation,
+   require_constant_initialization and annotate by clang:: too (the third is
+   how a newer libc++ spells it, the fourth LLVM's
+   LLVM_REQUIRE_CONSTANT_INITIALIZATION) */
 bool Parser::has_gnu_meaning(unsigned scope, unsigned name)
 {
     if (is_gnu_namespace(scope))
@@ -358,6 +359,8 @@ bool Parser::has_gnu_meaning(unsigned scope, unsigned name)
     size_t n = tokens.spelling(position + scope, space.get());
     if (n != 5 || memcmp(space.data(), "clang", 5))
         return false;
+    if (at_annotation(name))
+        return true;
     n = tokens.spelling(position + name, spelling.get());
     static const auto clang = std::to_array<const char *const>(
         {"always_inline", "noinline", "exclude_from_explicit_instantiation",

@@ -9,6 +9,8 @@
 
 #include "../template/templates.h"
 
+#include <ranges>
+
 #include <algorithm>
 
 namespace cplusplus::sema2
@@ -114,10 +116,16 @@ AccessRules::Site AccessRules::here() const
 }
 
 /* [temp.friend]/1: a friend template befriends its specializations */
-static bool befriends(Class n, Declaration d)
+static bool befriends(const Context &context, Class n, Declaration d)
 {
     if (n.is_friend(d))
         return true;
+    /* ([dcl.link]/6: one function with C language linkage, whichever of its
+       declarations is named) */
+    if (d.has_c_language_linkage() && d.as_function())
+        for (Optional<FriendIndex> f = n.first_friend(); f;)
+            if (NameLookup::same_entity(context.next_friend(f), d))
+                return true;
     Optional<Specialization> made;
     if (auto c = d.as_class())
         made = c->specialization();
@@ -135,27 +143,41 @@ static bool befriends(Class n, Declaration d)
    from the region of a class it befriends ([class.friend]/2) */
 bool AccessRules::in_member_or_friend(const Site &r, Class n) const
 {
-    if (r.template_ && befriends(n, *r.template_))
+    if (r.template_ && befriends(context, n, *r.template_))
         return true;
+    /* (a constructor's deduction guide has the constructor's access) */
+    if (r.template_ && within_member_or_friend(r.template_->scope(), n))
+        return true;
+    /* [impl.clang] a friend declaration clang does not support, of the class
+       or its pattern, befriends everything */
+    for (DeclarationIndex open : context.open_classes) {
+        if (open == n.index())
+            return true;
+        if (auto made = n.specialization())
+            if (auto pattern = made->of().pattern();
+                pattern && pattern->index() == open)
+                return true;
+    }
     /* (an instantiated member's body is analysed in its template's scope,
        but the function is the specialization's) */
     return within_member_or_friend(r.scope, n) ||
            within_member_or_friend(r.instance, n) ||
-           (r.function && befriends(n, *r.function));
+           (r.function && befriends(context, n, *r.function));
 }
 
-bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n)
+bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n) const
 {
     Scope region = n.members();
     for (Optional<Scope> s = from; s; s = s->enclosing()) {
         if (*s == region)
             return true;
-        if (auto owner = s->owner(); owner && befriends(n, *owner))
+        if (auto owner = s->owner(); owner && befriends(context, n, *owner))
             return true;
         /* (an instantiation's local class is in its template's scope, but
            the function is the specialization's) */
         if (auto f = local_in(*s);
-            f && (befriends(n, *f) || within_member_or_friend(f->scope(), n)))
+            f && (befriends(context, n, *f) ||
+                  within_member_or_friend(f->scope(), n)))
             return true;
     }
     return false;
@@ -178,19 +200,36 @@ Optional<Function> AccessRules::local_in(Scope s)
    accessible as protected members of the derived class." (and so on for
    protected and private: the more restrictive of the two; a private
    member of the base is no member of the derived class's to name) */
+bool AccessRules::reaches(Class n, Class owner, MemberAccess least,
+                          IndexSet<DeclarationIndex> &met)
+{
+    if (n == owner)
+        return true;
+    if (!met.insert(n.index()))
+        return false;
+    for (BaseClass edge : n.bases())
+        if (edge.access <= least && reaches(edge.base, owner, least, met))
+            return true;
+    return false;
+}
+
 Optional<MemberAccess> AccessRules::as_member_of(Class n, Class owner,
                                                  MemberAccess declared)
 {
     if (Declaration(n) == Declaration(owner))
         return declared;
+    /* (what is private in a direct base is no member of `n` to name) */
     Optional<MemberAccess> best;
-    for (BaseClass edge : n.bases()) {
-        auto inner = as_member_of(edge.base, owner, declared);
-        if (!inner || *inner == MemberAccess::Private)
+    for (MemberAccess inner : {MemberAccess::Public, MemberAccess::Protected}) {
+        if (inner < declared || (best && *best <= inner))
             continue;
-        MemberAccess access = std::max(*inner, edge.access);
-        if (!best || access < *best)
-            best = access;
+        for (BaseClass edge : n.bases()) {
+            MemberAccess access = std::max(inner, edge.access);
+            IndexSet<DeclarationIndex> met;
+            if ((!best || access < *best) &&
+                reaches(edge.base, owner, inner, met))
+                best = access;
+        }
     }
     return best;
 }
@@ -209,6 +248,8 @@ bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
         return true;
     if (access != MemberAccess::Protected)
         return false;
+    if (r.template_ && within_derived(r.template_->scope(), n, object))
+        return true;
     return within_derived(r.scope, n, object) ||
            within_derived(r.instance, n, object);
 }
@@ -239,6 +280,16 @@ bool AccessRules::within_derived(Optional<Scope> from, Class n,
 bool AccessRules::named_accessible(const Site &r, Declaration member,
                                    Class naming, Optional<Class> object) const
 {
+    IndexSet<DeclarationIndex> refused;
+    return named_through(r, member, naming, object, refused);
+}
+
+bool AccessRules::named_through(const Site &r, Declaration member, Class naming,
+                                Optional<Class> object,
+                                IndexSet<DeclarationIndex> &refused) const
+{
+    if (!refused.insert(naming.index()))
+        return false;
     auto class_ = member_class(member);
     if (!class_)
         return true;
@@ -246,15 +297,14 @@ bool AccessRules::named_accessible(const Site &r, Declaration member,
     auto access = as_member_of(naming, owner, member.member_access());
     if (access && granted(r, *access, naming, object))
         return true;
-    uint32_t through = 0;
-    for (BaseClass edge : naming.bases()) {
-        bool reaches = Declaration(edge.base) == Declaration(owner) ||
-                       edge.base.derives_from(owner);
-        through += static_cast<uint32_t>(
-            reaches && granted(r, edge.access, naming, Optional<Class>()) &&
-            named_accessible(r, member, edge.base, object));
-    }
-    return through != 0;
+    /* (a non-static member's object is asked on the way too: it is a
+       protected member of the class it is named in, [class.protected]/1) */
+    for (BaseClass edge : naming.bases())
+        if ((edge.base == owner || edge.base.derives_from(owner)) &&
+            granted(r, edge.access, naming, object) &&
+            named_through(r, member, edge.base, object, refused))
+            return true;
+    return false;
 }
 
 /* [class.access.base]/4: "A base class B of N is accessible at R, if" ...
@@ -268,16 +318,24 @@ bool AccessRules::named_accessible(const Site &r, Declaration member,
 bool AccessRules::is_base_accessible(const Site &r, Class derived,
                                      Class base) const
 {
+    IndexSet<DeclarationIndex> refused;
+    return base_through(r, derived, base, refused);
+}
+
+bool AccessRules::base_through(const Site &r, Class derived, Class base,
+                               IndexSet<DeclarationIndex> &refused) const
+{
+    if (!refused.insert(derived.index()))
+        return false;
     auto invented = as_member_of(derived, base, MemberAccess::Public);
     if (invented && granted(r, *invented, derived, Optional<Class>()))
         return true;
-    uint32_t through = 0;
     for (BaseClass edge : derived.bases())
-        through += static_cast<uint32_t>(
-            edge.base.derives_from(base) &&
+        if (edge.base.derives_from(base) &&
             granted(r, edge.access, derived, Optional<Class>()) &&
-            is_base_accessible(r, edge.base, base));
-    return through != 0;
+            base_through(r, edge.base, base, refused))
+            return true;
+    return false;
 }
 
 static const char *spelled(MemberAccess access)
@@ -324,6 +382,27 @@ Checked AccessRules::accessible(Location at, Declaration member)
     return accessible(at, member, *owner);
 }
 
+/* the using-declaration of `naming`, or of a class it is derived from, that
+   introduces the conversion function `target`; `without`: the classes with
+   none, each asked once */
+static Optional<Declaration>
+conversion_introduced(Context &context, Class naming, Declaration target,
+                      IndexSet<DeclarationIndex> &without)
+{
+    LookupResult own = context.lookup_in(naming.members(), target.name());
+    for (auto it = own.begin(); it != own.end(); ++it)
+        if (it.entry().is_using() && *it == target)
+            return it.entry().introduction();
+    for (BaseClass base : naming.bases()) {
+        if (!without.insert(base.base.index()))
+            continue;
+        if (auto found =
+                conversion_introduced(context, base.base, target, without))
+            return found;
+    }
+    return none_value;
+}
+
 Declaration AccessRules::introduced(Class naming, Declaration member)
 {
     auto owner = member_class(member);
@@ -337,15 +416,9 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     /* ([class.member.lookup]/4: a class's conversion functions of other types
        are other names, found in several base classes) */
     if (member.name().is_conversion()) {
-        LookupResult own = context.lookup_in(naming.members(), member.name());
-        for (auto it = own.begin(); it != own.end(); ++it)
-            if (it.entry().is_using() && *it == target)
-                return it.entry().introduction();
-        for (BaseClass base : naming.bases())
-            if (Declaration one = introduced(base.base, member);
-                !(one == member))
-                return one;
-        return member;
+        IndexSet<DeclarationIndex> without;
+        return conversion_introduced(context, naming, target, without)
+            .value_or(member);
     }
     auto looked_up = MemberLookupRules(context).lookup(naming, member.name(),
                                                        member.where());
@@ -364,24 +437,25 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     return last;
 }
 
-bool AccessRules::inherited_accessible(Declaration member, Class naming)
+bool AccessRules::inherited_accessible(Declaration member, Class naming,
+                                       IndexSet<DeclarationIndex> &refused)
 {
-    uint32_t through = 0;
     for (BaseClass edge : naming.bases()) {
-        if (!granted(here(), edge.access, naming, Optional<Class>()))
+        if (!granted(here(), edge.access, naming, Optional<Class>()) ||
+            !refused.insert(edge.base.index()))
             continue;
         auto looked_up = MemberLookupRules(context).lookup(
             edge.base, member.name(), member.where());
         if (!looked_up)
             continue;
         auto first = looked_up->found.first();
-        through += static_cast<uint32_t>(
-            first && *first == member &&
+        if (first && *first == member &&
             (named_accessible(here(), introduced(edge.base, member), edge.base,
                               Optional<Class>()) ||
-             inherited_accessible(member, edge.base)));
+             inherited_accessible(member, edge.base, refused)))
+            return true;
     }
-    return through != 0;
+    return false;
 }
 
 Checked AccessRules::nameable(Location at, Declaration member, Class naming,
@@ -401,6 +475,24 @@ Declaration AccessRules::named_by(Class naming, Declaration member,
     return introduced(naming, member);
 }
 
+/* [impl.clang]: whether an instantiation of the pattern `f` could be the
+   function `befriended`, by their names, scopes and types: the access is
+   then the instantiation's to check */
+static bool might_instantiate_to(Function f, Function befriended)
+{
+    if (!(f.name() == befriended.name()) ||
+        !(f.scope().outside_template_parameters() == befriended.scope()) ||
+        f.parameters().size() != befriended.parameters().size() ||
+        !Declaration(f).is_pattern())
+        return false;
+    bool same = f.return_type().is_dependent() ||
+                f.return_type() == befriended.return_type();
+    for (auto [mine, theirs] :
+         std::views::zip(f.parameters(), befriended.parameters()))
+        same = same && (mine.type.is_dependent() || mine.type == theirs.type);
+    return same;
+}
+
 /* [temp.friend]/1: `n` befriends a specialization of the function template
    `f` is the pattern of */
 static bool specialization_befriended(const Context &context, Class n,
@@ -408,10 +500,12 @@ static bool specialization_befriended(const Context &context, Class n,
 {
     bool found = false;
     for (Optional<FriendIndex> next = n.first_friend(); next;)
-        if (auto function = context.next_friend(next).as_function())
+        if (auto function = context.next_friend(next).as_function()) {
+            found = found || might_instantiate_to(f, *function);
             if (auto made = function->specialization())
                 if (auto pattern = made->of().pattern())
                     found = found || *pattern == Declaration(f);
+        }
     return found;
 }
 
@@ -472,7 +566,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
         object = through.value_or(naming);
     if (named_accessible(here(), declaration, naming, object))
         return done;
-    if (member.as_enumerator() && inherited_accessible(member, naming))
+    IndexSet<DeclarationIndex> refused;
+    if (member.as_enumerator() && inherited_accessible(member, naming, refused))
         return done;
     if (context.defer_access) {
         context.deferred_access.append(
@@ -562,6 +657,22 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
     return failed;
 }
 
+Checked AccessRules::befriended(Location at, Declaration member)
+{
+    auto owner = member.scope().owner();
+    if (!owner || !owner->as_class())
+        return done;
+    Class of = *owner->as_class();
+    if (named_accessible(here(), member, of, Optional<Class>()))
+        return done;
+    MemberAccess access = member.member_access();
+    Failed failed = context.ill_formed(
+        at, "class.friend", "friend function '{}' is a {} member of '{}'",
+        MemberName{member}, spelled(access), Declaration(of));
+    declared_here(member, access);
+    return failed;
+}
+
 /* [class.pre]/2: "For purposes of access checking, the injected-class-name
    is treated as if it were a public member name." */
 Checked AccessRules::injected_accessible(Location at, Class c, Class naming)
@@ -630,7 +741,7 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
         context.mark_constructed(c, context.location(at));
     if (!c.has_restricted_destructor())
         return done;
-    if (destruction(context, c).subobject_deleted) {
+    if (destruction(c).subobject_deleted) {
         Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
                                            "attempt to use a deleted function");
         SpecialMemberRules(context).deleted_destructor_because(c);

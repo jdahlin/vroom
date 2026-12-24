@@ -7,6 +7,7 @@
  *
  * Their satisfaction is rules/template/constraints.cpp's.
  */
+#include "unexpanded-packs.h"
 #include "templates.h"
 #include "implied-checks.h"
 
@@ -20,7 +21,6 @@
 #include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
-#include "../../context/encodable.h"
 
 namespace cplusplus::sema2
 {
@@ -52,6 +52,10 @@ void DeclarationRules::concept_definition(
     if (!declared)
         return;
     declared->mark_concept(context);
+    if (SyntaxElement list = syntax::concept_attributes(written))
+        if (AttributeEffects asked;
+            attributes(context, list, AttributeSubject::Variable, asked))
+            Declaration(*declared).add_symbol_attributes(context, asked.symbol);
     if (!valid)
         return;
     Variable pattern = context.declare_hidden_variable(
@@ -127,7 +131,8 @@ Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
         return checked.failure();
     return new (context) VariableTemplateIdNode(
         written, Type::fundamental(FundamentalType::Bool),
-        Specializations(context).written(*concept_, given.span()),
+        Specializations(context).written(
+            *concept_, given.span(), defaulted_arguments(*concept_, items, 1)),
         ValueCategory::Prvalue, written_qualifier);
 }
 
@@ -150,21 +155,30 @@ Checked DeclarationRules::conjoin(TemplateConstraints &constraints,
 /* [temp.pre]/1: a requires-clause's expression, its operators the
    built-in && and || ([expr.log.and], [expr.log.or]) over its
    primary-expressions (syntax::constraint_operands) */
-Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
+Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written,
+                                                         bool nested)
 {
     bool and_ = false;
     ScratchFrame<SyntaxElement> operands(context.scratch);
     if (!syntax::constraint_operands(written, &and_, &operands) &&
         !syntax::expression_operands(written, &and_, &operands)) {
         ImpliedChecks implied(context, context.obligations);
+        /* [temp.pre]/9, [temp.concept]/6: "an unevaluated operand" */
+        Restore<uint32_t> operand_of(context.within.unevaluated,
+                                     context.within.unevaluated + 1);
         auto atom = ExpressionRules(context, true).expression(written);
         if (!atom)
             return atom;
+        if (!nested)
+            if (Checked checked =
+                    expanded(context, *atom, atom->where(), "requires clause");
+                !checked)
+                return checked.failure();
         return with_implied(*atom, implied);
     }
     Optional<Expression> joined;
     for (SyntaxElement e : operands) {
-        auto operand = clause_expression(e);
+        auto operand = clause_expression(e, nested);
         if (!operand)
             return operand;
         if (!joined) {
@@ -209,10 +223,16 @@ Checked DeclarationRules::parameter_constraint(
            type-constraint for the invented type parameter corresponding to
            the placeholder", the type deduced: decltype(V) where that is
            all of V's type ([impl.clang] too refuses another) */
-        if (!context.bound_type(parameter.type).unqualified().is_placeholder())
-            return context.not_yet(written, "temp.param",
-                                   "a constrained placeholder in a template "
-                                   "parameter's type");
+        if (!context.bound_type(parameter.type)
+                 .unqualified()
+                 .is_placeholder()) {
+            context.refused_constraints.append(parameter.where);
+            context.ill_formed(
+                written, "temp.param",
+                "constrained placeholder types other than simple 'auto' on "
+                "non-type template parameters not supported yet");
+            return done;
+        }
         Expression value = new (context) TemplateParameterValueNode(
             parameter.where, parameter, context.value_type(parameter));
         constrained = context.dependent_decltype(value);
@@ -221,9 +241,6 @@ Checked DeclarationRules::parameter_constraint(
     auto constraint = type_constraint(written, constrained);
     if (!constraint)
         return constraint.failure();
-    if (!encodable(context, *constraint))
-        return context.not_yet(written, "abi:mangle.template-arg",
-                               "a type-constraint with this argument");
     /* (the concept-id as written, which symbols name; what it implies is a
        part of the constraint only) */
     parameter.type_constraint = constraint->index();
@@ -353,7 +370,8 @@ DeclarationRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
         !analysed)
         return analysed.failure();
     /* [dcl.decl]/4 (clang's words) */
-    if (!context.scope().is_templated()) {
+    /* (nor is a function a template's function declares) */
+    if (!context.scope().is_templated() || context.scope().is_block()) {
         context.drop_parameters(meaning.parameters);
         return context.ill_formed(
             syntax::requires_clause_expression(RequiresClause(written)),

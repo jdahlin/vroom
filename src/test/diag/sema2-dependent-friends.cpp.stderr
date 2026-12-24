@@ -1,0 +1,49 @@
+sema2-dependent-friends.cpp:3:39: error: partial specialization cannot be declared as a friend [temp.friend]
+sema2-dependent-friends.cpp:4:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:5:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:6:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:7:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:8:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:9:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:10:51: error: extraneous template parameter list in alias template declaration [temp.mem]
+sema2-dependent-friends.cpp:11:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:12:14: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-dependent-friends.cpp:13:50: warning: dependent nested name specifier for friend template declaration is not supported; ignoring this friend declaration [-Wunsupported-friend]
+sema2-dependent-friends.cpp:14:40: error: partial specialization cannot be declared as a friend [temp.friend]
+sema2-dependent-friends.cpp:15:81: error: friend type templates must use an elaborated type [temp.friend]
+sema2-dependent-friends.cpp:15:121: error: partial specialization cannot be declared as a friend [temp.friend]
+sema2-dependent-friends.cpp:18:59: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D4' [-Wunsupported-friend]
+sema2-dependent-friends.cpp:22:61: warning: dependent nested name specifier for friend template declaration is not supported; ignoring this friend declaration [-Wunsupported-friend]
+sema2-dependent-friends.cpp:26:76: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D6' [-Wunsupported-friend]
+sema2-dependent-friends.cpp:30:35: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D7' [-Wunsupported-friend]
+sema2-dependent-friends.cpp:31:35: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D7' [-Wunsupported-friend]
+sema2-dependent-friends.cpp:32:35: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D7' [-Wunsupported-friend]
+sema2-dependent-friends.cpp:36:29: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D8' [-Wunsupported-friend]
+sema2-dependent-friends.cpp:40:40: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D9' [-Wunsupported-friend]
+sema2-dependent-friends.cpp:44:39: error: friends can only be classes or functions [class.friend]
+sema2-dependent-friends.cpp:45:57: error: friends can only be classes or functions [class.friend]
+sema2-dependent-friends.cpp:49:14: error: 'n' is a private member of 'D5' [class.access]
+sema2-dependent-friends.cpp:23:21: note: declared private here
+sema2-dependent-friends.cpp:52:16: error: 'n' is a private member of 'D10' [class.access]
+sema2-dependent-friends.cpp:46:21: note: declared private here
+sema2-dependent-friends.cpp:55:45: error: redefinition of 'f2' [basic.def.odr]
+sema2-dependent-friends.cpp:55:45: note: previous definition is here
+sema2-dependent-friends.cpp:60:26: note: in instantiation of template class 'R::M' requested here
+sema2-dependent-friends.cpp:56:46: error: redefinition of 'f3' [basic.def.odr]
+sema2-dependent-friends.cpp:56:46: note: previous definition is here
+sema2-dependent-friends.cpp:61:29: note: in instantiation of template class 'R::C1' requested here
+sema2-dependent-friends.cpp:57:27: error: redefinition of 'f4' [basic.def.odr]
+sema2-dependent-friends.cpp:57:27: note: previous definition is here
+sema2-dependent-friends.cpp:62:29: note: in instantiation of template class 'R::C2' requested here
+sema2-dependent-friends.cpp:58:43: error: redefinition of 'f5' [basic.def.odr]
+sema2-dependent-friends.cpp:58:43: note: previous definition is here
+sema2-dependent-friends.cpp:63:39: note: in instantiation of template class 'R::C3<int>' requested here
+sema2-dependent-friends.cpp:66:15: error: redefinition of 'foo' [basic.def.odr]
+sema2-dependent-friends.cpp:65:15: note: previous definition is here
+sema2-dependent-friends.cpp:68:8: note: in instantiation of template class 'N<int>' requested here
+sema2-dependent-friends.cpp:71:15: error: redefinition of 'foo2' [basic.def.odr]
+sema2-dependent-friends.cpp:70:15: note: previous definition is here
+sema2-dependent-friends.cpp:73:9: note: in instantiation of template class 'N2<int>' requested here
+sema2-dependent-friends.cpp:76:15: error: redefinition of 'foo3' [basic.def.odr]
+sema2-dependent-friends.cpp:75:15: note: previous definition is here
+sema2-dependent-friends.cpp:78:9: note: in instantiation of template class 'N3<int>' requested here

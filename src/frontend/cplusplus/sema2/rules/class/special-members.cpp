@@ -83,18 +83,35 @@ bool SpecialMemberRules::is_destructible(Class of, Class inner, bool base)
     if (!inner.has_restricted_destructor())
         return true;
     auto declared = inner.destructor();
-    return !destruction(context, inner).subobject_deleted &&
+    return !destruction(inner).subobject_deleted &&
            (!declared ||
             AccessRules(context).subobject_member_usable(of, *declared, base));
 }
 
 /* clang's word for the destructor, or its absence, that deletes the one of
    the class a subobject is in */
-static const char *destructor_fault(Context &context, Class inner)
+static const char *destructor_fault(Class inner)
 {
-    if (destruction(context, inner).subobject_deleted)
+    if (destruction(inner).subobject_deleted)
         return "a deleted";
     return "an inaccessible";
+}
+
+/* [class.dtor]/7: whether a subobject of `c` deletes a destructor defaulted
+   there; [special]/7: "the class's non-static data members ..., its
+   non-virtual direct base classes, and, if the class is not abstract, its
+   virtual base classes" */
+bool SpecialMemberRules::deletes_destructor(Class c)
+{
+    bool deleted = false;
+    for (BaseClass base : c.bases())
+        if (!base.virtual_ || !c.is_abstract())
+            deleted = deleted || !is_destructible(c, base.base, true);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                deleted = deleted || !is_destructible(c, *inner, false);
+    return deleted;
 }
 
 /* [class.union.anon]/4: the class whose variant members those of `c` are:
@@ -119,6 +136,8 @@ void SpecialMemberRules::missing_deallocation(Class c)
 
 void SpecialMemberRules::deleted_destructor_because(Class c)
 {
+    if (context.is_trapping())
+        return;
     Declaration of(variant_class(c));
     auto declared = c.destructor();
     if (declared && declared->is_deleted()) {
@@ -142,7 +161,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
                          "destructor of '{}' is implicitly deleted because "
                          "base class '{}' has {} destructor",
                          of, Declaration(base.base),
-                         destructor_fault(context, base.base));
+                         destructor_fault(base.base));
             deleted_subobject_destructor(base.base);
             return;
         }
@@ -170,7 +189,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
         context.note(member->where(),
                      "destructor of '{}' is implicitly deleted because field "
                      "'{}' has {} destructor",
-                     of, FieldName{*member}, destructor_fault(context, *inner));
+                     of, FieldName{*member}, destructor_fault(*inner));
         deleted_subobject_destructor(*inner);
         return;
     }
@@ -178,7 +197,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
 
 void SpecialMemberRules::deleted_subobject_destructor(Class inner)
 {
-    if (destruction(context, inner).subobject_deleted)
+    if (destruction(inner).subobject_deleted)
         deleted_destructor_because(inner);
 }
 
@@ -217,7 +236,12 @@ bool SpecialMemberRules::default_constructible(Class c)
         return false;
     if (!c.default_constructor_is_implicit())
         return selected_default_constructor(c).has_value();
-    return !uninitialized_subobject(c, {}, true);
+    if (auto known = c.is_default_constructible())
+        return *known;
+    bool constructible = !uninitialized_subobject(c, {}, true);
+    if (c.is_defined())
+        context.set_default_constructible(c, constructible);
+    return constructible;
 }
 
 /* [class.base.init]/9: "if the entity is an anonymous union or a variant
@@ -323,64 +347,87 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
 
 void SpecialMemberRules::deleted_default_constructor_because(Class c)
 {
-    using Reason = UninitializedSubobject::Reason;
-    auto why = uninitialized_subobject(c, {}, true);
-    if (!why)
+    if (context.is_trapping())
         return;
+    if (auto why = uninitialized_subobject(c, {}, true))
+        not_initialized_because(c, *why, "default constructor of");
+}
+
+bool SpecialMemberRules::inherited_deleted(Function f, Location at)
+{
+    Class of = *f.object_class();
+    Class base = *f.inherited_from()->object_class();
+    std::array<Declaration, 1> initialized{Declaration(base)};
+    auto why = uninitialized_subobject(of, {initialized.data(), 1}, true);
+    if (!why)
+        return false;
+    (void)context.ill_formed(at, "class.inhctor.init",
+                             "constructor inherited by '{}' from base class "
+                             "'{}' is implicitly deleted",
+                             Declaration(of), Declaration(base));
+    not_initialized_because(of, *why, "constructor inherited by");
+    return true;
+}
+
+/* clang's notes: why `constructor`, one of `c`, is deleted */
+void SpecialMemberRules::not_initialized_because(
+    Class c, const UninitializedSubobject &why, const char *constructor)
+{
+    using Reason = UninitializedSubobject::Reason;
     /* (clang: where a defaulted one was declared, first) */
     if (auto defaulted = c.default_constructor();
-        defaulted && defaulted->is_defaulted())
+        defaulted && defaulted->is_defaulted() && !defaulted->inherited_from())
         context.note(defaulted->where(),
                      "explicitly defaulted function was implicitly deleted "
                      "here");
-    const Subobject &s = why->subobject;
+    const Subobject &s = why.subobject;
     Location at = where_of(s);
     Declaration of(c);
     /* what a base or field of class type has */
     const char *has = "no default constructor";
-    if (why->reason == Reason::Inaccessible)
+    if (why.reason == Reason::Inaccessible)
         has = "an inaccessible default constructor";
-    else if (why->reason == Reason::Deleted)
+    else if (why.reason == Reason::Deleted)
         has = "a deleted default constructor";
-    else if (why->reason == Reason::Ambiguous)
+    else if (why.reason == Reason::Ambiguous)
         has = "multiple default constructors";
-    else if (why->reason == Reason::Destructor &&
-             destruction(context, *why->class_).subobject_deleted)
+    else if (why.reason == Reason::Destructor &&
+             destruction(*why.class_).subobject_deleted)
         has = "a deleted destructor";
-    else if (why->reason == Reason::Destructor)
+    else if (why.reason == Reason::Destructor)
         has = "an inaccessible destructor";
-    if (why->reason == Reason::Variant)
+    if (why.reason == Reason::Variant)
         context.note(at,
-                     "default constructor of '{}' is implicitly deleted "
+                     "{} '{}' is implicitly deleted "
                      "because variant field '{}' has a non-trivial default "
                      "constructor",
-                     of, FieldName{*s.member});
+                     constructor, of, FieldName{*s.member});
     else if (s.base)
         context.note(at,
-                     "default constructor of '{}' is implicitly deleted "
+                     "{} '{}' is implicitly deleted "
                      "because base class '{}' has {}",
-                     of, declaration_of(s), has);
-    else if (why->reason == Reason::Reference)
+                     constructor, of, declaration_of(s), has);
+    else if (why.reason == Reason::Reference)
         context.note(at,
-                     "default constructor of '{}' is implicitly deleted "
+                     "{} '{}' is implicitly deleted "
                      "because field '{}' of reference type '{}' would not "
                      "be initialized",
-                     of, FieldName{*s.member}, s.member->type());
-    else if (why->reason == Reason::Const)
+                     constructor, of, FieldName{*s.member}, s.member->type());
+    else if (why.reason == Reason::Const)
         context.note(at,
-                     "default constructor of '{}' is implicitly deleted "
+                     "{} '{}' is implicitly deleted "
                      "because field '{}' of const-qualified type '{}' would "
                      "not be initialized",
-                     of, FieldName{*s.member}, s.member->type());
+                     constructor, of, FieldName{*s.member}, s.member->type());
     else
         context.note(at,
-                     "default constructor of '{}' is implicitly deleted "
+                     "{} '{}' is implicitly deleted "
                      "because field '{}' has {}",
-                     of, FieldName{*s.member}, has);
-    if (why->reason == Reason::Destructor)
-        deleted_subobject_destructor(*why->class_);
-    if (why->reason == Reason::Deleted) {
-        Function deleted = *why->class_->default_constructor();
+                     constructor, of, FieldName{*s.member}, has);
+    if (why.reason == Reason::Destructor)
+        deleted_subobject_destructor(*why.class_);
+    if (why.reason == Reason::Deleted) {
+        Function deleted = *why.class_->default_constructor();
         context.note(deleted.where(),
                      "'{}' has been explicitly marked deleted here",
                      deleted.name());

@@ -266,7 +266,7 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
     if (g.ext_vector.given()) {
         VTRY_SET(r, clang_ext_vector_type(n, g, type));
     }
-    VTRY_SET(r, typedef_name_alignment(n, type, g.aligned,
+    VTRY_SET(r, typedef_name_alignment(n, type, g.aligned, s.type,
                                        typedef_alignment_of(s, type),
                                        alias.alignment));
     return alias;
@@ -332,7 +332,7 @@ SemanticAnalysis::typedef_declarator(SyntaxRef declaration, TokenIndex id,
                           "a nullability specifier cannot be applied to a "
                           "non-pointer type",
                           "ext.clang");
-    VTRY(r, typedef_name_alignment(declaration, type, aligned,
+    VTRY(r, typedef_name_alignment(declaration, type, aligned, s.type,
                                    typedef_alignment_of(s, type), t.alignment));
     return t;
 }
@@ -362,7 +362,7 @@ void SemanticAnalysis::lower_unnamed_class_alignment(QualifiedType type,
  * [ext:gnu_attributes] aligned on a typedef-name changes the alignment of
  * the type through that name (a type the type table does not tell apart
  * from the aliased one): asked is the declaration's attribute, inherited
- * that of a typedef-name it names; 0 where the type's own says the same
+ * that of the typedef-name named, its specifiers'; 0 where the type's own says the same
  * (linux/types.h's __u128, __aligned_u64).  A smaller one than the type's
  * own (clang lets a typedef decrease it) is not supported, except for a
  * vector's (<xmmintrin.h>'s __m128_u, aligned(1)) or an arithmetic type's
@@ -370,11 +370,9 @@ void SemanticAnalysis::lower_unnamed_class_alignment(QualifiedType type,
  * generation claims no more than the lowest for an object of it that is
  * reached through a pointer (lower_alignment).
  */
-AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
-                                                        QualifiedType type,
-                                                        uint64_t asked,
-                                                        uint32_t inherited,
-                                                        uint32_t &alignment)
+AnalysisResult SemanticAnalysis::typedef_name_alignment(
+    SyntaxRef at, QualifiedType type, uint64_t asked, QualifiedType named,
+    uint32_t inherited, uint32_t &alignment)
 {
     alignment = 0;
     if (type_table[type.unqualified()].kind == Type::Kind::Function)
@@ -395,11 +393,11 @@ AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
         if (asked < natural &&
             is_vector_kind(type_table[type.unqualified()].kind)) {
             alignment = static_cast<uint32_t>(asked);
-            return array_element_alignment(at, type, alignment);
+            return AnalysisResult::WellFormed;
         }
     }
     common::keep_max(alignment, inherited);
-    return array_element_alignment(at, type, alignment);
+    return array_element_alignment(at, type, named, inherited);
 }
 
 AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
@@ -1795,7 +1793,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             object_alignment = 0;
     }
     if (!is_function_type) {
-        VTRY(checked, array_element_alignment(declaration, type,
+        VTRY(checked, array_element_alignment(declaration, type, s.type,
                                               typedef_alignment_of(s, type)));
     }
     /* what a definition outside its class or namespace may repeat or add:
@@ -2341,8 +2339,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         }
         set_gnu_attributes(function_or_variable_of(index_of(declared_entity)),
                            g, gnu_flags);
-        if (object_alignment > x.details().alignment)
+        if (object_alignment > x.details().alignment) {
+            if (!x.details().alignment)
+                entity_table.set(x, &EntityDetails::alignment_of_typedef, true);
             entity_table.set(x, &EntityDetails::alignment, object_alignment);
+        }
         if (gnu_flags.has(GnuFlag::DiagnoseIf))
             diagnose_if_declared(declaration,
                                  function_of(index_of(declared_entity)));

@@ -432,6 +432,21 @@ Analysed<bool> TemplateRules::defaulted(Template of,
     return true;
 }
 
+/* how many of `of`'s parameters `written`, after `first` others, leaves to
+   their default arguments (0: not known, of an expansion) */
+uint16_t DeclarationRules::defaulted_arguments(
+    Template of, const ScratchFrame<SyntaxElement> &written, uint32_t first)
+{
+    for (SyntaxElement argument : written)
+        if (argument.is(PreprocessingOpOrPunc::Ellipsis) ||
+            syntax::expanded_type_id(argument).ellipsis)
+            return 0;
+    uint32_t given = first + written.size();
+    if (given >= of.parameter_count())
+        return 0;
+    return static_cast<uint16_t>(of.parameter_count() - given);
+}
+
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
 Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
@@ -556,7 +571,13 @@ Checked DeclarationRules::template_arguments(
     }
     /* [temp.arg]/4: "When default template-arguments are used, a
        template-argument list can be empty" */
+    uint32_t errors = context.errors();
     auto complete = templates.defaulted(of, *out);
+    if (context.errors() != errors)
+        context.note(context.location(at),
+                     "in instantiation of default argument for '{}' required "
+                     "here",
+                     of.name());
     if (!complete)
         return complete.failure();
     if (!*complete)
@@ -565,6 +586,16 @@ Checked DeclarationRules::template_arguments(
                                   "template '{}'",
                                   of.name());
     return done;
+}
+
+Checked DeclarationRules::after_template_keyword(SyntaxElement name)
+{
+    if (syntax::follows_template_keyword(name))
+        return done;
+    return context.ill_formed(name, "temp.names",
+                              "use 'template' keyword to treat '{}' as a "
+                              "dependent template name",
+                              context.name(name));
 }
 
 Analysed<Type>
@@ -642,6 +673,70 @@ DeclarationRules::dependent_arguments(SyntaxElement list, Optional<Template> of)
     return context.elements(made).index();
 }
 
+/* [ext:clang_later_edition_features] CWG2450: a braced-init-list initializes
+   a non-type template-parameter of a type known here */
+Checked DeclarationRules::braced_template_argument(
+    Optional<Template> of, uint32_t i, BracedInitList argument, bool unknown,
+    ScratchFrame<TemplateArgument> &out)
+{
+    TemplateRules templates(context);
+    Location where = context.location(argument);
+    if (unknown)
+        return context.not_yet(argument, "temp.arg.nontype",
+                               "a braced-init-list as the argument of an "
+                               "unknown template");
+    Optional<uint32_t> element;
+    if (of->parameter(i).pack)
+        element = out.size() - i;
+    auto type = templates.parameter_type(*of, i, out.span(), where, element);
+    if (!type)
+        return type.failure();
+    if (!*type)
+        return context.ill_formed(argument, "temp.arg.nontype",
+                                  "a non-type template parameter's type "
+                                  "invalid with the arguments before it");
+    Type to = **type;
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Temporary, .written = argument});
+    /* [temp.arg.nontype]/1: "the type deduced for the variable x in the
+       invented declaration T x = template-argument;" */
+    bool deduced = static_cast<bool>(to.as_deduced_class());
+    if (to.has_placeholder() && !deduced) {
+        auto list = initialization.braced_list(argument);
+        if (!list)
+            return list.failure();
+        auto found = deduced_type(
+            where, of->parameter(i).name.value_or(Name(0)), to, *list);
+        if (!found)
+            return found.failure();
+        to = found->completed;
+    }
+    if (!deduced && to.is_dependent())
+        return context.not_yet(argument, "temp.arg.nontype",
+                               "a braced-init-list as the argument of a "
+                               "parameter of a dependent type");
+    auto value = initialization.list_initialize(to, argument, deduced);
+    if (!value)
+        return value.failure();
+    if (deduced) {
+        to = context.unqualified(value->type());
+        if (to.is_dependent() || to.as_deduced_class())
+            return context.not_yet(argument, "temp.arg.nontype",
+                                   "a dependent braced-init-list as the "
+                                   "argument of a class template's "
+                                   "placeholder");
+    }
+    value = initialization.of_type(*value, to);
+    if (!value)
+        return value.failure();
+    auto made = templates.non_type_argument(to, *value, where);
+    if (!made)
+        return made.failure();
+    out.append(*made);
+    return done;
+}
+
 /* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
    known yet, of no template perhaps), added to `out`, the ones before it */
 Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
@@ -698,7 +793,7 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
             auto [nested, identifier] =
                 syntax::qualified_name(syntax::id_expression_in(argument));
             type = type_named_in(NestedNameSpecifier(nested), identifier,
-                                 SimpleTemplateId(), false);
+                                 SimpleTemplateId(), {});
         } else if (argument.is_token())
             type = simple_type_specifier(argument);
         else
@@ -720,6 +815,9 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                                       "template argument for non-type "
                                       "template parameter must be an "
                                       "expression");
+        if (argument.is(SyntaxKind::BracedInitList))
+            return braced_template_argument(of, i, BracedInitList(argument),
+                                            unknown, out);
         /* ([over.over]/1.8: "a non-type template-parameter" is a target) */
         auto value = ExpressionRules(context).operand_of_target(argument);
         if (!value)
@@ -927,8 +1025,9 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
     SimpleTemplateIdTemplateId id = written.template_id();
     if (of.templated() != DeclarationKind::Class &&
         of.templated() != DeclarationKind::TypeAlias)
-        return context.not_yet(written, "temp.names",
-                               "a template-id of a variable template");
+        return context.ill_formed(
+            written, "temp.names",
+            "template name refers to non-type template '{}'", Declaration(of));
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.arguments(), &items);
     ScratchFrame<TemplateArgument> analysed(context.scratch);
@@ -1017,11 +1116,17 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
             *alias = named;
         if (!aliased)
             return aliased.failure();
-        if (!*aliased)
-            return context.ill_formed(written, "temp.alias",
-                                      "'{}' invalid with these template "
-                                      "arguments",
-                                      of.name());
+        /* (clang's place: the type-id that is invalid) */
+        if (!*aliased) {
+            Failed failed = context.ill_formed(
+                Declaration(of).where(), "temp.alias",
+                "'{}' invalid with these template arguments", of.name());
+            context.note(context.location(written),
+                         "in instantiation of template type alias '{}' "
+                         "requested here",
+                         of.name());
+            return failed;
+        }
         if (TemplateRules(context).loses_pack(**aliased, analysed.span()))
             return Specializations(context).written(of, analysed.span());
         if (!(*aliased)->is_dependent())

@@ -95,6 +95,40 @@ void unexpanded_packs(const Context &context, Statement pattern,
     visit(pattern);
 }
 
+/* those a generic lambda's template-head and requires-clauses name, but for
+   the head's own */
+static void in_head(const Context &context, Template of, UnexpandedPacks &packs)
+{
+    UnexpandedPacks named;
+    named.every = packs.every;
+    for (TemplateParameter parameter : of.parameters()) {
+        if (parameter.kind == TemplateParameterKind::NonType)
+            unexpanded_packs(context, context.bound_type(parameter.type),
+                             named);
+        if (parameter.type_constraint)
+            unexpanded_packs(
+                context, context.expression(*parameter.type_constraint), named);
+        if (!parameter.default_argument)
+            continue;
+        if (parameter.default_value)
+            unexpanded_packs(
+                context, context.expression(*parameter.default_value), named);
+        else if (parameter.kind != TemplateParameterKind::NonType &&
+                 !parameter.default_template)
+            unexpanded_packs(context,
+                             context.bound_type(parameter.default_type), named);
+    }
+    for (Optional<Expression> clause :
+         {of.requires_clause(), of.trailing_requires_clause()})
+        if (clause)
+            unexpanded_packs(context, *clause, named);
+    for (const UnexpandedPack &pack : named)
+        if (pack.variable)
+            add(packs, *pack.variable);
+        else if (pack.parameter->depth < of.depth())
+            add(packs, *pack.parameter);
+}
+
 /* [temp.variadic]/5: a lambda-expression's: of its captures (one with an
    ellipsis is an expansion of its own), its lambda-declarator and its
    body */
@@ -110,12 +144,22 @@ static void in_lambda(const Context &context, Class type,
         if (!capture.kind.expansion || packs.every)
             unexpanded_packs(context, capture.initializer, inside);
     }
+    if (auto call = closure.call_operator())
+        if (auto of = call->as_template())
+            in_head(context, *of, inside);
     if (auto call = closure.call_function()) {
         for (Parameter parameter : call->parameters())
             unexpanded_packs(context, parameter.type, inside);
         unexpanded_packs(context, call->declared_return_type(), inside);
         if (auto body = call->body())
             unexpanded_packs(context, *body, inside);
+    }
+    for (auto at = closure.first_pack(); at; at = closure.next_pack(*at)) {
+        ClosurePack pack = closure.pack(*at);
+        if (pack.parameter)
+            add(packs, *pack.parameter);
+        else
+            add(packs, *pack.variable);
     }
     /* (its own members are what its captures' initializers name) */
     for (const UnexpandedPack &pack : inside) {
@@ -221,6 +265,11 @@ void unexpanded_packs(const Context &context, Type pattern,
         unexpanded_packs(context, reference->referred(), packs);
         return;
     }
+    if (auto member = pattern.as_member_pointer()) {
+        unexpanded_packs(context, member->class_type(), packs);
+        unexpanded_packs(context, member->member_type(), packs);
+        return;
+    }
     /* [ext:clang_pack_indexing]: the pack an index names one element of is
        expanded by it: what is left is the index's */
     if (auto indexed = pattern.as_pack_indexed()) {
@@ -247,6 +296,10 @@ void unexpanded_packs(const Context &context, Type pattern,
         unexpanded_packs(context, made->operand, packs);
     else if (auto operand = unqualified.as_dependent_decltype())
         unexpanded_packs(context, context.expression(*operand), packs);
+    /* (a template template parameter's placeholder, [dcl.type.class.deduct]) */
+    else if (auto of = unqualified.as_deduced_class())
+        if (auto parameter = of->parameter_position())
+            add(packs, *parameter);
 }
 
 void unexpanded_packs(const Context &context, Expression pattern,
@@ -295,7 +348,11 @@ void unexpanded_packs(const Context &context, Expression pattern,
             return;
         }
         if (pattern.dependent_form() == DependentForm::Cast ||
-            pattern.dependent_form() == DependentForm::Construct)
+            pattern.dependent_form() == DependentForm::Construct ||
+            (pattern.dependent_form() == DependentForm::GenericSelection &&
+             !pattern.dependent_operator()) ||
+            (pattern.dependent_form() == DependentForm::GenericAssociation &&
+             !pattern.dependent_operator()))
             unexpanded_packs(context, pattern.type(), packs);
         break;
     case ExpressionKind::SizeOf:

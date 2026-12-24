@@ -6,6 +6,7 @@
  * by the base's constructor with its own parameters, and the rest as a
  * defaulted default constructor would.
  */
+#include "../expression/constant-expression.h"
 #include "../expression/source-location.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
@@ -18,6 +19,23 @@
 
 namespace cplusplus::sema2
 {
+
+/* [over.match.funcs]/8: "A constructor inherited from class type C that has
+   a first parameter of type "reference to cv1 P" ... is excluded from the
+   set of candidate functions when constructing an object of type cv2 D if
+   the argument list has exactly one argument and C is reference-related to P
+   and P is reference-related to D." */
+static bool copies_derived(Function constructor, Class base, Class derived)
+{
+    if (constructor.parameters().size() != 1)
+        return false;
+    auto reference = (*constructor.parameters().begin()).type.as_reference();
+    if (!reference)
+        return false;
+    auto taken = reference->referred().as_class();
+    return taken && (*taken == derived || derived.derives_from(*taken)) &&
+           (*taken == base || taken->derives_from(base));
+}
 
 void SpecialMemberRules::inherit_constructors(Class c)
 {
@@ -54,7 +72,7 @@ void SpecialMemberRules::inherit_constructors(Class c)
                 /* [class.inhctor.init]/1 and [over.match.funcs]/8: one of
                    the base's object does not take the place of the class's
                    own */
-                if (!is_copy_member(*f) &&
+                if (!is_copy_member(*f) && !copies_derived(*f, base, c) &&
                     (!own_default || !f->parameters().empty()))
                     inherited.append(*f);
         for (Function f : inherited)
@@ -159,6 +177,42 @@ Checked SpecialMemberRules::inherited_specializations(
     return done;
 }
 
+Analysed<Function> SpecialMemberRules::inherited_ellipsis(
+    Function f, const ScratchFrame<Expression> &arguments)
+{
+    FunctionParameters declared = f.declared_parameters();
+    FunctionParameters parameters = context.parameters_start();
+    parameters.non_throwing = declared.non_throwing;
+    parameters.noexcept_written = declared.noexcept_written;
+    ScratchFrame<Parameter> copied(context.scratch);
+    for (Parameter parameter : f.parameters())
+        copied.append(parameter);
+    for (Expression argument : arguments) {
+        Type type = argument.type();
+        if (parameters.count < copied.size())
+            type = copied[parameters.count].type;
+        context.add_parameter(parameters, {.type = type.unqualified(),
+                                           .where = f.where(),
+                                           .name = context.name_of("")});
+    }
+    for (const auto &earlier : context.ellipsis_constructors)
+        if (earlier.inherited == f &&
+            earlier.made.parameters() == context.parameter_list(parameters)) {
+            context.drop_parameters(parameters);
+            return earlier.made;
+        }
+    Class c = *f.object_class();
+    Function made = context.declare_hidden_function(
+        c.members(), f.where(), Declaration(f).name(), f.return_type(),
+        parameters, f.constexpr_kind());
+    made.mark_inherited(context, c, *f.inherited_from());
+    context.member_accessed(made, f.member_access(), f.access_written());
+    context.ellipsis_constructors.append({.inherited = f, .made = made});
+    if (Checked defined = define_inherited(made); !defined)
+        return defined.failure();
+    return made;
+}
+
 /* [class.inhctor.init]/1: "When a constructor for type B is invoked to
    initialize an object of a different type D (that is, when the
    constructor was inherited ([namespace.udecl])), initialization proceeds as if a defaulted
@@ -174,9 +228,9 @@ Checked SpecialMemberRules::define_inherited(Function f)
     Function constructor = *f.inherited_from();
     Class base = *constructor.object_class();
     Location at = f.where();
+    /* (inherited_ellipsis defines what is called) */
     if (f.parameters().variadic())
-        return context.not_yet(at, "class.inhctor.init",
-                               "this inherited constructor");
+        return done;
     FunctionParameters declared = f.declared_parameters();
     FunctionParameters named = context.parameters_start();
     named.non_throwing = declared.non_throwing;
@@ -241,6 +295,15 @@ Checked SpecialMemberRules::define_inherited(Function f)
             of, {initialized.data(), 1}, at);
         !rest)
         return rest;
+    /* (the members' default member initializers are in it: [expr.const]/13) */
+    if (!context.pending_invocations.empty())
+        for (Declaration d : of.members())
+            if (auto member = d.as_data_member())
+                if (Checked used =
+                        ConstantExpressionRules(context).default_initialized(
+                            *member, f);
+                    !used)
+                    return used;
     f.set_member_initializers(context, {initialized.data(), 1},
                               {values.data(), 1});
     if (Checked bound = SourceLocationRules(context).bind_constructor(f);

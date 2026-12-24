@@ -231,6 +231,7 @@ bool Evaluator::bind_parameters(Expression call, Function f)
                               *std::next(passed.begin())) &&
                bind_parameter(call, f, left.type, *passed.begin());
     }
+    bool bound = true;
     for (Expression argument : passed) {
         if (parameter == parameters.end()) {
             /* (through an ellipsis: evaluated, and no va_arg reads it in a
@@ -239,11 +240,14 @@ bool Evaluator::bind_parameters(Expression call, Function f)
                 return false;
             continue;
         }
-        if (!bind_parameter(call, f, (*parameter).type, argument))
-            return false;
+        if (!bind_parameter(call, f, (*parameter).type, argument)) {
+            if (!overlooked())
+                return false;
+            bound = false;
+        }
         ++parameter;
     }
-    return true;
+    return bound;
 }
 
 /* [expr.call], [dcl.init] */
@@ -281,8 +285,19 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
                             Optional<uint32_t> bound)
 {
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
-    if (f.constexpr_kind() == ConstexprKind::None)
+    if (f.constexpr_kind() == ConstexprKind::None) {
+        /* ([impl.clang]: an argument that is not known comes first) */
+        if (defining && depth == 1 && arguments && !bound &&
+            call.kind() != ExpressionKind::Construct &&
+            !bind_parameters(call, f))
+            return {};
         return violated(Violation::NonConstexprCall, call, f);
+    }
+    /* ([impl.clang]: clang takes the last declaration for the function's
+       only one, a FIXME of its own: has the call undefined) */
+    if (f.is_comparison_redeclared())
+        return unsupported(call, "the constant evaluation of a defaulted "
+                                 "comparison declared again");
     auto body = f.body();
     if (!body) {
         bool instantiates = f.specialization() || f.instantiated_from();
@@ -292,7 +307,8 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         body = f.body();
         bool refused = !made && made.failure().why == Failure::Unsupported;
         if (!body &&
-            (refused || f.is_defaulted() || (instantiates && folding())))
+            (refused || (f.is_defaulted() && !f.is_comparison_reported()) ||
+             (instantiates && folding())))
             return unsupported(call, "the constant evaluation of an "
                                      "uninstantiated function");
         /* /5.3: "an invocation of an undefined constexpr function" */
@@ -301,13 +317,11 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         /* [temp.point]/1, /7: a specialization a non-template function
            names before the template's definition ([impl.clang]: clang 23
            instantiates it at the end of the translation unit alone, and
-           has the call undefined here; later versions do not) */
+           has the call undefined here) */
         if (frame.function && !frame.function->specialization() &&
             !frame.function->instantiated_from() &&
             SourceReader::precedes(call.where(), body->where()))
-            return unsupported(call.where(), "temp.point",
-                               "a specialization used before its template's "
-                               "definition");
+            return violated(Violation::UndefinedFunction, call, f);
     }
     if (depth == depth_limit)
         return violated(Violation::DepthExceeded, call);
@@ -349,6 +363,9 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             at += step;
         }
     }
+    /* ([impl.clang]: a definition's evaluation makes no call) */
+    if (defining && depth == 1)
+        return violated(Violation::None, call);
     Flow flow;
     {
         Frame inner{.base = first,
@@ -367,12 +384,17 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             allocating = (*f.parameters().begin()).type.as_pointer()->pointee();
         Restore<Optional<Assignment>> assignment(assigning, none_value);
         uint32_t mark = memory.top();
+        bool constructs = f.is_constructor() || f.name().is_destructor();
+        if (constructs)
+            constructing.append({.object = object, .of = *f.object_class()});
         if (f.is_constructor() &&
             (!default_members(object, *f.object_class(), f, call) ||
              !end_full_expression(mark, call)))
             flow = failed();
         else
             flow = execute(*body);
+        if (constructs)
+            constructing.resize(constructing.size() - 1);
         if (flow.jump == Jump::Failed && failure.violation != Violation::None) {
             /* (with temporaries between them, they are not in a row) */
             uint32_t shown = given;

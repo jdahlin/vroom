@@ -788,13 +788,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             cv |= cv_volatile;
             break;
         case StandardKeyword::Signed:
-            k.signed_++;
+            count(k.signed_, t, "signed");
             break;
         case StandardKeyword::Unsigned:
-            k.unsigned_++;
+            count(k.unsigned_, t, "unsigned");
             break;
         case StandardKeyword::Short:
-            k.short_++;
+            count(k.short_, t, "short");
             break;
         case StandardKeyword::Long:
             k.long_++;
@@ -1164,6 +1164,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     if (named) {
         type = named;
     } else if (keywords) {
+        /* (one repeated, warned of below, says nothing more) */
+        for (unsigned *n : {&k.signed_, &k.unsigned_, &k.short_})
+            common::keep_min(*n, 1u);
         VTRY(r, simple_type(seq, k, type));
     }
     /* [dcl.spec]/2: "Each decl-specifier shall appear at most once in a

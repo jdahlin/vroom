@@ -1,0 +1,39 @@
+sema2-declaration-mismatches.cpp:6:24: error: non-constexpr declaration of 'f5' follows constexpr declaration [dcl.constexpr]
+sema2-declaration-mismatches.cpp:5:34: note: previous declaration is here
+sema2-declaration-mismatches.cpp:8:5: error: non-constexpr declaration of 'n1::f7' follows constexpr declaration [dcl.constexpr]
+sema2-declaration-mismatches.cpp:7:15: note: previous declaration is here
+sema2-declaration-mismatches.cpp:10:15: error: consteval declaration of 'n1::g7' follows non-constexpr declaration [dcl.constexpr]
+sema2-declaration-mismatches.cpp:9:5: note: previous declaration is here
+sema2-declaration-mismatches.cpp:14:16: error: cannot form pointer to 'decltype(auto)' [dcl.type.auto.deduct]
+sema2-declaration-mismatches.cpp:15:7: error: 'decltype(auto)' cannot be combined with other type specifiers [dcl.type.auto.deduct]
+sema2-declaration-mismatches.cpp:16:16: error: cannot form reference to 'decltype(auto)' [dcl.type.auto.deduct]
+sema2-declaration-mismatches.cpp:17:24: error: cannot form array of 'decltype(auto)' [dcl.spec.auto]
+sema2-declaration-mismatches.cpp:23:9: error: 'v' is unavailable [ext:gnu_attributes]
+sema2-declaration-mismatches.cpp:21:5: note: 'v' has been explicitly marked unavailable here
+sema2-declaration-mismatches.cpp:23:34: error: 'm' is unavailable: no [ext:gnu_attributes]
+sema2-declaration-mismatches.cpp:22:16: note: 'm' has been explicitly marked unavailable here
+sema2-declaration-mismatches.cpp:23:57: error: 's' is unavailable [ext:gnu_attributes]
+sema2-declaration-mismatches.cpp:22:65: note: 's' has been explicitly marked unavailable here
+sema2-declaration-mismatches.cpp:29:28: error: template parameter has a different kind in template redeclaration [temp.over.link]
+sema2-declaration-mismatches.cpp:28:15: note: previous template declaration is here
+sema2-declaration-mismatches.cpp:34:26: error: too many template parameters in template redeclaration [temp.over.link]
+sema2-declaration-mismatches.cpp:33:25: note: previous template declaration is here
+sema2-declaration-mismatches.cpp:39:45: error: requires clause differs in template redeclaration [temp.over.link]
+sema2-declaration-mismatches.cpp:44:51: error: requires clause differs in template redeclaration [temp.over.link]
+sema2-declaration-mismatches.cpp:56:37: error: too many template arguments for template 'foo' [temp.arg]
+sema2-declaration-mismatches.cpp:61:45: warning: nested designators are a C99 extension [-Wc99-designator]
+sema2-declaration-mismatches.cpp:61:45: error: initializer would partially override prior initialization of object of type 'n10::S' with non-trivial destruction [dcl.init.aggr]
+sema2-declaration-mismatches.cpp:61:40: note: previous initialization is here
+sema2-declaration-mismatches.cpp:66:25: error: explicit template instantiation cannot have a definition; if this definition is meant to be an explicit specialization, add '<>' after the 'template' keyword [temp.expl.spec]
+sema2-declaration-mismatches.cpp:67:23: error: explicit template instantiation cannot have a definition; if this definition is meant to be an explicit specialization, add '<>' after the 'template' keyword [temp.expl.spec]
+sema2-declaration-mismatches.cpp:73:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
+sema2-declaration-mismatches.cpp:74:27: error: no function template matches function template specialization 'f' [temp.expl.spec]
+sema2-declaration-mismatches.cpp:78:60: warning: implicit conversion from 'int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-declaration-mismatches.cpp:78:60: error: enumerator value evaluates to 300, which cannot be narrowed to type 'char' [dcl.init.list]
+sema2-declaration-mismatches.cpp:80:9: note: in instantiation of template class 'n13::S<char>' requested here
+sema2-declaration-mismatches.cpp:86:35: warning: ISO C++ does not allow an attribute list to appear here [-Wcxx-attribute-extension]
+sema2-declaration-mismatches.cpp:86:82: warning: ISO C++ does not allow an attribute list to appear here [-Wcxx-attribute-extension]
+sema2-declaration-mismatches.cpp:91:56: error: 'Gone' is unavailable [ext:gnu_attributes]
+sema2-declaration-mismatches.cpp:91:37: note: 'Gone' has been explicitly marked unavailable here
+sema2-declaration-mismatches.cpp:91:93: error: 'Gone' is unavailable [ext:gnu_attributes]
+sema2-declaration-mismatches.cpp:91:37: note: 'Gone' has been explicitly marked unavailable here

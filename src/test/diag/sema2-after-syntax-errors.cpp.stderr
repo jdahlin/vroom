@@ -5,7 +5,7 @@ sema2-after-syntax-errors.cpp:8:40: note: division by zero
 sema2-after-syntax-errors.cpp:9:15: note: in call to 'divide(1)'
 sema2-after-syntax-errors.cpp:20:15: error: static assertion failed due to requirement 'b.a.v == 2' [dcl.pre]
 sema2-after-syntax-errors.cpp:20:21: note: expression evaluates to '1 == 2'
-sema2-after-syntax-errors.cpp:25:6: error: non-const lvalue reference to type 'int' cannot bind to a temporary of type 'int[10]' [dcl.init.ref]
+sema2-after-syntax-errors.cpp:25:10: error: no matching function for call to 'f' [over.match.viable]
 sema2-after-syntax-errors.cpp:31:9: error: assigning to 'const int *(*)[]' from 'const int *const (*)[]' discards qualifiers [expr.ass]
 sema2-after-syntax-errors.cpp:37:8: error: definition or redeclaration of 'global' cannot name the global scope [namespace.memdef]
 sema2-after-syntax-errors.cpp:5:7: error: expected ';' after the expression ([stmt.expr])

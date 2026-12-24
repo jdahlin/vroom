@@ -132,6 +132,10 @@ Substituted<Type> Substitution::type(Type pattern)
                 auto held = variable_bound(written);
                 if (!held)
                     return held.failure();
+                /* ([impl.clang]: "variable length arrays cannot be formed
+                   during template argument deduction") */
+                if (held->run_time && context.is_trapping())
+                    return invalid();
                 if (held->run_time) {
                     if (context.vla.is_refused_bound(written))
                         return context.not_yet(
@@ -179,10 +183,9 @@ Substituted<Type> Substitution::type(Type pattern)
     }
     CvQualifiers cv = pattern.qualifiers();
     Type unqualified = pattern.unqualified();
+    /* (the type of a dependent expression: known with the expression) */
     if (unqualified.is_undeduced())
-        return context.not_yet(point, "temp.inst",
-                               "the type of a dependent expression "
-                               "substituted");
+        return made(pattern);
     if (auto position = unqualified.as_template_parameter()) {
         Optional<TemplateArgument> found = argument(*position);
         if (!found)
@@ -209,8 +212,11 @@ Substituted<Type> Substitution::type(Type pattern)
             return valid.failure();
         if (!*valid)
             return invalid();
-        Template of = context.specialization(*constraint).of();
-        Type written = Specializations(context).written(of, given.span());
+        Specialization id = context.specialization(*constraint);
+        Type written = Specializations(context).written(
+            id.of(), given.span(),
+            static_cast<uint16_t>(id.argument_count() -
+                                  id.written_argument_count()));
         Type base = Type::placeholder();
         if (unqualified.is_decltype_auto())
             base = context.decltype_auto();
@@ -443,6 +449,7 @@ Substituted<Type> Substitution::written_name(Type written)
     auto parts = written.as_dependent_name();
     Type qualifier = parts->qualifier;
     if (!qualifier.is_placeholder() && !in_object_class(qualifier)) {
+        Restore<bool> of_member(names_class, true);
         auto enclosing = type(qualifier);
         if (!enclosing)
             return enclosing.failure();
@@ -528,6 +535,19 @@ Substituted<TemplateArgument> Substitution::dependent_template(Type named,
         (of->templated() != DeclarationKind::Class &&
          of->templated() != DeclarationKind::TypeAlias))
         return Result();
+    /* [temp.local]/1, [class.qual]/2: T::template A of class A itself names
+       its constructor: no template but in no deduction, where clang
+       takes it as an extension */
+    bool constructor = found->is_injected() && names_own_class(*found, *c);
+    if (constructor && context.is_trapping())
+        return Result();
+    if (constructor)
+        context.extension_warning(
+            point, "injected-class-name",
+            "ISO C++ specifies that qualified reference to '{}' is a "
+            "constructor name rather than a template name in this context, "
+            "despite preceding 'template' keyword",
+            parts->name);
     TemplateArgument template_ = TemplateArgument::of_template(of->index());
     template_.expansion = expansion;
     return Result(template_);
@@ -587,6 +607,21 @@ Substituted<Type> Substitution::member_type(Type written)
     }
     /* [dcl.type.elab]: "enum" names an enumeration, a class-key a class of
        its kind, neither a typedef-name */
+    if (parts->keyword != ElaboratedKeyword::None && first->as_type_alias() &&
+        !parts->arguments && !context.is_trapping()) {
+        const char *keyword = "struct";
+        if (parts->keyword == ElaboratedKeyword::Enum)
+            keyword = "enum";
+        else if (parts->keyword == ElaboratedKeyword::Union)
+            keyword = "union";
+        Failed failed =
+            context.ill_formed(point, "dcl.type.elab",
+                               "typedef '{}' cannot be referenced with the "
+                               "'{}' specifier",
+                               parts->name, keyword);
+        context.note(first->where(), "declared here");
+        return failed;
+    }
     switch (parts->keyword) {
     case ElaboratedKeyword::None:
         break;
@@ -604,6 +639,26 @@ Substituted<Type> Substitution::member_type(Type written)
             return invalid();
         break;
     }
+    }
+    /* [class.qual]/2: the constructor's name ([impl.clang] a failure, or an
+       extension) */
+    bool of_base = subobject_type && *subobject_type == written;
+    if (!names_class && !of_base && parts->keyword == ElaboratedKeyword::None &&
+        found->is_injected() && names_own_class(*found, *c)) {
+        if (context.is_trapping())
+            return invalid();
+        const char *what = "type";
+        const char *keyword = "typename";
+        if (parts->arguments) {
+            what = "template name";
+            keyword = "template";
+        }
+        context.extension_warning(
+            point, "injected-class-name",
+            "ISO C++ specifies that qualified reference to '{}' is a "
+            "constructor name rather than a {} in this context, despite "
+            "preceding '{}' keyword",
+            parts->name, what, keyword);
     }
     if (parts->arguments) {
         Optional<Template> of = injected_template(*first);
@@ -657,6 +712,20 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
     Optional<Template> named;
     if (auto position = of.parameter_position()) {
         auto found = argument(*position);
+        /* (T::template X, dependent still: T::template X<...>) */
+        if (found && found->kind == TemplateArgumentKind::DependentTemplate) {
+            ScratchFrame<TemplateArgument> given(context.scratch);
+            auto valid = substituted_complete_arguments(written, given, 0, of);
+            if (!valid)
+                return valid.failure();
+            if (!*valid)
+                return invalid();
+            auto parts = context.bound_type(found->type).as_dependent_name();
+            Type listed = Specializations(context).written(of, given.span());
+            return made(context.dependent_name_type(
+                parts->qualifier, parts->name,
+                listed.as_dependent_specialization()));
+        }
         if (found && found->kind != TemplateArgumentKind::Template)
             return invalid();
         if (found && of.constraint()) {

@@ -74,10 +74,23 @@ class TypeNaming
 {
   public:
     virtual void append(DiagnosticText &out, Declaration named) const = 0;
+    /* ... before a :: */
+    virtual void append_scope(DiagnosticText &out, Declaration scope) const = 0;
 
   protected:
     ~TypeNaming() = default;
 };
+
+/* [lex.icon]/2 Table 8's suffix of a literal of `type`, as clang prints it
+   ("": int's or a type without one) */
+const char *integer_suffix(FundamentalType type);
+
+/* one of the character types of [basic.fundamental]/7, /8 */
+bool is_character(FundamentalType type);
+
+/* [lex.ccon]: the character-literal of `type` with the value `v`, as clang
+   prints it */
+void append_character(DiagnosticText &out, uint64_t v, FundamentalType type);
 
 /* (a SourceReader: a diagnostic is at a place in the source) */
 class Diagnostics : public SourceReader
@@ -93,6 +106,12 @@ class Diagnostics : public SourceReader
        it */
     void append_value(DiagnosticText &out, ConstantValue value,
                       FundamentalType type) const;
+    /* [impl.clang] `value` of the integral or enumeration type `type` as a
+       template-argument: a character's literal, an enumerator, a number;
+       `typed`: with its type, 1U or (short)1, as a parameter of placeholder
+       type needs it to tell arguments apart */
+    void append_integral_argument(DiagnosticText &out, ConstantValue value,
+                                  Type type, bool typed) const;
     /* sema2 has no rule yet for `what`, of [subclause] */
     Failed not_yet(SyntaxRef at, const char *subclause, const char *what);
     Failed not_yet(SyntaxElement at, const char *subclause, const char *what);
@@ -105,6 +124,13 @@ class Diagnostics : public SourceReader
     void warning(Location at, const char *group, const char *message);
     /* ... of an extension, clang's ExtWarn: an error by -pedantic-errors */
     void extension_warning(Location at, const char *group, const char *message);
+    /* ... clang's Extension: a warning by -pedantic only */
+    void pedantic_extension(Location at, const char *group,
+                            const char *message);
+    /* ... that is an error unless the options say otherwise (clang's ExtWarn
+       of DefaultError): analysis goes on, but a substitution fails */
+    Checked extension_error(Location at, const char *group,
+                            const char *message);
     /* a note to the diagnostic before it, at `at` */
     void note(Location at, const char *message);
     /* the same, of a message made of `pattern` with each {} the next of
@@ -136,6 +162,15 @@ class Diagnostics : public SourceReader
         DiagnosticText message;
         format(message, pattern, arguments...);
         extension_warning(at, group, message.text());
+    }
+    template <typename... Arguments>
+    Checked extension_error(Location at, const char *group, const char *pattern,
+                            const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        return extension_error(at, group, message.text());
     }
     template <typename... Arguments>
     void note(Location at, const char *pattern, const Arguments &...arguments)
@@ -173,6 +208,8 @@ class Diagnostics : public SourceReader
                             const DiagnosticText &declarator) const;
     /* [impl.clang] a declaration's name as clang prints it, qualified by
        the namespaces and classes it is a member of: `N::J`, `N::S` */
+    /* "(unnamed struct at FILE:LINE:COL)", "(lambda at ...)" */
+    void append_unnamed(DiagnosticText &out, Declaration d) const;
     void append_qualified_name(DiagnosticText &out, Declaration d) const;
     /* how many errors were reported */
     uint32_t errors() const

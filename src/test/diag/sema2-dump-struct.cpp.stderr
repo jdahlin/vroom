@@ -1,0 +1,13 @@
+sema2-dump-struct.cpp:9:25: error: too few arguments to function call, expected at least 2, have 0 [expr.call]
+sema2-dump-struct.cpp:10:27: error: too few arguments to function call, expected at least 2, have 1 [expr.call]
+sema2-dump-struct.cpp:11:25: error: expected pointer to struct as 1st argument to '__builtin_dump_struct', found 'S' [ext:clang_builtin_functions]
+sema2-dump-struct.cpp:12:25: error: expected pointer to struct as 1st argument to '__builtin_dump_struct', found 'int *' [ext:clang_builtin_functions]
+sema2-dump-struct.cpp:13:29: error: expected a callable expression as 2nd argument to '__builtin_dump_struct', found 'int' [ext:clang_builtin_functions]
+sema2-dump-struct.cpp:14:29: error: no matching function for call [over.match.viable]
+sema2-dump-struct.cpp:14:29: note: in call to printing function with arguments '(1, "%s", "S")' while dumping struct
+sema2-dump-struct.cpp:15:29: error: type 'S' does not provide a call operator [over.call.object]
+sema2-dump-struct.cpp:15:29: note: in call to printing function with arguments '("%s", "S")' while dumping struct
+sema2-dump-struct.cpp:16:39: error: incomplete type 'Incomplete' where a complete type is required [ext:clang_builtin_functions]
+sema2-dump-struct.cpp:6:7: note: forward declaration of 'Incomplete'
+sema2-dump-struct.cpp:18:57: error: expected pointer to struct as 1st argument to '__builtin_dump_struct', found 'int *' [ext:clang_builtin_functions]
+sema2-dump-struct.cpp:20:15: note: in instantiation of function template specialization 'g' requested here

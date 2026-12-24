@@ -13,7 +13,7 @@
 #include "../model/namespace.h"
 #include "../model/template.h"
 #include "../model/variable.h"
-#include "index-map.h"
+#include "../model/index-map.h"
 #include "name-index.h"
 #include "type-interner.h"
 #include "table.h"
@@ -258,11 +258,20 @@ struct ClosureRecord {
     DeclarationIndex type;
     Optional<DeclarationIndex> call_operator;
     Optional<CaptureIndex> first, last;
+    Optional<ClosurePackIndex> packs;
     bool lambda_capture = false;
+    bool constexpr_ = false;
     CaptureDefault capture_default = CaptureDefault::None;
     Optional<DeclarationIndex> context;
     uint32_t default_argument_of = 0;
     Optional<ClosureIndex> previous, pattern;
+    /* [temp.variadic]/7: one made of `pattern` for an element of the packs
+       of an expansion around it: which */
+    Optional<uint32_t> element;
+    /* ... and of these arguments of the template of depth `depth` it is
+       in, when `context` does not say them (Closure::arguments()) */
+    Optional<SpecializationIndex> arguments;
+    uint16_t depth = 0;
     /* the first closure type of its context (none: this one) */
     Optional<ClosureIndex> first_in_context;
 };
@@ -273,6 +282,15 @@ struct CaptureRecord {
     bool by_copy = false, object = false, declared = false;
     bool pack = false, expansion = false;
     Optional<CaptureIndex> next, from;
+};
+
+/* [temp.variadic]/5: a pack declared outside a lambda-expression that a
+   construct in it names and does not expand: a template parameter pack by
+   its position, or a variable; and the next one of the same closure */
+struct ClosurePackRecord {
+    Optional<TemplateParameterPosition> parameter;
+    Optional<DeclarationIndex> variable;
+    Optional<ClosurePackIndex> next;
 };
 
 /* [namespace.udir]/1: a using-directive of a scope: the namespace it
@@ -304,7 +322,8 @@ struct Storage {
            whose right operand is sequenced before the left ([expr.ass]/1) */
         bool right_first : 1 = false;
         /* Call, MemberCall: an operator function's call written with the
-           operator, which its mangled name writes ([abi:expressions]) */
+           operator, which its mangled name writes ([abi:expressions]);
+           Indirection: [expr.sub]/1, written as a subscript */
         bool operator_syntax : 1 = false;
         /* ... of a rewritten or reversed candidate ([over.match.oper]/8),
            another operation than was written */
@@ -616,8 +635,12 @@ struct Storage {
         /* While, For: the init-statement is the condition's declaration,
            made anew by each iteration ([stmt.while]/2) */
         bool condition_declared{};
-        /* Return: [ext:clang_musttail], its call a jump */
-        bool tail{};
+        union {
+            /* Return: [ext:clang_musttail], its call a jump */
+            bool tail{};
+            /* RangeFor: [ext:clang_for_co_await] */
+            bool awaits;
+        };
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {
@@ -708,11 +731,21 @@ struct Storage {
     struct DeclarationRecord {
         Name name;
         Location where;
-        bool defined = false;
+        bool defined : 1 = false;
         /* [basic.link]/3: internal linkage (a function or variable) */
-        bool internal = false;
+        bool internal : 1 = false;
         /* [dcl.link]/1: C language linkage (of a function or variable) */
-        bool c_language = false;
+        bool c_language : 1 = false;
+        /* [module.unit]/7: a namespace's member, attached to the named
+           module, and [module.interface]/2: exported by its first
+           declaration */
+        bool attached : 1 = false;
+        bool exported : 1 = false;
+        /* [basic.link]/8: a function whose type has no linkage */
+        bool without_linkage : 1 = false;
+        /* [basic.def.odr]/10: used before a definition
+           (Context::undefined_uses has its first use) */
+        bool used_undefined : 1 = false;
         /* [class.access]: a member's MemberAccess, and 8 when an
            access-specifier gave it (0: public, of no class) */
         uint8_t access = 0;
@@ -856,6 +889,8 @@ struct Storage {
         /* [class.dtor]/8: its destructor is not trivial (declared, or a
            base's or member's is not) */
         bool nontrivial_destructor : 1 = false;
+        /* Class::lacks_subobject */
+        bool lacks_subobject : 1 = false;
         /* Class::has_constexpr_destructor, Class::is_literal: not so */
         bool nonconstexpr_destructor : 1 = false;
         bool nonliteral : 1 = false;
@@ -916,6 +951,9 @@ struct Storage {
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;
+        /* Class::is_empty (before it is laid out), Class::is_structural */
+        bool empty : 1 = false;
+        bool structural : 1 = false;
         /* a member's declaration was refused: its layout is not known */
         bool member_refused : 1 = false;
         /* a member-declaration declared nothing, or not all it says */
@@ -934,9 +972,18 @@ struct Storage {
            program declared (known: found once) */
         bool plain_known : 1 = false;
         bool plain : 1 = false;
+        /* Class::is_default_constructible (known: found once) */
+        bool default_constructible_known : 1 = false;
+        bool default_constructible : 1 = false;
+        /* a default member initializer of it, or of an anonymous union or
+           struct in it, names the place of the constructor using it
+           (SourceLocationRules::bind_initializer) */
+        bool initializers_name_place : 1 = false;
         /* [class.dtor]/7, /15: its destructor, or one that it calls, is
            deleted or not public: its uses are checked */
         bool restricted_destructor : 1 = false;
+        /* ... Class::has_undestroyable_subobject */
+        bool undestroyable_subobject : 1 = false;
         /* an object of it is made, or its virtual tables are emitted: its
            virtual functions are needed ([temp.inst]/11) */
         bool constructed : 1 = false;
@@ -1078,6 +1125,9 @@ struct Storage {
            (the same arguments may name one of each: f<int>(x), x
            dependent) */
         bool written = false;
+        /* ... how many of its last arguments are default ones, not written
+           (a concept's or a variable template's) */
+        uint16_t default_arguments = 0;
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
         Optional<Satisfaction> satisfied;
@@ -1136,6 +1186,16 @@ struct Storage {
            destructor's two from it); /4: marked final */
         bool virtual_ : 1 = false;
         bool final_ : 1 = false;
+        /* its declaration says virtual, or override */
+        bool virtual_written : 1 = false;
+        bool override_written : 1 = false;
+        /* a defaulted comparison whose definition is ill-formed, an error
+           once it is used */
+        bool ill_formed_comparison : 1 = false;
+        /* ... whose errors are reported: it stays undefined */
+        bool comparison_reported : 1 = false;
+        /* ... one its class defaulted, declared again after it */
+        bool comparison_redeclared : 1 = false;
         /* [class.abstract]/2: declared with a pure-specifier */
         bool pure : 1 = false;
         /* [dcl.fct.def.delete]/1: defined as deleted */
@@ -1143,14 +1203,23 @@ struct Storage {
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
         bool nonnull_ : 1 = false;
+        /* [class.conv.fct]/1: a conversion function to a placeholder type
+           with an ill-formed trailing-return-type, which is what it returns
+           ([impl.clang]) */
+        bool return_known : 1 = false;
         /* [dcl.fct.def.coroutine]/1 */
         bool coroutine : 1 = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted : 1 = false;
-        /* ... a copy or move member of a class template, after its first
-           declaration: each specialization's is defined memberwise */
+        /* ... after its first declaration: a copy or move member of a class
+           template, each specialization's defined memberwise, or a
+           comparison */
         bool defaulted_later : 1 = false;
+        /* (its definition was looked at and had errors: it has no body, or
+           a specialization's is what was left of it) */
+        bool body_failed : 1 = false;
+        bool non_literal_variable : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the
            defaulted copy or move member is, once its class's subobjects
            were looked at ([class.copy.ctor], [class.copy.assign]):
@@ -1284,6 +1353,7 @@ struct Storage {
     Table<DependentFriendIndex, DependentFriendRecord> dependent_friends;
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;
+    Table<ClosurePackIndex, ClosurePackRecord> closure_packs;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
     /* what a lookup found in more than one namespace, each one's
        declarations (LookupResult) */
@@ -1315,10 +1385,10 @@ struct Storage {
        (storage/specialization-keys.h), open hashing: the first record of
        each bucket, chained through SpecializationRecord::next */
     OwnedArray<Optional<SpecializationIndex>> specialization_keys;
-    /* [class.base.init]/9: the default member initializers that name their
-       constructor's place (model/source-location.h); the last of a
-       constructor and member counts */
-    OwnedArray<BoundInitializer> bound_initializers;
+    /* [class.base.init]/9: a default member initializer that names its
+       constructor's place, as the constructor uses it, by the member and
+       the constructor (the member alone: the implicit default one) */
+    IndexMap<ExpressionIndex> bound_initializers;
     /* [temp.names]/7: what an initializer, default argument or
        noexcept-specifier's constrained aliases require, to be true where
        it is instantiated */
@@ -1340,6 +1410,12 @@ struct Storage {
     };
     OwnedArray<VariableBounds> variable_bounds;
     OwnedArray<ParameterBounds> parameter_bounds;
+    /* [temp.expl.spec]/16: a specialized member template and the explicit
+       specialization's own head, a template nothing finds */
+    struct SpecializedHead {
+        DeclarationIndex of, head;
+    };
+    OwnedArray<SpecializedHead> specialized_heads;
     TypeInterner compound_types;
     WideConstants wide_constants;
     /* what a record of a constant of `type` keeps in its 64 bits, and the

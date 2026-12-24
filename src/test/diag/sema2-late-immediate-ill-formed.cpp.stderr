@@ -1,0 +1,18 @@
+sema2-late-immediate-ill-formed.cpp:17:5: error: call to consteval function 'takes_address' is not a constant expression [expr.const]
+sema2-late-immediate-ill-formed.cpp:17:24: note: read of non-const variable 'a' is not allowed in a constant expression
+sema2-late-immediate-ill-formed.cpp:16:9: note: declared here
+sema2-late-immediate-ill-formed.cpp:18:5: error: call to consteval function 'aggregate' is not a constant expression [expr.const]
+sema2-late-immediate-ill-formed.cpp:11:25: note: undefined function 'undefined' cannot be used in a constant expression
+sema2-late-immediate-ill-formed.cpp:5:15: note: declared here
+sema2-late-immediate-ill-formed.cpp:24:10: error: call to consteval function 'Inherits' is not a constant expression [expr.const]
+sema2-late-immediate-ill-formed.cpp:23:54: note: undefined function 'Immediate' cannot be used in a constant expression
+sema2-late-immediate-ill-formed.cpp:21:30: note: declared here
+sema2-late-immediate-ill-formed.cpp:29:25: error: variable 's' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+sema2-late-immediate-ill-formed.cpp:28:12: note: 's' declared here
+sema2-late-immediate-ill-formed.cpp:29:14: note: lambda expression begins here
+sema2-late-immediate-ill-formed.cpp:34:28: error: argument to __builtin_verbose_trap must be a pointer to a constant string [ext:builtins]
+sema2-late-immediate-ill-formed.cpp:35:28: error: argument to __builtin_verbose_trap must not contain $ [ext:builtins]
+sema2-late-immediate-ill-formed.cpp:38:7: error: 'assume' attribute cannot be applied to a declaration [ext:clang_later_edition_features]
+sema2-late-immediate-ill-formed.cpp:40:42: error: cannot allocate function type 'void ()' with new [expr.new]
+sema2-late-immediate-ill-formed.cpp:41:6: error: blocks support disabled - compile with -fblocks or pick a deployment target that supports them [ext:clang_blocks]
+sema2-late-immediate-ill-formed.cpp:8:17: error: immediate function 'forward' used before it is defined [expr.const]

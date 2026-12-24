@@ -17,7 +17,7 @@ namespace cplusplus
    parameters), its parameters-and-qualifiers and its simple-template-id */
 struct GuideParts {
     TokenIndex name = 0;
-    SyntaxRef parameters = 0, id = 0;
+    SyntaxRef parameters = 0, id = 0, requires_clause = 0;
 };
 
 static GuideParts guide_parts_of(SyntaxRef guide)
@@ -32,6 +32,8 @@ static GuideParts guide_parts_of(SyntaxRef guide)
             p.name = part[i - 1].token();
         } else if (c.is(SyntaxKind::SimpleTemplateId)) {
             p.id = c;
+        } else if (c.is(SyntaxKind::RequiresClause)) {
+            p.requires_clause = c;
         }
     }
     return p;
@@ -52,6 +54,10 @@ AnalysisResult SemanticAnalysis::deduction_guide(DeductionGuide n)
                                    "identifier as the template-name of the "
                                    "simple-template-id",
                                    "temp.deduct.guide");
+    if (g.requires_clause)
+        return not_supported_because(
+            n, "ext:clang_later_edition_features",
+            "a deduction guide with a requires-clause");
     return AnalysisResult::WellFormed;
 }
 

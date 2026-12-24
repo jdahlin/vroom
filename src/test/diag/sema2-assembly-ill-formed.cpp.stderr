@@ -14,6 +14,8 @@ sema2-assembly-ill-formed.cpp:51:1: note: possible target of asm goto statement
 sema2-assembly-ill-formed.cpp:50:9: note: jump bypasses variable with a non-trivial destructor
 sema2-assembly-ill-formed.cpp:53:51: error: invalid lvalue in asm output [ext:gnu_asm_statements]
 sema2-assembly-ill-formed.cpp:54:15: note: in instantiation of function template specialization 't' requested here
+sema2-assembly-ill-formed.cpp:55:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-assembly-ill-formed.cpp:55:19: note: subexpression not valid in a constant expression
 sema2-assembly-ill-formed.cpp:58:15: error: constexpr variable 'c1' must be initialized by a constant expression [dcl.constexpr]
 sema2-assembly-ill-formed.cpp:58:20: note: subexpression not valid in a constant expression
 sema2-assembly-ill-formed.cpp:58:20: note: in call to 'c()'

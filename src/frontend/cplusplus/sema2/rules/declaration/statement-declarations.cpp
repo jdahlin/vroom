@@ -44,6 +44,12 @@ Checked DeclarationRules::only_type_specifiers(const DeclSpecifiers &specifiers,
 Analysed<Variable>
 DeclarationRules::condition_variable(ConditionDeclaration written)
 {
+    /* [stmt.pre]/4: "The decl-specifier-seq shall not define a class or
+       enumeration." */
+    if (Checked checked =
+            defines_no_type(written.decl_specifier_seq(), "a condition");
+        !checked)
+        return checked.failure();
     DeclSpecifiers specifiers;
     specifiers.placeholder_allowed = true;
     specifiers.class_template_allowed = true;

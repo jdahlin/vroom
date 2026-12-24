@@ -30,8 +30,10 @@ class Specializations
                        Declaration made);
     /* [temp.dep.type]/9.6: the type of `of`'s simple-template-id with
        `arguments`, one of them dependent (a written template-id: never a
-       specialization made) */
-    Type written(Template of, CheckedSpan<const TemplateArgument> arguments);
+       specialization made); its last `defaulted` ones are defaults, not
+       written */
+    Type written(Template of, CheckedSpan<const TemplateArgument> arguments,
+                 uint16_t defaulted = 0);
     /* [temp.class], [temp.class.spec]: the class template or partial
        specialization whose definition is the class `pattern` */
     Optional<Template> template_of(Class pattern);

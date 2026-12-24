@@ -26,9 +26,15 @@ Analysed<Type> DeclarationRules::conversion_type(ConversionFunctionId written)
 {
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
     Restore<bool> qualified(qualified_declarator, false);
+    /* [impl.clang]: `operator T::R` takes T::R as a type wherever it is
+       written */
+    Restore<bool> implied(context.typename_implied, true);
     ScratchFrame<SyntaxElement> operators(context.scratch);
     TypeSpecifierSeq specifiers =
         syntax::conversion_type_parts(written, &operators);
+    if (Checked checked = defines_no_type(specifiers, "a type specifier");
+        !checked)
+        return checked.failure();
     DeclSpecifiers allowed{.placeholder_allowed = true};
     auto type = decl_specifier_seq(specifiers, true, allowed);
     if (!type)
@@ -91,6 +97,11 @@ DeclarationRules::conversion_specifiers(const DeclSpecifiers &specifiers,
         return context.ill_formed(id, "class.conv.fct",
                                   "conversion function must be a non-static "
                                   "member function");
+    if (specifiers.only_qualifiers)
+        return context.ill_formed(id, "class.conv.fct",
+                                  "cannot specify any part of a return type in "
+                                  "the declaration of a conversion function; "
+                                  "put the complete type after 'operator'");
     if (!specifiers.typeless)
         return context.ill_formed(id, "class.conv.fct",
                                   "conversion function cannot have a return "

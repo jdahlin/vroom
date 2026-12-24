@@ -18,6 +18,11 @@
  * Its identifier becomes a concept-name referring to that concept within
  * its scope."  Its point of declaration is the end of the concept-name
  * (P1787R6 aside, the definition may not refer to itself: /6, semantic).
+ *
+ * [ext:clang_later_edition_features] CWG2428, which clang applies:
+ *
+ *     concept-definition:
+ *         concept concept-name attribute-specifier-seq = constraint-expression ;
  */
 #include "../../cplusplus-internal.h"
 
@@ -33,6 +38,9 @@ NodeIndex Parser::concept_definition()
         return expected("a concept-name", "temp.concept");
     uint32_t name = tokens.identifier(position);
     add_token();
+    attribute_specifier_seq();
+    if (failed())
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Equal))
         return expected("'=' after the concept-name", "temp.concept");
     names.declare(name, NameKind::ConceptName);
@@ -65,6 +73,11 @@ NodeIndex Parser::concept_definition()
  *
  *     deduction-guide:
  *         attribute-specifier-seq explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id ;
+ *
+ * [ext:clang_later_edition_features] CWG2707, which clang applies:
+ *
+ *     deduction-guide:
+ *         attribute-specifier-seq_opt explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id requires-clause ;
  */
 bool Parser::deduction_guide_follows()
 {
@@ -115,6 +128,8 @@ NodeIndex Parser::deduction_guide()
     TokenIndex id_first = position;
     add_token();
     template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
+    if (!failed() && at(StandardKeyword::Requires))
+        requires_clause();
     if (failed())
         return 0;
     if (!accept(PreprocessingOpOrPunc::Semicolon))

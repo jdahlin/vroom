@@ -1313,6 +1313,13 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   `__clang_call_terminate` is not defined where clang's would be (the tests that flag `cxx-run-symbols-differ` or
   `cxx-run-local-names-differ` have no `.symbols`).  Validated by: `vtest cxx-run -O 0` XPASS on each.
 
+## vlink, PE: a section aligned past the image's section alignment (2026-12-24)
+An object whose section asks for 8192 bytes (`alignas(1 << 13) int x = 7;`,
+x86_64-pc-windows-msvc) is linked at the default section alignment of 4096
+without a word: `&x % 8192` is 4096 at run time.  link.exe is documented to
+refuse it (LNK1164) unless /ALIGN is as large; vlink is to refuse it too.
+Validate: `vtest vlink-msvc-cmdline`, a case with such an object.
+
 ## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
 A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
 (`class_definition_body`): vcc's own sources need it to compile, and the
@@ -1593,6 +1600,12 @@ but `__CxxFrameHandler4` and the `.xdata` unwind and handler tables are not
   `break`/`continue` in constant evaluation: `clang-failures.txt`'s
   `cxx2b-consteval-propagate`, `cxx2c-constexpr-placement-new`,
   `labeled-break-continue-constexpr`.
+
+- The old analysis (not `-fsema2`) copies a class object by its implicit copy
+  constructor as a bitwise copy in constant evaluation, also where a member's
+  own copy constructor is user-provided: `struct W { C c; }`, `W y = x;` in a
+  constexpr function gives C's values unchanged (run-time code is right).
+  Checked for sema2 by `src/test/diag/sema2-constexpr-lambda-bodies.cpp`.
 
 ## From CodeRabbit on the combined exceptions PR (#1383)
 - C++ constant evaluation: `locate_element_array` gives a recovered array

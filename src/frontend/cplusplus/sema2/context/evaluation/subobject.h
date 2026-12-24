@@ -50,18 +50,28 @@ struct FoundSubobject {
     uint32_t union_ = 0;
     /* the union members on the way to it (ConstantAddress::union_path) */
     uint32_t path = 0;
+    /* the innermost union it is in: which, where, the member's position and
+       whether it is that member itself */
+    Optional<Class> holder;
+    uint32_t holder_offset = 0;
+    uint16_t holder_position = 0;
+    bool holds_whole = false;
     /* not there: it is in a member of this union that is not active */
     Optional<Class> inactive;
 };
 /* the subobject of type `target` at `offset` of an object of type `root`;
-   `active` its unions' active members (none: any member) */
+   `active` its unions' active members (none: any member); `through` the
+   members on the way to it (ConstantAddress::union_path; none: any) */
 bool find_subobject(const Context &context, Type root, uint32_t offset,
                     Type target, Optional<const uint16_t &> active,
-                    FoundSubobject &found);
+                    FoundSubobject &found,
+                    Optional<uint32_t> through = none_value);
 
 /* [expr.const]/5.8: "a non-volatile object ... that is usable in constant
    expressions" (/4: "a non-mutable subobject"): the subobject of type
    `target` at `offset` of a `root` is, or has, a mutable one */
+/* whether an object of the type has a mutable subobject */
+bool has_mutable(Type type);
 bool reads_mutable(const Context &context, Type root, uint32_t offset,
                    Type target);
 

@@ -38,3 +38,9 @@ src/test/cxx/run/abi.mangle-overloadable-fortify.cpp:16:12 atoi	src/test/cxx/run
 src/test/cxx/run/ext.gnu-inline-overloadable-address.cpp:31:12 memset	src/test/cxx/run/ext.gnu-inline-overloadable-address.cpp:14:1	[over.match.best]/2
 src/test/cxx/run/ext.gnu.overloadable-static-redecl.cpp:19:9 my_fortify_fn	src/test/cxx/run/ext.gnu.overloadable-static-redecl.cpp:9:1	[over.match.best]/2
 src/test/cxx/run/over.match.best-fortify-wrapper.cpp:12:21 vf	src/test/cxx/run/over.match.best-fortify-wrapper.cpp:8:5	[over.match.best]/2
+# A class whose only constructor is explicit is no POD for layout, and one of a bit-field of width 0 alone is empty (clang's record layouts).
+work/testsuites/llvm/clang/test/SemaCXX/microsoft-constexpr.cpp:64 ExplicitCtor	size 1 dsize 0 align 1	[class.prop]
+work/testsuites/llvm/clang/test/SemaCXX/type-traits-unsatisfied-diags.cpp:523 is_empty_tests::BitField	size 1 dsize 1 align 1; bits	0	0		[class.bit]/2
+# An ill-formed member declaration beside it, or its alignment, leaves the member; the old analysis drops it.
+src/test/cxx/sema/gram/class.union.anon-static-member.ill-formed.cpp:3 S	size 4 dsize 4 align 4; field	0		[class.union.anon]/1
+src/test/cxx/sema/gram/dcl.align.too-large.cpp:7 Y	size 4 dsize 4 align 4; field	0	n	[dcl.align]/2

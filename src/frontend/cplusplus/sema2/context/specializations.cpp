@@ -38,16 +38,17 @@ Specializations::add(Template of, CheckedSpan<const TemplateArgument> arguments,
 }
 
 Type Specializations::written(Template of,
-                              CheckedSpan<const TemplateArgument> arguments)
+                              CheckedSpan<const TemplateArgument> arguments,
+                              uint16_t defaulted)
 {
     Storage &storage = context.storage;
-    Optional<SpecializationIndex> s =
-        SpecializationKeys::find(storage, of.index(), arguments, true);
+    Optional<SpecializationIndex> s = SpecializationKeys::find(
+        storage, of.index(), arguments, true, defaulted);
     /* (its record's made is the template: nothing is instantiated from
        it) */
     if (!s)
         s = SpecializationKeys::add(storage, of.index(), arguments, of.index(),
-                                    true);
+                                    true, defaulted);
     return Type::dependent_specialization(storage, *s);
 }
 

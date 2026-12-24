@@ -93,6 +93,18 @@ bool PackDeduction::finish()
         if (earlier[j].explicit_ && given)
             for (uint32_t k = count; k < given->argument_count(); k++)
                 mine.append(given->argument(k));
+        /* [over.match.class.deduct]/1: "the number of elements in a
+           trailing parameter pack is only deduced from the number of
+           remaining function arguments if it is not otherwise deduced" */
+        if (trailing_of_aggregate && given && !earlier[j].explicit_) {
+            if (count > given->argument_count())
+                return false;
+            for (uint32_t k = 0; k < count; k++)
+                if (!rules.same(given->argument(k), mine[k]))
+                    return false;
+            deduced.set(indices[j], earlier[j]);
+            continue;
+        }
         TemplateArgument whole =
             Specializations(rules.context).pack({mine.data(), mine.size()});
         /* /2: "If ... deduction yields more than one possible value, ...

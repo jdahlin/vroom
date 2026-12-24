@@ -1705,6 +1705,32 @@ Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
     return to;
 }
 
+/* [expr.call]/1: the address `e` calls: `named`'s, the final overrider's of a
+   virtual one, or what the postfix-expression has; `object_pointer` is set
+   from a pointer to member's object.  `complete`: a constructor's object is
+   no base class subobject */
+Value Lowering::callee_of(Expression e, Optional<Function> named, bool complete,
+                          Optional<Value> &object_pointer, FunctionBuilder &b)
+{
+    if (named && named->is_virtual() &&
+        e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call())
+        return virtual_callee(*named, *object_pointer, b);
+    if (named && e.kind() == ExpressionKind::Construct)
+        return b.symbol_address(
+            constructor_symbol(*named, complete).reference());
+    if (named && named->name().is_destructor())
+        return b.symbol_address(
+            destructor_symbol(*named->object_class(), true).reference());
+    if (named)
+        return b.symbol_address(function_symbol(*named).reference());
+    if (e.callee().kind() != ExpressionKind::MemberPointerAccess)
+        return expression(e.callee(), b);
+    Value object{};
+    Value callee = member_function_callee(e.callee(), object, b);
+    object_pointer = object;
+    return callee;
+}
+
 /* [expr.call]: a call of a function, named or through a pointer, whose
    parameters and result are scalars: the result's value, if it has one */
 Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
@@ -1798,24 +1824,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
                "attribute");
         return b.integer(vir::Type::Ptr, 0);
     }
-    Value callee;
-    if (named && named->is_virtual() &&
-        e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call())
-        callee = virtual_callee(*named, *object_pointer, b);
-    else if (named && e.kind() == ExpressionKind::Construct)
-        callee =
-            b.symbol_address(constructor_symbol(*named, !base).reference());
-    else if (named && named->name().is_destructor())
-        callee = b.symbol_address(
-            destructor_symbol(*named->object_class(), true).reference());
-    else if (named)
-        callee = b.symbol_address(function_symbol(*named).reference());
-    else if (through_member) {
-        Value object{};
-        callee = member_function_callee(e.callee(), object, b);
-        object_pointer = object;
-    } else
-        callee = expression(e.callee(), b);
+    Value callee = callee_of(e, named, !base, object_pointer, b);
     /* [class.ctor]/2: a constructor's object is the one the prvalue
        initializes */
     if (e.kind() == ExpressionKind::Construct)
@@ -2259,120 +2268,10 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
         return call(e, b);
-    /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
-    case ExpressionKind::LvalueToRvalue: {
-        Optional<Scalar> scalar = scalar_of(e.type());
-        if (!scalar) {
-            refuse(e.where(), "conv.lval", "reading an object of this type");
-            return b.integer(vir::Type::I32, 0);
-        }
-        /* [basic.def.odr]/4: o.v, v a static data member usable in constant
-           expressions, needs no object v */
-        Expression named = e.operand();
-        while (named.kind() == ExpressionKind::Comma)
-            named = named.right();
-        if (named != e.operand() && named.kind() == ExpressionKind::Name)
-            if (auto variable = named.named().as_variable();
-                variable && !variable->type().as_reference())
-                if (auto known =
-                        modelled_value(e, folding.evaluate_read(named))) {
-                    /* (the objects before v, not v's own name) */
-                    for (Expression part = e.operand();
-                         part.kind() == ExpressionKind::Comma;
-                         part = part.right())
-                        discarded(part.left(), b);
-                    if (*scalar == Scalar::Ptr)
-                        return address_value(static_cast<uint64_t>(*known),
-                                             e.where(), b);
-                    return constant_value(*scalar, *known, b);
-                }
-        /* a constexpr variable's value needs no object */
-        Expression object = e.operand();
-        while (object.kind() == ExpressionKind::Conversion &&
-               object.conversion() == ConversionKind::Identity)
-            object = object.operand();
-        if (object.kind() == ExpressionKind::Name) {
-            auto variable = object.named().as_variable();
-            if (variable &&
-                variable->constant_state() == ConstantState::Constant &&
-                variable->is_constexpr() && !variable->type().as_reference() &&
-                !has_two_words(e.type().atomic_value().representation())) {
-                if (*scalar == Scalar::Ptr)
-                    return address_value(variable->constant_value(), e.where(),
-                                         b);
-                return constant_value(
-                    *scalar, held_value(e.type(), variable->constant_value()),
-                    b);
-            }
-        }
-        return read(e.operand(), *scalar, b);
-    }
+    case ExpressionKind::LvalueToRvalue:
+        return loaded(e, b);
     case ExpressionKind::Conversion:
-        switch (e.conversion()) {
-        /* [conv.ptr]/1: "the null pointer value of that type" */
-        case ConversionKind::NullPointer:
-            /* (the operand's effects: a call returning std::nullptr_t) */
-            if (e.operand().kind() != ExpressionKind::Literal)
-                discarded(e.operand(), b);
-            if (e.type().as_member_pointer())
-                return constant_value(data_member_scalar(),
-                                      zero_value(e.type()), b);
-            return b.integer(vir::Type::Ptr, 0);
-        /* [conv.qual], [conv.ptr]/2: the same address */
-        case ConversionKind::Qualification:
-        case ConversionKind::Identity:
-        case ConversionKind::FunctionPointer:
-        case ConversionKind::PointerToVoid:
-        case ConversionKind::Pointer:
-        case ConversionKind::PointerFromVoid:
-        /* [ext:clang_atomic]: an atomic value is its T's */
-        case ConversionKind::ToAtomic:
-            return expression(e.operand(), b);
-        /* [expr.reinterpret.cast]/4, /5: the address's 64 bits, an integer
-           of fewer extended by its own sign first */
-        case ConversionKind::IntegralToPointer:
-        case ConversionKind::PointerToIntegral:
-            return pointer_integer(e, b);
-        /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
-           "a pointer to the function": the glvalue's address */
-        case ConversionKind::ArrayToPointer:
-        case ConversionKind::BackingArray:
-        case ConversionKind::FunctionToPointer:
-            return address(e.operand(), b);
-        case ConversionKind::IntegralPromotion:
-        case ConversionKind::Integral:
-        case ConversionKind::Boolean:
-        case ConversionKind::FloatingPromotion:
-        case ConversionKind::FloatingConversion:
-        case ConversionKind::FloatingIntegral:
-        /* [ext:gnu_complex]: (a complex result is made by
-           initialize_object) */
-        case ConversionKind::ComplexPromotion:
-        case ConversionKind::ComplexConversion:
-        case ConversionKind::RealToComplex:
-        case ConversionKind::ComplexToReal:
-            return arithmetic_conversion(e, b);
-        /* (a void value is only discarded: lowered by discarded();
-           DerivedToDirectBase is of a glvalue alone) */
-        case ConversionKind::ToVoid:
-        case ConversionKind::DerivedToDirectBase:
-            break;
-        case ConversionKind::DerivedToBase:
-        case ConversionKind::BaseToDerived:
-            return class_pointer(e, b);
-        case ConversionKind::MemberOfBase:
-        case ConversionKind::MemberOfDerived:
-            return converted_data_member(e, b);
-        /* [ext:gnu_vector_size]: a vector's bytes as an integer (a vector
-           is made by initialize_object) */
-        case ConversionKind::VectorBits:
-            if (auto scalar = scalar_of(e.type()))
-                return VectorLowering(*this, b).bits(e.operand(), *scalar);
-            break;
-        case ConversionKind::VectorSplat:
-            break;
-        }
-        break;
+        return converted(e, b);
     /* [expr.unary.op]/3: the operand's address */
     case ExpressionKind::AddressOf:
         return address(e.operand(), b);
@@ -2474,8 +2373,128 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     case ExpressionKind::Forwarded:
         break;
     }
+    return not_lowered(e, b);
+}
+
+Value Lowering::not_lowered(Expression e, FunctionBuilder &b)
+{
     refuse(e.where(), "expr", "lowering this prvalue");
     return no_value(e.type(), b);
+}
+
+/* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
+Value Lowering::loaded(Expression e, FunctionBuilder &b)
+{
+    Optional<Scalar> scalar = scalar_of(e.type());
+    if (!scalar) {
+        refuse(e.where(), "conv.lval", "reading an object of this type");
+        return b.integer(vir::Type::I32, 0);
+    }
+    /* [basic.def.odr]/4: o.v, v a static data member usable in constant
+       expressions, needs no object v */
+    Expression named = e.operand();
+    while (named.kind() == ExpressionKind::Comma)
+        named = named.right();
+    if (named != e.operand() && named.kind() == ExpressionKind::Name)
+        if (auto variable = named.named().as_variable();
+            variable && !variable->type().as_reference())
+            if (auto known = modelled_value(e, folding.evaluate_read(named))) {
+                /* (the objects before v, not v's own name) */
+                for (Expression part = e.operand();
+                     part.kind() == ExpressionKind::Comma; part = part.right())
+                    discarded(part.left(), b);
+                if (*scalar == Scalar::Ptr)
+                    return address_value(static_cast<uint64_t>(*known),
+                                         e.where(), b);
+                return constant_value(*scalar, *known, b);
+            }
+    /* a constexpr variable's value needs no object */
+    Expression object = e.operand();
+    while (object.kind() == ExpressionKind::Conversion &&
+           object.conversion() == ConversionKind::Identity)
+        object = object.operand();
+    if (object.kind() == ExpressionKind::Name) {
+        auto variable = object.named().as_variable();
+        if (variable && variable->constant_state() == ConstantState::Constant &&
+            variable->is_constexpr() && !variable->type().as_reference() &&
+            !has_two_words(e.type().atomic_value().representation())) {
+            if (*scalar == Scalar::Ptr)
+                return address_value(variable->constant_value(), e.where(), b);
+            return constant_value(
+                *scalar, held_value(e.type(), variable->constant_value()), b);
+        }
+    }
+    return read(e.operand(), *scalar, b);
+}
+
+/* [conv]: the value of a conversion whose result is a scalar */
+Value Lowering::converted(Expression e, FunctionBuilder &b)
+{
+    switch (e.conversion()) {
+    /* [conv.ptr]/1: "the null pointer value of that type" */
+    case ConversionKind::NullPointer:
+        /* (the operand's effects: a call returning std::nullptr_t) */
+        if (e.operand().kind() != ExpressionKind::Literal)
+            discarded(e.operand(), b);
+        if (e.type().as_member_pointer())
+            return constant_value(data_member_scalar(), zero_value(e.type()),
+                                  b);
+        return b.integer(vir::Type::Ptr, 0);
+    /* [conv.qual], [conv.ptr]/2: the same address */
+    case ConversionKind::Qualification:
+    case ConversionKind::Identity:
+    case ConversionKind::FunctionPointer:
+    case ConversionKind::PointerToVoid:
+    case ConversionKind::Pointer:
+    case ConversionKind::PointerFromVoid:
+    /* [ext:clang_atomic]: an atomic value is its T's */
+    case ConversionKind::ToAtomic:
+        return expression(e.operand(), b);
+    /* [expr.reinterpret.cast]/4, /5: the address's 64 bits, an integer
+       of fewer extended by its own sign first */
+    case ConversionKind::IntegralToPointer:
+    case ConversionKind::PointerToIntegral:
+        return pointer_integer(e, b);
+    /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
+       "a pointer to the function": the glvalue's address */
+    case ConversionKind::ArrayToPointer:
+    case ConversionKind::BackingArray:
+    case ConversionKind::FunctionToPointer:
+        return address(e.operand(), b);
+    case ConversionKind::IntegralPromotion:
+    case ConversionKind::Integral:
+    case ConversionKind::Boolean:
+    case ConversionKind::FloatingPromotion:
+    case ConversionKind::FloatingConversion:
+    case ConversionKind::FloatingIntegral:
+    /* [ext:gnu_complex]: (a complex result is made by
+       initialize_object) */
+    case ConversionKind::ComplexPromotion:
+    case ConversionKind::ComplexConversion:
+    case ConversionKind::RealToComplex:
+    case ConversionKind::ComplexToReal:
+        return arithmetic_conversion(e, b);
+    /* (a void value is only discarded: lowered by discarded();
+       DerivedToDirectBase is of a glvalue alone) */
+    case ConversionKind::ToVoid:
+    case ConversionKind::DerivedToDirectBase:
+        break;
+    case ConversionKind::DerivedToBase:
+    case ConversionKind::BaseToDerived:
+        return class_pointer(e, b);
+    case ConversionKind::MemberOfBase:
+    case ConversionKind::MemberOfDerived:
+        return converted_data_member(e, b);
+    /* [ext:gnu_vector_size]: a vector's bytes as an integer (a vector
+       is made by initialize_object) */
+    case ConversionKind::VectorBits:
+        if (auto scalar = scalar_of(e.type()))
+            return VectorLowering(*this, b).bits(e.operand(), *scalar);
+        break;
+    case ConversionKind::VectorSplat:
+        break;
+    }
+    return not_lowered(e, b);
 }
 
 /* in place of a value nothing makes: of the register type its use asks for */

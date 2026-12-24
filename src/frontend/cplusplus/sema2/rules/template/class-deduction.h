@@ -90,6 +90,40 @@ class ClassDeduction
                          OwnedArray<Context::Guide> &made);
     Checked alias_guide(Template alias, Template of, Context::Guide guide,
                         OwnedArray<Context::Guide> &made);
+    /* /2, the steps of alias_guide. f's arguments deduced from the
+       defining-type-id's `aliased`, those of f's return type `returned` */
+    void deduced_from_alias(Template f,
+                            const ScratchFrame<TemplateArgument> &returned,
+                            const ScratchFrame<TemplateArgument> &aliased,
+                            ScratchFrame<Deduced> &deduced);
+    /* the parameters of `alias` that appear in the deductions, or in their
+       default template arguments */
+    void parameters_named(Template alias, const ScratchFrame<Deduced> &deduced,
+                          ScratchFrame<bool> &used);
+    /* those as the first parameters of f', of f's depth; `alias_map`: the
+       alias's parameters as f' names them */
+    Checked take_alias_parameters(Template alias, uint16_t f_depth, Location at,
+                                  const ScratchFrame<bool> &used,
+                                  ScratchFrame<TemplateArgument> &alias_map,
+                                  ScratchFrame<TemplateParameter> &parameters);
+    /* f's parameters that were not deduced as the following ones; `map`: f's
+       arguments in the parameters of f' (false: one has no meaning there) */
+    Analysed<bool>
+    take_guide_parameters(Template alias, Template f, Location at,
+                          const ScratchFrame<Deduced> &deduced,
+                          const ScratchFrame<TemplateArgument> &alias_map,
+                          ScratchFrame<TemplateArgument> &map,
+                          ScratchFrame<TemplateParameter> &parameters);
+    /* the function of f': f's with the arguments `map` (none: the
+       substitution fails) */
+    Analysed<Optional<Function>>
+    alias_guide_function(Template of, Template f, Location at,
+                         const ScratchFrame<TemplateArgument> &returned,
+                         const ScratchFrame<TemplateArgument> &map);
+    /* whether an f' of no parameters is viable */
+    Analysed<bool> holds_without_parameters(
+        Template alias, Template of, Template f, Location at,
+        const ScratchFrame<TemplateArgument> &map, Type returns);
     /* a template parameter as the one at `position` of another
        template-head, its type and default argument substituted */
     Checked renumber(Substitution &substitution, Location at,
@@ -116,6 +150,7 @@ class ClassDeduction
     Analysed<Optional<Template>>
     aggregate_guide(Template of, Type written, Class pattern,
                     const ScratchFrame<Expression> &clauses, bool braced);
+    Optional<Type> designated_element(Class c, Expression clause);
     struct Clauses {
         const ScratchFrame<Expression> &list;
         uint32_t next = 0;

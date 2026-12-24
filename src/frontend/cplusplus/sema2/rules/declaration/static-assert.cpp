@@ -8,6 +8,8 @@
  *         static_assert ( constant-expression ) ;
  *         static_assert ( constant-expression , string-literal ) ;
  */
+#include "../template/unexpanded-packs.h"
+#include "attributes.h"
 #include "declarations.h"
 #include "../../context/expression-printer.h"
 #include "../expression/expressions.h"
@@ -147,21 +149,49 @@ Analysed<Optional<Expression>>
 DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
-    auto analysed = ExpressionRules(context).expression(condition);
+    uint32_t explained = context.constraint_failures.assignments.size();
+    auto analysed = [&] {
+        /* (manifestly constant-evaluated, [expr.const]/14: its consteval
+           calls are no immediate invocations of their own) */
+        Restore<bool> constant(context.within.constant_condition, true);
+        return ExpressionRules(context).expression(condition);
+    }();
     if (!analysed)
         return analysed.failure();
+    if (Checked checked =
+            expanded(context, *analysed, analysed->where(), "static assertion");
+        !checked)
+        return checked.failure();
     /* [temp.res]/8, [ext:clang_later_edition_features]: CWG2518: in a
        templated entity's definition the assertion, failed or not, waits for
        an instantiation */
     if (analysed->is_type_dependent() || analysed->is_value_dependent() ||
-        context.in_template())
-        return Optional<Expression>(*analysed);
+        context.in_template()) {
+        if (context.in_template() || context.scope().kind() == ScopeKind::Class)
+            return Optional<Expression>(*analysed);
+        /* [expr.prim.req]/5: an invalid requirement, of no template: made
+           again, it is false */
+        Substitution again(context, analysed->where());
+        analysed = again.expression(*analysed);
+        if (!analysed)
+            return analysed.failure();
+        if (analysed->is_type_dependent() || analysed->is_value_dependent())
+            return Optional<Expression>(*analysed);
+    }
     if (Checked held = static_assert_holds(written, *analysed); !held) {
         if (!context.is_trapping() &&
             TemplateRules(context).explained_by_assignment(*analysed))
-            return context.not_yet(written, "temp.constr.atomic",
-                                   "explaining an unsatisfied constraint on "
-                                   "an assignment");
+            TemplateRules(context).explain_assignments(explained);
+        /* (and of the trait itself) */
+        if (!context.is_trapping() &&
+            analysed->kind() == ExpressionKind::TypeTrait &&
+            analysed->trait() == TypeTraitKind::IsAssignable) {
+            ScratchFrame<Type> types(context.scratch);
+            for (Type type : analysed->trait_arguments())
+                types.append(type);
+            ExpressionRules(context).explain_assignment(analysed->where(),
+                                                        types[0], types[1]);
+        }
         return held.failure();
     }
     return Optional<Expression>();
@@ -171,14 +201,25 @@ Checked DeclarationRules::instantiated_assertion(uint32_t written,
                                                  Expression condition,
                                                  Location at)
 {
-    if (written)
-        return static_assert_holds(
-            StaticAssertDeclaration(SyntaxRef(NodeIndex(written))), condition);
+    if (written) {
+        SyntaxElement node = SyntaxRef(NodeIndex(written));
+        if (node.is(SyntaxKind::GnuAttribute))
+            return instantiated_annotation(context, node, condition, at);
+        return static_assert_holds(StaticAssertDeclaration(node), condition);
+    }
     /* (a requires-expression of no dependent argument: its value) */
     auto held = InitializationRules(context).constant_value(condition);
     if (!held)
         return held.failure();
-    if (!*held || **held == ConstantValue{})
+    bool holds = *held && !(**held == ConstantValue{});
+    /* [dcl.typedef]/6 (ImpliedChecks::take_redeclared) */
+    if (!holds && condition.kind() == ExpressionKind::TypeTrait)
+        return context.ill_formed(at, "dcl.typedef",
+                                  "typedef redefinition with different types "
+                                  "('{}' vs '{}')",
+                                  condition.trait_argument(0),
+                                  condition.trait_argument(1));
+    if (!holds)
         return context.ill_formed(at, "temp.names",
                                   "constraints not satisfied for an alias "
                                   "template named here");

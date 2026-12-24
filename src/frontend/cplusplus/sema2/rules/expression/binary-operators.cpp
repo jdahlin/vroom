@@ -143,13 +143,8 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
                 built_in_converted(at, binary_token(op), left, right);
             !converted)
             return converted.failure();
-        if (left.type().as_class() || right.type().as_class()) {
-            if (beyond_built_in(left) || beyond_built_in(right))
-                return context.not_yet(at, "over.built",
-                                       "a built-in candidate of a vector or "
-                                       "an atomic type");
+        if (left.type().as_class() || right.type().as_class())
             return invalid_operands(at, left, right);
-        }
     }
     /* (no built-in operator's operand is a target of [over.over]/1) */
     for (Expression *operand : {&left, &right}) {
@@ -500,6 +495,8 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     if (!sum)
         return sum.failure();
     auto element = built_in_address_or_indirection(at, true, *sum);
+    if (element && element->kind() == ExpressionKind::Indirection)
+        context.mark_subscript(*element);
     if (element && element->kind() == ExpressionKind::Indirection &&
         (left.type().as_array() || right.type().as_array()))
         context.mark_array_element(*element);

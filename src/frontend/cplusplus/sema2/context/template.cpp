@@ -48,6 +48,12 @@ void Template::define_by(Context &context, Template friend_) const
     record.defined_by = friend_.index();
 }
 
+void Template::specialize_by(Context &context, Template head) const
+{
+    context.storage.specialized_heads.append(
+        {.of = index(), .head = head.index()});
+}
+
 void Template::mark_concept(Context &context) const
 {
     auto &record = mutable_record(context);

@@ -193,21 +193,35 @@ DeclaredNames::ByName &DeclaredNames::names_of(const Scope &s) const
     return names;
 }
 
+/* the namespace `name` that `in` or its inline namespace set
+   ([namespace.def]/7) declares (0: none) */
+ScopeIndex DeclaredNames::namespace_declared(ScopeIndex in, uint32_t name) const
+{
+    const Scope &here = scopes[in];
+    for (size_t i = latest_named(here, name); i;
+         i = named_before(here, name, i))
+        if (here.declarations[i - 1].kind == NameKind::NamespaceName)
+            return here.declarations[i - 1].scope;
+    for (const Scope::Searched &other : here.searched_with)
+        if (scopes[other.region].inline_namespace)
+            if (ScopeIndex found = namespace_declared(other.region, name);
+                found.index())
+                return found;
+    return 0;
+}
+
 ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
 {
     /* [namespace.def]/2: "If the identifier, when looked up, refers to a
        namespace-name ... that was introduced in the namespace in which the
        named-namespace-definition appears ..., the namespace-definition
        extends the previously-declared namespace." */
-    if (name) {
-        const Scope &here = scopes[current_scope];
-        for (size_t i = latest_named(here, name); i;
-             i = named_before(here, name, i))
-            if (here.declarations[i - 1].kind == NameKind::NamespaceName) {
-                current_scope = here.declarations[i - 1].scope;
-                return current_scope;
-            }
-    }
+    if (name)
+        if (ScopeIndex extended = namespace_declared(current_scope, name);
+            extended.index()) {
+            current_scope = extended;
+            return extended;
+        }
     ScopeIndex enclosing = current_scope;
     if (!name && !inline_ && scopes[enclosing].unnamed.index()) {
         /* [namespace.unnamed]/1: "The unnamed-namespace-definition ... all
@@ -229,6 +243,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
     Scope &s = scopes.make();
     s.kind = ScopeKind::Namespace;
     s.enclosing = enclosing;
+    s.inline_namespace = inline_;
     ScopeIndex made = ScopeIndex{(scopes.size() - 1)};
     if (name) {
         add(scopes[enclosing],

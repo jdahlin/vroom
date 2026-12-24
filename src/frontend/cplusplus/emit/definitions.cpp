@@ -1161,6 +1161,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     request.synthesis = made;
     request.target = target;
     request.windows = o->target == pp::PpWin64;
+    request.microsoft_abi = tokens.files.behavior.microsoft_abi;
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.vector_bytes = cc::ast_builder_vector_bytes(c, s);
     request.integer_vector_bytes = cc::ast_builder_integer_vector_bytes(c, s);

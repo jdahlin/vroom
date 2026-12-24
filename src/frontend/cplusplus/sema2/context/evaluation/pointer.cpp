@@ -44,7 +44,12 @@ bool Evaluator::array_of(ConstantAddress at, Type element,
     uint32_t offset = at.offset();
     if (at.is_past_end())
         offset -= static_cast<uint32_t>(layout->size);
-    return find_subobject(context, *root, offset, element, none_value, found);
+    /* (a string literal's path is no union's: which evaluation it is of) */
+    Optional<uint32_t> through;
+    if (at.base() != Base::StringLiteral)
+        through = at.union_path();
+    return find_subobject(context, *root, offset, element, none_value, found,
+                          through);
 }
 
 /* [expr.add]/4: "if P points to an array element i of an array object x

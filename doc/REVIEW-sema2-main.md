@@ -111,27 +111,34 @@ Resetting only the two fields above leaves the next one to be forgotten.
 
 ## Exponential questions
 
-Each of these visits a member's class once per member, so
-`struct Ti { Tprev a, b; };` doubles the work at every level. sema2's user
-time, one run each:
+Fixed (2026-12-24).  Each of them visited a member's class once per member, so
+`struct Ti { Tprev a, b; };` doubled the work at every level.  Now
+`is_empty`, `is_structural` and the implicit default constructor's use are
+recorded in the class; one question about exceptions (`Effects`,
+`context/exception-specification.cpp`) looks into a class once, and nothing
+is recorded, since an exception specification may not be instantiated yet;
+a walk over base classes enters a virtual base once; and the lists in a
+list follow [over.best.ics]/4, which also refuses what was accepted wrongly
+(`X x{{{1}}}`).  `IndexSet` (`model/index-set.h`) is the "met before?" of
+all of them, of argument-dependent lookup and of using-directives, which
+were cubic.  `vtest sema2-growth` holds each shape to its growth.
 
-| Question | Where | N=12 | N=16 | N=20 |
-|---|---|---:|---:|---:|
-| `noexcept(T())`, destructors | `exception-specification.cpp:53` | 0.002 s | 0.029 s | 0.336 s |
-| `noexcept(T())`, constructors | `exception-specification.cpp:25` | 0.002 s | 0.020 s | 0.249 s |
-| `__is_trivially_equality_comparable` | `type-relations.cpp:550` | 0.015 s | 0.232 s | 3.717 s |
-| `__has_unique_object_representations` | `class-traits.cpp:199` | 0.001 s | 0.015 s | 0.378 s |
-| `__is_destructible` | `type-relations.cpp:94` | 0.001 s | 0.009 s | 0.062 s |
-| structural type | `non-type-arguments.cpp:43` | 0.001 s | 0.004 s | 0.060 s |
+V8's eight largest sources showed two more, fixed the same day: every
+default member initializer bound all of its class's again for every
+constructor once a source location builtin was used anywhere (cubic, and
+worse with several that name a place), and the parser passed over the whole
+tree for its unparsed nodes at a name declared nowhere.
 
-Clang is exponential in the equality and unique-representation traits too
-(5.98 s and 0.16 s at N=20) and flat, about 0.01 s, in the others.
-`default_constructs_constant` has the same shape by reading, not timed.
-
-The exception effects matter most: the lowering asks `destruction_throws`
-again at each destruction it emits. Record each answer on the completed
-class once it is stable. An exception specification not instantiated yet
-is not stable: keep "unknown" out of the record.
+The review of those fixes listed more, fixed after them.  A deleted copy or
+move member chosen while errors are trapped looked for the reason, for notes
+nobody sees, at every level (three to five times the work a level); whether
+a subobject deletes the destructor is recorded in the class now; the traits
+that ask each subobject's class (unique representations, relocation, layout
+compatibility, equality), const-default-constructible, inherited conversion
+functions and the access to them ask each class once a question.  What is
+left is the size of the object itself: `const T x{}` of an aggregate makes
+an initializer for each of its 2^N members, as clang does at a dozen times
+the cost.
 
 ## Smaller
 

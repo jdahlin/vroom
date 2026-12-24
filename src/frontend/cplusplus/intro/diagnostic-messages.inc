@@ -342,6 +342,7 @@ DIAGNOSTIC(ExtPpLineTooBig, "ext_pp_line_too_big", Extension, Ignore, "", "C req
 DIAGNOSTIC(ExtPpLineZero, "ext_pp_line_zero", Extension, Ignore, "gnu-zero-line-directive", "#line directive with zero argument is a GNU extension")
 DIAGNOSTIC(ExtPpMacroRedef, "ext_pp_macro_redef", ExtensionWarning, Warning, "macro-redefined", "%0 macro redefined")
 DIAGNOSTIC(ExtPpOpenclVariadicMacros, "ext_pp_opencl_variadic_macros", Extension, Ignore, "", "variadic macros are a Clang extension in OpenCL")
+DIAGNOSTIC(ExtElaboratedEnumClass, "ext_elaborated_enum_class", ExtensionWarning, Error, "elaborated-enum-class", "reference to enumeration must use 'enum' not 'enum %0'")
 DIAGNOSTIC(ExtPpOperatorUsedAsMacroName, "ext_pp_operator_used_as_macro_name", Extension, Ignore, "microsoft-cpp-macro", "C++ operator %0 (aka %1) used as a macro name")
 DIAGNOSTIC(ExtPpRedefBuiltinMacro, "ext_pp_redef_builtin_macro", ExtensionWarning, Warning, "builtin-macro-redefined", "redefining builtin macro")
 DIAGNOSTIC(ExtPpUndefBuiltinMacro, "ext_pp_undef_builtin_macro", ExtensionWarning, Warning, "builtin-macro-redefined", "undefining builtin macro")

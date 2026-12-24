@@ -1,0 +1,35 @@
+_GLOBAL__sub_I_sema2_tuple_static.cpp local
+_Z3getILm0EEi4Pair weak comdat
+_Z3getILm1EEi4Pair weak comdat
+_Z3use3$_0 local
+_Z5againv global
+_ZDC1x1yE global
+_ZGVZ5againvE1u local
+_ZGVZ5againvE1u_0 local
+_ZGVZ5againvE1v local
+_ZGVZ5againvE1v_0 local
+_ZGVZ5againvEDC1u1vE local
+_ZGVZ5againvEDC1u1vE_0 local
+_ZGVZL5localvE1u local
+_ZGVZL5localvE1v local
+_ZGVZL5localvEDC1u1vE local
+_ZL4made local
+_ZL5localv local
+_ZN4PairC2Ev weak comdat
+_ZNK3$_0clEi local
+_ZZ5againvE1u local
+_ZZ5againvE1u_0 local
+_ZZ5againvE1v local
+_ZZ5againvE1v_0 local
+_ZZ5againvEDC1u1vE local
+_ZZ5againvEDC1u1vE_0 local
+_ZZL5localvE1u local
+_ZZL5localvE1v local
+_ZZL5localvEDC1u1vE local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+closure local
+main global
+x global
+y global

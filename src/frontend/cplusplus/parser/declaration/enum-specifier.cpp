@@ -89,6 +89,8 @@ NodeIndex enum_base(Parser &p)
     p.add_token();
     DeclSpecifierFacts base;
     base.type_specifier_seq = true;
+    /* (no context of [temp.res]/5's: the analysis asks for typename) */
+    base.implicit_typename = p.tokens.files.behavior.sema2;
     p.decl_specifier_seq(base, true);
     if (p.failed())
         return {};
@@ -230,6 +232,11 @@ NodeIndex Parser::opaque_enum_declaration()
  * optional enum-head-name shall not be omitted in the declaration of a
  * scoped enumeration."  [basic.scope.pdecl]/3: the enum-name is declared
  * "immediately after the identifier ... in its enum-head".
+ *
+ * [ext:clang_later_edition_features] CWG2363, an error of the analysis:
+ *
+ *     elaborated-enum-specifier:
+ *         enum-key nested-name-specifier_opt identifier
  */
 NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
 {
@@ -263,7 +270,7 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
     facts.declares_type = true;
     if (!at(PreprocessingOpOrPunc::LeftBrace) ||
         (facts.type_specifier_seq && !facts.definitions_parsed)) {
-        if (scoped || attributes || base)
+        if ((scoped && !has_name) || attributes || base)
             return expected("'{' to begin the enum-specifier's "
                             "enumerator-list",
                             "dcl.enum");
@@ -297,6 +304,9 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
         return {};
     if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the enumerator-list", "dcl.enum");
+    /* [dcl.typedef]/2: a typedef-name declared with the enumeration names
+       its enumerators too, as a class's (class_specifier) */
+    facts.type_region = region;
     return finish_node(SyntaxKind::EnumSpecifier, mark, first);
 }
 
@@ -413,7 +423,7 @@ NodeIndex Parser::using_enum_declaration()
         else if (known)
             kind = lookup_qualified_or_specialization(scope, name, region,
                                                       dependent);
-        if (kind != NameKind::TemplateName)
+        if (!is_template_kind(kind))
             return beyond_this_step();
         template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);
         if (failed())

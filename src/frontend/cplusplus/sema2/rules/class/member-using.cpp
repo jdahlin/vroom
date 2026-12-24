@@ -5,6 +5,7 @@
  * ([temp.inst]/3), and the base's constructors ([class.inhctor.init],
  * inheriting-constructors.cpp).
  */
+#include "../template/unexpanded-packs.h"
 #include "../../context/specializations.h"
 #include "../basic/qualified-lookup.h"
 #include "../basic/usual-deallocation.h"
@@ -35,21 +36,6 @@ static bool inherits_constructors(Context &context, NestedNameSpecifier written,
     if (!last.is_token() && last.kind() == SyntaxKind::SimpleTemplateId)
         last = SimpleTemplateId(last).template_id().name();
     return last && last.is_identifier() && context.name(last) == name;
-}
-
-/* [class.free]: a destroying operator delete, its second parameter
-   std::destroying_delete_t */
-static bool destroying_delete(Context &context, Declaration target)
-{
-    auto f = target.as_function();
-    auto destroying = allocation_types(context).destroying;
-    if (!f || !destroying)
-        return false;
-    uint32_t at = 0;
-    for (Parameter parameter : f->parameters())
-        if (at++ == 1)
-            return parameter.type.unqualified() == *destroying;
-    return false;
 }
 
 /* clang: "using declaration refers into 'B::', which is not a base class of
@@ -85,13 +71,24 @@ static Checked is_direct_base(Context &context, Location at, Class of,
 Checked DeclarationRules::member_using_declaration(UsingDeclaration written,
                                                    MemberAccessGiven access)
 {
-    if (written.attribute_specifier_seq())
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "namespace.udecl",
-                               "an attribute of a using-declaration");
+    if (Checked checked =
+            attributes(context, syntax::using_leading_attributes(written),
+                       AttributeSubject::Declared);
+        !checked)
+        return checked;
+    using_attribute_extension(context,
+                              syntax::using_leading_attributes(written));
     ScratchFrame<syntax::ListedUsing> declarators(context.scratch);
     syntax::using_declarators(written, &declarators);
     Checked result = done;
+    for (syntax::ListedUsing d : declarators)
+        for (uint32_t i = 0; i < d.attribute_count; i++) {
+            using_attribute_extension(context, d.attributes[i]);
+            if (Checked read = attributes(context, d.attributes[i],
+                                          AttributeSubject::Declared);
+                !read)
+                return read;
+        }
     for (syntax::ListedUsing d : declarators)
         if (Checked declared =
                 member_using_declarator(d.written, access, d.pack);
@@ -137,9 +134,10 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
     if (names_pack && !pack)
-        return context.ill_formed(written, "temp.variadic",
-                                  "using declaration contains unexpanded "
-                                  "parameter pack");
+        if (Checked checked = expanded(context, *named->dependent, qualifier_at,
+                                       "using declaration");
+            !checked)
+            return checked.failure();
     Optional<Class> base;
     bool constructors = false;
     if (!named->dependent) {
@@ -192,6 +190,18 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                                       "using declaration in class refers into "
                                       "a namespace");
     }
+    Optional<Type> through = named->dependent;
+    if (!through && base)
+        through = Type::of_class(*base);
+    if (through && !conversion && !pack)
+        /* [class.mem]/5: "A member shall not be declared twice in the
+           member-specification" (clang's words, of the same qualifier) */
+        if (!context.first_in_class({.of = Declaration(of).index(),
+                                     .name = name,
+                                     .qualifier = *through,
+                                     .typename_ = typename_}))
+            return context.ill_formed(at, "class.mem",
+                                      "redeclaration of using declaration");
     BaseUsing kept{.qualifier = Type::of_class(of),
                    .typename_ = typename_,
                    .constructors = constructors};
@@ -334,12 +344,17 @@ Checked DeclarationRules::instantiated_using(Class made, Declaration member,
         if (auto first = found->first(); first && first->as_enumerator())
             return member_enumerator_declarator(
                 at, *first->as_enumerator(), region->owner()->index(), access);
-        /* (no note of the instantiation that needs it is made) */
-        if (qualifier.as_enumeration())
-            return context.not_yet(at, "namespace.udecl",
-                                   "a using-declarator that names no "
-                                   "enumerator of a specialization's "
-                                   "enumeration");
+        /* [temp.inst]/3: an opaque one, declared and never defined */
+        if (auto e = qualifier.as_enumeration()) {
+            if (e->enumerators().begin() == e->enumerators().end())
+                return context.ill_formed(
+                    at, "temp.inst",
+                    "implicit instantiation of undefined member '{}'",
+                    qualifier);
+            return context.ill_formed(at, "namespace.udecl",
+                                      "no member named '{}' in '{}'",
+                                      member.name(), qualifier);
+        }
     }
     if (!qualifier.as_class())
         return context.ill_formed(at, "namespace.udecl", "'{}' is not a class",
@@ -366,6 +381,7 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
                                             Optional<Type> conversion)
 {
     LookupResult found;
+    Optional<Declaration> hidden_type;
     if (conversion) {
         auto one =
             ExpressionRules(context).conversion_lookup(at, base, *conversion);
@@ -377,6 +393,10 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         if (!looked_up)
             return looked_up.failure();
         found = looked_up->found;
+        /* [basic.scope.hiding]/2: a class or enumeration that a member of
+           its name hides is introduced with it */
+        if (looked_up->in && !found.is_injected())
+            hidden_type = looked_up->in->members().class_or_enumeration(name);
     }
     if (found.empty())
         return context.ill_formed(at, "namespace.udecl",
@@ -444,19 +464,25 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         }
         if (hidden)
             continue;
-        /* (the conversion a delete expression makes of its operand to the
-           destroying function's parameter is not checked for access) */
-        if (name.is_deallocation() && destroying_delete(context, target))
-            return context.not_yet(at, "namespace.udecl",
-                                   "a using-declaration of a destroying "
-                                   "operator delete");
         auto introduced = introduce(at, target);
         if (!introduced)
             return introduced.failure();
         if (*introduced)
             context.member_accessed(**introduced, access.access,
                                     access.written);
+        if (hidden_type && *hidden_type == target)
+            hidden_type = none_value;
     }
+    if (!hidden_type)
+        return done;
+    if (Checked checked = AccessRules(context).nameable(at, *hidden_type, base);
+        !checked)
+        return checked;
+    auto introduced = introduce(at, *hidden_type);
+    if (!introduced)
+        return introduced.failure();
+    if (*introduced)
+        context.member_accessed(**introduced, access.access, access.written);
     return done;
 }
 
