@@ -7126,6 +7126,18 @@ class SemanticAnalysis
         EntityIndex by = 0, needed = 0;
     };
     Optional<sema::Function> needs_deferred_by;
+    /* [class.base.init]/11: default member initializers that bind a
+       reference member to a temporary, an error once the defaulted
+       constructor that uses them is needed */
+    struct TemporaryReference {
+        sema::Function constructor;
+        TokenIndex initializer;
+    };
+    static constexpr const char *temporary_reference_error =
+        "a temporary expression bound to a reference member from a default "
+        "member initializer is ill-formed";
+    OwnedArray<TemporaryReference> temporary_references;
+    void report_temporary_references();
     /* the next function body analysed is one of an instantiation not known
        to be used: its needs wait for its function's (analyse_function_body) */
     bool defer_next_body_needs = false;

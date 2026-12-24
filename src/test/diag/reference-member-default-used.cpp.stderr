@@ -1,0 +1,7 @@
+reference-member-default-used.cpp:10:11: error: a temporary expression bound to a reference member from a default member initializer is ill-formed ([class.base.init])
+   10 |     T data{};
+      |           ^
+reference-member-default-used.cpp:23:21: error: a temporary expression bound to a reference member from a default member initializer is ill-formed ([class.base.init])
+   23 |     const Text &data{};
+      |                     ^
+2 errors generated.

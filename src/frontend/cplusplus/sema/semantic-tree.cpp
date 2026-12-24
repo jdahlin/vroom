@@ -224,6 +224,19 @@ bool SemanticAnalysis::pass_deferred_needs()
     return passed;
 }
 
+void SemanticAnalysis::report_temporary_references()
+{
+    const Entities &entities = entity_table;
+    size_t kept = 0;
+    for (const TemporaryReference &r : temporary_references)
+        if (entities[r.constructor].member_definition_needed)
+            (void)recovered_error_at(r.initializer, temporary_reference_error,
+                                     "class.base.init");
+        else
+            temporary_references[kept++] = r;
+    temporary_references.resize(kept);
+}
+
 SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                                                 const ExpressionMeaning &m,
                                                 TokenIndex at, NodeSlot a_slot,

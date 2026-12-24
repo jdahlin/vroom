@@ -597,6 +597,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     deleted_reference_at = base.deleted_reference_at;
     cxx03_ill_formed_defaults.clone_from(base.cxx03_ill_formed_defaults);
     cxx03_ill_formed_copies.clone_from(base.cxx03_ill_formed_copies);
+    temporary_references.clone_from(base.temporary_references);
     cxx03_ill_formed_assignments.clone_from(base.cxx03_ill_formed_assignments);
     undefined_explicit_instantiations.clone_from(
         base.undefined_explicit_instantiations);

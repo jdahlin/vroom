@@ -2421,6 +2421,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             progress = true;
         }
     } while (progress);
+    report_temporary_references();
     if (!at_end)
         return;
     /* [temp.explicit]/10, /12: an explicit instantiation definition
