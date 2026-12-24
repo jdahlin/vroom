@@ -119,8 +119,7 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
     initialization.tried = true;
     /* (nothing it finds is used: [basic.def.odr]/8 is of the chosen
        function's own conversions) */
-    Restore<uint32_t> unused(context.within.unevaluated,
-                             context.within.unevaluated + 1);
+    Deeper unused(context.within.unevaluated);
     auto made = initialization.list_initialize(to, list, false);
     /* (a refusal does not make the list no conversion) */
     if (!made && (made.unsupported() || !trap.sprung()))

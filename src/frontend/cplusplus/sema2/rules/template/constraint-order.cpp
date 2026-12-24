@@ -12,6 +12,7 @@
 
 #include "templates.h"
 #include "constraint-order.h"
+#include "../../context/equivalence.h"
 #include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
@@ -449,11 +450,7 @@ bool ConstraintOrder::at_least_as_constrained(Template a, Template b)
         return true;
     if (!ca)
         return false;
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (a.depth() != b.depth())
-        context.equivalent_depths =
-            Context::Depths{.a = a.depth(), .b = b.depth()};
+    ComparedDepths compared(context, a.depth(), b.depth());
     /* (a's atoms are numbered first, so that b's are compared with them in
        the order of the depths) */
     uint32_t p = normalize(*ca, a.depth(), none_value);

@@ -491,7 +491,7 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         if (declared && !declares_itself(context, *region, name, *found))
             return not_found_in(context, id, *region, class_key_spelling(key));
         if (declared)
-            context.access_from = declared->scope();
+            context.used_by.region = declared->scope();
     }
     if (!declared)
         return context.ill_formed(
@@ -1236,8 +1236,8 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
     /* [class.access]/7: "checking of base-specifiers must be deferred until
        the entire base-specifier-list has been seen", as the class's own */
     DeferredAccessCheck access(context);
-    context.access_as = Declaration(derived);
-    context.access_from = derived.members();
+    context.used_by.entity = Declaration(derived);
+    context.used_by.region = derived.members();
     /* (each specifier's errors are its own) */
     Failures failed;
     for (syntax::BaseSpecifierParts parts : specifiers)

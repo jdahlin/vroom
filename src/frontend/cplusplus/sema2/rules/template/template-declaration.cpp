@@ -23,6 +23,7 @@
 #include "../class/access.h"
 #include "../class/defaulted-comparison.h"
 #include "templates.h"
+#include "../../context/equivalence.h"
 #include "../../context/unexpanded.h"
 #include "class-deduction.h"
 #include "../class/access.h"
@@ -42,12 +43,12 @@ class DeferredHeadAccess
 {
   public:
     explicit DeferredHeadAccess(Context &context)
-        : context(context), before(context.access_as),
+        : context(context), entity(context.used_by.entity),
+          deferring(context.defer_access, true),
+          /* ([temp.mem]/1: the heads of a member template defined outside
+             its class are of one declaration) */
           first(context.head_access.value_or(context.deferred_access.size()))
     {
-        /* ([temp.mem]/1: the heads of a member template defined outside its
-           class are of one declaration) */
-        context.defer_access = true;
     }
     DeferredHeadAccess(const DeferredHeadAccess &) = delete;
     DeferredHeadAccess &operator=(const DeferredHeadAccess &) = delete;
@@ -66,12 +67,12 @@ class DeferredHeadAccess
                                                   one.naming);
         }
         context.deferred_access.resize(first);
-        context.access_as = before;
     }
 
   private:
     Context &context;
-    Optional<Declaration> before;
+    Restore<Optional<Declaration>> entity;
+    Restore<bool> deferring;
     uint32_t first;
 };
 
@@ -1598,7 +1599,7 @@ void DeclarationRules::templated_simple_declaration(
         auto nominated = declarator_qualifier(id);
         if (!nominated)
             return;
-        context.access_from = *nominated;
+        context.used_by.region = *nominated;
         around = head_scope(*nominated);
     }
     EnteredScope in_head(context, around);
@@ -1686,7 +1687,7 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
     auto nominated = declarator_qualifier(id);
     if (!nominated)
         return nominated.failure();
-    context.access_from = *nominated;
+    context.used_by.region = *nominated;
     EnteredScope entered(context, *nominated);
     Restore<bool> qualified(qualified_declarator, true);
     Scope head = head_scope(*nominated);
@@ -2048,7 +2049,7 @@ void DeclarationRules::qualified_class_template(
     auto own = own_head(*region, name);
     if (!own)
         return;
-    context.access_from = region->members();
+    context.used_by.region = region->members();
     access.collected();
     Restore<SyntaxElement> among(class_among, specifiers);
     if (!*own) {
@@ -2128,7 +2129,7 @@ void DeclarationRules::qualified_partial_declaration(
     }
     if (!encloses_primary(id, *region))
         return;
-    context.access_from = region->members();
+    context.used_by.region = region->members();
     access.collected();
     EnteredScope in_head(context, head_scope(region->members()));
     auto of = specialized_template(id, DeclarationKind::Class);
@@ -2193,7 +2194,7 @@ void DeclarationRules::templated_function_definition(
             auto nominated = declarator_qualifier(qualified_id);
             if (!nominated)
                 return;
-            context.access_from = *nominated;
+            context.used_by.region = *nominated;
             access.collected();
             /* [temp.expl.spec]/16: a member template of an implicit
                specialization, specialized ([impl.clang]: one constrained by
@@ -2515,7 +2516,7 @@ Analysed<Template> DeclarationRules::template_named(
                                                      templated, parameters);
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
-        context.access_as = declared;
+        context.used_by.entity = declared;
         /* (of the head's default arguments, asked where one is used) */
         context.set_obligations(declared);
         return declared;
@@ -2528,12 +2529,10 @@ Analysed<Template> DeclarationRules::template_named(
                                   "entity");
     /* (a friend declaration in a class template declared it, its parameters
        below that template's) */
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (was_hidden && !parameters.empty() &&
-        parameters[0].position.depth != earlier->depth())
-        context.equivalent_depths = Context::Depths{
-            .a = earlier->depth(), .b = parameters[0].position.depth};
+    uint16_t written = earlier->depth();
+    if (was_hidden && !parameters.empty())
+        written = parameters[0].position.depth;
+    ComparedDepths compared(context, earlier->depth(), written);
     if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return other_template_head(id, *earlier, parameters);
     /* [temp.over.link]/6: its constraints too (the first declaration's
@@ -2577,7 +2576,7 @@ Analysed<Template> DeclarationRules::template_named(
         earlier->constrain(context, constraints);
     }
     context.redeclare_template(*earlier, parameters, definition);
-    context.access_as = *earlier;
+    context.used_by.entity = *earlier;
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
         return again.failure();
     return *earlier;
@@ -2707,7 +2706,7 @@ Analysed<Template> DeclarationRules::function_template_named(
         Template declared = *made;
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
-        context.access_as = declared;
+        context.used_by.entity = declared;
         context.set_obligations(declared);
         return declared;
     }
@@ -2748,7 +2747,7 @@ Analysed<Template> DeclarationRules::function_template_named(
         earlier->specialize_by(context, head);
     }
     context.redeclare_template(*earlier, parameters, definition);
-    context.access_as = *earlier;
+    context.used_by.entity = *earlier;
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
         return again.failure();
     return *earlier;
@@ -2841,11 +2840,7 @@ Equivalence DeclarationRules::equivalent_function_template(
         return Equivalence::Different;
     Function f = *pattern->as_function();
     /* (one made of a class template's friend declaration: deeper) */
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (!parameters.empty() && parameters[0].position.depth != earlier.depth())
-        context.equivalent_depths = Context::Depths{
-            .a = earlier.depth(), .b = parameters[0].position.depth};
+    ComparedDepths compared(context, earlier, parameters);
     Restore<bool> substituted(context.equivalent_to_substituted,
                               !(earlier.origin() == earlier));
     /* ([namespace.udecl]/14: a member hides a using-declaration's whatever
@@ -2875,11 +2870,7 @@ Equivalence DeclarationRules::same_template_head(
     if (earlier.parameter_count() != parameters.size())
         return Equivalence::Different;
     /* (one of a friend declaration in a class template: deeper) */
-    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
-                                                context.equivalent_depths);
-    if (!parameters.empty() && parameters[0].position.depth != earlier.depth())
-        context.equivalent_depths = Context::Depths{
-            .a = earlier.depth(), .b = parameters[0].position.depth};
+    ComparedDepths compared(context, earlier, parameters);
     Equivalence result = Equivalence::Same;
     for (uint32_t i = 0; i < parameters.size(); i++)
         result = both(result, TemplateRules(context).equivalent(

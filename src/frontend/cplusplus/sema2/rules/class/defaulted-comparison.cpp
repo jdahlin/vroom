@@ -1123,8 +1123,7 @@ Checked ComparisonRules::secondary(ScratchFrame<Statement> &statements,
        is no rewritten candidate, or is as good as this one, which is no
        candidate itself, [impl.clang]) */
     {
-        Restore<uint32_t> operand_only(context.within.unevaluated,
-                                       context.within.unevaluated + 1);
+        Deeper operand_only(context.within.unevaluated);
         uint32_t refused = context.refusals();
         Diagnostics::Trap trap(context);
         auto chosen = ExpressionRules(context).binary_values(at, op, x, y);
