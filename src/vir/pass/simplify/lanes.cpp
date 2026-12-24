@@ -5,7 +5,7 @@
  *   - a lane of a splat, or the lane just inserted, is the scalar; another lane than the one
  *     inserted is that lane of the vector inserted into, also where the lanes are halves of a
  *     wider scalar on the way (a point of two floats that travelled as an f64);
- *   - the bits of the bits of a value are the bits of the value.
+ *   - the bits of the bits of a value are the bits of the value, and those of a constant one.
  */
 #include <array>
 
@@ -133,9 +133,34 @@ bool wide_lane_simplify(State *state, uint32_t q)
     return true;
 }
 
+/* the bits of v, a constant number */
+bool constant_bits(const State *state, uint32_t v, uint64_t *bits)
+{
+    const vir::Insn &in = state->f->insns[v];
+
+    if (!state->is_constant(v) ||
+        (in.op != vir::Op::Iconst && in.op != vir::Op::Fconst))
+        return false;
+    *bits = static_cast<uint64_t>(in.c) << 32 | uint64_t{in.b};
+    return true;
+}
+
+/* the constant of a type of 4 or 8 bytes that is the low ones of `bits` */
+uint32_t constant_of_bits(State *state, vir::Type type, uint64_t bits)
+{
+    const auto low = static_cast<uint32_t>(bits);
+
+    if (type == vir::Type::F32)
+        return constant_make(state, vir::Op::Fconst, type, 0, low, 0);
+    if (type == vir::Type::F64)
+        return constant_make(state, vir::Op::Fconst, type, 0, low,
+                             static_cast<uint32_t>(bits >> 32));
+    return constant_integer(state, type, static_cast<int64_t>(bits));
+}
+
 /* q takes a lane out of a vector: the scalar that was put there, or the lane of an earlier vector.
    A lane is found by its bytes, so that it is followed through a wider scalar as well: two floats
-   joined, moved as an f64 and split again. */
+   joined, moved as an f64 and split again.  A lane of a wider constant is a constant. */
 bool lane_follow(State *state, uint32_t q, uint32_t *r)
 {
     constexpr uint32_t STEPS_MAX = 16;
@@ -173,7 +198,13 @@ bool lane_follow(State *state, uint32_t q, uint32_t *r)
         }
         if (width == size)
             return becomes(state, q, state->resolve(scalar), r);
-        const vir::Insn &wide = f->insns[whole_of(state, scalar)];
+        const uint32_t whole = whole_of(state, scalar);
+        const vir::Insn &wide = f->insns[whole];
+        uint64_t bits = 0;
+        if (width == 8 && constant_bits(state, whole, &bits)) {
+            *r = constant_of_bits(state, in.type, bits >> at % width * 8);
+            return false;
+        }
         if (wide.op != vir::Op::Vextract || vir::type_size(wide.type) != width)
             break;
         v = state->resolve(wide.a);
@@ -304,6 +335,11 @@ bool lanes_simplify(State *state, uint32_t q, uint32_t *r)
 
     if (in.op == vir::Op::Bitcast) {
         const uint32_t v = whole_of(state, in.a);
+        uint64_t bits = 0;
+        if (!vir::type_is_vector(in.type) && constant_bits(state, v, &bits)) {
+            *r = constant_of_bits(state, in.type, bits);
+            return false;
+        }
         if (v == state->resolve(in.a) && f->insns[v].type != in.type)
             return false;
         return becomes(state, q, v, r);
