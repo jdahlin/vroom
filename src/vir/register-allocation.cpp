@@ -1644,12 +1644,28 @@ static bool alloc_cycle_is_long(const vir::Allocator *a, uint32_t i)
     return length > 2;
 }
 
+/* whether the scratch register may hold a value over the n moves in ax.pm.  Not on arm64 when one of
+   them is of a slot or makes a constant: that takes its second scratch register then, with which
+   it addresses the slots of a large frame. */
+static bool alloc_scratch_may_hold(const vir::Allocator *a, uint32_t n)
+{
+    bool holds = true;
+
+    if (a->function->target == vir::Target::X8664linux)
+        return true;
+    for (const auto &move : common::vspan(ax.pm, n))
+        holds &= move.kind == vir::VirEditMove &&
+                 !((move.dst | move.src) & VIR_LOCATION_SLOT);
+    return holds;
+}
+
 /* sequence the n parallel moves in ax.pm (unique destinations) into a->move; nmask: the
  * registers of the target's entry state (not free as temporaries) */
 static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
                                  const uint64_t *nmask)
 {
     vir::AllocParallelMove *pm = ax.pm;
+    const bool scratch_holds = vir::alloc_scratch_may_hold(a, n);
     uint32_t g = ++ax.lgen, done = 0;
 
     if (!g) {
@@ -1735,7 +1751,8 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
             }
             if (t == vir::VirRegisterNone && !(pm[i].dst & VIR_LOCATION_SLOT) &&
                 !(pm[i].src & VIR_LOCATION_SLOT) &&
-                pm[i].kind == vir::VirEditMove && !alloc_cycle_is_long(a, i) &&
+                pm[i].kind == vir::VirEditMove &&
+                !(scratch_holds && alloc_cycle_is_long(a, i)) &&
                 /* (an exchange puts d's value where s is) */
                 vir::alloc_register_may_hold(a, pm[i].src, held)) {
                 uint32_t s = vir::alloc_location_index(pm[i].src);

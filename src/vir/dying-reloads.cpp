@@ -91,8 +91,8 @@ uint32_t edits_walk(Walk *walk, uint32_t e, uint32_t end, uint32_t i)
         if (edit.kind == vir::VirEditStore || edit.kind == vir::VirEditSwap)
             continue;
         walk->write(edit.dst);
-        if (edit.kind != vir::VirEditReload)
-            continue;
+        if (edit.kind != vir::VirEditReload || edit.dst >= 128)
+            continue; /* (128: a reload is to a register) */
         walk->reloaded[edit.dst] = {.edit = e, .pos = i};
         walk->open.add(edit.dst);
     }
