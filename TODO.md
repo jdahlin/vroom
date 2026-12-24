@@ -130,6 +130,12 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-92 [P] sema2 does not analyse `new auto(t)` of a type-dependent `t`**, nor `new auto(t...)`: a NewNode of a
   template has no place for the placeholder its instantiations deduce (`rules/expression/new-expression.cpp`).  Validate:
   `template <class... T> auto f(T... t) { return new auto(t...); }  int *p = f(1);`.
+- [ ] **R24-116 [P, reviewer] sema2's internal error (owned.h:81) for `o.::~S()`**: clang: no member named '~S' in the global
+  namespace (`destructor_call`, `rules/expression/destructor-call.cpp`: a qualifier of no components).
+- [ ] **R24-117 [P, reviewer] sema2 accepts `using A = int[]; auto *w = new A{1};`** with `-fsyntax-only` and fails on it when
+  compiling; clang: allocation of incomplete type 'A', GCC accepts it (`rules/expression/new-expression.cpp`).
+- [ ] **R24-118 [P, reviewer] sema2: `template <class... U> struct Y<int(U......)>` matches no function type**, not even
+  `int(char, long, ...)` (`rules/template/argument-deduction.cpp`).
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
