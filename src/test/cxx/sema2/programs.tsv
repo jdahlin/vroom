@@ -1082,6 +1082,7 @@ except.pre-function-try-block	compiles
 except.spec-callee-operand	compiles
 except.spec-complete-class-context	compiles
 except.spec-constructor-noexcept-later-member	compiles
+except.spec-constructor-template-as-default	compiles
 except.spec-defaulted-scalar-comparison	compiles
 except.spec-inheriting-constructor	compiles
 except.spec-nested-copy-nsdmi	compiles
