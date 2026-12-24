@@ -18,6 +18,7 @@ namespace cplusplus::sema2
 class ArgumentDependentLookup;
 class OverloadResolution;
 struct Candidate;
+class CandidateFunctions;
 struct ConversionSequence;
 class TemplateRules;
 struct ConversionSequence;
@@ -822,6 +823,39 @@ class ExpressionRules
                                      Expression object, SyntaxElement id);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
+    /* a call as written: its callee without its parentheses, the arguments
+       analysed and as written */
+    struct WrittenCall {
+        PostfixOperationCall written;
+        SyntaxElement name;
+        bool parenthesized = false;
+        const ScratchFrame<Expression> &arguments;
+        const ScratchFrame<SyntaxElement> &items;
+    };
+    /* ... by the form of its callee: a member of an object, a template-id, an
+       unqualified name, a qualified-id */
+    Analysed<Expression> member_call(const WrittenCall &call,
+                                     const MemberLookup &member);
+    Analysed<Expression> template_name_call(const WrittenCall &call);
+    Analysed<Expression> unqualified_call(const WrittenCall &call);
+    Analysed<Expression> waiting_call(const WrittenCall &call, Name name,
+                                      const LookupResult &found);
+    Analysed<Expression> undeclared_call(const WrittenCall &call, Name name,
+                                         const LookupResult &found);
+    Analysed<Expression> qualified_call(const WrittenCall &call);
+    Analysed<Expression> qualified_name_call(const WrittenCall &call,
+                                             SyntaxElement identifier,
+                                             const QualifiedRegion &region,
+                                             WrittenQualifier written_before);
+    Analysed<Expression>
+    waiting_qualified_call(const WrittenCall &call, SyntaxElement identifier,
+                           const QualifiedRegion &region,
+                           const LookupResult &found,
+                           WrittenQualifier written_before);
+    Analysed<Expression> implied_qualified_call(const WrittenCall &call,
+                                                SyntaxElement identifier,
+                                                const QualifiedRegion &region,
+                                                const LookupResult &found);
     Expression
     dependent_qualified_call(SyntaxElement at, SyntaxElement identifier,
                              Name name, const QualifiedRegion &region,
@@ -868,10 +902,10 @@ class ExpressionRules
        [temp.deduct]/2) */
     static constexpr uint32_t invalid_arguments = 1u << 31;
     /* a function template argument-dependent lookup finds, called by a
-       template-id or an instantiation's explicit arguments */
-    Analysed<Optional<Function>> argument_dependent_template(
-        Template t, const ScratchFrame<Expression> &arguments,
-        Optional<SyntaxElement> template_id, Location at);
+       template-id */
+    Analysed<Optional<Function>>
+    argument_dependent_template(Template t, CandidateFunctions &candidates,
+                                SyntaxElement template_id);
     /* [temp.arg.explicit]: the template-id's arguments `list` as written,
        for what converts them per template: a dependent call, an overload
        set; each read as the kind of `takes`'s parameter, if one took
@@ -1142,6 +1176,11 @@ class ExpressionRules
     call_through(PostfixOperationCall call, Optional<Expression> analysed,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    Analysed<Expression> call_through(const WrittenCall &call)
+    {
+        return call_through(call.written, none_value, call.arguments,
+                            call.items);
+    }
     /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
     Analysed<Expression> member_template_set(const MemberLookup &member);
     Analysed<Expression> member_expression(const MemberLookup &member);

@@ -568,8 +568,7 @@ Analysed<Variable> TemplateRules::instantiate_variable(
     /* (its initializer may name the next specialization) */
     if (Checked room = may_nest(at); !room)
         return room.failure();
-    Restore<uint32_t> deeper(context.instantiation_depth,
-                             context.instantiation_depth + 1);
+    Deeper deeper(context.instantiation_depth);
     Substitution substitution(context, pattern.where(), from.depth(), kept);
     (void)enclose(of, substitution);
     Type type = pattern.type();

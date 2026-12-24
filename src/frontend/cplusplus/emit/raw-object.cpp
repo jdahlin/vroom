@@ -27,7 +27,7 @@ static bool is_character_type(FundamentalType f)
 /*
  * [basic.start.static]/2: a constant-initialized object of scalar types is
  * its bytes, as the target stores them (both targets are little-endian),
- * with no C node (PLAN-cxx-emit.md U3).  Written at `base` in `bytes`
+ * with no C node.  Written at `base` in `bytes`
  * (zeros already): a constant integer, enumeration, bool, float or double; a
  * Zero value; an array of such; a null pointer, a plain class of such (no virtual bases or
  * functions, no union, no bit-field, no const member).  False for anything

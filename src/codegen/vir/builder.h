@@ -1,6 +1,6 @@
 /*
  * The VIR builder: the walker's lowering interface (codegen/walk/proto.h) as a
- * virtual target, virbuild_ (SPEC-vir.md section 19, PLAN-vir.md V2).  The walker
+ * virtual target, virbuild_ (SPEC-vir.md section 19).  The walker
  * is instantiated against it (virbuild_walk_target); what it builds is
  * a function in VIR, handed to vir_canon and from there to the allocator and
  * a real target's lowering (codegen/vir/a64.c).

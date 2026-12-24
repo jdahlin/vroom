@@ -2,7 +2,7 @@
 #define VCC_CPLUSPLUS_C_SYMBOL_TABLE_H
 
 /*
- * The C symbols the back end reads (doc/PLAN-cxx-emit.md D4), on top of the
+ * The C symbols the back end reads, on top of the
  * C type table: the symbol of each function or variable, made at its first
  * use with its type, linkage, visibility, attributes and -g description, and
  * the tables that hold them.  What needs the lowering of a body (a type_info

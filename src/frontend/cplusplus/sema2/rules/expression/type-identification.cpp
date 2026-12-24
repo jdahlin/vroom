@@ -32,8 +32,7 @@ ExpressionRules::type_identification(PostfixOperationTypeidOperation written)
        found to be a polymorphic class: analysed again then, for what it
        uses */
     {
-        Restore<uint32_t> unevaluated(context.within.unevaluated,
-                                      context.within.unevaluated + 1);
+        Deeper unevaluated(context.within.unevaluated);
         auto value = expression(operand);
         if (!value)
             return value.failure();

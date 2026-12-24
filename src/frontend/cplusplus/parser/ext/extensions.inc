@@ -31,7 +31,7 @@ EXTENSION(GnuPushPopMacro, "gnu_push_pop_macro", Gnu,
 EXTENSION(GnuPragmaMessage, "gnu_pragma_message", Gnu, "GCC manual 6.62.11, Diagnostic Pragmas: #pragma message")
 EXTENSION(GnuCommonPredefinedMacros, "gnu_common_predefined_macros", Gnu,
           "GNU cpp manual 3.7.2: __COUNTER__, __INCLUDE_LEVEL__, __BASE_FILE__, __TIMESTAMP__")
-/* GNU's C++ (doc/PLAN-cxx-parse.md P9; ext/gnu/) */
+/* GNU's C++ (ext/gnu/) */
 EXTENSION(GnuAlternateKeywords, "gnu_alternate_keywords", Gnu,
           "GCC manual 6.48, Alternate Keywords: __inline__, __const__, __signed__, "
           "__volatile__, __asm__, __alignof__ for inline, const, signed, volatile, asm, alignof")

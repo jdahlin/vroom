@@ -57,8 +57,7 @@ ExpressionRules::requires_expression(RequiresExpression written)
 {
     Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> collecting(context.collecting_obligations, true);
-    Restore<uint32_t> operand_of(context.within.unevaluated,
-                                 context.within.unevaluated + 1);
+    Deeper operand_of(context.within.unevaluated);
     /* /4: its parameters, in a scope of their own; "The
        parameter-declaration-clause of a requirement-parameter-list shall
        not terminate with an ellipsis." */

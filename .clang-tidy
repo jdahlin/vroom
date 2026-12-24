@@ -1,4 +1,4 @@
-# The style's checks (doc/PLAN-cxx-style.md), run by vtest check lint
+# The style's checks (doc/STYLE.md), run by vtest check lint
 # against src/scripts/cxx-lint-baseline.json: a count per check and file may only
 # fall.  A migration adds its checks to the list below in the commit that
 # applies it, so what it fixed stays fixed and what it left is counted.
@@ -145,21 +145,21 @@ CustomChecks:
       match conditionalOperator().bind("x")
     Diagnostic:
       - BindName: x
-        Message: no conditional operator (PLAN-cxx-style 2.3); if/else, a switch, a table or a named helper
+        Message: no conditional operator (doc/STYLE.md); if/else, a switch, a table or a named helper
         Level: Warning
   - Name: module-namespace-function
     Query: |
       match functionDecl(hasDeclContext(translationUnitDecl()), unless(isMain()), unless(isExternC()), unless(isImplicit())).bind("x")
     Diagnostic:
       - BindName: x
-        Message: a function at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Message: a function at global scope; it belongs in its module's namespace (doc/STYLE.md)
         Level: Warning
   - Name: module-namespace-type
     Query: |
       match tagDecl(hasDeclContext(translationUnitDecl()), isDefinition(), unless(isImplicit())).bind("x")
     Diagnostic:
       - BindName: x
-        Message: a type at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Message: a type at global scope; it belongs in its module's namespace (doc/STYLE.md)
         Level: Warning
   - Name: no-raw-builtin
     # the call forms and the expression forms clang-query has matchers for;

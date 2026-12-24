@@ -1,5 +1,5 @@
 /*
- * tree-check.h: -fcxx-dump=check-tree (doc/PLAN-cxx-sema.md 3.2, S1d): the
+ * tree-check.h: -fcxx-dump=check-tree: the
  * semantic tree of every well-formed definition is complete enough to be
  * lowered, and agrees with what analysis recorded.
  *

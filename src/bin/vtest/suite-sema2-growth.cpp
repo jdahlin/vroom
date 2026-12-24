@@ -275,7 +275,29 @@ void subobject_traits(FILE *f, int n)
             n, n, n, n, n);
 }
 
-constexpr std::array<Shape, 20> shapes = {{
+/* two classes at each level, each made of both below: the members of one are
+   compared with either in turn, and a union's in any order */
+void layout_pairs(FILE *f, int n)
+{
+    fputs("struct U0 { int x; };\nstruct V0 { int x; };\n"
+          "struct T0 { int x; };\n"
+          "union A0 { int x; };\nunion B0 { int x; };\n",
+          f);
+    for (int i = 1; i <= n; i++)
+        fprintf(f,
+                "struct U%d { U%d a; V%d b; };\n"
+                "struct V%d { U%d a; V%d b; };\n"
+                "struct T%d { T%d a, b; };\n"
+                "union A%d { A%d a, b; int c; };\n"
+                "union B%d { B%d a, b; float c; };\n",
+                i, i - 1, i - 1, i, i - 1, i - 1, i, i - 1, i, i - 1, i, i - 1);
+    fprintf(f,
+            "static_assert(__is_layout_compatible(T%d, U%d));\n"
+            "static_assert(!__is_layout_compatible(A%d, B%d));\n",
+            n, n, n, n);
+}
+
+constexpr std::array<Shape, 21> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -335,6 +357,7 @@ constexpr std::array<Shape, 20> shapes = {{
      .size = 5,
      .most = 8,
      .write = subobject_traits},
+    {.name = "layout-pairs", .size = 5, .most = 8, .write = layout_pairs},
 }};
 
 /* what this thread has spent, in the counter's own unit */

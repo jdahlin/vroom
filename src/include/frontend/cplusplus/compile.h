@@ -2,7 +2,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_COMPILE_H
 /*
  * compile.h: one C++ translation unit compiled for the driver
- * (driver/job.cpp; doc/PLAN-cxx-sema.md S1e): preprocessed, parsed and
+ * (driver/job.cpp): preprocessed, parsed and
  * analysed by frontend/cplusplus, lowered to C's AST and compiled by C's
  * code generator.  The interface is C's, so that the driver needs no C++
  * type; only a C++-hosted build (VCC_LANG=c++) has the front end.
@@ -42,8 +42,7 @@ struct CplusplusCompileOptions {
        -W..., -w, -pedantic, -pedantic-errors, -fms-extensions,
        -fms-compatibility, -f[no-]char8_t, -[f][no-]trigraphs,
        -f[no-]dollars-in-identifiers, -fno-operator-names, and the
-       developer outputs -fcxx-dump=WHAT[,WHAT...] (doc/PLAN-cxx-sema.md;
-       `vcc -fcxx-dump=help`) */
+       developer outputs -fcxx-dump=WHAT[,WHAT...] (`vcc -fcxx-dump=help`) */
     const char *const *arguments;
     int argument_count;
     /* --embed-dir */
@@ -54,7 +53,7 @@ struct CplusplusCompileOptions {
        before the main file is opened; may change path.  Or NULL */
     void (*boundary)(void *context, const char **path);
     void *boundary_context;
-    /* with -fcxx-prefix= from a precompiled header (doc/PLAN-pch.md P2): called
+    /* with -fcxx-prefix= from a precompiled header (doc/PLAN-pch.md): called
        after boundary, before the main file: what the translation unit's own
        command line changes of the state the prefix was analysed in (clang's
        rules for a PCH: the include path and warnings are the unit's, its
@@ -101,7 +100,7 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
 void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix);
 
 /* Opaque save/restore of the C++ front end's thread-local analysis binding
-   across setjmp/longjmp job recovery points (doc/SEP-1.md S1). */
+   across setjmp/longjmp job recovery points. */
 const void *cplusplus_analysis_binding_save(void);
 void cplusplus_analysis_binding_restore(const void *saved);
 

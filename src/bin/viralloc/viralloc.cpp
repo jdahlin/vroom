@@ -1,6 +1,6 @@
 /*
  * viralloc: VIR register allocation on a text unit, with the synthetic target
- * (synthetic-target.c), checked by vir_alloc_check (PLAN-vir.md V4).
+ * (synthetic-target.cpp), checked by vir_alloc_check (SPEC-vir.md 15).
  *
  *   viralloc [options] FILE
  *     --regs N,M[,C,D]  N integer and M float registers, the top C and D callee-saved (default 6,4,2,1)

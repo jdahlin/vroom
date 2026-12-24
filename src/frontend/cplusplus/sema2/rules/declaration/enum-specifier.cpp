@@ -264,7 +264,7 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
     if (Declaration(e).is_defined())
         return context.ill_formed(qualified.identifier(), "basic.def.odr",
                                   "redefinition of '{}'", name);
-    context.access_from = members;
+    context.used_by.region = members;
     EnteredScope in_class(context, members);
     Optional<Type> dependent;
     Analysed<FundamentalType> fixed = [&] {

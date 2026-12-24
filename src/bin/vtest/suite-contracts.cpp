@@ -1,6 +1,6 @@
 /*
  * The contracts suite: what vcc must say or do for wide integers and the language modes, judged on its
- * own output (doc/PLAN-tests.md T7; the programs themselves run in the bitint suite).  Per target:
+ * own output (the programs themselves run in the bitint suite).  Per target:
  *   bitint-constexpr:T  constexpr constraints, wide vector and switch rejections, the supported casts
  *   bitint-replay:T     wide values survive a snapshot and the declaration cache's replay: the assembly of a
  *                       batch of translation units is the one of a process per unit

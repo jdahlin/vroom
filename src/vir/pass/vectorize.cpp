@@ -1,6 +1,6 @@
 /*
  * vectorize (doc/PLAN-vir-passes.md P6, the port of codegen/vir/vectorize.cpp, byte-reduction.cpp
- * and loop-constants.cpp): the loop vectorizer (RESEARCH-vectors.md 6; SPEC-vir.md 7.5), the
+ * and loop-constants.cpp): the loop vectorizer (SPEC-vir.md 7.5), the
  * packed byte OR, and the loop constants made once in front of a loop.
  *
  * A loop it takes: innermost; the header H has two predecessors (P outside, the latch) and ends
@@ -3431,7 +3431,7 @@ bool byte_or_reduce(State *state)
     if (state->block_of[load] == VIR_BLOCK_NONE ||
         !state->in_loop[state->block_of[load]])
         return false;
-    /* (what replaces the loop takes its test's location, DESIGN-vir-optimizer 2) */
+    /* (what replaces the loop takes its test's location) */
     vir::location_add(state->f, location_of(f, vir::block_terminator(f, h)));
     uint32_t packed = 0;
     for (uint32_t off = 0; off + 16 <= count; off += 16) {
@@ -3496,7 +3496,7 @@ bool byte_or_reduce(State *state)
  * pre, which only the loop follows): a symbol's address, a float constant, a compare's bound
  * that is no immediate.  Only in a loop without calls (they would need callee-saved registers),
  * at most 6, and only as the operands named here: a call's callee and a block copy's size stay
- * constants.  This is the one place VIR hoists anything (PLAN-vir.md: no LICM in 1.0);
+ * constants.  This is the one place VIR hoists anything (there is no general loop-invariant code motion);
  * -fhoist-loop-constants, on at -O2 */
 
 /* the value in block pre that stands for constant v */

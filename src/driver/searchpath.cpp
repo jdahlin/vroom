@@ -271,7 +271,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
     /* Windows (MinGW-w64), in clang's MinGW order: the compiler's headers, then the sysroot's
 	   <triple>/include, <triple>/usr/include (if it exists) and include; no sysroot: only the
 	   compiler's.  The compiler's are vcc's own (VCC_INCDIR's freestanding/ and x86/: what the
-	   sysroot leaves to the compiler, PLAN-win64.md WIN8), never clang's resource directory
+	   sysroot leaves to the compiler), never clang's resource directory
 	   unless -resource-dir names one (then DIR/include, as clang); -nobuiltininc drops them.
 	   None of them is an extern "C" directory. */
     if (job->target_win64 && !job->no_standard_includes) {

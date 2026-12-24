@@ -12,6 +12,7 @@
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../class/special-members.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include <ranges>
 
@@ -249,18 +250,18 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     if (list_arguments && arguments.size() == 1 &&
         arguments[0].kind() == ExpressionKind::BracedList)
         resolution.nested_list_for(c);
-    TemplateRules templates(context);
+    CandidateFunctions candidates(context, arguments);
     for (Declaration d : context.lookup_in(c.members(), name))
         if (auto f = d.as_function(); f && !(converting && f->is_explicit()) &&
                                       !takes_itself_by_value(*f, c))
             resolution.foresee(d);
     for (Declaration d : context.lookup_in(c.members(), name)) {
-        if (auto t = d.as_template()) {
+        if (d.as_template()) {
             if (!resolution.deduces_templates())
                 continue;
             /* [temp.over]/1: its specialization of the arguments */
             uint32_t errors = context.errors();
-            auto candidate = templates.call_candidate(*t, arguments);
+            auto candidate = candidates.of(d);
             /* (what the deduction instantiated was ill-formed) */
             if (context.errors() != errors && !context.is_trapping())
                 context.note(at,
@@ -771,18 +772,14 @@ Checked InitializationRules::one_argument_constructors(
     TemplateRules templates(context);
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(argument);
-    struct Candidate {
-        Optional<Function> function;
-        Optional<Template> from;
-    };
-    OwnedArray<Candidate> candidates;
+    OwnedArray<Declaration> declared;
     for (Declaration d : context.lookup_in(
              c.members(), Name::constructor_of(Declaration(c).name()))) {
         auto f = d.as_function();
         /* (the implicit copy and move constructors convert nothing) */
         if (!f || (!f->is_implicit() &&
                    !SpecialMemberRules::is_inherited_specialization(*f)))
-            candidates.append({.function = f, .from = d.as_template()});
+            declared.append(d);
     }
     OwnedArray<Function> inherited;
     if (Checked found = SpecialMemberRules(context).inherited_specializations(
@@ -790,14 +787,13 @@ Checked InitializationRules::one_argument_constructors(
         !found)
         return found.failure();
     for (Function f : inherited)
-        candidates.append({.function = f, .from = none_value});
-    for (auto [candidate, from] : candidates) {
-        if (from) {
-            auto made = templates.call_candidate(*from, arguments);
-            if (!made)
-                return made.failure();
-            candidate = *made;
-        }
+        declared.append(f);
+    CandidateFunctions candidates(context, arguments);
+    for (Declaration d : declared) {
+        auto made = candidates.of(d);
+        if (!made)
+            return made.failure();
+        Optional<Function> candidate = *made;
         if (!candidate || candidate->parameters().required() > 1 ||
             takes_itself_by_value(*candidate, c))
             continue;

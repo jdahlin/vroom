@@ -1,5 +1,5 @@
 /*
- * type-claims.h: -fcxx-dump=type-claims (doc/PLAN-cxx-sema.md, C4): for every
+ * type-claims.h: -fcxx-dump=type-claims: for every
  * expression analysis gave a type, that type and value category, in the
  * encoding of the declarator claims (declarator-claims.h), which
  * src/scripts/cxx-parse.py's PRELUDE defines:

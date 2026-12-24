@@ -1,5 +1,7 @@
 # PLAN: sema2 semantic recovery and poison propagation
 
+Status (2026-12-24): SR0-SR4 done, SR5-SR8 open ("Implementation stages").
+
 ## Goal
 
 Continue semantic analysis after an unsupported construct so that we can
@@ -866,216 +868,17 @@ The long-term objective is successful analysis and conformance.
 
 ## Implementation stages
 
-### SR0. Baseline and recovery tests
+| Stage | What | Status |
+|---|---|---|
+| SR0 | baseline and recovery tests | done |
+| SR1 | a block goes on after a refused or diagnosed statement; a failed head leaves the other parts analysed | done |
+| SR2 | failure identity: `Failed` carries the index of a `FailureRecord` | done; nothing outside sema2 reads the records yet |
+| SR3 | the refusal inventory: `vtest sema2 --inventory DIR`, `vtest sema2-programs --inventory DIR` | done |
+| SR4 | a refused declaration's uses are refused quietly | done; an unavailable type has no representation (`refused_names` stands for a lost declaration) |
 
-Establish the current behaviour before changing recovery.
-
-- Record existing `sema2` and `sema2-programs` results.
-- Record current refusal counts and first refusals.
-- Identify representative real programs with multiple known gaps.
-- Add focused tests for independent and consequential failures.
-- Establish successful-analysis performance and memory baselines.
-- Identify current early exits and recovery boundaries.
-- Measure `sizeof(Analysed<T>)` for the handle types rules return, and
-  what a 32-bit identity in `Failed` would make it. `Failed` is one
-  byte today; about 1,900 `.failure()` sites pass it on and need no
-  change if the identity is inside it.
-- Measure the consequential refusals: implement or stub one frequent
-  gap and count the other refusal sites that disappear with it.
-
-Acceptance:
-
-- Existing behaviour is understood and reproducible.
-- Tests demonstrate the missing recovery behaviour.
-- Changes in reachable refusals can be measured.
-
-Status (2026-12-22): measured with SR1.
-
-- `sizeof(Analysed<T>)`: 32 bytes for the handle types (`Type`,
-  `Expression`, `Statement`, `Declaration`, ...), 3 for `Analysed<Done>`
-  and `Analysed<bool>`.  With a 32-bit identity beside `Failure`, the
-  handle results stay 32 and `Done` and `bool` become 8.
-- Consequential refusals: with `this type trait` stubbed (331 distinct
-  sites in the 978 `vtest sema2` runs, the most frequent refusal), 2 other
-  sites of 2117 go away and none appear.  One gap only; a stub that
-  answers `false` may not lead where the rule would.
-- Baseline: `vtest sema2` 552 agree, 326 not yet, 2581 refusals in the
-  tests' files; `sema2-programs` 3096 compile, 312 not yet, 1 rejected;
-  `sema2-claims` one layout difference (typedef-aligned-class-name).
-- Not done: a performance and memory baseline of successful analysis
-  (SR1 changes only what runs after a failure).
-
-### SR1. Continue after unsupported statements
-
-Extend compound statement recovery.
-
-- Handle `Failure::Unsupported` alongside existing diagnosed failures.
-- Retain the enclosing failure.
-- Continue with subsequent safe statements.
-- Reuse existing refused-name handling.
-- Audit statement-specific restrictions.
-- Preserve scope, nesting and jump state.
-- Skip the jump and fallthrough checks of a block with a refused
-  statement.
-- Return `Failure::Unsupported` from a block with any refused statement.
-- Prevent incomplete bodies from being treated as valid.
-
-Keep the implementation small. This stage should not require a general
-poison type or a redesign of the semantic model.
-
-Acceptance:
-
-- Multiple independent unsupported statements in one function are
-  reported.
-- A jump to a label inside a refused statement reports nothing.
-- Recovery works across nested blocks.
-- Following declarations remain analysable.
-- No invalid function body reaches lowering.
-- Existing successful analysis is unchanged.
-
-Status (2026-12-22): done.
-
-- A block goes on after a refused statement of any kind.  Where the
-  refusals were lost, by statements after them in the same block:
-  simple-declaration 996, expression-statement 642, selection 174,
-  static_assert 101, kept as tokens 92, compound 76 (`vtest sema2` and
-  `sema2-programs`).
-- A refused `if`, `while` or `for` condition (not a declaration, not
-  `constexpr`) and a refused first substatement leave the other parts
-  analysed; a refused try block's handlers and a statement expression's
-  last value too.
-- Since then, under `rules/` outside expression, initialization,
-  conversion and overload: a diagnosed statement of any kind no longer
-  stops its block; a failed `if`, `switch`, loop or range-for head, the
-  handlers of a failed function-try-block, and each mem-initializer,
-  parameter, attribute, template default argument and specialization
-  member after a failed one are analysed (2977 refusals in the tests'
-  files).
-- Still hidden: a class after a failed base-clause (its members may name
-  the base's), declarators of a failed decl-specifier-seq (no type),
-  enumerators after a failed one (their values follow from it), the rest
-  of a substitution ([temp.deduct]/7 stops at the first failure), and
-  independent operands (SR5).
-- `vtest sema2`: 2581 -> 2960 refusals in the tests' files, outcomes
-  unchanged.
-- Expected cascade until SR4: what a refused declaration would have
-  declared without a name of its own (an anonymous union's members) is
-  diagnosed as undeclared.
-
-### SR2. Failure identity and propagation
-
-Introduce translation-unit-local failure records.
-
-- Associate primary failures with a stable identity.
-- Carry the identity through `Failed` and `Analysed<T>`.
-- Distinguish creating a failure from propagating one.
-- Preserve the original failure kind.
-- Associate consequential refusals with their origin where available.
-- Separate primary failure counts from propagation counts, and keep
-  the test "was anything refused inside this construct" that
-  `declaration` and `declaration_statement` make with the refusal
-  count today (a count of both, or a mark of its own).
-- Record whether a trap was open when the failure was reported.
-- Preserve existing diagnostic output.
-
-Audit the storage cost and representation of successful analysis
-results.
-
-Acceptance:
-
-- Propagating a failure preserves its identity.
-- Propagation produces no additional primary diagnostic.
-- Independent failures receive independent identities.
-- Both unsupported and diagnosed failures use the same infrastructure.
-- Successful analysis incurs no unnecessary allocations.
-
-Status (2026-12-22): done, but for the inventory's columns.
-
-- `Failed` is the kind and a 32-bit origin, the index of a
-  `FailureRecord` (place, subclause, kind, trapped) that `not_yet` and a
-  reported `ill_formed` append.  A diagnosed error under a `Trap` has no
-  record: it is substitution, and costs none.
-- `Failures` keeps the origin of the first failure of the worst kind;
-  refused names keep the origin that lost them, and a quiet refusal passes
-  it on without a record.  The refusal count still counts both, for "was
-  anything refused inside".
-- Nothing outside sema2 reads the records yet: `vtest ... --inventory`
-  reads the text, so it has no kind, identity or trap mark, and no test
-  asserts an origin.
-
-### SR3. Complete refusal inventory
-
-Status: done for what SR3 can do without SR2 (`vtest sema2 --inventory DIR`
-and `vtest sema2-programs --inventory DIR`, `bin/vtest/sema2-inventory.cpp`,
-self-check `vtest sema2-inventory`).  The suites go on reading the diagnostic
-text.  `DIR/SUITE.tsv` has a row per translation unit and per refusal;
-`DIR/report.txt` ranks the sites of every `SUITE.tsv` in DIR by occurrences
-and groups them by subclause and file.  Without SR2 there is no failure
-kind (every row is a refusal), identity or trap mark.  A file named by a
-`#line` directive is listed as the directive names it.  First run, without
-SR1: 4261 occurrences at 2921 sites in 131 subclauses; [expr.const] 714,
-[ext:clang_builtin_functions] 432, [ext:clang_type_traits] 412,
-[ext:gnu_attributes] 272, [dcl.attr.grammar] 227.
-
-Expose the results of recovery through the test infrastructure.
-
-- Collect all refusals in `vtest sema2-programs`.
-- Preserve source locations and descriptions.
-- Produce per-file and aggregate reports.
-- Distinguish repeated header occurrences from distinct source sites.
-- Provide machine-readable output.
-- List refusals only; diagnosed errors after a refusal stay out until
-  SR4.
-- Include refusals in headers, which `vtest sema2` leaves out today.
-- Mark refusals reported under a trap, once SR2 records it.
-- Preserve existing regression classifications and expectations.
-
-This stage can begin alongside SR1 and does not require full poison
-support.
-
-Acceptance:
-
-- A program with several refusals exposes all reported sites.
-- Results can be grouped by source file and standard subclause.
-- Repeated header failures are distinguishable from independent sites.
-- Existing regression checks remain meaningful.
-
-### SR4. Poisoned declarations and types
-
-Introduce precise persistent recovery information for failed
-declarations.
-
-- Preserve declaration names and scopes.
-- Bind the members a refused anonymous union introduces
-  (`test/diag/sema2-anonymous-unions-ill-formed.cpp`, `f2`: the use of `a`
-  reports an undeclared identifier today).
-- Preserve known types and declaration properties.
-- Represent unavailable types explicitly.
-- Associate unavailable information with failure identities.
-- Respect shadowing and qualified lookup.
-- Recover between independent declarators.
-- Replace approximate refused-name tracking incrementally.
-
-Begin with local variables, then extend to namespace declarations,
-aliases, members and other declaration kinds.
-
-Acceptance:
-
-- Uses of failed declarations do not produce spurious lookup errors.
-- Failed declarations preserve shadowing.
-- Known types remain usable where permitted.
-- Unavailable types cannot participate in ordinary semantic decisions.
-- Independent declarations continue to be analysed.
-
-Status (2026-12-22): the cascades seen are closed.
-
-- A read of a variable whose initializer was refused is refused quietly,
-  and so is what is computed from it.
-- `sizeof` of a class that lost a member's layout is quiet.
-- An anonymous union binds its members beside a refused one, and the lost
-  names are refused where it is.
-- Not done: unavailable types as a representation (`refused_names` still
-  stands for a lost declaration, and matches by scope and name).
+Still hidden after them: a class after a failed base-clause, declarators of a
+failed decl-specifier-seq, enumerators after a failed one, and independent
+operands (SR5).
 
 ### SR5. Expression and initialization recovery
 

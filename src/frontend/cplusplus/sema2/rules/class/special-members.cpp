@@ -390,6 +390,8 @@ void SpecialMemberRules::not_initialized_because(
     Class c, const UninitializedSubobject &why, const char *constructor)
 {
     using Reason = UninitializedSubobject::Reason;
+    if (context.is_trapping())
+        return;
     /* (clang: where a defaulted one was declared, first) */
     if (auto defaulted = c.default_constructor();
         defaulted && defaulted->is_defaulted() && !defaulted->inherited_from())

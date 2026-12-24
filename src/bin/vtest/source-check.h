@@ -1,5 +1,5 @@
 /*
- * vtest check: the source checks, one process (doc/PLAN-tests.md T7).
+ * vtest check: the source checks, one process.
  *
  *   vtest --check NAME [--check] [--bless] [--list] [-v] [--root DIR] [FILE...]
  *   vtest --check NAME --selftest      the check over src/test/check/NAME/tree must print
