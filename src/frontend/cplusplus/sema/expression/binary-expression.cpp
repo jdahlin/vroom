@@ -1003,8 +1003,8 @@ static Constness unchosen_constness(const ExpressionMeaning &c,
 
 /* [ext:gnu_vector_size] (c) ? a : b with a vector condition, lane by lane
    ([impl.clang] OpenCL's rule, clang's for GNU vectors in C++): a and b of
-   one integer vector type, c a vector of the same lanes and size, the result
-   (c & a) | (~c & b) of a's type */
+   one vector type, c an integer vector of the same lanes and size, all three
+   evaluated; no constant expression ([impl.clang]) */
 AnalysisResult SemanticAnalysis::vector_conditional(SyntaxRef n,
                                                     ExpressionMeaning &c,
                                                     ExpressionMeaning &m)
@@ -1018,34 +1018,23 @@ AnalysisResult SemanticAnalysis::vector_conditional(SyntaxRef n,
     const struct Type &second = type_table[e2.type.unqualified()];
     const struct Type &cond = type_table[c.type.unqualified()];
     if (e2.type.unqualified() != e3.type.unqualified() ||
-        !is_vector_kind(second.kind) || !is_integral(second.operand) ||
-        !is_integral(cond.operand) || cond.bound != second.bound ||
+        !is_vector_kind(second.kind) || !is_integral(cond.operand) ||
+        cond.bound != second.bound ||
         vector_value_bytes(c.type) != vector_value_bytes(e2.type))
         return not_supported_because(
             n, "ext.gnu",
             "a conditional expression with a vector condition or operands "
             "of different vector types");
-    QualifiedType type = QualifiedType::make(e2.type.unqualified(), cv_none);
-    if (c.type.unqualified() != type.unqualified())
-        vector_converted(c, type, ConversionKind::VectorCast);
-    TokenIndex at = n.first_token();
-    ExpressionMeaning r1, r2, inverted, joined;
-    for (ExpressionMeaning *x : {&r1, &r2, &inverted, &joined}) {
-        x->type = type;
-        x->category = ValueCategory::Prvalue;
-        x->evaluation = Constness::Unknown;
-        x->beyond_integral_constant = true;
-    }
-    VTRY_SET(r,
-             binary_built(r, at, PreprocessingOpOrPunc::Ampersand, c, e2, r1));
-    inverted.node =
-        expression_node(SemanticNode::Kind::Unary, inverted, at, c.node, 0,
-                        static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde));
-    VTRY_SET(r, binary_built(r, at, PreprocessingOpOrPunc::Ampersand, inverted,
-                             e3, r2));
-    VTRY_SET(r,
-             binary_built(r, at, PreprocessingOpOrPunc::Bar, r1, r2, joined));
-    m = joined;
+    std::array<SemanticIndex, 3> operands = {c.node, e2.node, e3.node};
+    m = ExpressionMeaning();
+    m.type = QualifiedType::make(e2.type.unqualified(), cv_none);
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = Constness::NotConstant;
+    m.beyond_integral_constant = true;
+    m.node =
+        expression_node(SemanticNode::Kind::VectorShuffle, m, n.first_token(),
+                        c.node, c.node, vector_select_kind);
+    semantics.set_list(m.node, {operands.data(), operands.size()});
     return r;
 }
 

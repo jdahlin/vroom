@@ -12,9 +12,12 @@
  * load, which takes longer than the addition.  The store stays where it is: a load of the loop
  * may read the same bytes through another pointer.
  *
- * The load and the store are at one address made outside the loop, of one type, in blocks that every
- * round runs, the load in front; no other store of the loop may write the bytes, and there is no
- * call and no cycle inside (loop-accesses.h).  The loop is entered by a `br` and goes round by
+ * A load behind a store of its own round reads that one, as in rounds that unroll-counted put in a
+ * row; the first one then reads the last store of the round before.
+ *
+ * The load and the stores are at one address made outside the loop, of one type, in blocks that
+ * every round runs; no other store of the loop may write the bytes, and there is no call and no
+ * cycle inside (loop-accesses.h).  The loop is entered by a `br` and goes round by
  * `br`s, and its first load moves in front of it: rotate-loops makes that right for a loop that
  * tests first.  A load at a time, up to CARRY_LOADS_MAX.
  */
@@ -32,7 +35,8 @@ constexpr uint32_t CARRY_PARAMETERS_MAX = 32, CARRY_LOADS_MAX = 32;
 
 struct Carried {
     uint32_t header = 0, before = 0, load = 0, store = 0;
-    bool one_block = false; /* the header is a latch */
+    bool one_block = false;  /* the header is a latch */
+    bool same_round = false; /* the store is in front of the load */
 };
 
 bool carried_find(LoopAccesses *loop, uint32_t h, Carried *c)
@@ -68,7 +72,7 @@ bool carried_find(LoopAccesses *loop, uint32_t h, Carried *c)
             if (in.op != vir::Op::Load || (in.flags & vir::VirInsnFlagVol) ||
                 !hoist_chain(loop, v, &chain, &links))
                 continue;
-            c->store = hoist_carried_store(loop, v);
+            c->store = hoist_carried_store(loop, v, &c->same_round);
             if (!c->store)
                 continue;
             c->header = h;
@@ -145,6 +149,17 @@ bool carry(const LoopAccesses &loop, const Carried &c, vir::PassContext *ctx)
                    load_block = hoist_home(&loop, c.load);
     bool load_done = load_block == c.header;
 
+    if (c.same_round) {
+        const vir::Block old = f->blocks[load_block];
+
+        ed.block_restart(load_block);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            if (q != c.load)
+                ed.copy(q);
+        ed.replace(c.load, stored);
+        ctx->changes += ed.changes;
+        return ed.finish();
+    }
     /* (the header last: the others read how many parameters it has) */
     for (uint32_t i = 0; i < header.predecessor_count; i++) {
         const uint32_t p = f->extra[header.predecessor_first + i];
@@ -171,7 +186,7 @@ bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx)
 
     for (uint32_t round = 0; round < CARRY_LOADS_MAX; round++) {
         if (!vir::dominators_build(f))
-            return changed;
+            break;
         LoopAccesses loop = {};
         Carried c = {};
         bool found = false;
@@ -180,11 +195,13 @@ bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx)
         for (uint32_t h = f->block_count; h-- > 1 && !found;)
             found = carried_find(&loop, h, &c);
         if (!found)
-            return changed;
+            break;
         changed = true;
         if (!carry(loop, c, ctx))
             return changed;
     }
+    if (changed)
+        vir::dead_values_remove(f); /* the addresses of the loads */
     return changed;
 }
 

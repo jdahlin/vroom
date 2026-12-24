@@ -178,7 +178,7 @@ struct Follower {
         const SlotBytes &s = slot_bytes(range.slot);
         Origins out;
         const auto offset = static_cast<uint32_t>(range.offset);
-        if (in.flags & vir::VirInsnFlagVol)
+        if (vir::is_volatile(in))
             return out;
         for (uint32_t i = 0; i < 16; i++) {
             if (i < range.size && offset + i < 64)
@@ -344,6 +344,20 @@ struct Follower {
             for (uint32_t k = 0; k < size && in.b * size + k < 16; k++)
                 out[k] = a[in.b * size + k];
             return out;
+        }
+        case vir::Op::Vshuffle: {
+            const Origins a = of(in.a), b = of(in.b);
+            for (uint32_t k = 0; k < 16; k++) {
+                const uint32_t at =
+                    f->extra[in.c + k / 4] >> (k % 4 * 8) & 0xff;
+                if (at == BYTE_SHUFFLE_ZERO)
+                    out[k].value = FROM_ZERO;
+                else if (at < 16)
+                    out[k] = a[at];
+                else
+                    out[k] = b[at - 16];
+            }
+            break;
         }
         case vir::Op::Vsplat:
         case vir::Op::Vinsert: {
@@ -786,7 +800,10 @@ bool lane_moves_run(vir::Function *f, vir::PassContext *ctx)
         ed.block_restart(b);
         ctx->changes += block_moves(&follower, old, &ed, &choices);
     }
-    return ed.finish();
+    if (!ed.finish())
+        return false;
+    vir::dead_values_remove(f); /* the pieces */
+    return true;
 }
 
 } // namespace vir

@@ -3,6 +3,7 @@
 #ifndef VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 #define VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 
+#include <array>
 #include "port/jump.h"
 #include "common/attributes.h"
 #include "../codegen/x64-internal.h"
@@ -95,9 +96,14 @@ struct X64VirContext {
     vir::Function *function;
     vir::AllocOut *allocation;
     int64_t *slot, *spill;
+    /* the slots last written eight bytes at a time (x64_vir_words_note), by
+       number modulo 128: a wrong answer costs only time */
+    std::array<uint64_t, 2> slots_of_words;
     /* of each group of the function's signature (x64_vir_parameters_place) */
     const X64ArgumentPosition *parameters;
     int general_temporary;
+    uint32_t
+        return_record; /* returns_in_body: the record in front of the X64OpReturn */
     uint32_t *label, *edge_labels, ret, compare_condition, compare_block,
         setcc_record;
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as
@@ -110,6 +116,12 @@ struct X64VirContext {
     uint8_t *uses;
     const vir::Loops *loops;
     uint32_t *order, *position, *rotations, *chase, block_current;
+    /* shrink-wrapping: the block the prologue stands in front of (VIR_BLOCK_NONE: at the entry),
+       whether the code being lowered runs in front of it, and per block in front of it the label
+       of the copy that code behind it goes to (0 none) */
+    uint32_t save_point;
+    bool is_before_save_point;
+    uint32_t *copy_labels;
     bool map;
     unsigned probe, site;
     uint32_t map_block, map_value;
@@ -197,6 +209,8 @@ VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int low, int high);
 VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int a);
+VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f,
+                                    const vir::Insn &in);
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b);
 /* a vconst: loaded from the function's vector constants */
@@ -246,6 +260,7 @@ VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
                                     int d, int a, const char *memory);
 /* SSE2's instruction for one of VIR's operators on a vector of 16 bytes, "": none */
 VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in);
+VPRIV bool x64_vir_vector_commutes(const char *mnemonic);
 /* (memory: the second operand's place, instead of b) */
 VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
                             int b, const char *memory);
@@ -263,6 +278,7 @@ VPRIV void vx_edge_moves(X64VirContext *context6, uint32_t g);
 VPRIV uint32_t x64_vir_edge_target(X64VirContext *context7, uint32_t b,
                                    uint32_t k, uint32_t target);
 VPRIV uint32_t x64_vir_block_next(const X64VirContext *context8);
+VPRIV uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t);
 VPRIV void x64_vir_goto_emit(X64VirContext *context9, uint32_t b,
                              uint32_t target);
 VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v);
@@ -303,6 +319,7 @@ VPRIV bool x64_vir_address_memory_fold(X64VirContext *context20, uint32_t b,
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
                                              uint32_t v);
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context21, uint32_t v);
+VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in);
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context22,
                                       const vir::Insn *i, int dst, int src);
 VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context23, int reg,

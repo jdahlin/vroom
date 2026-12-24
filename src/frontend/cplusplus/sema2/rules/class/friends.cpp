@@ -835,6 +835,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
             if (*same)
                 return *other;
         }
+        (void)defaults_to_the_end(context, parameters);
         Function declared = context.declare_hidden_function(
             target, context.location(id), name, meaning.type,
             meaning.parameters, flags.constexpr_.kind);
@@ -861,6 +862,8 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         return context.ill_formed(id, "class.friend",
                                   "cannot define friend function in a local "
                                   "class definition");
+    /* (reported: the friend is declared all the same) */
+    (void)defaults_to_the_end(context, parameters);
     Function declared = context.declare_hidden_function(
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);

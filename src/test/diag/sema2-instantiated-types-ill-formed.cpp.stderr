@@ -1,0 +1,25 @@
+sema2-instantiated-types-ill-formed.cpp:3:29: error: variable has incomplete type 'void' [basic.def]
+    3 | template <class T> extern T v;
+      |                             ^
+    4 | using V = decltype(v<void>);
+      |                    - in instantiation of variable template specialization 'v' requested here
+sema2-instantiated-types-ill-formed.cpp:4:20: note: in instantiation of variable template specialization 'v' requested here
+sema2-instantiated-types-ill-formed.cpp:5:29: error: variable instantiated with function type 'int ()' [temp.spec]
+    5 | template <class T> extern T w;
+      |                             ^
+    6 | using W = decltype(w<int()>);
+      |                    - in instantiation of variable template specialization 'w' requested here
+sema2-instantiated-types-ill-formed.cpp:6:20: note: in instantiation of variable template specialization 'w' requested here
+sema2-instantiated-types-ill-formed.cpp:7:40: error: static data member instantiated with function type 'int ()' [temp.spec]
+    7 | template <class T> struct S { static T s; T d; };
+      |                                        ^
+sema2-instantiated-types-ill-formed.cpp:7:45: error: data member instantiated with function type 'int ()' [temp.spec]
+    7 | template <class T> struct S { static T s; T d; };
+      |                                             ^
+    8 | S<int()> s;
+      |          - in instantiation of template class 'S<int ()>' requested here
+sema2-instantiated-types-ill-formed.cpp:8:10: note: in instantiation of template class 'S<int ()>' requested here
+sema2-instantiated-types-ill-formed.cpp:9:36: error: non-integral type 'int[2]' is an invalid underlying type [dcl.enum]
+    9 | template <class T> struct K { enum E : T { y }; };
+      |                                    ^
+5 errors generated.

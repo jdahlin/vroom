@@ -105,7 +105,8 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
             return;
         if (k &&
             (i->opcode == X64OpLabel || x->records[k - 1].opcode == X64OpJmp ||
-             x->records[k - 1].opcode == X64OpJcc)) {
+             x->records[k - 1].opcode == X64OpJcc ||
+             x->records[k - 1].opcode == X64OpReturn)) {
             if (blocks == X_DEAD_BLOCKS)
                 return;
             start[blocks++] = k;
@@ -130,7 +131,8 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
 
             if (f.branch != RecordBranchNone &&
                 x->records[k].opcode != X64OpJmp &&
-                x->records[k].opcode != X64OpJcc)
+                x->records[k].opcode != X64OpJcc &&
+                x->records[k].opcode != X64OpReturn)
                 return;
             t.use |= use & ~t.def;
             /* RECORD_EFFECT_WRITES_FLAGS describes an output, not necessarily a complete
@@ -147,7 +149,9 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
                 !x64_dead_edge(b, target, &edges))
                 return;
         }
-        if (last->opcode != X64OpJmp) {
+        if (last->opcode == X64OpReturn) {
+            t.exit = x64_dead_exit();
+        } else if (last->opcode != X64OpJmp) {
             if (b + 1 < blocks) {
                 if (!x64_dead_edge(b, b + 1, &edges))
                     return;

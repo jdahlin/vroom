@@ -889,6 +889,10 @@ class Context : public Diagnostics
     {
         return visibility_asked;
     }
+    /* [ext:gnu_pragmas]: the pragmas weak and redefine_extname read so
+       far, and those of them whose names are not declared yet */
+    size_t symbol_pragmas_read = 0;
+    WaitingSymbolPragmas symbol_pragmas_waiting;
     void set_symbol_attributes(Declaration entity,
                                const SymbolAttributes &asked);
     /* the current scope is in the class-specifier or a member's declarator
@@ -2024,6 +2028,23 @@ class EnteredScope
     Restore<Scope> current;
 };
 
+/* [temp.inst]: while it lives, analysis is of a definition made where the
+   expression around it needs one: the definition is no part of that
+   expression, nor of the defaulted comparison it is in (what the definition
+   uses is used, whether or not the comparison is) */
+class DefinitionApart
+{
+  public:
+    explicit DefinitionApart(Context &context)
+        : within(context.within, {}), comparing(context.comparing, none_value)
+    {
+    }
+
+  private:
+    Restore<OperandState> within;
+    Restore<Optional<DeclarationIndex>> comparing;
+};
+
 /* [basic.scope.param], [dcl.fct.def.general]: while it lives, analysis is
    in the body of a function returning `return_type`, its parameters
    declared in the function parameter scope */
@@ -2046,7 +2067,8 @@ class FunctionScope
           jumps(context.first_jump, context.pending_jumps.size()),
           labels(context.first_label, context.function_labels.size()),
           entered(context), untyped(context.typename_implied, false),
-          uncollected(context.vla.collecting, false)
+          uncollected(context.vla.collecting, false),
+          comparing(context.comparing, none_value)
     {
         context.enter_function(return_type, parameters, written, function);
         context.function_ = function;
@@ -2074,6 +2096,8 @@ class FunctionScope
     Restore<bool> untyped;
     /* (its parameters' bounds are its declarator's) */
     Restore<bool> uncollected;
+    /* (what it uses is not a use of the comparison that needs it) */
+    Restore<Optional<DeclarationIndex>> comparing;
 };
 
 /* while it lives, analysis is in no function (an unrelated context,

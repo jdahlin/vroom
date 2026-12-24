@@ -268,9 +268,10 @@ uint32_t CSymbolTable::symbol(sema::Declared e, TokenIndex at, int variant)
     /* [dcl.inline]/6: "A static local variable in an inline function with
        external or module linkage always refers to the same object": a
        static local of a function emitted weak in every translation unit
-       is weak too (clang's linkonce_odr) */
+       is weak too (clang's linkonce_odr), also when the function is
+       explicitly instantiated (emitted used or not: no linkonce) */
     if (function && kind == cc::AstSymbolVariable &&
-        storage == cc::AstStorageNone && (flags & cc::AstSymbolFlagLinkonce))
+        storage == cc::AstStorageNone && (flags & cc::AstSymbolFlagComdat))
         flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagLinkonce |
                 cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
     else if (function) {
@@ -367,6 +368,11 @@ uint32_t CSymbolTable::symbol(sema::Declared e, TokenIndex at, int variant)
                 common::buffer_append(label.get(), written.data() + i, 1);
         }
         cc::ast_builder_symbol_assembler_name(c, s, label.data(), label.size());
+    } else if (uint32_t external = x.details().external_name) {
+        size_t length = 0;
+        const char *spelled =
+            tokens.files.identifiers.spelling(external - 1, &length);
+        cc::ast_builder_symbol_assembler_name(c, s, spelled, length);
     }
     cc::ast_builder_toplevel(c, s);
     gnu_attributes(e, s);
@@ -436,8 +442,10 @@ void CSymbolTable::gnu_attributes(sema::Declared e, uint32_t s)
     uint32_t flags = 0;
     if (a.noinline)
         flags |= cc::AstSymbolFlagNoinline;
-    if (a.always_inline)
+    if (a.always_inline) {
         flags |= cc::AstSymbolFlagAlwaysInline;
+        names_always_inline = true;
+    }
     if (a.nodebug)
         flags |= cc::AstSymbolFlagNodebug;
     if (a.noreturn)

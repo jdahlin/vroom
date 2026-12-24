@@ -1,0 +1,7 @@
+sema2-array-cast-ill-formed.cpp:6:11: error: static_cast from 'int *' to 'int[2]' is not allowed [expr.static.cast]
+    6 |     (void)static_cast<A>(p);
+      |           ^
+sema2-array-cast-ill-formed.cpp:7:11: error: C-style cast from 'S' to 'int[2]' is not allowed [expr.cast]
+    7 |     (void)(A)(s);
+      |           ^
+2 errors generated.

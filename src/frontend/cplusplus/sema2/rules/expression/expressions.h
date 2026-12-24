@@ -102,6 +102,8 @@ bool cast_by_static(WrittenCast kinds);
 bool cast_by_const(WrittenCast kinds);
 bool cast_by_reinterpret(WrittenCast kinds);
 const char *cast_spelling(WrittenCast kinds);
+/* [expr.const.cast]/7, of pointer or pointer-to-member types */
+bool casts_away_constness(Type from, Type to);
 
 /* [impl.clang]: whether `name` is one of the builtin functions' */
 bool is_builtin_function(const Context &context, Name name);
@@ -668,6 +670,17 @@ class ExpressionRules
     Analysed<Expression> new_values(NewParts parts,
                                     const ScratchFrame<Expression> &placement,
                                     const ScratchFrame<Expression> &clauses);
+    /* ... its steps */
+    Checked deduce_allocated(NewParts &parts,
+                             const ScratchFrame<Expression> &clauses);
+    Expression new_in_template(const NewParts &parts, NewForm form,
+                               const ScratchFrame<Expression> &placement,
+                               const ScratchFrame<Expression> &clauses);
+    Checked may_be_allocated(Location at, Type allocated);
+    Checked describe_allocation(Location at, Function function, NewForm &form);
+    Analysed<Optional<Function>>
+    new_deallocation(const NewParts &parts, Function allocation,
+                     Optional<Expression> initializer, NewForm form);
     Analysed<Optional<uint32_t>> constant_count(Expression count);
     Checked enumeration_complete(Location at, Type type);
     Analysed<uint32_t> new_array_bound(const NewParts &parts, ArrayType array,
@@ -712,6 +725,19 @@ class ExpressionRules
                                        SyntaxElement last,
                                        Optional<QualifiedRegion> searched,
                                        SyntaxElement name);
+    /* (of `->`, the operand is the pointer) */
+    struct DestroyedObject {
+        Expression operand;
+        Expression glvalue;
+    };
+    Analysed<DestroyedObject>
+    destroyed_object(Location at, PostfixOperationMemberAccess access);
+    Analysed<Optional<Type>> destroyed_by_class(Class c, SyntaxElement name);
+    Analysed<Optional<Type>>
+    destroyed_by_template(Type destroyed, SyntaxElement name, bool in_class);
+    Analysed<Optional<Type>> destroyed_by_qualified(Location at,
+                                                    syntax::DestructorName name,
+                                                    Expression glvalue);
     /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
        no destructor */
     Analysed<Optional<Expression>>
@@ -784,6 +810,15 @@ class ExpressionRules
     {
         return explicit_conversion(context.location(at), to, operand, kinds);
     }
+    /* ... its cases, by the type cast to and the operand's */
+    Analysed<Expression> array_cast(Location at, Type to, Expression operand,
+                                    WrittenCast kinds);
+    Analysed<Expression> cast_from_class(Location at, Type to,
+                                         Expression operand);
+    Analysed<Expression> null_pointer_cast(Location at, Type to,
+                                           Expression value, WrittenCast kinds);
+    Analysed<Expression> scalar_cast(Location at, Type to, Expression operand,
+                                     WrittenCast kinds);
     [[gnu::cold, gnu::noinline]] Failed no_cast(Location at, WrittenCast kinds,
                                                 Expression operand, Type to);
     /* the casts that convert a pointer or a glvalue (pointer-casts.cpp) */

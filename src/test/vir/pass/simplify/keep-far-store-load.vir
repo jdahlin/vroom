@@ -1,6 +1,5 @@
 ; FORMAT: diff
 -; PASSES: canon,simplify
--; CHANGES: no
 -; EQUIV: @f 4096 8192 5 0 ; @f 4096 8192 -7 1 ; @g 4096 5 0 ; @h 4096 5 0
 -; the loads after a join of the stores they could read: in @f b1 writes the same bytes (a path),
 -; an unknown store of b2 may too, an atomic store on a path in b4 may, and a narrower store

@@ -146,6 +146,7 @@ enum {
     X64OpFmul,
     X64OpFdiv,   /* r0 = r1 op r2 (sz 4 ss, 8 sd) */
     X64OpFxor,   /* r0 = r1 ^ r2 (xorps) */
+    X64OpFequal, /* r0 = all ones where r1 == r2 (cond 1: !=, true of a NaN), else 0: cmpss, cmpsd */
     X64OpFsqrt,  /* scalar square root r0 = sqrt(r1) */
     X64OpFcmp,   /* flags: ucomis r1 ? r2 */
     X64OpFsetcc, /* r0 = (cond 0: ==, 1: !=) after X64_OP_FCMP/x87 compare, NaN-aware (r11 scratch) */
@@ -163,6 +164,9 @@ enum {
     X64OpProbe, /* Windows: the stack pages rax bytes below rsp touched (callq ___chkstk_ms; it keeps every register) */
     X64OpFrameaddr, /* the Windows frame: r0 = rbp less its save area (print.c), the unwinder's establisher frame */
     X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *%rax) */
+    X64OpReturn, /* the epilogue and the return, in front of the cold blocks (else they are the end);
+                   condition 1: the return alone, in front of the prologue */
+    X64OpPrologue, /* the frame is made here, not at the entry (shrink-wrapping) */
     X64OpAlum, /* r0 = r2 op [r1 + off]: sz 4 or 8, op by cond: X64OpAdd, X64OpSub, X64OpAnd,
                   X64OpOr, X64OpXor or X64OpImul; a frame slot read as the operand (two-address:
                   a mov r0, r2 in front, then r2 is r0) */
@@ -239,7 +243,8 @@ struct X64LoweringContext {
     uint32_t vector_pool_count{};
     bool
         red_zone{}; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
-    uint32_t return_label{}; /* the label of the epilogue at the end */
+    uint32_t return_label{}; /* the label of the epilogue */
+    bool returns_in_body{};  /* it is at an X64OpReturn, not at the end */
     bool
         stack_pointer_frame{}; /* allocated VIR: virtual frame base, leaving rbp allocatable */
     int64_t frame_size{},
@@ -266,6 +271,9 @@ struct X64LoweringContext {
     int64_t vector_save_slots[16]{};
     uint32_t vector_save_bytes{};
     uint64_t csmask{};
+    /* the callee-saved registers the allocator gave to values: x64_finish saves those that a
+       record still writes (a value folded into its reader's operand has no register) */
+    uint64_t allocated_callee_saved{};
     int64_t wsave{};
 };
 
@@ -286,6 +294,7 @@ VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
                                   const CodegenLvalue *l, bool sgn);
 VPRIV void x64_mov(CodegenContext *e, int rd, int rs);
 VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v);
+VPRIV uint64_t x64_registers_written(CodegenContext *e);
 VPRIV void x64_callee_save_use(
     CodegenContext *e,
     int r); /* a callee-saved register used: the prologue saves it */
@@ -369,6 +378,9 @@ VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that
    reads it next, and not after (set by the VIR lowering) */
 inline constexpr uint8_t X64LoadDiesAtReader = 1;
+/* ... and that of a spilled value's reload: its register may be read again, so that it is folded
+   only where the records show it written first */
+inline constexpr uint8_t X64LoadReloads = 2;
 /* the same mark on an indexed load (X64OpLdx), in its unused second register field */
 inline constexpr uint8_t X64IndexedLoadDiesAtReader = 0xfe;
 /* ... and once its reader reads the memory itself: the record stays, printed as nothing */
@@ -380,7 +392,7 @@ inline bool x64_indexed_load_is_folded(const Record *r)
     return r->opcode == X64OpLdx && r->registers[2] == X64IndexedLoadFolded;
 }
 
-/* the frame slot load k folded into its only reader as X64OpAlum (copies.cpp) */
+/* load k folded into its only reader, as X64OpAlum or X64OpCmpm (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 /* bits' index in the function's constant pool, added if new; the pool's size when full */
 inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)

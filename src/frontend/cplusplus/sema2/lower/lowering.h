@@ -967,7 +967,8 @@ class Lowering
     void array_destroyer(const ArrayDestroyer &d);
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
-    Symbol guard_variable(const OwnedBuffer &name, ObjectLinkage linkage);
+    Symbol guard_variable(Variable v, const OwnedBuffer &name,
+                          ObjectLinkage linkage);
     void initialize_dynamically(Variable v);
     void dynamic_initializer(uint32_t index);
     void dynamic_initialization(const char *main_path);

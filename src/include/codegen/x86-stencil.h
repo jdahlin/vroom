@@ -45,12 +45,13 @@ struct X86Operator {
     bool mask_first = false;
 
     /* the result does not depend on the builtin's argument i: a source whose
-       lanes a mask of all ones replaces, that mask, a rounding mode.  What
-       evaluating it does is still done, by every lowering */
+       lanes a mask of all ones replaces, that mask (a gather's is argument 3),
+       a rounding mode.  What evaluating it does is still done, by every
+       lowering */
     bool drops(std::size_t i) const
     {
         if (kind == Kind::Gather)
-            return i == 0;
+            return i == 0 || i == 3;
         return i >= operands;
     }
 };

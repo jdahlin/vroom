@@ -264,6 +264,12 @@ UB.
 - **the exposed set**, in every other case (`i2p`, `load`, `param`, `proj`,
   a call result, a non-symbol `iconst`).
 
+A `param` is a pointer made before the function's slots were: no slot of the function
+is in its exposed set.  The memory at the `sret` parameter (group `0xffff`) is
+storage the caller made for this call and names in no other way: while that
+parameter is used only as an address and in `ptradd`, an access not based on it does not
+reach that memory (`vir/alias.h`, `pointers_distinct`).
+
 6.4 **Exposed.** A slot is exposed if a pointer based on it is used as
 anything other than: the address operand of `load`, `store`, `memcpy`,
 `memset`, an atomic operation or `va_start`/`va_arg`; the pointer operand of
@@ -288,7 +294,12 @@ what a program means.
 outside memory, and never a slot that is not exposed.
 
 6.6 Null is an ordinary address unless the function has `VF_NULLINVALID`; then
-an access at address 0 is immediate UB.
+an access at address 0 is immediate UB.  One pass assumes more, in every
+function: `null-checks` takes an access less than 4096 bytes from address 0, on
+either side, to trap, so that nothing behind it runs with that pointer null.
+`-fno-delete-null-pointer-checks` leaves the pass out, for code that has memory
+there (the Linux kernel).  The interpreter lets such an access be (13.10), so
+an equivalence run of that pass must not be given an argument that makes one.
 
 6.7 `p2i` gives the address. `i2p` gives a pointer to that address based on
 the exposed set. No rule equates `i2p(p2i(p))` with `p` (the simplifier does,
@@ -333,6 +344,8 @@ terminator.
 | `barrier` | the kind (`BarrierKind`): 0 no code, 1 `int3`, 2 `ud2`, 3 `pause`, 4 `nop` |
 | `br` | 2 `FINITE`: the back edge of a source loop that may be taken to end if it has no effect |
 | `brif` | 0 `LIKELY`, 1 `UNLIKELY` |
+| `param` | 0 `BYTE`, 1 `HALF`, 2 `SIGNED`: the caller extended this integer of 1 or 2 bytes to 32 bits (no further), with its sign under `SIGNED`; only where the target's callers do (x86-64 System V) |
+| `ret` | 0 `BYTE`, 1 `HALF`: the caller reads the low 1 or 2 bytes of the one value |
 
 The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
 is the type-based alias class of the access (C11 6.5p7, set by the C front end
@@ -501,6 +514,9 @@ is never removed.
 (no target has a 64-bit lane multiply); `fadd fsub fmul fdiv fneg fabs fsqrt`
 on `f32x4` and `f64x2`, each lane as 7.4. No flag (`nsw`, `nuw`) is allowed to
 mean anything on a vector: lanes wrap.
+`mul` takes `i16x8` and `i32x4`.
+`shl`, `lshr` and `ashr` take an `i32x4`, every lane shifted by the one constant
+`b` (T2: a vector's count is a constant).
 7.5.3 There is no mask type. A mask is the integer vector of the same lane
 width (`i32x4` for `f32x4` and `i32x4`, `i64x2` for the other two) whose
 lanes are 0 or -1; `vbitsel` is defined for every bit pattern. Below, V is
@@ -514,6 +530,9 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 75 | `vfcmp.cc` | integer V | F(V) | F(V) | - | P | `fcmp`'s codes per lane: -1 or 0 |
 | 76 | `vbitsel` | V, or `i64x4`/`i64x8` where the target has them | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
 | 77 | `vs2f` | float V | I(V) | - | - | P,F | Signed lanes to float of the same width |
+| 117 | `vf2s` | i32x4 | f32x4 | - | - | U | Each lane as `f2s` to i32: truncation toward zero; a lane that is a NaN or out of range is immediate UB |
+| 118 | `vwiden` | i16x8 | f64 | - | - | P | The 8 bytes of `a`, the lowest first, each zero-extended to a lane |
+| 119 | `vnarrow` | f64 | i16x8 | - | - | P | The lanes as signed numbers clamped to 0..255, one byte each (`packuswb`, `sqxtun`) |
 | 78 | `vrev` | V | V | - | - | P | The lanes in reverse order |
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
@@ -522,8 +541,8 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered; the `lane-moves` pass makes no other |
 | 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  The `pair-loads` pass makes it |
 | 113 | `vhalf` | 16-byte V, `i64x4` | the vector of twice the size | half immediate | - | P | x86-64: the low (`b` 0) or high (`b` 1) half of `a`, of any lanes |
-| 114 | `fmin` | `f32`, `f64` | T | T | - | P F | x86-64: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
-| 115 | `fmax` | `f32`, `f64` | T | T | - | P F | x86-64: `a > b ? a : b`, `b` likewise |
+| 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
+| 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64: `a > b ? a : b`, `b` likewise |
 | 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data; the `vector-constants` pass makes it |
 | 116 | `umulwide` | multi | v:i64 | v:i64 | - | P | x86-64: the unsigned 128-bit product, `proj 0` its low half and `proj 1` its high one, right behind it.  `wide-products` makes it of a `mul` and a `umulhi` of the same two values |
 | 109 | `rotl` | i32 i64 | v:T | v:T | - | P | `a` rotated left by `b` modulo the width.  `rotate-form` makes it with a constant `b` in 1 .. width - 1, all the x86-64 lowering takes (arm64 has no lowering yet) |
@@ -723,6 +742,10 @@ for one piece, `multi` for more.
 and behave as a slot that is exposed) or the `VG_SRET` pointer when `g` is the
 result group (written as group index `0xffff`).
 
+In the text form a register group of one integer of at most 4 bytes is written
+with its size (`int 1`): what is above 4 bytes in its register is unspecified.
+`int` alone says nothing of the size.
+
 9.4 `ret`: `extra[c]` = n, then one value per piece of the result group. A
 function whose result group is `VG_SRET` returns no values; the target returns
 the pointer where its ABI requires.
@@ -802,7 +825,7 @@ fflag     = "nofp" | "fenv" | "nullinvalid" | "noreturn" | "local" | "exposure"
 slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" | "early" } NL .
 block     = BLOCK [ "(" bp { "," bp } ")" ] { bflag } ":" NL { instr NL } term NL .
 bp        = VALUE ":" TYPE .
-bflag     = "loop" | "addr" | "cold" | "lpad" .
+bflag     = "loop" | "addr" | "cold" | "lpad" | "short" .
 instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
             (* a constant op (`iconst`, `fconst`, `symaddr`, `slotaddr`, `labeladdr`) written as an
                instruction, `v7:i32 = iconst 5`, names a constant of the constant region as written:
@@ -815,6 +838,9 @@ const     = INT | FLOAT | SYM [ addend ] | SLOT [ addend ] | "&" BLOCK .
 iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" INT
           | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" | "finite" .
 ```
+
+`short` on a loop's header is a hint, no semantics: the loop runs few rounds, what a loop of several
+rounds at a time (`vectorize`, `unroll-counted`) leaves over, so unrolling it gains nothing.
 
 A `call musttail` (C's `musttail`) is lowered as the frame's end and a jump to the callee: nothing
 after it in its block runs. Its arguments are in registers and none points into the frame; a lowering
@@ -1047,8 +1073,9 @@ change is inconclusive).
   under `nullinvalid`.
 - `unsupported`: `asm`, `asmgoto`, `va_start`, `va_arg`, `setjmp`,
   `longjmp`, `frameaddr`, `retaddr`, `fpcontrol`, `debugtrap`, `htrunc`, the
-  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x87`, and the
-  256- and 512-bit vector types.
+  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x87`, the
+  512-bit vector type, and of the 256-bit one all but `load`, `store`, `vjoin`,
+  `vhalf` and block parameters.
 - The step limit defaults to 10^6.
 
 `vtest vir-run-check` checks it against compiled code: every suite
@@ -1271,10 +1298,14 @@ stores go.
 A slot is shared with an earlier value of the same size class whose linear
 range ended before `v`'s definition (bounded probe of a free list).
 
-At a loop header, when the loop's largest `W` (recorded by sweep 5, the loops
-inside included; it counts the values live through the loop) exceeds the
-class's registers, that many values of the entry state without a use before
-the loop's end leave it (they get a slot). In the other direction, a live-in
+At a loop header, values of the entry state that the loop does not read on
+each round leave it (they get a slot), as many as the loop needs room for: its
+need is its largest `W` (recorded by sweep 5, the loops inside included)
+without the values that only pass through it, at least its parameters and the
+live-in values it reads, and two for temporaries. Those already in their slots
+go first, then the one read last. In a loop with a call outside `VB_COLD`
+blocks, and in linear mode, all of them go when at most two registers are
+free, those in slots always. In the other direction, a live-in
 value that reaches the header in its slot and has a use before the loop's end
 takes a register in the entry state, soonest use first (at most 16), so the
 edges into the loop load it once instead of the body on every round. It does
@@ -1299,7 +1330,8 @@ stored and loaded). A hint is taken only when the register is free.
 15.8 **Blocks and edges.** A block with one predecessor starts from that
 predecessor's end state without the values that are not live in. A block with
 several starts from the end state of one already visited predecessor: the one
-with the most live-in values in registers, then the deepest loop, then
+in the deepest loop (none counts as deeper than the block itself: the way out
+of a loop is taken once), then with the most live-in values in registers, then
 not `VB_COLD`, then the preceding block; that edge needs no moves unless the
 block has parameters. A block with no earlier predecessor (irreducible) starts
 like a `VB_ADDR` block. Every other edge gets a parallel move
@@ -1430,7 +1462,8 @@ dominator tree (`; dom @f bN idom bM pre P post Q`) as comments. `PASSES:`
 lists `canon` and the names of the registry's passes, run in that order on
 every function; `CHANGES: yes` appends, per registry pass and function,
 `; pass NAME @f: changed, N instructions` or `; pass NAME @f: unchanged`, so
-that a test can say that nothing changed. `RUN:` runs each `@f ARG...` in
+that a test can say that nothing changed; `CHANGES: no` is an error when the
+last pass changes a function. `RUN:` runs each `@f ARG...` in
 the interpreter (section 13; ARG an integer, a float piece's bits) after the
 passes and appends its status and log as comments; `EQUIV:` runs each before
 and after the passes and fails when the logs differ and the run before was

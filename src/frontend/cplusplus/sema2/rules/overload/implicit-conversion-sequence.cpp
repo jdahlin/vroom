@@ -132,6 +132,8 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to,
         target = reference->referred().as_class();
     else
         target = to.as_class();
+    if (auto source = from.as_class(); target && source && *target == *source)
+        return done;
     /* (a non-const lvalue reference is bound to no temporary of its class:
        whether the argument is of a derived one is all that is asked) */
     if (auto reference = to.as_reference(); reference &&

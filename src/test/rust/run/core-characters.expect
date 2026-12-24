@@ -1,0 +1,40 @@
+vtest-expect exit=0
+true false true false false true false true
+1 1 A false
+Aaa\u{61}
+true false true false true false false true
+1 1 Z false
+ZzZ\u{5a}
+false true true false false false false true
+1 1 7 false
+777\u{37}
+false false false true false false false true
+1 1   false
+   \u{20}
+true false true false false true false false
+2 1 é false
+Éé\u{e9}\u{e9}
+true false true false false true false false
+2 1 ß false
+SSß\u{df}\u{df}
+true false true false false false false false
+3 1 中 false
+中中\u{4e2d}\u{4e2d}
+false false false true false false true true
+1 1 
+ false
+
+
+\n\u{a}
+false false false false false false false false
+4 2 😀 false
+😀😀\u{1f600}\u{1f600}
+Some(7) Some(15) None
+Some('7') None
+Some('A') B
+3
+[228, 184, 173, 0] true
+1114111
+H 😀 
+true true
+edcba

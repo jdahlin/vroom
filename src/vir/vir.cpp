@@ -87,6 +87,17 @@ vir::Context *context_get()
     return c;
 }
 
+ContextScope::ContextScope() : outer(vir::context_get())
+{
+    vir::context_thread = outer->inner;
+    outer->inner = vir::context_get();
+}
+
+ContextScope::~ContextScope()
+{
+    vir::context_thread = outer;
+}
+
 bool is_failed()
 {
     return vir::context_thread && vir::context_thread->fail;
@@ -429,6 +440,13 @@ void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v)
         d.constant = f->insns[v];
         d.value = 0;
     }
+}
+
+void debug_values_forget(vir::Function *f, uint32_t v)
+{
+    for (uint32_t i = 0; i < f->debug_value_count; i++)
+        if (f->debug_values[i].value == v)
+            f->debug_values[i].value = 0;
 }
 
 void debug_values_sort(vir::Function *f)

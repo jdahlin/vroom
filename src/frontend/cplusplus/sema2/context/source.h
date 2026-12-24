@@ -348,6 +348,20 @@ class SourceReader
     OperationValue unary_value(UnaryOperator op, ConstantValue operand,
                                FundamentalType type) const;
 
+    /* [ext:gnu_pragmas]: the visibility #pragma GCC visibility gives what
+       is declared at `at` */
+    SymbolVisibility pragma_visibility(Location at);
+    /* `written` is a namespace-definition with a visibility attribute */
+    void attributed_namespace(SyntaxRef written);
+    /* [ext:gnu_pragmas] #pragma weak and redefine_extname, in order: how
+       many there are, those that ran before `written`, the i-th, and one
+       reported (its name the message's last argument) */
+    size_t symbol_pragma_count() const;
+    size_t symbol_pragmas_before(SyntaxRef written);
+    SymbolPragma symbol_pragma(size_t i) const;
+    void report(const SymbolPragma &pragma, DiagnosticId id);
+    void report_not_applied(const SymbolPragma &pragma, bool variable);
+
   private:
     TokenStream &tokens;
     OwnedArray<Name> preferred;

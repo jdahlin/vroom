@@ -116,6 +116,16 @@ class TokenStream
     uint8_t layout_pragma_at(TokenIndex i);
     /* source_files::target_pragma at token i (found as layout_pragma_at) */
     uint32_t target_pragma_at(TokenIndex i);
+    /* [ext:gnu_pragmas] the visibility #pragma GCC visibility gives a
+       declaration that begins at token i; none in a namespace-definition
+       with a visibility attribute of its own that the pragma's region is
+       not inside (attributed_namespace) */
+    PragmaVisibility visibility_pragma_at(TokenIndex i);
+    /* tokens [first, end) are a namespace-definition with a visibility
+       attribute */
+    void attributed_namespace(TokenIndex first, TokenIndex end);
+    /* SourceFiles::symbol_pragmas that ran before token i: their number */
+    size_t symbol_pragmas_before(TokenIndex i);
     /* the floating-point rounding mode in effect before token i
        (source_files::floating_point_pragma) */
     SourceFiles::FloatingRoundingMode floating_pragma_at(TokenIndex i);
@@ -153,6 +163,17 @@ class TokenStream
     OwnedArray<TokenIndex> target_change_at;
     OwnedArray<uint32_t> target_change_to;
     uint32_t target_pragma_before = 0;
+    OwnedArray<TokenIndex> visibility_change_at;
+    OwnedArray<VisibilityPragma> visibility_change_to;
+    uint32_t visibility_push_before = 0;
+    /* the token each push's region begins at, by its number less one */
+    OwnedArray<TokenIndex> visibility_pushed_at;
+    struct AttributedNamespace {
+        TokenIndex first = 0, end = 0;
+    };
+    OwnedArray<AttributedNamespace> attributed_namespaces;
+    /* the token each of the files' symbol pragmas ran before */
+    OwnedArray<TokenIndex> symbol_pragma_at;
     /* the tokens where the state changes, on and off by turns */
     OwnedArray<TokenIndex> floating_change_at;
     OwnedArray<SourceFiles::FloatingRoundingMode> floating_change_to;
@@ -1848,7 +1869,7 @@ class Parser
        arguments are complete-class contexts */
     bool member_declarator_context = false;
     /* [dcl.fct]/6 (C++23): the next parameter-declaration may begin with
-       `this` (the first parameter of a function declarator's clause) */
+       `this` (a parameter of a function declarator's clause) */
     bool explicit_object_ok = false;
     /* ... the declarator being parsed is a function's: its clause's first
        parameter may be one (parameters_and_qualifiers sets it) */

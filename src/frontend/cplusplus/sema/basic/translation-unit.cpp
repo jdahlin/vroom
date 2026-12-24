@@ -62,30 +62,6 @@ bool SemanticAnalysis::unnamed_class_object(QualifiedType t) const
            !k.value().entity().details().linkage_name;
 }
 
-/*
- * [impl.clang] (clang's VisibleNoLinkage): a specialization whose type is
- * made of local classes or closure types of inline or templated functions
- * has no linkage (here internal: instantiation.cpp), but every translation
- * unit that defines the function names the same specialization; clang
- * gives it its template's linkage (CXX/basic/basic.link/p8.cpp).  An
- * explicit specialization's linkage is its own declaration's
- * ([temp.expl.spec]; static on it is ignored with a warning, but the
- * variable stays local, as clang).
- */
-bool SemanticAnalysis::specialization_visible(sema::FunctionOrVariable e) const
-{
-    const Entity &x = e.entity();
-    return (x.kind == Entity::Kind::Function ||
-            x.kind == Entity::Kind::Variable) &&
-           x.instantiation && x.linkage_of_name == Entity::Linkage::Internal &&
-           !instantiations.at_index(x.instantiation.index())
-                .explicit_specialization &&
-           specialized_template(e).value().entity().linkage_of_name ==
-               Entity::Linkage::External &&
-           !unit_local(declared_of(e)) &&
-           !type_without_external_linkage(x.type, true, true);
-}
-
 /* [basic.link]/4: whether a template argument names an entity that no
    other translation unit can name: a type without external linkage, the
    address of a function or object of internal linkage, such a template, or
@@ -237,8 +213,17 @@ bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
          k = declared_or_none(k.value().entity().enclosing)) {
         const sema::Declared x_handle = k.value();
         const Entity &x = x_handle.entity();
-        if (x.kind == Entity::Kind::ClassType &&
-            !x.details().closure_variable) {
+        /* [abi:closure-types]: a closure type of a variable's initializer is
+           the variable's: no other unit names it when none names that */
+        const EntityIndex variable = x.details().closure_variable;
+        if (x.kind == Entity::Kind::ClassType && variable) {
+            /* (a specialization's linkage is its own: a static partial
+               specialization's template need not be static) */
+            const sema::Declared owner = declared_of(variable);
+            if (owner.entity().linkage_of_name == Entity::Linkage::Internal ||
+                unit_local(owner))
+                return true;
+        } else if (x.kind == Entity::Kind::ClassType) {
             bool namespace_scope = x.enclosing.is_global() ||
                                    declared_of(x.enclosing).entity().kind ==
                                        Entity::Kind::NamespaceEntity;
@@ -589,16 +574,18 @@ void SemanticAnalysis::declare_new_entity(
        linkage" type's, which [impl.clang] clang gives internal linkage */
     bool unnamed_type = false;
     if (kind == Entity::Kind::Variable &&
-        implied == Entity::Linkage::External && unnamed_class_object(type)) {
+        implied == Entity::Linkage::External && unnamed_class_object(type) &&
+        type_without_external_linkage(type, true)) {
         implied = Entity::Linkage::Internal;
         unnamed_type = true;
     }
     /* [impl.clang] a function or variable whose type is made of a
        class or enumeration of an unnamed namespace cannot be named in
-       another translation unit: its symbol is local */
+       another translation unit: its symbol is local; one of a local class
+       or closure type of an inline function can (VisibleNoLinkage) */
     if ((kind == Entity::Kind::Variable || kind == Entity::Kind::Function) &&
         implied == Entity::Linkage::External && !c_language &&
-        type_without_external_linkage(type)) {
+        type_without_external_linkage(type, true, true)) {
         implied = Entity::Linkage::Internal;
         unnamed_type = true;
     }
@@ -718,13 +705,14 @@ AnalysisResult SemanticAnalysis::declare_redeclaration(
                                    "declarations for a given entity "
                                    "shall agree",
                                    "dcl.stc");
+    const bool after_definition = prior.entity().defined;
     if (definition)
         declaration_of(prior).define();
     /* the bound a later declaration gives an array */
     if (type_table[type.unqualified()].kind == Type::Kind::Array &&
         type_table[type.unqualified()].bound_known)
         declaration_of(prior).declare_type(type);
-    declaration_of(prior).add_declaration(declaration);
+    declaration_of(prior).add_declaration(declaration, after_definition);
     declared_entity = prior;
     return AnalysisResult::WellFormed;
 }

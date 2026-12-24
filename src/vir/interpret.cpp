@@ -50,6 +50,8 @@ namespace
 constexpr uint64_t SLOT_BASE = 0x7ff0000000000000ull;
 constexpr uint64_t ALLOCA_BASE = 0x7fe0000000000000ull;
 constexpr uint64_t SYMBOL_BASE = 0x1000000000000000ull;
+constexpr uint32_t symbol_bits = 28;
+constexpr uint64_t most_symbol_bytes = 1ull << symbol_bits;
 constexpr uint64_t ARGUMENT_BASE = 0x2000000000000000ull;
 constexpr uint64_t RESULT_BASE = 0x3000000000000000ull;
 constexpr uint64_t LABEL_BASE = 0x4000000000000000ull;
@@ -68,9 +70,24 @@ uint64_t name_hash(const char *s)
     return mix(common::hash_bytes(s, strlen(s)));
 }
 
-/* a value: a scalar in lo (an i32 or f32 in its low half), a vector in lo (lanes 0..) and hi */
+/* a value: a scalar in lo (an i32 or f32 in its low half), a vector in lo (lanes 0..) and hi, the
+   upper half of one of 32 bytes in top */
 struct Value {
     uint64_t lo = 0, hi = 0;
+    std::array<uint64_t, 2> top = {};
+};
+
+/* what is modelled of vectors of 32 bytes: they are moved, joined and taken apart */
+bool moves_wide_vector(vir::Op op)
+{
+    return op == vir::Op::Load || op == vir::Op::Vjoin || op == vir::Op::Bparam;
+}
+
+/* what a program's run keeps of a symbol; its number is where it is */
+struct Object {
+    uint32_t symbol;
+    bool is_loaded; /* the host was asked for its data */
+    uint64_t size;
 };
 
 struct Page {
@@ -219,8 +236,38 @@ class Machine
     }
     ~Machine();
     vir::RunReport run();
+    vir::RunReport run_program(const RunHost &host, uint8_t *result,
+                               uint64_t result_size);
+    vir::RunPlace place(uint64_t address);
+    bool copy_out(uint64_t address, uint64_t size, uint8_t *bytes);
+    bool finish_program();
 
   private:
+    /* ---- a program's run ---- */
+    const RunHost *host_ = nullptr;
+    Object *objects_ = nullptr;
+    uint32_t object_count_ = 0, object_capacity_ = 0;
+    uint8_t *result_ = nullptr;
+    uint64_t result_size_ = 0;
+    uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
+    uint64_t *slot_addresses_ = nullptr;
+    const Value *arguments_ = nullptr; /* the pieces of the call being run */
+    uint32_t depth_ = 0;
+
+    uint32_t object_of(uint32_t symbol);
+    void load_object(uint32_t k);
+    bool has_large_object();
+    bool check_program(uint64_t addr, uint64_t n);
+    bool call_program(const vir::Insn *in, uint32_t id);
+    bool call_function(const vir::Function *called, const vir::Insn *in,
+                       const Value *arguments, uint32_t id);
+    bool call_library(std::string_view name, const Value *a, uint32_t n,
+                      uint32_t id);
+    uint32_t return_pieces(const vir::Insn *in);
+    bool move_bytes(uint64_t to, uint64_t from, uint64_t n);
+    void enter_frame();
+    void run_blocks();
+
     const vir::Function *f_;
     const vir::Unit *u_;
     const vir::RunOptions &options_;
@@ -298,6 +345,8 @@ class Machine
     {
         uint64_t areas = static_cast<uint64_t>(allocas_high_ + 1) << 32;
 
+        if (host_)
+            return true; /* (nothing is an input) */
         return (addr >= SLOT_BASE && slot_at(addr) < f_->slot_count) ||
                (addr >= ALLOCA_BASE + (1ull << 32) &&
                 addr - ALLOCA_BASE < areas);
@@ -314,6 +363,7 @@ Machine::~Machine()
     free(values_);
     free(pool_);
     free(slot_of_number_);
+    free(objects_);
 }
 
 void Machine::fail(vir::RunStatus s, const char *fmt, ...)
@@ -438,6 +488,8 @@ bool Machine::check(uint64_t addr, uint64_t n)
 {
     if (!n)
         return true;
+    if (host_)
+        return check_program(addr, n);
     if ((f_->flags & vir::VirFunctionFlagNullinvalid) && addr == 0) {
         fail(vir::RunStatus::Ub, "access at null");
         return false;
@@ -601,6 +653,8 @@ uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
 {
     /* the symbol's index in the unit, or its number: the same in the runs before and after a
        pass, and distinct for distinct symbols (6.1) */
+    if (host_)
+        s = object_of(s);
     if (options_.symbol_numbers)
         s = options_.symbol_numbers[s];
     return SYMBOL_BASE + ((static_cast<uint64_t>(s) & 0x3ffffff) << 28) +
@@ -622,6 +676,10 @@ Value Machine::constant(const vir::Insn *in)
         r.lo = symbol_address(in->a, v);
         break;
     case vir::Op::Slotaddr:
+        if (host_) {
+            r.lo = slot_addresses_[in->a] + v;
+            break;
+        }
         r.lo =
             SLOT_BASE + (static_cast<uint64_t>(slot_number(in->a)) << 32) + v;
         break;
@@ -652,6 +710,12 @@ Value Machine::argument(const vir::Insn *in)
             index++;
     }
     index += in->b;
+    if (host_) {
+        bool has_result = VIR_GROUP_KIND(sig[1]) == vir::VirGroupSret;
+        if (in->a == VIR_GROUP_RESULT)
+            return arguments_[0];
+        return arguments_[index + static_cast<uint32_t>(has_result)];
+    }
     if (in->a == VIR_GROUP_RESULT) {
         r.lo = RESULT_BASE;
         return r;
@@ -1090,7 +1154,8 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
     uint32_t n = lane_count(t), w = lane_bits(t);
     bool lanes_float = t == vir::Type::F32x4 || t == vir::Type::F64x2;
 
-    if (!n && in->op != vir::Op::Vreduce && in->op != vir::Op::Vextract) {
+    if (!n && in->op != vir::Op::Vreduce && in->op != vir::Op::Vextract &&
+        in->op != vir::Op::Vnarrow) {
         fail(vir::RunStatus::Unsupported, "vector type %s",
              vir::type_name_or_unknown(t));
         return false;
@@ -1168,6 +1233,28 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         }
         return true;
     }
+    case vir::Op::Vf2s:
+        for (uint32_t i = 0; i < n; i++) {
+            const double x = trunc(as_f32(lane_get(a, t, i)));
+
+            if (!(x >= -2147483648.0 && x <= 2147483647.0)) { /* (or a NaN) */
+                fail(vir::RunStatus::Ub, "vf2s of a value out of range");
+                return false;
+            }
+            lane_set(r, t, i, static_cast<uint32_t>(static_cast<int32_t>(x)));
+        }
+        return true;
+    case vir::Op::Vwiden:
+        for (uint32_t i = 0; i < n; i++)
+            lane_set(r, t, i, a.lo >> (8 * i) & 0xff);
+        return true;
+    case vir::Op::Vnarrow:
+        for (uint32_t i = 0; i < 8; i++) {
+            const int64_t x = sign_extend(lane_get(a, vir::Type::I16x8, i), 16);
+            r->lo |= static_cast<uint64_t>(std::clamp<int64_t>(x, 0, 255))
+                     << (8 * i);
+        }
+        return true;
     case vir::Op::Vs2f:
         for (uint32_t i = 0; i < n; i++) {
             int64_t x = sign_extend(lane_get(a, t, i), w);
@@ -1210,6 +1297,13 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
                 z = 0;
                 if (b.lo < w)
                     z = x >> b.lo;
+                break;
+            case vir::Op::Shl:
+                z = x << (b.lo & (w - 1));
+                break;
+            case vir::Op::Ashr:
+                z = static_cast<uint64_t>(sign_extend(x, w) >>
+                                          (b.lo & (w - 1)));
                 break;
             case vir::Op::Udiv:
                 if (!y) {
@@ -1282,6 +1376,8 @@ bool Machine::copy_bytes(uint64_t to, uint64_t from, uint64_t n)
 
 bool Machine::call(const vir::Insn *in, uint32_t id)
 {
+    if (host_)
+        return call_program(in, id);
     const vir::Insn *callee = &f_->insns[in->a];
     uint32_t n = f_->extra[in->c];
     const uint32_t *args = f_->extra + in->c + 1;
@@ -1315,6 +1411,12 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             return true;
         }
     }
+    /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
+    if (direct && (!strcmp(symbol_name(named), "strcmp") ||
+                   !strcmp(symbol_name(named), "strlen")))
+        for (uint32_t k = 0; k < n; k++)
+            if (in_literal(values_[args[k]].lo))
+                report_.literal = true;
     for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
         if (symbol_address(s, 0) == values_[in->a].lo) {
             named = s;
@@ -1351,6 +1453,8 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             common::buffer_string_append(log, "sret");
             continue;
         }
+        if (vir::argument_is_word(f_, *in, k))
+            v.lo = static_cast<uint32_t>(v.lo);
 
         value_log(log, at, v);
         if (vir::type_is_vector(at))
@@ -1442,7 +1546,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return values_[v];
     };
 
-    if (vir::type_is_vector(in->type) && lane_bits(in->type) == 0) {
+    if (vir::type_is_vector(in->type) && lane_bits(in->type) == 0 &&
+        (in->type != vir::Type::I64x4 || !moves_wide_vector(in->op))) {
         fail(vir::RunStatus::Unsupported, "%s of %s", oi.name,
              vir::type_name(in->type));
         return false;
@@ -1502,7 +1607,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Or:
     case vir::Op::Xor:
     case vir::Op::Udiv:
+    case vir::Op::Shl:
     case vir::Op::Lshr:
+    case vir::Op::Ashr:
     case vir::Op::Umulhi:
     case vir::Op::Neg:
     case vir::Op::Not:
@@ -1515,8 +1622,6 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Sdiv:
     case vir::Op::Srem:
     case vir::Op::Urem:
-    case vir::Op::Shl:
-    case vir::Op::Ashr:
     case vir::Op::Rotl:
     case vir::Op::Smulhi:
     case vir::Op::Clz:
@@ -1625,6 +1730,12 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             in_range = t > -1.0 && t < 18446744073709551616.0;
         else
             in_range = t > -1.0 && t < 4294967296.0;
+        /* (x86-64's instruction gives this, and FunctionBuilder::convert to
+           an unsigned type is made of two that count on it) */
+        if (!in_range && host_ && wide && in->op == vir::Op::F2s) {
+            r.lo = uint64_t{1} << 63;
+            break;
+        }
         if (!in_range) { /* (NaN compares false) */
             fail(vir::RunStatus::Ub, "%s of a value out of range", oi.name);
             return false;
@@ -1669,9 +1780,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Load:
     case vir::Op::Aload: {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
-        std::array<uint8_t, 16> bytes = {};
+        std::array<uint8_t, 32> bytes = {};
         if (vir::type_is_vector(in->type))
-            w = 16;
+            w = vir::type_size(in->type);
         if (!read(a.lo, w, bytes.data()))
             return false;
         if (in->type != vir::Type::Ptr) {
@@ -1685,6 +1796,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         }
         memcpy(&r.lo, bytes.data(), 8);
         memcpy(&r.hi, bytes.data() + 8, 8);
+        memcpy(r.top.data(), bytes.data() + 16, 16);
         if (w < 8) {
             r.lo &= (1ull << (8 * w)) - 1;
             if (in->flags & vir::VirInsnFlagMs)
@@ -1708,12 +1820,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Store:
     case vir::Op::Astore: {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
-        std::array<uint8_t, 16> bytes{};
+        std::array<uint8_t, 32> bytes{};
         vir::Type vt = f_->insns[in->b].type;
         if (vir::type_is_vector(vt))
-            w = 16;
+            w = vir::type_size(vt);
         memcpy(bytes.data(), &b.lo, 8);
         memcpy(bytes.data() + 8, &b.hi, 8);
+        memcpy(bytes.data() + 16, b.top.data(), 16);
         if (!write(a.lo, w, bytes.data()))
             return false;
         if (vt != vir::Type::Ptr) {
@@ -1833,11 +1946,21 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         if (!call(in, id))
             return false;
         if (in->flags & vir::VirInsnFlagCallNoreturn) {
+            if (host_)
+                fail(vir::RunStatus::Ub, "return of a noreturn function");
             common::buffer_string_append(log_, "noreturn\n");
             *next_block = VIR_BLOCK_NONE;
             return false;
         }
         return true;
+    case vir::Op::Vjoin:
+        r = {.lo = a.lo, .hi = a.hi, .top = {b.lo, b.hi}};
+        break;
+    case vir::Op::Vhalf:
+        r = {.lo = a.lo, .hi = a.hi};
+        if (in->b)
+            r = {.lo = a.top[0], .hi = a.top[1]};
+        break;
     case vir::Op::Vshuffle:
     case vir::Op::Vconst:
     case vir::Op::Vsplat:
@@ -1846,6 +1969,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Vfcmp:
     case vir::Op::Vbitsel:
     case vir::Op::Vs2f:
+    case vir::Op::Vf2s:
+    case vir::Op::Vwiden:
+    case vir::Op::Vnarrow:
     case vir::Op::Vrev:
     case vir::Op::Vreduce:
     case vir::Op::Vinsert:
@@ -1886,18 +2012,30 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return false;
     }
     case vir::Op::Ret: {
+        if (host_) {
+            at_ = id; /* (return_pieces reads it) */
+            *next_block = VIR_BLOCK_NONE;
+            return false;
+        }
         uint32_t n = f_->extra[in->c];
         common::buffer_string_append(log_, "ret");
         for (uint32_t k = 0; k < n; k++) {
             uint32_t v = f_->extra[in->c + 1 + k];
+            Value returned = values_[v];
+            if (in->flags & 3) /* (what the caller reads of it) */
+                returned.lo &= (uint64_t{1} << 8 * (in->flags & 3)) - 1;
             common::buffer_string_append(log_, " ");
-            value_log(f_->insns[v].type, values_[v]);
+            value_log(f_->insns[v].type, returned);
         }
         common::buffer_string_append(log_, "\n");
         *next_block = VIR_BLOCK_NONE;
         return false;
     }
     case vir::Op::Trap:
+        if (host_) {
+            fail(vir::RunStatus::Ub, "trap");
+            return false;
+        }
         common::buffer_string_append(log_, "trap\n");
         *next_block = VIR_BLOCK_NONE;
         return false;
@@ -1978,9 +2116,28 @@ vir::RunReport Machine::run()
     if (f_->block_count) {
         const vir::Block *b0 = &f_->blocks[0];
         for (uint32_t i = b0->first; i < b0->first + b0->insn_count; i++)
-            if (f_->insns[i].op == vir::Op::Param)
-                values_[i] = argument(&f_->insns[i]);
+            if (f_->insns[i].op == vir::Op::Param) {
+                const vir::Insn &in = f_->insns[i];
+                const uint32_t passed = 8 * (in.flags & 3);
+                values_[i] = argument(&in);
+                if (!passed)
+                    continue;
+                if (in.flags & vir::VirInsnFlagMs)
+                    values_[i].lo = static_cast<uint64_t>(
+                        sign_extend(values_[i].lo, passed));
+                else
+                    values_[i].lo &= (uint64_t{1} << passed) - 1;
+            }
     }
+    run_blocks();
+    if (report_.status == vir::RunStatus::Ok)
+        memory_log();
+    return report_;
+}
+
+/* f_'s blocks from its first, to where it returns or stops */
+void Machine::run_blocks()
+{
     uint32_t block = 0;
     while (block != VIR_BLOCK_NONE && block < f_->block_count && !stopped_) {
         const vir::Block *bk = &f_->blocks[block];
@@ -2005,8 +2162,328 @@ vir::RunReport Machine::run()
         if (block == VIR_BLOCK_NONE)
             break;
     }
-    if (report_.status == vir::RunStatus::Ok)
-        memory_log();
+}
+
+/* ---------------- a program's run ---------------- */
+
+/* the number of symbol's object, which is made if it has none */
+uint32_t Machine::object_of(uint32_t symbol)
+{
+    for (uint32_t k = 0; k < object_count_; k++)
+        if (objects_[k].symbol == symbol)
+            return k;
+    objects_ = static_cast<Object *>(common::vector_reserve(
+        objects_, &object_capacity_, object_count_ + 1, sizeof *objects_));
+    objects_[object_count_] = {.symbol = symbol, .is_loaded = false, .size = 0};
+    return object_count_++;
+}
+
+void Machine::load_object(uint32_t k)
+{
+    RunData data{};
+    objects_[k].is_loaded = true;
+    if (!host_->data(host_->context, objects_[k].symbol, &data))
+        return;
+    objects_[k].size = data.size;
+    const uint64_t base = symbol_address(objects_[k].symbol, 0);
+    for (uint64_t i = 0; i < data.size; i++)
+        byte_write(base + i, data.bytes[i]);
+    for (uint32_t i = 0; i < data.address_count; i++) {
+        const RunAddress &a = data.addresses[i];
+        const uint64_t v = symbol_address(a.symbol, a.addend);
+        for (uint32_t n = 0; n < 8; n++)
+            byte_write(base + a.offset + n, static_cast<uint8_t>(v >> (8 * n)));
+    }
+}
+
+/* n bytes at addr are a live slot's, the result's or a symbol's */
+bool Machine::check_program(uint64_t addr, uint64_t n)
+{
+    if (addr >= SLOT_BASE && addr < stack_ && n <= stack_ - addr)
+        return true;
+    if (addr >= RESULT_BASE && addr - RESULT_BASE < result_size_ &&
+        n <= result_size_ - (addr - RESULT_BASE))
+        return true;
+    if (addr >= SYMBOL_BASE && (addr - SYMBOL_BASE) >> 28 < object_count_) {
+        const auto k = static_cast<uint32_t>((addr - SYMBOL_BASE) >> 28);
+        const uint64_t offset = addr & 0xfffffff;
+        if (!objects_[k].is_loaded)
+            load_object(k);
+        if (offset < objects_[k].size && n <= objects_[k].size - offset)
+            return true;
+    }
+    fail(vir::RunStatus::Ub, "access of %llu bytes at 0x%llx, in no object",
+         static_cast<unsigned long long>(n),
+         static_cast<unsigned long long>(addr));
+    return false;
+}
+
+/* f_'s values, its constants and parameters set, and its slots */
+void Machine::enter_frame()
+{
+    slot_addresses_ = interpret_checked<uint64_t>(
+        malloc((static_cast<size_t>(f_->slot_count) + 1) * sizeof(uint64_t)));
+    for (uint32_t s = 0; s < f_->slot_count; s++) {
+        const uint64_t align = std::max<uint64_t>(f_->slot[s].align, 16);
+        stack_ = (stack_ + align - 1) & ~(align - 1);
+        slot_addresses_[s] = stack_;
+        stack_ += f_->slot[s].size;
+    }
+    values_ =
+        interpret_checked<Value>(calloc(f_->insn_count + 1, sizeof *values_));
+    for (uint32_t i = 0; i < f_->constant_count; i++)
+        values_[i] = constant(&f_->insns[i]);
+    if (!f_->block_count)
+        return;
+    const vir::Block &first = f_->blocks[0];
+    for (uint32_t i = first.first; i < first.first + first.insn_count; i++)
+        if (f_->insns[i].op == vir::Op::Param)
+            values_[i] = argument(&f_->insns[i]);
+}
+
+/* the values of ret `in`, one after the other in pool_ */
+uint32_t Machine::return_pieces(const vir::Insn *in)
+{
+    const uint32_t n = f_->extra[in->c];
+    const uint64_t at = pool_add(n);
+    for (uint32_t k = 0; k < n; k++)
+        pool_[at + k] = values_[f_->extra[in->c + 1 + k]];
+    return static_cast<uint32_t>(at);
+}
+
+/* runs called in a frame of its own; the result is id's value, for the call `in` of the caller's (null:
+   none) */
+bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
+                            const Value *arguments, uint32_t id)
+{
+    /* (the interpreter's own stack: a frame of it is small) */
+    constexpr uint32_t deepest = 2000;
+    if (depth_ >= deepest) {
+        fail(vir::RunStatus::Timeout, "calls nested more than %u deep",
+             deepest);
+        return false;
+    }
+    /* (a copy: the host's functions may move when it makes another) */
+    const vir::Function copy = *called;
+    const vir::Function *f = f_;
+    Value *values = values_;
+    uint64_t *slot_addresses = slot_addresses_;
+    const uint64_t stack = stack_;
+    const uint32_t block = block_, at = at_, pool_count = pool_count_;
+    const Value *outer_arguments = arguments_;
+
+    depth_++;
+    f_ = &copy;
+    arguments_ = arguments;
+    enter_frame();
+    run_blocks();
+    if (depth_ == 1 && !stopped_ && !finish_program())
+        fail(vir::RunStatus::Unsupported, "a result that has no symbols");
+    uint32_t returned = 0, piece_count = 0;
+    if (!stopped_) {
+        const vir::Insn *ret = &copy.insns[at_];
+        piece_count = copy.extra[ret->c];
+        returned = return_pieces(ret);
+    }
+    free(values_);
+    free(slot_addresses_);
+    f_ = f;
+    values_ = values;
+    slot_addresses_ = slot_addresses;
+    stack_ = stack;
+    block_ = block;
+    at_ = at;
+    arguments_ = outer_arguments;
+    depth_--;
+    if (stopped_)
+        return false;
+    if (!in || in->type == vir::Type::Void || !piece_count) {
+        pool_count_ = pool_count;
+        return true;
+    }
+    if (in->type == vir::Type::Multi) {
+        /* (they stay in the pool as long as the caller's frame does) */
+        values_[id] = {.lo = returned};
+        return true;
+    }
+    values_[id] = pool_[returned];
+    if (!vir::type_is_vector(in->type))
+        values_[id].lo = truncate(values_[id].lo, in->type);
+    pool_count_ = pool_count;
+    return true;
+}
+
+bool Machine::move_bytes(uint64_t to, uint64_t from, uint64_t n)
+{
+    if (!bulk_allowed("memmove", n) || !check(to, n) || !check(from, n))
+        return false;
+    for (uint64_t i = 0; i < n; i++) {
+        uint64_t k = i;
+        if (to > from)
+            k = n - 1 - i;
+        byte_write(to + k, byte_read(from + k));
+    }
+    return true;
+}
+
+/* a function no one has the body of: those that only copy, compare or divide */
+bool Machine::call_library(std::string_view name, const Value *a, uint32_t n,
+                           uint32_t id)
+{
+    if (n == 3 && (name == "memcpy" || name == "memmove")) {
+        values_[id] = a[0];
+        return move_bytes(a[0].lo, a[1].lo, a[2].lo);
+    }
+    if (n == 3 && name == "memset") {
+        values_[id] = a[0];
+        if (!bulk_allowed("memset", a[2].lo) || !check(a[0].lo, a[2].lo))
+            return false;
+        for (uint64_t i = 0; i < a[2].lo; i++)
+            byte_write(a[0].lo + i, static_cast<uint8_t>(a[1].lo));
+        return true;
+    }
+    if (n == 3 && (name == "memcmp" || name == "bcmp")) {
+        if (!bulk_allowed("memcmp", a[2].lo) || !check(a[0].lo, a[2].lo) ||
+            !check(a[1].lo, a[2].lo))
+            return false;
+        values_[id] = {};
+        for (uint64_t i = 0; i < a[2].lo && !values_[id].lo; i++)
+            values_[id].lo = static_cast<uint32_t>(byte_read(a[0].lo + i) -
+                                                   byte_read(a[1].lo + i));
+        return true;
+    }
+    const bool is_signed = name == "__divti3" || name == "__modti3";
+    const bool is_remainder = name == "__umodti3" || name == "__modti3";
+    if (n == 4 && (is_signed || is_remainder || name == "__udivti3")) {
+        const auto x = static_cast<common::UInt128>(a[1].lo) << 64 | a[0].lo;
+        const auto y = static_cast<common::UInt128>(a[3].lo) << 64 | a[2].lo;
+        common::UInt128 q = 0, r = 0;
+        if (!y || (is_signed && !~y && x == common::UInt128{1} << 127)) {
+            fail(vir::RunStatus::Ub, "%.*s of these",
+                 static_cast<int>(name.size()), name.data());
+            return false;
+        }
+        if (is_signed) {
+            const auto sx = static_cast<common::Int128>(x);
+            const auto sy = static_cast<common::Int128>(y);
+            q = static_cast<common::UInt128>(sx / sy);
+            r = static_cast<common::UInt128>(sx % sy);
+        } else {
+            q = x / y;
+            r = x % y;
+        }
+        if (is_remainder)
+            q = r;
+        const uint64_t at = pool_add(2);
+        pool_[at] = {.lo = static_cast<uint64_t>(q)};
+        pool_[at + 1] = {.lo = static_cast<uint64_t>(q >> 64)};
+        values_[id] = {.lo = at};
+        return true;
+    }
+    fail(vir::RunStatus::Unsupported, "call of %.*s",
+         static_cast<int>(name.size()), name.data());
+    return false;
+}
+
+bool Machine::call_program(const vir::Insn *in, uint32_t id)
+{
+    const uint64_t address = values_[in->a].lo;
+    const uint32_t n = f_->extra[in->c];
+    const uint64_t number = (address - SYMBOL_BASE) >> 28;
+    if (address < SYMBOL_BASE || number >= object_count_ ||
+        (address & 0xfffffff)) {
+        fail(vir::RunStatus::Ub, "call of no function");
+        return false;
+    }
+    auto *arguments =
+        interpret_checked<Value>(calloc(size_t{n} + 1, sizeof(Value)));
+    for (uint32_t k = 0; k < n; k++)
+        arguments[k] = values_[f_->extra[in->c + 1 + k]];
+    const uint32_t symbol = objects_[number].symbol;
+    bool goes_on = false;
+    if (const vir::Function *f = host_->function(host_->context, symbol))
+        goes_on = call_function(f, in, arguments, id);
+    else
+        goes_on =
+            call_library(host_->name(host_->context, symbol), arguments, n, id);
+    free(arguments);
+    return goes_on;
+}
+
+vir::RunPlace Machine::place(uint64_t address)
+{
+    if (address >= SYMBOL_BASE &&
+        (address - SYMBOL_BASE) >> symbol_bits < object_count_)
+        return {.kind = vir::RunPlace::Kind::Symbol,
+                .symbol =
+                    objects_[(address - SYMBOL_BASE) >> symbol_bits].symbol,
+                .offset = address & (most_symbol_bytes - 1),
+                .size = 0};
+    for (uint32_t s = 0; s < f_->slot_count; s++)
+        if (address >= slot_addresses_[s] &&
+            address - slot_addresses_[s] < f_->slot[s].size)
+            return {.kind = vir::RunPlace::Kind::Frame,
+                    .symbol = 0,
+                    .offset = address - slot_addresses_[s],
+                    .size = f_->slot[s].size};
+    if ((address >= SLOT_BASE && address < SLOT_BASE + (1ull << 48)) ||
+        (address >= RESULT_BASE && address < RESULT_BASE + result_size_))
+        return {.kind = vir::RunPlace::Kind::Gone,
+                .symbol = 0,
+                .offset = 0,
+                .size = 0};
+    return {
+        .kind = vir::RunPlace::Kind::None, .symbol = 0, .offset = 0, .size = 0};
+}
+
+bool Machine::copy_out(uint64_t address, uint64_t size, uint8_t *bytes)
+{
+    if (!check_program(address, size))
+        return false;
+    for (uint64_t i = 0; i < size; i++)
+        bytes[i] = byte_read(address + i);
+    return true;
+}
+
+/* an address in an object this large would be one in the next */
+bool Machine::has_large_object()
+{
+    bool found = false;
+    for (uint32_t k = 0; k < object_count_; k++)
+        found = found || host_->size(host_->context, objects_[k].symbol) >=
+                             most_symbol_bytes;
+    return found;
+}
+
+/* the first function has returned: its result goes out */
+bool Machine::finish_program()
+{
+    if (has_large_object() ||
+        (result_size_ && !copy_out(RESULT_BASE, result_size_, result_)))
+        return false;
+    const vir::RunMemory memory{
+        .run = this,
+        .place =
+            [](void *run, uint64_t address) {
+                return static_cast<Machine *>(run)->place(address);
+            },
+        .copy =
+            [](void *run, uint64_t address, uint64_t size, uint8_t *bytes) {
+                return static_cast<Machine *>(run)->copy_out(address, size,
+                                                             bytes);
+            }};
+    return host_->finish(host_->context, memory);
+}
+
+vir::RunReport Machine::run_program(const RunHost &host, uint8_t *result,
+                                    uint64_t result_size)
+{
+    host_ = &host;
+    result_ = result;
+    result_size_ = result_size;
+    report_.status = vir::RunStatus::Ok;
+    const Value to = {.lo = RESULT_BASE};
+    call_function(f_, nullptr, &to, 0);
     return report_;
 }
 
@@ -2031,6 +2508,19 @@ vir::RunReport run(const vir::Function *f, const vir::Unit *u,
 {
     Machine m(f, u, options, log);
     return m.run();
+}
+
+vir::RunReport run_program(const vir::Function *f, const RunHost &host,
+                           uint64_t steps, uint8_t *result,
+                           uint64_t result_size)
+{
+    const vir::RunOptions options{
+        .unwritten_zero = true, .steps = steps, .check_based = false};
+    common::Buffer log = {.p = nullptr};
+    Machine m(f, nullptr, options, &log);
+    const vir::RunReport report = m.run_program(host, result, result_size);
+    free(log.p);
+    return report;
 }
 
 } // namespace vir

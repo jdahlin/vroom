@@ -8,6 +8,7 @@
 #include "../vir-internal.h"
 #include "common/checked-arithmetic.h"
 #include "natural-loop.h"
+#include "vir/alias.h"
 
 namespace vir
 {
@@ -24,6 +25,7 @@ struct LoopAccesses : vir::LoopFinder {
     uint32_t *runs = nullptr;
     std::array<uint32_t, HOIST_WRITERS_MAX> writers = {};
     uint32_t writer_count = 0;
+    alias::Pointers pointers = {}; /* (as the pass found the function) */
 };
 
 inline uint32_t hoist_home(const LoopAccesses *hoist, uint32_t v)
@@ -128,6 +130,8 @@ inline bool hoist_bytes_unwritten(const LoopAccesses *hoist, uint32_t root,
 
         if (!vir::may_alias(tag, vir::access_tag(in)))
             continue; /* (a store of another C type: SPEC 7.2) */
+        if (alias::pointers_distinct(hoist->pointers, in->a, root))
+            continue;
         if (!sw || !hoist_address(f, in->a, &r, &o) ||
             !hoist_same_root(f, r, root) || !(o + sw <= off || off + w <= o))
             return false;
@@ -222,6 +226,7 @@ inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f)
     vir::Context *x = vir::context_get();
 
     hoist->f = f;
+    hoist->pointers = alias::pointers_describe(f);
     hoist->home = f->scratch;
     hoist->in_loop = x->bs[6];
     hoist->queue = x->bs[7];
@@ -236,17 +241,30 @@ inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f)
             hoist->home[v] = b;
 }
 
-/* load v of a block that every round runs reads what one store of the loop, which every round runs behind
-   it, wrote the round before (`sum[x] += ...`): that store; 0: no such store, or another may write
-   the bytes.  For a loop without a cycle inside */
-inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v)
+/* a runs in front of b in a round, which runs both */
+inline bool hoist_is_before(const LoopAccesses *hoist, uint32_t a, uint32_t b)
+{
+    const uint32_t from = hoist_home(hoist, a), to = hoist_home(hoist, b);
+
+    if (from == to)
+        return a < b;
+    return hoist->dominates(from, to);
+}
+
+/* load v of a block that every round runs reads what a store of the loop wrote that every round runs
+   too: the last one in front of it, *same_round, or else the round's last, of the round before
+   (`sum[x] += ...`).  That store; 0: no such store, or another may write the bytes.  For a loop
+   without a cycle inside */
+inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v,
+                                    bool *same_round)
 {
     const vir::Function *f = hoist->f;
     const vir::Insn &load = f->insns[v];
     const int64_t w = hoist_access_bytes(f, &load);
-    uint32_t root = 0, found = 0;
+    uint32_t root = 0, last = 0, in_front = 0;
     int64_t off = 0;
 
+    *same_round = false;
     if (w != vir::type_size(load.type) ||
         !hoist_address(f, load.a, &root, &off))
         return 0;
@@ -261,28 +279,25 @@ inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v)
 
         if (known && (o + sw <= off || off + w <= o))
             continue;
-        if (known && o == off && sw == w && !found &&
+        if (known && o == off && sw == w &&
             f->insns[store.b].type == load.type &&
-            !(store.flags & vir::VirInsnFlagVol)) {
-            found = s;
+            !(store.flags & vir::VirInsnFlagVol) &&
+            hoist->runs[hoist_home(hoist, s)] == hoist->stamp) {
+            if (!last || hoist_is_before(hoist, last, s))
+                last = s;
+            if (hoist_is_before(hoist, s, v) &&
+                (!in_front || hoist_is_before(hoist, in_front, s)))
+                in_front = s;
             continue;
         }
-        if (vir::may_alias(vir::access_tag(&load), vir::access_tag(&store)))
+        if (vir::may_alias(vir::access_tag(&load), vir::access_tag(&store)) &&
+            !alias::pointers_distinct(hoist->pointers, load.a, store.a))
             return 0;
     }
-    if (!found)
-        return 0;
-    const uint32_t from = hoist_home(hoist, v), to = hoist_home(hoist, found);
-
-    if (hoist->runs[to] != hoist->stamp)
-        return 0;
-    if (from == to) {
-        if (found < v)
-            return 0;
-    } else if (!hoist->dominates(from, to)) {
-        return 0;
-    }
-    return found;
+    *same_round = in_front != 0;
+    if (in_front)
+        return in_front;
+    return last;
 }
 
 } // namespace vir

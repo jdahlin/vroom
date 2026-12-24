@@ -90,6 +90,12 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                         (items[0].item.is_token() ||
                          !BracedInitList::accepts(items[0].item.kind())))
                         return items[0].item;
+                    if (items.size() == 1 && !items[0].designation)
+                        return context.ill_formed(
+                            list, "dcl.type.auto.deduct",
+                            "cannot deduce type for variable '{}' with type "
+                            "'auto' from nested initializer list",
+                            context.name(id));
                     if (items.size() == 1)
                         return context.not_yet(list, "dcl.type.auto.deduct",
                                                "auto deduced from this "

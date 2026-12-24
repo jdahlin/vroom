@@ -1,0 +1,9 @@
+generic-constants.rs:6:27: error: evaluation of constant value failed [E0080]
+    6 |     const SUM: (u8, u8) = (N + 200, 1);
+      |                           ^
+generic-constants.rs:15:11: error: cycle detected when evaluating `A` [E0391]
+   15 |     const A: (u32, u32) = (Self::B.0, 1);
+      |           ^
+generic-constants.rs:5:23: error: evaluation of constant value failed [E0080]
+    5 |     const SMALL: () = assert!(N < 5);
+      |                       ^

@@ -531,28 +531,34 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
  * what each row does and what else a level contains.  Every function goes through VIR
  * (codegen/vir/) at every level.
  */
-#define CC_OPTIMIZATIONS(X)                                                    \
-    X(rotate_loops, "rotate-loops",                                            \
-      1) /* the lowering puts a loop's test at its end */                      \
-    X(shrink_wrap, "shrink-wrap",                                              \
-      2) /* arm64: the prologue moves to the paths that need a frame */        \
-    X(vectorize, "vectorize",                                                  \
-      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                    \
-    X(hoist_loop_constants, "hoist-loop-constants",                            \
-      1) /* a loop's constants are made once in front of it */                 \
-    X(address_clone, "address-clone",                                          \
-      1) /* x86-64: a constant offset several accesses use is added at each */ \
-    X(carry_flags, "carry-flags",                                              \
-      1) /* an unsigned carry or borrow test reads the addition's flags */     \
-    X(redundant_extensions, "redundant-extensions",                            \
-      1) /* VIR: an extension or mask of a value that already fits goes */     \
-    X(sink_increments, "sink-increments",                                      \
-      1) /* VIR: an addition of a constant moves behind its base's last use */ \
-    X(hoist_loop_loads, "hoist-loop-loads",                                    \
-      1) /* VIR: a load nothing in the loop writes moves in front of it */     \
-    X(hoist_loop_addresses, "hoist-loop-addresses",                            \
-      1) /* VIR: an invariant address addition of a loop is made before it */  \
-    X(strict_aliasing, "strict-aliasing",                                      \
+#define CC_OPTIMIZATIONS(X)                                                     \
+    X(rotate_loops, "rotate-loops",                                             \
+      1) /* the lowering puts a loop's test at its end */                       \
+    X(shrink_wrap, "shrink-wrap",                                               \
+      1) /* the prologue moves to the paths that need a frame */                \
+    X(vectorize, "vectorize",                                                   \
+      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                     \
+    X(unroll_loops, "unroll-loops",                                             \
+      2) /* VIR: small counted loops run several rounds at a time */            \
+    X(hoist_loop_constants, "hoist-loop-constants",                             \
+      1) /* a loop's constants are made once in front of it */                  \
+    X(address_clone, "address-clone",                                           \
+      1) /* x86-64: a constant offset several accesses use is added at each */  \
+    X(carry_flags, "carry-flags",                                               \
+      1) /* an unsigned carry or borrow test reads the addition's flags */      \
+    X(redundant_extensions, "redundant-extensions",                             \
+      1) /* VIR: an extension or mask of a value that already fits goes */      \
+    X(sink_increments, "sink-increments",                                       \
+      1) /* VIR: an addition of a constant moves behind its base's last use */  \
+    X(hoist_loop_loads, "hoist-loop-loads",                                     \
+      1) /* VIR: a load nothing in the loop writes moves in front of it */      \
+    X(hoist_loop_values, "hoist-loop-values",                                   \
+      1) /* VIR: what a loop computes from values it keeps is made before it */ \
+    X(hoist_loop_addresses, "hoist-loop-addresses",                             \
+      1) /* VIR: an invariant address addition of a loop is made before it */   \
+    X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
+      1) /* VIR: a pointer that was accessed is not null */                     \
+    X(strict_aliasing, "strict-aliasing",                                       \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */
 
@@ -651,6 +657,9 @@ struct
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
     int no_red_zone; /* -mno-red-zone: an x86-64 leaf's locals stay above the stack pointer */
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
+    /* -frounding-math, -ftrapping-math: the rounding mode may be another one, or the
+       exceptions raised are looked at */
+    bool fp_environment;
     int no_math_errno;  /* -fno-math-errno: sqrt of a negative sets no errno */
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */

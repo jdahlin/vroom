@@ -96,6 +96,8 @@ struct PassContext {
     bool calls_sqrt; /* -O0: a sqrt that may set errno stays a call */
     /* what a pass that makes one access of several may not make */
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
+    uint32_t
+        vector_bytes; /* the widest vector the function may use; 0: not said, 16 */
     bool
         aligned_accesses; /* -mstrict-align: none wider than its claimed alignment */
     bool
@@ -174,6 +176,9 @@ bool value_removable(const vir::Function *f, uint32_t v);
  * rewrites operands in place.  Uses f->scratch and the context's auxiliary array.  Returns the
  * number of instructions dropped (0 also when canon failed). */
 uint32_t dead_values_remove(vir::Function *f);
+/* in is a division or a remainder by a constant that is not 0: it cannot fail, and may be reused
+   or left out as a pure instruction */
+bool division_is_pure(const vir::Function *f, const vir::Insn &in);
 
 /* Known bits (known-bits.cpp): out[v] = z | s << 8 for every value of f,
  * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits
@@ -182,11 +187,17 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 
 /* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
+/* a constant added in front of an index is added behind it (vir/pass/row-offsets.cpp) */
+bool row_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
+/* a block from which every path traps is marked cold, which puts it behind the others
+   (vir/pass/cold-blocks.cpp) */
+bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
+bool null_checks_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
@@ -205,6 +216,7 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
+bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 /* an invariant address addition of an innermost loop made in front of it */
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
@@ -212,10 +224,13 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
+bool unroll_counted_run(vir::Function *f, vir::PassContext *ctx);
 /* a self call returned as it is becomes a jump to the start (vir/pass/tail-recursion.cpp) */
 bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* a division by a constant is a product (vir/pass/constant-division.cpp) */
+bool constant_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a division of 16-bit lanes is a product, or lane by lane (vir/pass/lane-division.cpp) */
 bool lane_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a vector of the lanes of others is a shuffle (vir/pass/lane-moves.cpp; x86-64) */
@@ -236,15 +251,21 @@ bool merge_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool merge_slot_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* the two lanes of a vector stored side by side are its store (vir/pass/pair-stores.cpp) */
 bool pair_stores_run(vir::Function *f, vir::PassContext *ctx);
+/* one vector stored twice side by side in a loop is a store of 32 bytes (vir/pass/wide-stores.cpp) */
+bool wide_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
+/* an extension of which nobody reads the extended bytes is its operand
+   (vir/pass/demanded-bytes.cpp) */
+bool demanded_bytes_run(vir::Function *f, vir::PassContext *ctx);
 bool simplify_run(vir::Function *f, vir::PassContext *ctx);
 bool fold_constants_run(vir::Function *f, vir::PassContext *ctx);
 /* not a pass: the blocks in reverse postorder, then canon (pass/block-order.cpp); false if
    canon failed */
 bool blocks_reverse_postorder(vir::Function *f);
+void blocks_reorder(vir::Function *f, const uint32_t *order);
 /* not a pass: trivial block parameters removed (pass/trivial-parameters.cpp), for the passes
    whose pre-IR rows were flagged ThenTrivial */
 bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);
@@ -254,6 +275,7 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_entry_fold_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
+bool vectorize_rest_run(vir::Function *f, vir::PassContext *ctx);
 
 } // namespace vir
 #endif

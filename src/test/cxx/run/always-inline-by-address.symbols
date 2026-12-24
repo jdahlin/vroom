@@ -1,0 +1,10 @@
+_Z12by_referenceIL_ZL5twiceiEEii local
+_Z4downi weak comdat
+_Z5lanesIiTnPFvPT_PKS0_EXadL_ZL3addPiPKiEEEvS1_S3_i local
+_Z5lanesIiTnPFvPT_PKS0_EXadL_ZL6dividePiPKiEEEvS1_S3_i local
+_Z5lanesIjTnPFvPT_PKS0_EXadL_ZL6dividePjPKjEEEvS1_S3_i local
+_Z5plaini global
+_Z7deducedITnDaXadL_Z5plainiEEEii weak comdat
+_Z7deducedITnDaXadL_ZL5twiceiEEEii local
+_ZN6Holder3runIXadL_ZL3addPiPKiEEEEvS1_i local
+main global

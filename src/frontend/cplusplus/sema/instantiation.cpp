@@ -2508,7 +2508,9 @@ AnalysisResult SemanticAnalysis::declare_specialization(
        gave */
     e.declare_exceptions(resolved_exceptions(exceptions, type, s.gnu_flags));
     e.declare_linkage(t.linkage_of_name);
-    if (type_without_external_linkage(type, false, true))
+    /* ([impl.clang] a local type that other units have too, of an inline
+       function, is no reason: clang's VisibleNoLinkage) */
+    if (type_without_external_linkage(type, true, true))
         e.declare_linkage(Entity::Linkage::Internal);
     e.declare_inline();
     /* (vague linkage, [temp.inst]: inline in its own right only when
@@ -2603,7 +2605,10 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     const sema::VariableDeclaration e = new_variable(t.name, t.enclosing);
     e.declare_type(type);
     e.declare_linkage(t.linkage_of_name);
-    if (s.static_ || type_without_external_linkage(type))
+    /* ([basic.link]/3.1: static gives internal linkage at namespace scope; a
+       static data member template has its class's) */
+    if ((s.static_ && !is_class_entity(t.enclosing)) ||
+        type_without_external_linkage(type, true))
         e.declare_linkage(Entity::Linkage::Internal);
     /* ([temp.expl.spec]/12: an explicit specialization's as declared) */
     /* ([dcl.constexpr]/1: a static data member declared constexpr is

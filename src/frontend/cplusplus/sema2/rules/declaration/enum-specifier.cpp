@@ -329,7 +329,7 @@ Checked DeclarationRules::instantiated_enumeration(Substitution &substitution,
                                       "an enum-base invalid with the "
                                       "template's arguments");
         auto underlying =
-            underlying_of((*substituted)->unqualified(), pattern.where());
+            underlying_of(context.unqualified(**substituted), pattern.where());
         if (!underlying)
             return underlying.failure();
         fixed = *underlying;
@@ -911,6 +911,7 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
             where, Name(0), head.scoped, *fixed, promotion);
         if (effects.symbol.packed)
             made.add_symbol_attributes(context, {.packed = true});
+        made.add_pragma_visibility(context, where);
         return made;
     }
     Name name = context.name(head.name);
@@ -931,6 +932,7 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
             context.depend_on_base(made, *dependent);
         if (effects.symbol.packed)
             made.add_symbol_attributes(context, {.packed = true});
+        made.add_pragma_visibility(context, where);
         return made;
     }
     auto earlier = previous->as_enumeration();

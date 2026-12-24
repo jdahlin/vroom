@@ -75,9 +75,6 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
         for (uint32_t p : with_vtt)
             parameters.append(p);
     }
-    /* (the inliners do not follow the result object) */
-    if (built_in_place(f.operand) && result_in_memory(f.operand))
-        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
     /* [impl.clang] the parameters destroyed here, not by the caller: their
        address is taken.  An inheriting constructor hands its own on to the
        constructor it inherits, which destroys them */
@@ -802,6 +799,12 @@ bool CEmitter::function_has_x86_feature(codegen::SymbolIndex function,
     return cc::ast_builder_symbol_has_x86_feature(c, function.index, name);
 }
 
+bool CEmitter::may_inline(codegen::SymbolIndex callee,
+                          codegen::SymbolIndex caller)
+{
+    return cc::ast_builder_x86_features_within(c, callee.index, caller.index);
+}
+
 int CEmitter::strict_flex_arrays()
 {
     return cc::ast_builder_options(c)->strict_flex_arrays;
@@ -1192,6 +1195,10 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     const char *why = "";
     if (codegen::build_function(request, &f, &why)) {
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
+        /* (the calls that the emitter does not make in place itself, those
+           of constructors and destructors among them, are VIR's inliner's) */
+        if (names_always_inline)
+            cc::ast_builder_prebuilt_functions(c, target)->always_inline_note();
         return true;
     }
     return direct_declined(analysis.declared_or_none(e), why, at);

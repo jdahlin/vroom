@@ -116,6 +116,9 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Vbitsel:
     case vir::Op::X86Dot:
     case vir::Op::Vs2f:
+    case vir::Op::Vf2s:
+    case vir::Op::Vwiden:
+    case vir::Op::Vnarrow:
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
@@ -139,7 +142,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
         return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8) &&
                (i->flags & 15) < 10;
     case vir::Op::Mul:
-        return !vec || i->type == vir::Type::I32x4;
+        return !vec || i->type == vir::Type::I32x4 ||
+               i->type == vir::Type::I16x8;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
         return true;
@@ -217,6 +221,8 @@ VPRIV bool x64_vir_fold_edits_check(X64VirContext *context, uint32_t b,
     for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
          k++) {
         const vir::Edit *edit = &context->allocation->edit[k];
+        if (edit->kind == vir::VirEditSwap)
+            continue; /* (writes no register) */
         if (keep == X64RegisterNone ||
             (edit->kind != vir::VirEditRematerialize &&
              edit->kind != vir::VirEditReload) ||
@@ -247,6 +253,8 @@ static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
     for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
          k++) {
         const vir::Edit *edit = &context->allocation->edit[k];
+        if (edit->kind == vir::VirEditSwap)
+            continue;
         int dst = x64_vir_register_number(edit->dst);
 
         if ((edit->kind != vir::VirEditRematerialize &&
@@ -257,13 +265,17 @@ static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
     return true;
 }
 
-static bool x64_vir_vector_commutes(const char *mnemonic)
+VPRIV bool x64_vir_vector_commutes(const char *mnemonic)
 {
     static const auto commutative = std::to_array<const char *const>(
-        {"paddb",   "paddw",  "paddd",  "paddq",  "pand",   "por",
-         "pxor",    "pmullw", "pminsw", "pmaxsw", "pmulhw", "pmulhuw",
-         "pmaddwd", "addps",  "addpd",  "mulps",  "mulpd",  "pmulld",
-         "pminsd",  "pmaxsd", "pminud", "pmaxud"});
+        {"paddb",   "paddw",   "paddd",   "paddq",   "pand",    "por",
+         "pxor",    "pmullw",  "pminsw",  "pmaxsw",  "pmulhw",  "pmulhuw",
+         "pmaddwd", "addps",   "addpd",   "mulps",   "mulpd",   "pmulld",
+         "pminsd",  "pmaxsd",  "pminud",  "pmaxud",  "pminub",  "pmaxub",
+         "pminuw",  "pmaxuw",  "pminsb",  "pmaxsb",  "pmuludq", "pmuldq",
+         "pavgb",   "pavgw",   "psadbw",  "paddsb",  "paddsw",  "paddusb",
+         "paddusw", "pcmpeqb", "pcmpeqw", "pcmpeqd", "pcmpeqq", "pmulhrsw",
+         "andps",   "andpd",   "orps",    "orpd",    "xorps",   "xorpd"});
 
     for (const char *name : commutative)
         if (!strcmp(mnemonic, name))
@@ -309,6 +321,12 @@ VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in)
          .words = "psubw",
          .dwords = "psubd",
          .qwords = "psubq",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::Mul,
+         .words = "pmullw",
+         .dwords = "",
+         .qwords = "",
          .floats = "",
          .doubles = ""},
         {.op = vir::Op::Umulhi,
@@ -359,6 +377,18 @@ VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in)
          .qwords = "",
          .floats = "divps",
          .doubles = "divpd"},
+        {.op = vir::Op::Fmin,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "minps",
+         .doubles = "minpd"},
+        {.op = vir::Op::Fmax,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "maxps",
+         .doubles = "maxpd"},
     });
     for (const Row &row : rows) {
         if (row.op != in.op)
@@ -1136,6 +1166,43 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *context,
                        .register_number = (uint8_t)(reg));
 }
 
+/* address is in a slot whose last writes were of eight bytes each */
+static bool x64_vir_slot_has_words(const X64VirContext *context,
+                                   uint32_t address)
+{
+    const vir::Insn &at = context->function->insns[address];
+    return at.op == vir::Op::Slotaddr &&
+           (context->slots_of_words[at.a / 64 % 2] >> at.a % 64 & 1);
+}
+
+/* A load is served from the store buffer when one store wrote all of it, and waits for the cache
+ * otherwise, a dozen cycles.  So a copy of 16 bytes that were just written as two halves (an
+ * __int128, a pointer and a length) goes by halves too, and what it wrote is again such an object.
+ * Which slots are is noted in the order of the code, as the stores and copies are lowered. */
+static bool x64_vir_copies_words(const X64VirContext *context,
+                                 const vir::Insn &in)
+{
+    return in.op == vir::Op::Memcpy &&
+           x64_vir_constant_bits(&context->function->insns[in.c]) == 16 &&
+           x64_vir_slot_has_words(context, in.b);
+}
+
+VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in)
+{
+    const vir::Insn &to = context->function->insns[in.a];
+
+    if (to.op != vir::Op::Slotaddr)
+        return;
+    const bool words =
+        (in.op == vir::Op::Store && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3) ||
+        x64_vir_copies_words(context, in);
+    uint64_t &noted = context->slots_of_words[to.a / 64 % 2];
+    const uint64_t bit = uint64_t{1} << to.a % 64;
+    noted &= ~bit;
+    if (words)
+        noted |= bit;
+}
+
 /* Small constant blocks do not need REP's fixed registers or their clobbers.
  * SSE2 handles complete 16-byte pieces; scalar tails never overread. */
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
@@ -1146,7 +1213,8 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
         x64_vir_constant_bits(&context->function->insns[i->c]));
     bool copy = i->op == vir::Op::Memcpy;
     /* (-mgeneral-regs-only, -mno-sse: 8-byte moves through a general register) */
-    bool vector = !x64_target_has_no_simd(e);
+    const bool words = x64_vir_copies_words(context, *i);
+    bool vector = !x64_target_has_no_simd(e) && !words;
     if (!copy) {
         if (n >= 16 && vector)
             x64_record_emit_three_registers(e, X64OpFxor, 16, Xmm0 + 14,
@@ -1331,6 +1399,7 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
                         sizeof(Record));
             e->x64_context->record_count--;
             codegen::debug_rows_record_delete(e, context->setcc_record);
+            virbuild_value_unwritten(&context->drv, value);
         }
     } else {
         int size = x64_vir_type_size(context->function->insns[value].type);

@@ -19,7 +19,7 @@
  * The merged store stands where the last of them was: nothing between them may read or write their
  * bytes (accessed-bytes.h), and an instruction that touches memory in another way ends the run.
  * Constants of 8 bytes that x86-64 has no immediate for take a register, so two stores are not
- * worth it, three are; sixteen bytes of constants are a vector on x86-64 alone (`vconst`), two of
+ * worth it, three are, and two into a private slot; sixteen bytes of constants are a vector on x86-64 alone (`vconst`), two of
  * eight when one of them needs a register anyway.
  *
  * Without vector registers (-mno-sse) none is of 16 bytes; where every access must be aligned
@@ -67,6 +67,7 @@ struct Merge {
     uint32_t width = 0;                 /* ... and the bytes of each store */
     uint32_t size = 0;
     uint32_t first = 0; /* the store of the lowest address */
+    uint32_t made = 0;  /* the value repeated, once it is computed */
 };
 
 struct Merger {
@@ -87,8 +88,12 @@ struct Merger {
     static constexpr uint32_t GONE = 1, COPY = 2, MERGED = 3;
     bool changes = false; /* the block at hand */
 
+    uint32_t at_block = 0;
+    /* per block: the first value of the innermost loop around it, 0: none */
+    uint32_t *loop_first = nullptr;
+
     void flush(bool all, uint32_t root, bool is_private);
-    void block(const vir::Block &k);
+    void block(uint32_t b);
     uint32_t taken(const Pending *run, uint32_t n) const;
     bool pays(const Pending *run, uint32_t n, uint32_t size) const;
     void merge(const Pending *run, uint32_t n, uint32_t size);
@@ -126,6 +131,9 @@ bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
             size)
         return false;
     if (!run[0].is_constant) {
+        /* (one that a loop stores each round is a vector in front of it: hoist-loop-values) */
+        if (low.size == 8)
+            return n == 2 && run[0].value < loop_first[at_block];
         /* (a dword to four is a shuffle; bytes and words take a multiplication first) */
         return n >= 4 && (size == 16 || low.size < 4);
     }
@@ -142,7 +150,9 @@ bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
             bits &= (uint64_t{1} << (run[i].bytes.size * 8)) - 1;
         whole |= bits << ((run[i].bytes.offset - low.offset) * 8);
     }
-    return n >= 3 || fits_immediate(static_cast<int64_t>(whole));
+    /* (what reads a private slot reads all of it, and would wait for both) */
+    return n >= 3 || low.is_private ||
+           fits_immediate(static_cast<int64_t>(whole));
 }
 
 /* how many of the n stores, by address, begin the widest merge: 0 if none does */
@@ -250,8 +260,10 @@ void Merger::flush(bool all, uint32_t root, bool is_private)
     }
 }
 
-void Merger::block(const vir::Block &k)
+void Merger::block(uint32_t b)
 {
+    const vir::Block k = f->blocks[b];
+    at_block = b;
     merge_count = count = 0;
     changes = false;
     for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
@@ -358,6 +370,11 @@ uint32_t repeated(vir::Editor &ed, const Merge &m, uint32_t at)
                        .a = v,
                        .b = integer(ed, vir::Type::I32, factor, at)},
                       at);
+    } else if (m.width == 8) {
+        vir::Type type = vir::Type::I64x2;
+        if (ed.f->insns[v].type == vir::Type::F64)
+            type = vir::Type::F64x2;
+        return ed.insert({.op = vir::Op::Vsplat, .type = type, .a = v}, at);
     } else if (ed.f->insns[v].type == vir::Type::I64) {
         v = ed.insert({.op = vir::Op::Trunc, .type = vir::Type::I32, .a = v},
                       at);
@@ -370,15 +387,23 @@ uint32_t repeated(vir::Editor &ed, const Merge &m, uint32_t at)
     return ed.insert({.op = vir::Op::Vsplat, .type = type, .a = v}, at);
 }
 
-/* the store that m becomes, in place of instruction `at` */
-void merged_store(vir::Editor &ed, const Merge &m, uint32_t at)
+/* the store that merges[k] becomes, in place of instruction `at`; the same value repeated by an
+   earlier one of the block is not computed again */
+void merged_store(vir::Editor &ed, Merge *merges, uint32_t k, uint32_t at)
 {
+    Merge &m = merges[k];
     const vir::Insn low = ed.f->insns[m.first];
     uint32_t v = 0, lane = m.size;
     if (m.value) {
-        v = repeated(ed, m, at);
+        for (uint32_t i = 0; i < k; i++)
+            if (merges[i].value == m.value && merges[i].width == m.width &&
+                merges[i].size == m.size)
+                m.made = merges[i].made;
+        if (!m.made)
+            m.made = repeated(ed, m, at);
+        v = m.made;
         if (m.size == 16)
-            lane = 4;
+            lane = std::max(m.width, 4U);
     } else if (m.size == 16) {
         v = constant_vector(ed, m, at);
         lane = 8;
@@ -467,11 +492,15 @@ bool stores_merge(vir::Function *f, vir::PassContext *ctx, bool only_private)
         escaped = static_cast<uint8_t *>(
             port::vreserve(VIR_MAX_SLOT, "vir: merge-stores' slots"));
     }
+    if (!vir::cfg_build(f))
+        return false;
     vir::alias::slots_escaping(f, escaped, true);
     merger->f = f;
     merger->escaped = escaped;
     merger->narrowest = narrowest_loads(f);
     merger->mark = f->scratch;
+    merger->loop_first = vir::context_get()->bs[6];
+    loops_note(f, merger->loop_first);
     merger->only_private = only_private;
     merger->no_vectors = ctx->no_vectors;
     merger->aligned_accesses = ctx->aligned_accesses;
@@ -479,7 +508,7 @@ bool stores_merge(vir::Function *f, vir::PassContext *ctx, bool only_private)
     const uint32_t block_count = f->block_count;
     uint32_t first = 0;
     for (; first < block_count; first++) {
-        merger->block(f->blocks[first]);
+        merger->block(first);
         if (merger->changes)
             break;
     }
@@ -488,7 +517,7 @@ bool stores_merge(vir::Function *f, vir::PassContext *ctx, bool only_private)
     vir::Editor ed(f);
     for (uint32_t b = first; b < block_count; b++) {
         const vir::Block old = f->blocks[b];
-        merger->block(old);
+        merger->block(b);
         if (!merger->changes)
             continue;
         ed.block_restart(b);
@@ -499,7 +528,8 @@ bool stores_merge(vir::Function *f, vir::PassContext *ctx, bool only_private)
             else if (mark == Merger::COPY)
                 copied_whole(ed, i);
             else if (mark >= Merger::MERGED)
-                merged_store(ed, merger->merges[mark - Merger::MERGED], i);
+                merged_store(ed, merger->merges.data(), mark - Merger::MERGED,
+                             i);
         }
         ctx->changes++;
     }

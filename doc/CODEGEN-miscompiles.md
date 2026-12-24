@@ -47,10 +47,32 @@ Template:
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
+| The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 Saved registers go into the caller's frame beside an exception handler
+- **Symptom**: a function with an exception table whose calls were all inlined, and that
+  writes callee-saved registers, crashes on its return: x86-64, `-O1` to `-O3` and `-Os`, both
+  C++ front ends.  `-O0` and `-fno-omit-frame-pointer` are right.  Never on main: found by the
+  review of the pull request that made it, where 24 of 25 generated programs crashed.
+- **Reduced**: `handler` in the test below.
+- **Root cause**: `x64_two_address_convert` settles whether the body does without a frame, and
+  asks for that whether any slot was given out.  dc42d85e90 moved the slots of the saved
+  registers behind it, to save only registers that the final records write.  The function was
+  called frame-free and then got saves: no `push %rbp`, saves below the caller's `%rbp`, and
+  `%rsp` not raised before `ret`.  Most functions address their frame from `%rsp` and were
+  not hit; one with an exception table keeps `%rbp`.
+- **Why nothing caught it**: the suites have many handlers, but around calls that stay, and a
+  call rules the frame-free form out.  The allocation checker sees VIR, not the prologue.
+- **Fix and test**: giving out a save slot clears `frame_free`;
+  `cxx/run/saved-registers-beside-handlers.cpp` (without the fix: a crash at `-O1` to `-O3`
+  and `-Os`) and `asm-shape/x64-saves-beside-handlers.cpp` (without it: no `pushq %rbp`).
+- **Class**: A (that the frame's shape is settled is recorded nowhere, so it could be changed
+  afterwards).
+- **Structure**: the row "The shape of the frame is decided once" of the table.
 
 ### 2026-12-24 C ignores the FP_CONTRACT and FENV_ACCESS pragmas
 - **Symptom**: none in a project; found by the review of 2026-12-24.  C, every level: with
@@ -102,6 +124,42 @@ Template:
 - **Class**: new: a table's missing row is an answer.
 - **Structure**: what depends on the target is computed from the target, not looked up.
 
+### 2026-12-24 What a class, a template or a function's type says about linkage is misread
+- **Symptom**: none in a project; found by the reviews of 2026-12-24.  The default C++ analysis:
+  an inline static data member template is initialized once in each unit that uses it; a `static`
+  variable template at namespace scope, a closure in its initializer, or a static partial
+  specialization is one object for all units; a variable template or a static variable of a function
+  template whose type or argument is local to an inline function is initialized once in each; a function or variable whose type
+  is a closure or local class of an inline function is not found by other units; a static member
+  function of a local class in a conversion function or friend is called at address 0.
+- **Reduced**: `struct S { template <class T> static inline int m = f(); };`;
+  `template <class T> static int n = f();`; `inline auto mk() { return [] {}; }  void take(decltype(mk()) f) {}`;
+  `struct J { operator int() { struct L { static void s() {} }; L::s(); return 0; } };`.
+- **Root cause**: four answers to "whose is it" taken from the wrong place.  `static` was read as
+  internal linkage in a class too, and at namespace scope was recorded for the specialization and not
+  for its template, which the emitter asks.  "No linkage" was taken for "no other unit has the
+  type", which is false when the function around the type is inline; the emitter corrected that
+  for a symbol, and not for its guard.  And the body of a conversion
+  function or friend was analysed with the class still marked as being defined, so a class in the
+  body became its member.
+  The first two fixes covered the forms that were reported; reviews with programs of two units found
+  the same mistakes one step away each time: a static partial specialization's closure, and a friend
+  defined in a class template, specialized for a type of the unit.
+- **Why nothing caught it**: the programs are one unit, where a missing guard and a shared or local
+  symbol show nothing; the symbols recorded beside each program are compared with clang's only when
+  they are written, and no program had these forms.
+- **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
+  `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
+  it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
+  two units, prints other lines or does not link.  What remains: a closure in a static data member's initializer
+  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109); members and type
+  information of a unit's own types (R24-113).
+- **Class**: new: the linkage of a name.
+- **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
+  without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is
+  now decided at its declaration and the emitter's guards follow its symbols; the mangler still derives
+  its own.
+
 ### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `u64::MAX > 5` was false, `!(5 > 3) as i32` was -2; and `const X: i32 = i32::MAX + 1`
@@ -126,6 +184,23 @@ Template:
 - **Structure**: while an instance is checked, `T` is a type of its own that knows its bounds
   (it was not yet: see the next entry).
 
+### 2026-12-24 A gather's mask not evaluated (found in review)
+- **Symptom**: in C, `_mm512_mask_i32gather_epi32(src, (calls++, 0xffff), at, p, 4)` left
+  `calls` at 0, at every level.
+- **Reduced**: that call; the source, the index and the base were evaluated.
+- **Root cause**: a gather whose mask is known to be all ones becomes the plain gather, and
+  `X86Operator::drops` names the arguments that are then evaluated only for what they do.
+  For a gather it named the source, argument 0, and not the mask, argument 3: the other
+  operators' dropped arguments all follow their operands, a gather's surround them.
+- **Why nothing caught it**: the tests of gathers pass constants.  C++ was right by another
+  way: it takes only a mask that is a constant expression.
+- **Fix and test**: `drops` names both; `vcc/gather-mask-evaluated` counts each argument of
+  the ymm and zmm forms (without the fix: one 0 among nine 1s).
+- **Class**: B (which arguments an operator reads is said twice: by the lowering that reads
+  them and by `drops`).
+- **Structure**: one table of each builtin's arguments (operand, dropped, constant), from which
+  both are made.
+
 ### 2026-12-24 Rust: a generic body still sees what `T` stands for
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: with `trait A { fn name(&self) -> i32; }` and `trait B { fn name(self) -> i32; }`,
@@ -139,6 +214,36 @@ Template:
 - **Class**: A (a fact about a type kept where one careless read loses it).
 - **Structure**: `T` is a kind of type, equal to itself only (`Type::Kind::Parameter`); nothing can read
   through it, and `TypeTable::erase` is the one way to the instance's type.
+
+### 2026-12-24 Floating point used again past a change of the environment (review of #1589)
+- **Symptom**: with `-ffp-model=strict`, `-ffp-exception-behavior=strict`, `-ftrapping-math`,
+  `clang fp exceptions(strict)` (C) or `float_control(except, on)`, `x / y` before and after
+  a call that sets the rounding mode had one value.  Found in review, before it was on main.
+- **Reduced**: `double a = x / y; set(UP); double b = x / y; return b - a;` gave 0.
+- **Root cause**: value numbering began to use floating-point values past calls, guarded by
+  the function's `fenv` flag, which only `-frounding-math` and `FENV_ACCESS` set.  The other
+  ways to ask were accepted and had no effect on it.
+  The first fix missed `clang fp contract(off) exceptions(strict)` in C++, which looked at the
+  pragma's first clause alone (`cxx/run/fp-exceptions-later-clause`).
+- **Why nothing caught it**: the pass came with a test of `-frounding-math` alone.
+- **Fix and test**: one flag for every spelling (`Options::fp_environment`,
+  `pragma_reads_environment`).  `vcc/fp-exceptions-strict`, `vcc/float-control-except` and
+  `cxx/run/float-control-except` print 0 for 1 at `-O1` and `-O2` with the compiler from before
+  the fix; `vir-shape/simplify-fp-*` find one division for two.
+- **Class**: A (what the user asked for is recorded nowhere).
+- **Structure**: an option that is accepted without effect is listed as such, to be read
+  before a pass relies on its absence.
+
+### 2026-12-24 Two aligned stores become one that is not (-mstrict-align)
+- **Symptom**: none in a project; found by a review of the pass, before it reached main.
+- **Reduced**: `void f(double *p, V v) { p[0] = v[0]; p[1] = v[1]; }` for arm64 with
+  `-mstrict-align`: one `str q0` at an address aligned by 8, a fault where the option is needed.
+- **Root cause**: `pair-stores` never read `PassContext::aligned_accesses`; `merge-stores` did.
+- **Why nothing caught it**: nothing tested the option, and no host here faults.
+- **Fix and test**: the commit that adds this entry; `asm-shape/a64-strict-align-lanes.cpp`.
+- **Class**: A (a rule about every access, asked by the passes that remember it).
+- **Structure**: the verifier refuses an access wider than its claimed alignment in a function
+  marked so.  The lowering ignores the option too, on every level (TODO.md).
 
 ### 2026-12-24 Rust: the wrong constant, impl or operator, without a word
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
@@ -167,6 +272,115 @@ Template:
   (`FunctionLowering::matched_at`), which `bind` copies whole; `rust/run/patterns.rs`.
 - **Class**: A (the length is dropped on the way, and the store cannot tell).
 - **Structure**: patterns could be given a `Reached`, as places are, in place of a bare `Value`.
+
+### 2026-12-24 The static of an explicitly instantiated function is one per object file
+- **Symptom**: none in a project; found by review.  The default C++ analysis: two translation units with
+  `template int &number<short>();` have one function, but each its own variable, and one guard for both.
+- **Reduced**: `template <class T> int &number() { static int n; return n; } template int &number<short>();`:
+  `number<short>()::n` is a local symbol.
+- **Root cause**: the variable was made weak when its function is `linkonce`; an explicitly instantiated
+  one is weak without that, as it is emitted used or not.
+- **Why nothing caught it**: the programs of `cxx/run` are one translation unit each.
+- **Fix and test**: the commit that adds this entry; `cxx/run/temp.explicit-static-local.cpp`.
+- **Class**: as the hidden static's guard: two symbols that belong together get their properties apart.
+- **Structure**: as there.
+
+### 2026-12-24 C drops x86-64's segment address spaces
+- **Symptom**: none in a project; found by review.  C, x86-64: `*(long __seg_fs *)0x28` reads address 0x28.
+- **Root cause**: an attribute that clang knows and vcc does not is skipped without a message, and
+  `address_space` was one.
+- **Why nothing caught it**: the only user known is the x86-64 kernel, which is not built.
+- **Fix and test**: refused for now (TODO.md, R24-107); `diag/address_space_x86.c`.
+- **Class**: a construct that is accepted and dropped.
+- **Structure**: an attribute that changes what a program means is to be handled or reported.
+
+### 2026-12-24 A hidden static's guard is shared between shared objects
+- **Symptom**: C++, both analyses: a static with hidden visibility is a variable of its own in each
+  shared object, but its guard variable was exported.  The second object finds the first one's
+  guard set and reads its own variable as 0.
+- **Reduced**: `inline int &counter() { static int n = make(); return n; }` under
+  `#pragma GCC visibility push(hidden)`, in a header of two shared objects.
+- **Root cause**: the guard is made from the variable's name and linkage; its visibility was not
+  passed on.  With the `visibility` attribute it was wrong before the pragma worked.
+- **Why nothing caught it**: the symbols of guards were compared with clang's only where all is of
+  default visibility.
+- **Fix and test**: the commit that adds this entry; `cxx/run/guard-visibility.cpp` (its symbols
+  are clang's) fails without the fix.
+- **Class**: a new one: two symbols that belong together get their properties apart.
+- **Structure**: a guard takes linkage, group and visibility from the variable's symbol as one
+  value.
+
+### 2026-12-24 The x86-64 assembler takes `%fs` for `%rsp`
+- **Symptom**: `push %fs` is encoded as `push %rsp`, and so are `%gs` and `pop`;
+  `movabsq 0x100000000, %rax` loads the address as a number, `movabsb %al, address` becomes an
+  immediate move, and `movq 0x123456789a, %rax` cuts the address.
+- **Reduced**: the lines above.
+- **Root cause**: the encoders took a register's number without its class, and `movabs` had the
+  form with an immediate alone.
+- **Why nothing caught it**: compilers do not write these; `vtest asm-random` neither.
+- **Fix and test**: the commit that adds this entry; `vas-obj/x86-absolute-moves.s` (clang's
+  object) and `x86-err-absolute-moves.s` fail without the fix.
+- **Class**: a new one: an operand's kind is not checked before its number is used.
+- **Structure**: a register operand gives its number only to who asks for its class.
+
+### 2026-12-24 C++ ignores the pragmas that name symbols
+- **Symptom**: C++, both analyses: `#pragma GCC visibility push(hidden)`, `#pragma weak` and
+  `#pragma redefine_extname` changed nothing.  A shared library exports what it hides, a weak
+  function clashes or fails to link, a renamed one calls the old name.
+- **Reduced**: `#pragma GCC visibility push(hidden)`, `void f() {}`: `f` has default visibility.
+- **Root cause**: the C++ preprocessor knew the pragmas, so that nothing warned about them, but no
+  phase after it was told.
+- **Why nothing caught it**: only the C files of `vtest pic` have the pragmas; no program's own
+  output shows a symbol's visibility.
+- **Fix and test**: the commit that adds this entry; `cxx/run/pragma-visibility-weak-extname.cpp`
+  (its symbols are clang's) and `diag/cxx-pragma-visibility-weak.cpp` fail without the fix.
+  `#pragma weak a = b` is refused, as the `alias` attribute is.
+- **Class**: a new one: the front end accepts a construct it does not implement.
+- **Structure**: a pragma is either acted on, refused, or in the list of those that are known to
+  mean nothing here; "known" alone silences the warning only.
+
+### 2026-12-24 A program with an ifunc prints garbage (x86-64)
+- **Symptom**: x86-64, `vlink`: a call of a function with the `ifunc` attribute, or its address,
+  is the resolver's.  glibc's own are not concerned in a dynamic program (`ld.so` resolves them);
+  a static one did not link.
+- **Reduced**: `int f(int) __attribute__((ifunc("choose")));` called from `main`.
+- **Root cause**: entries that the start-up code fills in (`R_*_IRELATIVE`) were written for arm64,
+  in arm64's directory; x86-64's relocation code took the symbol's value as an address.
+- **Why nothing caught it**: the test was named `ifunc.aarch64.c` and the static mode excluded on
+  x86-64, for this gap.  The gap was in `TODO.md`, the link did not say so.
+- **Fix and test**: the commit that adds this entry; the entries are the linker's for both CPUs
+  (`ld/ifunc.cpp`).  `vlink-dyn/ifunc.c` in every link mode, and the static mode of all the
+  suite's programs on x86-64.
+- **Class**: a new one: a symbol type the linker does not implement for a target is taken for a
+  function.
+- **Structure**: a linker's switch over symbol and relocation types with no default: what a target
+  lacks is an error.
+
+### 2026-12-24 The x86-64 assembler cuts what does not fit
+- **Symptom**: `addq $4294967296, %rax` adds 0; `movq 4294967296(%rbx), %rax` reads `(%rbx)`;
+  `pushw $1` pushes 8 bytes.  Assembler sources and inline assembly.
+- **Reduced**: the lines above.
+- **Root cause**: the encoder writes the low bytes of an immediate or displacement and never asked
+  whether the rest was its extension; `pushw` and `popw` lacked the operand-size prefix.
+- **Why nothing caught it**: the suites compare what compilers write, which always fits;
+  `vtest asm-random` takes values that fit.
+- **Fix and test**: the commit that adds this entry; `vas-obj/x86-immediate-range.s` (clang's
+  object) and `x86-err-immediate-range.s` (the lines clang rejects) fail without the fix.
+- **Class**: a new one: a narrowing without a check.
+- **Structure**: one function that writes a field takes the value whole and fails when it does not
+  fit, so that no form can leave the check out.
+
+### 2026-12-24 `#embed` cuts a long prefix or suffix
+- **Symptom**: C23: with a `prefix()`, `suffix()` or `if_empty()` of more than 256 tokens the array
+  is short; with a malformed parameter it lacks the file, and no error says so.
+- **Reduced**: `prefix(` and 300 numbers `)`: 128 of them are in the array.
+- **Root cause**: the tokens went into an array of 256 on the stack, and the loop stopped when it
+  was full; a parameter that did not parse returned as if there were no directive.
+- **Why nothing caught it**: the tests' lists have one or two elements.
+- **Fix and test**: the commit that adds this entry; `vcc/embed_long_parameters.c` and
+  `diag/embed_parameters.c` fail without the fix.
+- **Class**: a new one: a fixed-size buffer whose end is not an error.
+- **Structure**: `EmbedList` grows.  Elsewhere: an array with a bound reports when it is full.
 
 ### 2026-12-24 Rust: a macro takes the rule for a literal
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
@@ -218,6 +432,27 @@ Template:
 - **Class**: new: a rule of the language that was not known.
 - **Structure**: none known.
 
+### 2026-12-24 A vector condition chose bits, and was evaluated twice (default C++ analysis)
+- **Symptom**: `m ? a : b` with vectors mixed the bits of `a` and `b` unless every lane of `m` was 0
+  or -1, and a call in `m` ran twice.  Every level, x86-64 and arm64; not sema2.
+- **Reduced**:
+  ```cpp
+  typedef int I4 __attribute__((ext_vector_type(4)));
+  I4 pick(I4 m, I4 a, I4 b) { return m ? a : b; }   // m[0] = 1, a[0] = 1, b[0] = 5: gave 5
+  ```
+- **Root cause**: analysis built the tree of `(m & a) | (~m & b)`, with the node of `m` in it twice.
+  That is right for the result of a vector comparison, whose lanes are masks, and for nothing else:
+  a lane of an extended vector chooses by its sign bit, of a GNU vector by being not zero.
+- **Why nothing caught it**: `cxx-sema` compares types and accepted programs, not values; the run
+  tests' conditions were all comparisons.  `dump/tree-check.h` accepts a node with two parents.
+- **Fix and test**: `Emitter::vector_select`, `cxx/run/vector-conditional-lanes.cpp` (without the fix:
+  wrong lanes, and the integer condition of `float` operands is refused).
+- **Class**: a new one, an operator lowered by an identity that needs a fact about its operand which
+  nothing checks.
+- **Structure**: one operation for the select, as sema2 has (`VectorOperator::Select`), with the
+  meaning of the condition decided where it is lowered; a check that no node of the tree has two
+  parents would have made the second evaluation loud.
+
 ### 2026-12-24 Rust: enums are not laid out as C and Rust promise
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: a `repr(C)` enum was 1 byte, not an `int`; `Option<&T>` was 16 bytes, also as an
@@ -228,6 +463,125 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs` (`representation`, `pointers`: a call of `strchr`) fails without the fix.
 - **Class**: new: an attribute accepted without an effect.
 - **Structure**: what is parsed and has no effect is refused.
+
+### 2026-12-24 Rust: constants that point to nothing, and numbers that became addresses
+- **Symptom**: a `const` of type `&[u32]` whose elements a `const fn` computes printed
+  garbage.  `N(1 << 60)` of an enum that also has a `&str` variant became an address.
+- **Reduced**:
+  ```
+  const fn f(n: u32) -> u32 { n * 2 }
+  const Q: &[u32] = &[f(21), f(4)];
+  fn g() -> &'static [u32] { Q }        // the address of g's own frame
+  ```
+- **Root cause**: a constant was run to find its errors, but its uses lowered its expression
+  again, in their own frame.  And the interpreter told a result's addresses from its numbers
+  by their value, at the offsets of the pointers of every variant.
+- **Why nothing caught it**: the tests read such constants in the function that named them,
+  while the frame was there, and no test had a number as large as the interpreter's addresses.
+- **Fix and test**: the run's result is the constant's data; the front end walks it by its
+  type and the enum's tag, and makes data of what it points to.
+  `rust/run/constants-with-references.rs`, `constants-of-constants.rs`.
+- **Class**: B (two ways to a constant's value) and A (an address was told by its value).
+- **Structure**: a constant has one value, `CrateLowering::constant_symbol`'s.
+
+### 2026-12-24 Rust: two associated types of one name are one in a trait object
+- **Symptom**: `d.c()` below printed a random number, rustc `str`.
+- **Reduced**:
+  ```
+  trait B { type T; fn b(&self) -> Self::T; }  trait C { type T; fn c(&self) -> Self::T; }
+  trait A: B<T = u8> + C<T = &'static str> {}      // d: &dyn A
+  ```
+- **Root cause**: the types that `dyn A` names were kept and found by their name alone, so the
+  second `T` was lost and `C::T` was `u8`.  The coercion to `&dyn A` compared that list only.
+  In a bound, `X: F<T = char>` said what `C::T` is too, where `F: C` has a `T` of its own.
+- **Why nothing caught it**: caller and callee disagree on the result's type through a table,
+  which has no types.  The tests had one associated type per object.
+- **Fix and test**: a type is known by its trait and name (`Program::object_types`,
+  `type_owner`); `run/trait-object-types.rs`.
+- **Class**: A (a key that leaves out what tells two things apart).
+- **Structure**: none.
+
+### 2026-12-24 Rust: an argument is coerced to a type that is not known yet
+- **Symptom**: `{:>5.3}` of a `str` through core's `Formatter::pad` crashed at `-O0`.
+- **Reduced**: `s.get(..i).unwrap_or(&s)`, `s: &str`: a `&&str` was read as a `&str`.
+- **Root cause**: the parameter's type was `<RangeTo as SliceIndex>::Output`, still an unknown
+  when the argument was checked, so it became `&&str`.  When the associated type was found to
+  be `str`, the result of `unify` was dropped.
+- **Why nothing caught it**: a contradiction between types that nobody reports is not seen by
+  a later stage: the lowering takes each expression's own type.
+- **Fix and test**: open associated types are settled before a coercion, and one that differs
+  from what was taken for it is E0308; `run/associated-coercions.rs`.
+- **Class**: A (a failed `unify` was not recorded anywhere).
+- **Structure**: `TypeTable::unify` is `[[nodiscard]]`; the five places that drop its
+  result do so in so many words.
+
+### 2026-12-24 Rust: a closure panics on overflow in a release build
+- **Symptom**: `let c = |x: u8| x + 1;` panics at `-O1` and up, where a function wraps.
+- **Root cause**: "is it a constant's" was asked as "has it no function", and a closure has none.
+- **Why nothing caught it**: the overflow test runs at `-O0` only.
+- **Fix and test**: the question goes to the function around the closure; `run/overflow-wraps.rs`.
+- **Class**: A (absence of one thing read as presence of another).
+- **Structure**: none.
+
+### 2026-12-24 Rust: a reference to a part of a constant points into a dead frame
+- **Symptom**: `mk().r` printed 23145 at `-O0`, 7 with rustc; right by chance from `-O1`.
+- **Reduced**:
+  ```
+  struct C { a: u32 }  const K: C = C { a: 7 };  struct H { r: &'static u32 }
+  fn mk() -> H { H { r: &K.a } }          // also &T[i], &K.b[i..j], &[1, 2, 3][1..], K.b.iter()
+  ```
+- **Root cause**: `&K` was the constant's address, but a field or an element was "a place", and
+  a place that starts with a value starts with a copy of it on the stack.  `&size_of::<u32>()`
+  and `&(f as fn(u32) -> u32)` were not on the list of what lives as long as the program.
+  Of a `static mut` of zeros the evaluator took the size to be 0, so an address 2^28 bytes
+  into it became one in another object.
+- **Why nothing caught it**: the first fix and its tests had whole constants only.  The frame's
+  bytes are often still there when they are read.
+- **Fix and test**: a shared borrow looks for the innermost value of its place, and starts from
+  that one's data (`FunctionLowering::reach_shared`); `run/references-to-parts.rs` (a call that
+  overwrites the frame comes before each use), `fail/static-too-large.rs`.
+- **Class**: B (a whole constant and a part of one took two paths).
+- **Structure**: one function decides where a borrowed value lives.
+
+### 2026-12-24 Rust: destructors that never ran
+- **Symptom**: with `--sysroot`, `impl Drop` compiled without a word and `drop` was never
+  called.  Core's `sort_unstable`, whose `CopyOnDrop` puts the last element back in its
+  destructor, lost elements; `ptr::drop_in_place` called itself until the stack ran out.
+- **Reduced**:
+  ```
+  struct D; impl Drop for D { fn drop(&mut self) { println!("d"); } }
+  fn main() { let _d = D; }             // printed nothing
+  ```
+- **Root cause**: the stand-in library has no `Drop`, so the plan listed it as refused.
+  Core's own `drop.rs` defines the trait, and nothing told the compiler that it means more
+  than any other.  `drop_in_place`'s own body only calls itself; rustc replaces it.
+- **Why nothing caught it**: the refusal was a missing name, not a check, and was tried
+  without `--sysroot` only.
+- **Fix and test**: variables that never move are dropped, any other value with a destructor
+  is an error; `rust/run/destructors.rs`, `core-slices.rs`, `core-drop-in-place.rs`,
+  `rust/fail/unsupported-moves.rs`.  A review then found ways past that error: `&D(1)`,
+  which became static data, a method's `self` by value, and bindings of patterns
+  (`rust/fail/unsupported-borrows.rs`).
+- **Class**: A (nothing recorded that the trait has a meaning the compiler does not give it).
+- **Structure**: a `#[lang]` item of core that the compiler does not know is refused where it
+  is used; not done yet.
+
+### 2026-12-24 Rust: closures that call closures, and `ref mut` through `Deref`
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `let f = move || consume(s); || f()` as a function's result read a dead
+  frame; `FnOnce() + Copy` called twice on `move || { n += 1; n }` gave 12 for 11;
+  `let A { ref mut x } = *d` called `deref`, not `deref_mut`.
+- **Root cause**: a closure's captures were found before those of the closure it calls,
+  whose empty list then read as "`Copy`, `Fn`", so it was captured by reference.  A call
+  through `FnOnce` passed the original's address, not a copy's.  Patterns never asked
+  that the place they borrow from is mutable, which also picks `deref_mut`.
+- **Why nothing caught it**: each test's closures captured plain variables, and each
+  `ref mut` was of a `mut` local.
+- **Fix and test**: `rust/run/closures-in-closures.rs`, `patterns-by-reference.rs` and the
+  `rust/fail` tests of the same names fail without the fixes.  What another closure
+  captures is now found when the walk meets a value of its type.
+- **Class**: A (an empty list of captures and one not found yet looked the same).
+- **Structure**: `ClosureType::has_captures` says which; a reader that has to ask is not done.
 
 ### 2026-12-24 Rust: an error, an order and an end that are dropped
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.

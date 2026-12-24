@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; CHANGES: no
+-; EQUIV: @f 3 ; @f 40
+-; 65536 bytes from null something may be mapped: the access need not trap
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v2:ptr = ptradd v0, 65536:i64
++  v2:ptr = ptradd v0, 65536
+  v3:i32 = load.4u v2
+  store.4 v1, v3
+-  v9:i32 = icmp.ne v0, 0
+-  brif v9, b8, b9
+-b8:
++  v4:i32 = icmp.ne v0, 0x0
++  brif v4, b1, b2
++b1:
+  ret 7:i64
+-b9:
++b2:
+  ret 9:i64
+}

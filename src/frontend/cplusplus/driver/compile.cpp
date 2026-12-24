@@ -482,6 +482,8 @@ static int pass_lower(const CplusplusCompileOptions *o, pp::Context *p,
                       const char *path, Optional<cc::Context &> &lowered)
 {
     cc::Context *c = cc::ast_builder_open(p, co);
+    if (tokens.files.floating_point_pragma_seen)
+        cc::ast_builder_floating_environment(c);
     cc::ast_builder_psabi_reporter(c, report_psabi, &diagnostics);
     if (co->debug)
         cc::ast_builder_location_describer(c, describe_location, &tokens.files);
@@ -617,8 +619,11 @@ static int analyse_translation_unit(
             dprintf(o->errfd, "vcc: note: -fsema2: analysed what parsed, "
                               "after syntax errors\n");
         Optional<cc::Context &> unit;
-        if (co->emit)
+        if (co->emit) {
             unit = *cc::ast_builder_open(p, co);
+            if (tokens.files.floating_point_pragma_seen)
+                cc::ast_builder_floating_environment(&*unit);
+        }
         /* (the parser's messages before the analysis's) */
         Reporter reporter(p, tokens.files);
         reporter.messages(diagnostics);

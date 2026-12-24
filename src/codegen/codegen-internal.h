@@ -844,6 +844,7 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
 VPRIV bool x64_x86_operator_is(uint32_t code, const char *is);
 VPRIV uint32_t x64_x86_operator_code(const char *mnemonic);
+VPRIV bool x64_x86_operator_of_floats(uint32_t code);
 using X64X86Shuffle = codegen::X86Shuffle;
 
 /* ---------------- object backend: records -> machine code ---------------- */
@@ -1111,33 +1112,6 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
 /* opt/mulconst.c: shift for x + (x << shift), or zero to retain multiply. */
 VPRIV unsigned em_mulconst(unsigned bits, I128 rhs);
 
-/* opt/udivconst.c: unsigned32/64 reciprocal; quotient = high_bits(n*magic),
- * optional ((n-q)>>1)+q correction, then shift. compare means q=(n>=d). */
-struct EmUdivconstRecipe {
-    uint64_t divisor, magic;
-    uint8_t bits, shift;
-    bool add, compare, remainder;
-};
-VPRIV bool em_udivconst32(uint32_t divisor, bool remainder,
-                          EmUdivconstRecipe *r);
-VPRIV bool em_udivconst64(uint64_t divisor, bool remainder,
-                          EmUdivconstRecipe *r);
-VPRIV bool em_udivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
-                        I128 rhs, EmUdivconstRecipe *r);
-/* opt/sdivconst.c: reciprocal for a positive divisor magnitude. Signed high
- * product, optional numerator addition, arithmetic shift, then sign correction. */
-struct EmSdivconstRecipe {
-    uint64_t divisor;
-    int64_t magic;
-    uint8_t bits, shift;
-    bool add, negative, remainder;
-};
-VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
-                          EmSdivconstRecipe *r);
-VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
-                          EmSdivconstRecipe *r);
-VPRIV bool em_sdivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
-                        I128 rhs, EmSdivconstRecipe *r);
 /* opt/mulshift.c and opt/xor-not.c: machine recipes, no operand evaluation. */
 VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, I128 *value);
 VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand);

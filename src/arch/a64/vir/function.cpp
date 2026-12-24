@@ -220,48 +220,8 @@ static const VirbuildLoweringTarget vl_lowering_target = {
 static void vl_target_order_adjust(void *ctx)
 {
     auto *l = static_cast<A64VirContext *>(ctx);
-    const vir::Function *f = l->function;
-    uint32_t n = f->block_count;
 
-    if (l->save_point != VIR_BLOCK_NONE) {
-        /* the blocks in front of the save point first, then it and what it dominates:
-		 * the prologue stands between them (a64_vir_thread_state_instance.path: scratch here) */
-        uint32_t np = 0, nq = 0, *q = a64_vir_thread_state_instance.path;
-
-        for (auto entry : common::vspan(l->order, n))
-            if (vir::block_dominates(f, l->save_point, entry))
-                q[nq++] = entry;
-            else
-                l->order[np++] = entry;
-        memcpy(&l->order[np], q, static_cast<size_t>(nq) * sizeof *q);
-        if (a64_vir_block_is_skipped(l, l->save_point) ||
-            l->order[np] != l->save_point)
-            l->save_point =
-                VIR_BLOCK_NONE; /* (never the case in dominator order; the order stays) */
-        /* from behind the save point back in front of it only to a block that is a return */
-        for (uint32_t p = np; p < n && l->save_point != VIR_BLOCK_NONE; p++) {
-            vir::Insn t = f->insns[f->blocks[l->order[p]].first +
-                                   f->blocks[l->order[p]].insn_count - 1];
-            vir::OperandIterator it;
-            uint32_t *x = nullptr;
-
-            vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f), &t,
-                                       true);
-            while (l->save_point != VIR_BLOCK_NONE &&
-                   (x = vir::operand_iterator_next(&it))) {
-                const vir::Block *k = &f->blocks[a64_vir_block_chase(l, *x)];
-
-                if (!vir::block_dominates(f, l->save_point,
-                                          a64_vir_block_chase(l, *x)) &&
-                    ((k->flags & vir::VirBlockFlagAddr) ||
-                     k->insn_count - k->parameter_count != 1 ||
-                     f->insns[k->first + k->insn_count - 1].op != vir::Op::Ret))
-                    l->save_point = VIR_BLOCK_NONE;
-            }
-        }
-    }
-    for (uint32_t p = 0; p < n; p++)
-        l->order_positions[l->order[p]] = p;
+    l->save_point = virbuild_save_point_order(&l->drv, l->save_point);
 }
 
 namespace
@@ -435,7 +395,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                 f->insn_count + 1, 1));
         a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                                 codegen_type_is_integer(c, ft->base) &&
-                                codegen_type_size(c, ft->base) == 4;
+                                codegen_type_size(c, ft->base) <= 4;
         a64_vir_context.tail =
             !(f->flags & vir::VirFunctionFlagVariadic) &&
             em_tail_caller_ok(e, s) &&
@@ -563,7 +523,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     a64_vir_context.drv.low32 = a64_vir_context.low32;
     a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                             codegen_type_is_integer(c, ft->base) &&
-                            codegen_type_size(c, ft->base) == 4;
+                            codegen_type_size(c, ft->base) <= 4;
     a64_vir_context.tail =
         !(f->flags & vir::VirFunctionFlagVariadic) && em_tail_caller_ok(e, s) &&
         !virbuild_tail_call_reason(

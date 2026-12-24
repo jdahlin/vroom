@@ -433,14 +433,15 @@ static uint32_t virbuild_pass_row(const char *name)
 
 /* the instructions left of s when what it calls is inlined and it is
    optimized, up to the passes that make values of its slots and simplify
-   them: a small vector or iterator class's functions are ten times that as
-   the front end builds them */
+   them, and selects of its diamonds (a minimum is one instruction): a small
+   vector or iterator class's functions are ten times that as the front end
+   builds them */
 static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 {
     if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
         !virbuild_prebuilt_inline(e, s) ||
         !virbuild_function_emit(e, virbuild_pass_row("canon"),
-                                virbuild_pass_row("simplify-again") + 1))
+                                virbuild_pass_row("if-conversion") + 1))
         return UINT32_MAX;
     return vir::inline_optimized_cost(&e->vir_builder->f);
 }

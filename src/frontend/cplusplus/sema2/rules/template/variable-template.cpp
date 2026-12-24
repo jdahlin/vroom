@@ -153,6 +153,7 @@ Checked DeclarationRules::variable_template(
     }
     if (!declared)
         return declared.failure();
+    declared->add_pragma_visibility(context, context.location(meaning.id));
     Optional<Variable> pattern;
     if (auto earlier = declared->pattern();
         earlier && !(defines && respecializes(*declared))) {
@@ -600,6 +601,17 @@ Analysed<Variable> TemplateRules::instantiate_variable(
                                       "a variable template's type invalid with "
                                       "its arguments");
         type = **type_substituted;
+        /* [basic.types]/8: void is no object type */
+        if (type.is_void())
+            return context.ill_formed(pattern.where(), "basic.def",
+                                      "variable has incomplete type '{}'",
+                                      type);
+        /* [temp.spec]/8 */
+        if (type.as_function_type())
+            return context.ill_formed(pattern.where(), "temp.spec",
+                                      "variable instantiated with function "
+                                      "type '{}'",
+                                      type);
     }
     /* (substituting may have used the same specialization) */
     if (auto made = published.find(of, written))
@@ -650,7 +662,7 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
 {
     EnteredScope around(context, made.scope());
     Diagnostics::Reported outside_immediate_context(context);
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     if (made.is_defined())
         if (Checked completed = complete(made.type(), at); !completed)
             return completed;

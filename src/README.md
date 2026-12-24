@@ -111,7 +111,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
   appended, a replacement map, then canon), one pass per file in `pass/`
   ([OPTIMIZATION.md](../doc/OPTIMIZATION.md), "The passes", says what each does and when it runs).  Shared
-  there: `accessed-bytes.h` (`merge-stores`, `pair-stores`), `halves.h` (`slot-halves`, `pair-loads`,
+  there: `accessed-bytes.h` (`merge-stores`, `pair-stores`, `wide-stores`), `halves.h` (`slot-halves`, `pair-loads`,
   `lane-moves`), `block-order.cpp` and `trivial-parameters.cpp`
   (`condition-merge`, if-conversion).  `simplify/` is the simplifier, which asks the compiler through
   `vir::SimplifyHost`.  `virtest --passes` runs them.

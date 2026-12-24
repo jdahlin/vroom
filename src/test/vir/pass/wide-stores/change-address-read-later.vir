@@ -1,0 +1,44 @@
+; FORMAT: diff
+-; PASSES: canon,wide-stores
+-; CHANGES: yes
+-; EQUIV: @f 0 5 3 ; @f 0 -1 1
+-; the higher store's address is the next round's too: it stays
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v1
+  v4:i32x4 = vsplat v3
++  v5:i64x4 = vjoin v4, v4
+  br b1(v0, v2)
+-b1(v10:ptr, v11:i64):
+-  v12:ptr = ptradd v10, 16
+-  store.4 v10, v4
+-  store.4 v12, v4
+-  store.8 v12, v2
+-  v20:ptr = ptradd v10, 32
+-  v21:i64 = sub v11, 1
+-  v22:i32 = icmp.ne v21, 0
+-  brif v22, b2, b3
++b1(v6:ptr, v7:i64):
++  v8:ptr = ptradd v6, 16
++  store.8 v6, v5
++  store.8 v8, v2
++  v9:ptr = ptradd v6, 32
++  v10:i64 = sub v7, 1
++  v11:i32 = icmp.ne v10, 0
++  brif v11, b2, b3
+b2:
+-  br b1(v20, v21)
++  br b1(v9, v10)
+b3:
+  ret
+}
++; pass wide-stores @f: changed, 1 instructions

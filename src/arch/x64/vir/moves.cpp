@@ -108,6 +108,8 @@ VPRIV void x64_vir_simd_emit(X64VirContext *context, const char *op, int d,
         x64_vir_text_append(context, s);
         return;
     }
+    if (d == b && d != a && x64_vir_vector_commutes(op))
+        std::swap(a, b); /* (VirEditSwap: b dies here, and a lives on) */
     /* A three-address noncommutative operation may overwrite its second source. */
     int out = 0;
     if (d == b && d != a) {
@@ -619,16 +621,45 @@ VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
     x64_vir_text_append(context, text.data());
 }
 
+static vir::ByteShuffleForm shuffle_form(const vir::Function *f,
+                                         const vir::Insn &in)
+{
+    vir::ByteShuffle from = {};
+    for (uint32_t k = 0; k < 16; k++)
+        from[k] =
+            static_cast<uint8_t>(f->extra[in.c + k / 4] >> (k % 4 * 8) & 0xff);
+    return vir::byte_shuffle_classify(from);
+}
+
+/* v is, through bitcasts, a vector of floats: a unit of its own computes with those */
+static bool is_of_floats(const vir::Function *f, uint32_t v)
+{
+    while (f->insns[v].op == vir::Op::Bitcast)
+        v = f->insns[v].a;
+    return f->insns[v].type == vir::Type::F32x4 ||
+           f->insns[v].type == vir::Type::F64x2 ||
+           (f->insns[v].op == vir::Op::X86 &&
+            x64_x86_operator_of_floats(f->insns[v].c));
+}
+
+/* shuffle `in` is made over its first operand */
+VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f, const vir::Insn &in)
+{
+    const vir::ByteShuffleForm form = shuffle_form(f, in);
+
+    if (form.kind == vir::ByteShuffleKind::UnpackLow ||
+        form.kind == vir::ByteShuffleKind::UnpackHigh)
+        return !form.first && form.second;
+    return form.kind != vir::ByteShuffleKind::Words &&
+           form.kind != vir::ByteShuffleKind::Halves;
+}
+
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b)
 {
     /* (xmm14 and xmm15 are the lowering's own: neither holds a value) */
     constexpr int LEFT = 14, RIGHT = 15;
-    vir::ByteShuffle from = {};
-    for (uint32_t k = 0; k < 16; k++)
-        from[k] = static_cast<uint8_t>(
-            context->function->extra[i->c + k / 4] >> (k % 4 * 8) & 0xff);
-    const vir::ByteShuffleForm form = vir::byte_shuffle_classify(from);
+    const vir::ByteShuffleForm form = shuffle_form(context->function, *i);
     std::array<int, 3> places = {x64_vector_index(a), x64_vector_index(b),
                                  RIGHT};
     const int to = x64_vector_index(d);
@@ -676,9 +707,22 @@ VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
         const char *name = low[form.amount];
         if (form.kind == vir::ByteShuffleKind::UnpackHigh)
             name = high[form.amount];
+        if (form.amount == 8 && is_of_floats(context->function, i->a)) {
+            name = "unpcklpd";
+            if (form.kind == vir::ByteShuffleKind::UnpackHigh)
+                name = "unpckhpd";
+        }
         if (form.first == 2 || form.second == 2)
             vector_text(context, "pxor", RIGHT, RIGHT);
         const int first = places[form.first], second = places[form.second];
+        if (first == second && to != first && form.amount == 8) {
+            /* (a half twice, elsewhere: no copy first) */
+            uint32_t halves = 0x44;
+            if (form.kind == vir::ByteShuffleKind::UnpackHigh)
+                halves = 0xee;
+            shuffle_text(context, "pshufd", halves, first, to);
+            return;
+        }
         if (to == second && to != first)
             work = LEFT;
         vector_move(context, first, work);
@@ -827,6 +871,10 @@ VPRIV void x64_vir_slot_access(X64VirContext *context, bool load, uint8_t reg,
     x64_record_emit_memory(context->context, load ? X64OpLd : X64OpSt,
                            context->allocation->slot_sizes[s],
                            x64_vir_register_number(reg), &a, false);
+    X64LoweringContext *x = context->context->x64_context;
+    Record *r = &x->records[x->record_count - 1];
+    if (load && r->opcode == X64OpLd)
+        r->shift = codegen::X64LoadReloads;
 }
 
 /* a register copy at the width of value v: x64_mov copies 16 bytes of an xmm
@@ -872,6 +920,8 @@ static void x64_vir_exchange(X64VirContext *context, uint8_t tmp, uint8_t d,
 
 VPRIV void vx_edit(X64VirContext *context, const vir::Edit *x)
 {
+    if (x->kind == vir::VirEditSwap)
+        return; /* the emitters see it by the result's register */
     unsigned bit = 0;
     if (x->kind == vir::VirEditReload) {
         bit = 0;
@@ -973,6 +1023,19 @@ VPRIV void vx_edge_moves(X64VirContext *context, uint32_t g)
     }
 }
 
+/* t's label for the code being lowered: behind the save point a return in front of it is a copy,
+   with the epilogue */
+VPRIV uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t)
+{
+    if (context->save_point == VIR_BLOCK_NONE ||
+        context->is_before_save_point ||
+        vir::block_dominates(context->function, context->save_point, t))
+        return context->label[t];
+    if (!context->copy_labels[t])
+        context->copy_labels[t] = virbuild_walk_label_new(context->context);
+    return context->copy_labels[t];
+}
+
 /* Put edge copies out of line. Branches without copies name their real block. */
 VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
                                    uint32_t k, uint32_t target)
@@ -980,7 +1043,7 @@ VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
     if (g == VIR_BLOCK_NONE || !context->allocation->edge[g].count)
-        return context->label[context->chase[target]];
+        return x64_vir_block_label(context, context->chase[target]);
     if (!context->edge_labels[g])
         context->edge_labels[g] = virbuild_walk_label_new(context->context);
     return context->edge_labels[g];
@@ -996,7 +1059,14 @@ VPRIV uint32_t x64_vir_block_next(const X64VirContext *context)
     while (++p < nb && context->order[p] &&
            context->chase[context->order[p]] != context->order[p])
         ;
-    return p < nb ? context->order[p] : VIR_BLOCK_NONE;
+    if (p >= nb)
+        return VIR_BLOCK_NONE;
+    /* (at the save point what is asked for of edge blocks comes first) */
+    if (context->order[p] == context->save_point)
+        for (uint32_t g = 0; g < context->allocation->edge_count; g++)
+            if (context->edge_labels[g])
+                return VIR_BLOCK_NONE;
+    return context->order[p];
 }
 
 VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
@@ -1004,7 +1074,12 @@ VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
 {
     uint32_t t = context->chase[target], next = x64_vir_block_next(context);
 
-    if (vir::layout_duplicate(context->function, context->loops,
+    /* (the code behind the save point runs behind the prologue: no copy in front of it) */
+    const bool into_frame =
+        context->is_before_save_point &&
+        vir::block_dominates(context->function, context->save_point, t);
+    if (!into_frame &&
+        vir::layout_duplicate(context->function, context->loops,
                               context->rotations, b, t, next, context->dup,
                               !context->context->unit->cleanups_disabled)) {
         context->dup++;
@@ -1013,6 +1088,6 @@ VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
         return;
     }
     if (t != next)
-        x64_jump(context->context, context->label[t]);
+        x64_jump(context->context, x64_vir_block_label(context, t));
 }
 } // namespace codegen

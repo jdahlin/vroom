@@ -44,12 +44,14 @@ EquivContext a64_equiv = {.name = "vir-equiv-a64",
                           .triple = "aarch64-linux-gnu"};
 
 /* the rows whose changes are to x86 instructions (Op::X86), which the interpreter does not model: a run that
-   reaches one is not compared, so they need a function they change, not one shown equal */
+   reaches one is not compared, so they need a function they change, not one shown equal.  lane-moves-joined takes
+   apart the joins that x86-operators makes; its pass is compared in the row lane-moves. */
 bool opaque_row(const char *name)
 {
     return !strcmp(name, "x86-operators") ||
            !strcmp(name, "x86-vector-elements") ||
-           !strcmp(name, "x86-vector-elements-below-o2");
+           !strcmp(name, "x86-vector-elements-below-o2") ||
+           !strcmp(name, "lane-moves-joined");
 }
 
 void results_add(virtest::PassResults *to, const virtest::PassResults &from)

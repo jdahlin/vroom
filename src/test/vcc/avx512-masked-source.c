@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx512f cpu-has=avx512bw cpu-has=avx512vl cpu-has=avx512dq */
 /* The lanes of a masked builtin's source are not in the result when the mask is all ones, but the
    source is evaluated (C11 6.5.2.2p10). */
 #include <immintrin.h>
@@ -25,10 +26,6 @@ TARGET static void run(void)
 }
 int main(void)
 {
-    if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
-        __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("avx512dq"))
-        run();
-    else
-        printf("1 1\n2 2\n3 3c00\n4 9\n");
+    run();
     return 0;
 }

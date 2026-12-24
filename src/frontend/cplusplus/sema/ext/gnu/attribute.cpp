@@ -1092,7 +1092,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             if (value.size() == 9 && !memcmp(value.data(), "\"default\"", 9)) {
                 /* (the last visibility attribute decides) */
                 if (strcmp(rule->name, "type_visibility")) {
-                    g.gnu_flags -= GnuFlag::HiddenVisibility;
+                    g.gnu_flags -= gnu_symbol_visibility_flags;
                     g.gnu_flags |= GnuFlag::DefaultVisibility;
                 } else {
                     g.gnu_flags |= gnu_type_visibility_default;
@@ -1101,15 +1101,22 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             }
             /* visibility("hidden") on a function or variable (the
                declaration's kind decides where it is allowed);
-               type_visibility's is a class's */
+               type_visibility's is a class's.  [impl.clang]: "internal" is
+               hidden */
             bool type_visibility = !strcmp(rule->name, "type_visibility");
-            if (type_visibility || value.size() != 8 ||
-                memcmp(value.data(), "\"hidden\"", 8))
+            common::buffer_append(value.get(), "", 1);
+            GnuFlags asked;
+            if (!strcmp(value.data(), "\"hidden\"") ||
+                !strcmp(value.data(), "\"internal\""))
+                asked = GnuFlag::HiddenVisibility;
+            else if (!strcmp(value.data(), "\"protected\""))
+                asked = GnuFlag::ProtectedVisibility;
+            if (type_visibility || !asked)
                 return not_supported_because(
                     at, "ext.gnu",
-                    "a visibility attribute other than default or hidden");
-            g.gnu_flags -= GnuFlag::DefaultVisibility;
-            g.gnu_flags |= GnuFlag::HiddenVisibility;
+                    "a type_visibility attribute other than default");
+            g.gnu_flags -= gnu_symbol_visibility_flags;
+            g.gnu_flags |= asked;
             continue;
         }
         if (rule->flag == GnuFlag::AbiTag) {

@@ -342,6 +342,9 @@ void Collector::check_supertraits(Trait *t, uint32_t depth)
 
 void Collector::missing(const Impl &i, Name name)
 {
+    /* (a more general one has it: specialization) */
+    if (i.module->in_core)
+        return;
     unit.error(i.at, "E0046",
                "not all trait items implemented, missing: `%.*s`",
                unit.length_of(name), unit.text_of(name));
@@ -369,6 +372,7 @@ void Collector::impl(Impl *i)
     }
     i->next_of_trait = i->trait->first_impl;
     i->trait->first_impl = i;
+    i->trait->is_specialized = i->trait->is_specialized || i->is_default;
     for (Function *f : i->functions) {
         bool declared = false;
         for (const Function *wanted : i->trait->functions)

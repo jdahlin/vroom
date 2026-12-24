@@ -1,6 +1,9 @@
-cxx_partial_spec_not_deducible_recovered.cpp:6:25: error: partial specialization of 'A' does not use any of its template parameters [temp.class.spec.match]
+cxx_partial_spec_not_deducible_recovered.cpp:6:25: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
     6 | template <int I> struct A<I + 5, I * 2> {};
-      |                         ^
+      |               -         ^
+      |               |
+      |               non-deducible template parameter 'I'
+cxx_partial_spec_not_deducible_recovered.cpp:6:15: note: non-deducible template parameter 'I'
 cxx_partial_spec_not_deducible_recovered.cpp:9:9: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
     9 | int x = undeclared;
       |         ^

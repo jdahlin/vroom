@@ -282,12 +282,27 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         if (named->array)
             return context.ill_formed(named->placeholder, "expr.new",
                                       "cannot allocate array of 'auto'");
-        if (clauses.size() != 1)
+        if (clauses.size() > 1)
+            return context.ill_formed(clause_items[1], "dcl.type.auto.deduct",
+                                      "new expression for type '{}' contains "
+                                      "multiple constructor arguments",
+                                      parts.allocated);
+        if (clauses.empty())
             return context.ill_formed(
                 named->placeholder, "dcl.type.auto.deduct",
                 "new expression for type '{}' requires a constructor "
                 "argument",
                 parts.allocated);
+        /* [dcl.type.auto.deduct]/2.2: E is no braced-init-list here */
+        if (clauses[0].kind() == ExpressionKind::BracedList) {
+            const char *around = "parenthesized";
+            if (parts.form == NewInitializerForm::Braced)
+                around = "nested";
+            return context.ill_formed(clause_items[0], "dcl.type.auto.deduct",
+                                      "cannot deduce actual type for '{}' "
+                                      "from {} initializer list",
+                                      parts.allocated, around);
+        }
         if (clauses[0].is_type_dependent())
             return context.not_yet(named->placeholder, "dcl.type.auto.deduct",
                                    "a new-expression's placeholder deduced "
@@ -301,84 +316,63 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
     return new_values(parts, placement, clauses);
 }
 
-/* [expr.new]/1, /6-/28, of the analysed parts */
-Analysed<Expression>
-ExpressionRules::new_values(NewParts parts,
-                            const ScratchFrame<Expression> &placement,
-                            const ScratchFrame<Expression> &clauses)
+/* [dcl.type.class.deduct]/2: "The placeholder is ... deduced ... from the
+   new-initializer" */
+Checked
+ExpressionRules::deduce_allocated(NewParts &parts,
+                                  const ScratchFrame<Expression> &clauses)
 {
     Location at = parts.at;
-    /* [dcl.type.class.deduct]/2: "The placeholder is ... deduced ... from the
-       new-initializer" */
-    if (parts.allocated.as_deduced_class()) {
-        if (parts.count)
-            return context.ill_formed(at, "dcl.type.class.deduct",
-                                      "cannot form array of deduced class "
-                                      "template specialization type");
-        Analysed<Type> deduced = parts.allocated;
-        if (parts.form == NewInitializerForm::Braced)
-            deduced = ClassDeduction(context).deduced(
-                parts.allocated, at,
-                Expression(new (context) BracedListNode(at, clauses)),
-                ClassDeduction::Form::List);
-        else
-            deduced = ClassDeduction(context).deduced(
-                parts.allocated, at, clauses, ClassDeduction::Form::Direct);
-        if (!deduced)
-            return deduced.failure();
-        parts.allocated = *deduced;
-    }
-    bool dependent = parts.allocated.is_dependent() ||
-                     of_current_instantiation(parts.allocated.element_type()) ||
-                     (parts.count && parts.count->is_type_dependent());
-    for (Expression argument : placement)
-        dependent = dependent || argument.is_type_dependent();
-    for (Expression clause : clauses)
-        dependent = dependent || clause.is_type_dependent() ||
-                    converts_at_instantiation(clause.type(),
-                                              parts.allocated.element_type());
-    NewForm form{.placement = static_cast<uint8_t>(placement.size()),
-                 .written = parts.form,
-                 .counted = static_cast<bool>(parts.count),
-                 .dependent = dependent,
-                 .global = parts.global};
-    if (dependent) {
-        ScratchFrame<Expression> kept(context.scratch);
-        if (parts.count)
-            kept.append(*parts.count);
-        for (Expression argument : placement)
-            kept.append(argument);
-        for (Expression clause : clauses)
-            kept.append(clause);
-        /* /5: (T[] yields a pointer to T too) */
-        if (auto array = parts.allocated.as_array();
-            array && !array->has_bound() && !parts.count) {
-            form.unbounded = true;
-            parts.allocated = array->element();
-        }
-        /* [temp.dep.expr]/3: type-dependent when its type is */
-        return new (context) NewNode(at, context.pointer_to(parts.allocated),
-                                     form, kept.span(), none_value, none_value);
-    }
-    LambdaEscapes(context).allocated(at, parts.allocated);
-    /* /5: "When the allocated type is an array type, ... the new-expression
-       yields a pointer to the initial element (if any) of the array": a
-       typedef's array too */
-    if (!parts.count)
-        if (auto array = parts.allocated.as_array()) {
-            auto elements = new_array_bound(parts, *array, clauses);
-            if (!elements)
-                return elements.failure();
-            Expression bound = new (context)
-                LiteralExpression(at, Type::fundamental(context.size_type()),
-                                  *elements, LiteralCategory::Integer);
-            parts.count = bound;
-            parts.allocated = array->element();
-            form.counted = true;
-        }
+    if (parts.count)
+        return context.ill_formed(at, "dcl.type.class.deduct",
+                                  "cannot form array of deduced class "
+                                  "template specialization type");
+    Analysed<Type> deduced = parts.allocated;
+    if (parts.form == NewInitializerForm::Braced)
+        deduced = ClassDeduction(context).deduced(
+            parts.allocated, at,
+            Expression(new (context) BracedListNode(at, clauses)),
+            ClassDeduction::Form::List);
+    else
+        deduced = ClassDeduction(context).deduced(parts.allocated, at, clauses,
+                                                  ClassDeduction::Form::Direct);
+    if (!deduced)
+        return deduced.failure();
+    parts.allocated = *deduced;
+    return done;
+}
+
+/* a new-expression of a template, its operands kept for the instantiations */
+Expression
+ExpressionRules::new_in_template(const NewParts &parts, NewForm form,
+                                 const ScratchFrame<Expression> &placement,
+                                 const ScratchFrame<Expression> &clauses)
+{
     Type allocated = parts.allocated;
+    ScratchFrame<Expression> kept(context.scratch);
+    if (parts.count)
+        kept.append(*parts.count);
+    for (Expression argument : placement)
+        kept.append(argument);
+    for (Expression clause : clauses)
+        kept.append(clause);
+    /* /5: (T[] yields a pointer to T too) */
+    if (auto array = allocated.as_array();
+        array && !array->has_bound() && !parts.count) {
+        form.unbounded = true;
+        allocated = array->element();
+    }
+    /* [temp.dep.expr]/3: type-dependent when its type is */
+    return new (context) NewNode(parts.at, context.pointer_to(allocated), form,
+                                 kept.span(), none_value, none_value);
+}
+
+/* [expr.new]/1: an object of type `allocated`, or an array of them, may be
+   made */
+Checked ExpressionRules::may_be_allocated(Location at, Type allocated)
+{
     if (Checked made = TemplateRules(context).complete(allocated); !made)
-        return made.failure();
+        return made;
     /* /1: "This type shall be a complete object type, but not an abstract
        class type or array thereof" */
     if (allocated.as_reference())
@@ -398,18 +392,130 @@ ExpressionRules::new_values(NewParts parts,
             at, "expr.new", "allocation of incomplete type '{}'", allocated);
     Type object = allocated.element_type();
     auto c = object.as_class();
-    if (c) {
-        const std::array asked = {Type::of_class(*c)};
-        auto abstract =
-            trait_value(at, TypeTraitKind::IsAbstract, {asked.data(), 1});
-        if (!abstract)
-            return abstract.failure();
-        if (abstract->value() != ConstantValue{})
-            return context.ill_formed(at, "expr.new",
-                                      "allocating an object of abstract class "
-                                      "type '{}'",
-                                      object.unqualified());
+    if (!c)
+        return done;
+    const std::array asked = {Type::of_class(*c)};
+    auto abstract =
+        trait_value(at, TypeTraitKind::IsAbstract, {asked.data(), 1});
+    if (!abstract)
+        return abstract.failure();
+    if (abstract->value() != ConstantValue{})
+        return context.ill_formed(at, "expr.new",
+                                  "allocating an object of abstract class "
+                                  "type '{}'",
+                                  object.unqualified());
+    return done;
+}
+
+/* what `function`, the allocation function, tells of the call in `form` */
+Checked ExpressionRules::describe_allocation(Location at, Function function,
+                                             NewForm &form)
+{
+    ParameterList parameters = function.parameters();
+    /* [new.delete.placement]: the global functions that return their
+       argument */
+    bool global = function.scope().is_global();
+    if (global && parameters.size() == 2 && !parameters.variadic()) {
+        auto second = (*++parameters.begin()).type.as_pointer();
+        form.reserved = second && second->pointee() ==
+                                      Type::fundamental(FundamentalType::Void);
     }
+    /* /23: "If the allocation function is a non-allocating form ..., the
+       behavior is undefined if the allocation function returns null.
+       Otherwise, if the allocation function has a non-throwing exception
+       specification, ... the value of the new-expression is the null
+       pointer" */
+    if (Checked known = TemplateRules(context).exception_needed(function);
+        !known)
+        return known;
+    if (parameters.exception_state() != ExceptionState::Known)
+        return exception_unknown(at, function);
+    form.may_be_null = !form.reserved && parameters.non_throwing();
+    return done;
+}
+
+/* [expr.new]/24: "If any part of the object initialization described above
+   terminates by throwing an exception and a suitable deallocation
+   function can be found, the deallocation function is called" */
+Analysed<Optional<Function>>
+ExpressionRules::new_deallocation(const NewParts &parts, Function allocation,
+                                  Optional<Expression> initializer,
+                                  NewForm form)
+{
+    auto c = parts.allocated.element_type().as_class();
+    Optional<Function> deallocation;
+    bool throws = false;
+    if (initializer) {
+        auto throwing = initialization_throws(*initializer);
+        if (!throwing)
+            return throwing.failure();
+        throws = *throwing;
+    } else if (c) {
+        throws = default_construction_throws(*c);
+    }
+    /* ([class.access]: a class's own is checked, called or not) */
+    bool declared = c && !parts.global &&
+                    !class_deallocation_functions(
+                         context, *c,
+                         Name::allocation(true, static_cast<bool>(parts.count)))
+                         .empty();
+    if (!form.reserved && (throws || declared)) {
+        auto matching = placement_deallocation(parts, allocation);
+        if (!matching)
+            return matching.failure();
+        if (throws)
+            deallocation = *matching;
+    }
+    return deallocation;
+}
+
+/* [expr.new]/1, /6-/28, of the analysed parts */
+Analysed<Expression>
+ExpressionRules::new_values(NewParts parts,
+                            const ScratchFrame<Expression> &placement,
+                            const ScratchFrame<Expression> &clauses)
+{
+    Location at = parts.at;
+    if (parts.allocated.as_deduced_class())
+        if (Checked deduced = deduce_allocated(parts, clauses); !deduced)
+            return deduced.failure();
+    bool dependent = parts.allocated.is_dependent() ||
+                     of_current_instantiation(parts.allocated.element_type()) ||
+                     (parts.count && parts.count->is_type_dependent());
+    for (Expression argument : placement)
+        dependent = dependent || argument.is_type_dependent();
+    for (Expression clause : clauses)
+        dependent = dependent || clause.is_type_dependent() ||
+                    converts_at_instantiation(clause.type(),
+                                              parts.allocated.element_type());
+    NewForm form{.placement = static_cast<uint8_t>(placement.size()),
+                 .written = parts.form,
+                 .counted = static_cast<bool>(parts.count),
+                 .dependent = dependent,
+                 .global = parts.global};
+    if (dependent)
+        return new_in_template(parts, form, placement, clauses);
+    /* /5: "When the allocated type is an array type, ... the new-expression
+       yields a pointer to the initial element (if any) of the array": a
+       typedef's array too */
+    if (!parts.count)
+        if (auto array = parts.allocated.as_array()) {
+            auto elements = new_array_bound(parts, *array, clauses);
+            if (!elements)
+                return elements.failure();
+            Expression bound = new (context)
+                LiteralExpression(at, Type::fundamental(context.size_type()),
+                                  *elements, LiteralCategory::Integer);
+            parts.count = bound;
+            parts.allocated = array->element();
+            form.counted = true;
+        }
+    Type allocated = parts.allocated;
+    LambdaEscapes(context).allocated(at, allocated);
+    if (Checked checked = may_be_allocated(at, allocated); !checked)
+        return checked.failure();
+    Type object = allocated.element_type();
+    auto c = object.as_class();
     if (parts.count) {
         auto bound = array_bound(at, *parts.count, allocated);
         if (!bound)
@@ -437,60 +543,20 @@ ExpressionRules::new_values(NewParts parts,
     Function function = **allocation;
     form.initialized = static_cast<bool>(*initializer);
     form.replaceable = function.is_replaceable_allocation();
-    /* [new.delete.placement]: the global functions that return their
-       argument */
-    bool global = function.scope().is_global();
-    ParameterList parameters = function.parameters();
-    if (global && parameters.size() == 2 && !parameters.variadic()) {
-        auto second = (*++parameters.begin()).type.as_pointer();
-        form.reserved = second && second->pointee() ==
-                                      Type::fundamental(FundamentalType::Void);
-    }
-    /* /23: "If the allocation function is a non-allocating form ..., the
-       behavior is undefined if the allocation function returns null.
-       Otherwise, if the allocation function has a non-throwing exception
-       specification, ... the value of the new-expression is the null
-       pointer" */
-    if (Checked known = TemplateRules(context).exception_needed(function);
-        !known)
+    if (Checked known = describe_allocation(at, function, form); !known)
         return known.failure();
-    if (parameters.exception_state() != ExceptionState::Known)
-        return exception_unknown(at, function);
-    form.may_be_null = !form.reserved && parameters.non_throwing();
     if (parts.count && !form.reserved)
         form.cookie = rules.array_cookie(allocated);
-    /* /24: "If any part of the object initialization described above
-       terminates by throwing an exception and a suitable deallocation
-       function can be found, the deallocation function is called" */
-    Optional<Function> deallocation;
-    bool throws = false;
-    if (*initializer) {
-        auto throwing = initialization_throws(**initializer);
-        if (!throwing)
-            return throwing.failure();
-        throws = *throwing;
-    } else if (c) {
-        throws = default_construction_throws(*c);
-    }
-    /* ([class.access]: a class's own is checked, called or not) */
-    bool declared = c && !parts.global &&
-                    !class_deallocation_functions(
-                         context, *c,
-                         Name::allocation(true, static_cast<bool>(parts.count)))
-                         .empty();
-    if (!form.reserved && (throws || declared)) {
-        auto matching = placement_deallocation(parts, function);
-        if (!matching)
-            return matching.failure();
-        if (throws)
-            deallocation = *matching;
-    }
-    form.deallocated = static_cast<bool>(deallocation);
+    auto deallocation = new_deallocation(parts, function, *initializer, form);
+    if (!deallocation)
+        return deallocation.failure();
+    form.deallocated = static_cast<bool>(*deallocation);
     form.placement = static_cast<uint8_t>(converted.size());
     /* /28: a usual one frees what a new-expression without a new-placement
        allocated */
-    if (deallocation) {
-        auto usual = usual_parameters(*deallocation, allocation_types(context));
+    if (*deallocation) {
+        auto usual =
+            usual_parameters(**deallocation, allocation_types(context));
         form.placement_deallocation = !usual || form.placement != 0;
         if (!form.placement_deallocation) {
             form.deallocation_sized = usual->sized;
@@ -505,7 +571,7 @@ ExpressionRules::new_values(NewParts parts,
     for (Expression argument : converted)
         operands.append(argument);
     return new (context) NewNode(at, context.pointer_to(allocated), form,
-                                 operands.span(), function, deallocation);
+                                 operands.span(), function, *deallocation);
 }
 
 /* /8: an array's own bound, or "If the expression in the

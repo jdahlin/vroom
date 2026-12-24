@@ -611,26 +611,12 @@ uint8_t asm_register_take(CodegenContext *e, uint32_t *used)
     asm_fail(e, "out of general registers");
 }
 
-/* an input value that fits an immediate constraint cs: v as a constant */
-bool asm_immediate_fits(bool x64, const char *cs, const CodegenValue *v)
+/* an address in an immediate constraint cs */
+bool asm_address_fits(bool x64, const char *cs)
 {
-    const char *letters = asm_letters(x64).immediate;
-
-    for (const char *p = cs; *p; p++) {
-        if (!strchr(letters, *p))
-            continue;
-        if (v->kind == CodegenValueAddress) {
-            if (*p == 'i' || *p == 's' || *p == 'g')
-                return true;
-        } else if (*p == 'g') {
+    for (const char *p = cs; *p; p++)
+        if (strchr("isg", *p) && strchr(asm_letters(x64).immediate, *p))
             return true;
-        } else if (x64) {
-            if (*p != 's' && x64_asm_immediate_check(*p, v->integer))
-                return true;
-        } else if (codegen_constraint_immediate_fits(*p, v->integer)) {
-            return true;
-        }
-    }
     return false;
 }
 
@@ -749,17 +735,49 @@ uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg)
     return VIR_ASM_STAND_IN | reg << 27;
 }
 
-bool asm_immediate_letter(vir::Target target, char letter, int64_t value)
+bool asm_immediate(vir::Target target, const char *constraint, int64_t value,
+                   uint64_t bits, int64_t &printed)
 {
-    AsmLetters letters = asm_letters(target == vir::Target::X8664linux);
+    const bool x64 = target == vir::Target::X8664linux;
+    const char *letters = asm_letters(x64).immediate;
+    int64_t extended = value, zero_extended = value;
 
-    if (!letter || !strchr(letters.immediate, letter) || letter == 's')
-        return false;
-    if (letter == 'g')
-        return true;
-    if (target == vir::Target::X8664linux)
-        return x64_asm_immediate_check(letter, value);
-    return codegen_constraint_immediate_fits(letter, value);
+    if (bits < 64) {
+        const uint64_t top = static_cast<uint64_t>(value) << (64 - bits);
+        extended = static_cast<int64_t>(top) >> (64 - bits);
+        zero_extended = static_cast<int64_t>(top >> (64 - bits));
+    }
+    for (const char *p = constraint; *p; p++) {
+        if (!strchr(letters, *p) || *p == 's')
+            continue;
+        printed = extended;
+        if (strchr("ing", *p)) {
+            if (bits == 1)
+                printed = zero_extended;
+            return true;
+        }
+        if (x64) {
+            /* (only K and e are ranges of signed values) */
+            int64_t tested = zero_extended;
+            if (*p == 'K' || *p == 'e')
+                tested = extended;
+            if (x64_asm_immediate_check(*p, tested))
+                return true;
+            continue;
+        }
+        if (*p != 'J')
+            printed = zero_extended;
+        if (codegen_constraint_immediate_fits(*p, printed))
+            return true;
+    }
+    return false;
+}
+
+uint64_t asm_constant_bits(Scalar s)
+{
+    if (s == Scalar::Bool)
+        return 1;
+    return uint64_t{8} * scalar_size(s);
 }
 
 } // namespace gen
@@ -1205,8 +1223,25 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             o->reg = vir::VirRegisterNone;
             continue;
         }
-        if ((v.kind == CodegenValueConstant || v.kind == CodegenValueAddress) &&
-            asm_immediate_fits(x64, cs, &v)) {
+        vir::Target target = vir::Target::A64Linux;
+        if (x64)
+            target = vir::Target::X8664linux;
+        bool immediate = false;
+        if (v.kind == CodegenValueAddress) {
+            immediate = asm_address_fits(x64, cs);
+        } else if (v.kind == CodegenValueConstant) {
+            uint64_t bits = codegen_type_size(c, o->ast_type) * 8;
+            if (KIND(c, o->ast_type) == cc::AstTypeBool)
+                bits = 1;
+            int64_t printed = 0;
+            immediate =
+                (bits <= 64 || v.integer == static_cast<int64_t>(v.integer)) &&
+                ::codegen::gen::asm_immediate(
+                    target, cs, static_cast<int64_t>(v.integer), bits, printed);
+            if (immediate)
+                v.integer = printed;
+        }
+        if (immediate) {
             o->kind = A64AsmOperandImmediate;
             vir::Type ty = vir::Type::I64;
             if (v.kind == CodegenValueAddress)

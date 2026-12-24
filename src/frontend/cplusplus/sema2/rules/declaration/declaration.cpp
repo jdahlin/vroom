@@ -20,6 +20,7 @@
  * alternatives themselves)
  */
 #include "declarations.h"
+#include "symbol-pragmas.h"
 #include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
@@ -56,6 +57,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
     uint32_t errors = context.errors();
     Optional<Declaration> last = context.scope().last();
     PackNames own(context);
+    SymbolPragmaRules(context).before(written);
     analyse_declaration(written);
     if (holds)
         return;

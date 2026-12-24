@@ -26,7 +26,9 @@
  *     blend: how Skia's stages choose): by that vector's bits, one vpternlogd; and such a
  *     compare whose result is lanes again: the vector it compares;
  *   - an f64 copied to both halves where only the low one is read: itself (movq);
- *   - a broadcast of a constant: a constant vector; of a float's bits: of the float.
+ *   - a broadcast of a constant: a constant vector; of a float's bits: of the float;
+ *   - x + 2^31, 64 bits (half of a fixed-point number): x - -2^31, whose constant is an immediate;
+ *     x - 2^31 the same way.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
@@ -449,7 +451,7 @@ bool add_reassociate(Operators &operators, uint32_t q)
    bytes of a vector hold, is set */
 bool within_mask(const vir::Function *f, uint32_t v, uint64_t mask)
 {
-    const vir::Insn &in = f->insns[v];
+    const vir::Insn &in = f->insns[bits_of(f, v)];
     const uint32_t count = in.c >> 16 & 0xff;
     uint64_t left = 0;
 
@@ -467,7 +469,7 @@ bool within_mask(const vir::Function *f, uint32_t v, uint64_t mask)
     return !(left & ~mask);
 }
 
-/* pand with all ones, or with all that a shift leaves: the other operand (a shift by a constant
+/* pand or a vector's `and` with all ones, or with all that a shift leaves: the other operand (a shift by a constant
    ANDs its mask of the counts in range) */
 bool all_ones_and(Operators &operators, uint32_t q)
 {
@@ -475,7 +477,7 @@ bool all_ones_and(Operators &operators, uint32_t q)
     const vir::Insn &in = f->insns[q];
     int64_t k = 0;
 
-    if (!x64_x86_operator_is(in.c, "pand"))
+    if (in.op == vir::Op::X86 && !x64_x86_operator_is(in.c, "pand"))
         return false;
     for (int side = 0; side < 2; side++) {
         uint32_t mask = in.b, kept = in.a;
@@ -1021,6 +1023,119 @@ static uint32_t constants_broadcast(vir::Function *f)
     return made;
 }
 
+/* x + 2^31 or x - 2^31 in 64 bits: the one constant that is an immediate only once negated */
+static bool adds_half(const vir::Function *f, const vir::Insn &in)
+{
+    int64_t k = 0;
+    return (in.op == vir::Op::Add || in.op == vir::Op::Sub) &&
+           in.type == vir::Type::I64 && integer_constant(f, in.b, &k) &&
+           k == int64_t{1} << 31;
+}
+
+/* the sums of 2^31 as differences of -2^31, and the reverse; how many */
+static uint32_t halves_subtract(vir::Function *f)
+{
+    uint32_t made = 0;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        bool here = false;
+
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            here = here || adds_half(f, f->insns[q]);
+        if (!here)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            const vir::Insn in = f->insns[q];
+            if (!adds_half(f, in)) {
+                ed.copy(q);
+                continue;
+            }
+            const uint32_t k = ed.insert({.op = vir::Op::Iconst,
+                                          .type = vir::Type::I64,
+                                          .b = uint32_t{1} << 31,
+                                          .c = UINT32_MAX},
+                                         q);
+            vir::Op op = vir::Op::Sub;
+            if (in.op == vir::Op::Sub)
+                op = vir::Op::Add;
+            /* (no nsw: it says nothing of the other operation) */
+            ed.replace(
+                q,
+                ed.insert({.op = op, .type = vir::Type::I64, .a = in.a, .b = k},
+                          q));
+            made++;
+        }
+    }
+    if (made)
+        ed.finish();
+    return made;
+}
+
+/* a constant offset from a symbol that the code reaches without the GOT: symbol+offset(%rip) is
+   one address.  Through the GOT each offset would load the symbol's address again.  (16 MB: how
+   far from a symbol the small code model may reach, clang's limit too) */
+static bool symbol_offset(cc::Context *c, const vir::Function *f,
+                          const vir::Insn &in, int64_t *offset)
+{
+    constexpr int64_t OFFSET_END = int64_t{16} << 20;
+    int64_t k = 0;
+
+    /* (@symbol + 0 is an address made in front of a loop on purpose: address-clone.cpp) */
+    if (in.op != vir::Op::Ptradd || !integer_constant(f, in.b, &k) || !k)
+        return false;
+    const vir::Insn &symbol = f->insns[in.a];
+    if (symbol.op != vir::Op::Symaddr ||
+        CODEGEN_REFERENCE_KIND(symbol.a) >= CodegenReferenceTlsLe ||
+        codegen_symbol_needs_got(c, symbol.a))
+        return false;
+    const int64_t from = x64_vir_constant_bits(&symbol);
+    if (from < 0 || from >= OFFSET_END || k < -OFFSET_END || k >= OFFSET_END)
+        return false;
+    *offset = from + k;
+    return *offset >= 0 && *offset < OFFSET_END;
+}
+
+/* those sums as the symbol's address with an addend; how many */
+static uint32_t symbols_offset(cc::Context *c, vir::Function *f)
+{
+    uint32_t made = 0;
+    int64_t offset = 0;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        bool here = false;
+
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            here = here || symbol_offset(c, f, f->insns[q], &offset);
+        if (!here)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            const vir::Insn in = f->insns[q];
+            if (!symbol_offset(c, f, in, &offset)) {
+                ed.copy(q);
+                continue;
+            }
+            ed.replace(q, ed.insert({.op = vir::Op::Symaddr,
+                                     .type = vir::Type::Ptr,
+                                     .a = f->insns[in.a].a,
+                                     .b = static_cast<uint32_t>(offset),
+                                     .c = 0},
+                                    q));
+            made++;
+        }
+    }
+    if (made)
+        ed.finish();
+    return made;
+}
+
 /* one instruction for what several compute (above) */
 static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
 {
@@ -1044,12 +1159,18 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
             lane_minmax_combine(operators, q))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
-        if (f->insns[q].op == vir::Op::X86 &&
-            (minmax_combine(operators, q) || add_reassociate(operators, q) ||
-             all_ones_and(operators, q) || zeros_joined(operators, q) ||
-             shift_immediate(operators, q) || shift_by_zero(operators, q) ||
-             low_lane_reenter(operators, q) || lanes_again(operators, q) ||
-             float_broadcast(operators, q)))
+        if (f->insns[q].op == vir::Op::And &&
+            vir::type_is_vector(f->insns[q].type)) {
+            if (all_ones_and(operators, q))
+                changed++;
+        } else if (f->insns[q].op == vir::Op::X86 &&
+                   (minmax_combine(operators, q) ||
+                    add_reassociate(operators, q) ||
+                    all_ones_and(operators, q) || zeros_joined(operators, q) ||
+                    shift_immediate(operators, q) ||
+                    shift_by_zero(operators, q) ||
+                    low_lane_reenter(operators, q) ||
+                    lanes_again(operators, q) || float_broadcast(operators, q)))
             changed++;
     if (!vir::cfg_build(
             f)) /* (commutative_swap asks who goes to a loop's header) */
@@ -1117,14 +1238,16 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
 }
 
 /* the pass (pass-table.cpp's x86-operators row); whether it changed f */
-VPRIV bool x64_vir_operators_combine(vir::Function *f, bool sse41,
-                                     uint64_t *changes)
+VPRIV bool x64_vir_operators_combine(cc::Context *c, vir::Function *f,
+                                     bool sse41, uint64_t *changes)
 {
     const uint32_t constants = constants_broadcast(f);
     const bool combined = operators_combine(f, sse41, changes);
     const uint32_t lanes = low_lanes_last(f);
+    const uint32_t halves = halves_subtract(f);
+    const uint32_t symbols = symbols_offset(c, f);
 
-    *changes += constants + lanes;
-    return combined || constants || lanes;
+    *changes += constants + lanes + halves + symbols;
+    return combined || constants || lanes || halves || symbols;
 }
 } // namespace codegen

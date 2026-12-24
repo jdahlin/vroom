@@ -1,0 +1,27 @@
+format-strings.rs:2:25: error: the format string has more `{}` than arguments
+    2 | fn missing() { println!("{} {}", 1); }
+      |                         ^
+format-strings.rs:3:34: error: the format string has more `{}` than arguments
+    3 | fn missing_position() { println!("{0} {2}", 1, 2); }
+      |                                  ^
+format-strings.rs:4:33: error: argument never used
+    4 | fn unused() { println!("{}", 1, 2); }
+      |                                 ^
+format-strings.rs:5:45: error: argument never used
+    5 | fn unused_name() { println!("{}", 1, name = 2); }
+      |                                             ^
+format-strings.rs:6:30: error: unknown format trait `q`
+    6 | fn unknown_type() { println!("{:q}", 1); }
+      |                              ^
+format-strings.rs:7:27: error: invalid format string: unmatched `}` found
+    7 | fn unmatched() { println!("a } b"); }
+      |                           ^
+format-strings.rs:8:26: error: invalid format string: expected `}`
+    8 | fn unclosed() { println!("{:5", 1); }
+      |                          ^
+format-strings.rs:9:26: error: invalid format string: integer is too large
+    9 | fn too_wide() { println!("{:99999999}", 1); }
+      |                          ^
+format-strings.rs:10:39: error: format argument must be a string literal
+   10 | fn no_literal() { let s = "x"; print!(s); }
+      |                                       ^

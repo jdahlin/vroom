@@ -86,7 +86,7 @@ bool Emitter::build_thunk(vir::Function *f)
         if (returns && r.synthesis.result_adjustment)
             return_adjusted(v, x.type);
         else if (returns)
-            b->return_value(b->to_piece(v, result.scalar));
+            b->return_scalar(v, result.scalar);
         else
             b->return_void();
     }

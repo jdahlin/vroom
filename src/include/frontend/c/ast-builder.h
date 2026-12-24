@@ -25,6 +25,7 @@
  * name (codegen adds Darwin's underscore), a static local by its assembler
  * name (ast_builder_symbol_assembler_name), which is written as given.
  */
+#include <string_view>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -38,6 +39,9 @@ namespace cc
 /* a translation unit's AST, its tables made as C's are for o's target; p
    receives codegen's diagnostics and gives -g's lines */
 cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o);
+/* a pragma says that code may read or change the floating-point environment: no operation that
+   reads it is merged with another or moved past a call */
+void ast_builder_floating_environment(cc::Context *c);
 /* the AST to read (the first member of cc) */
 Ast *ast_builder_ast(cc::Context *c);
 /* generate code for the symbols added with ast_builder_toplevel (as
@@ -278,6 +282,9 @@ const cc::Options *ast_builder_options(const cc::Context *c);
    attribute and the command line) */
 bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
                                         const char *name);
+/* caller has all the x86 features that callee has (true for another target) */
+bool ast_builder_x86_features_within(const cc::Context *c, uint32_t callee,
+                                     uint32_t caller);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
 struct AstBuilderCatch {
@@ -427,6 +434,12 @@ inline void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
 {
     ast_builder_symbol_raw_data(c, s, bytes, size, nullptr, 0);
 }
+
+/* the bytes of the variable or string literal the code generator's number r
+   names; false: they are not known here (a variable of zeros, an external
+   one) */
+bool ast_builder_data(const cc::Context *c, uint32_t r, cc::RawData *out);
+std::string_view ast_builder_symbol_name(const cc::Context *c, uint32_t s);
 
 /* the same string with no node: the code generator's number of the string
    (the direct C++ builder, which refers to it by number) */

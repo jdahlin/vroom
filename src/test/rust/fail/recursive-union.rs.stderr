@@ -1,0 +1,6 @@
+recursive-union.rs:2:7: error: recursive type `U` has infinite size [E0072]
+    2 | union U {
+      |       ^
+recursive-union.rs:4:5: error: field must implement `Copy` or be wrapped in `ManuallyDrop<...>` to be used in a union [E0740]
+    4 |     b: U,
+      |     ^

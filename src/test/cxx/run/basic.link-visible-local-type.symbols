@@ -1,0 +1,19 @@
+_GLOBAL__sub_I_basic.link_visible_local_type.cpp local
+_Z10befriended8FriendlyZ5addervEUliE_ weak comdat
+_Z10used_aloneZ5alonevE3$_0 local
+_Z12unused_localZ6recordvE5Local global
+_Z14unused_closureZ5addervEUliE_ global
+_Z15unused_templatePZ4madeIiEDavE5Local global
+_Z5adderv weak comdat
+_Z5alonev global
+_Z6recordv weak comdat
+_Z8returnedv global
+_ZZ5addervENKUliE_clEi weak comdat
+_ZZ5alonevENK3$_0clEi local
+_ZZ6recordvEN5LocalC2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+deduced global
+main global
+object global
+variable global
