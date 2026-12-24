@@ -3133,8 +3133,11 @@ bool Class::has_several_default_constructors() const
    T (not inherited from a base class) or if" each direct non-variant
    non-static data member has a default member initializer or is of a
    const-default-constructible class type, and each direct base is
-   const-default-constructible (/7.4).  `asked`: the classes that are, each
-   asked once (one that is not ends the walk) */
+   const-default-constructible (/7.4).  /7.2: "if T is a union with at least
+   one non-static data member, exactly one variant member has a default
+   member initializer"; an anonymous one is a member of its class here, and
+   asked itself (/7.3).  `asked`: the classes that are, each asked once (one
+   that is not ends the walk) */
 static bool const_default_constructible(Class c,
                                         IndexSet<DeclarationIndex> &asked)
 {
@@ -3142,6 +3145,11 @@ static bool const_default_constructible(Class c,
         return c.default_constructor() || c.has_default_constructor_template();
     if (!asked.insert(c.index()))
         return true;
+    if (c.key() == ClassKey::Union)
+        for (Declaration d : c.members())
+            if (auto member = d.as_data_member();
+                member && member->has_default_initializer())
+                return true;
     for (BaseClass base : c.bases())
         if (!const_default_constructible(base.base, asked))
             return false;

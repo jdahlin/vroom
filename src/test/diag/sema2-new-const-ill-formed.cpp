@@ -43,3 +43,47 @@ template <class T> void make()
 }
 template void make<C>();
 template void make<A>();
+/* /7.2, /7.3: "exactly one variant member has a default member
+   initializer" */
+union U {
+    int a = 1;
+    float b;
+};
+struct P {
+    bool has = false;
+    union {
+        char none = 0;
+        double value;
+    };
+};
+template <class T> struct Box {
+    union {
+        char none = 0;
+        T value;
+    };
+};
+union Bad {
+    int a;
+    float b;
+};
+struct Two {
+    union {
+        int a = 1;
+        int b;
+    };
+    union {
+        int c;
+        int d;
+    };
+};
+static_assert(New<U> && New<P> && New<Box<int>> && !New<Bad> && !New<Two>);
+const U u;
+const P p;
+const Box<int> box;
+void variants()
+{
+    new const U[3];
+    new const Box<int>;
+    new const Bad;
+    new const Two;
+}

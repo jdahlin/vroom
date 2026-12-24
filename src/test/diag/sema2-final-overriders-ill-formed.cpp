@@ -52,3 +52,23 @@ template <class T, class U> struct Joined : T, U {};
 Joined<B, C> joined;
 Joined<B, G> fine;
 template <class T> struct Never : B, C {};
+/* an overrider that is refused is the only error */
+struct Static : B, C {
+    static void f();
+};
+struct Returns : B, C {
+    int f();
+};
+struct Final : virtual A {
+    void f() final;
+};
+struct OfFinal : B, Final {
+    void f();
+};
+/* (these override nothing) */
+struct Const : B, C {
+    void f() const;
+};
+struct Overload : B, C {
+    static void f(int);
+};

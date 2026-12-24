@@ -42,3 +42,23 @@ template <class U> struct P : A {
 };
 P<int> hides;
 P<long> overloads;
+/* (said of an instantiation, not of a template) */
+template <class U> struct Unused : A {
+    static void f();
+    struct Nested : A {
+        static void f();
+    };
+};
+template <class U> void unused()
+{
+    struct Local : A {
+        static void f()
+        {
+        }
+    };
+}
+template <class U> struct Constrained : A {
+    static void f()
+        requires(sizeof(U) == 4);
+};
+Constrained<int> constrained;

@@ -329,7 +329,7 @@ static void overriders_deleted_alike(Context &context, Class of)
     }
 }
 
-/* [class.virtual]/4, /13: the implicitly-declared destructor of `of`
+/* [class.virtual]/4, /7: the implicitly-declared destructor of `of`
    overrides a base's that is final */
 static void overrides_final_destructor(Context &context, Class of)
 {
@@ -404,7 +404,8 @@ Checked DeclarationRules::static_overrides_none(Context &context, Function f,
                                                 Class of)
 {
     OwnedArray<Function> overridden;
-    if (!f.trailing_requires_clause())
+    /* (a template's is declared by its instantiations) */
+    if (!of.is_pattern())
         overridden_functions(f, of, overridden);
     if (overridden.empty())
         return done;

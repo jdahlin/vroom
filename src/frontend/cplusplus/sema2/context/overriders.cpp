@@ -51,6 +51,31 @@ bool same_virtual_signature(Function a, Function b)
            (!a.name().is_conversion() || a.return_type() == b.return_type());
 }
 
+/* ... or would have, were the static one of them not static */
+static bool overrides_alike(Function a, Function b)
+{
+    if (a.is_static_member() || b.is_static_member())
+        return a.name() == b.name() &&
+               a.parameters().same_types(b.parameters());
+    return same_virtual_signature(a, b);
+}
+
+/* the function `c` itself declares that overrides alike with `f`; `refused`:
+   also one that is not virtual, as an error left it */
+static Optional<Function> declared_alike(Class c, Function f, bool refused)
+{
+    LookupResult named = LookupResult::in(c.members(), f.name());
+    for (auto at = named.begin(); at != named.end(); ++at) {
+        if (at.entry().is_using())
+            continue;
+        auto candidate = (*at).as_function();
+        if (candidate && (refused || candidate->is_virtual()) &&
+            overrides_alike(*candidate, f))
+            return candidate;
+    }
+    return none_value;
+}
+
 Optional<Function> same_virtual_function(Class c, Function f)
 {
     if (f.name().is_destructor()) {
@@ -59,19 +84,7 @@ Optional<Function> same_virtual_function(Class c, Function f)
             return destructor;
         return none_value;
     }
-    LookupResult named = LookupResult::in(c.members(), f.name());
-    for (auto at = named.begin(); at != named.end(); ++at) {
-        if (at.entry().is_using())
-            continue;
-        auto candidate = (*at).as_function();
-        if (!candidate || !candidate->is_virtual())
-            continue;
-        if (same_virtual_signature(*candidate, f) ||
-            (f.is_static_member() &&
-             candidate->parameters().same_types(f.parameters())))
-            return candidate;
-    }
-    return none_value;
+    return declared_alike(c, f, false);
 }
 
 /* the class a return type points or refers to */
@@ -213,7 +226,8 @@ void final_overriders(Class most_derived, const VirtualMember &member,
                       OwnedArray<VirtualMember> &out)
 {
     SubobjectPlace whole{.of = most_derived, .in = none_value, .within = 0};
-    if (!same_virtual_function(most_derived, *member.function))
+    /* (nor an overrider that was refused: that error is enough) */
+    if (!declared_alike(most_derived, *member.function, true))
         OverriderSearch(member).maximal(whole, out);
 }
 
