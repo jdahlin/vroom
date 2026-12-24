@@ -1,0 +1,25 @@
+vtest-expect exit=0
+10 6 7
+4 8 9
+[1, 1, 1] 1006 17 7
+1 2 3
+ten
+15 (15, 30, 19, 4) 8
+4 255
+15
+ne
+true
+ne
+true
+ne
+true
+true false
+ne
+true
+true
+false
+true false
+false true
+25
+6
+3

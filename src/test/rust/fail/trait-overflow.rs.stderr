@@ -1,0 +1,3 @@
+trait-overflow.rs:10:5: error: overflow evaluating whether this impl is meant [E0275]
+   10 | impl<T: K + L> K for W<T> {}
+      |     ^

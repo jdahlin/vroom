@@ -69,9 +69,13 @@ class ImpliedChecks
     template <class At>
     void require(At at, ScratchFrame<Expression> &requirements)
     {
-        for (uint32_t i = mark; i < list.size(); i++)
+        for (uint32_t i = mark; i < list.size(); i++) {
+            Type type = list[i].type;
+            if (list[i].expanded)
+                type = context.pack_expansion(type);
             requirements.append(new (context) RequirementNode(
-                at, RequirementNode::Implied{list[i].type}));
+                at, RequirementNode::Implied{type}));
+        }
         list.truncate(mark);
     }
 

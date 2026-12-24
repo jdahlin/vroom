@@ -1,0 +1,15 @@
+module-names.rs:34:14: error: `f` is ambiguous [E0659]
+   34 |     through::f();
+      |              ^
+module-names.rs:36:10: error: method `private` is private [E0624]
+   36 |     pair.private();
+      |          ^
+module-names.rs:37:11: error: function `associated` is private [E0624]
+   37 |     Pair::associated();
+      |           ^
+module-names.rs:38:16: error: tuple struct `Pair` has private fields: its constructor cannot be used here [E0423]
+   38 |     let made = Pair(2);
+      |                ^
+module-names.rs:40:19: error: no method named `clone` found for type `Plain` [E0599]
+   40 |     let _ = Plain.clone();
+      |                   ^
