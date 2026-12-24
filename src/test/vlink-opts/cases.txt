@@ -77,3 +77,4 @@ undefined-un3-o-sp-o|err|un3.o sp.o
 undefined-nope1-o-nope2-o|err|nope1.o nope2.o
 undefined-long-o-e-f|err|long.o -e f
 version|ver|--version
+ifunc-with-script|err|-T ../rt/link.ld ifunc-x64.o

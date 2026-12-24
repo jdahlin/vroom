@@ -212,7 +212,7 @@ template <typename Handle> class Declaring : public Handle
     void declare_linkage(Entity::Linkage declared) const;
     void define() const;
     /* one more declaration of it, at NODE */
-    void add_declaration(SyntaxRef node) const;
+    void add_declaration(SyntaxRef node, bool after_definition = false) const;
     /* its name bound in SCOPE (the scope's one binding of the name) */
     void bind_in(Scope scope) const;
     /* [basic.scope.hiding]/2: the class or enumeration name it hides */

@@ -156,9 +156,16 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
         obj::elf_reloc(o, w, x, p, type, a, x->v.add, c);
         return;
     }
+    if (!a && obj::x64_pcrel(type)) {
+        /* a distance to an address of its own: known when the code is
+           placed.  A relocation without a symbol, as MC's */
+        if (type == RX8664Plt32)
+            type = x->type = RX8664Pc32;
+        obj::elf_reloc(o, w, x, p, type, nullptr, 0, c);
+        return;
+    }
     if (!a) {
-        obj::x64_patch(o, x,
-                       obj::x64_pcrel(type) ? c - static_cast<int64_t>(p) : c);
+        obj::x64_patch(o, x, c);
         return;
     }
     if (obj::x64_pcrel(type) && !x->pad && type != RX8664Gotpcrel &&

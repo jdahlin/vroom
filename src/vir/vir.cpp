@@ -431,6 +431,13 @@ void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v)
     }
 }
 
+void debug_values_forget(vir::Function *f, uint32_t v)
+{
+    for (uint32_t i = 0; i < f->debug_value_count; i++)
+        if (f->debug_values[i].value == v)
+            f->debug_values[i].value = 0;
+}
+
 void debug_values_sort(vir::Function *f)
 {
     /* (std::stable_sort allocates: the position breaks ties instead) */

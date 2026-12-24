@@ -1153,6 +1153,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     const sema::Class cls = class_of(c);
     entity_table.add_declaration(cls, current_declaration);
     entity_table[cls].gnu_flags |= gnu.gnu_flags;
+    if (!entity_table[cls].gnu_flags.any(gnu_symbol_visibility_flags))
+        entity_table[cls].gnu_flags |= pragma_visibility(n.first_token());
     if (gnu.abi_tag)
         entity_table[cls].abi_tag = gnu.abi_tag;
     entity_table[cls].defined = true;
@@ -1892,6 +1894,10 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         if (visibility) {
             entity_table[k].gnu_flags -= gnu_visibility_flags;
             entity_table[k].gnu_flags |= visibility;
+        } else if (!entity_table[k].defined &&
+                   !entity_table[k].gnu_flags.any(
+                       gnu_symbol_visibility_flags)) {
+            entity_table[k].gnu_flags |= pragma_visibility(n.first_token());
         }
         return AnalysisResult::WellFormed;
     };

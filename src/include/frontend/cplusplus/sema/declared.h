@@ -147,9 +147,10 @@ template <typename Handle> inline void Declaring<Handle>::define() const
     this->record().defined = true;
 }
 template <typename Handle>
-inline void Declaring<Handle>::add_declaration(SyntaxRef node) const
+inline void Declaring<Handle>::add_declaration(SyntaxRef node,
+                                               bool after_definition) const
 {
-    writer->entity_table.add_declaration(this->id, node);
+    writer->entity_table.add_declaration(this->id, node, after_definition);
 }
 template <typename Handle>
 inline void Declaring<Handle>::bind_in(Scope scope) const

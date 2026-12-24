@@ -706,13 +706,14 @@ AnalysisResult SemanticAnalysis::declare_redeclaration(
                                    "declarations for a given entity "
                                    "shall agree",
                                    "dcl.stc");
+    const bool after_definition = prior.entity().defined;
     if (definition)
         declaration_of(prior).define();
     /* the bound a later declaration gives an array */
     if (type_table[type.unqualified()].kind == Type::Kind::Array &&
         type_table[type.unqualified()].bound_known)
         declaration_of(prior).declare_type(type);
-    declaration_of(prior).add_declaration(declaration);
+    declaration_of(prior).add_declaration(declaration, after_definition);
     declared_entity = prior;
     return AnalysisResult::WellFormed;
 }
