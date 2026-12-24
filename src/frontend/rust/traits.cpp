@@ -413,7 +413,7 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
 Match Program::is_callable(const TraitRef &wanted, bool commits)
 {
     Type *f = TypeTable::known(wanted.self());
-    if (f->is(Type::Kind::Unknown))
+    if (f->is_open())
         return Match::Several;
     List<Type *> parameters = f->arguments;
     if (f->is(Type::Kind::Definition)) {

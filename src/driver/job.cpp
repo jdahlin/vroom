@@ -520,6 +520,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.text = job->stdin_src;
     o.text_length = job->stdin_len;
     o.directory = env->cwd;
+    o.sysroot = job->sysroot;
     o.errfd = job->errfd;
     int failed = rust::compile(o, p, &co);
     if (pp::error_count(p))

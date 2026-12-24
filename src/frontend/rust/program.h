@@ -88,6 +88,8 @@ class Program
     Type *convert(const TypeSyntax &syntax, const Environment &in);
     /* the type a path of one or two segments names; null: none does (not
        reported) */
+    /* the language's own type of the name written at a place; null: none */
+    Type *language_type(Name name, Location at);
     Type *type_of_path(const Path &path, uint32_t segments,
                        const Environment &in);
     /* <of as some trait>::name; null: no impl has one */

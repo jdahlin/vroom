@@ -5,7 +5,9 @@
  * -O and run on this host; NAME.expect is, in vtest's
  * format, its exit status (101 after a panic) and output.  A comment
  * `rust-run-level: N` keeps a program to one level: what rustc's debug build
- * checks is checked at -O0 only.
+ * checks is checked at -O0 only.  With --sysroot=DIR among the --vflags core's
+ * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
+ * program with `rust-run-needs: core` runs only then.
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
  * diagnostics of NAME.rs.stderr.
@@ -39,7 +41,16 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         size_t length = 0;
         char *source = file_text(path, &length);
         const char *only = directive_text(source, "rust-run-level");
+        bool needs_core = directive_text(source, "rust-run-needs") != nullptr;
         free(source);
+        bool has_core = false;
+        for (int k = 0; k < o.vflags.n; k++)
+            has_core = has_core || !strncmp(o.vflags.v[k],
+                                            "--sysroot=", strlen("--sysroot="));
+        if (needs_core && !has_core) {
+            collector.drop(text_format("%s: needs core's sources", stem));
+            continue;
+        }
         if (only && !strchr(only, o.level[strlen(o.level) - 1])) {
             collector.drop(text_format("%s: another level's", stem));
             continue;

@@ -23,6 +23,9 @@ struct CompileOptions {
     size_t text_length = 0;
     /* the directory relative paths are read from; null: the process's */
     const char *directory = nullptr;
+    /* --sysroot: where core's own sources are looked for; null: nowhere, the
+       stand-in's are used */
+    const char *sysroot = nullptr;
     int errfd = 2;
 };
 

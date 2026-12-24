@@ -23,7 +23,8 @@ uint64_t integer_greatest(const Type &type)
     uint32_t bits = type.bits;
     if (type.is_signed)
         bits--;
-    return ~uint64_t{0} >> (64 - bits);
+    /* (no more of a 128-bit one is kept) */
+    return ~uint64_t{0} >> (64 - std::min(bits, 64u));
 }
 
 struct IntegerName {
@@ -37,6 +38,8 @@ static constexpr auto integer_names = std::to_array<IntegerName>({
     {.name = "i16", .bits = 16, .is_signed = true, .is_size = false},
     {.name = "i32", .bits = 32, .is_signed = true, .is_size = false},
     {.name = "i64", .bits = 64, .is_signed = true, .is_size = false},
+    {.name = "i128", .bits = 128, .is_signed = true, .is_size = false},
+    {.name = "u128", .bits = 128, .is_signed = false, .is_size = false},
     {.name = "isize", .bits = 64, .is_signed = true, .is_size = true},
     {.name = "u8", .bits = 8, .is_signed = false, .is_size = false},
     {.name = "u16", .bits = 16, .is_signed = false, .is_size = false},

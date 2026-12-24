@@ -13,6 +13,25 @@
 namespace rust
 {
 
+/* whether the sysroot has core's sources (rustup's rust-src).  path: the
+   stand-in's, as if it were next to them */
+static bool find_core(Unit &unit, const CompileOptions &options,
+                      const char *&path)
+{
+    constexpr std::string_view sources =
+        "/lib/rustlib/src/rust/library/core/src/";
+    if (!options.sysroot)
+        return false;
+    const char *directory =
+        unit.pool.text(options.sysroot, strlen(options.sysroot), sources.data(),
+                       sources.size(), "");
+    size_t length = strlen(directory);
+    if (!unit.is_readable(unit.pool.text(directory, length, "", 0, "lib.rs")))
+        return false;
+    path = unit.pool.text(directory, length, "", 0, "<core>");
+    return true;
+}
+
 /* core and the crate as modules, parsed, and their names bound */
 static bool read_crates(Unit &unit, const CompileOptions &options)
 {
@@ -24,9 +43,13 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     /* (alloc's part of the library is not there yet) */
     for (const char *name : {"core", "std"})
         unit.define(unit.externs, unit.intern(name))->submodule = unit.core;
-    std::string_view library = prelude_source();
-    parse_crate(unit, unit.add_source("<core>", library.data(), library.size()),
+    const char *path = "<core>";
+    bool has_core = find_core(unit, options, path);
+    std::string_view library = prelude_source(has_core);
+    parse_crate(unit, unit.add_source(path, library.data(), library.size()),
                 unit.core);
+    if (unit.errors)
+        return false;
     for (Module *m : unit.modules) {
         if (m->parent != unit.core)
             continue;

@@ -449,6 +449,12 @@ impl<T: ?Sized + Ord> Ord for &T { fn cmp(&self, other: &&T) -> Ordering { Ord::
 pub fn min<T: Ord>(a: T, b: T) -> T { a.min(b) }
 pub fn max<T: Ord>(a: T, b: T) -> T { a.max(b) }
 
+/* ---- functions ---- */
+
+#[lang = "fn_once"] pub trait FnOnce<Args> { type Output; }
+#[lang = "fn_mut"] pub trait FnMut<Args>: FnOnce<Args> {}
+#[lang = "fn"] pub trait Fn<Args>: FnMut<Args> {}
+
 /* ---- arithmetic operators ---- */
 
 #[lang = "add"] pub trait Add<Rhs = Self> { type Output; fn add(self, b: Rhs) -> Self::Output; }
@@ -482,6 +488,33 @@ impl<T: __Float> AddAssign for T { fn add_assign(&mut self, b: T) { *self += b; 
 impl<T: __Float> SubAssign for T { fn sub_assign(&mut self, b: T) { *self -= b; } }
 impl<T: __Float> MulAssign for T { fn mul_assign(&mut self, b: T) { *self *= b; } }
 impl<T: __Float> DivAssign for T { fn div_assign(&mut self, b: T) { *self /= b; } }
+/* ---- bit operators ---- */
+
+#[lang = "bitand"] pub trait BitAnd<Rhs = Self> { type Output; fn bitand(self, b: Rhs) -> Self::Output; }
+#[lang = "bitor"] pub trait BitOr<Rhs = Self> { type Output; fn bitor(self, b: Rhs) -> Self::Output; }
+#[lang = "bitxor"] pub trait BitXor<Rhs = Self> { type Output; fn bitxor(self, b: Rhs) -> Self::Output; }
+#[lang = "shl"] pub trait Shl<Rhs = Self> { type Output; fn shl(self, b: Rhs) -> Self::Output; }
+#[lang = "shr"] pub trait Shr<Rhs = Self> { type Output; fn shr(self, b: Rhs) -> Self::Output; }
+#[lang = "not"] pub trait Not { type Output; fn not(self) -> Self::Output; }
+#[lang = "bitand_assign"] pub trait BitAndAssign<Rhs = Self> { fn bitand_assign(&mut self, b: Rhs); }
+#[lang = "bitor_assign"] pub trait BitOrAssign<Rhs = Self> { fn bitor_assign(&mut self, b: Rhs); }
+#[lang = "bitxor_assign"] pub trait BitXorAssign<Rhs = Self> { fn bitxor_assign(&mut self, b: Rhs); }
+#[lang = "shl_assign"] pub trait ShlAssign<Rhs = Self> { fn shl_assign(&mut self, b: Rhs); }
+#[lang = "shr_assign"] pub trait ShrAssign<Rhs = Self> { fn shr_assign(&mut self, b: Rhs); }
+impl<T: __Integer> BitAnd for T { type Output = T; fn bitand(self, b: T) -> T { self & b } }
+impl<T: __Integer> BitOr for T { type Output = T; fn bitor(self, b: T) -> T { self | b } }
+impl<T: __Integer> BitXor for T { type Output = T; fn bitxor(self, b: T) -> T { self ^ b } }
+impl<T: __Integer> Shl for T { type Output = T; fn shl(self, b: T) -> T { self << b } }
+impl<T: __Integer> Shr for T { type Output = T; fn shr(self, b: T) -> T { self >> b } }
+impl<T: __Integer> Not for T { type Output = T; fn not(self) -> T { !self } }
+impl Ordering {
+    pub fn is_lt(self) -> bool { self == Ordering::Less }
+    pub fn is_le(self) -> bool { self != Ordering::Greater }
+    pub fn is_gt(self) -> bool { self == Ordering::Greater }
+    pub fn is_ge(self) -> bool { self != Ordering::Less }
+    pub fn is_eq(self) -> bool { self == Ordering::Equal }
+    pub fn is_ne(self) -> bool { self != Ordering::Equal }
+}
 )rust";
 
 static constexpr std::string_view traits = R"rust(
@@ -504,14 +537,6 @@ impl<T: PartialEq> PartialEq for [T] {
     }
 }
 impl<T: Eq> Eq for [T] {}
-impl Ordering {
-    pub fn is_lt(self) -> bool { self == Ordering::Less }
-    pub fn is_le(self) -> bool { self != Ordering::Greater }
-    pub fn is_gt(self) -> bool { self == Ordering::Greater }
-    pub fn is_ge(self) -> bool { self != Ordering::Less }
-    pub fn is_eq(self) -> bool { self == Ordering::Equal }
-    pub fn is_ne(self) -> bool { self != Ordering::Equal }
-}
 impl PartialOrd for str {
     fn partial_cmp(&self, other: &str) -> Option<Ordering> {
         self.as_bytes().partial_cmp(other.as_bytes())
@@ -532,26 +557,6 @@ pub fn __total<T: ?Sized + PartialOrd>(a: &T, b: &T) -> Ordering {
     match a.partial_cmp(b) { Some(order) => order, None => Ordering::Equal }
 }
 impl Ord for str { fn cmp(&self, other: &str) -> Ordering { __total(self, other) } }
-
-/* ---- bit operators ---- */
-
-#[lang = "bitand"] pub trait BitAnd<Rhs = Self> { type Output; fn bitand(self, b: Rhs) -> Self::Output; }
-#[lang = "bitor"] pub trait BitOr<Rhs = Self> { type Output; fn bitor(self, b: Rhs) -> Self::Output; }
-#[lang = "bitxor"] pub trait BitXor<Rhs = Self> { type Output; fn bitxor(self, b: Rhs) -> Self::Output; }
-#[lang = "shl"] pub trait Shl<Rhs = Self> { type Output; fn shl(self, b: Rhs) -> Self::Output; }
-#[lang = "shr"] pub trait Shr<Rhs = Self> { type Output; fn shr(self, b: Rhs) -> Self::Output; }
-#[lang = "not"] pub trait Not { type Output; fn not(self) -> Self::Output; }
-#[lang = "bitand_assign"] pub trait BitAndAssign<Rhs = Self> { fn bitand_assign(&mut self, b: Rhs); }
-#[lang = "bitor_assign"] pub trait BitOrAssign<Rhs = Self> { fn bitor_assign(&mut self, b: Rhs); }
-#[lang = "bitxor_assign"] pub trait BitXorAssign<Rhs = Self> { fn bitxor_assign(&mut self, b: Rhs); }
-#[lang = "shl_assign"] pub trait ShlAssign<Rhs = Self> { fn shl_assign(&mut self, b: Rhs); }
-#[lang = "shr_assign"] pub trait ShrAssign<Rhs = Self> { fn shr_assign(&mut self, b: Rhs); }
-impl<T: __Integer> BitAnd for T { type Output = T; fn bitand(self, b: T) -> T { self & b } }
-impl<T: __Integer> BitOr for T { type Output = T; fn bitor(self, b: T) -> T { self | b } }
-impl<T: __Integer> BitXor for T { type Output = T; fn bitxor(self, b: T) -> T { self ^ b } }
-impl<T: __Integer> Shl for T { type Output = T; fn shl(self, b: T) -> T { self << b } }
-impl<T: __Integer> Shr for T { type Output = T; fn shr(self, b: T) -> T { self >> b } }
-impl<T: __Integer> Not for T { type Output = T; fn not(self) -> T { !self } }
 
 /* ---- Option, Result ---- */
 
@@ -1382,14 +1387,8 @@ pub fn __range_out_of_bounds(start: usize, end: usize, length: usize, place: &st
 
 /* the modules a program names the library by.  The library itself is one that
    it cannot */
-static constexpr std::string_view facade = R"rust(
-}
-
-pub mod prelude {
-    pub use crate::__library::{Sized, Send, Sync, Copy, Eq, Clone, Default,
-        PartialEq, PartialOrd, Ord, Iterator, DoubleEndedIterator, drop};
-    pub use crate::__library::Option::{self, Some, None};
-    pub use crate::__library::Result::{self, Ok, Err};
+/* the end of __library, and the modules core's files are the others of */
+static constexpr std::string_view own_modules = R"rust(
 }
 pub mod marker { pub use crate::__library::{Sized, Send, Sync, Copy}; }
 pub mod clone { pub use crate::__library::Clone; }
@@ -1401,7 +1400,45 @@ pub mod ops {
     pub use crate::__library::{Add, Sub, Mul, Div, Rem, BitAnd, BitOr, BitXor,
         Shl, Shr, Neg, Not, AddAssign, SubAssign, MulAssign, DivAssign,
         RemAssign, BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign,
-        ShrAssign, Range, RangeInclusive, RangeFrom};
+        ShrAssign, Fn, FnMut, FnOnce, Range, RangeInclusive, RangeFrom};
+}
+)rust";
+
+/* the same with core's own files: what of them the rest here uses, and them */
+static constexpr std::string_view core_modules = R"rust(
+pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
+pub use crate::clone::Clone;
+pub use crate::default::Default;
+pub use crate::cmp::{PartialEq, Eq, PartialOrd, Ord, Ordering, Reverse, min, max};
+pub use crate::ops::*;
+}
+#[macro_use]
+mod internal_macros;
+pub mod marker;
+pub mod clone;
+pub mod default;
+pub mod cmp;
+pub mod ops {
+    mod arith;
+    mod bit;
+    mod function;
+    pub use self::arith::{Add, Sub, Mul, Div, Rem, Neg, AddAssign, SubAssign,
+        MulAssign, DivAssign, RemAssign};
+    pub use self::bit::{BitAnd, BitOr, BitXor, Shl, Shr, Not, BitAndAssign,
+        BitOrAssign, BitXorAssign, ShlAssign, ShrAssign};
+    pub use self::function::{Fn, FnMut, FnOnce};
+    pub use crate::__library::{Range, RangeInclusive, RangeFrom};
+}
+)rust";
+
+static constexpr std::string_view facade = R"rust(
+
+pub mod prelude {
+    pub use crate::__library::{Sized, Send, Sync, Copy, Eq, Clone, Default, Fn,
+        FnMut, FnOnce,
+        PartialEq, PartialOrd, Ord, Iterator, DoubleEndedIterator, drop};
+    pub use crate::__library::Option::{self, Some, None};
+    pub use crate::__library::Result::{self, Ok, Err};
 }
 pub mod option { pub use crate::__library::Option; }
 pub mod result { pub use crate::__library::Result; }
@@ -1435,26 +1472,39 @@ pub mod f32 {
 )rust";
 
 /* (a string literal has a limit of its own) */
-constexpr size_t source_size = numbers.size() + replaced.size() +
-                               traits.size() + sequences.size() +
-                               writing.size() + facade.size() + 1;
+using Parts = std::array<std::string_view, 7>;
 
-static consteval std::array<char, source_size> joined_source()
+template <size_t Size>
+static consteval std::array<char, Size> joined(const Parts &parts)
 {
-    std::array<char, source_size> joined{};
+    std::array<char, Size> text{};
     size_t n = 0;
-    for (std::string_view part :
-         {numbers, replaced, traits, sequences, writing, facade})
+    for (std::string_view part : parts)
         for (char c : part)
-            joined[n++] = c;
-    return joined;
+            text[n++] = c;
+    return text;
 }
 
-static constexpr auto source = joined_source();
-
-std::string_view prelude_source()
+static consteval size_t size_of(const Parts &parts)
 {
-    return {source.data(), source.size() - 1};
+    size_t size = 0;
+    for (std::string_view part : parts)
+        size += part.size();
+    return size;
+}
+
+static constexpr Parts own_parts = {numbers, replaced,    traits, sequences,
+                                    writing, own_modules, facade};
+static constexpr Parts core_parts = {numbers, {},           traits, sequences,
+                                     writing, core_modules, facade};
+static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
+static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
+
+std::string_view prelude_source(bool has_core)
+{
+    if (has_core)
+        return {core_source.data(), core_source.size()};
+    return {own_source.data(), own_source.size()};
 }
 
 } // namespace rust

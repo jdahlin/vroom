@@ -144,6 +144,8 @@ class TypeTable
 
     Type *integer(uint8_t bits, bool is_signed, bool is_size = false);
     /* bool, u8, f64, str, ...; null: not a type's name */
+    /* the language's own type of the name, or null; one of 128 bits is not
+       supported yet outside core (Program::language_type) */
     Type *named(Name name);
     Type *tuple(List<Type *> elements);
     Type *array(Type *element, uint64_t length);

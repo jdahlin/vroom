@@ -10,6 +10,12 @@ hobby project in the spirit of gccrs, not part of any release gate.
   `alloc` and `std`) sources that rustc ships, not to write another one.
   `prelude.cpp` is a stand-in so that programs could run before that; it does
   not grow, and goes file by file.
+- **How core's files get here**: `src/scripts/fetch-testsuites.sh rust-src`
+  unpacks them into `work/rust-src`, and `--sysroot=DIR` (rustc's meaning of
+  it) names the directory with `lib/rustlib/src/rust/library/core/src`.  The
+  files that compile are read from there as modules of `core`, the rest is
+  still the stand-in's.  Without them the stand-in has its own version of
+  their traits, so a program needs no sysroot.
 - **Library version 1.49**, the one gccrs works against: later ones use more
   unstable language (const traits, `rustc_intrinsic`, more specialization).
   `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256
@@ -32,6 +38,20 @@ Every path keeps the module it is written in, so it means the same wherever
 its function is instantiated.  A block is a module of its own whose names hide
 those around it.  Core is the first crate of every unit; `std` is another name
 of it.
+
+A trait's use is a `TraitRef`: the trait, Self and its other arguments.
+`Program::find_impl` (`traits.cpp`) says that none, one or several impls fit
+what is known of them so far; if one does, it fixes what was not known.  Where
+several do, the instance or associated type stays open in the checker, which
+asks again (`Checker::settle`) where it needs a type and at the end of the
+function, before and after a number is taken to be `i32` or `f64`.
+
+An associated constant is a function that returns its value.  Its uses are
+folded by `constant.cpp` where that can evaluate it, else they are calls.
+
+The compiler knows core's items by their `#[lang]` or
+`#[rustc_diagnostic_item]` name.  A function body of core that uses what is
+not supported yet is an error only where the function is used.
 
 A macro's call is matched token by token, all ways through a rule at once, as
 rustc does (`parse-macros.cpp`); what it becomes is a run of tokens that the
@@ -61,8 +81,14 @@ Functions, structs, tuples, enums, arrays, slices, `str`, references, raw
 pointers, function pointers, statics and constants; `match` with
 exhaustiveness, `if let` chains, `let else`, `?`, labelled loops, `for` over
 iterators; generics, traits with default methods and associated types,
-operator traits, `derive` of `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`;
+operator and comparison traits with any right side, `derive` of `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`;
 `println!` and the like with their options, `assert!`, `panic!`, `matches!`.
+
+Generic traits, with defaults for their arguments; `<T as Trait>::name` and
+`Trait::<A>::name`; associated constants, also in patterns and array lengths;
+bounds with `Output = T`, `?Sized`, `for<'a>`; `where` clauses on any type;
+supertraits with arguments; the `Fn` traits for functions and pointers to
+them.
 
 Modules, inline and in files (`#[path]` too); `use` with lists, globs, renames
 and re-exports; items and `use` in blocks; visibility of items, fields and
@@ -91,8 +117,8 @@ compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
 Refused with an error at the construct: `macro` items, `${count(x)}`, closures,
-generic traits, `impl Trait`, `dyn Trait`, associated constants, const
-generics, `<T as Trait>::`, slice patterns, 128-bit integers, `Drop`, and
+negative impls, `impl Trait`, `dyn Trait`, const
+generics, slice patterns, 128-bit integers, `Drop`, and
 everything on the heap (`String`, `Vec`, `Box`).
 
 ## Known gaps
@@ -108,7 +134,12 @@ Found by a review of the first version, not fixed yet:
 - `v++ -E x.rs` exits with 0 without doing anything.
 - An `f32` literal is rounded twice, through `f64`.
 - `{:?}` of a float such as 0.00001 does not switch to rustc's exponent form.
-- `Eq` is taken to hold where only `PartialEq` was asked for.
+- A trait's or an impl's own bounds are checked where it is used, not where it
+  is written, and an impl with generics is not compared with the types its
+  trait declares.  Impls that overlap are not reported.
+- A call that several impls fit is E0282, rustc's E0283.
+- What core's own files derive beyond the five supported traits (`Hash`,
+  `Default`, `PartialOrd`, `Ord`) is passed over.
 - A static's whole image is allocated in the compiler, however large.
 - The syntax tree has its own arena, not `common/region.h`'s.
 - Diagnostics are printed by `Unit::report`, not through `diag/`:
@@ -144,11 +175,12 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   `prelude.cpp`; a real file replaces its part there.
 - **R2** (done): `macro_rules!`.  All 171 definitions in 1.49's `core` are read
   without an error; most of their calls wait for R3.
-- **R3**: generic traits, associated constants, `<T as Trait>`, `?Sized`,
-  lang items in place of names known to `program.cpp`.  Then `marker.rs`,
-  `clone.rs`, `cmp.rs`, `default.rs` and `ops/arith.rs` replace the stand-in's
-  traits.
-- **R4**: closures and the `Fn` traits; `option.rs`, `result.rs`, `mem`,
+- **R3** (done): generic traits, associated constants, `<T as Trait>`,
+  `?Sized`, lang items in place of names known to `program.cpp` (three stay,
+  which 1.49 gives no such name: `Eq`, `Display`, `Iterator`).  With
+  `--sysroot`, `internal_macros.rs`, `marker.rs`, `clone.rs`, `cmp.rs`,
+  `default.rs` and `ops/{arith,bit,function}.rs` are core's own.
+- **R4**: closures; `option.rs`, `result.rs`, `mem`,
   `ptr`, and the iterators.
 - **R5**: `const fn` evaluation, const generics, 128-bit integers; `num`,
   `slice`, `str`, `char`.
@@ -160,6 +192,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
 
 `vtest rust-run -O N` (`src/test/rust/run`): programs with their output and
 exit status, at every level with VIR's verifier on.  `vtest rust-fail`
-(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  The expected output of every program was
-compared once, by hand, with rustc 1.101 nightly's; the tests run no other
-compiler.
+(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  Where
+`work/rust-src` exists, `rust-core-O0` and `-O2` run the same programs with
+core's own files; CI does not fetch them.  The expected output of every
+program was compared once, by hand, with rustc 1.101 nightly's; the tests run
+no other compiler.

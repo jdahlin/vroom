@@ -289,6 +289,17 @@ if(vtest_dep)
       vtest_suite(rust-run-O${level} "checks;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
                   -d ${OUT}/vtest-out/rust-run-O${level})
     endforeach()
+    # ... with core's own sources (src/scripts/fetch-testsuites.sh rust-src): registered where they exist
+    set(rust_sysroot "${SRC}/../work/rust-src/rust-src-1.49.0/rust-src")
+    if(DEFINED ENV{VROOM_WORK})
+      set(rust_sysroot "$ENV{VROOM_WORK}/rust-src/rust-src-1.49.0/rust-src")
+    endif()
+    if(EXISTS "${rust_sysroot}/lib/rustlib/src/rust/library/core/src/lib.rs")
+      foreach(level 0 2)
+        vtest_suite(rust-core-O${level} "x86;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify --sysroot=${rust_sysroot}"
+                    -d ${OUT}/vtest-out/rust-core-O${level})
+      endforeach()
+    endif()
   endif()
   vtest_suite(rust-fail "x86;vtest;fast" rust-fail -d ${OUT}/vtest-out/rust-fail)
   vtest_suite(rust-depfile "x86;vtest;fast" rust-depfile -d ${OUT}/vtest-out/rust-depfile)

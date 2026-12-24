@@ -185,6 +185,11 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     }
     std::array<char, PATH_MAX> gcc{}, libc{};
 
+    /* a Rust crate's sysroot is Rust's library: the C one is the host's */
+    std::array<char, PATH_MAX> rust{};
+    snprintf(rust.data(), rust.size(), "%s/lib/rustlib", sysroot);
+    if (*sysroot && port::path_access(rust.data(), port::ACCESS_READ) == 0)
+        sysroot = "";
     if (relocatable) {
         nostdlib = true;
         pie = false;

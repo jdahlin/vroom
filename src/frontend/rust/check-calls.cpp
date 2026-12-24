@@ -379,7 +379,14 @@ Type *Checker::check_call(Expression *e, Type *expected)
     } else {
         check(callee, nullptr);
     }
-    Type *t = settled(callee->type);
+    /* (a reference to a function is one: impl Fn for &F) */
+    uint32_t count = 0;
+    Type *t = peel(callee->type, count);
+    if (count &&
+        (t->is(Type::Kind::Definition) || t->is(Type::Kind::Function))) {
+        adjust(callee, Adjustment::Read, t);
+        callee->adjusted_count = count;
+    }
     if (t->is(Type::Kind::Definition)) {
         e->callee = t;
         if (t->function->is_unsafe)

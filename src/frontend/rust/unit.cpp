@@ -120,6 +120,16 @@ uint32_t Unit::add_source(const char *path, const char *text, size_t length)
     return sources.size() - 1;
 }
 
+bool Unit::is_readable(const char *path) const
+{
+    std::array<char, 4096> joined{};
+    const char *from = directory;
+    if (!from)
+        from = ".";
+    return port::vpath_join(from, path, joined.data(), joined.size()) &&
+           port::path_access(joined.data(), port::ACCESS_READ) == 0;
+}
+
 bool Unit::load(const char *path, uint32_t &source)
 {
     std::array<char, 4096> joined{};

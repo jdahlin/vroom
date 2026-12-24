@@ -199,6 +199,12 @@ class Unit
     uint32_t add_source(const char *path, const char *text, size_t length);
     /* the file added to the sources; false: it cannot be read (errno) */
     bool load(const char *path, uint32_t &source);
+    bool is_readable(const char *path) const;
+    /* (once the crate's own text is there) */
+    bool is_in_core(Location at) const
+    {
+        return at.at < sources[main_source].base;
+    }
     Place place_of(Location at) const;
     /* a token as it is written */
     std::string_view text_at(const Token &token) const;
@@ -233,6 +239,7 @@ class Unit
 
   private:
     const SourceText *place_of_source(Location at) const;
+
     void report(Location at, const char *code, const char *format,
                 va_list arguments);
     struct Reported {
@@ -248,7 +255,9 @@ class Unit
 bool sees(const Module *from, Visibility visibility);
 
 /* the stand-in core's Rust source */
-std::string_view prelude_source();
+/* has_core: the text for the directory of core's own sources, some of which
+   it has as modules */
+std::string_view prelude_source(bool has_core);
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);
