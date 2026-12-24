@@ -127,7 +127,10 @@ OperandEffects Effects::construction_effects(Class c)
         return {};
     if (auto declared = c.default_constructor())
         return call_effects(*declared);
-    /* [class.default.ctor]/1: a constructor template's specialization */
+    if (auto selected = c.selected_default_constructor())
+        return call_effects(*selected);
+    /* [class.default.ctor]/1: a constructor template's specialization, not
+       chosen yet: what its pattern says when that depends on nothing */
     Optional<Function> pattern;
     for (Declaration d : c.members())
         if (auto of = d.as_template())
@@ -137,7 +140,10 @@ OperandEffects Effects::construction_effects(Class c)
                     pattern = f;
     if (pattern) {
         OperandEffects found;
-        found.throwing = !pattern->parameters().non_throwing();
+        ParameterList parameters = pattern->parameters();
+        found.throwing =
+            !exception_state_usable(parameters.exception_state()) ||
+            !parameters.non_throwing();
         return found;
     }
     return subobject_construction(c, none_value);
