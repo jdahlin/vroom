@@ -2329,6 +2329,7 @@ sema2-allocation-function-visibility	compiles
 sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
+sema2-argument-names	compiles
 sema2-array-alignment	compiles
 sema2-array-bound-deduction	compiles
 sema2-array-bound-ordering	compiles
@@ -2471,6 +2472,7 @@ sema2-deduced-return-member-template	compiles
 sema2-deduced-return-member	compiles
 sema2-deduced-returns	compiles
 sema2-deduced-types	compiles
+sema2-deduced-value-packs	compiles
 sema2-deduction-constraint-names-member	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-access	compiles
@@ -2601,6 +2603,7 @@ sema2-hidden-parameters	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles
+sema2-implicit-align-val	compiles
 sema2-implicit-assignment-not-constexpr	compiles
 sema2-implied-subsumption	compiles
 sema2-indirect-calls	compiles
@@ -2777,6 +2780,7 @@ sema2-specialization-alignment	compiles
 sema2-specialization-once	compiles
 sema2-specialized-member-class-base	compiles
 sema2-specialized-overload	compiles
+sema2-specialized-value-packs	compiles
 sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-assert-waits-for-instantiation	compiles
@@ -2801,6 +2805,7 @@ sema2-temp.constr-trailing-requires-member	compiles
 sema2-template-address-beside-functions	compiles
 sema2-template-argument-conversion	compiles
 sema2-template-argument-growth	compiles
+sema2-template-block-functions	compiles
 sema2-template-calls-member-template	compiles
 sema2-template-member-definitions	compiles
 sema2-template-storage-class	compiles

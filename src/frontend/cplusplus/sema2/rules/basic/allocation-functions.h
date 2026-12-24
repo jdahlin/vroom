@@ -31,6 +31,10 @@ class AllocationRules
     /* [basic.stc.dynamic]/2: the implicitly declared global functions
        (those with std::align_val_t once it is declared) */
     void implicit_declarations(Location at);
+    /* [impl.clang]: std::align_val_t, "implicitly declared" with the
+       aligned functions where a new-expression needs it and the program has
+       not declared it */
+    void declare_alignment(Location at);
     /* [expr.new]/12, [expr.delete]/9: the functions `name` finds in the
        scope of class `c`, when it has one and one is found, else in the
        global scope */

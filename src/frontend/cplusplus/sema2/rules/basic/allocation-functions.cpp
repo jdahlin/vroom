@@ -273,6 +273,18 @@ void AllocationRules::implicit_declarations(Location at)
         context.allocation_declared = Context::AllocationDeclared::Aligned;
 }
 
+/* [support.dynamic]: enum class align_val_t : size_t {}; */
+void AllocationRules::declare_alignment(Location at)
+{
+    if (!allocation_types(context).align) {
+        EnteredScope std_(context, context.std_namespace(at).members());
+        LinkageSpecified language(context, false, false);
+        context.declare_enumeration(at, context.name_of("align_val_t"), true,
+                                    context.size_type(), context.size_type());
+    }
+    implicit_declarations(at);
+}
+
 Analysed<AllocationRules::Found>
 AllocationRules::lookup(Name name, Optional<Class> c, Location at)
 {

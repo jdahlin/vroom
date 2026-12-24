@@ -281,6 +281,8 @@ class InitializationRules
     /* [dcl.init]/16: direct-initialization, which an explicit conversion
        function converts for too ([class.conv.fct]/2) */
     bool direct = false;
+    /* [dcl.init.ref]/5.4: what is initialized is a reference's temporary */
+    bool reference_temporary = false;
     /* [over.match.ctor]/1: copy-initialization, for which "the candidate
        functions are all of the converting constructors" */
     bool converting = false;

@@ -700,6 +700,23 @@ inline SyntaxElement abstract_pack_operator(PtrAbstractDeclarator d)
         return {};
     return d[0];
 }
+/* [ext:clang_unnamed_parenthesized_pack]: the `...` that ends the
+   ptr-abstract-declarator in parentheses, however deep ({}: none) */
+inline SyntaxElement parenthesized_pack(SyntaxRef declarator,
+                                        bool inside = false)
+{
+    SyntaxElement found;
+    for (SyntaxElement e : declarator.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftParenthesis))
+            inside = true;
+        else if (inside && e.is(PreprocessingOpOrPunc::Ellipsis))
+            found = e;
+        else if (!e.is_token() && !found &&
+                 PtrAbstractDeclarator::accepts(e.kind()))
+            found = parenthesized_pack(SyntaxRef(e), inside);
+    }
+    return found;
+}
 inline SyntaxElement abstract_inner(PointerAbstractDeclarator d)
 {
     /* (an abstract-pack-declarator's `...` is none) */

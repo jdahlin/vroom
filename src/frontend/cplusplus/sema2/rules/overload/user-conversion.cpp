@@ -270,7 +270,7 @@ Analysed<UserConversion> UserConversionRules::to_class(Expression a, Type to)
 {
     OwnedArray<ViableConversion> candidates;
     OneArgument which = OneArgument::Converting;
-    if (direct)
+    if (direct && !by_converting_constructor)
         which = OneArgument::Direct;
     if (Checked found = InitializationRules(
                             context, {.kind = InitializedEntity::Kind::Variable,

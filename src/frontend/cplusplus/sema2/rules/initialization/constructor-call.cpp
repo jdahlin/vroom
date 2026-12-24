@@ -663,8 +663,10 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     if (!destination.is_complete())
         return context.not_yet(initializer.where(), "dcl.init",
                                "a conversion to an incomplete class");
-    auto chosen =
-        UserConversionRules(context, direct).to_class(initializer, destination);
+    UserConversionRules conversions(context, direct);
+    conversions.by_converting_constructor = reference_temporary;
+    reference_temporary = false;
+    auto chosen = conversions.to_class(initializer, destination);
     if (!chosen)
         return chosen.failure();
     if (!chosen->function)

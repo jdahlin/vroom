@@ -1009,6 +1009,8 @@ struct DeclaratorFacts {
     /* in: no type-specifier is before the declarator, as only a
        constructor, destructor or conversion function has it */
     bool typeless = false;
+    /* in: inside a declarator's parentheses */
+    bool parenthesized = false;
     /* the declarator-id names a constructor ([class.ctor]/1) */
     bool constructor = false;
     /* the declarator-id, if there is one (an abstract-declarator has none) */

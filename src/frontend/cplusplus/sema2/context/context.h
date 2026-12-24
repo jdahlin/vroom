@@ -21,7 +21,7 @@
 #include "../storage/storage.h"
 #include "analysed.h"
 #include "diagnostics.h"
-#include "evaluation/member-pointer-value.h"
+#include "../storage/member-pointer-value.h"
 #include "measurement.h"
 #include "restore.h"
 #include "source.h"
@@ -823,6 +823,9 @@ class Context : public Diagnostics
     OwnedArray<HiddenDefault> hidden_defaults;
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
+    /* the same, of parameters no function has yet */
+    void set_default_argument(FunctionParameters list, uint32_t i,
+                              Expression value);
     void drop_parameters(FunctionParameters list);
     /* [ext:clang_deleted_function_message]: ": message" of the deleted
        function `f`, or nothing */
@@ -1004,6 +1007,13 @@ class Context : public Diagnostics
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);
+    /* std, declared at `at` if the program has not: lookup finds that one
+       once a namespace-definition declares it */
+    Namespace std_namespace(Location at);
+    Optional<Namespace> undeclared_std() const
+    {
+        return implicit_std;
+    }
     /* [temp.local]/6: the region of a template-declaration's parameters,
        in the current scope, its named parameters declared in it */
     Scope
@@ -1803,8 +1813,8 @@ class Context : public Diagnostics
         Carried by = Carried::Result;
     };
     OwnedArray<CarriedType> carried;
-    /* std, declared for std::__va_list alone: a namespace-definition of
-       std reveals it */
+    /* std, declared for std::__va_list or std::align_val_t alone: a
+       namespace-definition of std reveals it */
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */

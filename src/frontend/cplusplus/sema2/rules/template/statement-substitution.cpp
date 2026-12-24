@@ -807,6 +807,11 @@ Checked Substitution::destroyed(Variable instance)
    whose type depends on a template parameter: the specialization's */
 Checked Substitution::block_function(Function pattern)
 {
+    /* (declared again in the same block: the pattern's default arguments are
+       those of both declarations) */
+    for (const Binding &made : bindings)
+        if (made.from == Declaration(pattern))
+            return done;
     Location at = pattern.where();
     auto returns = type(pattern.declared_return_type());
     if (!returns)
@@ -818,6 +823,18 @@ Checked Substitution::block_function(Function pattern)
             return substituted.failure();
         made = *substituted;
     }
+    /* (each default argument with the declaration: its scope is the body) */
+    uint32_t i = 0;
+    if (made)
+        for (Parameter parameter : context.parameter_list(*made)) {
+            uint32_t of = i++;
+            if (!parameter.default_argument)
+                continue;
+            auto value = initializer(*parameter.default_argument);
+            if (!value)
+                return value.failure();
+            context.set_default_argument(*made, of, *value);
+        }
     if (!made)
         return context.ill_formed(at, "temp.inst",
                                   "a function's type invalid with the "

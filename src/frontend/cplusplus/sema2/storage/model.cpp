@@ -4,6 +4,7 @@
 #include "expression-shape.h"
 #include "storage.h"
 #include "constant-address.h"
+#include "member-pointer-value.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
 #include "frontend/sema2-x86-builtins.h"
@@ -3846,10 +3847,15 @@ ExpressionIndex Type::pack_index() const
         home->compound_types[*stored_.compound_record()].bound);
 }
 
-Declaration Specialization::argument_referent(uint32_t i) const
+Optional<Declaration> Specialization::argument_referent(uint32_t i) const
 {
-    return {*home,
-            ConstantAddress::from_value(argument(i).kept()).declaration()};
+    if (argument_type(i).as_member_pointer())
+        return MemberPointerValue::member(*home, argument(i).kept());
+    ConstantAddress address = ConstantAddress::from_value(argument(i).kept());
+    if (address.base() != ConstantAddress::Base::Variable &&
+        address.base() != ConstantAddress::Base::Function)
+        return {};
+    return Declaration(*home, address.declaration());
 }
 
 Template Template::origin() const
@@ -3885,6 +3891,20 @@ Template Template::definition() const
 Template Specialization::argument_template(uint32_t i) const
 {
     return {*home, argument(i).template_index()};
+}
+
+bool Specialization::typed_argument(uint32_t i) const
+{
+    Template of = this->of();
+    if (i >= of.parameter_count())
+        return false;
+    TemplateParameter parameter = of.parameter(i);
+    if (parameter.kind != TemplateParameterKind::NonType)
+        return false;
+    Type type = Type::bound(*home, parameter.type);
+    if (auto pattern = type.as_pack_expansion())
+        type = *pattern;
+    return type.has_placeholder();
 }
 
 Specialization Specialization::elements(uint32_t i) const

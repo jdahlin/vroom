@@ -67,10 +67,11 @@ class PrettyNames final : public TypeNaming
     void append_class(DiagnosticText &out, Class c) const;
     /* the scopes `d` is a member of as the arguments' types name them */
     void append_scopes(DiagnosticText &out, Declaration d) const;
-    void append_argument(DiagnosticText &out, Specialization s,
-                         uint32_t i) const;
-    void append_arguments(DiagnosticText &out, Specialization s,
-                          uint32_t count) const;
+    /* (`typed`: a value with its type) */
+    void append_argument(DiagnosticText &out, Specialization s, uint32_t i,
+                         bool typed) const;
+    void append_arguments(DiagnosticText &out, Specialization s, uint32_t count,
+                          Optional<bool> pack_typed) const;
 
   private:
     Context &context;
@@ -113,7 +114,7 @@ uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
 }
 
 void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
-                                  uint32_t i) const
+                                  uint32_t i, bool typed) const
 {
     TemplateArgument argument = s.argument(i);
     switch (argument.kind) {
@@ -123,56 +124,23 @@ void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
         break;
     case TemplateArgumentKind::Value: {
         Type type = s.argument_type(i);
-        if (type.fundamental_type() == FundamentalType::Bool) {
-            if (argument.kept())
-                out.append("true");
-            else
-                out.append("false");
+        if (type.is_integral() || type.as_enumeration()) {
+            context.append_integral_argument(out, s.argument_value(i), type,
+                                             typed);
             break;
         }
-        if (auto enumeration = type.as_enumeration()) {
-            ConstantValue held = s.argument_value(i);
-            for (Enumerator e : enumeration->enumerators())
-                if (e.value() == held) {
-                    append(out, e);
-                    return;
-                }
-            out.append("(");
-            append(out, *enumeration);
-            out.append(")");
-            context.append_value(out, held, type.representation());
+        if (s.argument_value(i).low == 0) {
+            out.append("nullptr");
             break;
         }
-        if (!type.is_integral()) {
-            if (s.argument_value(i).low == 0) {
-                out.append("nullptr");
-                break;
-            }
-            if (type.as_pointer())
-                out.append("&");
-            append(out, s.argument_referent(i));
+        auto named = s.argument_referent(i);
+        if (!named) {
+            out.append("<expr>");
             break;
         }
-        context.append_value(out, s.argument_value(i), type.fundamental_type());
-        switch (type.fundamental_type()) {
-        case FundamentalType::UnsignedInt:
-            out.append("U");
-            break;
-        case FundamentalType::LongInt:
-            out.append("L");
-            break;
-        case FundamentalType::UnsignedLongInt:
-            out.append("UL");
-            break;
-        case FundamentalType::LongLongInt:
-            out.append("LL");
-            break;
-        case FundamentalType::UnsignedLongLongInt:
-            out.append("ULL");
-            break;
-        default:
-            break;
-        }
+        if (type.as_pointer() || type.as_member_pointer())
+            out.append("&");
+        append(out, *named);
         break;
     }
     case TemplateArgumentKind::Expression:
@@ -184,7 +152,7 @@ void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
     case TemplateArgumentKind::Pack: {
         Specialization elements = s.elements(i);
         out.append("<");
-        append_arguments(out, elements, elements.argument_count());
+        append_arguments(out, elements, elements.argument_count(), typed);
         out.append(">");
         break;
     }
@@ -195,7 +163,8 @@ void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
 
 /* the first `count` arguments of `s`, a pack's elements among them */
 void PrettyNames::append_arguments(DiagnosticText &out, Specialization s,
-                                   uint32_t count) const
+                                   uint32_t count,
+                                   Optional<bool> pack_typed) const
 {
     bool first = true;
     for (uint32_t i = 0; i < count; i++) {
@@ -205,11 +174,14 @@ void PrettyNames::append_arguments(DiagnosticText &out, Specialization s,
         if (!first)
             out.append(", ");
         first = false;
+        bool typed = pack_typed.value_or(false);
+        if (!pack_typed)
+            typed = s.typed_argument(i);
         if (s.argument(i).kind == TemplateArgumentKind::Pack)
-            append_arguments(out, s.elements(i),
-                             s.elements(i).argument_count());
+            append_arguments(out, s.elements(i), s.elements(i).argument_count(),
+                             typed);
         else
-            append_argument(out, s, i);
+            append_argument(out, s, i, typed);
     }
 }
 
@@ -225,7 +197,7 @@ void PrettyNames::append_class(DiagnosticText &out, Class c) const
         out.append("(unnamed struct)");
     if (auto s = c.specialization()) {
         out.append("<");
-        append_arguments(out, *s, shown_arguments(c, *s));
+        append_arguments(out, *s, shown_arguments(c, *s), none_value);
         out.append(">");
     }
 }
@@ -406,7 +378,11 @@ static void append_bindings(Context &context, const PrettyNames &names,
             out.append_integer(i + 1, false);
         }
         out.append(" = ");
-        names.append_argument(out, s, i);
+        /* [impl.clang] a function template's may be overloaded by its
+           parameters' types */
+        names.append_argument(out, s, i,
+                              s.typed_argument(i) ||
+                                  of.pattern()->as_function().has_value());
     }
 }
 

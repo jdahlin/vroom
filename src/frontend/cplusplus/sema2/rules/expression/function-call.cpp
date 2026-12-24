@@ -396,6 +396,10 @@ bool ExpressionRules::waits_for_instantiation(
                 decides || (!f->is_static_member() && of && of->is_pattern()) ||
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
+            /* (a block's declaration of a function of this type) */
+            decides =
+                decides || (!of && f->scope().kind() == ScopeKind::Namespace &&
+                            DeclarationRules::has_dependent_type(*f));
             ranking.add(*f, arguments.size());
         } else if (d.as_base_using()) {
             /* ([namespace.udecl]/20: what a dependent base has of it) */

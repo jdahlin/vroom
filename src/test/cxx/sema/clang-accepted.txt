@@ -4426,6 +4426,7 @@ SemaTemplate/operator-template.cpp:13 -std=c++2a
 SemaTemplate/overload-candidates.cpp:63 -std=c++11
 SemaTemplate/overload-candidates.cpp:63 -std=c++98
 SemaTemplate/overload-candidates.cpp:63 -std=gnu++17
+SemaTemplate/pack-deduction.cpp:163 -std=c++11
 SemaTemplate/pack-deduction.cpp:205 -std=c++11
 SemaTemplate/pack-deduction.cpp:220 -std=c++11
 SemaTemplate/partial-order.cpp:88 -std=c++26

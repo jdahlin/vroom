@@ -57,6 +57,13 @@ Optional<Function> DeclarationRules::earlier_function(Scope target, Name name,
         if (auto function = previous.as_function();
             function && function->parameters() == parameters)
             earlier = function;
+    /* (a template's own, which each instantiation declares again, is found
+       in its block alone) */
+    for (Declaration here : context.declarations_here(name))
+        if (auto function = here.as_function();
+            function && !function->object_class() &&
+            function->parameters() == parameters)
+            earlier = function;
     if (!earlier)
         earlier = context.hidden_friend(target, name, parameters);
     return earlier;
@@ -110,12 +117,21 @@ Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
 }
 
 /* [temp.dep.type]/9: whether the function's type is dependent */
-static bool has_dependent_type(Function function)
+bool DeclarationRules::has_dependent_type(Function function)
 {
     bool dependent = function.declared_return_type().is_dependent();
     for (Parameter parameter : function.parameters())
         dependent = dependent || parameter.type.is_dependent();
     return dependent;
+}
+
+/* whether a declaration of the current block is `function`'s */
+bool DeclarationRules::declared_here(Function function) const
+{
+    bool found = false;
+    for (Declaration here : context.declarations_here(function.name()))
+        found = found || here == Declaration(function);
+    return found;
 }
 
 Analysed<Function>
@@ -137,13 +153,14 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
     bool defaulted = false;
     for (Parameter parameter : parameters)
         defaulted = defaulted || parameter.has_default;
-    if (defaulted && context.scope().is_templated())
-        return context.not_yet(id, "dcl.fct.default",
-                               "a default argument of a block-scope function "
-                               "declaration in a template");
+    /* (default arguments of a template's body are its pattern's alone: each
+       instantiation makes its own) */
+    bool pattern = defaulted && context.scope().is_templated();
     Scope target = innermost_namespace(context.scope());
     Name name = declared_name(meaning);
     Optional<Function> earlier = earlier_function(target, name, parameters);
+    if (pattern && earlier && !declared_here(*earlier))
+        earlier = none_value;
     bool first = !earlier;
     if (first)
         earlier = context.declare_hidden_function(
@@ -151,15 +168,14 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
             specifiers.constexpr_.kind);
     if (first)
         LinkageRules(context).declared(*earlier);
+    if (first && pattern)
+        Function(*earlier).mark_befriended_pattern(context);
     if (!first)
         if (Checked same = redeclares(id, *earlier, returns, parameters,
                                       specifiers.constexpr_.kind);
             !same)
             return same.failure();
-    bool again = false;
-    for (Declaration here : context.declarations_here(name))
-        again = again || here == Declaration(*earlier);
-    if (!again)
+    if (!pattern && !declared_here(*earlier))
         context.hide_default_arguments(*earlier, !first);
     if (Checked merged =
             merge_default_arguments(context, *earlier, meaning.parameters);
@@ -169,7 +185,8 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
             block_name(context, context.location(id), *earlier);
         !introduced)
         return introduced.failure();
-    if (context.scope().is_templated() && has_dependent_type(*earlier))
+    if (context.scope().is_templated() &&
+        (pattern || has_dependent_type(*earlier)))
         context.block_functions.append(earlier->index());
     return *earlier;
 }
@@ -188,10 +205,17 @@ DeclarationRules::instantiated_block_function(Function pattern, Type returns,
         return context.ill_formed(at, "over.load",
                                   "functions that differ only in their "
                                   "return type cannot be overloaded");
-    if (!function)
+    bool first = !function;
+    if (first)
         function =
             context.declare_hidden_function(target, at, pattern.name(), returns,
                                             made, pattern.constexpr_kind());
+    /* [dcl.fct.default]/4 */
+    if (!declared_here(*function))
+        context.hide_default_arguments(*function, !first);
+    if (Checked merged = add_default_arguments(context, *function, made);
+        !merged)
+        return merged.failure();
     if (Checked introduced = block_name(context, at, *function); !introduced)
         return introduced.failure();
     return *function;

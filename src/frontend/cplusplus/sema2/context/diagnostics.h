@@ -79,6 +79,17 @@ class TypeNaming
     ~TypeNaming() = default;
 };
 
+/* [lex.icon]/2 Table 8's suffix of a literal of `type`, as clang prints it
+   ("": int's or a type without one) */
+const char *integer_suffix(FundamentalType type);
+
+/* one of the character types of [basic.fundamental]/7, /8 */
+bool is_character(FundamentalType type);
+
+/* [lex.ccon]: the character-literal of `type` with the value `v`, as clang
+   prints it */
+void append_character(DiagnosticText &out, uint64_t v, FundamentalType type);
+
 /* (a SourceReader: a diagnostic is at a place in the source) */
 class Diagnostics : public SourceReader
 {
@@ -93,6 +104,12 @@ class Diagnostics : public SourceReader
        it */
     void append_value(DiagnosticText &out, ConstantValue value,
                       FundamentalType type) const;
+    /* [impl.clang] `value` of the integral or enumeration type `type` as a
+       template-argument: a character's literal, an enumerator, a number;
+       `typed`: with its type, 1U or (short)1, as a parameter of placeholder
+       type needs it to tell arguments apart */
+    void append_integral_argument(DiagnosticText &out, ConstantValue value,
+                                  Type type, bool typed) const;
     /* sema2 has no rule yet for `what`, of [subclause] */
     Failed not_yet(SyntaxRef at, const char *subclause, const char *what);
     Failed not_yet(SyntaxElement at, const char *subclause, const char *what);

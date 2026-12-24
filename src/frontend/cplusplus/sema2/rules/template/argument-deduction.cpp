@@ -424,12 +424,22 @@ TemplateRules::deduced_specialization(Template of,
         }
         if (d.found && parameter.pack &&
             parameter.kind == TemplateParameterKind::NonType &&
-            context.bound_type(parameter.type).has_placeholder()) {
+            d.argument.kind == TemplateArgumentKind::Pack) {
+            /* [temp.param]/17: a pack that expands an enclosing template's
+               has as many elements as that */
+            auto length = expanded_length(of, k, of.where());
+            if (!length)
+                return length.failure();
+            Specialization given = context.elements(d.argument);
+            if (*length && **length != given.argument_count())
+                return Optional<Function>();
             OwnedArray<TemplateArgument> elements;
-            for (TemplateArgument one :
-                 context.elements(d.argument).arguments()) {
-                auto matched =
-                    matched_argument(of, k, one, found.span(), of.where());
+            for (TemplateArgument one : given.arguments()) {
+                Optional<uint32_t> element;
+                if (*length)
+                    element = elements.size();
+                auto matched = matched_argument(of, k, one, found.span(),
+                                                of.where(), element);
                 if (!matched)
                     return matched.failure();
                 if (!*matched)
@@ -1029,6 +1039,12 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
     if (parameter.names_reference_parameter())
         own = context.reference_to(own, true);
     own = own.unqualified();
+    /* [temp.deduct]/2: of a specified argument the type is known, also where
+       the parameter's is an enclosing template's */
+    Deduced specified = deduced[parameter.template_parameter().index];
+    if (own.is_dependent() && specified.explicit_ &&
+        specified.argument.kind == TemplateArgumentKind::Value)
+        own = context.bound_type(specified.argument.type).unqualified();
     Type given = context.bound_type(found.type).unqualified();
     /* ([impl.clang]: another template's reference parameter, an expression
        of the type referred to) */

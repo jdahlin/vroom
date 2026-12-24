@@ -298,6 +298,10 @@ PRODUCTION(clang_generic_selection, "clang-generic-association-list",
 PRODUCTION(clang_generic_selection, "clang-generic-association", "type-id : assignment-expression")
 PRODUCTION(clang_generic_selection, "clang-generic-association", "default : assignment-expression")
 
+/* ---- clang's -Wanonymous-pack-parens: T (&...)[3] ---- */
+
+PRODUCTION(clang_unnamed_parenthesized_pack, "ptr-abstract-declarator", "ptr-operator ...")
+
 /* ---- clang Language Extensions, C11 _Atomic in C++ ---- */
 
 PRODUCTION(clang_atomic, "simple-type-specifier", "clang-atomic-type-specifier")

@@ -1177,6 +1177,32 @@ static bool is_memcpy(Context &context, Function declared)
 Checked merge_default_arguments(Context &context, Function function,
                                 FunctionParameters redeclared)
 {
+    Failures failed;
+    if (Checked added = add_default_arguments(context, function, redeclared);
+        !added)
+        failed.add(added.failure());
+    /* /4: "In a given function declaration, each parameter subsequent to a
+       parameter with a default argument shall have a default argument
+       supplied in this or a previous declaration, unless the parameter was
+       expanded from a parameter pack, or shall be a function parameter
+       pack." */
+    bool defaulted = false;
+    for (Parameter parameter : function.parameters()) {
+        if (defaulted && !parameter.has_default &&
+            !parameter.type.as_pack_expansion())
+            failed.add(
+                context.ill_formed(parameter.where, "dcl.fct.default",
+                                   "missing default argument on parameter"));
+        defaulted = defaulted || parameter.has_default;
+    }
+    if (failed)
+        return failed.failed();
+    return done;
+}
+
+Checked add_default_arguments(Context &context, Function function,
+                              FunctionParameters redeclared)
+{
     ParameterList kept = function.parameters();
     ParameterList added = context.parameter_list(redeclared);
     auto given = added.begin();
@@ -1207,14 +1233,6 @@ Checked merge_default_arguments(Context &context, Function function,
             continue;
         }
         context.set_default_argument(function, at, later.default_argument);
-    }
-    bool defaulted = false;
-    for (Parameter parameter : function.parameters()) {
-        if (defaulted && !parameter.has_default)
-            failed.add(
-                context.ill_formed(parameter.where, "dcl.fct.default",
-                                   "missing default argument on parameter"));
-        defaulted = defaulted || parameter.has_default;
     }
     if (failed)
         return failed.failed();

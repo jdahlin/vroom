@@ -235,7 +235,7 @@ void Diagnostics::append_argument(DiagnosticText &out,
 /* clang: a specialization's `i`th template argument, "int", "3" (a
    value-dependent argument as "<expr>") */
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
-                            Specialization s);
+                            Specialization s, Optional<bool> pack_typed);
 
 WideInteger Diagnostics::shown_integer(ConstantValue value,
                                        FundamentalType type) const
@@ -262,17 +262,145 @@ void Diagnostics::append_value(DiagnosticText &out, ConstantValue value,
         out.append_magnitude(value.bits(), false, '\0');
 }
 
-/* clang: an argument of another type than an integral one: an enumeration's
-   "(E)1", "nullptr", "&x", a reference's "x", an object's type */
+const char *integer_suffix(FundamentalType type)
+{
+    switch (type) {
+    case FundamentalType::UnsignedInt:
+        return "U";
+    case FundamentalType::LongInt:
+        return "L";
+    case FundamentalType::UnsignedLongInt:
+        return "UL";
+    case FundamentalType::LongLongInt:
+        return "LL";
+    case FundamentalType::UnsignedLongLongInt:
+        return "ULL";
+    default:
+        return "";
+    }
+}
+
+bool is_character(FundamentalType type)
+{
+    switch (type) {
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void append_character(DiagnosticText &out, uint64_t v, FundamentalType type)
+{
+    switch (type) {
+    case FundamentalType::WcharT:
+        out.append("L");
+        break;
+    case FundamentalType::Char8T:
+        out.append("u8");
+        break;
+    case FundamentalType::Char16T:
+        out.append("u");
+        break;
+    case FundamentalType::Char32T:
+        out.append("U");
+        break;
+    default:
+        break;
+    }
+    /* [lex.ccon] Table 9's simple-escape-sequences ('"' and '?' as they
+       are) */
+    static constexpr std::string_view escaped = "\\'\a\b\f\n\r\t\v";
+    static constexpr std::string_view letters = "\\'abfnrtv";
+    std::array<char, 16> text{};
+    /* (a negative char's or signed char's bits above its byte) */
+    if ((v & 0xffffff00) == 0xffffff00)
+        v &= 0xff;
+    v &= 0xffffffff;
+    size_t escape = std::string_view::npos;
+    if (v < 0x80)
+        escape = escaped.find(static_cast<char>(v));
+    if (escape != std::string_view::npos)
+        snprintf(text.data(), text.size(), "'\\%c'", letters[escape]);
+    else if (v >= 0x20 && v < 0x7f)
+        snprintf(text.data(), text.size(), "'%c'", static_cast<char>(v));
+    else if (v <= 0xff)
+        snprintf(text.data(), text.size(), "'\\x%02x'",
+                 static_cast<unsigned>(v));
+    else if (v <= 0xffff)
+        snprintf(text.data(), text.size(), "'\\u%04x'",
+                 static_cast<unsigned>(v));
+    else
+        snprintf(text.data(), text.size(), "'\\U%08x'",
+                 static_cast<unsigned>(v));
+    out.append(text.data());
+}
+
+void Diagnostics::append_integral_argument(DiagnosticText &out,
+                                           ConstantValue value, Type type,
+                                           bool typed) const
+{
+    FundamentalType which = type.representation();
+    if (auto enumeration = type.as_enumeration()) {
+        for (Enumerator e : enumeration->enumerators())
+            if (e.value() == value) {
+                if (enumeration->is_scoped()) {
+                    append_type(out, type.unqualified());
+                    out.append("::");
+                    append_name(out, e.name());
+                } else if (naming) {
+                    naming->append(out, e);
+                } else {
+                    append_qualified_name(out, e);
+                }
+                return;
+            }
+        if (typed) {
+            out.append("(");
+            append_type(out, type);
+            out.append(")");
+        }
+        append_value(out, value, which);
+        return;
+    }
+    if (which == FundamentalType::Bool) {
+        if (value.low)
+            out.append("true");
+        else
+            out.append("false");
+        return;
+    }
+    const char *suffix = integer_suffix(which);
+    bool narrow_named = which == FundamentalType::SignedChar ||
+                        which == FundamentalType::UnsignedChar;
+    bool unsuffixed = !*suffix && which != FundamentalType::Int;
+    if (typed && (narrow_named || (unsuffixed && !is_character(which)))) {
+        out.append("(");
+        append_type(out, type.unqualified());
+        out.append(")");
+    }
+    if (is_character(which)) {
+        append_character(out, value.low, which);
+        return;
+    }
+    append_value(out, value, which);
+    if (typed)
+        out.append(suffix);
+}
+
+/* clang: an argument of another type than an integral one: 
+   "nullptr", "&x", "&C::m", a reference's "x", an object's type */
 static void spell_value(const Diagnostics &d, DiagnosticText &out,
                         Specialization s, uint32_t i)
 {
     Type type = s.argument_type(i);
     ConstantValue held = s.argument_value(i);
-    if (type.as_enumeration()) {
-        d.append_value(out, held, type.representation());
-        return;
-    }
     if (type.as_class()) {
         spell(d, out, type, DiagnosticText());
         out.append("{...}");
@@ -287,13 +415,18 @@ static void spell_value(const Diagnostics &d, DiagnosticText &out,
         out.append("nullptr");
         return;
     }
-    if (type.as_pointer())
+    auto named = s.argument_referent(i);
+    if (!named) {
+        out.append("<expr>");
+        return;
+    }
+    if (type.as_pointer() || type.as_member_pointer())
         out.append("&");
-    d.append_qualified_name(out, s.argument_referent(i));
+    d.append_qualified_name(out, *named);
 }
 
 static void spell_argument(const Diagnostics &d, DiagnosticText &out,
-                           Specialization s, uint32_t i)
+                           Specialization s, uint32_t i, bool typed)
 {
     TemplateArgument argument = s.argument(i);
     Type type = s.argument_type(i);
@@ -302,15 +435,8 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
         spell(d, out, type, DiagnosticText());
         break;
     case TemplateArgumentKind::Value: {
-        if (type.fundamental_type() == FundamentalType::Bool) {
-            if (argument.kept())
-                out.append("true");
-            else
-                out.append("false");
-            break;
-        }
-        if (type.is_integral()) {
-            d.append_value(out, s.argument_value(i), type.fundamental_type());
+        if (type.is_integral() || type.as_enumeration()) {
+            d.append_integral_argument(out, s.argument_value(i), type, typed);
             break;
         }
         spell_value(d, out, s, i);
@@ -327,35 +453,39 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
         break;
     /* (its elements among the others, or as one: "<int, char>") */
     case TemplateArgumentKind::Pack:
-        spell_arguments(d, out, s.elements(i));
+        spell_arguments(d, out, s.elements(i), typed);
         break;
     }
     if (argument.expansion)
         out.append("...");
 }
 
+/* (`pack_typed`: `s` is a pack's elements: whether typed) */
 static void spell_list(const Diagnostics &d, DiagnosticText &out,
-                       Specialization s, bool &first)
+                       Specialization s, bool &first, Optional<bool> pack_typed)
 {
     for (uint32_t i = 0; i < s.argument_count(); i++) {
+        bool typed = pack_typed.value_or(false);
+        if (!pack_typed)
+            typed = s.typed_argument(i);
         if (s.argument(i).kind == TemplateArgumentKind::Pack) {
-            spell_list(d, out, s.elements(i), first);
+            spell_list(d, out, s.elements(i), first, typed);
             continue;
         }
         if (!first)
             out.append(", ");
         first = false;
-        spell_argument(d, out, s, i);
+        spell_argument(d, out, s, i, typed);
     }
 }
 
 /* clang: a specialization's template-argument-list, "<int, 3>" */
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
-                            Specialization s)
+                            Specialization s, Optional<bool> pack_typed)
 {
     out.append("<");
     bool first = true;
-    spell_list(d, out, s, first);
+    spell_list(d, out, s, first, pack_typed);
     out.append(">");
 }
 
@@ -373,7 +503,7 @@ void Diagnostics::append_argument(DiagnosticText &out,
         if (auto name = of.parameter(i).name)
             append_argument(out, *name);
         out.append(" = ");
-        spell_argument(*this, out, s, i);
+        spell_argument(*this, out, s, i, s.typed_argument(i));
     }
 }
 
@@ -513,7 +643,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append("::");
         d.append_name(out, dependent->name);
         if (auto arguments = type.dependent_name_arguments())
-            spell_arguments(d, out, *arguments);
+            spell_arguments(d, out, *arguments, none_value);
     } else if (auto pattern = type.as_pack_expansion()) {
         spell(d, out, *pattern, DiagnosticText());
         out.append("...");
@@ -536,10 +666,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     } else if (class_) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())
-            spell_arguments(d, out, *s);
+            spell_arguments(d, out, *s, none_value);
     } else if (auto written = type.dependent_specialization()) {
         d.append_qualified_name(out, written->of());
-        spell_arguments(d, out, *written);
+        spell_arguments(d, out, *written, none_value);
     } else if (auto parameter = type.as_template_parameter()) {
         /* clang's canonical spelling of a template parameter's type */
         out.append("type-parameter-");

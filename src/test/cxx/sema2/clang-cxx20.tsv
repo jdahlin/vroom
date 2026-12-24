@@ -76,7 +76,7 @@ CXX/drs/cwg20xx.cpp	not-parsed
 CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
 CXX/drs/cwg21xx.cpp	agree
-CXX/drs/cwg22xx.cpp	not-yet	dcl.fct.default
+CXX/drs/cwg22xx.cpp	agree
 CXX/drs/cwg2335.cpp	agree
 CXX/drs/cwg2353.cpp	agree
 CXX/drs/cwg23xx.cpp	agree
@@ -119,7 +119,7 @@ CXX/drs/cwg653.cpp	agree
 CXX/drs/cwg658.cpp	agree
 CXX/drs/cwg661.cpp	agree
 CXX/drs/cwg672.cpp	agree
-CXX/drs/cwg6xx.cpp	not-yet	expr.new
+CXX/drs/cwg6xx.cpp	not-parsed
 CXX/drs/cwg722.cpp	agree
 CXX/drs/cwg787.cpp	agree
 CXX/drs/cwg7xx.cpp	agree

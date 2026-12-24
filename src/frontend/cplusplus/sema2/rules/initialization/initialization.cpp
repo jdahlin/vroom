@@ -1623,6 +1623,7 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
         from && !(context.unqualified(referred) ==
                   context.unqualified(initializer.type()))) {
         UserConversionRules conversions(context, direct);
+        conversions.by_converting_constructor = true;
         Type value = context.unqualified(referred);
         Analysed<UserConversion> chosen = UserConversion{};
         if (value.as_class())
@@ -1644,6 +1645,7 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
        reference either) */
     Restore<bool> copied(direct, direct && (!referred.as_class() ||
                                             initializer.type().as_class()));
+    Restore<bool> bound(reference_temporary, true);
     auto value = copy_initialize(referred.unqualified(), initializer);
     if (!value)
         return value.failure();

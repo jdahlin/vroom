@@ -229,6 +229,9 @@ EXTENSION(GnuAutoType, "gnu_auto_type", Gnu,
 EXTENSION(ClangVla, "clang_vla", Clang,
           "clang Language Extensions: variable length arrays in C++ (C99's, GCC manual 6.20 "
           "Arrays of Variable Length): an automatic array whose bound is a run-time value")
+EXTENSION(ClangUnnamedParenthesizedPack, "clang_unnamed_parenthesized_pack", Clang,
+          "a function parameter pack without a name in parentheses, T (&...)[3]: no production "
+          "of C++20's, taken with -Wanonymous-pack-parens (CWG1488)")
 EXTENSION(ClangConvertvector, "clang_convertvector", Clang,
           "clang Language Extensions, Vector Operations: __builtin_convertvector (vector, type), "
           "each element converted to the vector type's element type")

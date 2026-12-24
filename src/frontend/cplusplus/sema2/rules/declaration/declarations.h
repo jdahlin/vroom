@@ -169,6 +169,9 @@ bool own_alignment(const Context &context, Type type, AliasAlignment named);
    of `function` in the same scope */
 Checked merge_default_arguments(Context &context, Function function,
                                 FunctionParameters redeclared);
+/* ... whether or not every parameter after them has one */
+Checked add_default_arguments(Context &context, Function function,
+                              FunctionParameters redeclared);
 /* `id`, at namespace scope, declares `earlier` again: attached to the same
    module ([basic.link]/10), and exported only if it was ([module.interface]/6).
    (The second is reported alone: it is that entity still.) */
@@ -792,6 +795,8 @@ class DeclarationRules
     Checked cleanup_compatible(Variable variable, Function f, Location at);
 
   public:
+    bool declared_here(Function function) const;
+    static bool has_dependent_type(Function function);
     /* [temp.inst]/1: the block-scope declaration of a function in a
        template's specialization, `pattern` the template's */
     Analysed<Function>

@@ -1,0 +1,53 @@
+sema2-argument-spelling.cpp:7:11: error: 'Show<A<'a'>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:8:11: error: 'Show<A<'\x01'>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:9:11: error: 'Show<B<1>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:10:11: error: 'Show<D<(short)1>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:11:11: error: 'Show<D<'c'>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:12:11: error: 'Show<D<1U>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:13:11: error: 'Show<H<e2>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:14:18: error: non-type template argument is not a constant expression [temp.arg.nontype]
+sema2-argument-spelling.cpp:15:11: error: 'Show<I<F::f>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:16:11: error: 'Show<I<9>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:17:11: error: 'Show<J<N::g>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:18:11: error: 'Show<K<1, 2L, 'x', true>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:19:11: error: 'Show<L<&N::v>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:20:11: error: 'Show<L<nullptr>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:21:11: error: 'Show<M<N::v>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:22:11: error: 'Show<O<true, L'a', u'\n'>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:23:11: error: 'Show<Q<long, 3>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:24:11: error: 'Show<R<&N::S::m>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:25:11: error: 'Show<U<N::S{...}>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:26:11: error: 'Show<X<1.5>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:27:11: error: 'Show<Y<3, '\xc8'>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:28:11: error: 'Show<D<e>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:29:11: error: 'Show<D<&N::v>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:30:11: error: 'Show<D<F::f>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:31:11: error: 'Show<D<nullptr>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:32:11: error: 'Show<D<2>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'
+sema2-argument-spelling.cpp:33:11: error: 'Show<Q<char, '\''>>' is an incomplete type [expr.type.conv]
+sema2-argument-spelling.cpp:5:27: note: forward declaration of 'Show'

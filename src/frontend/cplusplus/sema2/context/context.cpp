@@ -690,6 +690,13 @@ void Context::set_default_argument(Function function, uint32_t i,
         record.default_argument = value->index();
 }
 
+void Context::set_default_argument(FunctionParameters list, uint32_t i,
+                                   Expression value)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].default_argument = value.index();
+}
+
 void Context::set_parameter_type(FunctionParameters list, uint32_t i, Type type)
 {
     check_element(i < list.count);
@@ -2441,6 +2448,29 @@ Type Context::builtin_va_list(Location at)
     return record;
 }
 
+Namespace Context::std_namespace(Location at)
+{
+    Name std_name = name_of("std");
+    if (auto found = global.find(std_name))
+        if (auto declared = found->as_namespace())
+            return *declared;
+    if (implicit_std)
+        return *implicit_std;
+    DeclarationIndex declared = create(
+        std_name, at,
+        {.detail = DeclarationDetail::namespace_(storage.namespaces.next()),
+         .defined = true,
+         .internal = false},
+        global);
+    storage.namespaces.append(
+        {.members = region(declared, ScopeKind::Namespace),
+         .inline_ = false,
+         .std_ = true});
+    hide(declared);
+    implicit_std = Namespace(storage, declared);
+    return *implicit_std;
+}
+
 /* [impl.clang]: x86-64 System V's (its ABI, "Variable Argument Lists") and
    AAPCS64's (its "Variable argument lists") members */
 Class Context::declare_va_list_class(Location at, VaListForm form)
@@ -2451,27 +2481,7 @@ Class Context::declare_va_list_class(Location at, VaListForm form)
     c_language = false;
     Scope target = global;
     if (form == VaListForm::Struct) {
-        Name std_name = name_of("std");
-        Optional<Namespace> std_;
-        if (auto found = global.find(std_name))
-            std_ = found->as_namespace();
-        if (!std_) {
-            DeclarationIndex declared =
-                create(std_name, at,
-                       {.detail = DeclarationDetail::namespace_(
-                            storage.namespaces.next()),
-                        .defined = true,
-                        .internal = false},
-                       global);
-            storage.namespaces.append(
-                {.members = region(declared, ScopeKind::Namespace),
-                 .inline_ = false,
-                 .std_ = true});
-            hide(declared);
-            std_ = Namespace(storage, declared);
-            implicit_std = std_;
-        }
-        target = std_->members();
+        target = std_namespace(at).members();
     }
     const char *tag = "__va_list_tag";
     FundamentalType offset_type = FundamentalType::UnsignedInt;

@@ -308,11 +308,15 @@ class Specialization : public Handle<SpecializationIndex>
     ConstantValue argument_value(uint32_t i) const;
     /* its i-th argument's type (a type argument's, a value's type) */
     Type argument_type(uint32_t i) const;
+    /* [impl.clang] the i-th argument's type is no part of the template
+       (template <auto V>): shown with the value */
+    bool typed_argument(uint32_t i) const;
     /* its i-th argument, a Template's template; a Pack's elements */
     Template argument_template(uint32_t i) const;
-    /* a non-null pointer's or reference's: the object (which it may
-       designate a part of) or function */
-    Declaration argument_referent(uint32_t i) const;
+    /* a non-null pointer's or reference's: the variable (which it may
+       designate a part of) or function; a pointer to member's: the member
+       (none: an object that is no variable) */
+    Optional<Declaration> argument_referent(uint32_t i) const;
     Specialization elements(uint32_t i) const;
     using Arguments =
         Positions<Specialization, TemplateArgument, &Specialization::argument,

@@ -717,14 +717,12 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
         c = none_value;
     AllocationRules rules(context);
     Name name = Name::allocation(false, static_cast<bool>(parts.count));
+    if (aligned)
+        rules.declare_alignment(at);
     auto found = rules.lookup(name, c, at);
     if (!found)
         return found.failure();
     AllocationTypes types = allocation_types(context);
-    if (aligned && !types.align)
-        return context.not_yet(at, "expr.new",
-                               "an object of new-extended alignment without "
-                               "std::align_val_t");
     OwnedArray<Expression> passed;
     Optional<Function> chosen;
     uint32_t implied = 1;

@@ -199,6 +199,19 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         (at(PreprocessingOpOrPunc::Ampersand) ||
          at(PreprocessingOpOrPunc::AmpersandAmpersand)))
         return violates("no reference to a reference", "dcl.ref", position);
+    /* [ext:clang_unnamed_parenthesized_pack]: ptr-operator ... before the
+       ) of ( ptr-abstract-declarator ) */
+    if (facts.parenthesized && form == DeclaratorForm::Either &&
+        at(PreprocessingOpOrPunc::Ellipsis) &&
+        at(PreprocessingOpOrPunc::RightParenthesis, 1)) {
+        add_token();
+        facts.pack = true;
+        if (facts.first == Derivation::None)
+            facts.first = kind;
+        facts.node =
+            finish_node(SyntaxKind::PtrAbstractDeclarator, mark, first);
+        return facts.node;
+    }
     bool inner = form != DeclaratorForm::Abstract || at_ptr_operator() ||
                  at(PreprocessingOpOrPunc::LeftParenthesis) ||
                  at(PreprocessingOpOrPunc::LeftBracket);
@@ -307,7 +320,10 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
             if (failed())
                 return {};
         }
+        const bool outer = facts.parenthesized;
+        facts.parenthesized = true;
         ptr_declarator(form, facts);
+        facts.parenthesized = outer;
         if (failed())
             return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))

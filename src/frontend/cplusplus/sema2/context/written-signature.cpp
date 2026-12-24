@@ -176,18 +176,26 @@ static bool written_base(Context &context, SyntaxElement seq,
 static bool written_parameters(Context &context, SyntaxElement list,
                                Optional<Class> injected, DiagnosticText &out);
 
+/* what a parameter's declarator has besides the text written of it */
+struct WrittenShape {
+    /* its outermost part is an array (adjusted to a pointer) */
+    bool array = false;
+    /* the ellipsis of a function parameter pack, which clang prints after
+       the whole type: T (&)[3]... */
+    bool pack = false;
+};
+
 /* the declarator of a parameter (or a return type's ptr-operators), its
-   name left out; `array`: set for a declarator whose outermost part is an
-   array (a parameter's, which is adjusted to a pointer) */
+   name left out */
 static bool written_declarator(Context &context, SyntaxElement d,
                                Optional<Class> injected, DiagnosticText &out,
-                               bool top, bool &array)
+                               bool top, WrittenShape &shape)
 {
     if (d.is_token()) {
         if (d.is_identifier())
             return true;
         if (token_is(context, d.token(), "..."))
-            join(out, "...", 3);
+            shape.pack = true;
         else
             join_token(context, d.token(), out);
         return true;
@@ -225,7 +233,7 @@ static bool written_declarator(Context &context, SyntaxElement d,
         if (c.is_token() && token_is(context, c.token(), "[")) {
             brackets = true;
             if (top && d.is(SyntaxKind::NoptrDeclarator) && !grouped) {
-                array = true;
+                shape.array = true;
                 /* the bound is dropped with the adjustment */
                 while (i < parts.size() &&
                        !(parts[i].is_token() &&
@@ -259,7 +267,7 @@ static bool written_declarator(Context &context, SyntaxElement d,
         bool inner_top = top && !c.is(SyntaxKind::PtrOperator) &&
                          (d.is(SyntaxKind::PtrDeclarator) ||
                           (d.is(SyntaxKind::NoptrDeclarator) && !grouped));
-        if (!written_declarator(context, c, injected, out, inner_top, array))
+        if (!written_declarator(context, c, injected, out, inner_top, shape))
             return false;
     }
     return true;
@@ -287,18 +295,19 @@ static bool written_parameter(Context &context, SyntaxElement p,
     if (!written_base(context, seq, injected, base))
         return false;
     DiagnosticText d;
-    bool array = false;
+    WrittenShape shape;
     if (declarator &&
-        !written_declarator(context, declarator, injected, d, true, array))
+        !written_declarator(context, declarator, injected, d, true, shape))
         return false;
-    if (array)
+    if (shape.array)
         join(d, "*", 1);
     out.append(base);
     if (!d.empty()) {
-        if (d.first() != '.')
-            out.append(" ");
+        out.append(" ");
         out.append(d);
     }
+    if (shape.pack)
+        out.append("...");
     return true;
 }
 

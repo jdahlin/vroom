@@ -4555,6 +4555,10 @@ E	155:13-155:14	-
 E	155:21-155:22	-
 E	155:36-155:37	-
 E	155:44-155:45	-
+E	164:5-164:18	prvalue	void
+E	164:16-164:17	lvalue	void (int, int)
+E	166:5-166:18	prvalue	void
+E	166:16-166:17	lvalue	void (int, int)
 E	185:3-185:36	prvalue	void
 E	185:22-185:23	-
 E	185:32-185:33	prvalue	int	1

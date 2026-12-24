@@ -2010,6 +2010,13 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         parameter.type = meaning->type;
         id = meaning->id;
         pack = pack || meaning->pack || syntax::declares_pack(written);
+        if (!id && !parts.declarator.is_token())
+            if (SyntaxElement unnamed =
+                    syntax::parenthesized_pack(SyntaxRef(parts.declarator)))
+                context.warning(context.location(unnamed),
+                                "anonymous-pack-parens",
+                                "ISO C++11 requires a parenthesized pack "
+                                "declaration to have a name");
     }
     if (generic) {
         carry_alias(parameter.type, alias);

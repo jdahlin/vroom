@@ -469,6 +469,18 @@ Substitution::dependent(Expression pattern,
                 return looked_up.failure();
             found = *looked_up;
         }
+        /* (functions the body declares, bound to the instance's: those its
+           own block has declared so far) */
+        bool of_block = false;
+        for (Declaration d : found)
+            for (const Binding &made : bindings)
+                of_block = of_block || (d.as_function() && made.from == d);
+        if (of_block) {
+            auto declared = NameLookup(context).unqualified(name, at);
+            if (!declared)
+                return declared.failure();
+            found = *declared;
+        }
         /* [temp.dep.type]/5: a member of the current instantiation: the
            specialization's */
         /* (the class the name was looked up in: the member's own, or a

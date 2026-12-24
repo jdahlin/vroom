@@ -265,6 +265,11 @@ void unexpanded_packs(const Context &context, Type pattern,
         unexpanded_packs(context, reference->referred(), packs);
         return;
     }
+    if (auto member = pattern.as_member_pointer()) {
+        unexpanded_packs(context, member->class_type(), packs);
+        unexpanded_packs(context, member->member_type(), packs);
+        return;
+    }
     /* [ext:clang_pack_indexing]: the pack an index names one element of is
        expanded by it: what is left is the index's */
     if (auto indexed = pattern.as_pack_indexed()) {
