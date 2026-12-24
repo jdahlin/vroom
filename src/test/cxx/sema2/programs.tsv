@@ -2969,6 +2969,7 @@ sizeof-templates	compiles
 sizeof-types	compiles
 slot-lanes-interleaved	compiles
 slot-mixed-width-fields	compiles
+slot-stores-read-on-one-path	compiles
 source-location-allocation-function	compiles
 source-location-stored	compiles
 special-member-entities	compiles

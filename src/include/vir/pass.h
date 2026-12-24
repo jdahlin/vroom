@@ -193,6 +193,8 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
+/* a store to a slot's bytes that no path reads (vir/pass/unread-stores.cpp) */
+bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* two chained compares of floats side by side in memory are one of two lanes
    (vir/pass/pair-compares.cpp) */
 bool pair_compares_run(vir::Function *f, vir::PassContext *ctx);

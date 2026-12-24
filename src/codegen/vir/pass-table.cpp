@@ -423,6 +423,23 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("thread-branches", 15)},
+    /* behind a threaded branch a path knows whether a slot's value is there: a store to the slot
+       that no path reads goes (vir/pass/unread-stores.cpp), and with one width left the slot is
+       a value (an empty std::optional's byte) */
+    {.name = "unread-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("unread-stores", 13)},
+    {.name = "slot-halves-unread",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
+              VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("slot-halves", 11)},
+    {.name = "promote-unread",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
+              VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("promote", 7)},
     /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
        known flag, a branch on a constant) */
     {.name = "simplify-merged",
