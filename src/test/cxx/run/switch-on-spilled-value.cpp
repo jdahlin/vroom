@@ -50,8 +50,68 @@ using u = unsigned long;
            14 * v13 + 15 * v14 + 16 * v15;
 }
 
+[[gnu::noinline]] static u ext(u x)
+{
+    asm volatile("" : : : "memory");
+    return x + 1;
+}
+
+/* the table form: the bound check and the jump both read the selector */
+[[gnu::noinline]] static u dense(const u *p)
+{
+    u a = p[0], b = p[1], c = p[2], d = p[3], e = p[4], f = p[5], g = p[6],
+      h = p[7], i = p[8], s = p[9], j = p[10], k = p[11], l = p[12], m = p[13];
+    u r = ext(a);
+    for (u q = 0; q < 3; q++) {
+        a += b;
+        b ^= c;
+        c += d;
+        d ^= e;
+        e += f;
+        f ^= g;
+        g += h;
+        h ^= i;
+        i += j;
+        j ^= k;
+        k += l;
+        l ^= m;
+        m += q;
+        switch (s) {
+        case 0:
+            r += b;
+            break;
+        case 1:
+            r *= c;
+            break;
+        case 2:
+            r ^= d;
+            break;
+        case 3:
+            r -= e;
+            break;
+        case 4:
+            r += f * 3;
+            break;
+        case 5:
+            r = g;
+            break;
+        default:
+            r = h;
+        }
+    }
+    return r + a + b * 2 + c * 3 + d * 5 + e * 7 + f * 11 + g * 13 + h * 17 +
+           i * 19 + j * 23 + k * 29 + l * 31 + m * 37;
+}
+
 int main()
 {
+    u table[14] = {3, 5, 7, 11, 13, 17, 19, 23, 29, 2, 31, 37, 41, 43};
+
+    if (dense(table) != 14418)
+        return 2;
+    table[9] = 4;
+    if (dense(table) != 14598)
+        return 3;
     u values[16], hash = 0;
 
     for (u s = 0; s < 60; s++) {
