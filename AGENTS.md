@@ -78,6 +78,8 @@ Major directories have a `README.md`; update it when what it says changes.
   `CC_OPTIMIZATIONS` (`include/frontend/c/cc.h`) and a line in that document.
 - `PLAN-vir-passes.md` (steps V0, P0-P10, a proposal): the existing passes validated, then the optimizer moved from
   the builder's pre-IR onto VIR, one pass a PR, then new passes on VIR only.
+- `PLAN-vir-alive2.md` (steps A0-A5): `virprove` (`src/bin/virprove/`, off unless `-DVCC_ALIVE2=DIR`): each
+  change a pass makes to a function proved a refinement, or refuted with a counterexample, by Alive2 and Z3.
 - `PLAN-vir-inline.md` (steps I0-I5, a proposal): inlining on VIR instead of
   in the walker; what today's limit and clang's threshold measure.
 - `PLAN-vir-typed-build.md` (steps TB0-TB5; TB0-TB2 and TB5 done): VIR built through

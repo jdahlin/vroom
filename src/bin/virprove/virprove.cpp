@@ -1,0 +1,479 @@
+/*
+ * virprove: is each pass's output a refinement of its input (SPEC-vir.md 10.1), for every input, by Alive2 and
+ * Z3?  Reads what `v++ -fvir-dump-after=all` prints, as virtest --equiv-dump does, which runs the same pairs on
+ * a few inputs.  doc/PLAN-vir-alive2.md says what a verdict means and what is not covered.
+ *
+ *   virprove [-j N] [--unroll N] [--timeout MS] [--limit S] [--pass NAME] [--print] [-v] DUMP...
+ *
+ * A pair is checked in a process of its own, with a time limit: Z3 may take any time and any memory.
+ * Exit status 1: a pair was refuted.
+ */
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "smt/smt.h"
+#include "tools/transform.h"
+#include "translate.h"
+#include "util/config.h"
+
+namespace virprove
+{
+namespace
+{
+
+/* what is known about a pair, the strongest first */
+enum class Verdict : uint8_t {
+    Proved,  /* for every input */
+    Bounded, /* for every input whose loops run at most --unroll times */
+    Assumed, /* proved, if no pointer is read where part of one was overwritten */
+    Vacuous, /* the source is undefined for every input: nothing was checked */
+    Refuted, /* there is a counterexample */
+    Unknown, /* out of time, or the counterexample may be the translation's */
+    Unsupported,
+    Broken, /* the checker failed */
+};
+constexpr std::array verdict_names = {"proved",      "bounded", "assumed",
+                                      "vacuous",     "refuted", "unknown",
+                                      "unsupported", "broken"};
+constexpr size_t verdict_count = std::size(verdict_names);
+
+struct Options {
+    unsigned jobs = 1;
+    unsigned unroll = 4;
+    unsigned query_ms = 10000;
+    unsigned limit_s = 60; /* of a pair */
+    std::string pass;      /* only this one */
+    bool print = false;    /* the pairs as Alive2 sees them */
+    bool verbose = false;  /* a line per pair, not just the refuted ones */
+};
+
+struct Pair {
+    std::string_view function, pass;
+    std::string_view before, after; /* units */
+};
+
+struct Outcome {
+    Verdict verdict = Verdict::Broken;
+    std::string message;
+};
+
+/* ---- one pair ---- */
+
+struct LoadedUnit {
+    vir::Unit unit = {.version = 0};
+    vir::Function function = {};
+
+    explicit LoadedUnit(std::string_view text)
+    {
+        vir::ParseError error = {};
+        vir::unit_init(&unit);
+        if (!vir::parse(&unit, text.data(), text.size(), &error))
+            throw Unsupported("the unit does not parse");
+        if (unit.function_count != 1)
+            throw Unsupported("not one function in the unit");
+    }
+    ~LoadedUnit()
+    {
+        vir::unit_free(&unit);
+    }
+    LoadedUnit(const LoadedUnit &) = delete;
+    LoadedUnit &operator=(const LoadedUnit &) = delete;
+    /* into the thread's context: the function loaded before is gone (vir.h) */
+    const vir::Function &load()
+    {
+        vir::function_load(&function, &unit, 0);
+        return function;
+    }
+};
+
+bool has_loop(const IR::BasicBlock &block,
+              std::map<const IR::BasicBlock *, bool> *open)
+{
+    const auto [at, added] = open->try_emplace(&block, true);
+    if (!added)
+        return at->second;
+    for (const IR::BasicBlock &next : block.targets()) {
+        if (has_loop(next, open))
+            return true;
+    }
+    (*open)[&block] = false;
+    return false;
+}
+
+/* loops unrolled that many times */
+Outcome check_unrolled(const Pair &pair, const Options &options,
+                       unsigned unroll)
+{
+    LoadedUnit before(pair.before), after(pair.after);
+    Interface interface;
+    interface.add(before.load(), before.unit, true);
+    interface.add(after.load(), after.unit, false);
+
+    util::config::disable_undef_input = true;
+    util::config::disable_poison_input = true;
+    util::config::src_unroll_cnt = unroll;
+    util::config::tgt_unroll_cnt = unroll;
+    smt::set_query_timeout(std::to_string(options.query_ms));
+    smt::smt_initializer solver;
+
+    tools::Transform transform;
+    transform.src = translate(before.load(), before.unit, interface);
+    transform.tgt = translate(after.load(), after.unit, interface);
+    std::map<const IR::BasicBlock *, bool> source_open, target_open;
+    const bool loops = has_loop(transform.src.getBB("b0"), &source_open) ||
+                       has_loop(transform.tgt.getBB("b0"), &target_open);
+    if (options.print)
+        transform.print(std::cout);
+    transform.preprocess();
+    tools::TransformVerify verifier(transform, false);
+    if (!verifier.getTypings())
+        return {.verdict = Verdict::Broken,
+                .message = "the translation does not type-check"};
+    const util::Errors errors = verifier.verify();
+    std::ostringstream text;
+    errors.printWarnings(text);
+    if (errors) {
+        text << errors;
+        if (!errors.isUnsound())
+            return {.verdict = Verdict::Unknown, .message = text.str()};
+        for (const GlobalSymbol &global : interface.globals) {
+            if (global.is_literal)
+                return {.verdict = Verdict::Unknown,
+                        .message =
+                            "reads a string literal the unit does not hold\n" +
+                            text.str()};
+        }
+        if (interface.stores_slot_address && interface.pointers_are_words)
+            return {.verdict = Verdict::Unknown,
+                    .message = "a counterexample, where a slot's address in "
+                               "memory is a number\n" +
+                               text.str()};
+        return {.verdict = Verdict::Refuted, .message = text.str()};
+    }
+    if (errors.hasWarnings())
+        return {.verdict = Verdict::Vacuous, .message = text.str()};
+    if (loops)
+        return {.verdict = Verdict::Bounded, .message = ""};
+    if (interface.pointer_access && interface.stores_parts &&
+        !interface.pointers_are_words)
+        return {.verdict = Verdict::Assumed, .message = ""};
+    return {.verdict = Verdict::Proved, .message = ""};
+}
+
+/* A loop that runs longer than it was unrolled never returns, and nothing was checked: unrolled further then. */
+Outcome check(const Pair &pair, const Options &options)
+{
+    unsigned unroll = options.unroll;
+    while (true) {
+        Outcome outcome = check_unrolled(pair, options, unroll);
+        if (outcome.verdict != Verdict::Unknown || unroll >= 64 ||
+            outcome.message.find("doesn't reach a return") == std::string::npos)
+            return outcome;
+        unroll *= 2;
+    }
+}
+
+/* the child: its verdict's letter and the message to fd */
+[[noreturn]] void check_in_child(const Pair &pair, const Options &options,
+                                 int fd)
+{
+    const rlimit memory = {.rlim_cur = uint64_t{4} << 30,
+                           .rlim_max = uint64_t{4} << 30};
+    setrlimit(RLIMIT_DATA, &memory);
+    alarm(options.limit_s);
+    Outcome outcome;
+    try {
+        outcome = check(pair, options);
+    } catch (const Unsupported &why) {
+        outcome = {.verdict = Verdict::Unsupported, .message = why.reason};
+    } catch (const util::AliveException &why) {
+        outcome = {.verdict = Verdict::Unknown, .message = why.msg};
+    } catch (const std::bad_alloc &) {
+        outcome = {.verdict = Verdict::Unknown, .message = "out of memory"};
+    } catch (const std::exception &why) {
+        outcome = {.verdict = Verdict::Broken, .message = why.what()};
+    }
+    std::cout.flush();
+    const std::string line =
+        static_cast<char>('0' + static_cast<int>(outcome.verdict)) +
+        outcome.message;
+    if (write(fd, line.data(), line.size()) < 0)
+        _exit(2);
+    _exit(0);
+}
+
+/* ---- the run ---- */
+
+struct Child {
+    pid_t process;
+    int fd;
+    size_t pair;
+    std::string output;
+    std::chrono::steady_clock::time_point start;
+};
+
+struct Summary {
+    std::map<std::string, std::array<unsigned, verdict_count>, std::less<>>
+        passes;
+    std::array<unsigned, verdict_count> total = {};
+    std::map<std::string, unsigned> reasons; /* of what is not decided */
+};
+
+std::string first_line(const std::string &text)
+{
+    const size_t start = text.find_first_not_of("*\n");
+    if (start == std::string::npos)
+        return "";
+    return text.substr(start, text.find('\n', start) - start);
+}
+
+void record(const Child &child, int status, const std::vector<Pair> &pairs,
+            const Options &options, Summary *summary)
+{
+    const Pair &pair = pairs[child.pair];
+    Outcome outcome;
+    if (WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM)
+        outcome = {.verdict = Verdict::Unknown, .message = "time limit"};
+    else if (child.output.empty())
+        outcome = {.verdict = Verdict::Broken,
+                   .message = "the checker ended without a verdict"};
+    else
+        outcome = {.verdict = static_cast<Verdict>(child.output[0] - '0'),
+                   .message = child.output.substr(1)};
+    const auto kind = static_cast<size_t>(outcome.verdict);
+    auto &row = summary->passes[std::string(pair.pass)];
+    row[kind]++;
+    summary->total[kind]++;
+    const std::string reason = first_line(outcome.message);
+    if (outcome.verdict > Verdict::Refuted)
+        summary->reasons[std::string(verdict_names[kind]) + ": " + reason]++;
+    if (options.verbose || outcome.verdict == Verdict::Refuted ||
+        outcome.verdict == Verdict::Broken) {
+        const std::chrono::duration<double> time =
+            std::chrono::steady_clock::now() - child.start;
+        printf("%-11s %5.1fs %.*s: %.*s", verdict_names[kind], time.count(),
+               static_cast<int>(pair.pass.size()), pair.pass.data(),
+               static_cast<int>(pair.function.size()), pair.function.data());
+        if (outcome.verdict == Verdict::Refuted)
+            printf("\n%s", outcome.message.c_str());
+        else if (!reason.empty())
+            printf(": %s", reason.c_str());
+        printf("\n");
+        fflush(stdout);
+    }
+}
+
+Summary check_all(const std::vector<Pair> &pairs, const Options &options)
+{
+    Summary summary;
+    std::vector<Child> children;
+    size_t next = 0;
+    while (next < pairs.size() || !children.empty()) {
+        while (next < pairs.size() && children.size() < options.jobs) {
+            std::array<int, 2> ends = {};
+            if (pipe(ends.data())) {
+                perror("virprove: pipe");
+                exit(2);
+            }
+            fflush(stdout);
+            const pid_t process = fork();
+            if (process < 0) {
+                perror("virprove: fork");
+                exit(2);
+            }
+            if (!process) {
+                close(ends[0]);
+                check_in_child(pairs[next], options, ends[1]);
+            }
+            close(ends[1]);
+            children.push_back({.process = process,
+                                .fd = ends[0],
+                                .pair = next++,
+                                .output = "",
+                                .start = std::chrono::steady_clock::now()});
+        }
+        std::vector<pollfd> waits;
+        for (const Child &child : children)
+            waits.push_back({.fd = child.fd, .events = POLLIN, .revents = 0});
+        if (poll(waits.data(), waits.size(), -1) < 0)
+            continue;
+        for (size_t k = children.size(); k-- > 0;) {
+            if (!waits[k].revents)
+                continue;
+            std::array<char, 4096> data = {};
+            const ssize_t got = read(children[k].fd, data.data(), data.size());
+            if (got > 0) {
+                children[k].output.append(data.data(),
+                                          static_cast<size_t>(got));
+                continue;
+            }
+            int status = 0;
+            close(children[k].fd);
+            waitpid(children[k].process, &status, 0);
+            record(children[k], status, pairs, options, &summary);
+            children.erase(children.begin() + static_cast<ptrdiff_t>(k));
+        }
+    }
+    return summary;
+}
+
+/* ---- the dump: `; function NAME after PASS`, a `; slots` line, the unit ---- */
+
+void pairs_read(std::string_view text, const Options &options,
+                std::vector<Pair> *pairs, unsigned *functions)
+{
+    constexpr std::string_view head = "; function ";
+    std::map<std::string_view, std::string_view> last;
+    std::set<std::pair<std::string_view, std::string_view>> seen;
+    size_t at = 0;
+    while (at < text.size() && text.substr(at).starts_with(head)) {
+        size_t next = text.find("\n; function ", at);
+        if (next == std::string_view::npos)
+            next = text.size();
+        else
+            next++;
+        const std::string_view section = text.substr(at, next - at);
+        at = next;
+        const std::string_view line = section.substr(0, section.find('\n'));
+        const size_t after = line.find(" after ");
+        if (after == std::string_view::npos || line.size() == section.size())
+            break;
+        const std::string_view name =
+            line.substr(head.size(), after - head.size());
+        const std::string_view pass = line.substr(after + 7);
+        std::string_view unit = section.substr(line.size() + 1);
+        if (unit.starts_with("; slots"))
+            unit.remove_prefix(std::min(unit.find('\n') + 1, unit.size()));
+        const auto [previous, is_new] = last.try_emplace(name, unit);
+        if (is_new)
+            ++*functions;
+        /* (canon is the first row: what the front end built, not a pass's work) */
+        if (!is_new && pass != "canon" && previous->second != unit &&
+            (options.pass.empty() || options.pass == pass))
+            pairs->push_back({.function = name,
+                              .pass = pass,
+                              .before = previous->second,
+                              .after = unit});
+        previous->second = unit;
+    }
+}
+
+void row_print(const char *name, const std::array<unsigned, verdict_count> &row)
+{
+    unsigned total = 0;
+    for (unsigned count : row)
+        total += count;
+    printf("%-28s %6u", name, total);
+    for (unsigned count : row)
+        printf(" %11u", count);
+    printf("\n");
+}
+
+[[noreturn]] void usage()
+{
+    fprintf(stderr,
+            "usage: virprove [-j N] [--unroll N] [--timeout MS] [--limit S] "
+            "[--pass NAME] [--print] [-v] DUMP...\n");
+    exit(2);
+}
+
+unsigned number_read(const char *text)
+{
+    char *end = nullptr;
+    const unsigned long value = strtoul(text, &end, 10);
+    if (!*text || *end || value > 1000000)
+        usage();
+    return static_cast<unsigned>(value);
+}
+
+int run(int argc, char **argv)
+{
+    Options options;
+    std::vector<std::string> texts;
+    for (int i = 1; i < argc; i++) {
+        const std::string_view argument = argv[i];
+        const bool has_value = i + 1 < argc;
+        if (argument == "-v") {
+            options.verbose = true;
+        } else if (argument == "--print") {
+            options.print = true;
+        } else if (argument == "-j" && has_value) {
+            options.jobs = std::max(1u, number_read(argv[++i]));
+        } else if (argument == "--unroll" && has_value) {
+            options.unroll = number_read(argv[++i]);
+        } else if (argument == "--timeout" && has_value) {
+            options.query_ms = number_read(argv[++i]);
+        } else if (argument == "--limit" && has_value) {
+            options.limit_s = number_read(argv[++i]);
+        } else if (argument == "--pass" && has_value) {
+            options.pass = argv[++i];
+        } else if (argument.starts_with("-")) {
+            usage();
+        } else {
+            std::ifstream file(argv[i], std::ios::binary);
+            std::stringstream all;
+            all << file.rdbuf();
+            if (!file) {
+                fprintf(stderr, "virprove: cannot read %s\n", argv[i]);
+                return 2;
+            }
+            texts.push_back(std::move(all).str());
+        }
+    }
+    if (texts.empty())
+        usage();
+
+    std::vector<Pair> pairs;
+    unsigned functions = 0;
+    for (const std::string &text : texts)
+        pairs_read(text, options, &pairs, &functions);
+    if (!functions) {
+        fprintf(stderr, "virprove: no function in the dump\n");
+        return 2;
+    }
+    const Summary summary = check_all(pairs, options);
+
+    printf("\n%-28s %6s", "pass", "pairs");
+    for (const char *name : verdict_names)
+        printf(" %11s", name);
+    printf("\n");
+    for (const auto &[name, row] : summary.passes)
+        row_print(name.c_str(), row);
+    row_print("total", summary.total);
+    std::vector<std::pair<unsigned, std::string>> reasons;
+    for (const auto &[reason, count] : summary.reasons)
+        reasons.emplace_back(count, reason);
+    std::sort(reasons.begin(), reasons.end(), std::greater<>());
+    printf("\n");
+    for (const auto &[count, reason] : reasons)
+        printf("%6u %s\n", count, reason.c_str());
+    printf("%u functions, %zu changes\n", functions, pairs.size());
+    return summary.total[static_cast<size_t>(Verdict::Refuted)] != 0;
+}
+
+} // namespace
+} // namespace virprove
+
+int main(int argc, char **argv)
+{
+    return virprove::run(argc, argv);
+}
