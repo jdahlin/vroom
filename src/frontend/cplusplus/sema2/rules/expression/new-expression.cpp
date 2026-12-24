@@ -601,8 +601,7 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
 }
 
 /* the elements `count` asks for, when it is a constant (of 16 bits) */
-Analysed<Optional<uint32_t>>
-ExpressionRules::constant_count(Expression count)
+Analysed<Optional<uint32_t>> ExpressionRules::constant_count(Expression count)
 {
     Optional<uint32_t> bound;
     if (count.is_value_dependent())
