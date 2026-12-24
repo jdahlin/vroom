@@ -231,7 +231,7 @@ NodeIndex Parser::opaque_enum_declaration()
  * scoped enumeration."  [basic.scope.pdecl]/3: the enum-name is declared
  * "immediately after the identifier ... in its enum-head".
  *
- * [ext:clang_later_edition_features] CWG2363, after an error:
+ * [ext:clang_later_edition_features] CWG2363, an error of the analysis:
  *
  *     elaborated-enum-specifier:
  *         enum-key nested-name-specifier_opt identifier
@@ -241,7 +241,6 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
     size_t mark = begin_node();
     TokenIndex first = position;
     bool scoped = false;
-    bool structure = at(StandardKeyword::Struct, 1);
     enum_key(*this, &scoped);
     NodeIndex attributes = attribute_specifier_seq();
     if (failed())
@@ -269,14 +268,7 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
     facts.declares_type = true;
     if (!at(PreprocessingOpOrPunc::LeftBrace) ||
         (facts.type_specifier_seq && !facts.definitions_parsed)) {
-        if (scoped && has_name && !attributes && !base) {
-            const char *key = "class";
-            if (structure)
-                key = "struct";
-            diagnostics.issue(DiagnosticId::ExtElaboratedEnumClass,
-                              tokens.location(first + 1))
-                << key;
-        } else if (scoped || attributes || base)
+        if ((scoped && !has_name) || attributes || base)
             return expected("'{' to begin the enum-specifier's "
                             "enumerator-list",
                             "dcl.enum");

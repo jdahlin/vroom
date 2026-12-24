@@ -57,7 +57,7 @@ CXX/drs/cwg13xx.cpp	not-yet	stmt.block
 CXX/drs/cwg14xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg158.cpp	agree
 CXX/drs/cwg15xx.cpp	not-yet	ext:gnu_typeof
-CXX/drs/cwg16xx.cpp	not-yet	temp.explicit
+CXX/drs/cwg16xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
 CXX/drs/cwg177x.cpp	agree

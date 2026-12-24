@@ -992,6 +992,8 @@ class DeclarationRules
        names */
     Analysed<Type> enum_specifier(EnumSpecifier written);
     Analysed<Type> elaborated_enumeration(ElaboratedEnumSpecifier written);
+    Analysed<Type> friend_enumeration(ElaboratedEnumSpecifier written);
+    void elaborated_enum_key(SyntaxElement key);
     Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
                                            bool defining);
     Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped,

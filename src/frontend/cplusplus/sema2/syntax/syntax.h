@@ -3316,15 +3316,15 @@ elaborated_enum_parts(ElaboratedEnumSpecifier written)
 }
 
 /* [ext:clang_later_edition_features] CWG2363: the class or struct after its
-   `enum` (none: Enum) */
-inline StandardKeyword enum_key_of(ElaboratedEnumSpecifier written)
+   `enum` */
+inline SyntaxElement enum_class_key(ElaboratedEnumSpecifier written)
 {
     for (SyntaxElement e : written.elements())
         if (!e.is_token() && e.kind() == SyntaxKind::EnumKey)
             for (SyntaxElement key : e.elements())
                 if (!key.is(StandardKeyword::Enum))
-                    return key.keyword();
-    return StandardKeyword::Enum;
+                    return key;
+    return {};
 }
 
 /* [enum.udecl]/1, as CWG2621 amends it: the simple-template-id an

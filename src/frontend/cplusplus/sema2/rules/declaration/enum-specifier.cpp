@@ -1007,6 +1007,7 @@ Checked DeclarationRules::opaque_enum_declaration(OpaqueEnumDeclaration written)
 Analysed<Type>
 DeclarationRules::elaborated_enumeration(ElaboratedEnumSpecifier written)
 {
+    elaborated_enum_key(syntax::enum_class_key(written));
     /* [temp.res]/5: enum T::E, the enumeration the instantiation finds */
     syntax::ElaboratedEnumParts parts = syntax::elaborated_enum_parts(written);
     if (parts.nested && parts.identifier) {
@@ -1022,6 +1023,48 @@ DeclarationRules::elaborated_enumeration(ElaboratedEnumSpecifier written)
     if (!named)
         return named.failure();
     return Type::of_enumeration(*named);
+}
+
+/* [dcl.type.elab]/3 ([impl.clang]): `key`, class or struct after enum
+   (none: right), is an error that leaves the enumeration named */
+void DeclarationRules::elaborated_enum_key(SyntaxElement key)
+{
+    if (!key)
+        return;
+    Location at = context.location(key);
+    const char *spelled = "class";
+    if (key.is(StandardKeyword::Struct))
+        spelled = "struct";
+    static constexpr const char *message =
+        "reference to enumeration must use 'enum' not 'enum {}'";
+    if (context.errors_trapped() ||
+        context.is_error(DiagnosticId::ExtElaboratedEnumClass, at))
+        context.ill_formed(key, "dcl.type.elab", message, spelled);
+    else if (context.is_warning(DiagnosticId::ExtElaboratedEnumClass, at))
+        context.warning(at, "elaborated-enum-class", message, spelled);
+}
+
+/* [class.friend]/3 ([impl.clang]): an enumeration declared a friend is
+   ignored */
+Analysed<Type>
+DeclarationRules::friend_enumeration(ElaboratedEnumSpecifier written)
+{
+    SyntaxElement key = syntax::enum_class_key(written);
+    elaborated_enum_key(key);
+    const char *spelled = "enum";
+    if (key && key.is(StandardKeyword::Struct))
+        spelled = "enum struct";
+    else if (key)
+        spelled = "enum class";
+    context.extension_warning(context.location(written), "friend-enum",
+                              "elaborated enum specifier cannot be declared "
+                              "as a friend");
+    context.note(context.location(written), "remove '{}' to befriend an enum",
+                 spelled);
+    if (!key)
+        if (auto named = enumeration_named(written, false); !named)
+            return named.failure();
+    return Type::fundamental(FundamentalType::Void);
 }
 
 /* [basic.lookup.elab]: the enumeration an elaborated-enum-specifier names,

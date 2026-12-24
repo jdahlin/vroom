@@ -1,4 +1,5 @@
 vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-parser-recovery.cpp:7:17: error: reference to enumeration must use 'enum' not 'enum class' [dcl.type.elab]
 sema2-parser-recovery.cpp:7:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
 sema2-parser-recovery.cpp:7:12: note: remove 'enum class' to befriend an enum
 sema2-parser-recovery.cpp:8:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
@@ -16,10 +17,7 @@ sema2-parser-recovery.cpp:29:13: warning: function previously declared with an e
 sema2-parser-recovery.cpp:30:7: error: exception specification in declaration does not match previous declaration [except.spec]
 sema2-parser-recovery.cpp:31:6: error: exception specification in declaration does not match previous declaration [except.spec]
 sema2-parser-recovery.cpp:35:27: error: a member of a lambda should not be explicitly specialized [temp.expl.spec]
-sema2-parser-recovery.cpp:7:17: error: reference to enumeration must use 'enum' not 'enum class' [-Welaborated-enum-class]
-    7 |     friend enum class Color;
-      |                 ^
 sema2-parser-recovery.cpp:13:18: error: invalid suffix on literal; C++11 requires a space between literal and identifier [-Wreserved-user-defined-literal]
    13 | float operator ""reserved(const char *);
       |                  ^
-2 errors generated.
+1 error generated.
