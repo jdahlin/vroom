@@ -98,18 +98,11 @@ by its effect, whoever found it and however sure it is.
   `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
   clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
   the place that asked.  *Validate:* a `cxx/run` program whose value tells.
-- [ ] **R24-109 [R] sema2: a closure in a variable template's initializer is numbered as the unit's own**:
-  `template <class T> inline auto v = [](T x) { return x; };` gives a local `v<int>` and a closure called `$_0`, one object in
-  each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
 - [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
   `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
   `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  First analysis: `decltype(vz<T>)` in a
   signature is `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
-- [ ] **R24-111 [R] sema2: a closure in the initializer of a constexpr or a class template's static member is each unit's own**:
-  `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
-  [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
-  `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
 - [ ] **R24-126 [R] sema2: more symbols that differ from clang's**, all in signatures.  A constant argument of a concept-id keeps
   its conversion: `Sz<T, (int)sizeof(char)>` is `XcvLm1EE` with `i` for clang's `Li1E`, `Cp<T, fn>` has an `X..E` around the function,
   `Sz<T, S(2).m>` is `Li2E` for `Xdtcv1SLi2E1mE`.  In a member class of a class template, clang's `gssr1OIiE` for `O<U>::s(t)` and
@@ -139,7 +132,7 @@ by its effect, whoever found it and however sure it is.
   its static inline member, with the initialization.  In both, a use of a nested class's virtual table differs from clang's:
   clang refers to `W<T>::N::v`, ours does not; a reviewer saw the table left undefined.
 - [ ] **R24-115 [P, reviewer] sema2: "invalid symbol redefinition"** of `_ZZ4mainENK3$_2clEi` in one program of two units at
-  `-O0`; not reduced, perhaps R24-109.
+  `-O0`; not reduced.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 
