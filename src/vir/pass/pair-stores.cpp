@@ -198,8 +198,7 @@ void joined_store(vir::Editor &ed, uint32_t earlier, uint32_t at,
         v = ed.resolve(v);
     }
     const vir::Insn from = f->insns[low];
-    const uint32_t lane_bytes =
-        vir::type_size(vir::type_element(f->insns[v].type));
+    const uint32_t lane_bytes = vir::type_lane_size(f->insns[v].type);
     ed.insert({.op = vir::Op::Store,
                .type = vir::Type::Void,
                .flags = static_cast<uint16_t>(

@@ -361,9 +361,7 @@ struct Follower {
         }
         case vir::Op::Vsplat:
         case vir::Op::Vinsert: {
-            uint32_t lane = vir::type_size(vir::type_element(in.type));
-            if (in.type == vir::Type::I16x8)
-                lane = 2;
+            const uint32_t lane = vir::type_lane_size(in.type);
             if (size != 16)
                 break;
             Origins element;

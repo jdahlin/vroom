@@ -1044,6 +1044,50 @@ static bool sign_extended_compare(State *state, uint32_t q, const vir::Insn &in,
     return true;
 }
 
+/* x + 1 > y is x >= y, x + 1 <= y is x < y, and the like with x - 1 and with the step on y, when the
+   step cannot overflow and nothing else reads it */
+bool compare_without_step(State *state, uint32_t q)
+{
+    /* by condition: what it is without a step up of a, and without one down */
+    static constexpr std::array<uint8_t, 6> without_up = {0, 0, 0, 2, 5, 0};
+    static constexpr std::array<uint8_t, 6> without_down = {0, 0, 3, 0, 0, 4};
+    vir::Function *f = state->f;
+    vir::Insn &in = f->insns[q];
+    const std::array<uint32_t, 2> sides = {in.a, in.b};
+    int64_t k = 0;
+
+    for (uint32_t side = 0; side < 2 && (in.flags & 15) < 6; side++) {
+        const uint32_t v = state->resolve(sides[side]);
+        const vir::Insn &step = f->insns[v];
+        uint32_t cc = in.flags & 15;
+
+        if (step.op != vir::Op::Add || !(step.flags & vir::VirInsnFlagNsw) ||
+            state->use_counts[v] != 1 ||
+            !value_integer_constant(state, step.b, &k) || (k != 1 && k != -1))
+            continue;
+        if (side)
+            cc = exchanged_condition[cc];
+        if (k == 1)
+            cc = without_up[cc];
+        else
+            cc = without_down[cc];
+        if (!cc)
+            continue;
+        const uint32_t x = state->resolve(step.a);
+        use_count_decrement(state, v);
+        use_count_increment(state, x);
+        if (side) {
+            cc = exchanged_condition[cc];
+            in.b = x;
+        } else {
+            in.a = x;
+        }
+        in.flags = static_cast<uint16_t>((in.flags & ~15U) | cc);
+        return true;
+    }
+    return false;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1101,6 +1145,8 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     if (in.type != vir::Type::I32)
         return false;
     if (!value_integer_constant(state, in.b, &k)) {
+        if (compare_without_step(state, q))
+            return true;
         const int same = dominating_same_comparison(
             state, q, state->resolve(in.a), state->resolve(in.b), cc);
         if (same >= 0)
@@ -1187,6 +1233,56 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     return false;
 }
 
+/* a bound below which the integer value v is, and at least zero (depth levels of its making
+   looked through): a masked value, a byte or two loaded, the extension or truncation of one, a
+   remainder */
+bool value_below(const State *state, uint32_t v, uint32_t depth,
+                 uint64_t *below)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[state->resolve(v)];
+    int64_t k = 0;
+
+    if (value_integer_constant(state, v, &k) && k >= 0) {
+        *below = static_cast<uint64_t>(k) + 1;
+        return true;
+    }
+    if (!depth)
+        return false;
+    switch (in.op) {
+    case vir::Op::And:
+        if (value_integer_constant(state, in.b, &k) && k >= 0) {
+            *below = static_cast<uint64_t>(k) + 1;
+            return true;
+        }
+        return false;
+    case vir::Op::Load:
+        if ((in.flags & vir::VirInsnFlagMs) ||
+            VIR_INSN_FLAG_WIDTH_LOG2(in.flags) > 1)
+            return false;
+        *below = uint64_t{1} << (8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+        return in.type == vir::Type::I32 || in.type == vir::Type::I64;
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
+        if (in.op == vir::Op::Ext && (in.flags & vir::VirInsnFlagMs) &&
+            (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <
+                vir::type_size(f->insns[in.a].type))
+            return false;
+        if (!value_below(state, in.a, depth - 1, below))
+            return false;
+        return *below <= uint64_t{1} << 31;
+    case vir::Op::Urem:
+        if (value_integer_constant(state, in.b, &k) && k > 0) {
+            *below = static_cast<uint64_t>(k);
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
 bool shift_simplify(State *state, uint32_t q, uint32_t *r)
 {
     vir::Function *f = state->f;
@@ -1207,6 +1303,14 @@ bool shift_simplify(State *state, uint32_t q, uint32_t *r)
         sign_shift = 31;
     if (in.op == vir::Op::Lshr && k == sign_shift &&
         value_nonnegative(state, in.a, 6, NONE)) {
+        *r = constant_integer(state, in.type, 0);
+        return false;
+    }
+    /* every bit of a small number is shifted out (c - (c >> 8) of a byte c) */
+    uint64_t below = 0;
+    if (in.op != vir::Op::Shl && k > 0 && k <= sign_shift &&
+        value_below(state, in.a, 4, &below) &&
+        below <= uint64_t{1} << static_cast<uint64_t>(k)) {
         *r = constant_integer(state, in.type, 0);
         return false;
     }
@@ -1624,49 +1728,6 @@ void constant_second(State *state, uint32_t q)
     }
 }
 
-/* a bound below which the integer value v is, and at least zero (depth levels of its making
-   looked through): a masked value, the extension or truncation of one, a remainder */
-static bool value_below(const State *state, uint32_t v, uint32_t depth,
-                        uint64_t *below)
-{
-    const vir::Function *f = state->f;
-    const vir::Insn &in = f->insns[state->resolve(v)];
-    int64_t k = 0;
-
-    if (value_integer_constant(state, v, &k) && k >= 0) {
-        *below = static_cast<uint64_t>(k) + 1;
-        return true;
-    }
-    if (!depth)
-        return false;
-    switch (in.op) {
-    case vir::Op::And:
-        if (value_integer_constant(state, in.b, &k) && k >= 0) {
-            *below = static_cast<uint64_t>(k) + 1;
-            return true;
-        }
-        return false;
-    case vir::Op::Ext:
-    case vir::Op::Trunc:
-        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
-        if (in.op == vir::Op::Ext && (in.flags & vir::VirInsnFlagMs) &&
-            (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <
-                vir::type_size(f->insns[in.a].type))
-            return false;
-        if (!value_below(state, in.a, depth - 1, below))
-            return false;
-        return *below <= uint64_t{1} << 31;
-    case vir::Op::Urem:
-        if (value_integer_constant(state, in.b, &k) && k > 0) {
-            *below = static_cast<uint64_t>(k);
-            return true;
-        }
-        return false;
-    default:
-        return false;
-    }
-}
-
 /* vector lanes and lanes of zeros, added, subtracted, or'ed or xor'ed: the lanes (a vector filled
    with a scalar is written `V{} + s`) */
 static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
@@ -1887,6 +1948,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = compare_negate(state, q, in);
         if (in.op == vir::Op::Sub && !rewritten && *r == q)
             sub_of_self_simplify(state, in, r);
+        if (in.op == vir::Op::Ashr && *r == q)
+            rewritten = shift_simplify(state, q, r);
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:

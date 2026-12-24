@@ -674,10 +674,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         else if (op == vir::Op::Ext)
             vt = opty[0], vir_alloc_checker = true;
         if (vir_alloc_checker) {
-            uint32_t sz = vir::type_size(
-                vir::type_element(vt)); /* (a vector's width is its lanes') */
-            if (vt == vir::Type::I16x8)
-                sz = 2;
+            const uint32_t sz =
+                vir::type_lane_size(vt); /* (a vector's width is its lanes') */
             bool fp = vt == vir::Type::F32 || vt == vir::Type::F64 ||
                       vt == vir::Type::Ptr || vir::type_is_vector(vt);
 

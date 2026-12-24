@@ -57,7 +57,8 @@ static bool x64_vir_carry_follows(X64VirContext *context, uint32_t b,
         (i->type != vir::Type::I32 && i->type != vir::Type::I64))
         return false;
     k = &f->insns[v + 1];
-    if (k->op != vir::Op::Icmp || context->compare_memory_value == v + 1)
+    if (k->op != vir::Op::Icmp || context->compare_memory_value == v + 1 ||
+        (k->flags & vir::VirInsnFlagLowHalf && i->type != vir::Type::I32))
         return false;
     kind = vir::carry_compare_kind(i->op, v, i->a, i->b, k->flags & 15, k->a,
                                    k->b);
@@ -88,6 +89,14 @@ static void x64_vir_float_from_integer(X64VirContext *context, int size, int d,
     x64_record_emit_three_registers(context->context, X64OpCvti2f, size, d, a,
                                     X64RegisterNone)
         ->shift = static_cast<uint8_t>(from);
+}
+
+/* the bytes that icmp `in` compares */
+static int compare_size(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.flags & vir::VirInsnFlagLowHalf)
+        return 4;
+    return x64_vir_type_size(f->insns[in.a].type);
 }
 
 /* the instruction behind v compares it with 0 or -1: v is an add, whose flags the compare may
@@ -877,6 +886,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             cmp->a == v + 1 &&
             (cmp->op == vir::Op::Brif ||
              (cmp->op == vir::Op::Icmp && (cmp->flags & 15) < 2 &&
+              compare_size(context->function, *cmp) ==
+                  x64_vir_type_size(i->type) &&
               x64_vir_value_immediate(context->function, cmp->b, &zero) &&
               !zero)) &&
             x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone) &&
@@ -951,6 +962,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         bool side = next->b == v, ok = false;
         bool narrow_unsigned = false;
         if (next->op == vir::Op::Icmp && (next->a == v || side)) {
+            const auto compared =
+                static_cast<unsigned>(compare_size(context->function, *next));
             uint32_t other = 0;
             if (side) {
                 other = next->a;
@@ -958,7 +971,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 other = next->b;
             }
             bool imm = x64_vir_value_immediate(context->function, other, &k);
-            if (width == static_cast<unsigned>(x64_vir_type_size(i->type)))
+            width = std::min(width, compared); /* (the low half comes first) */
+            if (width == compared)
                 ok = !imm ||
                      (!side && (width == 4 || k == static_cast<int32_t>(k)));
             else if (!side && imm && (next->flags & 15) < 2) {
@@ -2433,17 +2447,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         } else if (p[1] == vir::VirRegisterNone) {
             int64_t k = 0;
             x64_vir_value_immediate(context->function, i->b, &k);
-            int size = x64_vir_type_size(context->function->insns[i->a].type);
+            const int size = compare_size(context->function, *i);
 
-            if (!codegen::x64_vir_flags_are_of_result(context, a, size, k,
+            if (!codegen::x64_vir_flags_are_of_result(context, i->a, a, size, k,
                                                       &selected_condition))
                 x64_vir_constant_compare_emit(context, a, size,
                                               static_cast<uint64_t>(k));
         } else
-            x64_record_emit_three_registers(
-                e, X64OpCmp,
-                x64_vir_type_size(context->function->insns[i->a].type),
-                X64RegisterNone, a, c);
+            x64_record_emit_three_registers(e, X64OpCmp,
+                                            compare_size(context->function, *i),
+                                            X64RegisterNone, a, c);
         context->compare_condition = v;
         context->compare_block = b;
         context->setcc_record = e->x64_context->record_count;

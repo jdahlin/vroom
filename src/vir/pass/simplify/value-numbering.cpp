@@ -667,6 +667,13 @@ Step insn_number(State *state, uint32_t q)
     vir::Op op = f->insns[q].op;
     uint32_t eff = vir::opcode_info(op).effects;
 
+    if (op == vir::Op::Store && !slot_is_pinned(f, f->insns[q].a) &&
+        store_is_of_loaded(state, q)) {
+        use_count_decrement(state, f->insns[q].a);
+        use_count_decrement(state, f->insns[q].b);
+        f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+        return Step::Next;
+    }
     if (vir::alias::may_write(op)) {
         vir::alias::SlotRange written;
 

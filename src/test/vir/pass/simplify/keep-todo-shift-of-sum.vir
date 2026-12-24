@@ -1,0 +1,21 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: no
+-; the sum of two bytes is below 512, so the shift leaves 0
+vir 1
+target x86_64-linux
+-sig %s = (int) -> none
+-func @f %s {
++sig %s0 = (int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = load.1u v0
+  v2:ptr = ptradd v0, 1
+  v3:i32 = load.1u v2
+  v4:i32 = add v1, v3
+  v5:i32 = lshr v4, 9
+  store.4 v0, v5
+  ret
+}

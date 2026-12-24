@@ -923,8 +923,8 @@ uint32_t copied_value(const vir::Function *f, uint32_t v, bool scalar)
 }
 
 /* in reads the low part of a register, whatever is above it, and its own type says how much (a
-   store and a compare take that from their operand's) */
-bool reads_low_part(const vir::Insn &in)
+   store takes that from its operand's, and a compare is marked) */
+bool reads_low_part(const vir::Function *f, const vir::Insn &in)
 {
     switch (in.op) {
     case vir::Op::Fadd:
@@ -942,6 +942,8 @@ bool reads_low_part(const vir::Insn &in)
     case vir::Op::Lshr:
     case vir::Op::Ashr:
         return in.type == vir::Type::I32;
+    case vir::Op::Icmp:
+        return f->insns[in.a].type == vir::Type::I32;
     default:
         return false;
     }
@@ -955,7 +957,7 @@ void readers_mark(vir::Function *f, bool whole)
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::OperandIterator it{};
 
-        if (whole && reads_low_part(f->insns[i]))
+        if (whole && reads_low_part(f, f->insns[i]))
             continue;
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
@@ -977,7 +979,10 @@ VPRIV void x64_vir_copies_bypass(vir::Function *f)
     readers_mark(f, true);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::OperandIterator it{};
-        const bool scalar = reads_low_part(f->insns[i]);
+        const bool scalar = reads_low_part(f, f->insns[i]);
+
+        if (scalar && f->insns[i].op == vir::Op::Icmp)
+            f->insns[i].flags |= vir::VirInsnFlagLowHalf;
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));) {
@@ -1364,15 +1369,15 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
 }
 
 /*
- * Whether the last record computed reg and its flags answer `reg CONDITION constant`: *condition
+ * Whether the last record computed reg, which holds `value`, and its flags answer `reg CONDITION constant`: *condition
  * is then the condition to ask them for.  A label or an allocator's move would be the last record.
  *   - a bitwise operation leaves what `test reg, reg` does;
  *   - an addition or subtraction, compared with 0: equal and unequal, and an order by the sign
- *     alone (the overflow flag is the addition's);
+ *     alone (the overflow flag is the addition's), or any signed one when it cannot overflow;
  *   - a step of -1, compared with -1: the borrow, or the missing carry, of a counter that was 0.
  */
-VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, int reg,
-                                       int size, int64_t constant,
+VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
+                                       int reg, int size, int64_t constant,
                                        uint8_t *condition)
 {
     const CodegenContext *e = context->context;
@@ -1418,6 +1423,15 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, int reg,
     }
     if (constant)
         return false;
+    /* (a - b made as -b + a, or a + -b as a - b, overflows elsewhere when b is the least number;
+       so does adding that as a constant.  The low half of a longer sum may overflow) */
+    const vir::Insn &sum = context->function->insns[value];
+    if ((asked == X64ConditionG || asked == X64ConditionLe) &&
+        ((sum.op == vir::Op::Sub && last->opcode != X64OpAdd) ||
+         (sum.op == vir::Op::Add && last->opcode != X64OpSub)) &&
+        (sum.flags & vir::VirInsnFlagNsw) &&
+        x64_vir_type_size(sum.type) == size && last->immediate != INT32_MIN)
+        return true;
     if (asked == X64ConditionL)
         *condition = X64ConditionS;
     else if (asked == X64ConditionGe)
@@ -1506,7 +1520,8 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
     } else {
         int size = x64_vir_type_size(context->function->insns[value].type);
 
-        if (!codegen::x64_vir_flags_are_of_result(context, reg, size, 0, &cc))
+        if (!codegen::x64_vir_flags_are_of_result(context, value, reg, size, 0,
+                                                  &cc))
             x64_record_emit_three_registers(e, X64OpTest, size, X64RegisterNone,
                                             reg, reg);
     }

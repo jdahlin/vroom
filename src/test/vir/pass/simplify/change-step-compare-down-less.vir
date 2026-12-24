@@ -1,0 +1,26 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 3 4 ; @f 4 4 ; @f 5 4 ; @f -5 4 ; @f 0 -1 ; @f -1 -1
+-; x - 1 < y is x <= y
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+-  v4:i32 = add v2, -1 nsw
+-  v5:i32 = icmp.slt v4, v3
+-  v6:i64 = ext.4u v5
+-  ret v6
++  v4:i32 = icmp.sle v2, v3
++  v5:i64 = ext.4u v4
++  ret v5
+}
++; pass simplify @f: changed, 2 instructions

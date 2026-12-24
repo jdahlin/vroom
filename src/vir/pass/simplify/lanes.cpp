@@ -17,12 +17,9 @@ namespace vir::simplify
 namespace
 {
 
-/* (a lane of 16 bits is an i32 as a scalar) */
 uint32_t lane_bytes(const vir::Function *f, uint32_t v)
 {
-    if (f->insns[v].type == vir::Type::I16x8)
-        return 2;
-    return vir::type_size(vir::type_element(f->insns[v].type));
+    return vir::type_lane_size(f->insns[v].type);
 }
 
 /* v without bitcasts; of vectors, those that keep the lanes as they are */

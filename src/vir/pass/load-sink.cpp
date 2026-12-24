@@ -182,10 +182,8 @@ struct Placement {
     {
         const vir::Insn &cast = sink.f->insns[v];
         vir::Insn load = sink.f->insns[cast.a];
-        uint32_t lane = vir::type_size(vir::type_element(cast.type));
+        const uint32_t lane = vir::type_lane_size(cast.type);
 
-        if (cast.type == vir::Type::I16x8)
-            lane = 2;
         load.type = cast.type;
         load.a = ed->resolve(load.a);
         load.flags = static_cast<uint16_t>(
