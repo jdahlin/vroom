@@ -2,8 +2,12 @@
  * parse-items.cpp: the parser's items, their attributes and generics
  * (reference.items, .attributes).
  */
-#include <array>
+#include <string.h>
 
+#include <array>
+#include <string_view>
+
+#include "frontend/pp/pp.h"
 #include "intrinsics.h"
 #include "parser.h"
 
@@ -32,9 +36,44 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
 /* ---- attributes ---- */
 
 /* what is said of code that this compiler does the same without */
-static constexpr auto hints = std::to_array<const char *>(
-    {"inline", "cold", "allow", "warn", "deny", "forbid", "expect", "must_use",
-     "doc", "track_caller", "rustfmt"});
+static constexpr auto hints =
+    std::to_array<const char *>({"inline",
+                                 "cold",
+                                 "allow",
+                                 "warn",
+                                 "deny",
+                                 "forbid",
+                                 "expect",
+                                 "must_use",
+                                 "doc",
+                                 "track_caller",
+                                 "rustfmt",
+                                 "clippy",
+                                 "deprecated",
+                                 "non_exhaustive",
+                                 "should_panic",
+                                 "ignore",
+                                 "automatically_derived",
+                                 "no_std",
+                                 "feature",
+                                 "recursion_limit"});
+
+/* ... and of core's, by its beginning */
+static constexpr auto core_hints = std::to_array<const char *>(
+    {"stable", "unstable", "rustc_", "lang", "fundamental",
+     "allow_internal_unstable", "may_dangle", "prelude_import", "no_core"});
+
+static bool is_hint(const Unit &unit, Name name, bool in_core)
+{
+    bool found = false;
+    for (const char *hint : hints)
+        found = found || unit.is_named(name, hint);
+    std::string_view text(unit.text_of(name),
+                          static_cast<size_t>(unit.length_of(name)));
+    for (const char *hint : core_hints)
+        found = found || (in_core && text.starts_with(hint));
+    return found;
+}
 
 /* the rest of an attribute, up to its ] */
 void Parser::skip_attribute_arguments()
@@ -62,84 +101,289 @@ static constexpr auto derives = std::to_array<DeriveRow>({
     {.name = "Eq", .flag = 0},
 });
 
+void Parser::derive_list(Attributes &given)
+{
+    expect(TokenKind::LeftParenthesis);
+    while (at(TokenKind::Identifier)) {
+        const DeriveRow *found = nullptr;
+        for (const DeriveRow &row : derives)
+            if (unit.is_named(current.name, row.name))
+                found = &row;
+        if (!found) {
+            unsupported("deriving this trait");
+            return;
+        }
+        given.derives |= found->flag;
+        advance();
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightParenthesis);
+}
+
+/* one attribute, without its #[ ] */
+void Parser::attribute(Attributes &given)
+{
+    /* #[unsafe(no_mangle)] */
+    bool wrapped = take(TokenKind::Unsafe);
+    if (wrapped)
+        expect(TokenKind::LeftParenthesis);
+    Location where = current.at;
+    Name name = identifier();
+    if (unit.is_named(name, "derive")) {
+        derive_list(given);
+    } else if (unit.is_named(name, "no_mangle")) {
+        given.keeps_name = true;
+    } else if (unit.is_named(name, "no_main")) {
+        unit.no_main = true;
+    } else if (unit.is_named(name, "test")) {
+        given.is_left_out = true;
+    } else if (unit.is_named(name, "cfg")) {
+        expect(TokenKind::LeftParenthesis);
+        if (!configuration())
+            given.is_left_out = true;
+        take(TokenKind::Comma);
+        expect(TokenKind::RightParenthesis);
+    } else if (unit.is_named(name, "cfg_attr")) {
+        expect(TokenKind::LeftParenthesis);
+        bool holds = configuration();
+        while (take(TokenKind::Comma) && !at(TokenKind::RightParenthesis)) {
+            if (holds)
+                attribute(given);
+            else
+                skip_attribute_arguments();
+        }
+        expect(TokenKind::RightParenthesis);
+    } else if (unit.is_named(name, "path")) {
+        expect(TokenKind::Equal);
+        given.path = current.text;
+        expect(TokenKind::String);
+    } else if (unit.is_named(name, "repr")) {
+        /* (every struct is laid out as C's: layout_of) */
+        expect(TokenKind::LeftParenthesis);
+        if (!at_word("C") && !at_word("transparent")) {
+            unsupported("this representation");
+            return;
+        }
+        advance();
+        expect(TokenKind::RightParenthesis);
+    } else {
+        if (!is_hint(unit, name, scope->in_core) && !failed)
+            unit.error(where, nullptr,
+                       "the attribute `%.*s` is not supported yet",
+                       unit.length_of(name), unit.text_of(name));
+        skip_attribute_arguments();
+    }
+    if (wrapped)
+        expect(TokenKind::RightParenthesis);
+}
+
 Attributes Parser::attributes()
 {
     Attributes given;
     while (at(TokenKind::Hash)) {
         advance();
         expect(TokenKind::LeftBracket);
-        /* #[unsafe(no_mangle)] */
-        bool wrapped = take(TokenKind::Unsafe);
-        if (wrapped)
-            expect(TokenKind::LeftParenthesis);
-        Location where = current.at;
-        Name name = identifier();
-        if (unit.is_named(name, "derive")) {
-            expect(TokenKind::LeftParenthesis);
-            while (at(TokenKind::Identifier)) {
-                const DeriveRow *found = nullptr;
-                for (const DeriveRow &row : derives)
-                    if (unit.is_named(current.name, row.name))
-                        found = &row;
-                if (!found) {
-                    unsupported("deriving this trait");
-                    return given;
-                }
-                given.derives |= found->flag;
-                advance();
-                if (!take(TokenKind::Comma))
-                    break;
-            }
-            expect(TokenKind::RightParenthesis);
-        } else if (unit.is_named(name, "no_mangle")) {
-            given.keeps_name = true;
-        } else if (unit.is_named(name, "repr")) {
-            /* (every struct is laid out as C's: layout_of) */
-            expect(TokenKind::LeftParenthesis);
-            if (!at_word("C")) {
-                unsupported("this representation");
-                return given;
-            }
-            advance();
-            expect(TokenKind::RightParenthesis);
-        } else {
-            bool known = false;
-            for (const char *hint : hints)
-                known = known || unit.is_named(name, hint);
-            if (!known && !failed)
-                unit.error(where, nullptr,
-                           "the attribute `%.*s` is not supported yet",
-                           unit.length_of(name), unit.text_of(name));
-            skip_attribute_arguments();
-        }
-        if (wrapped)
-            expect(TokenKind::RightParenthesis);
+        attribute(given);
         expect(TokenKind::RightBracket);
     }
     return given;
 }
 
-/* #![...] at the crate's start */
-void Parser::inner_attributes()
+/* #![...] at the start of a file or `mod m {` */
+void Parser::inner_attributes(Attributes &given)
 {
     while (at(TokenKind::Hash) && ahead(1).kind == TokenKind::Not) {
         advance();
         advance();
         expect(TokenKind::LeftBracket);
-        Location where = current.at;
-        Name name = identifier();
-        bool known = false;
-        for (const char *hint : hints)
-            known = known || unit.is_named(name, hint);
-        if (unit.is_named(name, "no_main"))
-            unit.no_main = true;
-        else if (!known && !failed)
-            unit.error(where, nullptr,
-                       "the attribute `%.*s` is not supported yet",
-                       unit.length_of(name), unit.text_of(name));
-        skip_attribute_arguments();
+        attribute(given);
         expect(TokenKind::RightBracket);
     }
+}
+
+/* ---- conditional compilation ---- */
+
+/* cfg(name = "value") of the target.  There is no unwinding: a panic ends the
+   process */
+static bool target_has(const Unit &unit, Name name, std::string_view value)
+{
+    if (unit.is_named(name, "panic"))
+        return value == "abort";
+    if (unit.is_named(name, "target_endian"))
+        return value == "little";
+    if (unit.is_named(name, "target_pointer_width"))
+        return value == "64";
+    if (unit.is_named(name, "target_has_atomic") ||
+        unit.is_named(name, "target_has_atomic_load_store"))
+        return value == "8" || value == "16" || value == "32" ||
+               value == "64" || value == "ptr";
+    std::string_view arch = "aarch64", os = "linux", family = "unix",
+                     vendor = "unknown", env = "gnu";
+    if (unit.target == pp::PpLinuxX8664 || unit.target == pp::PpWin64)
+        arch = "x86_64";
+    if (unit.target == pp::PpWin64) {
+        os = family = "windows";
+        vendor = "pc";
+    } else if (unit.target == pp::PpDarwin) {
+        os = "macos";
+        vendor = "apple";
+        env = "";
+    }
+    if (unit.is_named(name, "target_arch"))
+        return value == arch;
+    if (unit.is_named(name, "target_os"))
+        return value == os;
+    if (unit.is_named(name, "target_family"))
+        return value == family;
+    if (unit.is_named(name, "target_vendor"))
+        return value == vendor;
+    if (unit.is_named(name, "target_env"))
+        return value == env;
+    /* (a crate's feature, a target's: none is chosen) */
+    return false;
+}
+
+/* reference.cfg.predicate */
+bool Parser::configuration()
+{
+    if (at(TokenKind::True) || at(TokenKind::False)) {
+        bool holds = at(TokenKind::True);
+        advance();
+        return holds;
+    }
+    Name name = identifier();
+    if (take(TokenKind::Equal)) {
+        const char *text = static_cast<const char *>(
+            static_cast<const void *>(current.text.items));
+        bool holds = at(TokenKind::String) &&
+                     target_has(unit, name, {text, current.text.count});
+        expect(TokenKind::String);
+        return holds;
+    }
+    if (!at(TokenKind::LeftParenthesis)) {
+        if (unit.is_named(name, "debug_assertions"))
+            return unit.has_debug_assertions;
+        if (unit.is_named(name, "unix"))
+            return target_has(unit, unit.intern("target_family"), "unix");
+        if (unit.is_named(name, "windows"))
+            return target_has(unit, unit.intern("target_family"), "windows");
+        return false;
+    }
+    constexpr uint32_t deepest = 100;
+    if (++depth > deepest) {
+        unsupported("a condition nested this deep");
+        depth--;
+        return false;
+    }
+    advance();
+    bool all_hold = true, one_holds = false;
+    while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
+        bool holds = configuration();
+        all_hold = all_hold && holds;
+        one_holds = one_holds || holds;
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightParenthesis);
+    depth--;
+    if (unit.is_named(name, "all"))
+        return all_hold;
+    if (unit.is_named(name, "any"))
+        return one_holds;
+    if (!unit.is_named(name, "not"))
+        fail("`all`, `any` or `not`");
+    return !one_holds;
+}
+
+/* the tokens of an item that is left out: up to its ; or } */
+void Parser::skip_item()
+{
+    while (at(TokenKind::Pub) || at(TokenKind::LeftParenthesis)) {
+        if (take(TokenKind::LeftParenthesis))
+            while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End))
+                advance();
+        advance();
+    }
+    TokenKind after = ahead(1).kind;
+    bool needs_semicolon =
+        at(TokenKind::Use) || at(TokenKind::Static) || at(TokenKind::Type) ||
+        (at(TokenKind::Const) && after != TokenKind::Fn &&
+         after != TokenKind::Unsafe && after != TokenKind::Extern);
+    uint32_t open = 0;
+    while (!at(TokenKind::End)) {
+        bool closes = at(TokenKind::RightBrace);
+        if (at(TokenKind::LeftBrace) || at(TokenKind::LeftParenthesis) ||
+            at(TokenKind::LeftBracket)) {
+            open++;
+        } else if (closes || at(TokenKind::RightParenthesis) ||
+                   at(TokenKind::RightBracket)) {
+            if (!open)
+                return;
+            open--;
+        }
+        bool ends = at(TokenKind::Semicolon) || (closes && !needs_semicolon);
+        advance();
+        /* (`S<{ N }>` in a signature: no item begins like what follows) */
+        bool goes_on =
+            closes && (at(TokenKind::Greater) || at(TokenKind::ShiftRight) ||
+                       at(TokenKind::Comma) || at(TokenKind::LeftBrace));
+        if (ends && !open && !goes_on)
+            return;
+    }
+}
+
+/* ---- visibility ---- */
+
+/* in a::b: the module of that path around this one */
+Module *Parser::ancestor()
+{
+    Module *m = scope->nearest();
+    Location where = current.at;
+    if (take(TokenKind::Crate)) {
+        m = m->root();
+    } else if (!take(TokenKind::SelfValue)) {
+        do {
+            expect(TokenKind::Super);
+            if (m->parent)
+                m = m->parent->nearest();
+        } while (at(TokenKind::PathSeparator) &&
+                 ahead(1).kind == TokenKind::Super &&
+                 take(TokenKind::PathSeparator));
+    }
+    while (take(TokenKind::PathSeparator)) {
+        Name name = identifier();
+        Module *inner = scope->nearest();
+        while (inner && (inner->parent != m || inner->name != name))
+            inner = inner->parent;
+        if (!inner) {
+            unit.error(where, "E0742",
+                       "visibilities can only be restricted to ancestor "
+                       "modules");
+            return m;
+        }
+        m = inner;
+    }
+    return m;
+}
+
+Visibility Parser::visibility()
+{
+    if (!take(TokenKind::Pub))
+        return {.in = scope->nearest()};
+    /* (`struct S(pub (A, B));`: a tuple's) */
+    TokenKind after = ahead(1).kind;
+    bool is_simple = after == TokenKind::Crate ||
+                     after == TokenKind::SelfValue || after == TokenKind::Super;
+    if (!at(TokenKind::LeftParenthesis) ||
+        (after != TokenKind::In &&
+         (!is_simple || ahead(2).kind != TokenKind::RightParenthesis)))
+        return {};
+    advance();
+    take(TokenKind::In);
+    Visibility v{.in = ancestor()};
+    expect(TokenKind::RightParenthesis);
+    return v;
 }
 
 /* ---- generics ---- */
@@ -293,7 +537,7 @@ void Parser::function_parameters(Function *f)
 Function *Parser::function(bool in_block)
 {
     auto *f = unit.pool.make<Function>();
-    f->in_prelude = in_prelude;
+    f->module = scope;
     expect(TokenKind::Fn);
     f->at = current.at;
     f->name = identifier();
@@ -314,7 +558,7 @@ void Parser::external_block()
     bool intrinsics = false;
     if (at(TokenKind::String)) {
         List<uint8_t> abi = current.text;
-        intrinsics = in_prelude && abi.count == 9;
+        intrinsics = scope->in_core && abi.count == 9;
         if (!intrinsics && (abi.count != 1 || abi[0] != 'C'))
             unsupported("this calling convention");
         else
@@ -322,19 +566,20 @@ void Parser::external_block()
     }
     expect(TokenKind::LeftBrace);
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
-        attributes();
-        if (take(TokenKind::Pub) && take(TokenKind::LeftParenthesis)) {
-            advance();
-            expect(TokenKind::RightParenthesis);
+        if (attributes().is_left_out) {
+            skip_item();
+            continue;
         }
+        Visibility visible = visibility();
         bool is_safe = at_word("safe");
         if (is_safe || at(TokenKind::Unsafe))
             advance();
         if (take(TokenKind::Static)) {
             auto *c = unit.pool.make<Constant>();
-            c->is_static = c->is_external = c->is_public = true;
+            c->is_static = c->is_external = true;
+            c->visibility = visible;
             c->keeps_name = true;
-            c->in_prelude = in_prelude;
+            c->module = scope;
             c->is_mutable = take(TokenKind::Mut);
             c->at = current.at;
             c->name = identifier();
@@ -346,6 +591,7 @@ void Parser::external_block()
         }
         Function *f = function(true);
         f->is_unsafe = !is_safe;
+        f->visibility = visible;
         if (f->body)
             unit.error(f->at, nullptr,
                        "a function in an `extern` block has no body");
@@ -353,7 +599,7 @@ void Parser::external_block()
             f->intrinsic = intrinsic_named(unit, f->name);
             VCHECK(f->intrinsic != Intrinsic::None);
         } else {
-            f->is_c = f->keeps_name = f->is_public = true;
+            f->is_c = f->keeps_name = true;
         }
         unit.functions.append(f);
     }
@@ -375,23 +621,23 @@ void Parser::variant_fields(Variant &v)
         return;
     }
     while (!at(end) && !at(TokenKind::End)) {
-        attributes();
-        if (take(TokenKind::Pub) && take(TokenKind::LeftParenthesis)) {
-            advance();
-            expect(TokenKind::RightParenthesis);
-        }
+        bool is_left_out = attributes().is_left_out;
         FieldSyntax f;
+        /* (an enum's fields are as public as it) */
+        if (!v.adt->is_enum)
+            f.visibility = visibility();
         f.at = current.at;
         if (v.shape == Variant::Shape::Named) {
             f.name = identifier();
             expect(TokenKind::Colon);
         }
         for (const FieldSyntax &other : fields)
-            if (f.name && other.name == f.name)
+            if (f.name && !is_left_out && other.name == f.name)
                 unit.error(f.at, "E0124", "field `%.*s` is already declared",
                            unit.length_of(f.name), unit.text_of(f.name));
         f.type = type();
-        fields.append(f);
+        if (!is_left_out)
+            fields.append(f);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -399,10 +645,11 @@ void Parser::variant_fields(Variant &v)
     v.fields = unit.pool.list(fields);
 }
 
-void Parser::structure(const Attributes &given)
+void Parser::structure(Visibility visible, const Attributes &given)
 {
     auto *a = unit.pool.make<Adt>();
-    a->in_prelude = in_prelude;
+    a->module = scope;
+    a->visibility = visible;
     a->derives = given.derives;
     a->at = current.at;
     a->name = identifier();
@@ -420,10 +667,11 @@ void Parser::structure(const Attributes &given)
     unit.adts.append(a);
 }
 
-void Parser::enumeration(const Attributes &given)
+void Parser::enumeration(Visibility visible, const Attributes &given)
 {
     auto *a = unit.pool.make<Adt>();
-    a->in_prelude = in_prelude;
+    a->module = scope;
+    a->visibility = visible;
     a->derives = given.derives;
     a->is_enum = true;
     a->at = current.at;
@@ -433,7 +681,7 @@ void Parser::enumeration(const Attributes &given)
     expect(TokenKind::LeftBrace);
     OwnedArray<Variant> variants;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
-        attributes();
+        bool is_left_out = attributes().is_left_out;
         Variant v;
         v.at = current.at;
         v.adt = a;
@@ -442,7 +690,8 @@ void Parser::enumeration(const Attributes &given)
         variant_fields(v);
         if (take(TokenKind::Equal))
             v.discriminant = expression();
-        variants.append(v);
+        if (!is_left_out)
+            variants.append(v);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -454,14 +703,14 @@ void Parser::enumeration(const Attributes &given)
 /* ---- the others ---- */
 
 /* after const or static */
-void Parser::constant(bool is_public, const Attributes &given)
+void Parser::constant(Visibility visible, const Attributes &given)
 {
     auto *c = unit.pool.make<Constant>();
     c->is_static = tokens[position - 1].kind == TokenKind::Static;
     c->is_mutable = c->is_static && take(TokenKind::Mut);
-    c->is_public = is_public;
+    c->visibility = visible;
     c->keeps_name = given.keeps_name;
-    c->in_prelude = in_prelude;
+    c->module = scope;
     c->at = current.at;
     c->name = identifier();
     expect(TokenKind::Colon);
@@ -473,9 +722,11 @@ void Parser::constant(bool is_public, const Attributes &given)
 }
 
 /* after `type`; declared_only: a trait's, which its impls define */
-Alias *Parser::alias(bool declared_only)
+Alias *Parser::alias(bool declared_only, Visibility visible)
 {
     auto *a = unit.pool.make<Alias>();
+    a->module = scope;
+    a->visibility = visible;
     a->at = current.at;
     a->name = identifier();
     a->generics = generics();
@@ -491,73 +742,214 @@ Alias *Parser::alias(bool declared_only)
     return a;
 }
 
-/* a::b, a::{b, c::d}: the names at its ends (Unit::imports) */
-void Parser::use_tree()
+/* reference.items.use: what follows `prefix` */
+void Parser::use_tree(Visibility visible, bool is_global,
+                      OwnedArray<PathSegment> &prefix)
 {
-    if (take(TokenKind::LeftBrace)) {
-        while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
-            use_tree();
-            if (!take(TokenKind::Comma))
-                break;
+    constexpr uint32_t deepest = 100;
+    if (++depth > deepest) {
+        unsupported("a `use` nested this deep");
+        depth--;
+        return;
+    }
+    size_t outside = prefix.size();
+    Import made;
+    made.at = current.at;
+    bool is_done = false;
+    while (!is_done) {
+        if (take(TokenKind::LeftBrace)) {
+            while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
+                use_tree(visible, is_global, prefix);
+                if (!take(TokenKind::Comma))
+                    break;
+            }
+            expect(TokenKind::RightBrace);
+            prefix.resize(outside);
+            depth--;
+            return;
         }
-        expect(TokenKind::RightBrace);
+        made.all = take(TokenKind::Star);
+        /* m::{self}: m */
+        made.type_only =
+            prefix.size() == outside && outside && take(TokenKind::SelfValue);
+        if (!made.all && !made.type_only)
+            prefix.append(segment(true));
+        is_done = made.all || made.type_only || !take(TokenKind::PathSeparator);
+    }
+    if (prefix.empty()) {
+        fail("a path");
+        depth--;
         return;
     }
-    if (take(TokenKind::SelfValue))
-        return;
-    if (at(TokenKind::Star)) {
-        unsupported("a `use` of everything in a module");
-        return;
+    made.name = prefix[prefix.size() - 1].name;
+    if (!made.all && take(TokenKind::As)) {
+        made.name = {};
+        if (at_word("_"))
+            advance();
+        else
+            made.name = identifier();
     }
-    PathSegment named{.name = current.name, .at = current.at};
-    identifier();
-    if (take(TokenKind::PathSeparator))
-        use_tree();
-    else if (at(TokenKind::As))
-        unsupported("a `use` under another name");
-    else
-        unit.imports.append(named);
+    made.path = unit.pool.make<Path>();
+    made.path->at = made.at;
+    made.path->scope = made.in = scope;
+    made.path->is_global = is_global;
+    made.path->segments = unit.pool.list(prefix);
+    made.visibility = visible;
+    auto *kept = unit.pool.make<Import>();
+    *kept = made;
+    unit.imports.append(kept);
+    prefix.resize(outside);
+    depth--;
 }
 
-/* Enum::Variant, Enum::{A, B}, Enum::* */
-void Parser::variant_imports()
+void Parser::use_declaration(Visibility visible)
 {
-    if (take(TokenKind::SelfValue) || take(TokenKind::Crate))
-        expect(TokenKind::PathSeparator);
-    VariantImport import{.of = {.name = current.name, .at = current.at}};
-    identifier();
-    expect(TokenKind::PathSeparator);
-    bool is_list = take(TokenKind::LeftBrace);
-    do {
-        if (is_list && at(TokenKind::RightBrace))
-            break;
-        import.variant = {.name = current.name, .at = current.at};
-        import.all = take(TokenKind::Star);
-        if (!import.all)
-            identifier();
-        unit.variant_imports.append(import);
-    } while (is_list && take(TokenKind::Comma));
-    if (is_list)
-        expect(TokenKind::RightBrace);
-}
-
-/* the names of core are in scope without it: only checked to exist */
-void Parser::use_declaration()
-{
-    take(TokenKind::PathSeparator);
-    if (!at_word("std") && !at_word("core")) {
-        variant_imports();
-        expect(TokenKind::Semicolon);
-        return;
-    }
-    use_tree();
+    OwnedArray<PathSegment> prefix;
+    bool is_global = take(TokenKind::PathSeparator);
+    use_tree(visible, is_global, prefix);
     expect(TokenKind::Semicolon);
 }
 
-void Parser::trait()
+/* extern crate core as c; */
+void Parser::external_crate(Visibility visible)
+{
+    advance(); /* `crate` */
+    auto *i = unit.pool.make<Import>();
+    PathSegment named{.name = current.name, .at = current.at};
+    i->at = current.at;
+    i->name = identifier();
+    if (take(TokenKind::As)) {
+        i->name = {};
+        if (at_word("_"))
+            advance();
+        else
+            i->name = identifier();
+    }
+    i->path = unit.pool.make<Path>();
+    i->path->at = named.at;
+    i->path->scope = i->in = scope;
+    i->path->is_global = true;
+    i->path->segments = unit.pool.list(&named, 1);
+    i->visibility = visible;
+    i->type_only = true;
+    unit.imports.append(i);
+    expect(TokenKind::Semicolon);
+}
+
+/* ---- modules ---- */
+
+/* the directory a path's last name is in, ended by a slash */
+static const char *directory_of(Unit &unit, const char *path)
+{
+    size_t length = strlen(path);
+    while (length && path[length - 1] != '/')
+        length--;
+    return unit.pool.text(path, length, "", 0, "");
+}
+
+/* reference.items.mod.outlined: m.rs or m/mod.rs, or where #[path] says */
+void Parser::file_module(Module *m, const Attributes &given)
+{
+    const char *name = unit.text_of(m->name);
+    auto length = static_cast<size_t>(unit.length_of(m->name));
+    size_t beside_length = strlen(beside), inside_length = strlen(inside);
+    const char *path = nullptr;
+    const char *own = unit.pool.text(inside, inside_length, name, length, "/");
+    uint32_t loaded = 0;
+    bool found = false;
+    if (!given.path.empty()) {
+        const char *said = static_cast<const char *>(
+            static_cast<const void *>(given.path.items));
+        if (said[0] == '/')
+            path = unit.pool.text(said, given.path.count, "", 0, "");
+        else if (inline_modules)
+            path = unit.pool.text(inside, inside_length, said, given.path.count,
+                                  "");
+        else
+            path = unit.pool.text(beside, beside_length, said, given.path.count,
+                                  "");
+        found = unit.load(path, loaded);
+        own = directory_of(unit, path);
+    } else {
+        path = unit.pool.text(inside, inside_length, name, length, ".rs");
+        const char *other =
+            unit.pool.text(inside, inside_length, name, length, "/mod.rs");
+        found = unit.load(path, loaded);
+        uint32_t second = 0;
+        if (unit.load(other, second)) {
+            if (found)
+                unit.error(m->at, "E0761",
+                           "file for module `%.*s` found at both \"%s\" and "
+                           "\"%s\"",
+                           unit.length_of(m->name), name, path, other);
+            found = true;
+            loaded = second;
+            path = other;
+        }
+    }
+    if (!found) {
+        unit.error(m->at, "E0583", "file not found for module `%.*s`: %s",
+                   unit.length_of(m->name), name, path);
+        return;
+    }
+    uint32_t files = 0;
+    constexpr uint32_t most_files = 100;
+    for (const Parser *p = this; p; p = p->outer)
+        if (++files > most_files ||
+            !strcmp(unit.sources[p->source].path, path)) {
+            unit.error(m->at, nullptr, "circular modules: %s", path);
+            return;
+        }
+    Parser file(unit, loaded, m, this);
+    file.beside = directory_of(unit, path);
+    file.inside = own;
+    file.file();
+}
+
+void Parser::module(Visibility visible, const Attributes &given)
+{
+    auto *m = unit.pool.make<Module>();
+    m->at = current.at;
+    m->name = identifier();
+    m->parent = scope;
+    m->visibility = visible;
+    m->in_core = scope->in_core;
+    unit.modules.append(m);
+    if (take(TokenKind::Semicolon)) {
+        file_module(m, given);
+        return;
+    }
+    constexpr uint32_t deepest = 100;
+    if (++depth > deepest) {
+        unsupported("a module nested this deep");
+        depth--;
+        return;
+    }
+    expect(TokenKind::LeftBrace);
+    const char *around = inside;
+    inside = unit.pool.text(inside, strlen(inside), unit.text_of(m->name),
+                            static_cast<size_t>(unit.length_of(m->name)), "/");
+    inline_modules++;
+    scope = m;
+    Attributes unused;
+    inner_attributes(unused);
+    while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
+        item(attributes());
+    expect(TokenKind::RightBrace);
+    scope = m->parent;
+    inline_modules--;
+    inside = around;
+    depth--;
+}
+
+/* ---- traits, impls ---- */
+
+void Parser::trait(Visibility visible)
 {
     auto *t = unit.pool.make<Trait>();
     t->at = current.at;
+    t->module = scope;
+    t->visibility = visible;
     t->name = identifier();
     if (at(TokenKind::Less))
         unsupported("a generic trait");
@@ -567,9 +959,12 @@ void Parser::trait()
     OwnedArray<Function *> functions;
     OwnedArray<Alias *> types;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
-        attributes();
+        if (attributes().is_left_out) {
+            skip_item();
+            continue;
+        }
         if (take(TokenKind::Type)) {
-            types.append(alias(true));
+            types.append(alias(true, {}));
             continue;
         }
         bool is_unsafe = take(TokenKind::Unsafe);
@@ -590,7 +985,7 @@ void Parser::implementation()
 {
     auto *i = unit.pool.make<Impl>();
     i->at = current.at;
-    i->in_prelude = in_prelude;
+    i->module = scope;
     i->generics = generics();
     if (at(TokenKind::Not))
         unsupported("a negative impl");
@@ -611,13 +1006,13 @@ void Parser::implementation()
     OwnedArray<Alias *> types;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         Attributes given = attributes();
-        bool is_public = take(TokenKind::Pub);
-        if (is_public && take(TokenKind::LeftParenthesis)) {
-            advance();
-            expect(TokenKind::RightParenthesis);
+        if (given.is_left_out) {
+            skip_item();
+            continue;
         }
+        Visibility visible = visibility();
         if (take(TokenKind::Type)) {
-            types.append(alias(false));
+            types.append(alias(false, {}));
             continue;
         }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::Fn)
@@ -626,7 +1021,8 @@ void Parser::implementation()
         if (at(TokenKind::Const))
             unsupported("an associated constant");
         Function *f = function(false);
-        f->is_public = is_public;
+        if (!i->trait_path)
+            f->visibility = visible;
         f->is_unsafe = is_unsafe;
         f->keeps_name = given.keeps_name;
         f->impl = i;
@@ -643,14 +1039,40 @@ void Parser::implementation()
     unit.impls.append(i);
 }
 
-void Parser::item()
+/* whether a statement is an item (reference.statements.item) */
+bool Parser::at_item() const
 {
-    Attributes given = attributes();
-    bool is_public = take(TokenKind::Pub);
-    if (is_public && take(TokenKind::LeftParenthesis)) { /* pub(crate) */
-        advance();
-        expect(TokenKind::RightParenthesis);
+    TokenKind after = ahead(1).kind;
+    switch (current.kind) {
+    case TokenKind::Fn:
+    case TokenKind::Struct:
+    case TokenKind::Enum:
+    case TokenKind::Static:
+    case TokenKind::Impl:
+    case TokenKind::Trait:
+    case TokenKind::Use:
+    case TokenKind::Type:
+    case TokenKind::Mod:
+    case TokenKind::Pub:
+    case TokenKind::Extern:
+        return true;
+    case TokenKind::Const:
+        return after != TokenKind::LeftBrace;
+    case TokenKind::Unsafe:
+        return after == TokenKind::Fn || after == TokenKind::Impl ||
+               after == TokenKind::Trait || after == TokenKind::Extern;
+    default:
+        return at_word("macro_rules") && after == TokenKind::Not;
     }
+}
+
+void Parser::item(const Attributes &given)
+{
+    if (given.is_left_out) {
+        skip_item();
+        return;
+    }
+    Visibility visible = visibility();
     if (at(TokenKind::Const) && ahead(1).kind != TokenKind::Identifier)
         advance(); /* const fn: any function */
     bool is_unsafe = false;
@@ -660,6 +1082,10 @@ void Parser::item()
     }
     bool is_c = false;
     if (take(TokenKind::Extern)) {
+        if (at(TokenKind::Crate)) {
+            external_crate(visible);
+            return;
+        }
         if (at(TokenKind::LeftBrace) || ahead(1).kind == TokenKind::LeftBrace) {
             external_block();
             return;
@@ -673,7 +1099,7 @@ void Parser::item()
     }
     if (at(TokenKind::Fn)) {
         Function *f = function(false);
-        f->is_public = is_public;
+        f->visibility = visible;
         f->is_unsafe = is_unsafe;
         f->is_c = is_c;
         f->keeps_name = given.keeps_name;
@@ -688,35 +1114,36 @@ void Parser::item()
     switch (kind) {
     case TokenKind::Struct:
         advance();
-        structure(given);
+        structure(visible, given);
         return;
     case TokenKind::Enum:
         advance();
-        enumeration(given);
+        enumeration(visible, given);
         return;
     case TokenKind::Const:
     case TokenKind::Static:
         advance();
-        constant(is_public, given);
+        constant(visible, given);
         return;
     case TokenKind::Type:
         advance();
-        unit.aliases.append(alias(false));
+        unit.aliases.append(alias(false, visible));
         return;
     case TokenKind::Trait:
         advance();
-        trait();
+        trait(visible);
         return;
     case TokenKind::Impl:
         advance();
         implementation();
         return;
     case TokenKind::Mod:
-        unsupported("a module");
+        advance();
+        module(visible, given);
         return;
     case TokenKind::Use:
         advance();
-        use_declaration();
+        use_declaration(visible);
         return;
     case TokenKind::Async:
         unsupported("an async function");
@@ -730,16 +1157,30 @@ void Parser::item()
         fail("an item");
 }
 
-void Parser::crate()
+Parser::Parser(Unit &crate_unit, uint32_t source_number, Module *into,
+               const Parser *includer)
+    : unit(crate_unit), source(source_number), scope(into), outer(includer)
 {
-    inner_attributes();
-    while (!at(TokenKind::End))
-        item();
+    tokenize(unit, unit.sources[source], tokens);
+    current = tokens[0];
 }
 
-void parse(Unit &unit, const OwnedArray<Token> &tokens, bool in_prelude)
+void Parser::file()
 {
-    Parser(unit, tokens, in_prelude).crate();
+    Attributes given;
+    inner_attributes(given);
+    /* #![cfg(...)] */
+    if (given.is_left_out)
+        return;
+    while (!at(TokenKind::End))
+        item(attributes());
+}
+
+void parse_crate(Unit &unit, uint32_t source, Module *root)
+{
+    Parser file(unit, source, root, nullptr);
+    file.beside = file.inside = directory_of(unit, unit.sources[source].path);
+    file.file();
 }
 
 } // namespace rust

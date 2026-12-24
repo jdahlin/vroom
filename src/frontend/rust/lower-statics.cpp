@@ -232,7 +232,8 @@ Symbol CrateLowering::static_symbol(Constant &c)
         program.unit.unsupported(c.value->at,
                                  "this expression as a static's value");
     c.symbol = object.define_data(name, data, layout.align,
-                                  c.is_public || c.keeps_name, !c.is_mutable);
+                                  c.visibility.is_public() || c.keeps_name,
+                                  !c.is_mutable);
     return c.symbol;
 }
 

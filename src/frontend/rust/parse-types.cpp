@@ -238,38 +238,11 @@ PathSegment Parser::segment(bool in_expression)
     return s;
 }
 
-/* the crate is one module and the prelude another: a path's first segment
-   that names a module says nothing more than the ones after it */
-bool Parser::drop_modules(OwnedArray<PathSegment> &segments)
-{
-    /* (f64::consts::PI: f64 is none) */
-    if (!is_module(unit, segments[0].name) &&
-        !unit.is_named(segments[0].name, "crate") &&
-        !unit.is_named(segments[1].name, "consts"))
-        return false;
-    /* f32::consts::PI is not the prelude's PI, an f64 */
-    if (segments.size() == 3 && unit.is_named(segments[0].name, "f32") &&
-        unit.is_named(segments[1].name, "consts")) {
-        std::array<char, 32> name{};
-        snprintf(name.data(), name.size(), "__F32_%.*s",
-                 unit.length_of(segments[2].name),
-                 unit.text_of(segments[2].name));
-        segments[2].name = unit.intern(name.data());
-    }
-    /* fmt::Result is not the Result of the prelude */
-    if (unit.is_named(segments[0].name, "fmt") &&
-        unit.is_named(segments[1].name, "Result"))
-        segments[1].name = unit.intern("__FormatResult");
-    for (size_t i = 1; i < segments.size(); i++)
-        segments[i - 1] = segments[i];
-    segments.resize(segments.size() - 1);
-    return true;
-}
-
 Path *Parser::path(bool in_expression)
 {
     auto *p = unit.pool.make<Path>();
     p->at = current.at;
+    p->scope = scope;
     OwnedArray<PathSegment> segments;
     if (at(TokenKind::Less) || at(TokenKind::ShiftLeft)) {
         if (at(TokenKind::ShiftLeft))
@@ -285,13 +258,11 @@ Path *Parser::path(bool in_expression)
             fail(">");
         expect(TokenKind::PathSeparator);
     } else {
-        take(TokenKind::PathSeparator);
+        p->is_global = take(TokenKind::PathSeparator);
     }
     do
         segments.append(segment(in_expression));
     while (take(TokenKind::PathSeparator));
-    while (segments.size() > 1 && drop_modules(segments)) {
-    }
     p->segments = unit.pool.list(segments);
     return p;
 }

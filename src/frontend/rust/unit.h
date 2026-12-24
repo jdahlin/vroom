@@ -1,14 +1,14 @@
 /*
- * unit.h: one crate being compiled: its source text, names, items and
- * diagnostics.  The prelude (prelude.cpp), the part of core written in Rust,
- * is a second source text of the same unit: a Location at or past
- * prelude_base is in it, and its items are found where the crate has none of
- * the name.
+ * unit.h: a crate being compiled, and with it core (prelude.cpp): their
+ * source texts, modules, names, items and diagnostics.  A Location counts
+ * through all the texts, one after another.
  */
 #ifndef VCC_FRONTEND_RUST_UNIT_H
 #define VCC_FRONTEND_RUST_UNIT_H
 
 #include <stdarg.h>
+
+#include <string_view>
 
 #include "common/attributes.h"
 #include "common/string-index.h"
@@ -21,29 +21,92 @@ struct SourceText {
     const char *path = nullptr;
     const char *text = nullptr; /* followed by a NUL */
     uint32_t length = 0;
+    /* the Location of its first byte */
+    uint32_t base = 0;
 };
 
-/* the items a name has in one of the two texts */
+/* reference.names.namespaces */
+enum class Namespace : uint8_t { Type, Value };
+
+struct Import;
+
+/* how a module has one of its names */
+struct Binding {
+    Visibility visibility;
+    /* the `use` it comes from; null: an item of the module */
+    const Import *by = nullptr;
+    /* two `use m::*` have different ones */
+    bool is_ambiguous = false;
+};
+
+/* what a name is in a module, in each namespace */
 struct Definitions {
+    Name name;
+    Module *module = nullptr;
+    /* in another module; another name */
+    Definitions *next_of_name = nullptr, *next_in_module = nullptr;
+
     Adt *adt = nullptr;
     Alias *alias = nullptr;
     Trait *trait = nullptr;
+    Module *submodule = nullptr;
+    Binding type;
+
     Function *function = nullptr;
     Constant *constant = nullptr;
-    /* a prelude enum's variant (Some, Err), or one a `use` names */
     Variant *variant = nullptr;
+    /* a unit or tuple struct, as the value or function that makes it */
+    Adt *constructor = nullptr;
+    Binding value;
+
+    bool has(Namespace n) const
+    {
+        if (n == Namespace::Type)
+            return adt || alias || trait || submodule;
+        return function || constant || variant || constructor;
+    }
+    Binding &binding(Namespace n)
+    {
+        if (n == Namespace::Type)
+            return type;
+        return value;
+    }
+    const Binding &binding(Namespace n) const
+    {
+        if (n == Namespace::Type)
+            return type;
+        return value;
+    }
 };
 
-/* `use Enum::Variant` or, all true, `use Enum::*` */
-struct VariantImport {
-    PathSegment of, variant;
+/* reference.items.use: `use path as name` or `use path::*` */
+struct Import {
+    Location at;
+    Module *in = nullptr;
+    Path *path = nullptr;
+    Name name; /* none: `as _` */
+    Visibility visibility;
     bool all = false;
+    /* m::{self}: only the module */
+    bool type_only = false;
+    bool is_resolved = false;
+    /* no namespace could be given on as widely as asked */
+    bool is_narrowed = false;
+    Definitions *made = nullptr;
+};
+
+/* what the first `next` segments of a path name; found null: segment `next`
+   is not in the module `in`, or, `next` past the last, the path is `in` */
+struct Resolved {
+    const Definitions *found = nullptr;
+    Module *in = nullptr;
+    uint32_t next = 0;
 };
 
 struct NameEntry {
     const char *text = nullptr;
     uint32_t length = 0;
-    Definitions crate, prelude;
+    Definitions *first = nullptr; /* by Definitions::next_of_name */
     /* the methods and associated functions of the name (Function::same_name) */
     Function *first_method = nullptr;
 };
@@ -62,8 +125,13 @@ class Unit
     ~Unit();
 
     Pool pool;
-    SourceText crate, prelude;
-    uint32_t prelude_base = 0;
+    /* by their bases */
+    OwnedArray<SourceText> sources;
+    /* what relative paths are read from; null: the process's */
+    const char *directory = nullptr;
+    /* what cfg() asks of the target */
+    int target = 0; /* pp::PpLinuxX8664, ... */
+    bool has_debug_assertions = false;
     int errfd = 2;
     uint32_t errors = 0;
 
@@ -73,9 +141,14 @@ class Unit
     OwnedArray<Impl *> impls;
     OwnedArray<Trait *> traits;
     OwnedArray<Alias *> aliases;
-    /* what `use std::...` names: it must be in the prelude */
-    OwnedArray<PathSegment> imports;
-    OwnedArray<VariantImport> variant_imports;
+    OwnedArray<Module *> modules;
+    OwnedArray<Import *> imports;
+
+    /* the crate; core; the library's items in it (prelude.cpp); what every
+       module has without a `use`; the crates' names */
+    Module *root = nullptr, *core = nullptr, *library = nullptr,
+           *std_prelude = nullptr, *externs = nullptr;
+    uint32_t blocks_numbered = 0;
     /* #![no_main] */
     bool no_main = false;
 
@@ -96,11 +169,31 @@ class Unit
     }
     bool is_named(Name name, const char *text) const;
 
-    bool in_prelude(Location at) const
-    {
-        return at.at >= prelude_base;
-    }
+    /* text added to the sources: its number.  The bytes are the caller's */
+    uint32_t add_source(const char *path, const char *text, size_t length);
+    /* the file added to the sources; false: it cannot be read (errno) */
+    bool load(const char *path, uint32_t &source);
     Place place_of(Location at) const;
+
+    /* ---- names (names.cpp) ---- */
+    /* m's entry for the name, or null */
+    Definitions *definitions(const Module *m, Name name) const;
+    /* ... made if there is none; for no name, another one each time */
+    Definitions *define(Module *m, Name name);
+    /* what a name means where it is written: a block's, the module's, a
+       crate, the standard prelude's */
+    const Definitions *look_up(const Module *scope, Name name,
+                               Namespace n) const;
+    /* the path's first `segments` segments, the last in namespace n;
+       reports: what it may not name */
+    Resolved resolve(const Path &path, uint32_t segments, Namespace n,
+                     bool reports);
+    /* the trait a path names, or null, not reported */
+    Trait *trait_of_path(const Path &path);
+    /* whether a method of t can be called from scope by its name */
+    bool is_trait_in_scope(const Module *scope, const Trait &t) const;
+    /* i32, bool, str, ... */
+    bool is_primitive(Name name) const;
 
     /* one error at `at`; code: rustc's number of it ("E0308"), or null */
     VFORMAT(4, 5)
@@ -111,22 +204,28 @@ class Unit
   private:
     void report(Location at, const char *code, const char *format,
                 va_list arguments);
+    struct Reported {
+        Location at;
+        const char *code = nullptr;
+    };
+    OwnedArray<Reported> reported;
     OwnedArray<NameEntry> names;
     common::StringIndex index{};
 };
 
-/* a module of std the prelude has something of */
-bool is_module(const Unit &unit, Name name);
+/* whether code in `from` may name what is visible so */
+bool sees(const Module *from, Visibility visibility);
 
-/* the prelude's Rust source */
-SourceText prelude_source();
+/* the stand-in core's Rust source */
+std::string_view prelude_source();
 
+/* the keywords' names, the first interned: by TokenKind */
+void intern_keywords(Unit &unit);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
-void tokenize(Unit &unit, const SourceText &source, uint32_t base,
-              OwnedArray<Token> &out);
-/* its items, added to the unit */
-void parse(Unit &unit, const OwnedArray<Token> &tokens, bool in_prelude);
-/* the crate's names bound to its items, impls to their traits */
+void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out);
+/* a crate from its root file's text on, its modules' files too */
+void parse_crate(Unit &unit, uint32_t source, Module *root);
+/* every module's names bound to items, impls to their traits */
 void collect_items(Unit &unit);
 
 } // namespace rust

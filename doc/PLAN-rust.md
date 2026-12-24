@@ -22,10 +22,16 @@ hobby project in the spirit of gccrs, not part of any release gate.
 
 ## How it works
 
-Tokens, a syntax tree, items by name (`unit.cpp`), then for each function
+Tokens, a syntax tree, a tree of modules with the items and imports each names
+(`names.cpp`), then for each function
 that is used and each set of generic arguments: checked (`checker.h`, results
 kept in the tree) and lowered at once (`lower.h`).  So a generic function's
 body is checked only when it is instantiated, like a C++ template.
+
+Every path keeps the module it is written in, so it means the same wherever
+its function is instantiated.  A block is a module of its own whose names hide
+those around it.  Core is the first crate of every unit; `std` is another name
+of it.
 
 - Structs are laid out in declaration order, enums as a tag and the fields
   (no niches: `Option<&T>` is 16 bytes).
@@ -44,10 +50,16 @@ iterators; generics, traits with default methods and associated types,
 operator traits, `derive` of `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`;
 `println!` and the like with their options, `assert!`, `panic!`, `matches!`.
 
-**Not checked: moves and borrows.**  A program rustc rejects for either
-compiles here.
+Modules, inline and in files (`#[path]` too); `use` with lists, globs, renames
+and re-exports; items and `use` in blocks; visibility of items, fields and
+methods; trait methods only where the trait is in scope; `cfg`, `cfg_attr`
+and `cfg!`.  `-MD` lists the modules' files.
 
-Refused with an error at the construct: modules, `macro_rules!`, closures,
+**Not checked: moves and borrows.**  A program rustc rejects for either
+compiles here.  An item of an inner block does not hide a variable of the
+same name outside it, as it does in Rust.
+
+Refused with an error at the construct: `macro_rules!`, closures,
 generic traits, `impl Trait`, `dyn Trait`, associated constants, const
 generics, `<T as Trait>::`, slice patterns, 128-bit integers, `Drop`, and
 everything on the heap (`String`, `Vec`, `Box`).
@@ -74,9 +86,10 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
 | specialization | 48 | 10 |
 
 - **R0** (done): the subset above on the stand-in library.
-- **R1**: modules, visibility and `use` with real paths, several files per
-  crate; `cfg` and the attributes `core` has.  The module-dropping in
-  `Parser::drop_modules` goes.
+- **R1** (done): modules, visibility and `use` with real paths, several files
+  per crate; `cfg` and the attributes `core` has.  The stand-in is one hidden
+  module of `core`, given on under the names programs use at the end of
+  `prelude.cpp`; a real file replaces its part there.
 - **R2**: `macro_rules!`.
 - **R3**: generic traits, associated constants, `<T as Trait>`, `?Sized`,
   lang items in place of names known to `program.cpp`.  Then `marker.rs`,
@@ -94,6 +107,6 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
 
 `vtest rust-run -O N` (`src/test/rust/run`): programs with their output and
 exit status, at every level with VIR's verifier on.  `vtest rust-fail`
-(`src/test/rust/fail`): diagnostics.  The expected output of every program was
+(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  The expected output of every program was
 compared once, by hand, with rustc 1.101 nightly's; the tests run no other
 compiler.

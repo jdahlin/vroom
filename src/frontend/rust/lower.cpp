@@ -173,8 +173,10 @@ Symbol CrateLowering::function_symbol(Type *definition)
         definition->symbol = object.declare_function(name);
         return definition->symbol;
     }
-    bool is_global = f.keeps_name || (f.is_public && !f.in_prelude &&
-                                      definition->arguments.empty());
+    bool is_trait_method = f.trait || (f.impl && f.impl->trait);
+    bool is_global =
+        f.keeps_name || (f.visibility.is_public() && !is_trait_method &&
+                         !f.module->in_core && definition->arguments.empty());
     definition->symbol = object.define_function(name, is_global);
     pending.append(definition);
     return definition->symbol;
@@ -184,10 +186,14 @@ Symbol CrateLowering::function_symbol(Type *definition)
 void CrateLowering::lower_main()
 {
     Unit &unit = program.unit;
-    Function *main = unit.entry(unit.intern("main")).crate.function;
+    Function *main = nullptr;
+    if (const Definitions *d = unit.definitions(unit.root, unit.intern("main")))
+        main = d->function;
     if (!main) {
+        /* (at the end of its root file, the second source) */
+        const SourceText &file = unit.sources[1];
         if (!unit.no_main)
-            unit.error({unit.crate.length}, "E0601",
+            unit.error({file.base + file.length}, "E0601",
                        "`main` function not found in crate");
         return;
     }
@@ -228,28 +234,29 @@ bool CrateLowering::run()
 {
     Unit &unit = program.unit;
     for (Impl *i : unit.impls)
-        if (!i->in_prelude)
+        if (!i->module->in_core)
             checker.check_impl(*i);
     for (Adt *a : unit.adts)
-        if (!a->in_prelude && a->generics.empty())
+        if (!a->module->in_core && a->generics.empty())
             program.layout_of(program.types.adt(a, {}));
     for (Constant *c : unit.constants)
-        if (!c->in_prelude) {
+        if (!c->module->in_core) {
             program.layout_of(program.constant_type(*c));
             checker.check_constant(*c);
         }
     if (unit.errors)
         return false;
     for (Function *f : unit.functions)
-        if (!f->in_prelude && f->body && f->generics.empty())
+        if (!f->module->in_core && f->body && f->generics.empty())
             function_symbol(program.types.definition(f, {}));
     for (Impl *i : unit.impls)
         for (Function *f : i->functions)
-            if (!i->in_prelude && i->generics.empty() && f->generics.empty())
+            if (!i->module->in_core && i->generics.empty() &&
+                f->generics.empty())
                 function_symbol(program.types.definition(f, {}));
     lower_main();
     for (Constant *c : unit.constants)
-        if (!c->in_prelude && c->is_static && !c->is_external)
+        if (!c->module->in_core && c->is_static && !c->is_external)
             static_symbol(*c);
     /* (a function made adds those it calls) */
     size_t made = 0;

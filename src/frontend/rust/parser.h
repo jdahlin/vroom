@@ -18,17 +18,25 @@ namespace rust
 struct Attributes {
     uint32_t derives = 0;
     bool keeps_name = false;
+    /* #[cfg(...)] that does not hold, #[test]: the item is not there */
+    bool is_left_out = false;
+    /* #[path = "..."] */
+    List<uint8_t> path;
 };
 
 class Parser
 {
   public:
-    Parser(Unit &crate_unit, const OwnedArray<Token> &from, bool prelude)
-        : unit(crate_unit), tokens(from), in_prelude(prelude)
-    {
-        current = tokens[0];
-    }
-    void crate();
+    /* the text is all of `into`'s.  includer: the parser of the file whose
+       `mod` this one is, or null */
+    Parser(Unit &crate_unit, uint32_t source_number, Module *into,
+           const Parser *includer);
+    /* the file's items */
+    void file();
+    /* where the files of its modules are: the directory of the file, ended by
+       a slash, and the one for its own modules', which a file m.rs has in m/
+       (reference.items.mod.outlined) */
+    const char *beside = "", *inside = "";
 
   private:
     /* ---- tokens ---- */
@@ -50,22 +58,31 @@ class Parser
 
     /* ---- items ---- */
     Attributes attributes();
-    void inner_attributes();
+    void attribute(Attributes &given);
+    void derive_list(Attributes &given);
+    void inner_attributes(Attributes &given);
+    bool configuration();
     void skip_attribute_arguments();
-    void item();
+    void item(const Attributes &given);
+    void skip_item();
+    bool at_item() const;
+    Visibility visibility();
+    Module *ancestor();
+    void module(Visibility visible, const Attributes &given);
+    void file_module(Module *m, const Attributes &given);
+    void external_crate(Visibility visible);
     Function *function(bool in_block);
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);
-    void structure(const Attributes &given);
-    void enumeration(const Attributes &given);
+    void structure(Visibility visible, const Attributes &given);
+    void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
-    void constant(bool is_public, const Attributes &given);
-    Alias *alias(bool declared_only);
-    void use_declaration();
-    void variant_imports();
-    void use_tree();
-    bool drop_modules(OwnedArray<PathSegment> &segments);
-    void trait();
+    void constant(Visibility visible, const Attributes &given);
+    Alias *alias(bool declared_only, Visibility visible);
+    void use_declaration(Visibility visible);
+    void use_tree(Visibility visible, bool is_global,
+                  OwnedArray<PathSegment> &prefix);
+    void trait(Visibility visible);
     void implementation();
     void external_block();
     List<Generic> generics();
@@ -109,11 +126,17 @@ class Parser
     Expression *panic_with(Expression *call, const char *text);
     Block *block();
     void statement(OwnedArray<Statement> &out, Expression *&tail);
+    void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
     void let_statement(OwnedArray<Statement> &out);
 
     Unit &unit;
-    const OwnedArray<Token> &tokens;
-    bool in_prelude;
+    const uint32_t source;
+    /* the module or block the current token is in */
+    Module *scope;
+    const Parser *const outer;
+    /* `mod m { }` around the current token */
+    uint32_t inline_modules = 0;
+    OwnedArray<Token> tokens;
     Token current;
     uint32_t position = 0;
     bool failed = false;
@@ -123,7 +146,7 @@ class Parser
 
 /* a format string's pieces (alloc::fmt), its arguments' names added to
    `arguments` as paths where `{name}` is none of `names` */
-List<FormatPiece> parse_format(Unit &unit, const Token &string,
+List<FormatPiece> parse_format(Unit &unit, Module *scope, const Token &string,
                                const OwnedArray<Name> &names,
                                OwnedArray<Expression *> &arguments);
 

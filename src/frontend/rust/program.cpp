@@ -31,9 +31,16 @@ static constexpr auto markers = std::to_array<MarkerRow>({
     {.name = "__DebugParts", .marker = Marker::DebugParts},
 });
 
+const Definitions &Program::library_item(const char *name) const
+{
+    const Definitions *d = unit.definitions(unit.library, unit.intern(name));
+    VCHECK(d);
+    return *d;
+}
+
 Trait *Program::required_trait(const char *name, Marker marker)
 {
-    Trait *t = unit.entry(unit.intern(name)).prelude.trait;
+    Trait *t = library_item(name).trait;
     VCHECK(t);
     t->marker = marker;
     return t;
@@ -43,7 +50,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
 {
     for (const MarkerRow &row : markers)
         required_trait(row.name, row.marker);
-    copy_trait = trait_named(unit.intern("Copy"));
+    copy_trait = library_item("Copy").trait;
     equal_trait = required_trait("PartialEq", Marker::None);
     compare_trait = required_trait("PartialOrd", Marker::None);
     clone_trait = required_trait("Clone", Marker::None);
@@ -52,21 +59,33 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
     iterator_trait = required_trait("Iterator", Marker::None);
 }
 
-Trait *Program::trait_named(Name name) const
+bool Program::extends(const Trait &t, const Trait &wanted)
 {
-    return item_named(name, &Definitions::trait);
+    if (&t == &wanted)
+        return true;
+    constexpr uint32_t deepest = 100;
+    if (depth > deepest)
+        return false;
+    depth++;
+    bool found = false;
+    for (const Path *super : t.supertraits) {
+        const Trait *of = unit.trait_of_path(*super);
+        found = found || (of && extends(*of, wanted));
+    }
+    depth--;
+    return found;
 }
 
 Type *Program::prelude_type(const char *name, List<Type *> arguments)
 {
-    Adt *a = unit.entry(unit.intern(name)).prelude.adt;
+    Adt *a = library_item(name).adt;
     VCHECK(a);
     return types.adt(a, arguments);
 }
 
 Function *Program::prelude_function(const char *name) const
 {
-    Function *f = unit.entry(unit.intern(name)).prelude.function;
+    Function *f = library_item(name).function;
     VCHECK(f);
     return f;
 }
@@ -93,6 +112,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
     return unit.pool.list(arguments);
 }
 
+/* Self, or a generic parameter in scope; null: s names an item, if anything */
 Type *Program::type_of_segment(const PathSegment &s, const Environment &in)
 {
     if (unit.is_named(s.name, "Self"))
@@ -104,21 +124,28 @@ Type *Program::type_of_segment(const PathSegment &s, const Environment &in)
     for (uint32_t i = 0; i < in.outer.count; i++)
         if (in.outer[i].name == s.name)
             return in.arguments[i];
-    if (Adt *a = item_named(s.name, &Definitions::adt))
-        return types.adt(a, arguments_of(s, a->generics, in));
-    if (Alias *a = item_named(s.name, &Definitions::alias)) {
-        if (a->converting) {
-            unit.error(a->at, "E0391", "cycle when expanding type alias");
-            return types.unknown();
-        }
-        a->converting = true;
-        Environment of{.inner = a->generics,
-                       .arguments = arguments_of(s, a->generics, in)};
-        Type *t = convert(*a->type, of);
-        a->converting = false;
-        return t;
+    return nullptr;
+}
+
+/* the struct, enum or alias d names, with the arguments s gives it, or null */
+Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
+                            const Environment &in)
+{
+    if (d.adt)
+        return types.adt(d.adt, arguments_of(s, d.adt->generics, in));
+    if (!d.alias)
+        return nullptr;
+    Alias &a = *d.alias;
+    if (a.converting) {
+        unit.error(a.at, "E0391", "cycle when expanding type alias");
+        return types.unknown();
     }
-    return types.named(s.name);
+    a.converting = true;
+    Environment of{.inner = a.generics,
+                   .arguments = arguments_of(s, a.generics, in)};
+    Type *t = convert(*a.type, of);
+    a.converting = false;
+    return t;
 }
 
 static bool declares_type(const Trait &t, Name name)
@@ -130,7 +157,7 @@ static bool declares_type(const Trait &t, Name name)
 }
 
 const Trait *Program::trait_declaring(const PathSegment &s, Name name,
-                                      const Environment &in) const
+                                      const Environment &in)
 {
     if (unit.is_named(s.name, "Self")) {
         if (in.trait && declares_type(*in.trait, name))
@@ -142,7 +169,7 @@ const Trait *Program::trait_declaring(const PathSegment &s, Name name,
             if (g.name != s.name)
                 continue;
             for (const Path *bound : g.bounds) {
-                const Trait *t = trait_named(bound->last().name);
+                const Trait *t = unit.trait_of_path(*bound);
                 if (t && declares_type(*t, name))
                     return t;
             }
@@ -184,7 +211,21 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
     } else {
         if (!segments)
             return nullptr;
-        t = type_of_segment(path.segments[next++], in);
+        if (!path.is_global)
+            t = type_of_segment(path.segments[0], in);
+        next = 1;
+        if (!t) {
+            Resolved r = unit.resolve(path, segments, Namespace::Type, true);
+            if (r.found) {
+                next = r.next;
+                t = type_of_item(*r.found, path.segments[next - 1], in);
+            }
+            /* (a module may have the name of one) */
+            if (!t && r.next <= 1 && !path.is_global) {
+                next = 1;
+                t = types.named(path.segments[0].name);
+            }
+        }
     }
     for (; t && next < segments; next++) {
         const Trait *only = nullptr;
@@ -218,12 +259,12 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             return t;
         /* (an associated type of a type not found yet) */
         const PathSegment &last = path.last();
-        if (path.segments.count > 1) {
-            Type *of = type_of_path(path, path.segments.count - 1, in);
-            if (of && TypeTable::known(of)->is(Type::Kind::Unknown))
-                return types.unknown();
-        }
+        Type *of = nullptr;
         if (path.segments.count > 1 || path.of)
+            of = type_of_path(path, path.segments.count - 1, in);
+        if (of && TypeTable::known(of)->is(Type::Kind::Unknown))
+            return types.unknown();
+        if (of)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
         else
@@ -280,7 +321,9 @@ uint32_t Program::generic_count(const Function &f)
 Environment Program::environment_of(Type *definition)
 {
     const Function &f = *definition->function;
-    Environment in{.inner = f.generics, .arguments = definition->arguments};
+    Environment in{.inner = f.generics,
+                   .arguments = definition->arguments,
+                   .module = f.module};
     if (f.trait) {
         in.self = in.arguments[0];
         in.trait = f.trait;

@@ -115,6 +115,7 @@ class Checker
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
     Type *check_method_call(Expression *e);
+    void no_method(const Expression *e, const char *type);
     Type *find_method(Expression *e, Type *receiver);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic);
@@ -128,6 +129,10 @@ class Checker
     Variant *variant_of_path(const Path &path, Type *&type);
     /* what a lone name is a pattern of, if not a new variable */
     bool names_value(Name name) const;
+    bool is_in_scope(const Trait &t);
+    /* reports a name that is not visible here */
+    void require_visible(Location at, const char *code, const char *what,
+                         Name name, Visibility visibility);
     void finish_pattern(Pattern *p);
     uint64_t pattern_value(Expression *e, Type *type);
 
@@ -137,6 +142,10 @@ class Checker
     Unit &unit;
     TypeTable &types;
     Environment environment;
+    /* the block being checked */
+    Module *block_scope = nullptr;
+    /* the last method found of a trait that is not in scope */
+    const Trait *out_of_scope = nullptr;
     /* null: a constant's value */
     Type *result = nullptr;
     OwnedArray<Local *> scope;

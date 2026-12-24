@@ -54,6 +54,35 @@ static SelfMode mode_of(const Function &f)
     return SelfMode::Reference;
 }
 
+void Checker::require_visible(Location at, const char *code, const char *what,
+                              Name name, Visibility visibility)
+{
+    if (sees(environment.module, visibility))
+        return;
+    const char *text = unit.text_of(name);
+    if (name)
+        unit.error(at, code, "%s `%.*s` is private", what, unit.length_of(name),
+                   text);
+    else
+        unit.error(at, code, "this %s is private", what);
+}
+
+/* reference.expressions.method.trait-in-scope: t is named where the call is,
+   or a bound of the function's says that a type has it */
+bool Checker::is_in_scope(const Trait &t)
+{
+    if (environment.trait && program.extends(*environment.trait, t))
+        return true;
+    for (List<Generic> generics : {environment.inner, environment.outer})
+        for (const Generic &g : generics)
+            for (const Path *bound : g.bounds) {
+                const Trait *of = unit.trait_of_path(*bound);
+                if (of && program.extends(*of, t))
+                    return true;
+            }
+    return unit.is_trait_in_scope(block_scope, t);
+}
+
 /* the function s names of type `of`: of its own impls, else of a trait it
    implements; as a method, one that takes self by `mode` */
 Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
@@ -63,11 +92,13 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
         List<Type *> arguments;
-        if (f->impl && program.match_self(*f->impl, of, arguments))
+        if (f->impl && program.match_self(*f->impl, of, arguments)) {
+            require_visible(s.at, "E0624", "function", f->name, f->visibility);
             return instance_of(f, arguments, s);
+        }
     }
     /* of several traits' (Display::fmt, Debug::fmt) the one whose impl or
-       default this is written in: which are in scope is not known */
+       default this is written in */
     Function *chosen = nullptr;
     for (Function *f = first; f; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
@@ -75,6 +106,10 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
         FoundImpl found;
         if (!f->trait || !program.find_impl(*f->trait, of, true, found))
             continue;
+        if (!is_in_scope(*f->trait)) {
+            out_of_scope = f->trait;
+            continue;
+        }
         if (!chosen || f->trait == environment.trait)
             chosen = f;
     }
@@ -90,8 +125,16 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
     const PathSegment &last = path.last();
     Type *of = program.type_of_path(path, path.segments.count - 1, environment);
     if (!of) {
-        const PathSegment &first = path.segments[path.segments.count - 2];
-        Trait *trait = program.trait_named(first.name);
+        uint32_t prefix = path.segments.count - 1;
+        const Trait *trait = nullptr;
+        Resolved r;
+        if (!path.of && prefix)
+            r = unit.resolve(path, prefix, Namespace::Type, false);
+        if (r.found && r.next == prefix)
+            trait = r.found->trait;
+        if (r.next >= prefix)
+            r.next = prefix - 1;
+        const PathSegment &first = path.segments[r.next];
         if (!trait) {
             unit.error(first.at, "E0433",
                        "failed to resolve: use of undeclared type or module "
@@ -138,16 +181,26 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
 Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
 {
     const Path &path = *e->path;
-    if (path.segments.count > 1 || path.of)
-        return check_associated(e, is_called, expected);
-    const PathSegment &s = path.segments[0];
-    if (Local *local = find_local(s.name)) {
+    uint32_t segments = path.segments.count;
+    const PathSegment &s = path.last();
+    Local *local = nullptr;
+    if (segments == 1 && !path.of && !path.is_global)
+        local = find_local(s.name);
+    if (local) {
         e->local = local;
         return local->type;
     }
-    if (Function *f = program.item_named(s.name, &Definitions::function))
-        return instance_of(f, {}, s);
-    if (Constant *c = program.item_named(s.name, &Definitions::constant)) {
+    Resolved r;
+    if (!path.of)
+        r = unit.resolve(path, segments, Namespace::Value, true);
+    bool is_item = r.found && r.next == segments;
+    if (!is_item && (segments > 1 || path.of) &&
+        !(r.in && r.next + 1 == segments))
+        return check_associated(e, is_called, expected);
+    if (is_item && r.found->function)
+        return instance_of(r.found->function, {}, s);
+    if (is_item && r.found->constant) {
+        Constant *c = r.found->constant;
         e->constant = c;
         if (c->is_static && (c->is_mutable || c->is_external))
             require_unsafe(e->at, "use of mutable or extern static");
@@ -297,6 +350,20 @@ Type *Checker::find_method(Expression *e, Type *receiver)
     }
 }
 
+void Checker::no_method(const Expression *e, const char *type)
+{
+    if (out_of_scope)
+        unit.error(e->at, "E0599",
+                   "no method named `%.*s` found for type `%s`: trait `%.*s`, "
+                   "which has it, is not in scope",
+                   unit.length_of(e->name), unit.text_of(e->name), type,
+                   unit.length_of(out_of_scope->name),
+                   unit.text_of(out_of_scope->name));
+    else
+        unit.error(e->at, "E0599", "no method named `%.*s` found for type `%s`",
+                   unit.length_of(e->name), unit.text_of(e->name), type);
+}
+
 Type *Checker::check_method_call(Expression *e)
 {
     Type *receiver = TypeTable::known(check(e->left, nullptr));
@@ -306,6 +373,7 @@ Type *Checker::check_method_call(Expression *e)
     Type *of = peel(receiver, count);
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
+    out_of_scope = nullptr;
     if (!is_open || of->unknown != Type::Unknown::Any)
         found = find_method(e, receiver);
     if (!found || (is_open && found->function->impl)) {
@@ -321,10 +389,7 @@ Type *Checker::check_method_call(Expression *e)
         else if (is_open && of->unknown == Type::Unknown::Any)
             unit.error(e->at, "E0282", "type annotations needed");
         else
-            unit.error(e->at, "E0599",
-                       "no method named `%.*s` found for type `%s`",
-                       unit.length_of(e->name), unit.text_of(e->name),
-                       spelled.c_str());
+            no_method(e, spelled.c_str());
         return types.unknown();
     }
     e->callee = found;

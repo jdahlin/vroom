@@ -94,7 +94,7 @@ const Trait *Program::unsatisfied(List<Generic> generics,
 {
     for (uint32_t i = 0; i < generics.count; i++)
         for (const Path *bound : generics[i].bounds) {
-            const Trait *trait = trait_named(bound->last().name);
+            const Trait *trait = unit.trait_of_path(*bound);
             if (!trait) {
                 const PathSegment &named = bound->last();
                 unit.error(named.at, "E0405", "cannot find trait `%.*s`",

@@ -1,0 +1,15 @@
+vtest-expect exit=0
+outer::hidden (2, 1, 3) 50
+Both { value: 4 } outer::hidden
+2 hello
+1 22 b
+0 5 -3
+21.6C configured 7
+(1, 2, 3) 42
+16
+5
+3.142 2.718
+19 3
+deep
+unix
+three

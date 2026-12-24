@@ -9,6 +9,9 @@
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
  * diagnostics of NAME.rs.stderr.
+ *
+ * rust-depfile: -MD of the run program that has modules in files of their own
+ * writes src/test/rust/modules.d.
  */
 #include <array>
 #include <stdlib.h>
@@ -73,6 +76,24 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
     collector_cases("rust-fail", collector, h, o, out);
 }
 
+void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust", h.source_root);
+    char *path = text_format("%s/run/modules.rs", dir);
+    Collector collector;
+    collector.test("modules.rs")
+        .source(path)
+        .probe({.argv = {"v++", "-c", "modules.rs", "-o", "x.o", "-MD", "-MF",
+                         "x.d"},
+                .format = ProbeFormat::OutputFile,
+                .output_file = "x.d",
+                .expectation = text_format("%s/modules.d", dir),
+                .copy_directory = text_format("%s/run", dir)});
+    collector_cases("rust-depfile", collector, h, o, out);
+    free(path);
+    free(dir);
+}
+
 Suite run_suite = {.name = "rust-run",
                    .covers = "src/frontend/rust src/test/rust/run",
                    .about = "Rust programs, built and run (src/test/rust/run)",
@@ -87,6 +108,14 @@ Suite fail_suite = {.name = "rust-fail",
                     .collect = collect_rust_fail,
                     .snapshot = true};
 SuiteRegistration fail_registration(&fail_suite);
+
+Suite depfile_suite = {.name = "rust-depfile",
+                       .covers = "src/frontend/rust src/test/rust",
+                       .about = "the files of a Rust crate's modules in -MD "
+                                "(src/test/rust/modules.d)",
+                       .collect = collect_rust_depfile,
+                       .snapshot = true};
+SuiteRegistration depfile_registration(&depfile_suite);
 
 } // namespace
 

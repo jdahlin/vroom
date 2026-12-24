@@ -87,12 +87,15 @@ class Pool
     {
         return list(from.data(), static_cast<uint32_t>(from.size()));
     }
+    /* a, b and c in one, ended by a NUL */
+    const char *text(const char *a, size_t a_length, const char *b,
+                     size_t b_length, const char *c);
+    void *take(size_t bytes);
 
   private:
     struct Chunk {
         Chunk *before;
     };
-    void *take(size_t bytes);
     Chunk *last = nullptr;
     size_t used = 0, room = 0;
 };
@@ -229,6 +232,49 @@ struct Function;
 struct Constant;
 struct Impl;
 struct Trait;
+struct Definitions;
+
+/* reference.visibility: where an item or field may be named: anywhere, or in
+   the module `in` and those inside it */
+struct Module;
+struct Visibility {
+    Module *in = nullptr;
+    bool is_public() const
+    {
+        return !in;
+    }
+};
+
+/* a module, or a block, whose items hide those around it
+   (reference.items.mod, .names.scopes.items) */
+struct Module {
+    Name name;
+    Location at;
+    Module *parent = nullptr; /* null: a crate's root */
+    Visibility visibility;
+    /* its names (names.cpp), by Definitions::next_in_module */
+    Definitions *first = nullptr, *last = nullptr;
+    bool in_core = false;
+    bool is_block = false;
+    /* a block's with items: how its items' symbols differ from others' */
+    uint32_t number = 0;
+
+    /* the module itself, for a block the one it is written in */
+    Module *nearest()
+    {
+        Module *m = this;
+        while (m->is_block)
+            m = m->parent;
+        return m;
+    }
+    Module *root()
+    {
+        Module *m = this;
+        while (m->parent)
+            m = m->parent;
+        return m;
+    }
+};
 
 struct TypeSyntax {
     enum class Kind : uint8_t {
@@ -260,6 +306,9 @@ struct PathSegment {
 
 struct Path {
     Location at;
+    /* where it is written */
+    Module *scope = nullptr;
+    bool is_global = false; /* ::std::fmt */
     /* <T>::f: the segments follow this type */
     TypeSyntax *of = nullptr;
     List<PathSegment> segments;
@@ -520,6 +569,7 @@ struct Statement {
 
 struct Block {
     Location at;
+    Module *scope = nullptr;
     List<Statement> statements;
     Expression *tail = nullptr;
 };
@@ -540,13 +590,13 @@ struct Function {
     List<Parameter> parameters;
     TypeSyntax *result = nullptr; /* null: () */
     Block *body = nullptr;
-    bool is_public = false;
     bool is_unsafe = false;
     bool is_c = false; /* extern "C" */
     bool is_variadic = false;
     bool keeps_name = false; /* #[no_mangle] */
     bool has_self = false;
-    bool in_prelude = false;
+    Module *module = nullptr;
+    Visibility visibility; /* a trait's or its impl's: public */
     Intrinsic intrinsic{};
     Impl *impl = nullptr;
     Trait *trait = nullptr; /* declared in this trait */
@@ -557,6 +607,7 @@ struct Function {
 struct FieldSyntax {
     Name name;
     Location at;
+    Visibility visibility; /* a variant's: public */
     TypeSyntax *type = nullptr;
 };
 
@@ -580,8 +631,9 @@ inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8;
 struct Adt {
     Name name;
     Location at;
+    Module *module = nullptr;
+    Visibility visibility;
     bool is_enum = false;
-    bool in_prelude = false;
     uint32_t derives = 0;
     List<Generic> generics;
     List<Variant> variants; /* a struct has one, of its own name */
@@ -594,7 +646,9 @@ struct Constant {
     Name name;
     Location at;
     bool is_static = false, is_mutable = false, is_external = false;
-    bool is_public = false, keeps_name = false, in_prelude = false;
+    bool keeps_name = false;
+    Module *module = nullptr;
+    Visibility visibility;
     TypeSyntax *annotation = nullptr;
     Expression *value = nullptr;
     enum class State : uint8_t { Unchecked, Checking, Checked };
@@ -607,6 +661,8 @@ struct Constant {
 struct Alias {
     Name name;
     Location at;
+    Module *module = nullptr;
+    Visibility visibility;
     List<Generic> generics;
     TypeSyntax *type = nullptr;
     bool converting = false;
@@ -633,6 +689,8 @@ enum class Marker : uint8_t {
 struct Trait {
     Name name;
     Location at;
+    Module *module = nullptr;
+    Visibility visibility;
     List<Generic> generics;
     List<Path *> supertraits;
     List<Function *> functions;
@@ -649,7 +707,7 @@ struct Impl {
     Trait *trait = nullptr;
     List<Function *> functions;
     List<Alias *> types;
-    bool in_prelude = false;
+    Module *module = nullptr;
     Impl *next_of_trait = nullptr;
 };
 

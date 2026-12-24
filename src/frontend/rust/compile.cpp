@@ -6,74 +6,46 @@
 
 #include <errno.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-#include <array>
-
 #include "lower.h"
-#include "port/file.h"
 
 namespace rust
 {
 
-/* the crate's text, which `kept` frees; false: it cannot be read */
-class CrateText
+/* core and the crate as modules, parsed, and their names bound */
+static bool read_crates(Unit &unit, const CompileOptions &options)
 {
-  public:
-    CrateText() = default;
-    CrateText(const CrateText &) = delete;
-    CrateText &operator=(const CrateText &) = delete;
-    ~CrateText()
-    {
-        free(read);
+    intern_keywords(unit);
+    unit.core = unit.pool.make<Module>();
+    unit.core->in_core = true;
+    unit.root = unit.pool.make<Module>();
+    unit.externs = unit.pool.make<Module>();
+    /* (alloc's part of the library is not there yet) */
+    for (const char *name : {"core", "std"})
+        unit.define(unit.externs, unit.intern(name))->submodule = unit.core;
+    std::string_view library = prelude_source();
+    parse_crate(unit, unit.add_source("<core>", library.data(), library.size()),
+                unit.core);
+    for (Module *m : unit.modules) {
+        if (m->parent != unit.core)
+            continue;
+        if (unit.is_named(m->name, "prelude"))
+            unit.std_prelude = m;
+        else if (unit.is_named(m->name, "__library"))
+            unit.library = m;
     }
-    bool open(const CompileOptions &options);
-    SourceText source;
-
-  private:
-    char *read = nullptr;
-};
-
-bool CrateText::open(const CompileOptions &options)
-{
-    source.path = options.path;
-    source.text = options.text;
-    size_t length = options.text_length;
-    if (!source.text) {
-        std::array<char, 4096> path{};
-        const char *directory = options.directory;
-        if (!directory)
-            directory = ".";
-        errno = ENAMETOOLONG;
-        if (port::vpath_join(directory, options.path, path.data(), path.size()))
-            read = static_cast<char *>(
-                port::file_read(port::CURRENT_DIR, path.data(), &length));
-        if (!read) {
-            dprintf(options.errfd, "error: couldn't read `%s`: %s\n",
-                    options.path, strerror(errno));
-            return false;
-        }
-        source.text = read;
-    }
-    /* (a Location is 32 bits, for this text and the prelude's) */
-    if (length > UINT32_MAX / 2) {
-        dprintf(options.errfd, "error: `%s` is too large\n", options.path);
+    VCHECK(unit.std_prelude && unit.library);
+    uint32_t source = 0;
+    if (options.text) {
+        source =
+            unit.add_source(options.path, options.text, options.text_length);
+    } else if (!unit.load(options.path, source)) {
+        dprintf(options.errfd, "error: couldn't read `%s`: %s\n", options.path,
+                strerror(errno));
         return false;
     }
-    source.length = static_cast<uint32_t>(length);
-    return true;
-}
-
-static bool parse_crate(Unit &unit)
-{
-    /* (one past the crate's end is its End token's) */
-    unit.prelude_base = unit.crate.length + 1;
-    OwnedArray<Token> tokens, prelude_tokens;
-    tokenize(unit, unit.prelude, unit.prelude_base, prelude_tokens);
-    parse(unit, prelude_tokens, true);
-    tokenize(unit, unit.crate, 0, tokens);
-    parse(unit, tokens, false);
+    parse_crate(unit, source, unit.root);
     if (unit.errors)
         return false;
     collect_items(unit);
@@ -83,14 +55,16 @@ static bool parse_crate(Unit &unit)
 int compile(const CompileOptions &options, pp::Context *p,
             const cc::Options *code)
 {
-    CrateText text;
-    if (!text.open(options))
-        return 1;
     Unit unit;
-    unit.crate = text.source;
-    unit.prelude = prelude_source();
+    unit.directory = options.directory;
+    unit.target = code->target;
+    unit.has_debug_assertions = !code->opt;
     unit.errfd = options.errfd;
-    if (!parse_crate(unit))
+    bool is_read = read_crates(unit, options);
+    /* (-MD: its modules' files; the root is the job's main file) */
+    for (size_t i = 2; i < unit.sources.size(); i++)
+        pp::dependency_note(p, unit.sources[i].path, 0);
+    if (!is_read)
         return 1;
     Program program(unit);
     cc::Context *c = cc::ast_builder_open(p, code);

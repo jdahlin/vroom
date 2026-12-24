@@ -1,3 +1,0 @@
-unsupported-module.rs:2:1: error: a module is not supported yet
-    2 | mod inner {}
-      | ^

@@ -42,6 +42,8 @@ Type *Checker::joined(Join &j)
 Type *Checker::check_block(Block *b, Type *expected, bool demanded)
 {
     size_t outer = scope.size();
+    Module *around = block_scope;
+    block_scope = b->scope;
     bool before = ended;
     ended = false;
     for (Statement &s : b->statements)
@@ -57,6 +59,7 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
     }
     ended = ended || before;
     scope.resize(outer);
+    block_scope = around;
     return t;
 }
 

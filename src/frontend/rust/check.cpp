@@ -34,6 +34,7 @@ void Checker::enter(const Environment &in)
     in_alternative = false;
     in_unsafe = false;
     ended = false;
+    block_scope = in.module;
     pattern_scope = 0;
 }
 
@@ -73,7 +74,7 @@ bool Checker::check_constant(Constant &c)
     }
     uint32_t before = unit.errors;
     c.state = Constant::State::Checking;
-    enter({});
+    enter({.module = c.module});
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
@@ -124,7 +125,7 @@ void Checker::check_impl(Impl &i)
         return;
     Type *self = program.convert(*i.self_type, {});
     for (const Path *super : i.trait->supertraits) {
-        const Trait *t = program.trait_named(super->last().name);
+        const Trait *t = unit.trait_of_path(*super);
         if (t && program.satisfies(self, *t))
             continue;
         Spelled spelled(types, self);

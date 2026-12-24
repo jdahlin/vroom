@@ -212,7 +212,8 @@ Type *Checker::check_operator_trait(Expression *e, const char *suffix)
     std::array<char, 16> name{};
     snprintf(name.data(), name.size(), "%s%s", base, suffix);
     for (Trait *t : unit.traits) {
-        if (!unit.is_named(t->name, name.data()) || !program.satisfies(of, *t))
+        if (!t->module->in_core || !unit.is_named(t->name, name.data()) ||
+            !program.satisfies(of, *t))
             continue;
         e->callee =
             types.definition(t->functions[0], {.items = &of, .count = 1});
@@ -328,6 +329,8 @@ Type *Checker::check_field(Expression *e)
             if (!is_it)
                 continue;
             e->field = i;
+            require_visible(e->at, "E0616", "field", v.fields[i].name,
+                            v.fields[i].visibility);
             return program.field_type(t, v, i);
         }
     } else if (t->is(Type::Kind::Unknown)) {
@@ -487,6 +490,8 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             unit.error(f.at, "E0062", "field `%.*s` specified more than once",
                        unit.length_of(f.name), unit.text_of(f.name));
         given[at] = true;
+        require_visible(f.at, "E0451", "field", f.name,
+                        v.fields[at].visibility);
         demand(f.value, program.field_type(t, v, at));
     }
     if (e->left) {
@@ -509,8 +514,8 @@ Type *Checker::check_struct(Expression *e, Type *expected)
 Type *Checker::check_try(Expression *e)
 {
     Type *t = TypeTable::known(check(e->left, nullptr));
-    Adt *option = unit.entry(unit.intern("Option")).prelude.adt;
-    Adt *of_result = unit.entry(unit.intern("Result")).prelude.adt;
+    Adt *option = program.library_item("Option").adt;
+    Adt *of_result = program.library_item("Result").adt;
     if (!t->is(Type::Kind::Adt) || (t->adt != option && t->adt != of_result)) {
         unit.error(e->at, "E0277",
                    "the `?` operator can only be applied to values of type "

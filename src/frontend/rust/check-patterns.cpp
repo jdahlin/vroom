@@ -17,31 +17,31 @@ Local *Checker::find_local(Name name) const
 
 bool Checker::names_value(Name name) const
 {
-    const NameEntry &entry = unit.entry(name);
-    if (entry.crate.constant || entry.crate.function)
-        return entry.crate.constant != nullptr;
-    const Adt *a = program.item_named(name, &Definitions::adt);
-    if (a)
-        return !a->is_enum && a->variants[0].shape == Variant::Shape::Unit;
-    return entry.crate.variant || entry.prelude.variant;
+    const Definitions *d = unit.look_up(block_scope, name, Namespace::Value);
+    if (!d)
+        return false;
+    if (d->constructor)
+        return d->constructor->variants[0].shape == Variant::Shape::Unit;
+    return d->constant || d->variant;
 }
 
 /* the struct or the enum's variant a path names, type then its type */
 Variant *Checker::variant_of_path(const Path &path, Type *&type)
 {
     const PathSegment &last = path.last();
-    if (path.segments.count == 1 && !path.of) {
-        const NameEntry &entry = unit.entry(last.name);
-        Variant *v = entry.crate.variant;
-        /* (the crate's own names hide the prelude's) */
-        if (!v && !entry.prelude.adt)
-            v = entry.prelude.variant;
-        if (v && !entry.crate.adt) {
+    uint32_t segments = path.segments.count;
+    if (!path.of) {
+        Resolved r = unit.resolve(path, segments, Namespace::Value, true);
+        if (r.found && r.next == segments && r.found->variant) {
             /* (None::<T>: the enum's arguments) */
+            Variant *v = r.found->variant;
             type = types.adt(v->adt, program.arguments_of(
                                          last, v->adt->generics, environment));
             return v;
         }
+    }
+    if (segments < 2 && !path.of) {
+        /* (a type's) */
     } else if (Type *of = program.type_of_path(path, path.segments.count - 1,
                                                environment)) {
         of = TypeTable::known(of);
@@ -154,6 +154,9 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         }
         if (f.position < v.fields.count) {
             matched++;
+            const FieldSyntax &field = v.fields[f.position];
+            require_visible(f.at, "E0451", "field", field.name,
+                            field.visibility);
             check_pattern(f.pattern, program.field_type(of, v, f.position),
                           mode);
             continue;
@@ -187,6 +190,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         PathSegment s{.name = p->name, .at = p->at};
         p->path = unit.pool.make<Path>();
         p->path->at = p->at;
+        p->path->scope = block_scope;
         p->path->segments = unit.pool.list(&s, 1);
         p->kind = kind = Pattern::Kind::Path;
     }
@@ -263,15 +267,12 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         return;
     }
     case Pattern::Kind::Path:
-        if (p->path->segments.count == 1 && !p->path->of) {
-            p->constant = program.item_named(p->path->last().name,
-                                             &Definitions::constant);
-            if (p->constant) {
-                Type *of = program.constant_type(*p->constant);
-                if (!types.unify(type, of))
-                    mismatch(p->at, type, of);
-                return;
-            }
+        p->constant = program.constant_of_path(*p->path);
+        if (p->constant) {
+            Type *of = program.constant_type(*p->constant);
+            if (!types.unify(type, of))
+                mismatch(p->at, type, of);
+            return;
         }
         [[fallthrough]];
     case Pattern::Kind::TupleStruct:

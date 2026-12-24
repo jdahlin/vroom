@@ -20,7 +20,7 @@ class Mangler
     {
     }
     void function(Type *definition);
-    void item(char name_space, Name name, bool in_prelude);
+    void item(char name_space, Name name, const Module &in);
 
   private:
     void write(const char *text)
@@ -29,9 +29,10 @@ class Mangler
             out.append(*c);
     }
     void identifier(const char *text, uint32_t length);
-    void crate(bool in_prelude);
+    void crate(const Module &root);
+    void module(const Module &m);
     void type(Type *t);
-    void path(Name name, bool in_prelude, List<Type *> arguments);
+    void path(Name name, const Module &in, List<Type *> arguments);
 
     Program &program;
     Unit &unit;
@@ -51,14 +52,14 @@ void Mangler::identifier(const char *text, uint32_t length)
 }
 
 /* the crate's name is its file's */
-void Mangler::crate(bool in_prelude)
+void Mangler::crate(const Module &root)
 {
     out.append('C');
-    if (in_prelude) {
+    if (root.in_core) {
         identifier("core", 4);
         return;
     }
-    const char *base = unit.crate.path;
+    const char *base = unit.sources[1].path;
     for (const char *c = base; *c; c++)
         if (*c == '/')
             base = c + 1;
@@ -74,21 +75,51 @@ void Mangler::crate(bool in_prelude)
     identifier(name.data(), name.size());
 }
 
-/* N, a namespace (v a value, t a type), the crate, a name */
-void Mangler::item(char name_space, Name name, bool in_prelude)
+/* a module's path.  An item in a function's block is named as one in the n-th
+   closure of the module: NC, the module, s, n in base 62, _, no name */
+void Mangler::module(const Module &m)
+{
+    if (!m.parent) {
+        crate(m);
+        return;
+    }
+    if (!m.is_block) {
+        item('t', m.name, *m.parent);
+        return;
+    }
+    if (!m.number) {
+        module(*m.parent);
+        return;
+    }
+    out.append('N');
+    out.append('C');
+    module(*m.parent);
+    out.append('s');
+    std::array<char, 8> digits{};
+    size_t n = 0;
+    for (uint32_t left = m.number; left; left /= 62)
+        digits[n++] = "0123456789abcdefghijklmnopqrstuvwxyz"
+                      "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[left % 62];
+    while (n)
+        out.append(digits[--n]);
+    write("_0");
+}
+
+/* N, a namespace (v a value, t a type), the module, a name */
+void Mangler::item(char name_space, Name name, const Module &in)
 {
     out.append('N');
     out.append(name_space);
-    crate(in_prelude);
+    module(in);
     identifier(unit.text_of(name), static_cast<uint32_t>(unit.length_of(name)));
 }
 
 /* a type's path, with the arguments of a generic one */
-void Mangler::path(Name name, bool in_prelude, List<Type *> arguments)
+void Mangler::path(Name name, const Module &in, List<Type *> arguments)
 {
     if (!arguments.empty())
         out.append('I');
-    item('t', name, in_prelude);
+    item('t', name, in);
     for (Type *argument : arguments)
         type(argument);
     if (!arguments.empty())
@@ -176,10 +207,10 @@ void Mangler::type(Type *t)
         type(t->element);
         return;
     case Type::Kind::Adt:
-        path(t->adt->name, t->adt->in_prelude, t->arguments);
+        path(t->adt->name, *t->adt->module, t->arguments);
         return;
     case Type::Kind::Definition:
-        path(t->function->name, t->function->in_prelude, {});
+        path(t->function->name, *t->function->module, {});
         return;
     }
 }
@@ -197,7 +228,7 @@ void Mangler::function(Type *definition)
     if (is_generic)
         out.append('I');
     if (!f.trait && !f.impl) {
-        item('v', f.name, f.in_prelude);
+        item('v', f.name, *f.module);
     } else {
         Type *self = program.environment_of(definition).self;
         const Trait *trait = f.trait;
@@ -210,11 +241,11 @@ void Mangler::function(Type *definition)
                 out.append('X');
             else
                 out.append('M');
-            crate(f.in_prelude);
+            module(*f.module);
         }
         type(self);
         if (trait)
-            item('t', trait->name, unit.in_prelude(trait->at));
+            item('t', trait->name, *trait->module);
         identifier(unit.text_of(f.name),
                    static_cast<uint32_t>(unit.length_of(f.name)));
     }
@@ -235,7 +266,7 @@ void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out)
 {
     out.append('_');
     out.append('R');
-    Mangler(program, out).item('v', c.name, c.in_prelude);
+    Mangler(program, out).item('v', c.name, *c.module);
 }
 
 } // namespace rust

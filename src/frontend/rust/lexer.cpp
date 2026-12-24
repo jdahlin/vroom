@@ -157,9 +157,8 @@ static uint32_t digit_value(char c)
 class Lexer
 {
   public:
-    Lexer(Unit &in, const SourceText &source, uint32_t text_base,
-          OwnedArray<Token> &tokens)
-        : unit(in), text(source.text), length(source.length), base(text_base),
+    Lexer(Unit &in, const SourceText &source, OwnedArray<Token> &tokens)
+        : unit(in), text(source.text), length(source.length), base(source.base),
           out(tokens)
     {
     }
@@ -621,15 +620,18 @@ void Lexer::run()
     }
 }
 
-void tokenize(Unit &unit, const SourceText &source, uint32_t base,
-              OwnedArray<Token> &out)
+void intern_keywords(Unit &unit)
 {
     for (uint32_t k = 0; k < keyword_count; k++) {
         Name name =
             unit.intern(spellings[static_cast<size_t>(TokenKind::As) + k]);
         VCHECK(name.id == k + 1);
     }
-    Lexer(unit, source, base, out).run();
+}
+
+void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out)
+{
+    Lexer(unit, source, out).run();
 }
 
 } // namespace rust

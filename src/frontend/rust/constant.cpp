@@ -92,8 +92,7 @@ static Type *operand_type(Program &program, const Expression &e)
             return t;
         return program.types.i32;
     case Expression::Kind::Path:
-        if (Constant *c =
-                program.item_named(e.path->last().name, &Definitions::constant))
+        if (Constant *c = program.constant_of_path(*e.path))
             return program.constant_type(*c);
         return program.types.i32;
     case Expression::Kind::Cast:
@@ -276,6 +275,11 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
+        if (Constant *c = constant_of_path(path)) {
+            if (!c->is_static && c->value)
+                done = evaluate(*c->value, constant_type(*c), {}, bits);
+            break;
+        }
         if (path.segments.count > 1 || path.of) {
             Type *of = type_of_path(path, path.segments.count - 1, in);
             Type *got = nullptr;
@@ -283,11 +287,7 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
             if (of && known_number(of, path.last().name, got, bits, floating) &&
                 got->is(Type::Kind::Integer))
                 done = Evaluation::Done;
-            break;
         }
-        Constant *c = item_named(path.last().name, &Definitions::constant);
-        if (c && !c->is_static && c->value)
-            done = evaluate(*c->value, constant_type(*c), {}, bits);
         break;
     }
     default:
@@ -295,6 +295,17 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     }
     depth--;
     return done;
+}
+
+Constant *Program::constant_of_path(const Path &path)
+{
+    if (path.of)
+        return nullptr;
+    uint32_t segments = path.segments.count;
+    Resolved r = unit.resolve(path, segments, Namespace::Value, true);
+    if (!r.found || r.next != segments)
+        return nullptr;
+    return r.found->constant;
 }
 
 uint64_t Program::length_of(const Expression &e, const Environment &in)

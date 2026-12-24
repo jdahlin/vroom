@@ -9,9 +9,10 @@ namespace rust
 class FormatParser
 {
   public:
-    FormatParser(Unit &crate_unit, const Token &of, const OwnedArray<Name> &by,
-                 OwnedArray<Expression *> &to)
-        : unit(crate_unit), string(of), names(by), arguments(to)
+    FormatParser(Unit &crate_unit, Module *written_in, const Token &of,
+                 const OwnedArray<Name> &by, OwnedArray<Expression *> &to)
+        : unit(crate_unit), scope(written_in), string(of), names(by),
+          arguments(to)
     {
     }
     List<FormatPiece> run();
@@ -42,6 +43,7 @@ class FormatParser
     void finish_text();
 
     Unit &unit;
+    Module *scope;
     const Token &string;
     const OwnedArray<Name> &names;
     OwnedArray<Expression *> &arguments;
@@ -86,6 +88,7 @@ uint32_t FormatParser::named(uint32_t start, uint32_t length)
     e->at = string.at;
     e->path = unit.pool.make<Path>();
     e->path->at = string.at;
+    e->path->scope = scope;
     PathSegment s{.name = name, .at = string.at};
     e->path->segments = unit.pool.list(&s, 1);
     arguments.append(e);
@@ -186,11 +189,11 @@ List<FormatPiece> FormatParser::run()
     return unit.pool.list(pieces);
 }
 
-List<FormatPiece> parse_format(Unit &unit, const Token &string,
+List<FormatPiece> parse_format(Unit &unit, Module *scope, const Token &string,
                                const OwnedArray<Name> &names,
                                OwnedArray<Expression *> &arguments)
 {
-    return FormatParser(unit, string, names, arguments).run();
+    return FormatParser(unit, scope, string, names, arguments).run();
 }
 
 } // namespace rust

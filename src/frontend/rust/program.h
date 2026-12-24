@@ -19,6 +19,8 @@ struct Environment {
     Type *self = nullptr;
     /* what declares Self::Name, in a trait or an impl of one */
     const Trait *trait = nullptr;
+    /* what private fields and methods may be named from */
+    Module *module = nullptr;
     /* in a function's body: `_`, and generic arguments left out */
     bool allows_unknown = false;
 };
@@ -60,20 +62,15 @@ class Program
     /* the trait that s, Self or a bounded generic, takes ::name from, or
        null: it may be any */
     const Trait *trait_declaring(const PathSegment &s, Name name,
-                                 const Environment &in) const;
+                                 const Environment &in);
     /* the types given to the generics `of` at s, or unknown ones */
     List<Type *> arguments_of(const PathSegment &s, const List<Generic> &of,
                               const Environment &in);
-    Trait *trait_named(Name name) const;
-    template <class Item>
-    Item *item_named(Name name, Item *Definitions::*member) const
-    {
-        const NameEntry &entry = unit.entry(name);
-        if (entry.crate.*member)
-            return entry.crate.*member;
-        return entry.prelude.*member;
-    }
-    /* a unique type of a prelude's enum or struct, `Option` of T */
+    /* the library's own item of the name (Unit::library), which it has */
+    const Definitions &library_item(const char *name) const;
+    /* t or one of its supertraits is `wanted` */
+    bool extends(const Trait &t, const Trait &wanted);
+    /* a unique type of a library's enum or struct, `Option` of T */
     Type *prelude_type(const char *name, List<Type *> arguments);
     Function *prelude_function(const char *name) const;
 
@@ -113,6 +110,8 @@ class Program
     /* an integer, bool or char constant's bits */
     Evaluation evaluate(const Expression &e, Type *type, const Environment &in,
                         uint64_t &bits);
+    /* the constant or static a path names, or null */
+    Constant *constant_of_path(const Path &path);
     /* an array's length */
     uint64_t length_of(const Expression &e, const Environment &in);
     Type *constant_type(Constant &c);
@@ -128,6 +127,8 @@ class Program
   private:
     Type *converted(const TypeSyntax &syntax, const Environment &in);
     Type *type_of_segment(const PathSegment &s, const Environment &in);
+    Type *type_of_item(const Definitions &d, const PathSegment &s,
+                       const Environment &in);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Layout *laid_out(Type *t);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,

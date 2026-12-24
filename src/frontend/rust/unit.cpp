@@ -1,15 +1,18 @@
 /*
- * unit.cpp: a crate's memory, names and diagnostics (unit.h), and the
- * collection of its items by name.
+ * unit.cpp: a crate's memory, source texts, interned names and diagnostics
+ * (unit.h).
  */
 #include "unit.h"
 
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include <algorithm>
 #include <array>
 
 #include "port/fd.h"
+#include "port/file.h"
 
 namespace rust
 {
@@ -41,6 +44,17 @@ void *Pool::take(size_t bytes)
     char *at = static_cast<char *>(static_cast<void *>(last)) + used;
     used += bytes;
     return at;
+}
+
+const char *Pool::text(const char *a, size_t a_length, const char *b,
+                       size_t b_length, const char *c)
+{
+    size_t c_length = strlen(c);
+    auto *made = static_cast<char *>(take(a_length + b_length + c_length + 1));
+    memcpy(made, a, a_length);
+    memcpy(made + a_length, b, b_length);
+    memcpy(made + a_length + b_length, c, c_length + 1);
+    return made;
 }
 
 Unit::~Unit()
@@ -82,14 +96,58 @@ bool Unit::is_named(Name name, const char *text) const
            !memcmp(entry.text, text, entry.length);
 }
 
+/* ---- source texts ---- */
+
+uint32_t Unit::add_source(const char *path, const char *text, size_t length)
+{
+    uint32_t base = 0;
+    if (!sources.empty()) {
+        const SourceText &before = sources[sources.size() - 1];
+        /* (one past a text's end is its End token's) */
+        base = before.base + before.length + 1;
+    }
+    /* (a Location is 32 bits) */
+    if (length >= size_t{UINT32_MAX} - base) {
+        dprintf(errfd, "error: `%s` is too large\n", path);
+        errors++;
+        text = "";
+        length = 0;
+    }
+    sources.append({.path = path,
+                    .text = text,
+                    .length = static_cast<uint32_t>(length),
+                    .base = base});
+    return sources.size() - 1;
+}
+
+bool Unit::load(const char *path, uint32_t &source)
+{
+    std::array<char, 4096> joined{};
+    const char *from = directory;
+    if (!from)
+        from = ".";
+    errno = ENAMETOOLONG;
+    if (!port::vpath_join(from, path, joined.data(), joined.size()))
+        return false;
+    size_t length = 0;
+    void *read = port::file_read(port::CURRENT_DIR, joined.data(), &length);
+    if (!read)
+        return false;
+    /* (names are slices of it) */
+    auto *kept = static_cast<char *>(pool.take(length + 1));
+    memcpy(kept, read, length + 1);
+    free(read);
+    source = add_source(path, kept, length);
+    return true;
+}
+
 Place Unit::place_of(Location at) const
 {
-    Place place{.source = &crate, .line = 1, .column = 1};
-    uint32_t offset = at.at;
-    if (in_prelude(at)) {
-        place.source = &prelude;
-        offset -= prelude_base;
-    }
+    size_t of = sources.size() - 1;
+    while (of && sources[of].base > at.at)
+        of--;
+    Place place{.source = &sources[of], .line = 1, .column = 1};
+    uint32_t offset = at.at - place.source->base;
     for (uint32_t i = 0; i < offset && i < place.source->length; i++) {
         /* (a column counts characters: not UTF-8's continuation bytes) */
         if (place.source->text[i] == '\n') {
@@ -127,10 +185,17 @@ static void show_line(int fd, const Place &place)
 void Unit::report(Location at, const char *code, const char *format,
                   va_list arguments)
 {
-    /* one message a place: what follows from an error is not another one */
     constexpr uint32_t most_errors = 50;
     if (errors++ >= most_errors)
         return;
+    /* (a path is resolved more than once, a generic function checked for each
+       set of arguments) */
+    if (code)
+        for (const Reported &r : reported)
+            if (r.at.at == at.at && !strcmp(r.code, code))
+                return;
+    if (code)
+        reported.append({.at = at, .code = code});
     std::array<char, 1024> message{};
     vsnprintf(message.data(), message.size(), format, arguments);
     Place place = place_of(at);
@@ -153,200 +218,6 @@ void Unit::error(Location at, const char *code, const char *format, ...)
 void Unit::unsupported(Location at, const char *what)
 {
     error(at, nullptr, "%s is not supported yet", what);
-}
-
-/* ---- the items by name ---- */
-
-static constexpr auto modules = std::to_array<const char *>(
-    {"std", "core", "fmt", "mem", "ops", "cmp", "process", "ptr", "iter",
-     "consts", "clone", "marker", "option", "result", "default"});
-
-bool is_module(const Unit &unit, Name name)
-{
-    bool found = false;
-    for (const char *module : modules)
-        found = found || unit.is_named(name, module);
-    return found;
-}
-
-class Collector
-{
-  public:
-    explicit Collector(Unit &crate_unit) : unit(crate_unit)
-    {
-    }
-    void run();
-
-  private:
-    Definitions &definitions(Name name, bool in_prelude)
-    {
-        NameEntry &entry = unit.entry(name);
-        if (in_prelude)
-            return entry.prelude;
-        return entry.crate;
-    }
-    /* reference.names.namespaces: an item defined twice in one */
-    void defined_twice(Location at, Name name)
-    {
-        unit.error(at, "E0428", "the name `%.*s` is defined multiple times",
-                   unit.length_of(name), unit.text_of(name));
-    }
-    bool names_type(const Definitions &d) const
-    {
-        return d.adt || d.alias || d.trait;
-    }
-    void add_method(Function *f)
-    {
-        NameEntry &entry = unit.entry(f->name);
-        f->same_name = entry.first_method;
-        entry.first_method = f;
-    }
-    void adt(Adt *a);
-    void impl(Impl *i);
-    void variants(const VariantImport &import);
-
-    Unit &unit;
-};
-
-void Collector::adt(Adt *a)
-{
-    Definitions &d = definitions(a->name, a->in_prelude);
-    if (names_type(d))
-        defined_twice(a->at, a->name);
-    d.adt = a;
-    for (Variant &v : a->variants) {
-        for (const Variant &other : a->variants)
-            if (other.index < v.index && other.name == v.name)
-                defined_twice(v.at, v.name);
-        if (a->is_enum && a->in_prelude)
-            definitions(v.name, true).variant = &v;
-    }
-}
-
-void Collector::impl(Impl *i)
-{
-    if (i->trait_path) {
-        const PathSegment &named = i->trait_path->last();
-        const NameEntry &entry = unit.entry(named.name);
-        i->trait = entry.crate.trait;
-        if (!i->trait)
-            i->trait = entry.prelude.trait;
-        if (!i->trait) {
-            unit.error(named.at, "E0405", "cannot find trait `%.*s`",
-                       unit.length_of(named.name), unit.text_of(named.name));
-            return;
-        }
-        i->next_of_trait = i->trait->first_impl;
-        i->trait->first_impl = i;
-        for (Function *f : i->functions) {
-            bool declared = false;
-            for (const Function *wanted : i->trait->functions)
-                declared = declared || wanted->name == f->name;
-            if (!declared)
-                unit.error(f->at, "E0407",
-                           "method `%.*s` is not a member of trait `%.*s`",
-                           unit.length_of(f->name), unit.text_of(f->name),
-                           unit.length_of(i->trait->name),
-                           unit.text_of(i->trait->name));
-        }
-        for (const Alias *wanted : i->trait->types) {
-            bool given = false;
-            for (const Alias *a : i->types)
-                given = given || wanted->name == a->name;
-            if (!given)
-                unit.error(i->at, "E0046",
-                           "not all trait items implemented, missing: `%.*s`",
-                           unit.length_of(wanted->name),
-                           unit.text_of(wanted->name));
-        }
-        for (const Function *wanted : i->trait->functions) {
-            bool given = wanted->body != nullptr;
-            for (const Function *f : i->functions)
-                given = given || wanted->name == f->name;
-            if (!given)
-                unit.error(i->at, "E0046",
-                           "not all trait items implemented, missing: `%.*s`",
-                           unit.length_of(wanted->name),
-                           unit.text_of(wanted->name));
-        }
-        return;
-    }
-    for (Function *f : i->functions)
-        add_method(f);
-}
-
-void Collector::variants(const VariantImport &import)
-{
-    const NameEntry &entry = unit.entry(import.of.name);
-    const Adt *a = entry.crate.adt;
-    if (!a)
-        a = entry.prelude.adt;
-    bool found = false;
-    if (a && a->is_enum)
-        for (Variant &v : a->variants) {
-            if (!import.all && v.name != import.variant.name)
-                continue;
-            found = true;
-            definitions(v.name, false).variant = &v;
-        }
-    if (found)
-        return;
-    const PathSegment &named = import.variant;
-    if (import.all)
-        unit.error(named.at, "E0432", "unresolved import: no such enum");
-    else
-        unit.error(named.at, "E0432",
-                   "unresolved import `%.*s`: no enum has it",
-                   unit.length_of(named.name), unit.text_of(named.name));
-}
-
-void Collector::run()
-{
-    for (Adt *a : unit.adts)
-        adt(a);
-    for (Alias *a : unit.aliases) {
-        Definitions &d = definitions(a->name, unit.in_prelude(a->at));
-        if (names_type(d))
-            defined_twice(a->at, a->name);
-        d.alias = a;
-    }
-    for (Trait *t : unit.traits) {
-        Definitions &d = definitions(t->name, unit.in_prelude(t->at));
-        if (names_type(d))
-            defined_twice(t->at, t->name);
-        d.trait = t;
-        for (Function *f : t->functions)
-            add_method(f);
-    }
-    for (Function *f : unit.functions) {
-        Definitions &d = definitions(f->name, f->in_prelude);
-        if (d.function || d.constant)
-            defined_twice(f->at, f->name);
-        d.function = f;
-    }
-    for (Constant *c : unit.constants) {
-        Definitions &d = definitions(c->name, c->in_prelude);
-        if (d.function || d.constant)
-            defined_twice(c->at, c->name);
-        d.constant = c;
-    }
-    for (Impl *i : unit.impls)
-        impl(i);
-    for (const VariantImport &import : unit.variant_imports)
-        variants(import);
-    for (const PathSegment &named : unit.imports) {
-        const Definitions &d = unit.entry(named.name).prelude;
-        if (!names_type(d) && !d.function && !d.constant && !d.variant &&
-            !is_module(unit, named.name))
-            unit.error(named.at, "E0432",
-                       "unresolved import `%.*s`: the prelude does not have it",
-                       unit.length_of(named.name), unit.text_of(named.name));
-    }
-}
-
-void collect_items(Unit &unit)
-{
-    Collector(unit).run();
 }
 
 } // namespace rust
