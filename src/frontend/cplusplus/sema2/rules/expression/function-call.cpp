@@ -795,6 +795,398 @@ Failed ExpressionRules::lost_candidate(
                               context.name(id));
 }
 
+/* [over.call.func]/2: a call of the member `member` of an object, as looked
+   up */
+Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
+                                                  const MemberLookup &member)
+{
+    if (member.dependent) {
+        auto target = member_expression(member);
+        if (!target)
+            return target.failure();
+        return dependent_call(context.location(call.written.node), *target,
+                              call.arguments);
+    }
+    bool functions = member.found.all_functions();
+    /* [temp.dep]/1: a type-dependent argument: overload resolution is
+       the instantiation's (its object analysed already, `->` gone) */
+    bool waits = waits_for_instantiation(member.found, call.arguments);
+    /* [temp.dep.expr]/3: ... as are a template-id's dependent
+       arguments */
+    Optional<Type> named;
+    Type qualifier = Type::placeholder();
+    if (member.naming)
+        qualifier = Type::of_class(*member.naming);
+    if (member.specified && context.scope().is_templated()) {
+        auto written_name = DeclarationRules(context).written_member_name(
+            qualifier, syntax::unqualified_name(*member.specified));
+        if (!written_name)
+            return written_name.failure();
+        named = *written_name;
+        waits = waits || has_dependent_arguments(context, *written_name);
+    }
+    if (functions && waits) {
+        Type written_as =
+            named.value_or(context.dependent_name_type(qualifier, member.name));
+        Expression target = new (context)
+            DependentMemberNode(member.place, member.object, written_as, false,
+                                member.written_qualifier);
+        return dependent_call(context.location(call.written.node), target,
+                              call.arguments);
+    }
+    if (functions)
+        return member_function_call(
+            member.member, member.place, member.name, member.object,
+            member.found, call.arguments, call.items,
+            context.last_location(call.written.node), member.specified,
+            none_value, member.qualified, member.through);
+    /* (a data member's value is called through: [expr.call]/1;
+       its object, analysed already, is not analysed again) */
+    if (!member.found.first()->as_data_member() &&
+        !member.found.first()->as_property())
+        return context.not_yet(member.place, "class.mem",
+                               "a call of a member other than a "
+                               "function or data member");
+    auto target = member_expression(member);
+    if (target && target->kind() == ExpressionKind::Property)
+        target = property_read(*target);
+    if (!target)
+        return target.failure();
+    return call_through(call.written, *target, call.arguments, call.items);
+}
+
+/* [temp.arg.explicit]/2: "Template arguments can be specified when
+   referring to a function template specialization that is not a
+   specialization of a constructor template by qualifying the function
+   template name with the list of template-arguments"; /8 (C++20): a
+   template-id called finds functions by argument-dependent lookup */
+Analysed<Expression>
+ExpressionRules::template_name_call(const WrittenCall &call)
+{
+    SyntaxElement id = syntax::unqualified_name(call.name).name;
+    auto looked_up = NameLookup(context).unqualified(context.name(id), id);
+    if (!looked_up)
+        return lost_candidate(id, call.arguments, looked_up.failure());
+    /* [expr.type.conv]: a builtin template's simple-template-id is a
+       type */
+    if (looked_up->empty() && context.is_reserved(context.name(id)) &&
+        context.builtin_template(context.name(id), context.location(id)))
+        return type_conversion(call.written.node, call.written.callee(),
+                               call.written.arguments());
+    /* [temp.names]/8: a variable template's, an object called through */
+    if (auto first = looked_up->first())
+        if (auto t = first->as_template();
+            t && t->templated() == DeclarationKind::Variable)
+            return call_through(call);
+    return template_id_call(call.written, call.name, *looked_up,
+                            !call.parenthesized, context.scope(),
+                            call.arguments, call.items);
+}
+
+/* a call of the unqualified name `name` that waits for the instantiation
+   ([temp.dep.candidate]), `found` where it is written */
+Analysed<Expression> ExpressionRules::waiting_call(const WrittenCall &call,
+                                                   Name name,
+                                                   const LookupResult &found)
+{
+    /* [class.mfct.non-static]/3: (*this).name in a signature, whose
+       symbol says so ([impl.clang]: of the one function there is) */
+    if (names_one_member(found) && !context.enclosing_function() &&
+        implies_object(*found.first())) {
+        Location at = context.location(call.name);
+        auto object = implicit_object(at, *found.first());
+        if (!object)
+            return object.failure();
+        return dependent_call(
+            call.written.node,
+            new (context) DependentMemberNode(
+                at, *object,
+                context.dependent_name_type(Type::placeholder(), name), false),
+            call.arguments);
+    }
+    if (Checked captured = LambdaRules(context).dependent_member_call(
+            context.location(call.name), found, call.arguments);
+        !captured)
+        return captured.failure();
+    Expression unresolved = new (context) UnresolvedNameNode(
+        call.name, name, context.scope(), context.next_declaration(), {},
+        found.empty() && is_builtin_function(context, name));
+    return dependent_call(context.location(call.written.node), unresolved,
+                          call.arguments);
+}
+
+/* a call of the unqualified name `name`, of which unqualified lookup found
+   nothing (`found`) */
+Analysed<Expression> ExpressionRules::undeclared_call(const WrittenCall &call,
+                                                      Name name,
+                                                      const LookupResult &found)
+{
+    /* [basic.lookup.argdep]/3: "The set of declarations found by the
+       lookup of the name is the union of X and Y": Y alone when X is
+       empty */
+    if (!call.parenthesized &&
+        ArgumentDependentLookup(context, name, found, call.arguments).next())
+        return named_call(call.name, name, found, true, call.arguments,
+                          call.items);
+    /* [lex.name]/3: a reserved name is the implementation's: a
+       builtin, which sema2 declares none of yet */
+    /* [ext:clang_matrix_type]: there only with -fenable-matrix */
+    if (!context.matrix_enabled()) {
+        size_t length = 0;
+        const char *spelled = context.spelling(name, &length);
+        if (std::string_view(spelled, length).starts_with("__builtin_matrix_"))
+            return context.ill_formed(call.name, "expr.call",
+                                      "matrix types extension is disabled");
+    }
+    if (context.is_builtin_of_clang(name))
+        return context.not_yet(call.name, "lex.name",
+                               "a builtin of the implementation");
+    return undeclared(call.name, name);
+}
+
+/* [over.call.func]/3: a call of an unqualified name */
+Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
+{
+    /* [over.call.func]/3: "the name is looked up in the context of the
+       function call following the normal rules for name lookup": the
+       candidates are the functions it finds, in one scope */
+    Name name = context.name(call.name);
+    auto looked_up = NameLookup(context).unqualified(name, call.name);
+    if (!looked_up)
+        return lost_candidate(call.name, call.arguments, looked_up.failure());
+    LookupResult found = *looked_up;
+    if (found.base_using())
+        return dependent_call(context.location(call.written.node),
+                              dependent_base_member(call.name, found),
+                              call.arguments);
+    /* [temp.dep.candidate]: a name called with a type-dependent
+       argument is looked up again at instantiation, by ADL too, from
+       where it was written ([temp.res]/10: the functions declared
+       before the definition, which lookup from here finds) */
+    bool dependent_arguments = waits_for_instantiation(found, call.arguments);
+    if (found.empty() && builtin_waits(name, call.arguments))
+        dependent_arguments = true;
+    /* [impl.clang]: a builtin, which no declaration names */
+    if (found.empty() && !dependent_arguments && call.name.is_identifier()) {
+        auto builtin = builtin_call(call.name, context.location(call.name),
+                                    name, call.arguments, call.items,
+                                    context.last_location(call.written.node));
+        if (!builtin)
+            return builtin.failure();
+        if (*builtin)
+            return **builtin;
+    }
+    if (dependent_arguments && !call.parenthesized &&
+        (found.empty() || found.first()->as_function() ||
+         found.first()->as_template()))
+        return waiting_call(call, name, found);
+    /* [over.call.func]/3: (f)(a) calls the set f names, no
+       argument-dependent lookup */
+    if (dependent_arguments && call.parenthesized && !found.empty() &&
+        (found.first()->as_function() || found.first()->as_template()))
+        return call_through(call);
+    if (found.empty())
+        return undeclared_call(call, name, found);
+    if (auto t = found.first()->as_template();
+        t && t->templated() == DeclarationKind::Class)
+        return context.not_yet(call.name, "over.match.class.deduct",
+                               "class template argument deduction");
+    /* [over.call.func]/3: "If the name resolves to a non-member
+       function ... the function call is an ordinary unqualified
+       function call": a name of functions; of an object, the call is
+       through its value */
+    if (!found.all_functions())
+        return call_through(call);
+    /* [over.call.func]/3: "If the keyword this is in scope and refers
+       to class T, or a derived class of T, then the implied object
+       argument is (*this)" */
+    auto object = implied_object(context.location(call.name), found);
+    if (!object)
+        return object.failure();
+    if (*object)
+        return member_function_call(call.name, name, **object, found,
+                                    call.arguments, call.items,
+                                    context.last_location(call.written.node));
+    return named_call(call.name, name, found, !call.parenthesized,
+                      call.arguments, call.items);
+}
+
+/* the functions and function templates of `found` are all there is */
+static bool names_functions(const LookupResult &found)
+{
+    bool functions = true;
+    for (Declaration d : found) {
+        auto f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        functions = functions && f;
+    }
+    return functions;
+}
+
+/* a call of functions `found` as `identifier` in `region`, that waits for the
+   instantiation */
+Analysed<Expression> ExpressionRules::waiting_qualified_call(
+    const WrittenCall &call, SyntaxElement identifier,
+    const QualifiedRegion &region, const LookupResult &found,
+    WrittenQualifier written_before)
+{
+    Name name = context.name(identifier);
+    if (Checked captured = LambdaRules(context).dependent_member_call(
+            context.location(identifier), found, call.arguments);
+        !captured)
+        return captured.failure();
+    if (region.kind() == QualifiedRegion::Kind::Class) {
+        Type of = Type::of_class(*region.owner()->as_class());
+        return dependent_call(call.written.node,
+                              new (context) DependentScopeNameNode(
+                                  identifier,
+                                  context.dependent_name_type(of, name),
+                                  written_before, found.only_function()),
+                              call.arguments);
+    }
+    Expression unresolved = new (context) UnresolvedNameNode(
+        identifier, name, region.members(), context.next_declaration(),
+        written_before, false, found.only_function());
+    return dependent_call(call.written.node, unresolved, call.arguments);
+}
+
+/* [class.mfct.non-static]/3: a call X::f() of the non-static members `found`
+   in the class `region`: (*this).X::f(), the object as one of X */
+Analysed<Expression> ExpressionRules::implied_qualified_call(
+    const WrittenCall &call, SyntaxElement identifier,
+    const QualifiedRegion &region, const LookupResult &found)
+{
+    Name name = context.name(identifier);
+    Class naming = *region.owner()->as_class();
+    Location place = context.location(identifier);
+    auto object = implicit_object(place, *found.first());
+    if (!object)
+        return object.failure();
+    auto target =
+        member_lookup(place, identifier, place, *object, name, false, naming);
+    if (!target)
+        return target.failure();
+    return member_function_call(identifier, place, name, target->object,
+                                target->found, call.arguments, call.items,
+                                context.last_location(call.written.node),
+                                none_value, none_value, true, target->through);
+}
+
+/* a call of `identifier`, qualified by `region` as `written_before` */
+Analysed<Expression> ExpressionRules::qualified_name_call(
+    const WrittenCall &call, SyntaxElement identifier,
+    const QualifiedRegion &region, WrittenQualifier written_before)
+{
+    Name name = context.name(identifier);
+    auto found = QualifiedNameRules(context).lookup(region, name, identifier);
+    if (!found)
+        return found.failure();
+    if (found->empty() && is_unknown_specialization(region)) {
+        auto target = expression(call.name);
+        if (!target)
+            return target.failure();
+        return dependent_call(context.location(call.written.node), *target,
+                              call.arguments);
+    }
+    /* [impl.clang]: a builtin is a name of the global namespace,
+       ::__builtin_fabs too */
+    if (found->empty() && region.kind() == QualifiedRegion::Kind::Global &&
+        identifier.is_identifier()) {
+        auto builtin = builtin_call(identifier, context.location(identifier),
+                                    name, call.arguments, call.items,
+                                    context.last_location(call.written.node));
+        if (!builtin)
+            return builtin.failure();
+        if (*builtin)
+            return **builtin;
+    }
+    if (found->empty())
+        return not_found_in(context, identifier, region, "member");
+    if (!names_functions(*found))
+        return call_through(call);
+    /* [class.static]/1: "A static member s of class X may be referred to
+       using the qualified-id expression X::s"; a non-static one is called
+       through (*this) */
+    bool of_object = names_non_static_member(*found);
+    bool implied = of_object && implies_object(*found->first());
+    /* [temp.dep.expr]/3, [temp.dep.type]/4: a member of the current
+       instantiation called with a type-dependent argument is chosen at
+       instantiation; [temp.dep.type]/6: whether `this` is of the class named
+       may be a dependent base's to say */
+    if (waits_for_instantiation(*found, call.arguments) ||
+        (of_object && !implied && inside_dependent_bases()))
+        return waiting_qualified_call(call, identifier, region, *found,
+                                      written_before);
+    if (implied)
+        return implied_qualified_call(call, identifier, region, *found);
+    return named_call(identifier, name, *found, false, call.arguments,
+                      call.items);
+}
+
+/* [over.call.func]/3: "In unqualified function calls, the name is not
+   qualified by an -> or . operator and has the more general form of a
+   primary-expression.  The name is looked up in the context of the
+   function call following the normal rules for name lookup in
+   expressions ([basic.lookup])": a qualified-id's in the namespace it
+   names ([namespace.qual]); no argument-dependent lookup follows
+   ([basic.lookup.argdep]/1: "When the postfix-expression in a function
+   call ([expr.call]) is an unqualified-id") */
+Analysed<Expression> ExpressionRules::qualified_call(const WrittenCall &call)
+{
+    QualifiedId qualified_id(call.name);
+    SyntaxElement identifier = qualified_id.identifier();
+    SyntaxElement unqualified = qualified_id.unqualified_id();
+    if (ConversionFunctionId conversion =
+            syntax::conversion_declarator_id(unqualified))
+        return implicit_conversion_call(call.written, conversion,
+                                        qualified_id.nested_name_specifier(),
+                                        call.arguments, call.items);
+    if (!identifier && unqualified && names_function(unqualified))
+        identifier = unqualified;
+    SyntaxElement template_id = syntax::template_of_qualified_id(qualified_id);
+    if (!template_id && !identifier)
+        return call_through(call);
+    auto specifier = qualifier(context, qualified_id.nested_name_specifier());
+    if (!specifier)
+        return specifier.failure();
+    /* [temp.dep.expr]/3: a dependent qualifier's member is called
+       as the instantiation finds it */
+    if (specifier->dependent) {
+        auto target = expression(call.name);
+        if (!target)
+            return target.failure();
+        return dependent_call(context.location(call.written.node), *target,
+                              call.arguments);
+    }
+    if (!specifier->region)
+        return call_through(call);
+    QualifiedRegion region = *specifier->region;
+    if (template_id) {
+        SyntaxElement id = syntax::unqualified_name(template_id).name;
+        bool of_class = region.kind() == QualifiedRegion::Kind::Class;
+        if (of_class || region.kind() == QualifiedRegion::Kind::Namespace ||
+            region.kind() == QualifiedRegion::Kind::Global) {
+            auto found = QualifiedNameRules(context).lookup(
+                region, context.name(id), id);
+            if (!found)
+                return found.failure();
+            if (found->empty() && !of_class)
+                return not_found_in(context, id, region, "member");
+            /* ([class.static]/1: a class's static member function templates,
+               too, called without an object; the others through (*this)) */
+            if (!found->empty() && (!of_class || names_functions(*found)))
+                return template_id_call(call.written, template_id, *found,
+                                        false, region.members(), call.arguments,
+                                        call.items, specifier->written);
+        }
+    }
+    if (identifier)
+        return qualified_name_call(call, identifier, region,
+                                   specifier->written);
+    return call_through(call);
+}
+
 Analysed<Expression>
 ExpressionRules::function_call(PostfixOperationCall written)
 {
@@ -834,396 +1226,27 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (Checked analysed = call_arguments(written_arguments, &arguments);
         !analysed)
         return analysed.failure();
-    if (member && member->dependent) {
-        auto target = member_expression(*member);
-        if (!target)
-            return target.failure();
-        return dependent_call(context.location(written.node), *target,
-                              arguments);
-    }
-    if (member) {
-        bool functions = member->found.all_functions();
-        /* [temp.dep]/1: a type-dependent argument: overload resolution is
-           the instantiation's (its object analysed already, `->` gone) */
-        bool waits = waits_for_instantiation(member->found, arguments);
-        /* [temp.dep.expr]/3: ... as are a template-id's dependent
-           arguments */
-        Optional<Type> named;
-        Type qualifier = Type::placeholder();
-        if (member->naming)
-            qualifier = Type::of_class(*member->naming);
-        if (member->specified && context.scope().is_templated()) {
-            auto written_name = DeclarationRules(context).written_member_name(
-                qualifier, syntax::unqualified_name(*member->specified));
-            if (!written_name)
-                return written_name.failure();
-            named = *written_name;
-            waits = waits || has_dependent_arguments(context, *written_name);
-        }
-        if (functions && waits) {
-            Type written_as = named.value_or(
-                context.dependent_name_type(qualifier, member->name));
-            Expression target = new (context)
-                DependentMemberNode(member->place, member->object, written_as,
-                                    false, member->written_qualifier);
-            return dependent_call(context.location(written.node), target,
-                                  arguments);
-        }
-        if (functions)
-            return member_function_call(
-                member->member, member->place, member->name, member->object,
-                member->found, arguments, written_arguments,
-                context.last_location(written.node), member->specified,
-                none_value, member->qualified, member->through);
-        /* (a data member's value is called through: [expr.call]/1;
-           its object, analysed already, is not analysed again) */
-        if (!member->found.first()->as_data_member() &&
-            !member->found.first()->as_property())
-            return context.not_yet(member->place, "class.mem",
-                                   "a call of a member other than a "
-                                   "function or data member");
-        auto target = member_expression(*member);
-        if (target && target->kind() == ExpressionKind::Property)
-            target = property_read(*target);
-        if (!target)
-            return target.failure();
-        return call_through(written, *target, arguments, written_arguments);
-    }
-
-    /* [temp.arg.explicit]/2: "Template arguments can be specified when
-       referring to a function template specialization that is not a
-       specialization of a constructor template by qualifying the function
-       template name with the list of template-arguments"; /8 (C++20): a
-       template-id called finds functions by argument-dependent lookup */
-    if (syntax::is_template_id(name_written)) {
-        SyntaxElement id = syntax::unqualified_name(name_written).name;
-        auto looked_up = NameLookup(context).unqualified(context.name(id), id);
-        if (!looked_up)
-            return lost_candidate(id, arguments, looked_up.failure());
-        /* [expr.type.conv]: a builtin template's simple-template-id is a
-           type */
-        if (looked_up->empty() && context.is_reserved(context.name(id)) &&
-            context.builtin_template(context.name(id), context.location(id)))
-            return type_conversion(written.node, written.callee(),
-                                   written.arguments());
-        /* [temp.names]/8: a variable template's, an object called through */
-        if (auto first = looked_up->first())
-            if (auto t = first->as_template();
-                t && t->templated() == DeclarationKind::Variable)
-                return call_through(written, none_value, arguments,
-                                    written_arguments);
-        return template_id_call(written, name_written, *looked_up,
-                                !parenthesized, context.scope(), arguments,
-                                written_arguments);
-    }
+    WrittenCall call{.written = written,
+                     .name = name_written,
+                     .parenthesized = parenthesized,
+                     .arguments = arguments,
+                     .items = written_arguments};
+    if (member)
+        return member_call(call, *member);
+    if (syntax::is_template_id(name_written))
+        return template_name_call(call);
     /* [class.conv.fct]: operator T() in a member function, of (*this) */
     if (ConversionFunctionId conversion =
-            syntax::conversion_declarator_id(name_written);
-        conversion && !name_written.is_token() &&
-        ConversionFunctionId::accepts(name_written.kind()))
-        return implicit_conversion_call(written, conversion, none_value,
-                                        arguments, written_arguments);
-    if (!name_written.is_token() && QualifiedId::accepts(name_written.kind())) {
-        QualifiedId qualified(name_written);
-        if (ConversionFunctionId conversion =
-                syntax::conversion_declarator_id(qualified.unqualified_id()))
-            return implicit_conversion_call(written, conversion,
-                                            qualified.nested_name_specifier(),
-                                            arguments, written_arguments);
-    }
-    if (names_function(name_written)) {
-        /* [over.call.func]/3: "the name is looked up in the context of the
-           function call following the normal rules for name lookup": the
-           candidates are the functions it finds, in one scope */
-        Name name = context.name(name_written);
-        auto looked_up = NameLookup(context).unqualified(name, name_written);
-        if (!looked_up)
-            return lost_candidate(name_written, arguments, looked_up.failure());
-        LookupResult found = *looked_up;
-        if (found.base_using())
-            return dependent_call(context.location(written.node),
-                                  dependent_base_member(name_written, found),
-                                  arguments);
-        /* [temp.dep.candidate]: a name called with a type-dependent
-           argument is looked up again at instantiation, by ADL too, from
-           where it was written ([temp.res]/10: the functions declared
-           before the definition, which lookup from here finds) */
-        bool dependent_arguments = waits_for_instantiation(found, arguments);
-        if (found.empty() && builtin_waits(name, arguments))
-            dependent_arguments = true;
-        /* [impl.clang]: a builtin, which no declaration names */
-        if (found.empty() && !dependent_arguments &&
-            name_written.is_identifier()) {
-            auto builtin = builtin_call(
-                name_written, context.location(name_written), name, arguments,
-                written_arguments, context.last_location(written.node));
-            if (!builtin)
-                return builtin.failure();
-            if (*builtin)
-                return **builtin;
-        }
-        if (dependent_arguments && !parenthesized &&
-            (found.empty() || found.first()->as_function() ||
-             found.first()->as_template())) {
-            /* [class.mfct.non-static]/3: (*this).name in a signature, whose
-               symbol says so ([impl.clang]: of the one function there is) */
-            if (names_one_member(found) && !context.enclosing_function() &&
-                implies_object(*found.first())) {
-                Location at = context.location(name_written);
-                auto object = implicit_object(at, *found.first());
-                if (!object)
-                    return object.failure();
-                return dependent_call(
-                    written.node,
-                    new (context) DependentMemberNode(
-                        at, *object,
-                        context.dependent_name_type(Type::placeholder(), name),
-                        false),
-                    arguments);
-            }
-            if (Checked captured = LambdaRules(context).dependent_member_call(
-                    context.location(name_written), found, arguments);
-                !captured)
-                return captured.failure();
-            Expression unresolved = new (context) UnresolvedNameNode(
-                name_written, name, context.scope(), context.next_declaration(),
-                {}, found.empty() && is_builtin_function(context, name));
-            return dependent_call(context.location(written.node), unresolved,
-                                  arguments);
-        }
-        /* [over.call.func]/3: (f)(a) calls the set f names, no
-           argument-dependent lookup */
-        if (dependent_arguments && parenthesized && !found.empty() &&
-            (found.first()->as_function() || found.first()->as_template()))
-            return call_through(written, none_value, arguments,
-                                written_arguments);
-        /* [basic.lookup.argdep]/3: "The set of declarations found by the
-           lookup of the name is the union of X and Y": Y alone when X is
-           empty */
-        if (found.empty() && !parenthesized &&
-            ArgumentDependentLookup(context, name, found, arguments).next())
-            return named_call(name_written, name, found, true, arguments,
-                              written_arguments);
-        if (found.empty()) {
-            /* [lex.name]/3: a reserved name is the implementation's: a
-               builtin, which sema2 declares none of yet */
-            /* [ext:clang_matrix_type]: there only with -fenable-matrix */
-            if (!context.matrix_enabled()) {
-                size_t length = 0;
-                const char *spelled = context.spelling(name, &length);
-                if (std::string_view(spelled, length)
-                        .starts_with("__builtin_matrix_"))
-                    return context.ill_formed(
-                        name_written, "expr.call",
-                        "matrix types extension is disabled");
-            }
-            if (context.is_builtin_of_clang(name))
-                return context.not_yet(name_written, "lex.name",
-                                       "a builtin of the implementation");
-            return undeclared(name_written, name);
-        }
-        if (auto t = found.first()->as_template();
-            t && t->templated() == DeclarationKind::Class)
-            return context.not_yet(name_written, "over.match.class.deduct",
-                                   "class template argument deduction");
-        /* [over.call.func]/3: "If the name resolves to a non-member
-           function ... the function call is an ordinary unqualified
-           function call": a name of functions; of an object, the call is
-           through its value (below) */
-        bool functions = found.all_functions();
-        /* [over.call.func]/3: "If the keyword this is in scope and refers
-           to class T, or a derived class of T, then the implied object
-           argument is (*this)" */
-        if (functions) {
-            auto object = implied_object(context.location(name_written), found);
-            if (!object)
-                return object.failure();
-            if (*object)
-                return member_function_call(
-                    name_written, name, **object, found, arguments,
-                    written_arguments, context.last_location(written.node));
-        }
-        if (functions)
-            return named_call(name_written, name, found, !parenthesized,
-                              arguments, written_arguments);
-    }
-    /* [over.call.func]/3: "In unqualified function calls, the name is not
-       qualified by an -> or . operator and has the more general form of a
-       primary-expression.  The name is looked up in the context of the
-       function call following the normal rules for name lookup in
-       expressions ([basic.lookup])": a qualified-id's in the namespace it
-       names ([namespace.qual]); no argument-dependent lookup follows
-       ([basic.lookup.argdep]/1: "When the postfix-expression in a function
-       call ([expr.call]) is an unqualified-id") */
-    if (!name_written.is_token() && QualifiedId::accepts(name_written.kind())) {
-        QualifiedId qualified_id(name_written);
-        SyntaxElement identifier = qualified_id.identifier();
-        SyntaxElement unqualified = qualified_id.unqualified_id();
-        if (!identifier && unqualified && names_function(unqualified))
-            identifier = unqualified;
-        Optional<QualifiedRegion> region;
-        WrittenQualifier written_before;
-        SyntaxElement template_id =
-            syntax::template_of_qualified_id(qualified_id);
-        Optional<Qualifier> named;
-        if (template_id || identifier) {
-            auto specifier =
-                qualifier(context, qualified_id.nested_name_specifier());
-            if (!specifier)
-                return specifier.failure();
-            named = *specifier;
-            /* [temp.dep.expr]/3: a dependent qualifier's member is called
-               as the instantiation finds it */
-            if (named->dependent) {
-                auto target = expression(name_written);
-                if (!target)
-                    return target.failure();
-                return dependent_call(context.location(written.node), *target,
-                                      arguments);
-            }
-        }
-        /* a qualified template-id of a namespace's function templates */
-        if (template_id) {
-            Optional<QualifiedRegion> in = named->region;
-            bool of_namespace =
-                in && (in->kind() == QualifiedRegion::Kind::Namespace ||
-                       in->kind() == QualifiedRegion::Kind::Global);
-            /* ([class.static]/1: a class's static member function
-               templates, too, called without an object; the others through
-               (*this)) */
-            bool of_class = in && in->kind() == QualifiedRegion::Kind::Class;
-            if (of_class) {
-                SyntaxElement id = syntax::unqualified_name(template_id).name;
-                auto found = QualifiedNameRules(context).lookup(
-                    *in, context.name(id), id);
-                if (!found)
-                    return found.failure();
-                of_class = !found->empty();
-                for (Declaration d : *found) {
-                    Optional<Function> f = d.as_function();
-                    if (auto t = d.as_template())
-                        if (auto pattern = t->pattern())
-                            f = pattern->as_function();
-                    of_class = of_class && f;
-                }
-            }
-            if (of_namespace || of_class) {
-                SyntaxElement id = syntax::unqualified_name(template_id).name;
-                auto found = QualifiedNameRules(context).lookup(
-                    *in, context.name(id), id);
-                if (!found)
-                    return found.failure();
-                if (found->empty())
-                    return not_found_in(context, id, *in, "member");
-                return template_id_call(written, template_id, *found, false,
-                                        in->members(), arguments,
-                                        written_arguments, named->written);
-            }
-        }
-        if (identifier) {
-            region = named->region;
-            written_before = named->written;
-        }
-        if (region) {
-            Name name = context.name(identifier);
-            auto found =
-                QualifiedNameRules(context).lookup(*region, name, identifier);
-            if (!found)
-                return found.failure();
-            if (found->empty() && is_unknown_specialization(*region)) {
-                auto target = expression(name_written);
-                if (!target)
-                    return target.failure();
-                return dependent_call(context.location(written.node), *target,
-                                      arguments);
-            }
-            /* [impl.clang]: a builtin is a name of the global namespace,
-               ::__builtin_fabs too */
-            if (found->empty() &&
-                region->kind() == QualifiedRegion::Kind::Global &&
-                identifier.is_identifier()) {
-                auto builtin = builtin_call(
-                    identifier, context.location(identifier), name, arguments,
-                    written_arguments, context.last_location(written.node));
-                if (!builtin)
-                    return builtin.failure();
-                if (*builtin)
-                    return **builtin;
-            }
-            if (found->empty())
-                return not_found_in(context, identifier, *region, "member");
-            /* [class.static]/1: "A static member s of class X may be
-               referred to using the qualified-id expression X::s"; a
-               non-static one is called through (*this) (not yet) */
-            bool functions = true;
-            bool non_static = false;
-            for (Declaration d : *found) {
-                auto f = d.as_function();
-                /* (a member function template: as its specializations,
-                   its pattern) */
-                if (auto t = d.as_template())
-                    if (auto pattern = t->pattern())
-                        f = pattern->as_function();
-                non_static = non_static || (f && f->is_called_on_object());
-                functions = functions && f;
-            }
-            /* [temp.dep.expr]/3, [temp.dep.type]/4: a member of the current
-               instantiation called with a type-dependent argument is
-               chosen at instantiation */
-            bool dependent = waits_for_instantiation(*found, arguments);
-            /* [temp.dep.type]/6: whether `this` is of the class named may
-               be a dependent base's to say */
-            dependent =
-                dependent || (non_static && !implies_object(*found->first()) &&
-                              inside_dependent_bases());
-            if (functions && dependent) {
-                if (Checked captured =
-                        LambdaRules(context).dependent_member_call(
-                            context.location(identifier), *found, arguments);
-                    !captured)
-                    return captured.failure();
-                if (region->kind() == QualifiedRegion::Kind::Class) {
-                    Type of = Type::of_class(*region->owner()->as_class());
-                    return dependent_call(
-                        written.node,
-                        new (context) DependentScopeNameNode(
-                            identifier, context.dependent_name_type(of, name),
-                            written_before, found->only_function()),
-                        arguments);
-                }
-                Expression unresolved = new (context) UnresolvedNameNode(
-                    identifier, name, region->members(),
-                    context.next_declaration(), written_before,
-                    found->empty() &&
-                        region->kind() == QualifiedRegion::Kind::Global &&
-                        is_builtin_function(context, name),
-                    found->only_function());
-                return dependent_call(written.node, unresolved, arguments);
-            }
-            /* [class.mfct.non-static]/3: (*this).X::f(), the object as one
-               of X */
-            if (functions && non_static && implies_object(*found->first())) {
-                Class naming = *region->owner()->as_class();
-                Location place = context.location(identifier);
-                auto object = implicit_object(place, *found->first());
-                if (!object)
-                    return object.failure();
-                auto target = member_lookup(place, identifier, place, *object,
-                                            name, false, naming);
-                if (!target)
-                    return target.failure();
-                return member_function_call(
-                    identifier, place, name, target->object, target->found,
-                    arguments, written_arguments,
-                    context.last_location(written.node), none_value, none_value,
-                    true, target->through);
-            }
-            if (functions)
-                return named_call(identifier, name, *found, false, arguments,
-                                  written_arguments);
-        }
-    }
-    return call_through(written, none_value, arguments, written_arguments);
+            syntax::conversion_declarator_id(call.name);
+        conversion && !call.name.is_token() &&
+        ConversionFunctionId::accepts(call.name.kind()))
+        return implicit_conversion_call(call.written, conversion, none_value,
+                                        call.arguments, call.items);
+    if (names_function(name_written))
+        return unqualified_call(call);
+    if (!name_written.is_token() && QualifiedId::accepts(name_written.kind()))
+        return qualified_call(call);
+    return call_through(call);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter shall be
