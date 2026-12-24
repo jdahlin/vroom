@@ -513,6 +513,7 @@ class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
 class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
+class.mem-layout-compatible-pairs	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
 class.mem-nested-base-member-in-sibling	compiles
 class.mem-nested-class-member-type	compiles
@@ -1085,6 +1086,7 @@ except.pre-function-try-block	compiles
 except.spec-callee-operand	compiles
 except.spec-complete-class-context	compiles
 except.spec-constructor-noexcept-later-member	compiles
+except.spec-constructor-template-as-default	compiles
 except.spec-defaulted-scalar-comparison	compiles
 except.spec-inheriting-constructor	compiles
 except.spec-nested-copy-nsdmi	compiles
@@ -2303,6 +2305,7 @@ qualified-type-conversion	compiles
 qualified-variable-concept-id	compiles
 range-for-adl-template	compiles
 range-for	compiles
+raw-string-digit-separator	compiles
 redeclaration-transformed-return	compiles
 ref-qualified-members	compiles
 reference-binding-class-temporary	compiles

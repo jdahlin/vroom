@@ -5,6 +5,7 @@
  * found by the operator's name.
  */
 #include "expressions.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 #include "../../context/expression-nodes.h"
@@ -38,7 +39,6 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
                                   const OwnedArray<Function> &surrogates,
                                   const ScratchFrame<Expression> &arguments)
 {
-    TemplateRules templates(context);
     /* /3: "the argument expressions present in the function call syntax
        preceded by the implied object argument (E)" */
     ScratchFrame<Expression> all(context.scratch);
@@ -49,27 +49,10 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
         context, at, Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis),
         all);
     resolution.operands();
-    for (Declaration d : operators)
-        resolution.foresee(d);
-    for (auto it = operators.begin(); it != operators.end(); ++it) {
-        Declaration d = *it;
-        Optional<Function> f = d.as_function();
-        if (auto t = d.as_template()) {
-            if (!resolution.deduces_templates())
-                continue;
-            const ScratchFrame<Expression> *given = &arguments;
-            if (auto pattern = t->pattern();
-                pattern && pattern->as_function() &&
-                pattern->as_function()->has_explicit_object())
-                given = &all;
-            auto made = templates.call_candidate(*t, *given);
-            if (!made)
-                return made.failure();
-            f = *made;
-        }
-        if (f)
-            resolution.consider(*f, it.entry().using_introduction());
-    }
+    if (Checked considered = CandidateFunctions(context, arguments, object)
+                                 .consider(resolution, operators);
+        !considered)
+        return considered.failure();
     /* "a surrogate call function with the unique name call-function and
        having the form R call-function ( conversion-type-id F, P_1 a_1, ...,
        P_n a_n)" */

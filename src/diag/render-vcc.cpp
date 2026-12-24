@@ -9,7 +9,7 @@
 #include <errno.h>
 
 /*
- * vcc's text diagnostics (PLAN-diag.md D4): the default look.  The first line of
+ * vcc's text diagnostics: the default look.  The first line of
  * each record (and of each note) is clang's, for the tools that parse it; below it:
  *
  *  - every line the record touches (a range over several lines, a label on another

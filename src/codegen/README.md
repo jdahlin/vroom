@@ -1,14 +1,14 @@
 # codegen: code generation
 
-From the front end's AST to VIR and machine records. Shared state is in `codegen-internal.h`; the work queue in `unit-emit.cpp`.
+From a front end to VIR, and from allocated VIR to machine records. C comes as an AST through `walk/`; C++ builds VIR with `gen/`. Shared state is in `codegen-internal.h`; the work queue in `unit-emit.cpp`.
 
 | Path | What |
 |---|---|
-| [walk/](walk/) | the shared AST walker |
-| [vir/](vir/) | the VIR builder, one pass per file |
-| [rec/](rec/) | machine records and the per-CPU op table |
-| [gen/](gen/) | generators |
-| [opt/](opt/) | optimizations |
-| [flow/](flow/) | control flow |
+| [walk/](walk/) | the walker over C's AST |
+| [vir/](vir/) | the walker's VIR builder (`lower-*.cpp`), the pass table, the pipeline and what both lowerings share (`lowering-driver.cpp`); the passes are in [../vir/pass/](../vir/pass/) |
+| [rec/](rec/) | machine records and the clean-ups both CPUs share |
+| [gen/](gen/) | `FunctionBuilder`: the library that builds VIR, used by the C++ front ends |
+| [opt/](opt/) | choices the walker makes on C's AST (division by constants, unused initializers), and tail calls |
+| [flow/](flow/) | control flow over machine records |
 
-CPU-specific parts are in `../arch/<cpu>/codegen/`.
+Which pass runs at which level: [OPTIMIZATION](../../doc/OPTIMIZATION.md). CPU-specific parts are in `../arch/<cpu>/codegen/`.

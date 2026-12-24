@@ -453,7 +453,7 @@ static void x64_abi_bool_vector_check(CodegenContext *e, uint64_t size,
     if (bool_vector && size > 32 && x86_feature_has(features, X86_FEATURE_AVX))
         codegen_fatal_report(e, e->current_location,
                              "x86-64: AVX vector argument or return ABI is not "
-                             "supported yet (PLAN-x86.md)");
+                             "supported yet");
 }
 
 /* a wide vector's registers depend on the features: a direct call's caller

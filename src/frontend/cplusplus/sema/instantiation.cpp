@@ -1,6 +1,5 @@
 /*
- * instantiation.cpp: an instantiation as a recorded unit
- * (doc/PLAN-cxx-sema.md 3.5).
+ * instantiation.cpp: an instantiation as a recorded unit.
  *
  * [temp.inst]/2: "the class template specialization is implicitly
  * instantiated when the specialization is referenced in a context that

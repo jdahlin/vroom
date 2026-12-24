@@ -89,7 +89,7 @@ namespace codegen
 /* Apple arm64 (Mach-O): '_' names, GOT for symbols outside the TU, variadic
  * arguments on the stack, va_list a char *, stack arguments packed */
 #define CODEGEN_IS_DARWIN(c) ((c)->o->target == pp::PpDarwin)
-/* the x86-64 CPU: codegen/walk/ and arch/x64/codegen/ generate the functions (PLAN-x86.md), for
+/* the x86-64 CPU: codegen/walk/ and arch/x64/codegen/ generate the functions, for
  * x86-64 Linux and Windows x64 */
 #define CODEGEN_IS_X64(c) PP_IS_X86_64((c)->o->target)
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
@@ -730,7 +730,7 @@ struct CodegenContext {
     struct X64LoweringContext
         *x64_context; /* X86: arch/x64/codegen/ state (x64-internal.h) */
     struct VirbuildContext
-        *vir_builder; /* the VIR builder's state (codegen/vir/, PLAN-vir.md) */
+        *vir_builder; /* the VIR builder's state (codegen/vir/) */
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason;  /* ... and why (NULL: it did not fail) */
@@ -964,7 +964,7 @@ enum {
     CodegenLvalueVariable
 };
 /* CODEGEN_LVALUE_LOCAL_REGISTER: a CODEGEN_BINDING_LOCAL_REGISTER variable, value in r (no address).
-   CODEGEN_LVALUE_VARIABLE: a variable of a virtual lowering target (PLAN-vir.md, SPEC-vir.md
+   CODEGEN_LVALUE_VARIABLE: a variable of a virtual lowering target (SPEC-vir.md
    X3), its number in lval.ref, no address.  Only that target makes one; the
    real targets treat it as an internal error. */
 
@@ -1220,8 +1220,7 @@ VPRIV VFORMAT(3, 4) VNORETURN
                               ...);
 /* type.c */
 /*
- * What the back end reads of a symbol, in one place (doc/PLAN-cxx-emit.md,
- * U2c): today built from the C builder's cc::Sym, later from the unit's own
+ * What the back end reads of a symbol, in one place: today built from the C builder's cc::Sym, later from the unit's own
  * symbol table.  `index` is the canonical declaration's.  A consumer that
  * reads this and not c->syms[] moves with the table.
  */
@@ -1306,7 +1305,7 @@ inline bool symbol_defined_here(const SymbolInfo &y)
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
 /* how many symbols the unit has: the size of every per-symbol array of the
    back end.  The one place that reads the C context's count, so a unit's
-   own symbol table replaces it in one step (doc/PLAN-cxx-emit.md U2c) */
+   own symbol table replaces it in one step */
 static inline uint32_t codegen_symbol_count(const cc::Context *c)
 {
     if (c->usyms)

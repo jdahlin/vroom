@@ -3,7 +3,7 @@
 /*
  * ast-builder.h: the AST that code generation reads (frontend/ast.h, the
  * records of frontend/c/cc.h), built by another front end: the C++ front
- * end's lowering (frontend/cplusplus/lower/, doc/PLAN-cxx-sema.md S1d).
+ * end's lowering (frontend/cplusplus/lower/).
  *
  * The builder is compiled in C's module and makes every record through
  * the C front end's own constructors, so the side tables codegen reads
@@ -268,8 +268,7 @@ void ast_builder_exceptions_ready(cc::Context *c, bool cxx);
    __cxa_begin_catch and std::terminate */
 void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
                                    uint32_t *begin_catch, uint32_t *terminate);
-/* the functions built as VIR in place of their symbols' bodies
-   (doc/PLAN-cxx-vir.md), made at the first call */
+/* the functions built as VIR in place of their symbols' bodies, made at the first call */
 /* the code generator's reference to label l's address, 0 if it is not
    taken */
 uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l);

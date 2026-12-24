@@ -76,7 +76,7 @@ def win64_tus(pat=None):
     inc = f'{sr}/x86_64-w64-mingw32/include'
     os.makedirs(f'{B}/hdr', exist_ok=True)
     # clang's resource headers on both sides: vcc's default for the target is its own
-    # (src/headers/freestanding, x86), parity is with clang's (PLAN-win64.md WIN8)
+    # (src/headers/freestanding, x86), parity is with clang's
     res = subprocess.run([CL, '-print-resource-dir'], capture_output=True, text=True).stdout.strip()
     out = []
     for i, (h, fl) in enumerate([(h, []) for h in sorted(os.listdir(inc)) if h.endswith('.h') and os.path.isfile(f'{inc}/{h}')] + WIN64_VARIANTS):

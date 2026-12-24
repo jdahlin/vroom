@@ -3,7 +3,7 @@
 
 /*
  * Whether a function's definition is emitted, and when, from the analysis
- * alone ([abi:vague-inline], doc/PLAN-cxx-emit.md U4).  What a use found
+ * alone ([abi:vague-inline]).  What a use found
  * before or after is the unit driver's.
  */
 

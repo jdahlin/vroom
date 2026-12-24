@@ -10,7 +10,7 @@
  *         class-key attribute-specifier-seq_opt class-head-name class-virt-specifier_opt base-clause_opt
  *         class-key attribute-specifier-seq_opt base-clause_opt
  *
- * What analysis has rules for so far (doc/PLAN-cxx-sema.md S4): a class
+ * What analysis has rules for so far: a class
  * or struct whose members are non-static data members of complete object
  * types, static data members, member functions (static or not, defined in
  * the class or outside it), nested classes and enumerations.  A local or

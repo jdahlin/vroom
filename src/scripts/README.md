@@ -1,6 +1,6 @@
 # scripts: remaining harnesses and tooling
 
-Most tests are suites and checks of `vtest` (`../bin/vtest/`), run by CTest from `../tests.cmake`. What is left here is driven by hand or not ported yet; run it from the repository root.
+Most tests are suites and checks of `vtest` (`../bin/vtest/`), listed in `../tests.cmake`. What is left here is driven by hand or not ported yet; run it from the repository root.
 
 | Files | What |
 |---|---|

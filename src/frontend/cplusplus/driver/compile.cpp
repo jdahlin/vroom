@@ -3,7 +3,7 @@
 #include <stdlib.h>
 /*
  * compile.cpp: one C++ translation unit for the driver
- * (include/frontend/cplusplus/compile.h; doc/PLAN-cxx-sema.md S1e).
+ * (include/frontend/cplusplus/compile.h).
  *
  * The driver has already resolved the command line as it does for C: the
  * predefined macros (clang++'s, from -std=, -O and the target), -D, -U and
@@ -649,8 +649,7 @@ static int analyse_translation_unit(
             analysis.analyse_declarations(prefix_nodes.data(),
                                           prefix_nodes.size());
             /* what the prefix already wants, once rather than in every child of
-               a fork: functions are emitted in another order than with -include
-               (doc/PLAN-cxx-snapshot.md CS4) */
+               a fork: functions are emitted in another order than with -include */
             analysis.instantiate_so_far(prefix_early);
             answered = analysis.allocation_names_answered;
             analysis.note_prefix_end(tokens.made(), prefix_lazy);

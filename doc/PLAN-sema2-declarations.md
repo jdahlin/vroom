@@ -1,7 +1,8 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
 Status: D0 and D1 done
-(2026-12-22, "D0 results" and "D1 results" below); D2-D7 not started.
+(2026-12-22, "D0 results" and "D1 results" below); D2-D7 not started.  D1 brought
+`declarations.h` from 1,435 lines to 1,187; on 2026-12-24 it has 1,436 again.
 
 ## Problem
 

@@ -630,12 +630,14 @@ Checked DeclarationRules::may_specialize(SyntaxElement at, Template of)
         asked.merge(pattern->symbol_attributes());
     if (!asked.no_specializations)
         return done;
+    Location place = context.location(at);
+    const char *group = "invalid-specialization";
     if (asked.no_specializations_message)
-        return context.ill_formed(at, "temp.expl.spec",
-                                  "'{}' cannot be specialized: {}", of.name(),
-                                  *asked.no_specializations_message);
-    return context.ill_formed(at, "temp.expl.spec",
-                              "'{}' cannot be specialized", of.name());
+        return context.extension_error(
+            place, group, "'{}' cannot be specialized: {}", of.name(),
+            *asked.no_specializations_message);
+    return context.extension_error(place, group, "'{}' cannot be specialized",
+                                   of.name());
 }
 
 /* the specialization of a function template, or of a member function of a

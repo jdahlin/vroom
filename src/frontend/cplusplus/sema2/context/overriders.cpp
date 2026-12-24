@@ -51,6 +51,31 @@ bool same_virtual_signature(Function a, Function b)
            (!a.name().is_conversion() || a.return_type() == b.return_type());
 }
 
+/* ... or would have, were the static one of them not static */
+static bool overrides_alike(Function a, Function b)
+{
+    if (a.is_static_member() || b.is_static_member())
+        return a.name() == b.name() &&
+               a.parameters().same_types(b.parameters());
+    return same_virtual_signature(a, b);
+}
+
+/* the function `c` itself declares that overrides alike with `f`; `refused`:
+   also one that is not virtual, as an error left it */
+static Optional<Function> declared_alike(Class c, Function f, bool refused)
+{
+    LookupResult named = LookupResult::in(c.members(), f.name());
+    for (auto at = named.begin(); at != named.end(); ++at) {
+        if (at.entry().is_using())
+            continue;
+        auto candidate = (*at).as_function();
+        if (candidate && (refused || candidate->is_virtual()) &&
+            overrides_alike(*candidate, f))
+            return candidate;
+    }
+    return none_value;
+}
+
 Optional<Function> same_virtual_function(Class c, Function f)
 {
     if (f.name().is_destructor()) {
@@ -59,16 +84,7 @@ Optional<Function> same_virtual_function(Class c, Function f)
             return destructor;
         return none_value;
     }
-    LookupResult named = LookupResult::in(c.members(), f.name());
-    for (auto at = named.begin(); at != named.end(); ++at) {
-        if (at.entry().is_using())
-            continue;
-        auto candidate = (*at).as_function();
-        if (candidate && candidate->is_virtual() &&
-            same_virtual_signature(*candidate, f))
-            return candidate;
-    }
-    return none_value;
+    return declared_alike(c, f, false);
 }
 
 /* the class a return type points or refers to */
@@ -149,6 +165,28 @@ class OverriderSearch
         return found;
     }
 
+    /* the overriders in the base classes of `whole`, none of them in the
+       subobject of another */
+    void maximal(const SubobjectPlace &whole, OwnedArray<VirtualMember> &out)
+    {
+        for (BaseClass base : whole.of.bases()) {
+            auto below = in_base(whole, base);
+            bool overridden = !below;
+            for (const VirtualMember &earlier : out) {
+                VirtualBasesMet met;
+                overridden = overridden || contains(earlier.at, below->at, met);
+            }
+            if (overridden)
+                continue;
+            OwnedArray<VirtualMember> kept;
+            for (const VirtualMember &earlier : out)
+                if (VirtualBasesMet met; !contains(below->at, earlier.at, met))
+                    kept.append(earlier);
+            kept.append(*below);
+            out = std::move(kept);
+        }
+    }
+
   private:
     struct Known {
         DeclarationIndex base;
@@ -182,6 +220,15 @@ VirtualMember final_overrider(Class most_derived, const VirtualMember &member)
             .destructor = true,
             .slot = *most_derived.virtual_destructor_slot(),
             .at = whole};
+}
+
+void final_overriders(Class most_derived, const VirtualMember &member,
+                      OwnedArray<VirtualMember> &out)
+{
+    SubobjectPlace whole{.of = most_derived, .in = none_value, .within = 0};
+    /* (nor an overrider that was refused: that error is enough) */
+    if (!declared_alike(most_derived, *member.function, true))
+        OverriderSearch(member).maximal(whole, out);
 }
 
 /* each class subobject of `at`, once */

@@ -1,6 +1,6 @@
 /*
  * gen.h: building VIR directly, the front-end-neutral library of
- * doc/PLAN-cxx-vir.md (CV1).  A front end describes a function in terms of
+ * A front end describes a function in terms of
  * values, places (addresses with a memory type) and labels; the builder
  * writes VIR's builder form (SPEC-vir.md 2) and canonicalises it at the end.
  * It knows VIR's types and the target's signatures, never a front end's
@@ -10,7 +10,7 @@
  * Blocks: instructions go to the last block VIR has (vir::insn_add), so a
  * label is placed once, in emission order; branches name labels, which
  * finish() maps to blocks.  Locals are slots (VIR's `promote` makes them
- * SSA at -O1 and up: PLAN-cxx-vir.md section 4).
+ * SSA at -O1 and up).
  */
 #ifndef VCC_CODEGEN_GEN_H
 #define VCC_CODEGEN_GEN_H

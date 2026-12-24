@@ -1,5 +1,5 @@
 /*
- * The noop suite: a fixed catalogue of cases that do nothing (doc/SEP-3-baseline.md, SEP-3 S0).  Every
+ * The noop suite: a fixed catalogue of cases that do nothing.  Every
  * case passes at once, so `vtest noop --collect-only` times collection alone and `vtest noop -j N` the
  * dispatch of precollected cases: no compiler, linker or program runs.  The catalogue is NOOP_CASES names
  * "case[n=NNNNN]", the same on every host; it is not in `vtest`'s cost in any way that matters (a few ms).

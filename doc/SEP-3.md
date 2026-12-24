@@ -1,138 +1,16 @@
-# SEP-3 — Native test collection, fixtures and recorded runs in vtest
+# SEP-3: test collection, fixtures and recorded runs in vtest
 
-Proposed, 2026-12-18. Based on main at `d635974ae7`.
-Follows [PLAN-tests](PLAN-tests.md). All new interfaces below are proposals.
+The design of `src/bin/vtest/`; its source cites the stages below.  vtest is the only runner: `vtest SUITE` runs a suite,
+`vtest --tests` the list in `src/tests.cmake` and `src/ci-tests.cmake`.  CTest and the Python runners are gone, so
+where a stage says CTest, read that list.
 
-## Decision
-
-Make vtest the single entry point for developers and CI. Keep its in-process
-compiler, linker, native loaders and worker isolation. Give every suite the
-same collection, parametrization, scheduling and reporting rules. Define
-named runs and fixtures in C++ alongside the suites. Retire CTest when each
-job has a verified replacement. CMake continues to build the tools.
-
-Put component tests in a `tests/` directory beside the code they exercise.
-A directory is a test selector. Run target programs on native hosts by
-default. Cross-target compilation and inspection remain useful everywhere.
-New QEMU integration and guest debugging are outside this proposal.
-
-The first delivery is a failed CI run that a developer can inspect offline.
-A developer should be able to see the failing input, comparison or stack,
-open the exact binary with matching symbols, and get a command to reproduce
-the case without first rebuilding the compiler or repeating the suite.
-
-Commit to S0 and S1 first. They ship independently. S2–S6 describe a
-direction to revisit after reviewing the measurements and failure archives.
-The coverage backend and gate need a separate proposal and do not block
-CTest retirement. Current CTest registration rules remain in force until
-S6 replaces them in `AGENTS.md` and `PLAN-tests.md`.
-
-## Status
-
-| Stage | Exit condition | State |
-|---|---|---|
-| S0 | Inventory jobs, cases and costs at a pinned revision | Proposed |
-| S1 | Account for every selected case and archive CI failures | Partly built (see S1 status below) |
-| S2 | Collect parametrized cases and inject fixtures in pilot suites | Proposed |
-| S3 | Migrate source directives, VIR comparisons and snapshot review | Proposed |
-| S4 | Schedule the PR and main matrices under one CPU budget | Proposed |
-| S5 | Define the coverage handoff and validate Cobertura export with instrumented fixtures | Proposed |
-| S6 | Demonstrate job parity and remove CTest registrations | Proposed |
-
-### S1 status (2026-12-18)
-
-Built, in `src/bin/vtest/` and tested by the `check-accounting` and `s1-acceptance`
-suites (both in `tests.cmake`): NOT-RUN accounting for the check, build/run and
-snapshot paths (a case `-x` stopped before is no pass; a lost run is never an
-XFAIL); `--record DIR` writing `run.jsonl` (header with command line, working
-directory and tool digest; case, result, incident and attach records; end last)
-and the reader's checks (contiguous sequence, one result per case, end record,
-attachment files); outcomes CRASH, ERROR and TIMEOUT with incident links;
-`xfail@STAGE` in skip tables; `vtest --show DIR [--failed|--case ID]`, `vtest --rerun DIR --case ID`,
-`vtest --report DIR --junit-xml FILE`; archives of every `vtest_suite` uploaded by the x86
-jobs; expected and actual bytes of an output mismatch kept as files.
-
-Start records identify the worker that took each case. On POSIX, vtest enforces a hard deadline for check cases in forked
-workers. Mark a test with `collector.test("name").timeout(2000)` to give
-each expanded case 2000 ms. Unmarked cases have 120 s. An explicit
-`--case-timeout MS` overrides both limits (0 disables them). The parent
-kills a timed-out worker, records TIMEOUT with the effective limit and
-continues with a fresh worker. This also applies to isolated processes.
-Each C file in `src/test/vtest-outcomes/` declares its expected result
-with a comment such as `/* vtest-outcome: TIMEOUT */`. Only the hang
-probe adds `/* vtest-timeout-ms: 2000 */`. The numeric filename prefix
-sets fail-fast order. The worker calls the compiled C entry point
-directly and reads the directives from source at collection time.
-
-Also built are a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
-does); `vtest --report DIR --summary FILE` (Markdown job summary and `::error` annotations, appended to
-`GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest --prune PARENT`; `vtest --rerun DIR --case ID --root NEW` for a moved checkout, and a
-refusal to rerun with another vtest build; the catalogue has pass, fail, SIGSEGV, abort, exit status and hang
-rows, a fail-fast run, a barrier run (two held cases, one faults, one queued) and a state-leak pair (fails in one
-worker, passes with `--isolate`).
-
-Also built: crash evidence (a forked worker's fault handler leaves the signal, the address and the frames as
-module+offset; the incident record carries them); journaling for suites judged in this process (each verdict is
-committed as it is made, a fatal signal marks the faulting case CRASH, the cases in flight ERROR with the same
-incident, the cases queued NOT-RUN, and ends the archive incomplete).
-
-Also built: a build process that dies ends the archive with one incident and every case ERROR against it
-(`--break build-crash` makes the build child die, for `s1-acceptance`); vtest takes the checkout root from its own place
-(`ROOT/build/.../vtest`) before the path compiled into it, so a moved build reads the moved tests.  Checked by hand
-on 2026-12-18 (the "offline diagnosis and relocated rerun" gate, here for a local failing suite, not a CI job): a
-failing `vcc` case recorded with `--record`, the archive, the vtest binary and a checkout moved to another path, the
-original path rewritten in the archive, `vtest --show DIR --case ID` read it and `vtest --rerun DIR --case ID --root NEW` reproduced the
-failure (exit 1) from the moved tree.
-
-A test program that faults in the in-process loader leaves its machine state in the incident: signal, faulting address, pc, sp, flags, the general registers, the x87 control/status/tag words and stack, MXCSR and 512 bytes at sp (`ID.fault`, `suite-probe-fault`, `s1-acceptance` machine-state); `show --case` prints it.  x86-64 Linux only; a program run as a child process (native suites, qemu) is not covered yet.  The motivating case is the x87 failure that only shows in CI (the vcpkg/QEMU session).
-
-`vtest --show DIR --case ID` prints the incident's frames symbolized through `addr2line` when it is installed (raw `module+offset` otherwise).
-
-Not built yet: sanitizer output; the blocked-setup catalogue
-case (it needs S2's fixtures); the CI comparison of `-j 1` against `-j 6` under two seeds over every suite (`s1-acceptance`
-matrix-equal compares the catalogue); the driver's own embedded include path (`VCC_INCDIR`) is still the one compiled in, so a relocated
-rerun of a case that includes a vcc header uses the original headers; the same gate on a real failing CI job.  The `vtest vcc -j 8` flake is fixed (doc/SEP-3-baseline.md): the in-process loader now resets the x87 and SSE state before each program.  The archive header also has a `host` record (CPU model, flags, microcode, kernel, virtualized, the tool's own x87/MXCSR; `vtest --show DIR --host`).
-
-## Problem statement
-
-A case can pass through the build/run path in `src/bin/vtest/suite.cpp`,
-a snapshot probe in `snapshot.cpp`, or a custom judge in `check.cpp`.
-They differ in what they record and what counts as success.
-
-* With `-x`, a check worker can return before judging a case. Its untouched
-  `Verdict::why` is null, just like a pass. The summary subtracts failures
-  from all selected cases. A green count can include work never done.
-* A general suite's XFAIL marker can cover a failure at the wrong stage.
-  A new linker failure can disappear behind an expected output mismatch.
-* `suite-vir.cpp` has both texts but reports a line number and byte counts.
-  The POSIX check workers already save some replay journals. Other paths
-  can leave only a first diagnostic or a signal number.
-* On x86, `src/tests.cmake` writes JUnit under `vtest-out/`. The failure
-  upload in `.github/workflows/x86.yml` takes `ci-logs/`. The separate
-  build artifact expires after one day.
-* CMake loops over optimization levels and verification flags. Suites
-  independently expand targets, languages, seeds and linker modes. Even
-  listing `asm-random` can materialize programs before filtering.
-
-This makes it hard to answer three questions after a red job. Which exact
-configuration failed? What did it produce? Which other cases actually ran?
-
-## Rationale and alternatives
-
-[pytest collection](https://docs.pytest.org/en/stable/how-to/parametrize.html)
-and [fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html)
-give test authors a concise model for generating cases and requesting
-resources. A pytest adapter would introduce Python and leave native batching,
-crash handling and compiler state in vtest. Local parallelism already exists
-through the task pool and process shards. We do not need xdist or a second
-scheduler. CTest's job-level view cannot explain failures inside those batches.
-
-Borrow [nextest's recorded runs](https://nexte.st/docs/features/record-replay-rerun/),
-[Jest's interactive snapshot review](https://jestjs.io/docs/snapshot-testing),
-[Rust compiletest's revisions](https://rustc-dev-guide.rust-lang.org/tests/compiletest.html)
-and [FileCheck's scoped assertions](https://llvm.org/docs/CommandGuide/FileCheck.html).
-Keep the runner, any generator and reports native. Avoid a general plugin system,
-an embedded scripting language and a second configuration language for CI.
+| Stage | State (2026-12-24) |
+|---|---|
+| S1: every selected case accounted for, failures archived | built |
+| S2: collection, named runs, fixtures, pytest's command line | built; what is left is under "pytest parity" |
+| S3: source directives, VIR comparisons, snapshots | first slice built |
+| S4: one CPU budget over suites, levels per job | open |
+| S5: coverage of the compiler | open, needs a proposal of its own |
 
 ## Implementation constraints and performance
 
@@ -164,25 +42,6 @@ processes, clocks and task scheduling. Check generated wrappers too.
   Verify zero incremental heap calls in warmed fixture dispatch. Compare
   identical matrices before claiming a speedup from framework changes.
   Investigate repeatable regressions before migrating the next family.
-
-## S0 — Establish the baseline
-
-Inventory `src/tests.cmake`, `src/ci-tests.cmake`, presets and workflow
-commands by host. Record guards, dependencies, exclusive resources, timeouts,
-flags, case IDs, expected failures and dropped cases. Include standalone
-executables and source checks. Record cold and warm collection time, wall
-and CPU time, peak memory, process and frontend job counts, and artifact
-bytes for representative runs at `-j 1` and `-j 6`. Use the same inputs,
-build and seed for comparisons. No speedup is assumed here.
-
-Use a fixed catalogue of no-op cases at both worker counts. Time collection
-alone, dispatch of precollected cases and dispatch with recording enabled
-as each path becomes available. Assert identical selections and zero compiler
-and linker jobs. Publish case count, absolute time, instructions and heap
-calls per selected case, and bytes written for each measurement. Record
-counter availability and use repeated S0 runs to establish noise before
-setting a regression budget. S1 measures JUnit export from the same saved
-stream. S2 compares direct calls with a warmed fixture chain.
 
 ## S1 — Preserve the evidence
 
@@ -1011,61 +870,3 @@ including macros, templates, generated files and platform-only code. Report
 changed executable lines before selecting a threshold or enabling a gate.
 Document reviewed exceptions for unreachable defensive paths. Avoid blanket
 exemptions for failure handlers.
-
-## S6 — Migration and acceptance
-
-### S6 status (2026-12-19)
-
-Inventory of `src/tests.cmake` and `src/ci-tests.cmake` at this revision (53 and 119 `vtest_suite`, `vcc_test` and `ci_test` registrations, many in
-loops over levels; direct `add_test` entries and per-file VIR loops are not counted).  About 150 of them are already one `vtest NAME` run: those need a **named run** per host and
-job (`vtest --run`, S2) in place of the CTest entry, with the same level loop, flags and case counts, and no
-other change.  Left, by the destination in the table below:
-
-| Registration | Kind | Destination |
-|---|---|---|
-| `runtime-exceptions`, `runtime-oracle-harness` (`test-vcc-ctests.py`), `vlink-macho` (`vlink-macho.py`) | Python harness | port to native cases (`eh`, a new `runtime-oracle`, a Mach-O link suite) |
-| `process-test`, `task-test`, `virtest-selftest` | standalone binaries | native process cases with expected exit |
-| `cxx-selftest`, `musl compile-link`, `vlink-shared-*` | shell or driver one-liners | process steps with bounded teardown |
-| `clang-builtin-reader`, `cxx-files-alone`, `fuzz-regress` | build targets | build probes (`cxx-files-alone` is 1 process per file already) |
-| `spec`, msvc `archives`; `cxx-mangle-clang` and `cxx-sema` are a fetch prerequisite followed by their suite | prerequisites | explicit prerequisites with a recorded outcome |
-| `*-verify-O*`, `llvm-test-suite`, `windows` cxx-run | resource locks (`RESOURCE_LOCK`, Wine, `PROCESSORS`) | scheduler leases (S4) |
-
-Order: (1) named runs for the `vtest NAME` entries, one family at a time, compared with CTest on case counts and
-verdicts; (2) the Python harnesses; (3) binaries and one-liners; (4) build probes and prerequisites; (5) leases,
-with S4.  The CTest bridge stays until each job has passed the comparison.  Migrated so far: `c2y-cache-replay` (`vtest --run cache-replay`); nothing else.
-
-
-1. Require the S1 acceptance suite on each migrated execution path.
-2. Require the S2 pilots to demonstrate lazy setup, cache isolation, seed
-   replay and fixture cleanup under failure.
-3. Compare old and new selections, dispositions, diagnostics and artifacts
-   on identical inputs. Record intentional corrections separately. Migrate
-   one suite family at a time. Preserve existing CLI entry points during
-   the transition.
-4. Replace CTest jobs with named runs per host. Compare against S0 including
-   resource locks, setup dependencies, failure propagation and required case
-   counts. Demonstrate offline diagnosis from a deliberately failing CI job.
-   Remove each registration only after parity. Remove the last CTest bridge
-   when every supported job has passed this comparison.
-
-For S0 and S6 classify each non-suite job explicitly.
-
-| Existing job | Destination |
-|---|---|
-| Standalone binaries, `virtest --equiv-dump`, fuzz regressions | Native process cases with expected exits and output |
-| Shell, stdin and FIFO driver tests | Native setup and process steps with bounded teardown |
-| Compile-fail and mutant builds | Build probes that check the intended failure diagnostic |
-| Package setup, corpus downloads and build targets | Explicit CI prerequisites with recorded outcomes |
-| Remaining Python harnesses | Port assertions to native cases before removing the old job |
-| CTest fixtures and resource locks | Ordered dependencies and scheduler leases, including Wine |
-
-Update `AGENTS.md`, `PLAN-tests.md` and developer commands at cutover.
-Document the loss of CTest-based IDE discovery and provide machine-readable
-collection and exact-ID commands. Keep interactive review and the TUI out
-of S1. Defer bisection and reduction to a follow-up proposal after reliable
-reruns. Watch mode and affected-test inference are out of scope. Directory
-selection alone cannot establish that excluded tests are unaffected.
-
-Open choices include crash capture per host, archive size and retention
-limits, and the encoding of vcc coverage maps. Record measurements and
-decisions under the corresponding stage as work lands.

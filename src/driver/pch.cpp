@@ -1,11 +1,10 @@
 /*
- * pch.cpp: precompiled headers with clang's command line (doc/PLAN-pch.md P1).
+ * pch.cpp: precompiled headers with clang's command line (doc/PLAN-pch.md).
  *
  * A vcc PCH is a recipe, not clang's format: the header it was made from, the
  * options that must match, the -D of its command line and every input file
  * with size and modification time.  Using it validates those, then includes
- * the header first, as -include would (the front end analyses it again, or
- * takes it from a prefix worker later).  A clang-made .pch is "not a PCH".
+ * the header first, as -include would (the front end analyses it again).  A clang-made .pch is "not a PCH".
  */
 #include "port/path.h"
 #include <array>

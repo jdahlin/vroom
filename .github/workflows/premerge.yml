@@ -67,4 +67,4 @@ jobs:
     uses: ./.github/workflows/msvc.yml
     with:
       image: ${{ needs.image.outputs.tag }}
-  # win64.yml (Windows x64 under Wine, doc/PLAN-win64.md WIN9) is manual-only since 2026-12-02
+  # win64.yml (Windows x64 under Wine) is manual-only since 2026-12-02

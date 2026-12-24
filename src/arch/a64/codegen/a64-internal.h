@@ -233,8 +233,7 @@ static inline uint32_t a64_word_fmov_high_from_vector(int r, int vr)
 
 /*
  * VCC_REC_STATS: what each record clean-up pass of a64_function_finish does, per TU, for the
- * functions that came through VIR's lowering and through the direct emitter (opt.c rp_snap,
- * rp_count, rp_print).  The names are those of doc/quality/VIR-MIGRATION.md's table.
+ * the functions VIR's lowering made (opt.cpp rp_snap, rp_count, rp_print).
  */
 enum {
     A64RecordPassFunction, /* the functions that reached the clean-ups (-O1 and up) */

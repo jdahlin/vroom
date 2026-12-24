@@ -1,5 +1,5 @@
 /*
- * vtest --check type-names: types and enumerators are CamelCase (doc/PLAN-cxx-style.md 2.1), on the
+ * vtest --check type-names: types and enumerators are CamelCase (doc/STYLE.md), on the
  * text; the names that are not today are in src/scripts/type-names.baseline, `file name` per line, and
  * none may be added.  FILE... checks only those (the pre-commit hook); --bless rewrites the list.
  *

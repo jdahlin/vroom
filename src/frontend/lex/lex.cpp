@@ -2431,6 +2431,14 @@ const lex::File *file_digit_separators_join(const lex::File *f)
         if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_') {
             for (j = i; j < n && lex::character_is_alphanumeric(s[j]); j++)
                 ;
+            /* a raw string literal: no quote or comment is one inside it */
+            if (j < n && s[j] == '"' && lex::raw_prefix(s + i, j - i)) {
+                size_t bad = 0, end = lex::raw_string_end(s, n, j, &bad);
+
+                j = end;
+                if (!end)
+                    j = bad; /* not scanned again from inside */
+            }
         } else if ((ch >= '0' && ch <= '9') ||
                    (ch == '.' && i + 1 < n && s[i + 1] >= '0' &&
                     s[i + 1] <= '9')) {

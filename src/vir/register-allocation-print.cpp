@@ -1,5 +1,5 @@
 /*
- * The allocation as text (PLAN-vir.md V4): the function as the printer writes
+ * The allocation as text: the function as the printer writes
  * it, each instruction followed by `; operand registers -> result register`,
  * edits as `; reload r1 <- v3` lines before the instruction they precede,
  * block parameters' locations on the block's line, then the edges' moves,

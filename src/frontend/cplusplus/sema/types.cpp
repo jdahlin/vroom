@@ -1,5 +1,5 @@
 /*
- * types.cpp: the type table of a translation unit (doc/PLAN-cxx-sema.md).
+ * types.cpp: the type table of a translation unit.
  *
  * [basic.types]: a type is a fundamental type ([basic.fundamental]) or is
  * constructed from other types ([basic.compound]/1).  Each distinct type
