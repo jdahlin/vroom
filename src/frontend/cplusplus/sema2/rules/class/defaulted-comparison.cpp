@@ -479,8 +479,6 @@ Checked ComparisonRules::define(Class of)
 Checked ComparisonRules::define(Function function, Class of)
 {
     at = defined_at.value_or(function.where());
-    Restore<Optional<DeclarationIndex>> calls_of(context.comparing,
-                                                 function.index());
     /* the parameters, named: the definition's body names them */
     FunctionParameters given = function.declared_parameters();
     FunctionParameters named = context.parameters_start();
@@ -495,6 +493,8 @@ Checked ComparisonRules::define(Function function, Class of)
                                       .name = context.name_of(names[i++ & 1])});
     FunctionScope scope(context, function.return_type(),
                         context.parameter_list(named), function);
+    Restore<Optional<DeclarationIndex>> calls_of(context.comparing,
+                                                 function.index());
     Scope parameter_scope = context.scope();
     ScratchFrame<Statement> statements(context.scratch);
     Compared so_far;

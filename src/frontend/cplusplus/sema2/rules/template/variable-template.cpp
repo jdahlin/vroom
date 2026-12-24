@@ -146,6 +146,7 @@ Checked DeclarationRules::variable_template(
     }
     if (!declared)
         return declared.failure();
+    declared->add_pragma_visibility(context, context.location(meaning.id));
     Optional<Variable> pattern;
     if (auto earlier = declared->pattern();
         earlier && !(defines && respecializes(*declared))) {
@@ -633,7 +634,7 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
 {
     EnteredScope around(context, made.scope());
     Diagnostics::Reported outside_immediate_context(context);
-    Restore<OperandState> apart(context.within, {});
+    DefinitionApart apart(context);
     if (made.is_defined())
         if (Checked completed = complete(made.type(), at); !completed)
             return completed;

@@ -582,13 +582,17 @@ enum class GnuFlag : uint64_t {
        namespace scope has internal linkage, as if declared static (on a
        class or member: not analysed) */
     InternalLinkage = 1ull << 47,
+    /* visibility("protected"); HiddenVisibility and DefaultVisibility are
+       the attribute's other values */
+    ProtectedVisibility = 1ull << 48,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
 /* the GNU attributes of a function's own symbol that analysis carries to
    member functions and function templates */
 constexpr GnuFlags gnu_function_symbol_flags =
-    GnuFlag::HiddenVisibility | GnuFlag::DefaultVisibility | GnuFlag::AbiTag |
+    GnuFlag::HiddenVisibility | GnuFlag::DefaultVisibility |
+    GnuFlag::ProtectedVisibility | GnuFlag::AbiTag |
     GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::DiagnoseIf |
     GnuFlag::Nonnull | GnuFlag::NonnullAll | GnuFlag::NoInstrument |
     GnuFlag::NoStackProtector | GnuFlag::Unavailable;
@@ -597,10 +601,13 @@ constexpr GnuFlags gnu_function_symbol_flags =
    keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for
    the coroutine builtin's bit, which it shares. */
 constexpr GnuFlags gnu_type_visibility_default = GnuFlag::CoroutineBuiltin;
-/* visibility("hidden") and visibility("default"), type_visibility("default") */
-constexpr GnuFlags gnu_visibility_flags = GnuFlag::HiddenVisibility |
-                                          GnuFlag::DefaultVisibility |
-                                          gnu_type_visibility_default;
+/* visibility("hidden"), visibility("protected") and visibility("default") */
+constexpr GnuFlags gnu_symbol_visibility_flags = GnuFlag::HiddenVisibility |
+                                                 GnuFlag::ProtectedVisibility |
+                                                 GnuFlag::DefaultVisibility;
+/* ... and type_visibility("default") */
+constexpr GnuFlags gnu_visibility_flags =
+    gnu_symbol_visibility_flags | gnu_type_visibility_default;
 /* the attributes a class template's declaration (not its definition) may
    carry without effect: libc++'s _LIBCPP_HIDE_FROM_ABI on struct */
 constexpr GnuFlags gnu_class_template_declaration_flags =
@@ -912,6 +919,9 @@ struct EntityDetails {
     /* [ext:gnu_asm_labels] a function's or variable's asm label: the
        string-literal that is its symbol, 0 if none */
     TokenIndex asm_label = 0;
+    /* [ext:gnu_pragmas] #pragma redefine_extname's name for it (an
+       identifier as TokenStream::identifier's), 0 if none */
+    uint32_t external_name = 0;
     /* [expr.typeid]: the std::type_info object of this static type (made
        by typeid_object, a variable named _ZTI <type> by the ABI), 0 for
        any other entity */
@@ -1527,6 +1537,8 @@ struct EntityDeclaration {
     SyntaxRef node = 0;
     /* the entity's next declaration, 0 at the last */
     DeclarationIndex next;
+    /* the entity was defined before it */
+    bool after_definition = false;
 };
 
 class Entities
@@ -1588,7 +1600,8 @@ class Entities
                                Access &access) const;
     /* another declaration of the entity ([basic.link]/1: "A name ... can
        be introduced by declarations in more than one place) */
-    void add_declaration(EntityIndex e, SyntaxRef node);
+    void add_declaration(EntityIndex e, SyntaxRef node,
+                         bool after_definition = false);
     /* changes when a name that is no class member is declared or a class is
        complete: what a later use's lookups or constraints may find anew */
     uint32_t visible_changes = 0;
@@ -5519,6 +5532,15 @@ class SemanticAnalysis
        declaration of the translation unit (its own record in
        declarations) */
     void declaration_seq_in(SyntaxRef container);
+    /* [ext:gnu_pragmas] #pragma weak and redefine_extname: the first
+       `count` of the unit applied to what is declared by now */
+    void apply_symbol_pragmas(size_t count);
+    /* ... false: its declaration is still to come */
+    bool apply_symbol_pragma(const SymbolPragma &pragma, bool just_read);
+    void apply_weak_pragma(const SymbolPragma &pragma, sema::Declared e);
+    void apply_extname_pragma(const SymbolPragma &pragma, sema::Declared e);
+    size_t symbol_pragmas_read = 0;
+    OwnedArray<SymbolPragma> symbol_pragmas_waiting;
     /* [basic.lookup.qual]: the scope a nested-name-specifier nominates: a
        namespace (global: the global namespace, entity 0), a class or an
        enumeration */
@@ -11863,6 +11885,14 @@ class SemanticAnalysis
         if (!ct)
             return named_template;
         return function_templates[ct].entity;
+    }
+    /* [ext:gnu_pragmas] #pragma GCC visibility at token i, as the
+       attribute's flag */
+    GnuFlags pragma_visibility(TokenIndex i) const;
+    /* ... any is written in the translation unit */
+    bool visibility_pragmas() const
+    {
+        return tokens.files.visibility_pushes != 0;
     }
     /* a function template's specialization (entity::instantiation): its
        template and its arguments, for its name ([abi:mangle.name]) */

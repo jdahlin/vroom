@@ -1,0 +1,13 @@
+if_integer_suffix.c:2:5: error: invalid integer constant '0x' in preprocessor expression
+    2 | #if 0x
+      |     ^
+if_integer_suffix.c:4:5: error: invalid integer constant '1ulul' in preprocessor expression
+    4 | #if 1ulul
+      |     ^
+if_integer_suffix.c:6:5: error: invalid integer constant '1lul' in preprocessor expression
+    6 | #if 1lul
+      |     ^
+if_integer_suffix.c:8:5: error: invalid integer constant '1lL' in preprocessor expression
+    8 | #if 1lL
+      |     ^
+4 errors generated.

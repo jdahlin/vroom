@@ -2,9 +2,33 @@
 #include "port/cpu.h"
 #include "pp-internal.h"
 #include <array>
+#include <string_view>
 
 namespace pp
 {
+
+/* an integer-suffix ([lex.icon]): u, l and ll, in either order; false: no such suffix */
+static bool integer_suffix_parse(std::string_view suffix, bool *is_unsigned)
+{
+    bool lengthened = false;
+
+    while (!suffix.empty()) {
+        char c = suffix[0];
+        size_t taken = 1;
+
+        if ((c == 'u' || c == 'U') && !*is_unsigned) {
+            *is_unsigned = true;
+        } else if ((c == 'l' || c == 'L') && !lengthened) {
+            lengthened = true;
+            if (suffix.size() > 1 && suffix[1] == c)
+                taken = 2;
+        } else {
+            return false;
+        }
+        suffix.remove_prefix(taken);
+    }
+    return true;
+}
 
 VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 {
@@ -45,19 +69,12 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
             over = true;
         v = v * base + d;
     }
-    for (; i < n; i++) {
-        char c = s[i];
+    bool digits = i > 2 || (base != 16 && base != 2);
 
-        if (c == 'u' || c == 'U')
-            u = true;
-        else if (c != 'l' && c != 'L') {
-            PP_ERROR(
-                p, t->loc,
-                "invalid integer constant '%.*s' in preprocessor expression",
-                (int)n, s);
-            break;
-        }
-    }
+    if (!digits || !pp::integer_suffix_parse({s + i, n - i}, &u))
+        PP_ERROR(p, t->loc,
+                 "invalid integer constant '%.*s' in preprocessor expression",
+                 static_cast<int>(n), s);
     if (over)
         PP_ERROR(p, t->loc,
                  "integer literal is too large to be represented in any "
@@ -647,6 +664,39 @@ static pp::IfValue if_comma_parse(pp::IfEvaluation *e, bool live)
     return r;
 }
 
+/* what is left behind an expression is an error */
+static void if_end_check(pp::IfEvaluation *e)
+{
+    pp::Context *p = e->p;
+
+    if (e->failed || e->lookahead.kind == lex::LexTokenEof)
+        return;
+    /* clang: at the token, the operand before it underlined */
+    pp::DiagSpan sp = {.b = e->primary_first,
+                       .e = pp::token_end_find(p, e->primary_last)};
+    pp::DiagInfo d2 = {.what = "error",
+                       .loc = e->lookahead.loc,
+                       .r = &sp,
+                       .nr = e->primary_first &&
+                             e->primary_last >= e->primary_first,
+                       .fx = nullptr,
+                       .nfx = 0,
+                       .ms = nullptr,
+                       .mlen = 0};
+    char *tmp = VALLOCA(char, e->lookahead.len + 1);
+    size_t ml;
+
+    if (e->lookahead.flags &
+        pp::PpTokenFlagFromMacro) /* (the note at the macro's body token) */
+        d2.ms = pp::token_spell(&e->lookahead, tmp, &ml),
+        d2.mlen = static_cast<uint32_t>(ml);
+
+    pp::diag_report_extended(p, &d2,
+                             "token is not a valid binary operator in a "
+                             "preprocessor subexpression");
+    e->failed = true;
+}
+
 /* evaluate tokens [b, e) of fc's current file as an #if expression */
 VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e)
@@ -681,41 +731,16 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                  "expected end of line in preprocessor expression");
         evaluation.failed = true;
     }
-    if (!evaluation.failed && evaluation.lookahead.kind != lex::LexTokenEof) {
-        /* clang: at the token, the operand before it underlined */
-        pp::DiagSpan sp = {.b = evaluation.primary_first,
-                           .e = pp::token_end_find(p, evaluation.primary_last)};
-        pp::DiagInfo d2 = {.what = "error",
-                           .loc = evaluation.lookahead.loc,
-                           .r = &sp,
-                           .nr = evaluation.primary_first &&
-                                 evaluation.primary_last >=
-                                     evaluation.primary_first,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0};
-        char *tmp = VALLOCA(char, evaluation.lookahead.len + 1);
-        size_t ml;
-
-        if (evaluation.lookahead.flags &
-            pp::PpTokenFlagFromMacro) /* (the note at the macro's body token) */
-            d2.ms = pp::token_spell(&evaluation.lookahead, tmp, &ml),
-            d2.mlen = static_cast<uint32_t>(ml);
-
-        pp::diag_report_extended(p, &d2,
-                                 "token is not a valid binary operator in a "
-                                 "preprocessor subexpression");
-        evaluation.failed = true;
-    }
+    pp::if_end_check(&evaluation);
     pp::context_pop_to(p, d);
     /* a condition that is not an expression is false, as clang's */
     return !evaluation.failed && r.v != 0;
 }
 
-/* a constant expression of already expanded tokens (#embed's limit()): false if not one */
+/* a constant expression of already expanded tokens (#embed's limit()): false if not one,
+   with an error; *negative: its value is below 0 */
 VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
-                              uint64_t *v)
+                              uint64_t *v, bool *negative)
 {
     int d = p->context_depth;
     uint32_t selected;
@@ -734,10 +759,10 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
     pp::if_token_advance(&evaluation);
     r = pp::if_comma_parse(&evaluation, true);
     p->in_directive--;
-    if (evaluation.lookahead.kind != lex::LexTokenEof)
-        evaluation.failed = true;
+    pp::if_end_check(&evaluation);
     pp::context_pop_to(p, d);
-    *v = static_cast<uint64_t>(r.v);
+    *v = r.v;
+    *negative = !r.u && static_cast<int64_t>(r.v) < 0;
     return !evaluation.failed;
 }
 

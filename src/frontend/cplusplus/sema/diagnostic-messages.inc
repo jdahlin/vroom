@@ -166,3 +166,24 @@ DIAGNOSTIC(SemaExitTimeDestructor, "sema_exit_time_destructor", Warning, Ignore,
            "declaration requires an exit-time destructor")
 DIAGNOSTIC(SemaGlobalDestructor, "sema_global_destructor", Warning, Ignore, "global-constructors",
            "declaration requires a global destructor")
+/* [ext:gnu_pragmas] visibility, weak and redefine_extname: clang's words */
+DIAGNOSTIC(PragmaExpectedIdentifier, "warn_pragma_expected_identifier", Warning, Warning, "ignored-pragmas",
+           "expected identifier in '#pragma %0' - ignored")
+DIAGNOSTIC(PragmaExpectedLparen, "warn_pragma_expected_lparen", Warning, Warning, "ignored-pragmas",
+           "missing '(' after '#pragma %0' - ignoring")
+DIAGNOSTIC(PragmaExpectedRparen, "warn_pragma_expected_rparen", Warning, Warning, "ignored-pragmas",
+           "missing ')' after '#pragma %0' - ignoring")
+DIAGNOSTIC(PragmaExtraTokens, "warn_pragma_extra_tokens_at_eol", Warning, Warning, "ignored-pragmas",
+           "extra tokens at end of '#pragma %0' - ignored")
+DIAGNOSTIC(PragmaPopVisibilityMismatch, "err_pragma_pop_visibility_mismatch", Error, Error, "",
+           "#pragma visibility pop with no matching #pragma visibility push")
+DIAGNOSTIC(AttributeUnknownVisibility, "warn_attribute_unknown_visibility", Warning, Warning, "ignored-attributes",
+           "unknown visibility '%0'")
+DIAGNOSTIC(WeakIdentifierUndeclared, "warn_weak_identifier_undeclared", Warning, Warning, "",
+           "weak identifier '%0' never declared")
+DIAGNOSTIC(RedefineExtnameNotApplied, "warn_redefine_extname_not_applied", Warning, Warning, "pragmas",
+           "#pragma redefine_extname is applicable to external C declarations only; not applied to %select{function|variable}0 '%1'")
+DIAGNOSTIC(AttributeWeakStatic, "err_attribute_weak_static", Error, Error, "",
+           "weak declaration cannot have internal linkage")
+DIAGNOSTIC(PragmaWeakAliasNotSupported, "pragma_weak_alias_not_supported", Error, Error, "",
+           "a weak alias ('#pragma weak %0 = ...') is not supported yet")

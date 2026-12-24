@@ -440,7 +440,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   x86-64's), so a static `libc.a` link works: `__init_array_start` etc., `.eh_frame` references from `crtbeginT.o` (to the start of
   the merged records), weak undefined thread-locals (libc.a's `setlocale`: offset 0).  Not done: TLS against a symbol of a shared object
   (an error, as for x86-64), TLSDESC/GD for a shared object or `-shared` (relaxed to local-exec in an executable, as before),
-  `-static-pie`, BTI/PAC PLT variants, x86-64's own IRELATIVE (a static x86-64 libc.a link).  Kernel links (scripts, `-shared`) are
+  `-static-pie`, BTI/PAC PLT variants.  (x86-64's own IRELATIVE and its static libc.a link: done 2026-12-24, `ld/ifunc.cpp`.)  Kernel links (scripts, `-shared`) are
   unchanged.  **Verified only under qemu-aarch64 on an x86-64 host** (no arm64 hardware here): `VTEST_QEMU=1 vtest suite` vcc 517 (-O0..3),
   gcc 1614, tcc 103, inline 84, alias 45, cxx-run 2885 (-O0, -O1, -O2, -O3), eh 43, cxx-abi 20, abi 39, bitint 68 + 5 xfail, atomic 3, gcc-dg
   1809 + gcc-execute 117 (-O0): the same counts as with ld.lld.  `vtest vlink-dyn` on arm64: 46 cases (its six programs, `ifunc`

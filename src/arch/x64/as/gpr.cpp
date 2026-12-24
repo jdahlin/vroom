@@ -266,6 +266,7 @@ static int x64_mov(as::Context *a, int sz, as::XOp *o)
     as::XOp *s = &o[0], *d = &o[1];
     int z = as::x64_size(a, sz, s, d);
 
+    a->x64_operand_size = z;
     for (auto &xop : common::vspan(o, 2))
         if (xop.kind == as::XkExpr)
             xop.kind = as::XkMem;
@@ -340,7 +341,8 @@ static int x64_test_register(as::Context *a, int z, as::XOp *s, as::XOp *d)
 
 static int x64_stack_register(as::Context *a, int pop, const as::XOp *r)
 {
-    return as::x64_emit_form(a, F(.op = pop ? OPB("\x58") : OPB("\x50"),
+    return as::x64_emit_form(a, F(.opsz16 = r->size == 2,
+                                  .op = pop ? OPB("\x58") : OPB("\x50"),
                                   .nop = 1, .oreg = r->reg + 1));
 }
 
@@ -545,6 +547,7 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 as::XOp *s = &o[0], *d = &o[1];
                 int z = as::x64_size(a, sz, s, d);
 
+                a->x64_operand_size = z;
                 for (auto &xop : common::vspan(o, 2))
                     if (xop.kind == as::XkExpr)
                         xop.kind = as::XkMem;
@@ -608,21 +611,26 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                     return x64_stack_register(a, pop, o);
                 if (o[0].kind == as::XkImm && !pop) {
                     int64_t c = 0;
-                    as::XForm f = F(.immsgn = 1);
+                    as::XForm f = F(.opsz16 = sz == 2, .immsgn = 1);
+                    uint8_t immediate_size = 4;
+
+                    if (sz == 2)
+                        a->x64_operand_size = immediate_size = 2;
                     int sym = as::x64_imm(a, &o[0], &f, &c);
 
                     f.imm = c;
                     if (!sym && as::fits8(c))
                         f.op = OPB("\x6a"), f.nop = 1, f.isz = 1;
                     else
-                        f.op = OPB("\x68"), f.nop = 1, f.isz = 4;
+                        f.op = OPB("\x68"), f.nop = 1, f.isz = immediate_size;
                     return as::x64_emit(a, &f);
                 }
                 if (o[0].kind == as::XkExpr)
                     o[0].kind = as::XkMem;
                 return as::x64_emit_form(
-                    a, F(.op = pop ? OPB("\x8f") : OPB("\xff"), .nop = 1,
-                         .reg = pop ? 0 : 6, .rm = &o[0]));
+                    a,
+                    F(.opsz16 = sz == 2, .op = pop ? OPB("\x8f") : OPB("\xff"),
+                      .nop = 1, .reg = pop ? 0 : 6, .rm = &o[0]));
             }
             if ((!strcmp(m, "bsf") || !strcmp(m, "bsr") ||
                  !strcmp(m, "popcnt") || !strcmp(m, "lzcnt") ||

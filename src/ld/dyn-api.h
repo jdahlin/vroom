@@ -47,11 +47,19 @@ VPRIV uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                                   const ld::ElfRela *rl);
 /* PLT entries: the imported functions', then the ifuncs' */
 VPRIV uint32_t dyn_plt_count(ld::Context *ctx);
-VPRIV void a64_ifunc_assign(ld::Context *ctx);
-VPRIV void a64_ifunc_static_finish(ld::Context *ctx);
-VPRIV uint64_t a64_ifunc_plt_global(ld::Context *ctx, uint32_t g);
-VPRIV uint64_t a64_ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
-                                   uint32_t symi);
+/* ifunc.cpp: ifuncs defined in the link */
+VPRIV void ifunc_reference_note(ld::Context *ctx, const ld::Object *o,
+                                uint32_t symi);
+VPRIV void ifunc_assign(ld::Context *ctx);
+VPRIV void ifunc_static_finish(ld::Context *ctx);
+VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g);
+VPRIV uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
+                               uint32_t symi);
+VPRIV void ifunc_target_set(ld::Context *ctx, const ld::Object *o,
+                            uint32_t symi, bool alloc, int64_t addend,
+                            ld::RelocationTarget *t);
+VPRIV void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f,
+                            uint8_t *data, uint64_t slot, ld::ElfRela *rela);
 VPRIV void a64_dyn_plt_write(ld::Context *ctx);
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s);
 VPRIV void drop_isec(ld::Context *ctx, uint32_t si);

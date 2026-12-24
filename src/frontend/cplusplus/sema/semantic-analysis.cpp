@@ -704,6 +704,9 @@ static bool is_namespace_definition(const SyntaxTree &tree, SyntaxRef n)
 
 AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
 {
+    if (tokens.files.symbol_pragmas.size() > symbol_pragmas_read ||
+        !symbol_pragmas_waiting.empty()) [[unlikely]]
+        apply_symbol_pragmas(tokens.symbol_pragmas_before(n.first_token()));
     AnalysedDeclaration d;
     d.node = n;
     current_declaration = n;
@@ -1221,6 +1224,20 @@ void SemanticAnalysis::check_late_undeclared_calls()
 void SemanticAnalysis::end_translation_unit()
 {
     finishing = true;
+    apply_symbol_pragmas(tokens.files.symbol_pragmas.size());
+    for (const SymbolPragma &p : symbol_pragmas_waiting) {
+        if (!p.weak)
+            continue;
+        /* (of "weak name = other", other) */
+        uint32_t undeclared = p.name;
+        if (p.other)
+            undeclared = p.other;
+        size_t length = 0;
+        const char *name =
+            tokens.files.identifiers.spelling(undeclared - 1, &length);
+        diagnostics.issue(DiagnosticId::WeakIdentifierUndeclared, p.at)
+            .text(name, length);
+    }
     instantiate_pending();
     check_late_undeclared_calls();
     report_lambda_escapes();

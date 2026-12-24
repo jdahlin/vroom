@@ -1033,8 +1033,8 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   and local-dynamic TLS in shared objects (initial-exec works, also against a shared object's
   symbols); general-dynamic against shared-object symbols;
   (x86-64 `-shared` without a script is done 2026-12-16, with `--version-script`:
-  ctest vlink-shared-*); IFUNC/IRELATIVE (a
-  static glibc link); versioned references (foo@V); lld byte identity of the
+  ctest vlink-shared-*; IFUNC/IRELATIVE and a static glibc link 2026-12-24:
+  `vtest vlink-dyn`); versioned references (foo@V); lld byte identity of the
   dynamic sections; `--gc-sections` with shared objects.
   *Validate:* `vtest vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a v++ + vlink wrapper).
 - [ ] **Relocations**: (done: GOT relaxation adrp+ldr -> adrp+add / nop+adr
@@ -1507,9 +1507,8 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 
 ## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
 
-- [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries,
-  and x86-64's static `libc.a` link lacks IRELATIVE (a local ifunc in an x86-64 program is unsupported; `vlink-dyn`'s `ifunc.aarch64.c`
-  and static mode are arm64's).  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
+- [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries.  (x86-64's
+  IRELATIVE and static `libc.a` link: done 2026-12-24.)  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
   without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
 - [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
 - [ ] **A64-fold-link-error**: gcc-dg/torture builtin-cproj-2, builtin-ctype-1/2, builtin-wctype-1 and gcc-execute ieee/compare-fp-3,

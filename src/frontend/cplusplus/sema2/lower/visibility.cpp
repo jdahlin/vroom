@@ -35,9 +35,12 @@ static SymbolAttributes asked_of(Declaration entity)
     auto c = entity.as_class();
     if (!c)
         return entity.symbol_attributes();
-    if (auto made = c->specialization())
+    if (auto made = c->specialization()) {
+        /* (the template's own: #pragma GCC visibility where it is declared) */
+        asked.visibility = made->of().symbol_attributes().visibility;
         if (auto pattern = made->of().pattern())
-            asked = pattern->symbol_attributes();
+            asked.merge(pattern->symbol_attributes());
+    }
     if (auto pattern = c->instantiation_pattern())
         asked.merge(pattern->symbol_attributes());
     asked.merge(entity.symbol_attributes());
@@ -94,7 +97,10 @@ SymbolVisibility SymbolVisibilities::type_visibility(Type type,
         named = *e;
     if (!named)
         return SymbolVisibility::Default;
-    SymbolVisibility found = attributed(named, true);
+    /* (its own type_visibility is over its visibility) */
+    SymbolVisibility found = asked_of(*named).type_visibility;
+    if (found == SymbolVisibility::Unsaid)
+        found = attributed(named, true);
     /* (type_visibility: of a type or, libc++'s namespace std, of all the
        types in a namespace) */
     for (Optional<Declaration> each = named;
@@ -159,6 +165,11 @@ SymbolVisibilities::of_entity(Declaration entity,
 {
     if (asked.visibility != SymbolVisibility::Unsaid)
         return asked.visibility;
+    if (auto variable = entity.as_variable())
+        if (auto made = variable->specialization())
+            if (auto v = made->of().symbol_attributes().visibility;
+                v != SymbolVisibility::Unsaid)
+                return v;
     auto around = entity.scope().owner();
     auto f = entity.as_function();
     /* [impl.clang]: the implicitly declared allocation functions are of

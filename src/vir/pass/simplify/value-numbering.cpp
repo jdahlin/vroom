@@ -42,6 +42,19 @@ ValueEntry *value_table_lookup(State *state, const ValueEntry *x)
     }
 }
 
+void debug_values_forget(const State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+
+    /* (a debug value may name one that v replaced) */
+    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+        uint32_t &value = f->debug_values[i].value;
+
+        if (value && state->resolve(value) == v)
+            value = 0;
+    }
+}
+
 namespace
 {
 
@@ -489,6 +502,7 @@ Step insn_number(State *state, uint32_t q)
                 VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
                 !(f->insns[x].flags & vir::VirInsnFlagVol) &&
                 state->use_counts[x] == 1) {
+                debug_values_forget(state, x);
                 f->insns[x].type = vir::Type::I32;
                 f->insns[x].flags &= ~vir::VirInsnFlagMs;
                 value_forward(state, q, x);

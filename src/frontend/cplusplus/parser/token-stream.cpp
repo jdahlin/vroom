@@ -45,6 +45,45 @@ uint32_t TokenStream::target_pragma_at(TokenIndex i)
     return in_effect;
 }
 
+PragmaVisibility TokenStream::visibility_pragma_at(TokenIndex i)
+{
+    make_through(i);
+    /* (a library's headers have hundreds of regions: halved) */
+    size_t low = 0;
+    size_t high = visibility_change_at.size();
+    while (low < high) {
+        size_t middle = (low + high) / 2;
+        if (visibility_change_at[middle] <= i)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    if (!low)
+        return PragmaVisibility::None;
+    VisibilityPragma in_effect = visibility_change_to[low - 1];
+    if (in_effect.value == PragmaVisibility::None)
+        return PragmaVisibility::None;
+    TokenIndex begins = visibility_pushed_at[in_effect.push - 1];
+    for (const AttributedNamespace &n : attributed_namespaces)
+        if (n.first <= i && i < n.end && begins <= n.first)
+            return PragmaVisibility::None;
+    return in_effect.value;
+}
+
+void TokenStream::attributed_namespace(TokenIndex first, TokenIndex end)
+{
+    attributed_namespaces.append({.first = first, .end = end});
+}
+
+size_t TokenStream::symbol_pragmas_before(TokenIndex i)
+{
+    make_through(i);
+    size_t count = 0;
+    while (count < symbol_pragma_at.size() && symbol_pragma_at[count] <= i)
+        count++;
+    return count;
+}
+
 SourceFiles::FloatingRoundingMode TokenStream::floating_pragma_at(TokenIndex i)
 {
     make_through(i);
@@ -189,6 +228,15 @@ void TokenStream::note_pragma_changes()
         target_change_at.append(TokenIndex{tokens.size()});
         target_change_to.append(target_pragma_before);
     }
+    while (visibility_pushed_at.size() < files.visibility_pushes)
+        visibility_pushed_at.append(TokenIndex{tokens.size()});
+    if (files.visibility_pragma.push != visibility_push_before) {
+        visibility_push_before = files.visibility_pragma.push;
+        visibility_change_at.append(TokenIndex{tokens.size()});
+        visibility_change_to.append(files.visibility_pragma);
+    }
+    while (symbol_pragma_at.size() < files.symbol_pragmas.size())
+        symbol_pragma_at.append(TokenIndex{tokens.size()});
 }
 
 void TokenStream::make_more_c(TokenIndex i)
@@ -483,6 +531,12 @@ void TokenStream::share_from(const TokenStream &base)
     target_change_at.clone_from(base.target_change_at);
     target_change_to.clone_from(base.target_change_to);
     target_pragma_before = base.target_pragma_before;
+    visibility_change_at.clone_from(base.visibility_change_at);
+    visibility_change_to.clone_from(base.visibility_change_to);
+    visibility_push_before = base.visibility_push_before;
+    visibility_pushed_at.clone_from(base.visibility_pushed_at);
+    attributed_namespaces.clone_from(base.attributed_namespaces);
+    symbol_pragma_at.clone_from(base.symbol_pragma_at);
     floating_change_at.clone_from(base.floating_change_at);
     floating_change_to.clone_from(base.floating_change_to);
     floating_pragma_before = base.floating_pragma_before;

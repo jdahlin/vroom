@@ -214,6 +214,8 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     if (namespace_visibility) {
         entity_table[scope].gnu_flags -= gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
+        if (namespace_visibility.any(gnu_symbol_visibility_flags))
+            tokens.attributed_namespace(n.first_token(), n.end_token());
     }
     ScopedValue<sema::Scope> in_namespace(current_scope, scope);
     /* claims about the expressions of a declaration are placed after it,

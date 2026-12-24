@@ -1,0 +1,35 @@
+_Z12hidden_againv global hidden
+_Z15declared_hiddenv global hidden
+_Z15hidden_functionv global hidden
+_Z15hidden_templateIiEiT_ weak comdat hidden
+_Z16declared_visiblev global
+_Z16visible_functionv global
+_Z16visible_templateI10HiddenEnumEiv weak comdat hidden
+_Z16visible_templateI11HiddenClassEiv weak comdat hidden
+_Z16visible_templateIiEiv weak comdat
+_Z18protected_functionv global protected
+_Z20visible_by_attributev global
+_Z24hidden_variable_templateIiE weak comdat hidden
+_ZN11HiddenClass4dataE global hidden
+_ZN11HiddenClass6memberEv global hidden
+_ZN11HiddenClassC2Ev weak comdat hidden
+_ZN11HiddenClassD0Ev global hidden
+_ZN11HiddenClassD1Ev global hidden
+_ZN11HiddenClassD2Ev global hidden
+_ZN11VisibleTypeC2Ev weak comdat hidden
+_ZN11VisibleTypeD0Ev global hidden
+_ZN11VisibleTypeD1Ev global hidden
+_ZN11VisibleTypeD2Ev global hidden
+_ZN12HiddenFamilyIiE6memberEv weak comdat hidden
+_ZN5inner11weak_beforeEv global
+_ZN5inner12in_namespaceEv global hidden
+_ZTV11HiddenClass global hidden
+_ZTV11VisibleType global
+called_new global
+hidden_variable global hidden
+main global
+new_after global
+new_before global
+new_variable global
+weak_before weak
+weak_between weak

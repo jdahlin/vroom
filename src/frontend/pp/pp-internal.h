@@ -825,7 +825,7 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t);
 VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e);
 VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
-                              uint64_t *v);
+                              uint64_t *v, bool *negative);
 /* include.c: pstrdup, used by embed.c; embed.c: #embed */
 VPRIV char *string_copy(pp::Context *p, const char *s, size_t n);
 VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,

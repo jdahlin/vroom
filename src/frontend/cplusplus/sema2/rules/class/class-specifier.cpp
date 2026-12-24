@@ -361,6 +361,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         Class unnamed =
             context.declare_class(context.location(head), Name(0), *key);
         unnamed.add_symbol_attributes(context, effects.symbol);
+        unnamed.add_pragma_visibility(context, context.location(head));
         return class_body(written, unnamed);
     }
     /* (beside a class-head-name, the identifier is the
@@ -382,6 +383,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         context.enclose_members(made, context.scope());
         pattern_of->set_pattern(context, made);
         made.add_symbol_attributes(context, effects.symbol);
+        made.add_pragma_visibility(context, context.location(id));
         return class_body(written, made);
     }
     auto defined =
@@ -399,6 +401,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         !same)
         return same.failure();
     defined->add_symbol_attributes(context, effects.symbol);
+    defined->add_pragma_visibility(context, context.location(id));
     return class_body(written, *defined);
 }
 
@@ -552,6 +555,7 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
     }
     EnteredScope in(context, around);
     declared->add_symbol_attributes(context, effects.symbol);
+    declared->add_pragma_visibility(context, context.location(id));
     return class_body(written, *declared);
 }
 
@@ -845,6 +849,9 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
             return same.failure();
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
+        if (!declared->is_defined())
+            declared->add_pragma_visibility(
+                context, context.location(written.identifier()));
         return Type::of_class(*declared);
     }
     auto found = elaborated_class_found(written, *key);

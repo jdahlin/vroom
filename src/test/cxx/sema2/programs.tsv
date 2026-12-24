@@ -2269,6 +2269,7 @@ postponed-bodies-grow	compiles
 pp-paste-literal-suffix	compiles
 pragma-pack-labels	compiles
 pragma-pack-layout	compiles
+pragma-visibility-weak-extname	compiles
 predefined-func-name	compiles
 predefined-name-unnamed-template-parameter	compiles
 predefined-pretty-function-clang	compiles
@@ -2429,6 +2430,7 @@ sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
 sema2-cleanup-pointer	compiles
 sema2-comma-temporary	compiles
+sema2-comparison-first-use	compiles
 sema2-comparison-returns	compiles
 sema2-complete-constructor-elsewhere	compiles
 sema2-completion-on-demand	compiles

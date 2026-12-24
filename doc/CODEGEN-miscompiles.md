@@ -50,6 +50,65 @@ Template:
 
 ## Entries
 
+### 2026-12-24 C++ ignores the pragmas that name symbols
+- **Symptom**: C++, both analyses: `#pragma GCC visibility push(hidden)`, `#pragma weak` and
+  `#pragma redefine_extname` changed nothing.  A shared library exports what it hides, a weak
+  function clashes or fails to link, a renamed one calls the old name.
+- **Reduced**: `#pragma GCC visibility push(hidden)`, `void f() {}`: `f` has default visibility.
+- **Root cause**: the C++ preprocessor knew the pragmas, so that nothing warned about them, but no
+  phase after it was told.
+- **Why nothing caught it**: only the C files of `vtest pic` have the pragmas; no program's own
+  output shows a symbol's visibility.
+- **Fix and test**: the commit that adds this entry; `cxx/run/pragma-visibility-weak-extname.cpp`
+  (its symbols are clang's) and `diag/cxx-pragma-visibility-weak.cpp` fail without the fix.
+  `#pragma weak a = b` is refused, as the `alias` attribute is.
+- **Class**: a new one: the front end accepts a construct it does not implement.
+- **Structure**: a pragma is either acted on, refused, or in the list of those that are known to
+  mean nothing here; "known" alone silences the warning only.
+
+### 2026-12-24 A program with an ifunc prints garbage (x86-64)
+- **Symptom**: x86-64, `vlink`: a call of a function with the `ifunc` attribute, or its address,
+  is the resolver's.  glibc's own are not concerned in a dynamic program (`ld.so` resolves them);
+  a static one did not link.
+- **Reduced**: `int f(int) __attribute__((ifunc("choose")));` called from `main`.
+- **Root cause**: entries that the start-up code fills in (`R_*_IRELATIVE`) were written for arm64,
+  in arm64's directory; x86-64's relocation code took the symbol's value as an address.
+- **Why nothing caught it**: the test was named `ifunc.aarch64.c` and the static mode excluded on
+  x86-64, for this gap.  The gap was in `TODO.md`, the link did not say so.
+- **Fix and test**: the commit that adds this entry; the entries are the linker's for both CPUs
+  (`ld/ifunc.cpp`).  `vlink-dyn/ifunc.c` in every link mode, and the static mode of all the
+  suite's programs on x86-64.
+- **Class**: a new one: a symbol type the linker does not implement for a target is taken for a
+  function.
+- **Structure**: a linker's switch over symbol and relocation types with no default: what a target
+  lacks is an error.
+
+### 2026-12-24 The x86-64 assembler cuts what does not fit
+- **Symptom**: `addq $4294967296, %rax` adds 0; `movq 4294967296(%rbx), %rax` reads `(%rbx)`;
+  `pushw $1` pushes 8 bytes.  Assembler sources and inline assembly.
+- **Reduced**: the lines above.
+- **Root cause**: the encoder writes the low bytes of an immediate or displacement and never asked
+  whether the rest was its extension; `pushw` and `popw` lacked the operand-size prefix.
+- **Why nothing caught it**: the suites compare what compilers write, which always fits;
+  `vtest asm-random` takes values that fit.
+- **Fix and test**: the commit that adds this entry; `vas-obj/x86-immediate-range.s` (clang's
+  object) and `x86-err-immediate-range.s` (the lines clang rejects) fail without the fix.
+- **Class**: a new one: a narrowing without a check.
+- **Structure**: one function that writes a field takes the value whole and fails when it does not
+  fit, so that no form can leave the check out.
+
+### 2026-12-24 `#embed` cuts a long prefix or suffix
+- **Symptom**: C23: with a `prefix()`, `suffix()` or `if_empty()` of more than 256 tokens the array
+  is short; with a malformed parameter it lacks the file, and no error says so.
+- **Reduced**: `prefix(` and 300 numbers `)`: 128 of them are in the array.
+- **Root cause**: the tokens went into an array of 256 on the stack, and the loop stopped when it
+  was full; a parameter that did not parse returned as if there were no directive.
+- **Why nothing caught it**: the tests' lists have one or two elements.
+- **Fix and test**: the commit that adds this entry; `vcc/embed_long_parameters.c` and
+  `diag/embed_parameters.c` fail without the fix.
+- **Class**: a new one: a fixed-size buffer whose end is not an error.
+- **Structure**: `EmbedList` grows.  Elsewhere: an array with a bound reports when it is full.
+
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.
 - **Reduced**: a loop whose block reads all 16 bytes of an object, then writes the upper 8,

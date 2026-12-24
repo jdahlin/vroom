@@ -577,6 +577,18 @@ VPRIV int fits32(int64_t v)
     return v >= INT32_MIN && v <= INT32_MAX;
 }
 
+/* whether an immediate is one its field holds: a byte of a wider operation is
+ * written signed or unsigned, 4 bytes of a 64-bit one are sign-extended.  An
+ * operation's own size takes any value (x64_imm cuts it there), as MC. */
+static bool x64_immediate_fits(const as::Context *a, const as::XForm *f)
+{
+    if (f->isz == 1 && a->x64_operand_size != 1)
+        return f->imm >= -128 && f->imm <= 255;
+    if (f->isz == 4 && a->x64_operand_size != 4)
+        return as::fits32(f->imm);
+    return true;
+}
+
 /* a constant Val (no symbol): its value */
 VPRIV int isconst(as::Context *a, as::Value *v, int64_t *c)
 {
@@ -753,6 +765,8 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     int rex = 0x40 | (f->w ? 8 : 0) | (f->reg & 8 ? 4 : 0) |
               (f->oreg && (f->oreg - 1) & 8 ? 1 : 0);
     int seg;
+    if (f->isz && !f->immsym && !x64_immediate_fits(a, f))
+        return as::error_report(a, "invalid operand for instruction");
     if (rm && rm->kind != as::XkReg) {
         seg = static_cast<int>(rm->seg);
     } else {
@@ -779,6 +793,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
                 disp = rm->v.c;
             }
         }
+        /* (a 32-bit address wraps; an absolute one is taken at 32 bits, MC) */
+        if (!rm->addr32 && (base >= 0 || index >= 0) && !as::fits32(disp))
+            return as::error_report(a,
+                                    "displacement %lld is not within "
+                                    "[-2147483648, 2147483647]",
+                                    static_cast<long long>(disp));
         if (base == 16) { /* rip-relative */
             modrm = static_cast<uint8_t>((f->reg & 7) << 3 | 5);
             dispsz = 4, ripfix = 1;

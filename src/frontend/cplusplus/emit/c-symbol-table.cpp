@@ -367,6 +367,11 @@ uint32_t CSymbolTable::symbol(sema::Declared e, TokenIndex at, int variant)
                 common::buffer_append(label.get(), written.data() + i, 1);
         }
         cc::ast_builder_symbol_assembler_name(c, s, label.data(), label.size());
+    } else if (uint32_t external = x.details().external_name) {
+        size_t length = 0;
+        const char *spelled =
+            tokens.files.identifiers.spelling(external - 1, &length);
+        cc::ast_builder_symbol_assembler_name(c, s, spelled, length);
     }
     cc::ast_builder_toplevel(c, s);
     gnu_attributes(e, s);

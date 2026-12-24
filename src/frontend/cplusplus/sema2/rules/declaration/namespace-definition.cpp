@@ -53,6 +53,8 @@ void DeclarationRules::named_namespace_definition(
     /* ([impl.clang]: of the namespace, whichever definition says it) */
     if (!(effects.symbol == SymbolAttributes()))
         defined->add_symbol_attributes(context, effects.symbol);
+    if (effects.symbol.visibility != SymbolVisibility::Unsaid)
+        context.attributed_namespace(written);
     namespace_body(*defined, syntax::namespace_declarations(written));
 }
 

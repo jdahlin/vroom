@@ -33,9 +33,54 @@ static int flag_visibility(GnuFlags gnu_flags)
 {
     if (gnu_flags.has(GnuFlag::HiddenVisibility))
         return stv_hidden;
+    if (gnu_flags.has(GnuFlag::ProtectedVisibility))
+        return stv_protected;
     if (gnu_flags.has(GnuFlag::DefaultVisibility))
         return stv_default;
     return -1;
+}
+
+int VisibilityRules::pragma_visibility(EntityIndex k) const
+{
+    const Entity &x = analysis.entity_table[k];
+    for (DeclarationIndex at = x.first_declaration; at;
+         at = analysis.entity_table.declaration(at).next) {
+        const EntityDeclaration &d = analysis.entity_table.declaration(at);
+        if (d.after_definition)
+            break;
+        int v = flag_visibility(
+            analysis.pragma_visibility(SyntaxRef(d.node).first_token()));
+        if (v >= 0)
+            return v;
+    }
+    return -1;
+}
+
+int VisibilityRules::own_visibility(EntityIndex k) const
+{
+    const Entity &x = analysis.entity_table[k];
+    int v = flag_visibility(x.gnu_flags);
+    if (v >= 0 || !analysis.visibility_pragmas())
+        return v;
+    /* [impl.clang]: a class member that is no type has its class's */
+    bool type = x.kind == Entity::Kind::ClassType ||
+                x.kind == Entity::Kind::Enumeration;
+    if (!type) {
+        if (x.kind != Entity::Kind::Function &&
+            x.kind != Entity::Kind::Variable)
+            return -1;
+        if (!x.enclosing.is_global() &&
+            analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType)
+            return -1;
+    }
+    /* (a class's own is among its flags: its definition's, wherever it is
+       instantiated) */
+    if (x.kind != Entity::Kind::ClassType)
+        v = pragma_visibility(k);
+    if (v < 0)
+        if (auto of = analysis.specialized_template(k))
+            v = pragma_visibility(of->index());
+    return v;
 }
 
 int VisibilityRules::attributed_visibility(EntityIndex k, bool classes) const
@@ -44,7 +89,7 @@ int VisibilityRules::attributed_visibility(EntityIndex k, bool classes) const
         const Entity &x = analysis.entity_table[k];
         if (!classes && x.kind == Entity::Kind::ClassType)
             continue;
-        int v = flag_visibility(x.gnu_flags);
+        int v = own_visibility(k);
         if (v >= 0)
             return v;
     }
@@ -77,8 +122,8 @@ int VisibilityRules::type_visibility(QualifiedType t, uint32_t depth) const
         if (!y.entity)
             return stv_default;
         int v = attributed_visibility(y.entity, true);
-        if (v < 0 && (analysis.entity_table[y.entity].gnu_flags &
-                      gnu_type_visibility_default))
+        if ((analysis.entity_table[y.entity].gnu_flags &
+             gnu_type_visibility_default))
             v = stv_default;
         /* [impl.clang]: a namespace's type_visibility("default")
            (libc++'s namespace std) is its types' */
@@ -151,7 +196,7 @@ Optional<SymbolVisibility> VisibilityRules::of_entity(EntityIndex e) const
     const Entity &x = analysis.entity_table[e];
     /* [ext:gnu_attributes] [impl.clang]: the declaration's own
        visibility attribute decides */
-    int v = flag_visibility(x.gnu_flags);
+    int v = own_visibility(e);
     /* [ext:gnu_attributes] [impl.clang]: an explicit instantiation's own
        visibility("default") (libc++'s extern template
        _LIBCPP_EXPORTED_FROM_ABI of a hidden function template) is over the

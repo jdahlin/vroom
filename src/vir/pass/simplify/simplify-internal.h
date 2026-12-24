@@ -172,6 +172,8 @@ inline uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
 
 /* rules.cpp */
 void use_count_increment(State *state, uint32_t v);
+/* v is rewritten in place to another value: no source variable has it any more */
+void debug_values_forget(const State *state, uint32_t v);
 void use_count_decrement(State *s, uint32_t v);
 bool value_integer_constant(const State *s_state, uint32_t v, int64_t *k);
 void constant_seed(State *state, uint32_t v);

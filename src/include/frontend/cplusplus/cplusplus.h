@@ -957,6 +957,25 @@ const char *clang_token_name(const Lexer &l, const Token &token);
 
 /* ---- [lex.separate]/1: the source files of a translation unit ---------- */
 
+/* [ext:gnu_pragmas] #pragma GCC visibility push(VALUE) */
+enum class PragmaVisibility : uint8_t { None, Default, Protected, Hidden };
+
+struct VisibilityPragma {
+    PragmaVisibility value = PragmaVisibility::None;
+    /* the number of the push that began the region, from 1 (0: none) */
+    uint32_t push = 0;
+};
+
+/* [ext:gnu_pragmas] "#pragma weak name", "#pragma weak name = other" or
+   "#pragma redefine_extname name other"; the names as
+   TokenStream::identifier's, other 0 for none */
+struct SymbolPragma {
+    uint32_t name = 0;
+    uint32_t other = 0;
+    SourceLocation at;
+    bool weak = false;
+};
+
 /*
  * [lex.separate]/1: "A source file together with all the headers and source
  * files included via the preprocessing directive #include, less any source
@@ -1078,6 +1097,13 @@ class SourceFiles
     IdentifierTable identifiers;
     uint32_t target_pragma = 0;
     OwnedArray<uint32_t> target_stack;
+    /* [ext:gnu_pragmas] #pragma GCC visibility: the one in effect,
+       visibility_stack the ones the open pushes replaced */
+    VisibilityPragma visibility_pragma;
+    OwnedArray<VisibilityPragma> visibility_stack;
+    uint32_t visibility_pushes = 0;
+    /* [ext:gnu_pragmas] #pragma weak and redefine_extname, in order */
+    OwnedArray<SymbolPragma> symbol_pragmas;
     /* text that is not a file: the predefined macros, the command line's,
        or a preprocessing token phase 4 spelled ("<scratch space>") */
     Entry &add_text(const char *name, const char *text, size_t length,
@@ -1392,6 +1418,10 @@ struct Preprocessor {
                                  size_t count);
     void attribute_pragma_directive(const PreprocessingToken *tokens,
                                     size_t count);
+    void visibility_pragma_directive(const PreprocessingToken *tokens,
+                                     size_t count);
+    void symbol_pragma_directive(const PreprocessingToken *tokens,
+                                 size_t count);
     void execute_pragma(const PreprocessingToken *tokens, size_t count,
                         SourceLocation at);
     void pragma_message(const PreprocessingToken *tokens, size_t count,

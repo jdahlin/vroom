@@ -33,6 +33,10 @@ class VisibilityRules
 
   private:
     static SymbolVisibility named(int stv);
+    /* what a visibility attribute of k, or #pragma GCC visibility where it
+       is declared, says; -1: neither */
+    int own_visibility(EntityIndex k) const;
+    int pragma_visibility(EntityIndex k) const;
     /* what a visibility attribute of k, or of the nearest class (when
        classes) or namespace around it, says; -1: none */
     int attributed_visibility(EntityIndex k, bool classes) const;
