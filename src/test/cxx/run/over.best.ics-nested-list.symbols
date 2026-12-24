@@ -1,3 +1,6 @@
+_ZN10InheritingCI24PairEii weak comdat
+_ZN3KeyC2E5Plain weak comdat
+_ZN4PairC2Eii weak comdat
 _ZN4TextC2EPKci weak comdat
 _ZN6HolderC2E4Text weak comdat
 _ZN6NumberC2ERKS_ weak comdat
@@ -6,5 +9,6 @@ _ZN7DerivedC2Ev weak comdat
 _ZN7Dynamic3getEv weak comdat
 _ZN7DynamicC2ERKS_ weak comdat
 _ZN7DynamicC2Ev weak comdat
+_ZN9ConvertedC2ERK5Plain weak comdat
 _ZTV7Dynamic weak comdat
 main global

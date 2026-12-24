@@ -193,7 +193,25 @@ void hidden_friends(FILE *f, int n)
                 i);
 }
 
-constexpr std::array<Shape, 14> shapes = {{
+void refused_access(FILE *f, int n)
+{
+    fputs("struct B0 { protected: int x; private: int y; };\n", f);
+    for (int i = 1; i <= n; i++)
+        fprintf(f,
+                "struct L%d : virtual B%d {}; struct R%d : virtual B%d {};\n"
+                "struct B%d : L%d, R%d {};\n"
+                "struct M%d : protected virtual B%d {};\n",
+                i, i - 1, i, i - 1, i, i, i, i, i - 1);
+    fprintf(
+        f,
+        "template <class T> concept Names = requires(T t) { t.x; };\n"
+        "template <class T> concept NamesPrivate = requires(T t) { t.y; };\n"
+        "static_assert(!Names<B%d> && !NamesPrivate<B%d>);\n"
+        "static_assert(!__is_convertible(M%d *, B0 *));\n",
+        n, n, n);
+}
+
+constexpr std::array<Shape, 15> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -238,6 +256,7 @@ constexpr std::array<Shape, 14> shapes = {{
      .most = 32,
      .write = constructors_and_initializers},
     {.name = "hidden-friends", .size = 800, .most = 8, .write = hidden_friends},
+    {.name = "refused-access", .size = 6, .most = 32, .write = refused_access},
 }};
 
 /* what this thread has spent, in the counter's own unit */

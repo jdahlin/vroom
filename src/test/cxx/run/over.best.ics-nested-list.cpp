@@ -28,6 +28,29 @@ struct Dynamic {
     virtual int get() { return value; }
 };
 
+struct Pair {
+    int sum;
+    Pair(int a, int b) : sum(a + b) {}
+};
+struct Inheriting : Pair {
+    using Pair::Pair;
+};
+struct Plain {
+    int x;
+};
+struct Converted {
+    int from;
+    Converted(const Plain &) : from(1) {}
+    Converted(const Converted &) : from(2) {}
+    Converted(Converted &&) : from(3) {}
+};
+struct Key {
+    int from;
+    Key(int, int) : from(1) {}
+    Key(const Key &) : from(2) {}
+    Key(Plain) : from(3) {}
+};
+
 int main()
 {
     Holder h{{"abc", 3}};
@@ -42,4 +65,9 @@ int main()
     a.value = 9;
     Dynamic b{{a}};
     printf("%d\n", b.get());
+    Inheriting i(1, 2);
+    Pair base{{i}};
+    Converted c{{1}};
+    Key k{{1}};
+    printf("%d %d %d\n", base.sum, c.from, k.from);
 }
