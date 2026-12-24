@@ -776,6 +776,7 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
         candidates.append({.is_type = true,
                            .type = argument.type,
                            .leveled = in_constraint,
+                           .signature_depth = signature_depth,
                            .prefix = true});
         return;
     }
@@ -1003,6 +1004,7 @@ void Mangler::dependent_member(const Type::DependentNameParts &parts)
         candidates.append({.is_type = true,
                            .type = named.stored(),
                            .leveled = in_constraint,
+                           .signature_depth = signature_depth,
                            .prefix = true});
     }
     written_args(context.specialization(*parts.arguments), 0, UINT32_MAX);
@@ -1013,10 +1015,13 @@ bool Mangler::template_prefix(Type named)
 {
     if (in_full)
         return false;
+    /* (as substitution() has it) */
+    bool levels = named.is_dependent() && signature_depth > 0;
     Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
         if (candidate.prefix &&
+            (!levels || candidate.leveled == in_constraint) &&
             equivalent(context, context.bound_type(candidate.type), named) ==
                 Equivalence::Same) {
             writer.substitution(number);
@@ -1520,12 +1525,18 @@ void Mangler::write_in_full(Type written, common::Buffer *to)
     full.type(written);
 }
 
-bool Mangler::same_encoding(Type a, Type b)
+/* `earlier` where it was written, `b` here */
+bool Mangler::same_encoding(const Candidate &earlier, Type b)
 {
+    Type a = context.bound_type(earlier.type);
     if (a.qualifiers() != b.qualifiers() || a.form() != b.form())
         return false;
     OwnedBuffer of_a, of_b;
-    write_in_full(a, of_a.get());
+    {
+        Restore<bool> levels(in_constraint, earlier.leveled);
+        Restore<uint16_t> signature(signature_depth, earlier.signature_depth);
+        write_in_full(a, of_a.get());
+    }
     write_in_full(b, of_b.get());
     return of_a.size() == of_b.size() &&
            !memcmp(of_a.data(), of_b.data(), of_a.size());
@@ -1565,7 +1576,7 @@ bool Mangler::substitution(Type written)
             if (may_name_expression(earlier) &&
                 equivalent(context, earlier, written) !=
                     Equivalence::Different &&
-                same_encoding(earlier, written)) {
+                same_encoding(candidate, written)) {
                 writer.substitution(number);
                 return true;
             }
@@ -1996,7 +2007,8 @@ void Mangler::nested_prefix(Type qualifier)
         dependent_member(*inner);
         candidates.append({.is_type = true,
                            .type = qualifier.stored(),
-                           .leveled = in_constraint});
+                           .leveled = in_constraint,
+                           .signature_depth = signature_depth});
         return;
     }
     /* (a member template's template-id: within the N ... E around it) */
@@ -2012,7 +2024,8 @@ void Mangler::nested_prefix(Type qualifier)
             entity_name(s.of(), s);
             candidates.append({.is_type = true,
                                .type = qualifier.stored(),
-                               .leveled = in_constraint});
+                               .leveled = in_constraint,
+                               .signature_depth = signature_depth});
             return;
         }
     }
@@ -2252,8 +2265,10 @@ void Mangler::type(Type written)
     } else {
         compound_type(written);
     }
-    candidates.append(
-        {.is_type = true, .type = written.stored(), .leveled = in_constraint});
+    candidates.append({.is_type = true,
+                       .type = written.stored(),
+                       .leveled = in_constraint,
+                       .signature_depth = signature_depth});
 }
 
 /* the <type> of an unqualified compound type, its own production */

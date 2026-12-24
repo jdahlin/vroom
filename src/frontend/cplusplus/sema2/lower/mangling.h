@@ -295,7 +295,8 @@ class Mangler
     void dependent_member(const Type::DependentNameParts &parts);
     bool template_prefix(Type named);
     /* whether two types of dependent expressions are one, written apart */
-    bool same_encoding(Type a, Type b);
+    struct Candidate;
+    bool same_encoding(const Candidate &earlier, Type b);
     void write_in_full(Type written, common::Buffer *to);
     /* [abi:mangling-compression]: an entity written before, as its
        <substitution>; false when it is not a candidate yet */
@@ -321,6 +322,8 @@ class Mangler
         StoredType type;
         /* (written in a constraint, where parameters have levels) */
         bool leveled = false;
+        /* ... and the depth of the template whose signature it was in */
+        uint16_t signature_depth = 0;
         /* a template-parameter, a template template-parameter if
            `names_template`: never the same candidate as a type's */
         Optional<TemplateParameterPosition> parameter;
