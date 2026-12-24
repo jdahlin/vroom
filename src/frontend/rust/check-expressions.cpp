@@ -9,6 +9,9 @@
 namespace rust
 {
 
+/* (rustc's limit is its recursion_limit too) */
+static constexpr uint32_t most_dereferences = 128;
+
 /* ---- coercions ---- */
 
 void Checker::adjust(Expression *e, Adjustment how, Type *to)
@@ -55,6 +58,10 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
         element = dereferenced(element, to->is_mutable, callee);
         if (!element)
             return false;
+        if (steps.size() >= most_dereferences) {
+            endless_dereference(e->at);
+            return false;
+        }
         steps.append({.reads = count, .callee = callee});
         count = 0;
         bool good = types.unify(element, wanted);
@@ -205,6 +212,12 @@ Type *Checker::dereferenced(Type *t, bool is_mutable, Type *&callee)
     return settled(result_type->element);
 }
 
+void Checker::endless_dereference(Location at)
+{
+    unit.error(at, "E0055",
+               "reached the recursion limit while auto-dereferencing");
+}
+
 /* e, whose type is a t behind `peeled` references, as *e if t is a Deref */
 bool Checker::dereference(Expression *&e, uint32_t &peeled, Type *&t)
 {
@@ -212,6 +225,13 @@ bool Checker::dereference(Expression *&e, uint32_t &peeled, Type *&t)
     Type *target = dereferenced(t, false, callee);
     if (!target)
         return false;
+    uint32_t count = 0;
+    for (const Expression *of = e; of->is_implicit; of = of->left)
+        count++;
+    if (count >= most_dereferences) {
+        endless_dereference(e->at);
+        return false;
+    }
     auto *made = unit.pool.make<Expression>();
     made->kind = Expression::Kind::Dereference;
     made->at = e->at;

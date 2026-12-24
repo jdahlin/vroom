@@ -174,6 +174,14 @@ class CaptureWalk
     /* e, what `peeled` references of its type lead to used so */
     void through(Expression *e, uint32_t peeled, Use use);
     void block(const Block *b);
+    /* another closure's value may be in one of t: what that one captures is
+       found first, for whether it is copied and what calls it */
+    void find_first(Type *t);
+    bool is_copy(Type *t)
+    {
+        find_first(t);
+        return program.is_copy(t);
+    }
     void condition_pattern(Expression *matched, const Pattern *p);
     Use pattern_use(const Pattern *p);
     static bool is_place(const Expression *e);
@@ -188,6 +196,20 @@ class CaptureWalk
     OwnedArray<Used> found;
     bool in_field = false;
 };
+
+void CaptureWalk::find_first(Type *t)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Closure)) {
+        if (!t->closure->has_captures && t != closure)
+            CaptureWalk(program, t).run();
+        return;
+    }
+    if (t->element)
+        find_first(t->element);
+    for (Type *argument : t->arguments)
+        find_first(argument);
+}
 
 void CaptureWalk::capture(Local *local, Use use)
 {
@@ -284,7 +306,7 @@ Use CaptureWalk::pattern_use(const Pattern *p)
         const Type *t = TypeTable::known(p->local->type);
         if (p->binds_reference && t->is_mutable)
             use = Use::Write;
-        else if (!p->binds_reference && !program.is_copy(p->local->type))
+        else if (!p->binds_reference && !is_copy(p->local->type))
             use = Use::Move;
     }
     if (p->element)
@@ -329,7 +351,7 @@ void CaptureWalk::value(Expression *e)
             place(e, Use::Read);
         else if (e->is_reborrowed)
             through(e, 1, Use::Write);
-        else if (program.is_copy(e->type))
+        else if (is_copy(e->type))
             place(e, Use::Read);
         else
             place(e, Use::Move);
@@ -338,9 +360,10 @@ void CaptureWalk::value(Expression *e)
     }
     switch (e->kind) {
     case Expression::Kind::Closure:
+        find_first(e->type);
         for (const Capture &c : TypeTable::known(e->type)->closure->captures) {
             Use use = c.use;
-            if (e->is_move && !program.is_copy(c.local->type))
+            if (e->is_move && !is_copy(c.local->type))
                 use = Use::Move;
             else if (e->is_move)
                 use = Use::Read;
@@ -382,8 +405,9 @@ void CaptureWalk::value(Expression *e)
         }
         const Adjustment how = e->left->adjustment;
         e->left->adjustment = Adjustment::None;
+        find_first(t);
         Use use = program.use_of_call(t);
-        if (use == Use::Move && program.is_copy(t))
+        if (use == Use::Move && is_copy(t))
             use = Use::Read;
         through(e->left, peeled, use);
         e->left->adjustment = how;
@@ -445,6 +469,9 @@ void CaptureWalk::value(Expression *e)
 void CaptureWalk::run()
 {
     ClosureType &c = *closure->closure;
+    for (Type *&t : c.parameters)
+        t = program.types.resolve(t, true);
+    c.result = program.types.resolve(c.result, true);
     c.use = Use::Read;
     value(c.expression->left);
     OwnedArray<Capture> captures;
@@ -469,16 +496,11 @@ void CaptureWalk::run()
     c.has_captures = true;
 }
 
-/* (a closure in another comes after it) */
 void Checker::find_captures()
 {
-    for (size_t n = closures.size(); n-- > 0;) {
-        ClosureType &c = *closures[n]->closure;
-        for (Type *&t : c.parameters)
-            t = types.resolve(t, true);
-        c.result = types.resolve(c.result, true);
-        CaptureWalk(program, closures[n]).run();
-    }
+    for (Type *closure_made : closures)
+        if (!closure_made->closure->has_captures)
+            CaptureWalk(program, closure_made).run();
 }
 
 /* a closure that captures is no fn pointer; one that changes what it captures
@@ -495,6 +517,10 @@ void Checker::finish_closure_use(Expression *e)
         return;
     uint32_t count = 0;
     Type *f = peel(e->left->type, count);
+    /* (one known to be FnOnce alone: each call is of a copy of its own) */
+    e->copies_callee = !count && !f->is_open() &&
+                       program.use_of_call(f) == Use::Move &&
+                       program.is_copy(f);
     if (!count && is_place(e->left) && program.use_of_call(f) == Use::Write)
         require_mutable(e->left, e->left->at);
 }

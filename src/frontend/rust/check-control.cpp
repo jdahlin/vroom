@@ -120,7 +120,7 @@ void Checker::check_statement(Statement &s)
         irrefutable.append(s.pattern);
     }
     pattern_scope = scope.size();
-    check_pattern(s.pattern, t, Binding::Value);
+    check_matched(s.value, s.pattern, t);
 }
 
 /* ---- if, match ---- */
@@ -152,7 +152,7 @@ void Checker::check_condition(Expression *e)
     }
     Type *t = check(e->left, nullptr);
     pattern_scope = scope.size();
-    check_pattern(e->pattern, t, Binding::Value);
+    check_matched(e->left, e->pattern, t);
 }
 
 Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
@@ -195,7 +195,7 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
         size_t outer = scope.size();
         ended = before;
         pattern_scope = outer;
-        check_pattern(arm.pattern, matched, Binding::Value);
+        check_matched(e->left, arm.pattern, matched);
         if (arm.guard)
             check_condition(arm.guard);
         ended = before;

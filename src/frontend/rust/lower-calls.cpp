@@ -106,6 +106,11 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
 {
     Type *t = nullptr;
     Reached at = reach_through(e->left, e->peeled, t);
+    if (e->copies_callee && form_of(t) != Form::Nothing) {
+        Value copy = slot_of(t);
+        store(t, copy, load(t, at.address));
+        at.address = copy;
+    }
     SignatureTypes signature = program.closure_signature(t);
     OwnedArray<Value> arguments;
     if (!t->closure->captures.empty())

@@ -323,6 +323,7 @@ class Program
     /* the impl being matched names a type that is not there */
     bool names_missing = false;
     uint32_t matching = 0, matches_made = 0; /* match_impl's */
+    uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0;
 };

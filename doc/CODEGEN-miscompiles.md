@@ -148,6 +148,22 @@ Template:
 - **Class**: new: an attribute accepted without an effect.
 - **Structure**: what is parsed and has no effect is refused.
 
+### 2026-12-24 Rust: closures that call closures, and `ref mut` through `Deref`
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `let f = move || consume(s); || f()` as a function's result read a dead
+  frame; `FnOnce() + Copy` called twice on `move || { n += 1; n }` gave 12 for 11;
+  `let A { ref mut x } = *d` called `deref`, not `deref_mut`.
+- **Root cause**: a closure's captures were found before those of the closure it calls,
+  whose empty list then read as "`Copy`, `Fn`", so it was captured by reference.  A call
+  through `FnOnce` passed the original's address, not a copy's.  Patterns never asked
+  that the place they borrow from is mutable, which also picks `deref_mut`.
+- **Why nothing caught it**: each test's closures captured plain variables, and each
+  `ref mut` was of a `mut` local.
+- **Fix and test**: `rust/run/closures-in-closures.rs`, `patterns-by-reference.rs` and the
+  `rust/fail` tests of the same names fail without the fixes.  What another closure
+  captures is now found when the walk meets a value of its type.
+- **Class**: A (an empty list of captures and one not found yet looked the same).
+
 ### 2026-12-24 Rust: an error, an order and an end that are dropped
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `write!(f, "{}", x)?` went on when `x`'s `fmt` returned `Err`; `S { a: f(), ..g() }` called

@@ -131,7 +131,9 @@ class Checker
     Type *check_macro(Expression *e);
     bool is_place(const Expression *e) const;
     void require_mutable(Expression *e, Location at);
+    void check_matched(Expression *e, Pattern *p, Type *t);
     Type *dereferenced(Type *t, bool is_mutable, Type *&callee);
+    void endless_dereference(Location at);
     bool dereference(Expression *&e, uint32_t &peeled, Type *&t);
     static void without_implicit(Expression *&e);
     /* the type under t's references, their count added to peeled */

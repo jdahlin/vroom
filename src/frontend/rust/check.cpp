@@ -728,13 +728,27 @@ Type *Program::hidden_type(Type *opaque)
                              "`impl Trait` results nested this deep");
             return types.unit_type;
         }
+        /* (its own result needs another instance's, without an end) */
+        constexpr uint32_t deepest = 64;
+        if (revealing >= deepest) {
+            if (!has_overflowed)
+                unit.error(of->function->at, nullptr,
+                           "reached the recursion limit while instantiating "
+                           "`%.*s`",
+                           unit.length_of(of->function->name),
+                           unit.text_of(of->function->name));
+            has_overflowed = true;
+            return types.unknown();
+        }
         /* (what asks is in the middle of a check of its own) */
         GenericScope *asker = scope;
         OwnedArray<Projection> open = std::move(projections);
         const uint32_t outer_depth = depth, outer_matching = matching;
         depth = matching = 0;
         of->is_revealing = true;
+        revealing++;
         Checker(*this).check_function(of);
+        revealing--;
         of->is_revealing = false;
         depth = outer_depth;
         matching = outer_matching;

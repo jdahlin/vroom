@@ -232,6 +232,8 @@ Layout *Program::laid_out(Type *t)
                 fields.append({.type = field_type(t, v, i)});
             if (t->adt->is_union) {
                 for (FieldLayout &field : fields) {
+                    if (has_infinite_type)
+                        return made;
                     const Layout &own = layout_of(field.type);
                     made->size = std::max(made->size, own.size);
                     made->align = std::max(made->align, own.align);

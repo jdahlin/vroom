@@ -206,6 +206,12 @@ Found by a review of the first version, not fixed yet:
 - A closure captures whole variables, as before the 2021 edition, so its size
   may differ from rustc's.  One that moves a part of a variable, or writes to
   one part and uses another, without `move` is refused.
+- For the same reason some valid programs are refused: `move || s.0` moves all of
+  `s`, so the closure is `Copy` and callable twice only if `s` is.
+- A member that is left out of an impl of core, because it uses what is not
+  supported, leaves a trait's default in its place without a word, and an impl
+  of core that names something left out is off for the rest of the compile.
+  No program is known that shows either.
 - `break f` and `break g` of different functions are accepted, where rustc
   refuses them.
 - Arrays have no `into_iter` (`for` over one works), nor is `&[T; N]` an

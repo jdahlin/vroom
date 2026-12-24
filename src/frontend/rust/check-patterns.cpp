@@ -112,10 +112,37 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
     return &only;
 }
 
+/* whether p has a `ref mut` to a part of the place it is matched with */
+static bool borrows_mutable(const Pattern *p)
+{
+    if (p->peeled || p->kind == Pattern::Kind::Reference)
+        return false;
+    bool found = p->kind == Pattern::Kind::Binding && p->by_reference &&
+                 p->reference_mutable;
+    if (p->element)
+        found = found || borrows_mutable(p->element);
+    for (const FieldPattern &f : p->fields)
+        found = found || borrows_mutable(f.pattern);
+    for (const Pattern *alternative : p->alternatives)
+        found = found || borrows_mutable(alternative);
+    return found;
+}
+
+/* p against e, which has been checked and is of type t */
+void Checker::check_matched(Expression *e, Pattern *p, Type *t)
+{
+    check_pattern(p, t, Binding::Value);
+    if (e->adjustment == Adjustment::None && is_place(e) && borrows_mutable(p))
+        require_mutable(e, p->at);
+}
+
 void Checker::check_binding(Pattern *p, Type *type, Binding mode)
 {
     p->binds_reference = p->by_reference || mode != Binding::Value;
     bool is_mutable = p->reference_mutable || mode == Binding::MutableReference;
+    if (p->reference_mutable && mode == Binding::Reference)
+        unit.error(p->at, "E0596",
+                   "cannot borrow as mutable what is behind a `&` reference");
     if (p->element)
         check_pattern(p->element, type, mode);
     if (p->binds_reference)

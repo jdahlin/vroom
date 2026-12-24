@@ -636,6 +636,7 @@ struct Expression {
     /* a &mut T used where a reference is wanted: it is borrowed from, not
        moved */
     bool is_reborrowed = false;
+    bool copies_callee = false; /* a call of a closure: of a copy of it */
     /* the types of a closure in each instance of its function */
     Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or
