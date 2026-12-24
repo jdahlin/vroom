@@ -2,7 +2,7 @@
 -; PASSES: canon,slot-copies
 -; CHANGES: yes
 -; EQUIV: @f 3
--; eight fields, the most
+-; eight fields
 vir 1
 target x86_64-linux
 -sig %s = (int, int) -> none

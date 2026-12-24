@@ -19,7 +19,7 @@
  *     store of each field, the bytes one load or store reads or writes (a pointer, a length and a
  *     flag; two doubles a class is returned in).  Fields that overlap have no such copy.  The
  *     bytes no access names go eight, four, two or one at a time.  Of a copy between two such
- *     slots both tell their fields.  One copy as a vector is shorter, but it waits for the stores
+ *     slots both tell their fields, and an object copied on has those it was stored as.  One copy as a vector is shorter, but it waits for the stores
  *     of the fields to reach the cache, some 15 cycles, and it keeps the slot in memory.
  *
  * The source may be one of several slots, chosen by a select or a block parameter (`c ? a : b` of
@@ -45,7 +45,7 @@ namespace vir
 namespace
 {
 
-constexpr uint64_t PIECES_MAX = 4, FIELDS_MAX = 8, FIELD_BYTES = 64;
+constexpr uint64_t PIECES_MAX = 4, FIELDS_MAX = 16, FIELD_BYTES = 64;
 
 /* the widest access of a slot as a vector or a float (Void: none), at `offset` */
 struct SlotAccess {
@@ -185,6 +185,79 @@ void slot_accesses_find(vir::Function *f)
         known.type = type;
         known.lane_log2 = static_cast<uint8_t>(in.flags & 3);
         known.offset = range.offset;
+    }
+}
+
+/* slot `to` has the fields of the bytes copied into it from `from`; whether that told anything new.  Where
+   the two do not go together the source's are taken: the copy writes all of these bytes, so what
+   is read behind it are the source's stores */
+bool fields_pass(const vir::alias::SlotRange &from,
+                 const vir::alias::SlotRange &to)
+{
+    const auto at = static_cast<uint64_t>(to.offset),
+               source_at = static_cast<uint64_t>(from.offset);
+
+    if (from.offset < 0 || to.offset < 0 || from.slot == to.slot ||
+        source_at + from.size > FIELD_BYTES || at + to.size > FIELD_BYTES ||
+        slot_accesses[from.slot].shared || slot_accesses[to.slot].shared)
+        return false;
+    const SlotFields &source = slot_fields[from.slot];
+    SlotFields &fields = slot_fields[to.slot];
+    const uint64_t copied = bits_below(at + to.size) & ~bits_below(at);
+    uint64_t ends = uint64_t{1} << at;
+    if (at + to.size < FIELD_BYTES)
+        ends |= uint64_t{1} << (at + to.size);
+    uint64_t source_ends = uint64_t{1} << source_at;
+    if (source_at + from.size < FIELD_BYTES)
+        source_ends |= uint64_t{1} << (source_at + from.size);
+    SlotFields passed = {
+        .starts = bits_moved(source.starts, source_at, at) & copied,
+        .insides = bits_moved(source.insides, source_at, at) & copied,
+        .accessed = bits_moved(source.accessed, source_at, at) & copied,
+        .floats = bits_moved(source.floats, source_at, at) & copied};
+
+    /* (an access across an end of the copy; fields that overlap in the source already) */
+    if (!passed.accessed || (source.insides & source_ends) ||
+        (fields.insides & ends) || (passed.starts & passed.insides))
+        return false;
+    const SlotFields before = fields;
+    if ((fields.starts | passed.starts) & (fields.insides | passed.insides) &
+        copied) {
+        fields.starts = (fields.starts & ~copied) | ends;
+        fields.insides &= ~copied;
+        fields.accessed &= ~copied;
+        fields.floats &= ~copied;
+    }
+    fields.starts |= passed.starts;
+    fields.insides |= passed.insides;
+    fields.accessed |= passed.accessed;
+    fields.floats |= passed.floats;
+    return memcmp(&before, &fields, sizeof fields) != 0;
+}
+
+/* an object copied from slot to slot has one set of fields: those of the first, which its stores
+   tell, in all of them */
+void fields_follow_copies(vir::Function *f)
+{
+    constexpr uint32_t ROUNDS_MAX = 4;
+    bool again = true;
+
+    for (uint32_t round = 0; round < ROUNDS_MAX && again; round++) {
+        again = false;
+        for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+            const vir::Insn &in = f->insns[i];
+            vir::alias::SlotRange from = {}, to = {};
+            int64_t length = 0;
+
+            if (in.op != vir::Op::Memcpy ||
+                !vir::alias::memcpy_length(f, &in, &length) ||
+                !vir::alias::slot_address(f, in.a, &to.slot, &to.offset) ||
+                !vir::alias::slot_address(f, in.b, &from.slot, &from.offset) ||
+                to.slot >= f->slot_count || from.slot >= f->slot_count)
+                continue;
+            from.size = to.size = static_cast<uint64_t>(length);
+            again = fields_pass(from, to) || again;
+        }
     }
 }
 
@@ -454,6 +527,7 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx)
             parameter_block[f->blocks[b].first + k] = b;
     }
     slot_accesses_find(f);
+    fields_follow_copies(f);
 
     const uint32_t block_count = f->block_count;
     uint32_t changed = 0;
