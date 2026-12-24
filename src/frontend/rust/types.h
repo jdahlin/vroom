@@ -26,6 +26,10 @@ struct Layout {
     uint32_t align = 1;
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
+    /* an enum of a pointer or nothing has no tag: the pointer is null in the
+       variant that is not pointer_variant */
+    bool is_tagless = false;
+    uint32_t pointer_variant = 0;
 };
 
 struct Type {
@@ -56,6 +60,9 @@ struct Type {
     uint8_t bits = 0;
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
+    /* how many types it is written with, at most most_parts */
+    static constexpr uint32_t most_parts = 1u << 30;
+    uint32_t parts = 1;
     uint64_t length = 0;
     Type *element = nullptr;
     List<Type *> arguments;

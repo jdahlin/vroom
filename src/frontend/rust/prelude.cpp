@@ -45,7 +45,7 @@ extern "intrinsic" {
     safe fn __offset<T>(a: *const T, count: usize) -> *const T;
     safe fn __equal_parts<T>(a: &T, b: &T) -> bool;
     safe fn __clone_parts<T>(a: &T) -> T;
-    safe fn __format_parts<T>(a: &T, f: &mut Formatter);
+    safe fn __format_parts<T>(a: &T, f: &mut Formatter) -> bool;
 }
 
 extern "C" {
@@ -1040,6 +1040,7 @@ pub fn __set_options(f: &mut Formatter, fill: char, flags: u32, size: usize, dig
     f.digits = digits;
 }
 pub fn __written() -> __FormatResult { Ok(()) }
+pub fn __not_written() -> __FormatResult { Err(Error) }
 pub fn __write(f: &mut Formatter, s: &str) {
     if f.stream == 1 {
         unsafe { fwrite(s.as_ptr(), 1, s.len(), stdout); }
@@ -1295,8 +1296,7 @@ impl<T: Debug> Debug for [T] {
 }
 impl<T: __DebugParts> Debug for T {
     fn fmt(&self, f: &mut Formatter) -> __FormatResult {
-        __format_parts(self, f);
-        Ok(())
+        if __format_parts(self, f) { Ok(()) } else { Err(Error) }
     }
 }
 impl<T: Display> Display for &T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(*self, f) } }
@@ -1328,6 +1328,9 @@ pub fn __panic_text(message: &str, place: &str) -> ! {
     let mut f = __open_panic(place);
     __write(&mut f, message);
     __close_panic()
+}
+pub fn __print_failed(place: &str) -> ! {
+    __panic_text("a formatting trait implementation returned an error when the underlying stream did not", place)
 }
 pub fn __index_out_of_bounds(index: usize, length: usize, place: &str) -> ! {
     let mut f = __open_panic(place);

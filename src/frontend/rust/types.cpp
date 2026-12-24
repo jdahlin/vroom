@@ -111,8 +111,13 @@ static bool is_same(const Type &a, const Type &b)
 Type *TypeTable::make(const Type &from)
 {
     bool has_unknown = from.element && from.element->has_unknown;
-    for (const Type *argument : from.arguments)
+    uint64_t parts = 1;
+    if (from.element)
+        parts += from.element->parts;
+    for (const Type *argument : from.arguments) {
         has_unknown = has_unknown || argument->has_unknown;
+        parts += argument->parts;
+    }
     Type **bucket = nullptr;
     if (!has_unknown) {
         bucket = &buckets[static_cast<uint32_t>(hash_of(from) % bucket_count)];
@@ -126,6 +131,8 @@ Type *TypeTable::make(const Type &from)
     made->arguments =
         unit.pool.list(from.arguments.items, from.arguments.count);
     made->has_unknown = has_unknown;
+    made->parts =
+        static_cast<uint32_t>(std::min<uint64_t>(parts, Type::most_parts));
     if (bucket) {
         made->next_of_hash = *bucket;
         *bucket = made;

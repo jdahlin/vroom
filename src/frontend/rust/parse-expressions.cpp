@@ -236,8 +236,7 @@ static bool ends_range(TokenKind kind, bool no_struct)
 
 Expression *Parser::binary(uint32_t least)
 {
-    constexpr uint32_t deepest = 400;
-    if (depth > deepest) {
+    if (depth > deepest_nesting) {
         unsupported("an expression nested this deep");
         return make(Expression::Kind::Tuple, current.at);
     }
@@ -484,6 +483,12 @@ Expression *Parser::condition()
 Expression *Parser::if_expression()
 {
     Expression *e = make(Expression::Kind::If, current.at);
+    if (depth > deepest_nesting) {
+        unsupported("an `else if` chain this long");
+        e->kind = Expression::Kind::Tuple;
+        return e;
+    }
+    depth++;
     advance();
     e->left = condition();
     e->third = block_expression();
@@ -493,6 +498,7 @@ Expression *Parser::if_expression()
         else
             e->right = block_expression();
     }
+    depth--;
     return e;
 }
 
@@ -734,6 +740,11 @@ Block *Parser::block()
         skip_tree();
         return b;
     }
+    if (depth > deepest_nesting) {
+        unsupported("a block nested this deep");
+        return b;
+    }
+    depth++;
     b->scope = unit.pool.make<Module>();
     b->scope->at = current.at;
     b->scope->parent = scope;
@@ -752,6 +763,7 @@ Block *Parser::block()
     scope = scope->parent;
     textual = outside;
     b->statements = unit.pool.list(statements);
+    depth--;
     return b;
 }
 

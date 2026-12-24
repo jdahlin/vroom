@@ -1,0 +1,3 @@
+infinite-array.rs:2:8: error: recursive type `S` has infinite size [E0072]
+    2 | struct S<T> {
+      |        ^

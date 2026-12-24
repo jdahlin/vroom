@@ -1,0 +1,32 @@
+vtest-expect exit=0
+true 9223372036854775807
+0 44
+4294967295 true
+9223372036854775807 1099511627776 true
+true true
+[7, 7]
+24 4
+12 -4
+1 -5 3
+Wide(1, 2) Small(3)
+Named { x: 4, y: 5 } Unit
+false
+None true
+Some(5) true
+Some(None) 16
+8 16
+8 8
+Nothing Is("a")
+Nothing Is(3)
+false
+None Some(7) [None, Some("x")]
+None Some(5)
+Some(98) None
+2
+1
+2
+21 2
+24 6
+3
+five base 5 2 3
+aHolds { a: 1, b: part stopped

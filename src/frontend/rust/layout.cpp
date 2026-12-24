@@ -4,7 +4,10 @@
  * A struct is laid out as C lays it out, in the order of its declaration,
  * which the reference leaves open for one without repr(C).  An enum is its
  * tag, of the smallest integer type that has all its discriminants, and
- * behind it each variant's fields, laid out as a struct's.
+ * behind it each variant's fields, laid out as a struct's; with repr(C) the
+ * tag is an int and the variants' fields a union of structs behind it.  An
+ * enum such as Option<&T>, of a reference or function pointer or nothing, has
+ * no tag (core's Option documentation, "Representation").
  */
 #include <algorithm>
 #include <array>
@@ -27,6 +30,9 @@ constexpr uint64_t largest_size = uint64_t{1} << 40;
 void Program::place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
                            Layout &in)
 {
+    /* (reported: only its shape is wanted) */
+    if (has_infinite_type)
+        return;
     uint64_t at = from;
     for (FieldLayout &field : fields) {
         const Layout &of = layout_of(field.type);
@@ -92,11 +98,39 @@ void Program::number_variants(Adt &a)
         {.scalar = Scalar::I32, .least = INT32_MIN, .greatest = INT32_MAX},
         {.scalar = Scalar::I64, .least = INT64_MIN, .greatest = INT64_MAX},
     });
-    for (const TagRow &row : tags)
+    for (const TagRow &row : tags) {
+        /* (C's int) */
+        if (a.is_c && row.scalar != Scalar::U32 && row.scalar != Scalar::I32)
+            continue;
         if (least >= row.least && greatest <= row.greatest) {
             a.tag = row.scalar;
-            break;
+            return;
         }
+    }
+    if (a.is_c)
+        unit.unsupported(a.at, "a discriminant that is no C int");
+}
+
+/* the one field of an enum that needs no tag: the other variant has none */
+bool Program::is_nullable(Type *t, Layout &made)
+{
+    const Adt &a = *t->adt;
+    if (!a.is_enum || a.is_c || a.variants.count != 2)
+        return false;
+    for (const Variant &v : a.variants)
+        if (v.value != v.index)
+            return false;
+    uint32_t with = 0;
+    if (a.variants[0].fields.empty())
+        with = 1;
+    if (a.variants[with].fields.count != 1 ||
+        !a.variants[1 - with].fields.empty())
+        return false;
+    const Type *field = field_type(t, a.variants[with], 0);
+    made.is_tagless =
+        field->is(Type::Kind::Reference) || field->is(Type::Kind::Function);
+    made.pointer_variant = with;
+    return made.is_tagless;
 }
 
 Layout *Program::laid_out(Type *t)
@@ -127,6 +161,8 @@ Layout *Program::laid_out(Type *t)
         made->size = pointer_size;
         break;
     case Type::Kind::Array: {
+        if (has_infinite_type)
+            return made;
         const Layout &element = layout_of(t->element);
         made->align = element.align;
         if (element.size && t->length > largest_size / element.size)
@@ -145,9 +181,21 @@ Layout *Program::laid_out(Type *t)
         uint64_t tag_size = 0;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
             number_variants(*t->adt);
-            tag_size = codegen::gen::scalar_size(t->adt->tag);
-            made->align = static_cast<uint32_t>(tag_size);
+            if (!is_nullable(t, *made))
+                tag_size = codegen::gen::scalar_size(t->adt->tag);
+            made->align =
+                static_cast<uint32_t>(std::max<uint64_t>(tag_size, 1));
             made->size = tag_size;
+        }
+        if (t->adt->is_enum && t->adt->is_c) {
+            for (const Variant &v : t->adt->variants)
+                for (uint32_t i = 0; i < v.fields.count; i++) {
+                    Type *field = field_type(t, v, i);
+                    if (!has_infinite_type)
+                        made->align =
+                            std::max(made->align, layout_of(field).align);
+                }
+            tag_size = rounded_up(tag_size, made->align);
         }
         for (const Variant &v : t->adt->variants) {
             fields.resize(0);
@@ -176,15 +224,21 @@ const Layout &Program::layout_of(Type *t)
 {
     if (t->layout)
         return *t->layout;
-    if (t->is_laying_out) {
+    /* (a type is in itself, or in ever larger ones, through a struct or
+       an enum of the crate) */
+    constexpr uint32_t deepest = 400;
+    bool is_declared = t->is(Type::Kind::Adt) && !t->adt->module->in_core;
+    if (is_declared && !has_infinite_type &&
+        (t->is_laying_out || layout_depth > deepest)) {
         unit.error(t->adt->at, "E0072",
                    "recursive type `%.*s` has infinite size",
                    unit.length_of(t->adt->name), unit.text_of(t->adt->name));
-        t->layout = unit.pool.make<Layout>();
-        return *t->layout;
+        has_infinite_type = true;
     }
     t->is_laying_out = true;
+    layout_depth++;
     Layout *made = laid_out(t);
+    layout_depth--;
     t->is_laying_out = false;
     if (!t->layout)
         t->layout = made;

@@ -25,6 +25,7 @@ struct Attributes {
     bool is_exported = false, keeps_macros = false;
     /* #[path = "..."] */
     List<uint8_t> path;
+    bool is_c = false; /* repr(C) */
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
@@ -36,6 +37,7 @@ struct UnreadBody {
     Module *scope = nullptr;
     const MacroRules *textual = nullptr;
     uint32_t expansions = 0;
+    uint32_t depth = 0;
 };
 
 class Parser
@@ -218,6 +220,7 @@ class Parser
     uint32_t position = 0;
     bool failed = false;
     bool no_struct = false;
+    static constexpr uint32_t deepest_nesting = 400;
     uint32_t depth = 0;
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;

@@ -81,7 +81,14 @@ class CrateLowering
     void lower_main();
 
     Checker checker;
-    OwnedArray<Type *> pending;
+    /* an instance to be made, and how many of generic functions led to it */
+    struct Pending {
+        Type *definition;
+        uint32_t depth;
+    };
+    OwnedArray<Pending> pending;
+    uint32_t instance_depth = 0;
+    bool is_too_deep = false; /* the limit of it was reported */
     uint32_t promoted_count = 0;
 };
 
@@ -197,6 +204,7 @@ class FunctionLowering
     /* binds p's variables to what is at address, of type t, or goes to no */
     void match_pattern(Pattern *p, Type *t, Value address, Label no);
     /* ... which matches everything */
+    void match_guarded(const Arm &arm, Type *matched, Value address, Label no);
     void match_all(Pattern *p, Type *t, Value address);
     void bind(Pattern *p, Type *t, Value address);
     Value local_slot(Local *local);
@@ -217,13 +225,17 @@ class FunctionLowering
     Value intrinsic(Type *definition, const Value *arguments, Value into);
     Value equal_parts(Type *t, Value x, Value y);
     void clone_parts(Type *t, Value from, Value into);
-    void format_parts(Type *t, Value x, Value formatter);
-    void format_field(Type *t, Value address, Value formatter);
+    /* whether every part was written */
+    Value format_parts(Type *t, Value x, Value formatter);
+    /* a call of f, Display's or Debug's fmt; goes to failed on its Err */
+    void format_value(Function *f, Type *t, Value address, Value formatter,
+                      Label failed);
+    void format_field(Type *t, Value address, Value formatter, Label failed);
     void write_text(Value formatter, const char *s);
     void write_name(Value formatter, Name name);
     Value evaluate_macro(Expression *e, Value into);
     void format_pieces(const Expression *e, const OwnedArray<Value> &arguments,
-                       Value formatter);
+                       Value formatter, Label failed);
     void assertion(Expression *e);
 
     CrateLowering &crate;

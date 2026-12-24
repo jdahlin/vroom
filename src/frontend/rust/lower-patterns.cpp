@@ -15,8 +15,17 @@ void FunctionLowering::test(Value condition, Label no)
     b.place(yes);
 }
 
+/* the discriminant of the enum at address */
 Value FunctionLowering::load_tag(Type *t, Value address)
 {
+    const Layout &layout = program.layout_of(t);
+    if (layout.is_tagless) {
+        Value pointer = load_scalar(Scalar::Ptr, address);
+        Compare is_one = Compare::Ne;
+        if (!layout.pointer_variant)
+            is_one = Compare::Eq;
+        return b.compare(is_one, pointer, b.integer(vir::Type::Ptr, 0), false);
+    }
     return load_scalar(t->adt->tag, address);
 }
 
@@ -74,6 +83,10 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         match_pattern(p->element, t->element, load(t, address), no);
         return;
     case Pattern::Kind::Or: {
+        if (p->tried != Pattern::every) {
+            match_pattern(p->alternatives[p->tried], t, address, no);
+            return;
+        }
         Label yes = b.label();
         for (uint32_t i = 0; i < p->alternatives.count; i++) {
             bool is_last = i + 1 == p->alternatives.count;

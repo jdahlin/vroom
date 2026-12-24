@@ -97,7 +97,7 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
             scalar_fields(t->element, at + i * stride, out);
         return;
     }
-    if (t->is(Type::Kind::Adt) && t->adt->is_enum)
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_tagless)
         out.append({.offset = at, .scalar = t->adt->tag});
     for (const List<FieldLayout> &variant : layout.variants)
         for (const FieldLayout &field : variant)
@@ -162,7 +162,9 @@ Symbol CrateLowering::function_symbol(Type *definition)
         return definition->symbol;
     const Function &f = *definition->function;
     OwnedArray<char> name;
-    if (f.keeps_name) {
+    if (is_too_deep) {
+        /* (nothing is written; a name may be long) */
+    } else if (f.keeps_name) {
         const Unit &unit = program.unit;
         for (int i = 0; i < unit.length_of(f.name); i++)
             name.append(unit.text_of(f.name)[i]);
@@ -178,7 +180,20 @@ Symbol CrateLowering::function_symbol(Type *definition)
         f.keeps_name || (f.visibility.is_public() && !is_trait_method &&
                          !f.module->in_core && definition->arguments.empty());
     definition->symbol = object.define_function(name, is_global);
-    pending.append(definition);
+    /* (rustc's limit is its recursion_limit too) */
+    constexpr uint32_t deepest = 128, most_parts = 1u << 16;
+    uint32_t instances = 0;
+    if (!definition->arguments.empty())
+        instances = instance_depth + 1;
+    if (instances <= deepest && definition->parts <= most_parts) {
+        pending.append({.definition = definition, .depth = instances});
+    } else if (!is_too_deep) {
+        is_too_deep = true;
+        program.unit.error(
+            f.at, nullptr,
+            "reached the recursion limit while instantiating `%.*s`",
+            program.unit.length_of(f.name), program.unit.text_of(f.name));
+    }
     return definition->symbol;
 }
 
@@ -246,25 +261,36 @@ bool CrateLowering::run()
         }
     if (unit.errors)
         return false;
-    for (Function *f : unit.functions)
+    /* (the last is made first: errors come in the source's order) */
+    for (size_t n = unit.impls.size(); n-- > 0;) {
+        const Impl &i = *unit.impls[n];
+        for (Function *f : i.functions)
+            if (!i.module->in_core && i.generics.empty() && f->generics.empty())
+                function_symbol(program.types.definition(f, {}));
+    }
+    for (size_t n = unit.functions.size(); n-- > 0;) {
+        Function *f = unit.functions[n];
         if (!f->module->in_core && f->body && f->generics.empty())
             function_symbol(program.types.definition(f, {}));
-    for (Impl *i : unit.impls)
-        for (Function *f : i->functions)
-            if (!i->module->in_core && i->generics.empty() &&
-                f->generics.empty())
-                function_symbol(program.types.definition(f, {}));
+    }
     lower_main();
     for (Constant *c : unit.constants)
         if (!c->module->in_core && c->is_static && !c->is_external)
             static_symbol(*c);
-    /* (a function made adds those it calls) */
-    size_t made = 0;
-    while (made < pending.size()) {
-        Type *definition = pending[made++];
+    /* (a function made adds those it calls, the next ones made: a chain of
+       instances without an end is found before all its branches are) */
+    while (!pending.empty() && !is_too_deep) {
+        Type *definition = pending[pending.size() - 1].definition;
+        instance_depth = pending[pending.size() - 1].depth;
+        pending.resize(pending.size() - 1);
         if (!checker.check_function(definition))
             continue;
         SignatureTypes types = program.signature_of(definition);
+        program.layout_of(types.result);
+        for (Type *t : types.parameters)
+            program.layout_of(t);
+        if (program.has_infinite_type)
+            continue;
         Signature signature;
         add_result(signature, types.result);
         for (Type *t : types.parameters)

@@ -97,9 +97,9 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
             return instance_of(f, arguments, s);
         }
     }
-    /* of several traits' (Display::fmt, Debug::fmt) the one whose impl or
-       default this is written in */
+    /* of several traits' (Display::fmt, Debug::fmt) the one in scope */
     Function *chosen = nullptr;
+    bool is_ambiguous = false;
     for (Function *f = first; f; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
@@ -110,9 +110,11 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
             out_of_scope = f->trait;
             continue;
         }
-        if (!chosen || f->trait == environment.trait)
-            chosen = f;
+        is_ambiguous = chosen;
+        chosen = f;
     }
+    if (is_ambiguous)
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
     if (chosen)
         return instance_of(chosen, {.items = &of, .count = 1}, s);
     return nullptr;

@@ -165,8 +165,9 @@ void Parser::attribute(Attributes &given)
         given.path = current.text;
         expect(TokenKind::String);
     } else if (unit.is_named(name, "repr")) {
-        /* (every struct is laid out as C's: layout_of) */
+        /* (every struct is laid out as C's: layout.cpp) */
         expect(TokenKind::LeftParenthesis);
+        given.is_c = at_word("C");
         if (!at_word("C") && !at_word("transparent")) {
             unsupported("this representation");
             return;
@@ -565,7 +566,8 @@ Function *Parser::function(bool in_block)
                    .position = position,
                    .scope = scope,
                    .textual = textual,
-                   .expansions = expansions});
+                   .expansions = expansions,
+                   .depth = depth});
     skip_tree();
     return f;
 }
@@ -692,6 +694,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->visibility = visible;
     a->derives = given.derives;
     a->is_enum = true;
+    a->is_c = given.is_c;
     a->at = current.at;
     a->name = identifier();
     a->generics = generics();
@@ -1259,7 +1262,7 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
                const UnreadBody &body)
     : unit(crate_unit), bodies(function_bodies), source(0), scope(body.scope),
       outer(nullptr), tokens(body.tokens), current(tokens[body.position]),
-      position(body.position), textual(body.textual),
+      position(body.position), depth(body.depth), textual(body.textual),
       expansions(body.expansions)
 {
 }
@@ -1277,6 +1280,7 @@ void Parser::file()
 
 void Parser::function_body(Block &into)
 {
+    /* (a function in a function's body is as deep as it is written) */
     into = *block();
 }
 

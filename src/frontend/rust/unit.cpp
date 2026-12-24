@@ -181,12 +181,16 @@ Location Unit::outermost_call(Location at) const
 /* the source line of `place` with a caret below its column */
 static void show_line(int fd, const Place &place)
 {
+    /* (the text may have NULs) */
     const char *line = place.source->text;
-    for (uint32_t n = 1; n < place.line; n++)
-        line = strchr(line, '\n') + 1;
-    size_t length = strcspn(line, "\n");
-    dprintf(fd, "%5u | %.*s\n      | ", place.line, static_cast<int>(length),
-            line);
+    const char *end = line + place.source->length;
+    for (uint32_t n = 1; n < place.line; line++)
+        if (*line == '\n')
+            n++;
+    int length = 0;
+    while (line + length < end && line[length] != '\n')
+        length++;
+    dprintf(fd, "%5u | %.*s\n      | ", place.line, length, line);
     uint32_t column = 1;
     for (const char *c = line; column < place.column; c++) {
         if ((c[1] & 0xc0) != 0x80)
