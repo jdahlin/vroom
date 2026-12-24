@@ -1098,6 +1098,7 @@ explicit-destructor-calls	compiles
 explicit-inline-constructor	compiles
 explicit-instantiation-enclosing-namespace	compiles
 explicit-instantiation-internal-linkage-structors	compiles
+explicit-instantiation-member-class	compiles
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	compiles
 explicit-instantiation-member-trailing-pack	compiles

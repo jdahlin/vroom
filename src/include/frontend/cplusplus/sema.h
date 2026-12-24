@@ -4350,6 +4350,8 @@ class SemanticAnalysis
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, sema::Class c);
+    AnalysisResult explicitly_instantiated_member_classes(SyntaxRef n,
+                                                          sema::Class c);
     void apply_instantiation_visibility(sema::Declared e, GnuFlags visibility);
     AnalysisResult explicitly_instantiate_class(SyntaxRef n, sema::Class c,
                                                 bool extern_, uint32_t prior,

@@ -2686,6 +2686,48 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
     }
 }
 
+/* [temp.explicit]/10: an explicit instantiation definition of class c is one
+   of each of its member classes too, whose constructors, destructor and
+   static data members it defines.  A member class that is only declared, one
+   explicitly specialized before and one with the attribute [ext:gnu_attributes]
+   exclude_from_explicit_instantiation are left alone [impl.clang] */
+AnalysisResult
+SemanticAnalysis::explicitly_instantiated_member_classes(SyntaxRef n,
+                                                         sema::Class c)
+{
+    /* (collected first: completing a class adds entities) */
+    OwnedArray<sema::Class> members;
+    for (sema::Declared e : declared_from(1)) {
+        const Entity &x = entity_table[e];
+        if (x.enclosing == c && x.kind == Entity::Kind::ClassType && x.name &&
+            !x.instantiation && !x.held_by_template &&
+            !x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
+            members.append(class_of(e));
+    }
+    for (sema::Class member : members) {
+        EntityDetails::InstantiationKind was =
+            entity_table[member].details().explicitly_instantiated;
+        if (was == EntityDetails::InstantiationKind::Specialization ||
+            is_explicit_specialization(member))
+            continue;
+        if (was == EntityDetails::InstantiationKind::Definition)
+            return ill_formed(
+                n, "a repeated explicit instantiation definition of a class",
+                "temp.explicit");
+        {
+            ScopedValue<bool> hard(explicitly_instantiating, true);
+            require_complete(member);
+        }
+        if (!entity_table[member].defined)
+            continue;
+        mark_explicit_instantiation(member, false);
+        explicit_instantiation_record(member, n);
+        explicitly_instantiated_data_members(n, member);
+        VTRY(r, explicitly_instantiated_member_classes(n, member));
+    }
+    return AnalysisResult::WellFormed;
+}
+
 /*
  * [temp.explicit]/10: the class c that an explicit instantiation names is
  * explicitly instantiated: a class template's specialization (prior: it
@@ -2867,6 +2909,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
     if (!extern_) {
         explicit_instantiation_record(c, n);
         explicitly_instantiated_data_members(n, c);
+        return explicitly_instantiated_member_classes(n, c);
     }
     return AnalysisResult::WellFormed;
 }

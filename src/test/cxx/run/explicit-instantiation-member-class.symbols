@@ -1,0 +1,13 @@
+_ZN5OuterIiE6Inside5countE weak comdat
+_ZN5OuterIiE6InsideC1Ev weak comdat
+_ZN5OuterIiE6InsideC2Ev weak comdat
+_ZN5OuterIiE6InsideD1Ev weak comdat
+_ZN5OuterIiE6InsideD2Ev weak comdat
+_ZN5OuterIiE8Separate6DeeperC1Ev weak comdat
+_ZN5OuterIiE8Separate6DeeperC2Ev weak comdat
+_ZN5OuterIiE8SeparateC1Ei weak comdat
+_ZN5OuterIiE8SeparateC2Ei weak comdat
+_ZN5OuterIiE8SeparateD1Ev weak comdat
+_ZN5OuterIiE8SeparateD2Ev weak comdat
+_ZN7SpecialIiE5InnerC2Ev weak comdat
+main global
