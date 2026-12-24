@@ -1,3 +1,4 @@
+; expect assumed: slots that share bytes are apart
 ; function f after canon
 ; slots 1 2
 vir 1

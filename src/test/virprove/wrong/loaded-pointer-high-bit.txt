@@ -1,3 +1,4 @@
+; expect assumed: outside memory is below 2^63
 ; function f after canon
 ; slots 1
 vir 1

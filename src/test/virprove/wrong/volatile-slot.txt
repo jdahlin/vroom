@@ -1,3 +1,4 @@
+; expect unknown: a counterexample, where an exposed slot is anyone's memory
 ; function f after canon
 ; slots 1
 vir 1

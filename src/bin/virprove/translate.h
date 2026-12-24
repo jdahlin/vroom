@@ -38,6 +38,7 @@ struct GlobalSymbol {
     bool is_function;
     bool
         is_literal; /* a string the unit does not hold: the compiler knows its bytes, the proof does not */
+    uint32_t align = 1; /* what the source function is sure of */
 };
 
 struct SharedSlot {
@@ -47,17 +48,22 @@ struct SharedSlot {
     bool differs = false; /* another size or alignment after the pass */
 };
 
+/* the id, among the slots', of argument group g's bytes in memory */
+constexpr uint32_t memory_parameter_id(uint32_t g)
+{
+    return 0x80000000u + g;
+}
+
 struct Interface {
-    std::map<uint32_t, SharedSlot> slots; /* by the id the dump gives */
+    std::map<uint32_t, SharedSlot>
+        slots; /* by the id the dump gives, or memory_parameter_id() */
     bool has_events = false; /* what Alive2 does not let touch a slot */
     bool has_overlaid_slots = false;
-    bool has_p2i = false;
-    bool has_high_bits_read = false;
-    bool has_pointer_high_bits_read = false;
-    bool has_scaled = false;   /* a multiplication or shift */
-    bool has_equality = false; /* of 64-bit numbers */
-    std::set<std::tuple<vir::Op, uint32_t, uint32_t>>
-        source_tags; /* operation, width, alias tag */
+    bool has_address_as_number = false;
+    /* alias tags by operation, type, width and address ("" for any) */
+    std::map<std::tuple<vir::Op, vir::Type, uint32_t, std::string>,
+             std::set<uint32_t>>
+        source_tags;
     bool has_new_tag = false;
     std::map<std::pair<uint32_t, uint32_t>, vir::Type>
         parameters; /* by group and piece, those that are read */
@@ -71,9 +77,11 @@ struct Interface {
     /* A slot's address in memory: a number there, and another one in each of the two functions. */
     bool stores_slot_address = false;
     bool has_i2p = false;
-    bool pointer_access = false;     /* a load or store of a ptr */
-    bool word_access = false;        /* ... of 8 bytes or more that is no ptr */
-    bool stores_parts = false;       /* a store of less */
+    bool loads_pointer = false;
+    bool stores_pointer = false;
+    bool loads_parts = false;  /* a load of less than 8 bytes that is no ptr */
+    bool word_access = false;  /* ... of 8 bytes or more that is no ptr */
+    bool stores_parts = false; /* a store of less */
     bool pointers_are_words = false; /* memory holds a pointer as its address */
 
     void add(const vir::Function &f, const vir::Unit &u,
@@ -81,11 +89,13 @@ struct Interface {
     static uint32_t id_of(const std::vector<uint32_t> &ids, uint32_t slot);
     bool is_shared(uint32_t id) const;
     bool has_shared_slots() const;
-    /* what a proof of the pair rests on beyond the translation, "" for nothing */
-    std::string_view assumption() const;
+    /* what a proof of the pair rests on beyond the translation */
+    std::vector<std::string_view> assumptions() const;
 
     /* parts of add() */
-    void high_bits_add(const vir::Function &f, const vir::Insn &in);
+    void tag_add(const vir::Function &f, const vir::Unit &u,
+                 const std::vector<uint32_t> &ids, const vir::Insn &in,
+                 bool is_source);
     void slots_add(const vir::Function &f, const std::vector<uint32_t> &ids);
 };
 

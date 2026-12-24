@@ -1,3 +1,4 @@
+; expect proved
 ; function f after canon
 ; slots 1
 vir 1

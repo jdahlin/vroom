@@ -1,3 +1,4 @@
+; expect assumed: the alias tags the pass set are right
 ; function f after canon
 ; slots
 vir 1

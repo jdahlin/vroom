@@ -1,3 +1,4 @@
+; expect bounded
 ; function f after canon
 ; slots
 vir 1

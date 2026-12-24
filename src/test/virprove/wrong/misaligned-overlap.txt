@@ -1,8 +1,10 @@
+; expect refuted
 ; function f after canon
 ; slots 1
 vir 1
 target x86_64-linux
 extern @ext
+extern @g
 sig %s0 = (int) -> int
 sig %s1 = (int) -> none
 sig %s2 = () -> none
@@ -10,22 +12,24 @@ sig %s2 = () -> none
 func @f %s0 {
   slot $0 size 8 align 8
 b0:
-  store.4 $0, 0:i32 align 4
-  store.4 $0+4, 0:i32 align 4
-  v1:i32 = load.4u $0+2 align 2
+  store.2 $0, 0:i32 align 2
+  store.2 $0+2, 0:i32 align 2
+  v1:i32 = load.2u $0+1 align 1
   v2:i64 = ext.4u v1
   ret v2
 }
 ; function f after slot-forwarding
-; slots
+; slots 1
 vir 1
 target x86_64-linux
 extern @ext
+extern @g
 sig %s0 = (int) -> int
 sig %s1 = (int) -> none
 sig %s2 = () -> none
 
 func @f %s0 {
+  slot $0 size 8 align 8
 b0:
   ret 5:i64
 }

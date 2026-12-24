@@ -1,3 +1,4 @@
+; expect refuted
 ; function f after canon
 ; slots
 vir 1
@@ -10,7 +11,6 @@ sig %s2 = () -> none
 
 func @f %s0 {
 b0:
-  v0:i64 = param 0.0
   v1:i64 = axadd.8 @g, 1:i64 align 8
   ret 0:i64
 }

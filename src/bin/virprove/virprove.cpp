@@ -60,18 +60,17 @@ struct Options {
     unsigned jobs = 1;
     unsigned unroll = 4;
     unsigned query_ms = 10000;
-    unsigned limit_s = 60;   /* of a pair */
-    std::string pass;        /* only this one */
-    bool all_proved = false; /* exit 1 if a pair is not */
-    bool never_proved =
-        false;            /* the pairs are wrong: exit 1 if one is proved */
-    bool print = false;   /* the pairs as Alive2 sees them */
-    bool verbose = false; /* a line per pair, not just the refuted ones */
+    unsigned limit_s = 60; /* of a pair */
+    std::string pass;      /* only this one */
+    bool expect = false;   /* each dump's `; expect` line, not "none refuted" */
+    bool print = false;    /* the pairs as Alive2 sees them */
+    bool verbose = false;  /* a line per pair, not just the refuted ones */
 };
 
 struct Pair {
     std::string_view function, pass;
     std::string_view before, after; /* `; slots` and the unit */
+    std::string_view expected;      /* verdict, or `verdict: reason` */
 };
 
 struct Outcome {
@@ -197,8 +196,18 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
     }
     if (errors.hasWarnings())
         return {.verdict = Verdict::Vacuous, .message = text.str()};
-    if (const std::string_view rests = interface.assumption(); !rests.empty())
-        return {.verdict = Verdict::Assumed, .message = std::string(rests)};
+    std::vector<std::string_view> rests = interface.assumptions();
+    if (!rests.empty()) {
+        if (loops)
+            rests.push_back("loops are bounded");
+        std::string message;
+        for (std::string_view reason : rests) {
+            if (!message.empty())
+                message += "; ";
+            message += reason;
+        }
+        return {.verdict = Verdict::Assumed, .message = message};
+    }
     if (loops)
         return {.verdict = Verdict::Bounded, .message = ""};
     return {.verdict = Verdict::Proved, .message = ""};
@@ -260,6 +269,7 @@ struct Summary {
     std::map<std::string, std::array<unsigned, verdict_count>, std::less<>>
         passes;
     std::array<unsigned, verdict_count> total = {};
+    unsigned unexpected = 0;
     std::map<std::string, unsigned> reasons; /* of what is not decided */
 };
 
@@ -289,9 +299,26 @@ void record(const Child &child, int status, const std::vector<Pair> &pairs,
     row[kind]++;
     summary->total[kind]++;
     const std::string reason = first_line(outcome.message);
+    std::string said = verdict_names[kind];
+    if (!reason.empty())
+        said += ": " + reason;
     if (outcome.verdict > Verdict::Refuted ||
         outcome.verdict == Verdict::Assumed)
-        summary->reasons[std::string(verdict_names[kind]) + ": " + reason]++;
+        summary->reasons[said]++;
+    if (options.expect) {
+        /* (what a counterexample or an error says is no part of it) */
+        if (outcome.verdict == Verdict::Refuted)
+            said = verdict_names[kind];
+        if (said != pair.expected) {
+            summary->unexpected++;
+            printf("%.*s: %.*s: expected \"%.*s\", got \"%s\"\n",
+                   static_cast<int>(pair.pass.size()), pair.pass.data(),
+                   static_cast<int>(pair.function.size()), pair.function.data(),
+                   static_cast<int>(pair.expected.size()), pair.expected.data(),
+                   said.c_str());
+        }
+        return;
+    }
     if (options.verbose || outcome.verdict == Verdict::Refuted ||
         outcome.verdict == Verdict::Broken) {
         const std::chrono::duration<double> time =
@@ -367,6 +394,10 @@ Summary check_all(const std::vector<Pair> &pairs, const Options &options)
 void pairs_read(std::string_view text, const Options &options,
                 std::vector<Pair> *pairs, unsigned *functions)
 {
+    constexpr std::string_view expect = "; expect ";
+    std::string_view expected;
+    if (text.starts_with(expect))
+        expected = text.substr(expect.size(), text.find('\n') - expect.size());
     constexpr std::string_view head = "; function ";
     std::map<std::string_view, std::string_view> last;
     std::set<std::pair<std::string_view, std::string_view>> seen;
@@ -402,7 +433,8 @@ void pairs_read(std::string_view text, const Options &options,
             pairs->push_back({.function = name,
                               .pass = pass,
                               .before = previous->second,
-                              .after = unit});
+                              .after = unit,
+                              .expected = expected});
         previous->second = unit;
     }
 }
@@ -422,7 +454,7 @@ void row_print(const char *name, const std::array<unsigned, verdict_count> &row)
 {
     fprintf(stderr,
             "usage: virprove [-j N] [--unroll N] [--timeout MS] [--limit S] "
-            "[--pass NAME] [--all-proved | --never-proved] [--print] [-v] "
+            "[--pass NAME] [--expect] [--print] [-v] "
             "DUMP...\n");
     exit(2);
 }
@@ -445,10 +477,8 @@ int run(int argc, char **argv)
         const bool has_value = i + 1 < argc;
         if (argument == "-v") {
             options.verbose = true;
-        } else if (argument == "--all-proved") {
-            options.all_proved = true;
-        } else if (argument == "--never-proved") {
-            options.never_proved = true;
+        } else if (argument == "--expect") {
+            options.expect = true;
         } else if (argument == "--print") {
             options.print = true;
         } else if (argument == "-j" && has_value) {
@@ -509,12 +539,8 @@ int run(int argc, char **argv)
     };
     if (count(Verdict::Broken))
         return 2;
-    const unsigned proved = count(Verdict::Proved) + count(Verdict::Bounded);
-    /* (a pair that is not tried, or that is undefined, shows nothing) */
-    if (options.never_proved)
-        return proved || count(Verdict::Unsupported) || count(Verdict::Vacuous);
-    if (options.all_proved)
-        return proved != pairs.size();
+    if (options.expect)
+        return summary.unexpected || pairs.empty();
     return count(Verdict::Refuted) != 0;
 }
 

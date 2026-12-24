@@ -1,3 +1,4 @@
+; expect refuted
 ; function f after canon
 ; slots
 vir 1
