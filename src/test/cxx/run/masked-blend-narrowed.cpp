@@ -2,7 +2,8 @@
 /* cxx-run-flags: -march=x86-64-v4 */
 /* A blend by a mask that came from a compare of lanes is a choice by the lanes themselves only when
    the mask still has a bit for each: not when it was cut to 8 bits on the way, nor when two
-   constants that share no bit were and'ed to the lanes.  A gather evaluates its first operand. */
+   constants that share no bit were and'ed to the lanes.  A builtin whose mask is all ones still
+   evaluates the operand whose lanes the mask replaces. */
 #include <immintrin.h>
 extern "C" int printf(const char *, ...);
 #define N __attribute__((noinline))
@@ -24,6 +25,13 @@ N __m512i sharing(__m512i a, __m512i b, __m512i x, __m512i y) { return _mm512_ma
 static int calls;
 N __m512i source(__m512i v) { calls++; return v; }
 N __m512i gather(const int *p, __m512i at) { return _mm512_mask_i32gather_epi32(source(at), 0xffff, at, p, 4); }
+N __m512 whole_source(__m512 v) { calls++; return v; }
+N __m256d upper_source(__m256d v) { calls++; return v; }
+N __m256i half_source(__m256i v) { calls++; return v; }
+N __m512 rounded(__m512 x) { return _mm512_mask_roundscale_ps(whole_source(x), 0xffff, x, 9); }
+N __m256d upper(__m512d x, __m256d s) { return _mm512_mask_extractf64x4_pd(upper_source(s), 0xf, x, 1); }
+N __m256i halves(__m512 x, __m256i s) { return _mm512_mask_cvtps_ph(half_source(s), 0xffff, x, 4); }
+N __m256i upper_integers(__m512i x, __m256i s) { return _mm512_mask_extracti64x4_epi64(half_source(s), 0xf, x, 1); }
 int main()
 {
     int table[32];
@@ -40,4 +48,12 @@ int main()
     show(sharing(odd, one, x, y));
     show(gather(table, at));
     printf("%d\n", calls);
+    const __m512 f = rounded(_mm512_set1_ps(1.5f));
+    printf("%d %g\n", calls, _mm512_cvtss_f32(f));
+    const __m256d u = upper(_mm512_set1_pd(2), _mm256_setzero_pd());
+    printf("%d %g\n", calls, _mm256_cvtsd_f64(u));
+    const __m256i h = halves(_mm512_set1_ps(1), _mm256_setzero_si256());
+    printf("%d %x\n", calls, _mm256_extract_epi16(h, 3));
+    const __m256i i = upper_integers(at, _mm256_setzero_si256());
+    printf("%d %d\n", calls, _mm256_extract_epi32(i, 1));
 }

@@ -2200,6 +2200,21 @@ static CodegenValue virbuild_halved_builtin(CodegenContext *e, uint32_t n,
                        .register_number = (uint8_t)virbuild_laddr(e, &d));
 }
 
+/* the arguments of builtin call x that op drops are evaluated for what they
+   do */
+static void virbuild_dropped_arguments(CodegenContext *e, const cc::Node *x,
+                                       const X86Operator &op)
+{
+    cc::Context *c = e->compile_context;
+    for (uint32_t i = 0; i < x->c; i++) {
+        const uint32_t argument = c->lists[x->b + i];
+        if (!op.drops(i) || !codegen_expression_has_side_effects(c, argument))
+            continue;
+        CodegenValue v = virbuild_walk_value_emit(e, argument);
+        virbuild_tfree(e, virbuild_walk_value_to_register(e, &v));
+    }
+}
+
 /* the stencils on whole vectors that are one instruction of a register
    (x64_float_builtin_code).  False: not one of them */
 static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
@@ -2218,6 +2233,7 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
         wide = vir::Type::I64x4;
     const uint32_t *arg = &c->lists[x->b];
     std::array<int, 3> r = {-1, -1, -1};
+    virbuild_dropped_arguments(e, x, op);
     for (unsigned i = 0; i < op.operands; i++) {
         CodegenValue v = virbuild_walk_value_emit(e, arg[i]);
         r[i] = virbuild_walk_value_to_register(e, &v);
@@ -2276,6 +2292,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
         return false;
     std::array<uint32_t, 2> value = {};
     std::array<int, 2> r = {-1, -1};
+    virbuild_dropped_arguments(e, x, op);
     for (size_t i = 0; i < op.operands; i++) {
         CodegenValue v = virbuild_walk_value_emit(e, arg[i]);
         r[i] = virbuild_walk_value_to_register(e, &v);
@@ -2393,11 +2410,7 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
         index_type = virbuild_wide_type(e, 32);
     if (index_type == vir::Type::Void)
         return false;
-    /* (no lane of the first operand is in the result, but what it does is done) */
-    if (codegen_expression_has_side_effects(c, arg[0])) {
-        CodegenValue source = virbuild_walk_value_emit(e, arg[0]);
-        virbuild_tfree(e, virbuild_walk_value_to_register(e, &source));
-    }
+    virbuild_dropped_arguments(e, x, op);
     CodegenValue vb = virbuild_walk_value_emit(e, arg[1]);
     CodegenValue vi = virbuild_walk_value_emit(e, arg[2]);
     int rb = virbuild_walk_value_to_register(e, &vb);

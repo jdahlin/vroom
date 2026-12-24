@@ -190,6 +190,44 @@ struct Writer {
         if (from != to && size <= slot_size[from] && size <= slot_size[to])
             fprintf(out, "  memcpy $%zu, $%zu, %zu:i64\n", to, from, size);
     }
+    /* a round of the loop reads the slot of its own whole, whose bytes from `written` are written behind the read:
+       nothing has written them in the first round, where another value is taken for what they hold.
+       Before it another slot is written by halves and read whole: a pass that replaces that read is writing the
+       block again when it asks what writes the first slot */
+    void late_round(int round, size_t written, size_t count,
+                    const Values &values)
+    {
+        const size_t slot = slots;
+        const int first = next_value++, read = next_value++,
+                  taken = next_value++;
+        store(1, slot + 1, 0, values);
+        store(1, slot + 1, 8, values);
+        fprintf(out, "  v%d:f64x2 = load.8 $%zu\n  store.8 v1, v%d\n",
+                next_value, slot + 1, next_value);
+        next_value++;
+        fprintf(out, "  v%d:i32 = icmp.eq v%d, 0:i32\n", first, round);
+        if (written == 8) {
+            const int whole = next_value++;
+            store(1, slot, 0, values);
+            fprintf(out,
+                    "  v%d:f64x2 = load.8 $%zu\n  v%d:f64 = vextract v%d, 1\n"
+                    "  v%d:f64 = select v%d, v%d, v%d\n  store.8 v0, v%d\n",
+                    whole, slot, read, whole, taken, first,
+                    values.value[1][random.below(values.count[1])], read,
+                    taken);
+        } else {
+            store(2, slot, 0, values);
+            fprintf(out,
+                    "  v%d:i64 = load.8u $%zu\n"
+                    "  v%d:i64 = select v%d, 5:i64, v%d\n  store.8 v0, v%d\n",
+                    read, slot, taken, first, read, taken);
+        }
+        operations(count, values);
+        size_t access = 2;
+        if (written == 8)
+            access = 1;
+        store(access, slot, written, values);
+    }
     void operations(size_t count, Values values)
     {
         for (size_t k = 0; k < count; k++) {
@@ -237,6 +275,9 @@ struct Writer {
             fprintf(out, "  slot $%zu size %zu align 16\n", slot,
                     slot_size[slot]);
         }
+        fprintf(out,
+                "  slot $%zu size 16 align 16\n  slot $%zu size 16 align 16\n",
+                slots, slots + 1);
         fputs("b0:\n  v0:ptr = param 0.0\n  v1:ptr = param 1.0\n"
               "  v2:i64 = param 2.0\n  v3:i32 = trunc v2\n",
               out);
@@ -274,7 +315,12 @@ struct Writer {
         if (random.below(2)) {
             const int round = next_value++;
             fprintf(out, "  br b4(0:i32)\nb4(v%d:i32):\n", round);
-            operations(1 + random.below(length), values);
+            const size_t late = random.below(3),
+                         count = 1 + random.below(length);
+            if (late)
+                late_round(round, 4 * late, count, values);
+            else
+                operations(count, values);
             const int next = next_value++, more = next_value++;
             fprintf(out,
                     "  v%d:i32 = add v%d, 1:i32\n  v%d:i32 = icmp.slt v%d, "

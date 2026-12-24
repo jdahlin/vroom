@@ -944,7 +944,8 @@ const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
         const vir::RunReport &b = before.reports[s], &a = after.reports[s];
         const char *why = nullptr;
 
-        if (b.status == vir::RunStatus::Ub) {
+        /* (before the pass alone: one that drops a slot still in use differs) */
+        if (b.status == vir::RunStatus::Ub || b.past_slots) {
             why = "ub";
         } else if (b.status == vir::RunStatus::Unsupported ||
                    a.status == vir::RunStatus::Unsupported) {

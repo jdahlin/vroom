@@ -489,6 +489,8 @@ bool Machine::check(uint64_t addr, uint64_t n)
              static_cast<unsigned long long>(addr));
         return false;
     }
+    if (addr >= SLOT_BASE && addr < SLOT_BASE + (1ull << 48))
+        report_.past_slots = true;
     report_.outside = true;
     return true;
 }
@@ -527,7 +529,8 @@ uint8_t Machine::byte_read(uint64_t addr)
     if (options_.unwritten_zero && in_frame(addr))
         return 0;
     uint64_t seed = options_.seed;
-    if (options_.unwritten_seed)
+    /* (outside memory is an input: it stays the same) */
+    if (options_.unwritten_seed && in_frame(addr))
         seed = options_.unwritten_seed;
     return static_cast<uint8_t>(unwritten_word(seed, addr & ~7ull) >>
                                 (8 * (addr & 7)));

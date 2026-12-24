@@ -118,6 +118,7 @@ alias-template-type-constraint	compiles
 alias-unused-parameter-call	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
+always-inline-static-local	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
@@ -325,6 +326,8 @@ cast-to-variably-modified-type	compiles
 casts-of-pointers-and-references	compiles
 casts	compiles
 catch-abstract-reference	compiles
+choose-objects	compiles
+chosen-loads	compiles
 clang-has-builtin-not-had	compiles
 clang-is-convertible	compiles
 clang-type-transformations	compiles
@@ -1496,6 +1499,7 @@ instantiated-member-unused-ill-formed	compiles
 instantiation-depth-1000	compiles
 int128-constant-arithmetic	compiles
 int128-constant-array-initializer	compiles
+int128-constant-shifts	compiles
 int128-overflow	compiles
 int128-switch	compiles
 int128	compiles
@@ -1553,6 +1557,9 @@ lambda-to-function-pointer	compiles
 lambda-variable-template-initializer	compiles
 lambdas	compiles
 landing-pad-callee-saved	compiles
+lane-division	compiles
+lane-extremes	compiles
+lane-moves	compiles
 late-overload-after-template	compiles
 lazy-base-specialization-order	compiles
 lazy-class-instantiation	compiles
@@ -1594,7 +1601,10 @@ logical-operator-through-conversion	compiles
 long-double-libm	compiles
 long-double-literal-narrowing	compiles
 lookup-past-horizon-goes-outward	compiles
+loop-bases	compiles
 loop-bound-reload-fold	compiles
+loop-counters	compiles
+loop-loads	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
 make-signedness	compiles
@@ -1655,7 +1665,10 @@ mangle-type-productions	compiles
 mangle-typename-member-template	compiles
 mangle-unnamed-member-class	compiles
 mangle-unresolved-specialization-call	compiles
+many-vector-identities	compiles
+masked-blend-narrowed	compiles
 math-builtins	compiles
+math-calls	compiles
 mem-init-braced-argument	compiles
 mem-initializer-base-alias	compiles
 mem-initializer-template-base	compiles
@@ -2051,6 +2064,7 @@ operators-member	compiles
 operators-out-of-class	compiles
 operators-rest	compiles
 operators	compiles
+optional-record	compiles
 out-of-class-member-class-data-member	compiles
 out-of-class-operator-member	compiles
 out-of-class-private-type	compiles
@@ -2232,6 +2246,7 @@ partial-specialization-subsumption	compiles
 partial-specialization-type-constraint	compiles
 partial-specialization-typed-parameter	compiles
 partial_specialization_pack_pattern	compiles
+partly-promoted-objects	compiles
 pass-object-size-leading-attribute	compiles
 pass-object-size-member-marker	compiles
 paste-prefix-raw-string	compiles
@@ -2295,6 +2310,7 @@ requires-missing-member-template	compiles
 requires-type-requirement	compiles
 restrict-pointers	compiles
 restrict-reference	compiles
+results-and-halves	compiles
 return-braced-list-temporaries	compiles
 return-defaulted-copy-no-move	compiles
 return-int-ambiguous-rvalue-constructor	compiles
@@ -2839,6 +2855,7 @@ sizeof-extensions	compiles
 sizeof-flexible-array	compiles
 sizeof-templates	compiles
 sizeof-types	compiles
+slot-lanes-interleaved	compiles
 slot-mixed-width-fields	compiles
 source-location-allocation-function	compiles
 source-location-stored	compiles
@@ -2857,6 +2874,7 @@ specialization-static-const-member	compiles
 specified-parameter-conversions	compiles
 specified-parameter-dependent-default	compiles
 specified-parameter-nontype-default	compiles
+splat-lane	compiles
 statement-expression-class	compiles
 statement-inlining-attribute	compiles
 statement-msvc-inline	compiles
@@ -2908,6 +2926,7 @@ static-temporary-in-function-built-twice	compiles
 static-variable-template	compiles
 static_cast_prvalue_to_base_reference	compiles
 std-inline-library-builtins	compiles
+step-compare	compiles
 stmt.ambig-call-statement-base-through-alias-and-mixin	compiles
 stmt.ambig-member-of-dependent-base-specialization	compiles
 stmt.block-storage-reuse-retargeted-copy	compiles
@@ -2934,6 +2953,7 @@ stmt.switch-constant-condition	compiles
 stmt.switch.case-value-of-class	compiles
 string-literal-overloads	compiles
 struct-bind-get-two-namespaces	compiles
+struct-in-registers	compiles
 structor-internal-linkage-no-alias	compiles
 structured-bindings-inline	compiles
 structured-bindings-static	compiles
@@ -2946,6 +2966,7 @@ subscript-function-substitution-failure	compiles
 subscript-through-constrained-conversion-template	compiles
 surrogate-call-several-conversions	compiles
 switch-u64-cases	compiles
+switch-values	compiles
 sync-min-max	compiles
 sync-swap	compiles
 tail-padding-assign-prvalue	compiles
@@ -3344,6 +3365,7 @@ temporaries-conditional	compiles
 temporary-member-lifetime	compiles
 thread-local-address-stack-argument	compiles
 thread-safety-attributes	compiles
+threaded-branches	compiles
 three-way	compiles
 thunk-class-result	compiles
 token-line-splices	compiles
@@ -3475,15 +3497,33 @@ variadic-templates	compiles
 variant-conversion-function-narrowing	compiles
 variant-narrowing-sfinae	compiles
 vector-argument-beside-pointer	compiles
+vector-by-lanes	compiles
+vector-choice-wide	compiles
+vector-choice	compiles
 vector-comparison-char-lanes	compiles
 vector-conditional-different-types	compiles
+vector-constants	compiles
+vector-convert-lanes	compiles
 vector-deduction	compiles
 vector-from-conversion-function	compiles
+vector-from-floats	compiles
+vector-halves	compiles
 vector-initialization	compiles
+vector-lane-operations-v3	compiles
+vector-lane-operations-v4	compiles
+vector-lane-operations	compiles
 vector-list-pack-expansion	compiles
 vector-logical-operators	compiles
 vector-logical-scalar-operand	compiles
+vector-lowered-alignment	compiles
+vector-mask-and-width-v4	compiles
+vector-minmax-choice-wide	compiles
+vector-minmax-choice	compiles
 vector-mixed-kinds	compiles
+vector-select	compiles
+vector-shift-count	compiles
+vector-shuffle-registers	compiles
+vector-shuffle-sizes	compiles
 vector-size-specifier	compiles
 vector-type-overload	compiles
 vir-direct-aggregate-calls	compiles
@@ -3649,6 +3689,7 @@ vla-parameter	compiles
 vla-type-ids	compiles
 void-t-detection	compiles
 volatile-vector-local	compiles
+wide-products-and-selects	compiles
 wide-thread-local	compiles
 x86-builtin-constexpr-immediate	compiles
 x86-builtin-pause-rdtsc	compiles

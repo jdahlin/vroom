@@ -254,11 +254,7 @@ X86Builtins::Value X86Builtins::mixed_operator(Expression e,
     std::array<Value, 2> given;
     uint32_t i = 0;
     if (op.kind == Kind::Gather) {
-        /* (no lane of the first operand is in the result, but it is
-           evaluated) */
         auto argument = e.arguments().begin();
-        if (!vectors.operand(*argument))
-            return refuse(e, "lowering an operator on this vector");
         given[1] = lowering.expression(*++argument, b);
         auto held = vectors.operand(*++argument);
         if (!held)
@@ -300,6 +296,10 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
                               Optional<Value> into)
 {
     using Kind = ::codegen::X86Operator::Kind;
+    uint32_t place = 0;
+    for (Expression argument : e.arguments())
+        if (op.drops(place++))
+            lowering.discarded(argument, b);
     if (op.kind == Kind::Dot)
         return dot_operator(e, op, into);
     if (op.kind == Kind::Mixed || op.kind == Kind::Gather ||

@@ -1,9 +1,16 @@
 _Z10cut_signedDv8_xS_S_S_ global
+_Z11half_sourceDv4_x global
+_Z12upper_sourceDv4_d global
+_Z12whole_sourceDv16_f global
+_Z14upper_integersDv8_xDv4_x global
 _Z3cutDv8_xS_S_S_ global
 _Z5apartDv8_xS_S_S_ global
+_Z5upperDv8_dDv4_d global
 _Z5wholeDv8_xS_S_S_ global
 _Z6gatherPKiDv8_x global
+_Z6halvesDv16_fDv4_x global
 _Z6sourceDv8_x global
+_Z7roundedDv16_f global
 _Z7sharingDv8_xS_S_S_ global
 _ZL4lessDv8_xS_ local
 _ZL4showDv8_x local

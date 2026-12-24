@@ -42,7 +42,7 @@ Template:
 |---|---|---|
 | Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
 | A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
-| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops; other shapes open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; other shapes open |
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
@@ -60,11 +60,31 @@ Template:
   record of the block that is being written again, so the stores behind the load were not in it.
 - **Why nothing caught it**: no fixture of the pass had a loop, nor did the random functions of
   `vtest vir-slots`; and the pass is right when the load is the only one it finds in its block.
+  The checker would have excused it too: `virtest --equiv` runs a function that reads bytes nothing
+  wrote again with other such bytes, to see whether they reach its log, and changed the memory
+  behind its pointers along with them, so every such function was "unwritten before".
 - **Fix and test**: the commit that adds this entry;
   `vir/pass/pair-loads/change-loop-high-written-behind.vir` and
   `change-loop-padding-written-behind.vir` fail without the fix.
 - **Class**: A (that a block's record is not valid while it is edited is written nowhere).
-- **Structure**: decide on the function as it was, edit after; `vir-slots` has loops now.
+  `vtest vir-slots`, whose loops now read a slot before its last bytes are written, finds it in 8
+  of 44 cases without the fix; `equiv-dump-unwritten-unused` holds the checker to it.
+- **Structure**: decide on the function as it was, edit after.
+
+### 2026-12-24 A masked builtin does not evaluate the source its mask replaces
+- **Symptom**: none in a project; found by two reviews, before it reached main.  x86-64, C and C++,
+  every level.
+- **Reduced**: `_mm512_mask_roundscale_ps(g(x), 0xffff, x, 9)` did not call `g`; the same for the
+  extracts of an upper half, `vcvtps2ph`, `vrcp14ps` and, found first, the gathers.
+- **Root cause**: a builtin that is one instruction evaluates the instruction's operands.  With a
+  mask of all ones the source is not one of them.  Each of the three front ends had its own loop.
+- **Why nothing caught it**: the intrinsics' tests pass values.  The first fix was of the gathers
+  only, where the review had found it, and did not ask which other builtins drop an argument.
+- **Fix and test**: the commit that adds this entry; `cxx/run/masked-blend-narrowed.cpp` and
+  `vcc/avx512-masked-source.c` fail without it.
+- **Class**: B.
+- **Structure**: `X86Operator::drops` says which arguments an operator does not read, once, and
+  every lowering evaluates those.
 
 ### 2026-12-24 A blend by a mask that has lost lanes chooses by all of them
 - **Symptom**: none in a project; found by a review, before it reached main.  x86-64 with

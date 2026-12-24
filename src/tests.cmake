@@ -108,6 +108,11 @@ vcc_test_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
 vcc_add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
 vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@pick: after hoist-loop-addresses: differs")
+# a load that saw bytes nothing had written, but whose value is not used that round, excuses no difference in the rounds
+# after a store: the runs that show whether a log depends on such bytes keep the memory outside the frame as it is
+vcc_add_test(NAME equiv-dump-unwritten-unused COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/unwritten-unused.txt)
+vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "@f: after pair-loads: differs")
 # vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
 # pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
 # environment value with a semicolon

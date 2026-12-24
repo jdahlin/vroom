@@ -149,9 +149,6 @@ Value Emitter::mixed_call(const SemanticNode &n,
     std::array<Address, 2> x;
     std::array<Value, 2> v;
     if (op.kind == Kind::Gather) {
-        /* (no lane of the first operand is in the result, but it is evaluated) */
-        if (!materialize(items[0], x[0]))
-            return {};
         v[1] = value(items[1]);
         if (!v[1] || !materialize(items[2], x[0]))
             return {};
@@ -198,6 +195,9 @@ Value Emitter::operator_call(const SemanticNode &n,
     const Operands operands = builtin_operands(n);
     using Kind = ::codegen::X86Operator::Kind;
     NodeList items = a.semantics.nodes(operands.first);
+    for (uint32_t i = 0; i < operands.count; i++)
+        if (op.drops(i) && !discard(items[i]))
+            return {};
     if (op.kind == Kind::Dot)
         return dot_call(n, op, into);
     if (op.kind == Kind::Mixed || op.kind == Kind::Gather ||

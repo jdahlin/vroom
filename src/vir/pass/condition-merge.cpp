@@ -278,7 +278,7 @@ struct Pass {
             vir::Op c = f->insns[f->insns[t].a].op;
             if (c == vir::Op::Iconst || c == vir::Op::Slotaddr ||
                 (blocks[b].parameter_count &&
-                 blocks[b].insn_count <= blocks[b].parameter_count + 2))
+                 blocks[b].insn_count <= blocks[b].parameter_count + 2U))
                 return true;
             for (int side = 0; side < 2; side++) {
                 uint32_t s = f->insns[t].b, o = behind(f, f->insns[t].c);

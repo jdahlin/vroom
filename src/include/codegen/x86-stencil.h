@@ -6,6 +6,7 @@
 #define VCC_CODEGEN_X86_STENCIL_H
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace cc
@@ -42,6 +43,16 @@ struct X86Operator {
     std::array<uint8_t, 3> order = {0, 1, 2};
     /* Dot: argument 0 is a mask's bits in an integer */
     bool mask_first = false;
+
+    /* the result does not depend on the builtin's argument i: a source whose
+       lanes a mask of all ones replaces, that mask, a rounding mode.  What
+       evaluating it does is still done, by every lowering */
+    bool drops(std::size_t i) const
+    {
+        if (kind == Kind::Gather)
+            return i == 0;
+        return i >= operands;
+    }
 };
 
 /* the operator of builtin call n (a C AST node) in function symbol fn; kind

@@ -68,6 +68,9 @@ struct RunReport {
     bool addresses;
     /* the run read bytes of a slot or alloca area nothing had written (unspecified, 6.1) */
     bool unwritten;
+    /* the run read or wrote where the interpreter puts slots, but in none of f's: a slot's address and
+       an offset read from memory, say, which is undefined (6.2) */
+    bool past_slots;
     /* the run read bytes of a string literal (a symbol `.L.str...`), which the unit does not hold: the
        compiler knows them and may fold the load */
     bool literal;
