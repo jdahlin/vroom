@@ -232,13 +232,6 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             return not_supported_because(
                 n, "expr.delete",
                 "a destroying operator delete with an alignment parameter");
-        if (destroying &&
-            entity_table[destroying.value()].enclosing != c->scope())
-            /* a base class's: the first argument's conversion to the
-               base and its access are not followed */
-            return not_supported_because(
-                n, "expr.delete",
-                "a destroying operator delete inherited from a base class");
         if (destroying && entity_table[*c].details().destructor &&
             entity_table[entity_table[*c].details().destructor].virtual_)
         /* the deleting destructor calls it (virtual-function.cpp), as the
