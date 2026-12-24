@@ -340,7 +340,8 @@ bool is_non_type_decl_specifier(StandardKeyword k)
  *   - long can be combined with long."
  */
 struct TypeSpecifierCount {
-    unsigned const_ = 0, volatile_ = 0, sign = 0, short_ = 0, long_ = 0;
+    unsigned const_ = 0, volatile_ = 0, short_ = 0, long_ = 0;
+    bool signed_ = false, unsigned_ = false;
     /* char, int, double, and every other defining-type-specifier */
     unsigned char_ = 0, int_ = 0, double_ = 0, other = 0;
 
@@ -352,6 +353,10 @@ struct TypeSpecifierCount {
        also counted in other) */
     unsigned bit_int = 0;
 
+    bool has_sign() const
+    {
+        return signed_ || unsigned_;
+    }
     unsigned base() const
     {
         return char_ + int_ + double_ + other + int128 + float128;
@@ -366,7 +371,7 @@ struct TypeSpecifierCount {
         if (ext == ExtensionKeyword::Float128) {
             float128++;
             return float128 == 1 && !char_ && !int_ && !double_ && !other &&
-                   !short_ && !long_ && !sign && !int128;
+                   !short_ && !long_ && !has_sign() && !int128;
         }
         /* [ext:microsoft_type_keywords] long long */
         if (ext == ExtensionKeyword::Int64)
@@ -384,15 +389,21 @@ struct TypeSpecifierCount {
         }
         switch (k) {
         case StandardKeyword::Const:
-            return ++const_ == 1;
+            const_++;
+            return true;
         case StandardKeyword::Volatile:
-            return ++volatile_ == 1;
+            volatile_++;
+            return true;
+        /* [impl.clang]: a repeated one is clang's warning, the
+           analysis's to give */
         case StandardKeyword::Signed:
+            signed_ = true;
+            break;
         case StandardKeyword::Unsigned:
-            sign++;
+            unsigned_ = true;
             break;
         case StandardKeyword::Short:
-            short_++;
+            short_ = 1;
             break;
         case StandardKeyword::Long:
             long_++;
@@ -410,10 +421,10 @@ struct TypeSpecifierCount {
             other++;
             break;
         }
-        if (base() > 1 || sign > 1 || short_ > 1 || long_ > 2 ||
+        if (base() > 1 || (signed_ && unsigned_) || long_ > 2 ||
             (short_ && long_))
             return false;
-        if (sign && (double_ || other > bit_int || float128))
+        if (has_sign() && (double_ || other > bit_int || float128))
             return false;
         if ((short_ || long_) && (char_ || other || int128 || float128))
             return false;
@@ -637,14 +648,21 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         } else if (k == StandardKeyword::Auto) {
             /* placeholder-type-specifier: type-constraint_opt auto; the
                type-constraint is P7's */
+            if (spelled("__auto_type")) {
+                if (type_specifiers_only)
+                    return auto_type_misplaced(position);
+                facts.auto_type = position;
+            }
             add_token();
             facts.has_defining_type_specifier = true;
             facts.placeholder = true;
         } else if (k == StandardKeyword::Decltype) {
             /* decltype-specifier :: is a nested-name-specifier
                ([expr.prim.id.qual]): of a declarator's ptr-operator, or of
-               a type-name that is a class's member (P5) */
-            if (at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
+               a type-name that is a class's member (P5); decltype(auto) is
+               no decltype-specifier: what follows it is a declarator */
+            if (!at(StandardKeyword::Auto, 2) &&
+                at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
                 if (facts.has_defining_type_specifier)
                     break;
                 /* decltype-specifier :: type-name: no declarator-id is
@@ -886,6 +904,12 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                             "a type-name that lookup finds declared, not "
                             "an undeclared name",
                             "basic.lookup.unqual", position);
+                    /* [temp.names]/2: N::B<int> with N::B no template */
+                    if (tokens.files.behavior.sema2 && length > 1 &&
+                        at(PreprocessingOpOrPunc::Less, length))
+                        return violates("a declarator after a type-name that "
+                                        "names no template",
+                                        "temp.names", position + length);
                     return beyond_this_step();
                 }
                 /* in an expression's type-id (a cast, new T[n]), what
@@ -915,6 +939,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                C++03's auto was only for an object of block scope or a
                parameter (C++03 [dcl.stc]/2) */
             ScopeKind in = names.kind_of(names.current());
+            /* [impl.clang]: after another type-specifier it is one too */
+            bool repeats = has_auto && k == StandardKeyword::Auto;
+            if (repeats)
+                return violates_whatever_the_names(
+                    "at most one defining-type-specifier, not auto after "
+                    "another",
+                    "dcl.type", specifier);
             if (has_auto &&
                 (in == ScopeKind::Namespace || in == ScopeKind::Class))
                 return violates_whatever_the_names(
@@ -1009,8 +1040,10 @@ NodeIndex Parser::simple_type_specifier_with_name()
     /* ([temp.names]/4: whatever the name is, without template it is no
        template-name here, and no reading of a < after it is a
        decl-specifier's) */
+    bool type_argument = qualifier && qualifier_dependent &&
+                         !template_keyword && type_argument_follows();
     if (at(PreprocessingOpOrPunc::Less) && qualifier && qualifier_dependent &&
-        !template_keyword)
+        !template_keyword && !type_argument)
         return violates_whatever_the_names(
             "template before a dependent template-name", "temp.names",
             name_first);
@@ -1019,7 +1052,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
         if (qualifier && (!known || kind == NameKind::NotDeclared))
             /* (or one classify() took for a member type template) */
             is_template_id =
-                template_keyword ||
+                template_keyword || type_argument ||
                 (!qualifier_dependent &&
                  names.declared_only_as_member_type_template(name));
         else
@@ -1181,13 +1214,22 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool definition = (!facts.type_specifier_seq || facts.definitions_parsed) &&
                       (final_ || at(PreprocessingOpOrPunc::LeftBrace) ||
                        at(PreprocessingOpOrPunc::Colon));
+    /* ([impl.clang]: reported, and the class befriended as one named) */
+    if (definition && facts.friend_ && name &&
+        at(PreprocessingOpOrPunc::LeftBrace)) {
+        violation("cannot define a type in a friend declaration",
+                  "class.friend", position);
+        for (unsigned skipped = group_end(0); skipped; skipped--)
+            consume();
+        definition = false;
+    }
+    if (definition && facts.friend_)
+        return violates("cannot define a type in a friend declaration",
+                        "class.friend", facts.friend_at);
     if (definition) {
         /* [class.friend]/2: "A class shall not be defined in a friend
            declaration." */
-        if (facts.friend_)
-            return violates("no class defined in a friend declaration",
-                            "class.friend", facts.friend_at);
-        if (qualifier)
+        if (qualifier && !facts.friend_)
             finish_node(SyntaxKind::ClassHeadName, name_mark, name_first);
         if (final_) {
             /* N3272 (C++11); before it [ext.clang] clang's extension: P9 */
@@ -1315,7 +1357,10 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         names.declare_in(names.nearest_namespace_or_block(), name,
                          NameKind::TypeName, region);
     }
-    if (!qualifier && !template_id && !facts.friend_ &&
+    /* (`friend class X;` declares no X; friend class X *f(); names X as any
+       other function's declaration does) */
+    bool befriended = facts.friend_ && at(PreprocessingOpOrPunc::Semicolon);
+    if (!qualifier && !template_id && !befriended &&
         ((found != NameKind::TypeName && found != NameKind::TemplateName) ||
          hides)) {
         /* the class's region, empty until a class-specifier defines it

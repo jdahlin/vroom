@@ -9,6 +9,7 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "../overload/enable-if.h"
 #include "lambda.h"
 #include "../../context/specializations.h"
 #include "../overload/overloaded-address.h"
@@ -43,61 +44,10 @@ Analysed<Qualifier>
 ExpressionRules::object_qualifier(NestedNameSpecifier written,
                                   Expression object)
 {
-    ScratchFrame<SyntaxElement> names(context.scratch);
-    syntax::NestedNameParts parts =
-        syntax::nested_name_components(SyntaxRef(written), &names);
     Type type = object.type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
-    auto c = type.as_class();
-    if (c && c->is_defined() && names.size() == 1 && !parts.global &&
-        names[0].is_identifier()) {
-        auto member = MemberLookupRules(context).lookup(
-            *c, context.name(names[0]), names[0]);
-        if (!member)
-            return member.failure();
-        if (auto first = member->found.first()) {
-            Optional<Class> named = first->as_class();
-            Optional<Enumeration> enumeration = first->as_enumeration();
-            if (auto aliased = first->as_type_alias()) {
-                named = aliased->as_class();
-                enumeration = aliased->as_enumeration();
-                /* [temp.dep.type]/9, [temp.dep.expr]/5: a typedef-name of
-                   a type the arguments decide qualifies as the
-                   instantiation finds it */
-                if (!named && !enumeration && aliased->is_dependent())
-                    return Qualifier{.region = {},
-                                     .dependent = *aliased,
-                                     .written = {.levels = 1}};
-            }
-            if (enumeration)
-                return Qualifier{
-                    .region = QualifiedRegion::of_enumeration(*enumeration),
-                    .dependent = {},
-                    .written = {.levels = 1}};
-            if (!named)
-                return context.not_yet(written, "class.qual",
-                                       "a member of this qualifier");
-            return Qualifier{.region = QualifiedRegion::of_class(*named),
-                             .dependent = {},
-                             .written = {.levels = 1}};
-        }
-    }
-    /* [basic.lookup.qual]: of a dependent object's class, a name that no
-       unqualified lookup finds is looked up there, in each instantiation */
-    if (type.is_dependent() && names.size() == 1 && !parts.global &&
-        names[0].is_identifier()) {
-        Name name = context.name(names[0]);
-        auto found = NameLookup(context).unqualified(name, names[0]);
-        if (!found)
-            return found.failure();
-        if (found->empty())
-            return Qualifier{.region = {},
-                             .dependent = context.dependent_name_type(
-                                 Type::placeholder(), name),
-                             .written = {.levels = 1}};
-    }
-    auto named = qualifier(context, written);
+    auto named = qualifier(context, written, false, none_value, type);
     if (!named)
         return named.failure();
     if (!named->dependent &&
@@ -148,6 +98,21 @@ static Optional<Type> always_pointer(Expression object)
     if (type.as_pointer())
         return type;
     return none_value;
+}
+
+/* [basic.lookup.classref]/1: whether the entire postfix-expression's
+   context has a class template of the name `id`: a < after it is no
+   operator, whatever class the object has */
+bool ExpressionRules::names_class_template(SyntaxElement id)
+{
+    if (!id.is_identifier())
+        return false;
+    Diagnostics::Trap trap(context);
+    auto found = NameLookup(context).unqualified(context.name(id), id);
+    if (!found)
+        return false;
+    auto first = found->first();
+    return first && injected_template(*first);
 }
 
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
@@ -234,6 +199,11 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         waits = found->dependent;
     }
     if (waits) {
+        if (parts.template_id && !names_class_template(id))
+            if (Checked keyword =
+                    DeclarationRules(context).after_template_keyword(id);
+                !keyword)
+                return keyword.failure();
         Type qualifier = Type::placeholder();
         if (naming)
             qualifier = Type::of_class(*naming);
@@ -383,8 +353,19 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
        consists of two component sets: the declaration set, a set of
        members named f; and the subobject set" */
     LookupResult found;
+    /* [temp.dep.type]/9: an object of a class with a dependent base, outside
+       the class: an unknown specialization's member, which another base may
+       have too */
+    if (class_->is_pattern() && class_->dependent_base_count() && !naming) {
+        bool inside = false;
+        for (Optional<Scope> at = context.scope(); at; at = at->enclosing())
+            inside = inside || *at == class_->members();
+        if (!inside)
+            return dependent;
+    }
     if (conversion) {
-        auto named = conversion_lookup(member, *class_, *conversion);
+        auto named =
+            conversion_lookup(member, *class_, *conversion, type.qualifiers());
         if (!named)
             return named.failure();
         found = *named;
@@ -422,8 +403,9 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
                         .through = through};
 }
 
-Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
-                                                          Type type)
+Analysed<LookupResult>
+ExpressionRules::conversion_lookup(Location at, Class c, Type type,
+                                   Optional<CvQualifiers> object)
 {
     OwnedArray<Declaration> found;
     if (Checked known = UserConversionRules(context, true).visible(c, found);
@@ -435,10 +417,11 @@ Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
     /* [temp.deduct.conv]: a conversion function template, deduced for the
        type named */
     Optional<Function> deduced;
+    Optional<Template> best;
     TemplateRules templates(context);
     for (Declaration d : found) {
         auto of = d.as_template();
-        if (!of)
+        if (!of || type.has_placeholder())
             continue;
         templates.called_at = at;
         auto made = templates.conversion_candidate(*of, type);
@@ -446,10 +429,30 @@ Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
             return made.failure();
         if (!*made || (*made)->declared_return_type() != type)
             continue;
-        if (deduced)
+        /* [over.match.best]/2.1: called on `object`, the function whose
+           implicit object parameter adds the fewest qualifiers to it */
+        if (object) {
+            CvQualifiers own = (*made)->object_qualifiers();
+            if (!((own | *object) == own))
+                continue;
+            if (deduced) {
+                CvQualifiers other = deduced->object_qualifiers();
+                bool more = (own | other) == own;
+                bool less = (own | other) == other;
+                if (more && !less)
+                    continue;
+                if (less && !more)
+                    best = none_value;
+            }
+        }
+        /* [temp.func.order]/2 */
+        if (best && templates.more_specialized_conversion(*best, *of))
+            continue;
+        if (best && !templates.more_specialized_conversion(*of, *best))
             return context.not_yet(at, "temp.deduct.conv",
                                    "a conversion-function-id that several "
                                    "templates match");
+        best = *of;
         deduced = **made;
     }
     if (deduced)
@@ -539,6 +542,11 @@ ExpressionRules::member_expression(const MemberLookup &member)
         return property_node(member.place, *property, member.object);
     }
     auto data_member = member.found.first()->as_data_member();
+    if (!member.found.first()->as_function())
+        if (Checked usable =
+                available(context, member.place, *member.found.first());
+            !usable)
+            return usable.failure();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(
                 member.place, *data_member, *member.object.type().as_class(),
@@ -578,7 +586,8 @@ ExpressionRules::member_expression(const MemberLookup &member)
             return variable.failure();
         named = Expression(new (context) VariableName(member.place, *variable));
     } else if (auto variable = member.found.first()->as_variable()) {
-        if (Checked defined = TemplateRules(context).variable_named(*variable);
+        if (Checked defined =
+                TemplateRules(context).variable_named(*variable, member.place);
             !defined)
             return defined.failure();
         named = Expression(new (context) VariableName(member.place, *variable));
@@ -597,13 +606,24 @@ ExpressionRules::member_expression(const MemberLookup &member)
         if (function->kind() == ExpressionKind::Name)
             named = *function;
     }
+    /* (one static member function named by an instantiation) */
+    uint32_t declarations = 0;
+    for (Declaration d : member.found) {
+        (void)d;
+        declarations++;
+    }
+    if (auto f = member.found.first()->as_function();
+        f && !named && declarations == 1 && !f->object_class()) {
+        auto function = function_value(member.place, *f);
+        if (!function)
+            return function.failure();
+        named = *function;
+    }
     if (named) {
-        /* (in an instantiation its definition's access held, [temp.res]) */
-        if (member.member)
-            if (Checked checked = AccessRules(context).accessible_found(
-                    member.member, member.found);
-                !checked)
-                return checked.failure();
+        if (Checked checked = AccessRules(context).accessible_found(
+                member.place, member.found);
+            !checked)
+            return checked.failure();
         /* (an object named, or *this, has nothing to evaluate) */
         Expression object = member.object;
         while (object.kind() == ExpressionKind::Member &&
@@ -615,6 +635,11 @@ ExpressionRules::member_expression(const MemberLookup &member)
             return *named;
         return new (context) CommaResult(member.place, member.object, *named);
     }
+    /* (the call's operand is taken where the call is) */
+    if (!data_member && member.found.all_functions())
+        return context.ill_formed(member.place, "expr.ref",
+                                  "reference to non-static member function "
+                                  "must be called");
     if (!data_member)
         return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "
@@ -677,6 +702,42 @@ Expression ExpressionRules::to_member_class(Expression object,
     return new (context) BaseSubobject(object, owner);
 }
 
+/* a default argument of a function declared in a block names `this` here, in
+   no function defined within it */
+bool ExpressionRules::this_in_default_argument() const
+{
+    if (!context.within.in_default_argument ||
+        !context.within.default_argument_of)
+        return false;
+    Scope declared = *context.within.default_argument_of;
+    bool within = false;
+    bool in_block = false;
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+        within = within || *s == declared;
+        /* (a function's own block is met first when it is in the argument) */
+        if (!within && s->function() && !context.active_lambda())
+            return false;
+        in_block = in_block || (within && s->kind() == ScopeKind::Block);
+    }
+    return within && in_block;
+}
+
+/* a class defined in a member function's block is analysed, and none of its
+   members' declarators or initializers: the function's object is not its */
+bool ExpressionRules::in_class_of_function() const
+{
+    if (context.declarator_object() || context.enclosing_initializer_class())
+        return false;
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+        if (s->function())
+            return false;
+        auto owner = s->owner();
+        if (s->kind() == ScopeKind::Class && owner && owner->as_class())
+            return !owner->as_class()->is_closure();
+    }
+    return false;
+}
+
 /* [expr.prim.this]/1: "The keyword this names a pointer to the object for
    which a non-static member function ([class.this]) is invoked"; /2: "If
    a declaration declares a member function or member function template of
@@ -685,6 +746,12 @@ Expression ExpressionRules::to_member_class(Expression object,
    of the function-definition, member-declarator, or declarator." */
 Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
+    /* [dcl.fct.default]/8: "The keyword this may not appear in a default
+       argument of a member function"; nor of a function declared in one's
+       block */
+    if (!context.active_lambda() && this_in_default_argument())
+        return context.ill_formed(at, "dcl.fct.default",
+                                  "default argument references 'this'");
     auto pointer = LambdaRules(context).this_pointer(at);
     if (!pointer)
         return pointer.failure();

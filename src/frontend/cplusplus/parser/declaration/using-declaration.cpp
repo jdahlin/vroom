@@ -21,10 +21,32 @@
 namespace cplusplus
 {
 
+/* [ext:clang_using_declarator_attributes]: an attribute-specifier-seq, the
+   tokens up to `using`, before a using-declaration; an alias-declaration
+   has its own after the identifier ([dcl.pre]/1) */
+NodeIndex Parser::attributed_using_declaration(unsigned using_)
+{
+    if (!tokens.files.behavior.sema2)
+        return beyond_this_step();
+    if (at(StandardKeyword::Enum, using_ + 1) ||
+        (at_identifier(using_ + 1) &&
+         (at(PreprocessingOpOrPunc::Equal, using_ + 2) ||
+          at_attribute_specifier(using_ + 2))))
+        return violates_whatever_the_names(
+            "an attribute-specifier-seq after an alias-declaration's "
+            "identifier",
+            "dcl.pre", position);
+    return using_declaration();
+}
+
 NodeIndex Parser::using_declaration()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
+    if (at_attribute_specifier() || at_gnu_attribute())
+        attribute_specifier_seq();
+    if (failed())
+        return 0;
     add_token(); /* using */
     if (!comma_list(
             SyntaxKind::UsingDeclaratorList, [this] { using_declarator(); },

@@ -1,0 +1,42 @@
+sema2-lambda-signatures.cpp:5:43: error: no member 'J' in 'n1::P'; it has not yet been instantiated [temp.inst]
+sema2-lambda-signatures.cpp:5:111: note: not-yet-instantiated member is declared here
+sema2-lambda-signatures.cpp:6:10: note: in instantiation of template class 'n1::P<int>' requested here
+sema2-lambda-signatures.cpp:11:39: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-lambda-signatures.cpp:11:39: note: non-constexpr function 'f' cannot be used in a constant expression
+sema2-lambda-signatures.cpp:10:43: note: declared here
+sema2-lambda-signatures.cpp:17:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-lambda-signatures.cpp:17:24: note: non-constexpr function 'f' cannot be used in a constant expression
+sema2-lambda-signatures.cpp:15:60: note: declared here
+sema2-lambda-signatures.cpp:21:42: error: recursive evaluation of default argument [dcl.fct.default]
+sema2-lambda-signatures.cpp:25:55: error: use of default argument to function 'h' that is declared later in class 'n5::C' [dcl.fct.default]
+sema2-lambda-signatures.cpp:25:86: note: default argument declared here
+sema2-lambda-signatures.cpp:30:36: error: invalid operands to binary expression ('n6::CV' and 'n6::CI') [expr.compound]
+sema2-lambda-signatures.cpp:30:51: error: invalid operands to binary expression ('n6::CV' and 'n6::CV') [expr.compound]
+sema2-lambda-signatures.cpp:35:33: error: variable 'b' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:34:23: note: 'b' declared here
+sema2-lambda-signatures.cpp:35:11: note: lambda expression begins here
+sema2-lambda-signatures.cpp:35:33: error: variable 'b' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:34:23: note: 'b' declared here
+sema2-lambda-signatures.cpp:35:11: note: lambda expression begins here
+sema2-lambda-signatures.cpp:37:12: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:35:11)::operator()' requested here
+sema2-lambda-signatures.cpp:39:16: error: variable 'a' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:34:16: note: 'a' declared here
+sema2-lambda-signatures.cpp:38:37: note: lambda expression begins here
+sema2-lambda-signatures.cpp:39:16: error: variable 'a' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:34:16: note: 'a' declared here
+sema2-lambda-signatures.cpp:38:37: note: lambda expression begins here
+sema2-lambda-signatures.cpp:38:37: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:37)::operator()' requested here
+sema2-lambda-signatures.cpp:40:12: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:11)::operator()' requested here
+sema2-lambda-signatures.cpp:50:93: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+sema2-lambda-signatures.cpp:54:112: error: cannot initialize a variable of type 'int *' with an lvalue of type 'int' [dcl.init]
+sema2-lambda-signatures.cpp:54:127: error: cannot initialize a variable of type 'bool *' with an lvalue of type 'bool' [dcl.init]
+sema2-lambda-signatures.cpp:58:50: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+sema2-lambda-signatures.cpp:58:89: note: while substituting deduced template arguments into function template 's'
+sema2-lambda-signatures.cpp:62:55: error: use of default argument to function 'h' that is declared later in class 'n12::C' [dcl.fct.default]
+sema2-lambda-signatures.cpp:62:86: note: default argument declared here
+sema2-lambda-signatures.cpp:66:42: error: recursive evaluation of default argument [dcl.fct.default]
+sema2-lambda-signatures.cpp:71:15: error: non-local lambda expression cannot have a capture-default [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:72:21: error: non-local lambda expression cannot have a capture-default [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:78:44: error: non-local lambda expression cannot have a capture-default [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:79:31: error: non-local lambda expression cannot have a capture-default [expr.prim.lambda.capture]
+sema2-lambda-signatures.cpp:75:43: error: non-local lambda expression cannot have a capture-default [expr.prim.lambda.capture]

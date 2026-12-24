@@ -23,6 +23,29 @@ static bool same_bound_or_unknown(ArrayType a, ArrayType b)
     return !a.has_bound() || !b.has_bound() || a.bound() == b.bound();
 }
 
+/* whether two similar types agree on which of their arrays have a bound */
+bool same_bounds(Type a, Type b)
+{
+    while (true) {
+        auto aa = a.as_array();
+        auto ab = b.as_array();
+        if (aa && ab) {
+            if (aa->has_bound() != ab->has_bound())
+                return false;
+            a = aa->element();
+            b = ab->element();
+        } else if (a.as_pointer() && b.as_pointer()) {
+            a = a.as_pointer()->pointee();
+            b = b.as_pointer()->pointee();
+        } else if (a.as_member_pointer() && b.as_member_pointer()) {
+            a = a.as_member_pointer()->member_type();
+            b = b.as_member_pointer()->member_type();
+        } else {
+            return true;
+        }
+    }
+}
+
 bool similar_types(Type a, Type b)
 {
     for (;;) {

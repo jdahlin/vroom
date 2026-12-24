@@ -1,0 +1,5 @@
+sema2-unsatisfied-assignment.cpp:22:5: error: no matching function for call to 'f' [over.match.viable]
+sema2-unsatisfied-assignment.cpp:23:5: error: no matching function for call to 'g' [over.match.viable]
+sema2-unsatisfied-assignment.cpp:18:19: error: assigning to 'int' from incompatible type 'void' [expr.ass]
+sema2-unsatisfied-assignment.cpp:24:5: error: no matching function for call to 'g' [over.match.viable]
+sema2-unsatisfied-assignment.cpp:18:19: error: assigning to 'int' from incompatible type 'void' [expr.ass]

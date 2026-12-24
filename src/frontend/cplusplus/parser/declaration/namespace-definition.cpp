@@ -103,6 +103,15 @@ NodeIndex Parser::namespace_definition()
         names.enter_namespace(0, inline_);
         entered++;
     }
+    /* [namespace.def]: an attribute-specifier-seq is before the name */
+    if (at(PreprocessingOpOrPunc::LeftBracket) &&
+        attribute_specifier_seq_end(0)) {
+        diagnostics.issue(DiagnosticId::ParseMisplacedAttributes,
+                          tokens.location(position));
+        attribute_specifier_seq();
+        if (failed())
+            return 0;
+    }
     /* [ext.gnu] GCC's attributes of a namespace follow its name
        (namespace std __attribute__ ((__visibility__ ("default"))) { ...) */
     if (kind == SyntaxKind::NestedNamespaceDefinition && at_gnu_attribute())

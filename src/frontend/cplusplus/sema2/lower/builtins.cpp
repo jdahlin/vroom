@@ -255,6 +255,22 @@ Value BuiltinCode::rotate(BuiltinOperand of, BuiltinOperand count, bool right)
 Value BuiltinCode::overflow(Binary o, BuiltinOperand x, BuiltinOperand y,
                             Value at, Scalar to)
 {
+    /* [impl.clang] a bool holds one bit: the 64-bit result's lowest, the
+       others an overflow */
+    if (to == Scalar::Bool) {
+        Value whole{};
+        Value over = b.mixed_overflow(
+            o,
+            {.value = b.convert(x.value, x.scalar, Scalar::I64),
+             .is_signed = codegen::gen::scalar_is_signed(x.scalar)},
+            {.value = b.convert(y.value, y.scalar, Scalar::I64),
+             .is_signed = codegen::gen::scalar_is_signed(y.scalar)},
+            Scalar::U64, whole);
+        Value low = op(Binary::And, whole, word(1));
+        b.store({.address = at, .scalar = to, .align = 1},
+                b.convert(low, Scalar::I64, to));
+        return op(Binary::Or, over, b.compare(Compare::Ne, whole, low, false));
+    }
     bool to_signed = codegen::gen::scalar_is_signed(to);
     bool x_signed = codegen::gen::scalar_is_signed(x.scalar);
     bool y_signed = codegen::gen::scalar_is_signed(y.scalar);

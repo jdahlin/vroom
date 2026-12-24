@@ -118,6 +118,12 @@ void DeclarationRules::unnamed_namespace_definition(
     if (!attributes(context, syntax::unnamed_namespace_attributes(written),
                     AttributeSubject::Namespace))
         return;
+    /* [basic.link]/4: "An unnamed namespace or a namespace declared directly or
+       indirectly within an unnamed namespace has internal linkage", which
+       [module.interface]/3 exports no name of (clang's words) */
+    if (context.exports())
+        context.ill_formed(written, "module.interface",
+                           "anonymous namespaces cannot be exported");
     bool inline_ = syntax::namespace_is_inline(written);
     Scope here = context.scope();
     /* "all occurrences of unique in a translation unit are replaced by the

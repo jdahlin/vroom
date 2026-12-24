@@ -4,8 +4,8 @@
  * __PRETTY_FUNCTION__ and the model does not keep: typedef-names, a class
  * template's injected-class-name as "C<T>", const and volatile first, an
  * array parameter as a pointer, no parameter name or default argument.
- * Read from the declaration's syntax.  A parameter of function type and an
- * unusual declarator are not followed.
+ * Read from the declaration's syntax.  An unusual declarator is not
+ * followed.
  */
 #include "written-signature.h"
 #include "frontend/cplusplus/syntax-parts.h"
@@ -176,18 +176,35 @@ static bool written_base(Context &context, SyntaxElement seq,
 static bool written_parameters(Context &context, SyntaxElement list,
                                Optional<Class> injected, DiagnosticText &out);
 
+/* what a parameter's declarator has besides the text written of it */
+struct WrittenShape {
+    /* more of the declarator follows its outermost part */
+    bool followed = false;
+    /* the ellipsis of a function parameter pack, which clang prints after
+       the whole type: T (&)[3]... */
+    bool pack = false;
+};
+
+/* a noptr-declarator or a noptr-abstract-declarator */
+static bool is_noptr(SyntaxElement d)
+{
+    return d.is(SyntaxKind::NoptrDeclarator) ||
+           d.is(SyntaxKind::NoptrAbstractDeclarator);
+}
+
 /* the declarator of a parameter (or a return type's ptr-operators), its
-   name left out; `array`: set for a declarator whose outermost part is an
-   array (a parameter's, which is adjusted to a pointer) */
+   name left out.  `top`: `d` holds the declarator's outermost part, the
+   one next to its name, an array or a function of which is adjusted to a
+   pointer ([dcl.fct]/5) */
 static bool written_declarator(Context &context, SyntaxElement d,
                                Optional<Class> injected, DiagnosticText &out,
-                               bool top, bool &array)
+                               bool top, WrittenShape &shape)
 {
     if (d.is_token()) {
         if (d.is_identifier())
             return true;
         if (token_is(context, d.token(), "..."))
-            join(out, "...", 3);
+            shape.pack = true;
         else
             join_token(context, d.token(), out);
         return true;
@@ -197,10 +214,8 @@ static bool written_declarator(Context &context, SyntaxElement d,
         return true;
     }
     if (d.is(SyntaxKind::ParametersAndQualifiers)) {
-        /* a function type's parameters ((*)(int)); a parameter of function
-           type, adjusted to a pointer, is not followed */
         if (top)
-            return false;
+            out.append("(*)");
         DiagnosticText list;
         if (!written_parameters(context, d, injected, list))
             return false;
@@ -220,19 +235,25 @@ static bool written_declarator(Context &context, SyntaxElement d,
             grouped = true;
     OwnedArray<SyntaxElement> parts;
     listed_elements(d, parts);
+    /* (the next part of this noptr-declarator is next to the name) */
+    bool outermost = top && is_noptr(d) && !grouped;
     for (uint32_t i = 0; i < parts.size(); i++) {
         SyntaxElement c = parts[i];
         if (c.is_token() && token_is(context, c.token(), "[")) {
-            brackets = true;
-            if (top && d.is(SyntaxKind::NoptrDeclarator) && !grouped) {
-                array = true;
+            if (outermost) {
+                outermost = false;
                 /* the bound is dropped with the adjustment */
                 while (i < parts.size() &&
                        !(parts[i].is_token() &&
                          token_is(context, parts[i].token(), "]")))
                     i++;
+                if (shape.followed || i + 1 < parts.size())
+                    out.append("(*)");
+                else
+                    join(out, "*", 1);
                 continue;
             }
+            brackets = true;
             join(out, "[", 1);
             continue;
         }
@@ -253,14 +274,18 @@ static bool written_declarator(Context &context, SyntaxElement d,
             out.append(")");
             continue;
         }
-        /* (the outermost part is the noptr-declarator of the name, under
-           ptr-operators: a group's inner declarator, or the function type
-           after it, is not) */
-        bool inner_top = top && !c.is(SyntaxKind::PtrOperator) &&
-                         (d.is(SyntaxKind::PtrDeclarator) ||
-                          (d.is(SyntaxKind::NoptrDeclarator) && !grouped));
-        if (!written_declarator(context, c, injected, out, inner_top, array))
+        /* (what follows a group, or an inner noptr-declarator, is not the
+           outermost part) */
+        bool inner_top = top && !c.is(SyntaxKind::PtrOperator);
+        if (c.is(SyntaxKind::ParametersAndQualifiers))
+            inner_top = outermost;
+        if (is_noptr(c)) {
+            outermost = false;
+            shape.followed = !grouped && i + 1 < parts.size();
+        }
+        if (!written_declarator(context, c, injected, out, inner_top, shape))
             return false;
+        shape.followed = false;
     }
     return true;
 }
@@ -287,18 +312,48 @@ static bool written_parameter(Context &context, SyntaxElement p,
     if (!written_base(context, seq, injected, base))
         return false;
     DiagnosticText d;
-    bool array = false;
+    WrittenShape shape;
     if (declarator &&
-        !written_declarator(context, declarator, injected, d, true, array))
+        !written_declarator(context, declarator, injected, d, true, shape))
         return false;
-    if (array)
-        join(d, "*", 1);
     out.append(base);
     if (!d.empty()) {
-        if (d.first() != '.')
-            out.append(" ");
+        out.append(" ");
         out.append(d);
     }
+    if (shape.pack)
+        out.append("...");
+    return true;
+}
+
+/* the type-id of a trailing-return-type, false for one whose declarator
+   surrounds its name */
+static bool written_type_id(Context &context, SyntaxElement trailing,
+                            Optional<Class> injected, DiagnosticText &out)
+{
+    SyntaxElement id;
+    for (SyntaxElement c : trailing.elements())
+        id = c;
+    SyntaxElement declarator;
+    if (id.is(SyntaxKind::TypeId)) {
+        SyntaxElement seq;
+        for (SyntaxElement c : id.elements())
+            if (!seq)
+                seq = c;
+            else
+                declarator = c;
+        id = seq;
+    }
+    if (!written_base(context, id, injected, out))
+        return false;
+    if (!declarator)
+        return true;
+    DiagnosticText d;
+    join_element(context, declarator, d);
+    if (d.first() != '*' && d.first() != '&')
+        return false;
+    out.append(" ");
+    out.append(d);
     return true;
 }
 
@@ -391,7 +446,7 @@ struct DeclaredSyntax {
     SyntaxElement seq;
     DiagnosticText operators;
     SyntaxElement parameters;
-    bool trailing = false;
+    SyntaxElement trailing;
 };
 
 /* [class.conv.fct]/1: the type a conversion function's name writes, its
@@ -441,7 +496,7 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
             if (d.is(SyntaxKind::LambdaDeclarator)) {
                 for (SyntaxElement part : d.elements())
                     if (part.is(SyntaxKind::TrailingReturnType))
-                        out.trailing = true;
+                        out.trailing = part;
                 out.parameters = d;
             }
         return true;
@@ -479,7 +534,7 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
         SyntaxElement inner;
         for (SyntaxElement part : declarator.elements()) {
             if (part.is(SyntaxKind::TrailingReturnType))
-                out.trailing = true;
+                out.trailing = part;
             else if (part.is(SyntaxKind::PtrDeclarator) ||
                      part.is(SyntaxKind::NoptrDeclarator))
                 inner = part;
@@ -508,14 +563,14 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     }
     for (SyntaxElement c : declarator.elements()) {
         if (c.is(SyntaxKind::TrailingReturnType))
-            out.trailing = true;
+            out.trailing = c;
         /* a function returning a pointer to function, (*f(int))(char) */
         if (c.is_token() && token_is(context, c.token(), "("))
             return false;
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             for (SyntaxElement part : c.elements())
                 if (part.is(SyntaxKind::TrailingReturnType))
-                    out.trailing = true;
+                    out.trailing = part;
             out.parameters = c;
         }
     }
@@ -546,13 +601,13 @@ bool written_signature(Context &context, Function function,
     /* [impl.clang] a lambda's call operator in a member of a class
        template prints as one without a trailing return type ("auto
        C<int>::(lambda)::operator()(int) const [T = int]") */
-    if (declared.trailing && lambda && !function.specialization())
-        declared.trailing = false;
+    if (declared.trailing && lambda)
+        declared.trailing = SyntaxElement();
     if (declared.trailing) {
-        /* (which may name the parameters) */
-        if (function.specialization() || injected)
-            return false;
         out.denoted = true;
+        if (function.specialization() || injected)
+            out.trailing_followed = written_type_id(context, declared.trailing,
+                                                    injected, out.result);
         return true;
     }
     if (!declared.seq) {

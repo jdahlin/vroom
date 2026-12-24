@@ -102,10 +102,52 @@ InitializationRules::designated_part(SyntaxElement designation,
     return new (context) DesignatedNode(designation, clause, element);
 }
 
+/* [ext:gnu_designated_initializers] what [dcl.init.aggr]/3.1 has not of C99's
+   designators, each once a list */
+void InitializationRules::c99_designators(
+    const ScratchFrame<syntax::ListClause> &written)
+{
+    Optional<Location> designated, plain;
+    bool nested = false, array = false;
+    for (syntax::ListClause one : written) {
+        if (!one.designation) {
+            if (!plain)
+                plain = context.location(one.item);
+            continue;
+        }
+        Location at = context.location(one.designation);
+        if (!designated)
+            designated = at;
+        ScratchFrame<syntax::DesignatorParts> parts(context.scratch);
+        syntax::list_designators(one.designation, &parts);
+        if (parts.size() > 1 && !nested) {
+            nested = true;
+            context.extension_warning(at, "c99-designator",
+                                      "nested designators are a C99 extension");
+        }
+        for (syntax::DesignatorParts part : parts) {
+            if (part.identifier || array)
+                continue;
+            array = true;
+            context.extension_warning(context.location(part.first),
+                                      "c99-designator",
+                                      "array designators are a C99 extension");
+        }
+    }
+    if (designated && plain) {
+        context.extension_warning(
+            *designated, "c99-designator",
+            "mixture of designated and non-designated initializers in the "
+            "same initializer list is a C99 extension");
+        context.note(*plain, "first non-designated initializer is here");
+    }
+}
+
 Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
 {
     ScratchFrame<syntax::ListClause> written(context.scratch);
     syntax::list_clauses(SyntaxRef(list), &written);
+    c99_designators(written);
     ScratchFrame<Expression> clauses(context.scratch);
     /* the clauses are independent of each other */
     Failures failures;
@@ -328,12 +370,18 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     if (count != 1)
         return context.ill_formed(list.where(), "dcl.init.list",
                                   "excess elements in scalar initializer");
-    /* (`int i = {{1}}`: [over.ics.list]/9 has it only as clang does, with
-       a warning) */
-    if (!single)
-        return context.not_yet(list.where(), "dcl.init.list",
-                               "a braced-init-list for a scalar in a "
-                               "braced-init-list");
+    /* [impl.clang]: `int i = {{1}}` is a warning, no conversion of an
+       overload's argument and a substitution failure */
+    if (!single) {
+        Expression inner = list.argument(0);
+        static constexpr const char *message =
+            "too many braces around scalar initializer";
+        if (context.errors_trapped())
+            return context.ill_formed(inner.where(), "dcl.init.list", message);
+        context.extension_warning(inner.where(),
+                                  "many-braces-around-scalar-init", message);
+        return list_initialize(destination, inner, copy);
+    }
     /* /3.8: "Otherwise, if T is an enumeration with a fixed underlying type
        ([dcl.enum]), the initializer-list has a single element v, and the
        initialization is direct-list-initialization, the object is
@@ -372,9 +420,13 @@ Analysed<Expression> InitializationRules::reference_list_initialize(
 {
     ReferenceType reference = *destination.as_reference();
     Type referred = reference.referred();
+    if (single && single->kind() == ExpressionKind::OverloadSet)
+        return copy_initialize(destination, *single);
     if (single) {
         Type from = single->type();
+        /* (a function's list is of the function, or of its overload set) */
         bool related =
+            referred.as_function_type() ||
             context.unqualified(referred) == context.unqualified(from) ||
             derived_to_base(from, referred);
         if (related)
@@ -408,7 +460,7 @@ Analysed<Expression> InitializationRules::reference_list_initialize(
    initializer list, and the std::initializer_list<E> object is constructed
    to refer to that array."  The object is modelled as the initialization
    of the library class's two members ([support.initlist]: a pointer and a
-   length) */
+   length, or, as Microsoft's, two pointers) */
 Analysed<Expression>
 InitializationRules::initializer_list_object(Class c, Type element,
                                              Expression list)
@@ -421,12 +473,26 @@ InitializationRules::initializer_list_object(Class c, Type element,
     Optional<PointerType> begin;
     if (members.size() == 2)
         begin = members[0].as_data_member()->type().as_pointer();
-    if (!begin || !members[1].as_data_member()->type().is_integral() ||
-        !(context.unqualified(begin->pointee()) ==
-          context.unqualified(element)))
-        return context.not_yet(at, "support.initlist",
-                               "a std::initializer_list of other members than "
-                               "a pointer and a length");
+    bool modelled =
+        begin && begin->pointee().is_const() &&
+        context.unqualified(begin->pointee()) == context.unqualified(element);
+    Type length = Type::fundamental(context.size_type());
+    if (modelled) {
+        Type second = members[1].as_data_member()->type();
+        if (second.is_integral())
+            length = second.unqualified();
+        else
+            modelled = second.unqualified() ==
+                       members[0].as_data_member()->type().unqualified();
+    }
+    /* [impl.clang] */
+    if (!modelled)
+        return context.ill_formed(
+            Declaration(c).where(), "support.initlist",
+            "'{}' layout not recognized. Must be a non-polymorphic class type "
+            "with no bases and two fields: a 'const E *' and either another "
+            "'const E *' or a 'std::size_t'",
+            Type::of_class(c));
     uint32_t count = list.argument_count();
     ScratchFrame<Expression> elements(context.scratch);
     Failures failures;
@@ -442,9 +508,8 @@ InitializationRules::initializer_list_object(Class c, Type element,
     }
     if (failures)
         return failures.failed();
-    Type pointer = begin->type().unqualified();
-    Type length = members[1].as_data_member()->type().unqualified();
     ScratchFrame<Expression> listed(context.scratch);
+    Type pointer = begin->type().unqualified();
     if (count == 0) {
         auto null = value_initialize(pointer, at);
         if (!null)

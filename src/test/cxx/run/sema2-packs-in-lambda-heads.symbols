@@ -1,0 +1,22 @@
+_Z1fIcEvv weak comdat
+_Z1fIiEvv global
+_Z1fv global
+_Z4madeIJLi1ELi2ELi3EEE local
+_Z5sizesIJicEEDav weak comdat
+_Z6listedIcE global
+_Z6listedIsE weak comdat
+_Z6valuesIJLi1ELi2ELi3EEEiv weak comdat
+_Z8defaultsIJicdEEiDpT_ weak comdat
+_ZN5SizedIcE5whichIcEEiT_QeqstTL0__stS2_ weak comdat
+_ZN5SizedIdE5whichIdEEiT_QeqstTL0__stS2_ weak comdat
+_ZN6HolderIiEC2Ei weak comdat
+_ZZ4mainENK3$_0clEi local
+_ZZ5sizesIJicEEDavENKUlT_E0_clIcEEDaS0_ weak comdat
+_ZZ5sizesIJicEEDavENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZ6valuesIJLi1ELi2ELi3EEEivENKUlTnivE0_clILi2EEEDav weak comdat
+_ZZ6valuesIJLi1ELi2ELi3EEEivENKUlTnivE1_clILi3EEEDav weak comdat
+_ZZ6valuesIJLi1ELi2ELi3EEEivENKUlTnivE_clILi1EEEDav weak comdat
+_ZZ8defaultsIJicdEEiDpT_ENKUlTyT_E0_clIcEEDaS2_ weak comdat
+_ZZ8defaultsIJicdEEiDpT_ENKUlTyT_E1_clIdEEDaS2_ weak comdat
+_ZZ8defaultsIJicdEEiDpT_ENKUlTyT_E_clIiEEDaS2_ weak comdat
+main global

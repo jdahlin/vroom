@@ -23,12 +23,18 @@ class AllocationRules
     Checked declaration(SyntaxElement id, Name name, Type returns,
                         ParameterList parameters, bool static_,
                         SyntaxElement inline_ = {});
+    Checked implicit_exception(SyntaxElement id, Name name,
+                               ParameterList parameters);
     /* [replacement.functions]/2: `declared`, just declared, may be a
        replaceable function, which its handle then says */
     void recognize(Function declared);
     /* [basic.stc.dynamic]/2: the implicitly declared global functions
        (those with std::align_val_t once it is declared) */
     void implicit_declarations(Location at);
+    /* [impl.clang]: std::align_val_t, "implicitly declared" with the
+       aligned functions where a new-expression needs it and the program has
+       not declared it */
+    void declare_alignment(Location at);
     /* [expr.new]/12, [expr.delete]/9: the functions `name` finds in the
        scope of class `c`, when it has one and one is found, else in the
        global scope */
@@ -68,6 +74,8 @@ class AllocationRules
     bool new_extended(Type type) const;
 
   private:
+    Failed dependent_first_parameter(SyntaxElement id, Name name,
+                                     bool destroying, Type wanted);
     /* (chosen and usable, not yet instantiated) */
     Analysed<Function> selected(Deallocated of, Location at);
     Analysed<DestructorDeallocation> for_destructor(Class c, Location at);

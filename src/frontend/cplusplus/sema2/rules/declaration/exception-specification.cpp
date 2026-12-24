@@ -10,6 +10,7 @@
  * (C++20 has no dynamic-exception-specification; [diff.cpp17.except]/1
  * removed throw ( ), which clang still takes as noexcept(true) [impl.clang])
  */
+#include "../template/unexpanded-packs.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -19,6 +20,45 @@
 namespace cplusplus::sema2
 {
 
+/* [diff.cpp14.except]/1: a dynamic-exception-specification, which C++17
+   removed; its types are analysed all the same, the dependent ones again
+   where the exception specification is instantiated ([impl.clang]) */
+void DeclarationRules::dynamic_exceptions(SyntaxElement written,
+                                          FunctionParameters &list)
+{
+    Type truth = Type::fundamental(FundamentalType::Bool);
+    Optional<Expression> thrown;
+    ScratchFrame<syntax::ExceptionType> types(context.scratch);
+    syntax::exception_types(written, &types);
+    for (syntax::ExceptionType one : types) {
+        auto type = type_id(one.type);
+        if (!type || one.pack)
+            continue;
+        if (!expanded(context, *type, context.location(one.type),
+                      "exception type") ||
+            !type->is_dependent())
+            continue;
+        /* (what is false once its type is instantiated) */
+        std::array both{*type, *type};
+        Expression same = new (context)
+            TypeTraitExpression(one.type, truth, 0, TypeTraitKind::IsSame,
+                                {both.data(), both.size()});
+        Expression potentially = new (context)
+            UnaryExpression(one.type, UnaryOperator::Not, same, truth);
+        if (thrown)
+            potentially = new (context)
+                LogicalExpression(one.type, true, *thrown, potentially);
+        thrown = potentially;
+    }
+    if (thrown)
+        list.exception =
+            context.exception_specification({.state = ExceptionState::Dependent,
+                                             .expression = thrown->index()});
+    context.ill_formed(written, "diff.cpp14.except",
+                       "ISO C++17 does not allow dynamic exception "
+                       "specifications");
+}
+
 /* [except.spec]/2: "The noexcept-specifier noexcept without a
    constant-expression is equivalent to the noexcept-specifier
    noexcept(true)."  [class.mem]/6: of a member function, a complete-class
@@ -27,10 +67,6 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
                                              FunctionParameters &list,
                                              bool declares)
 {
-    list.noexcept_written = true;
-    if (!syntax::is_noexcept_specifier(written))
-        return context.not_yet(written, "except.spec",
-                               "a dynamic-exception-specification");
     list.noexcept_written = true;
     /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
        takes as noexcept(true) [impl.clang]) */
@@ -44,7 +80,7 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     if (declares)
         object = declarator_object(list);
     if (declares && declarator_of != DeclaratorOf::Other &&
-        pending_exceptions) {
+        declarator_of != DeclaratorOf::Typedef && pending_exceptions) {
         list.exception = context.exception_specification({});
         pending_exceptions->append({.specification = *list.exception,
                                     .argument = argument,
@@ -77,6 +113,10 @@ DeclarationRules::exception_specification(SyntaxElement argument)
     auto analysed = ExpressionRules(context).expression(argument);
     if (!analysed)
         return analysed.failure();
+    if (Checked checked =
+            expanded(context, *analysed, analysed->where(), "expression");
+        !checked)
+        return checked.failure();
     auto found = ExpressionRules(context).exception_specification(
         context.location(argument), *analysed);
     if (!found || checks.empty())
@@ -100,11 +140,16 @@ DeclarationRules::exception_specification(SyntaxElement argument)
 Checked DeclarationRules::explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers)
 {
-    specifiers.explicit_ = written;
+    if (Checked once = one_explicit(specifiers, written, true); !once)
+        return once;
     SyntaxElement condition = syntax::explicit_condition(written);
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
+    if (Checked checked =
+            expanded(context, *analysed, analysed->where(), "expression");
+        !checked)
+        return checked.failure();
     auto known = ExpressionRules(context).exception_specification(
         context.location(condition), *analysed, "explicit specifier argument");
     if (!known)
@@ -113,6 +158,25 @@ Checked DeclarationRules::explicit_specifier(ExplicitSpecifier written,
         specifiers.explicit_condition = *analysed;
     else
         specifiers.explicit_false = !known->non_throwing;
+    return done;
+}
+
+/* [impl.clang]: a repeated explicit is a warning, one with a condition an
+   error */
+Checked DeclarationRules::one_explicit(DeclSpecifiers &specifiers,
+                                       SyntaxElement specifier, bool condition)
+{
+    SyntaxElement earlier = specifiers.explicit_;
+    specifiers.explicit_ = specifier;
+    if (!earlier)
+        return done;
+    if (condition || !earlier.is_token())
+        return context.ill_formed(specifier, "dcl.fct.spec",
+                                  "duplicate '{}' declaration specifier",
+                                  "explicit");
+    context.extension_warning(
+        context.location(specifier), "duplicate-decl-specifier",
+        "duplicate '{}' declaration specifier", "explicit");
     return done;
 }
 
@@ -165,6 +229,13 @@ ExpressionRules::exception_specification(Location at, Expression argument,
                                       .expression = argument.index()};
     InitializationRules initialization(context);
     auto prvalue = initialization.pointer_value(argument);
+    /* [expr.const]/10: no boolean conversion from std::nullptr_t */
+    if (prvalue &&
+        prvalue->type().fundamental_type() == FundamentalType::StdNullptrT)
+        return context.ill_formed(at, "expr.const",
+                                  "conversion from '{}' to 'bool' is not "
+                                  "allowed in a converted constant expression",
+                                  prvalue->type());
     if (prvalue && !prvalue->type().is_integral()) {
         auto converted = contextually_converted(at, argument);
         if (!converted)

@@ -8,6 +8,9 @@
 #include "../../context/context.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
+#include "../../context/statement-nodes.h"
+
+#include <array>
 
 namespace cplusplus::sema2
 {
@@ -29,6 +32,26 @@ class ImpliedChecks
     bool empty() const
     {
         return list.size() == mark;
+    }
+
+    /* [dcl.typedef]/6: the redeclared typedef-names, each a condition of its
+       own: that its types are one */
+    template <class At>
+    void take_redeclared(At at, ScratchFrame<Statement> &conditions)
+    {
+        uint32_t kept = mark;
+        for (uint32_t i = mark; i < list.size(); i++) {
+            if (!list[i].redeclares) {
+                list[kept++] = list[i];
+                continue;
+            }
+            std::array types{list[i].type, *list[i].redeclares};
+            Expression same = new (context) TypeTraitExpression(
+                at, Type::fundamental(FundamentalType::Bool), 0,
+                TypeTraitKind::IsSame, {types.data(), types.size()});
+            conditions.append(new (context) StaticAssertNode(at, same, 0));
+        }
+        list.truncate(kept);
     }
 
     /* a requires-expression at `at` of them all (its frame is popped with

@@ -23,6 +23,13 @@ Checked MainFunction::check_return_type(Location at, Type return_type)
                               "'main' must return 'int'");
 }
 
+void MainFunction::used(Location at)
+{
+    context.pedantic_extension(at, "main",
+                               "referring to 'main' within an expression is a "
+                               "Clang extension");
+}
+
 /* char **, whatever its cv-qualifiers ([impl.clang]) */
 static bool pointer_to_strings(Type type)
 {

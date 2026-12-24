@@ -3,6 +3,7 @@
 #include "../storage/storage.h"
 #include "../model/index-set.h"
 #include "../model/statement.h"
+#include "../model/template.h"
 
 namespace cplusplus::sema2
 {
@@ -111,12 +112,34 @@ OperandEffects Effects::call_effects(Function f)
     return found;
 }
 
+static bool callable_without_arguments(Function f)
+{
+    bool callable = true;
+    for (Parameter parameter : f.parameters())
+        callable = callable && (parameter.has_default ||
+                                parameter.type.as_pack_expansion());
+    return callable;
+}
+
 OperandEffects Effects::construction_effects(Class c)
 {
     if (!constructed.insert(c.index()))
         return {};
     if (auto declared = c.default_constructor())
         return call_effects(*declared);
+    /* [class.default.ctor]/1: a constructor template's specialization */
+    Optional<Function> pattern;
+    for (Declaration d : c.members())
+        if (auto of = d.as_template())
+            if (auto from = of->pattern())
+                if (auto f = from->as_function();
+                    f && f->is_constructor() && callable_without_arguments(*f))
+                    pattern = f;
+    if (pattern) {
+        OperandEffects found;
+        found.throwing = !pattern->parameters().non_throwing();
+        return found;
+    }
     return subobject_construction(c, none_value);
 }
 

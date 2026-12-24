@@ -304,6 +304,9 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
    What clang answers by rules not followed here is refused */
 Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26)
 {
+    /* ([ext:clang_vla]: an array whose size the run gives is not) */
+    if (type.is_variably_modified())
+        return false;
     type = type.element_type().unqualified();
     if (type.as_reference() || type.as_function_type() || type.is_void())
         return false;
@@ -460,7 +463,8 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
         return !outer.is_void();
     }
     case TypeTraitKind::IsBitwiseCloneable:
-        return !element.is_void() && !(c && c->has_failed_member());
+        return !element.is_void() &&
+               !(c && (c->has_failed_member() || c->has_lost_members()));
     case TypeTraitKind::IsImplicitLifetime: {
         /* [basic.types]/9: scalar types, implicit-lifetime classes
            ([class.prop]/9: an aggregate whose destructor is not

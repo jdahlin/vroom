@@ -1,6 +1,6 @@
 /* diag-vxx-flags: -std=c++20 -fsema2 */
 /* clang performs an assignment again to explain a constraint it made false,
-   and reports its errors: refused here, but only where clang explains one.
+   and reports its errors, but only where it explains one.
    Whether the answer is a remembered one makes no difference
    ([temp.constr.op]/3, [temp.constr.atomic]/3) */
 template <class T>
@@ -39,7 +39,7 @@ void call()
     g(1);
 }
 
-/* explained, and so refused */
+/* explained */
 static_assert(true && Assign<int>);
 static_assert(Assign<int> && No<int>);
 template <class T>

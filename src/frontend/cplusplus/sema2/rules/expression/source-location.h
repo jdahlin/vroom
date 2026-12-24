@@ -39,6 +39,8 @@ class SourceLocationRules
   private:
     Optional<DeclarationIndex> function_here() const;
     Optional<SourceLocationUse> use_of(ExpressionIndex node) const;
+    bool signature_of(Optional<DeclarationIndex> written,
+                      Optional<DeclarationIndex> made) const;
     Analysed<Expression> make(SourceLocationKind which, Location written,
                               Location at, Optional<DeclarationIndex> in);
     Analysed<Expression> rebound(Expression e, Location at,

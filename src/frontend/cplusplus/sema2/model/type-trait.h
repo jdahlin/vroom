@@ -102,6 +102,11 @@ enum class TypeTraitKind : uint8_t {
     GtSynthesizesFromSpaceship,
     GeSynthesizesFromSpaceship,
     IsSame,
+    /* the lanes of a vector type */
+    VectorElements,
+    /* [dcl.struct.bind]: how many names a structured binding of the type
+       has */
+    StructuredBindingSize,
     /* [meta.const.eval]: __builtin_is_constant_evaluated, of no type */
     IsConstantEvaluated,
     Count, /* no trait: how many there are */
@@ -348,6 +353,9 @@ consteval auto trait_rows()
                  .arity = 2,
                  .answer = Relation},
         TraitRow{.kind = IsSame, .name = "__is_same", .arity = 2},
+        TraitRow{.kind = VectorElements, .name = "__builtin_vectorelements"},
+        TraitRow{.kind = StructuredBindingSize,
+                 .name = "__builtin_structured_binding_size"},
         TraitRow{.kind = IsConstantEvaluated},
     };
 }

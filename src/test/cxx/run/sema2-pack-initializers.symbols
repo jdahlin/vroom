@@ -1,0 +1,11 @@
+_GLOBAL__sub_I_sema2_pack_initializers.cpp local
+_Z3oneIJiEEiDpT_ weak comdat
+_Z7checkedILi1EEvv weak comdat
+_ZDC5first6secondE global
+_ZN5CountC2ERKS_ weak comdat
+_ZN5CountC2Ei weak comdat
+_ZZ3oneIJiEEiDpT_ENKUlvE_clEv weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+from global
+main global

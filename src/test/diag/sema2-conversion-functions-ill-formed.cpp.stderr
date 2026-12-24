@@ -29,7 +29,7 @@ sema2-conversion-functions-ill-formed.cpp:34:20: error: no viable conversion fro
 sema2-conversion-functions-ill-formed.cpp:36:53: error: non-const lvalue reference to type 'K' cannot bind to a value of unrelated type 'K2' [dcl.init.ref]
 sema2-conversion-functions-ill-formed.cpp:37:20: error: conversion from 'A2' to 'A1' is ambiguous [dcl.init]
 sema2-conversion-functions-ill-formed.cpp:40:19: error: no viable conversion from 'EK' to 'K' [dcl.init]
-sema2-conversion-functions-ill-formed.cpp:43:24: error: type 'double' cannot be narrowed to 'int' in initializer list [dcl.init.list]
+sema2-conversion-functions-ill-formed.cpp:43:24: error: type 'double' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
 sema2-conversion-functions-ill-formed.cpp:43:24: note: insert an explicit cast to silence this issue
 sema2-conversion-functions-ill-formed.cpp:44:28: error: invalid operands to binary expression ('int *' and 'double') [expr.compound]
 sema2-conversion-functions-ill-formed.cpp:45:20: error: invalid operands to binary expression ('Dbl' and 'int') [expr.compound]
@@ -49,7 +49,7 @@ sema2-conversion-functions-ill-formed.cpp:58:31: error: conversion function cann
 sema2-conversion-functions-ill-formed.cpp:59:30: error: conversion function cannot convert to a function type [class.conv.fct]
 sema2-conversion-functions-ill-formed.cpp:61:29: error: conversion function cannot be redeclared [class.mem]
 sema2-conversion-functions-ill-formed.cpp:63:32: error: 'auto' not allowed in declaration of conversion function template [class.conv.fct]
-sema2-conversion-functions-ill-formed.cpp:64:29: error: cannot specify any part of a return type in the declaration of a conversion function [class.conv.fct]
+sema2-conversion-functions-ill-formed.cpp:64:29: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
 sema2-conversion-functions-ill-formed.cpp:65:42: error: out-of-line definition of 'operator long' does not match any declaration in 'G1' [dcl.meaning]
 sema2-conversion-functions-ill-formed.cpp:66:152: error: only virtual member functions can be marked 'override' [class.virtual]
 sema2-conversion-functions-ill-formed.cpp:67:20: error: friend declaration of 'operator int' does not match any declaration in 'N' [dcl.meaning]

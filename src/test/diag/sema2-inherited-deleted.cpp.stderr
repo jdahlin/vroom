@@ -1,0 +1,6 @@
+sema2-inherited-deleted.cpp:5:3: error: constructor inherited by 'H' from base class 'G' is implicitly deleted [class.inhctor.init]
+sema2-inherited-deleted.cpp:4:30: note: constructor inherited by 'H' is implicitly deleted because field 'g' has no default constructor
+sema2-inherited-deleted.cpp:7:3: error: constructor inherited by 'R' from base class 'G' is implicitly deleted [class.inhctor.init]
+sema2-inherited-deleted.cpp:6:33: note: constructor inherited by 'R' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
+sema2-inherited-deleted.cpp:10:3: error: constructor inherited by 'K' from base class 'G' is implicitly deleted [class.inhctor.init]
+sema2-inherited-deleted.cpp:8:38: note: constructor inherited by 'K' is implicitly deleted because field 'k' of const-qualified type 'const int' would not be initialized

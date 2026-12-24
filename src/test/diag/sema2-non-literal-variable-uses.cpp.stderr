@@ -1,0 +1,36 @@
+sema2-non-literal-variable-uses.cpp:5:33: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-non-literal-variable-uses.cpp:5:33: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-non-literal-variable-uses.cpp:5:22: note: declared here
+sema2-non-literal-variable-uses.cpp:5:31: error: variable of non-literal type 'int[]' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+sema2-non-literal-variable-uses.cpp:7:32: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-non-literal-variable-uses.cpp:7:32: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-non-literal-variable-uses.cpp:7:21: note: declared here
+sema2-non-literal-variable-uses.cpp:7:30: error: variable of non-literal type 'int[]' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+sema2-non-literal-variable-uses.cpp:10:23: error: variable of non-literal type 'N' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+sema2-non-literal-variable-uses.cpp:12:32: warning: definition of a static variable in a constexpr function is a C++23 extension [-Wc++23-extensions]
+sema2-non-literal-variable-uses.cpp:12:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-non-literal-variable-uses.cpp:12:32: note: control flows through the definition of a static variable
+sema2-non-literal-variable-uses.cpp:13:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-non-literal-variable-uses.cpp:12:32: note: control flows through the definition of a static variable
+sema2-non-literal-variable-uses.cpp:13:15: note: in call to 'k()'
+sema2-non-literal-variable-uses.cpp:14:28: error: use of undeclared identifier 'zz' [basic.lookup.unqual]
+sema2-non-literal-variable-uses.cpp:15:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-non-literal-variable-uses.cpp:15:15: note: undefined function 'm' cannot be used in a constant expression
+sema2-non-literal-variable-uses.cpp:14:15: note: declared here
+sema2-non-literal-variable-uses.cpp:16:33: error: member reference base type 'int' is not a structure or union [expr.ref]
+sema2-non-literal-variable-uses.cpp:17:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-non-literal-variable-uses.cpp:17:15: note: undefined function 'p' cannot be used in a constant expression
+sema2-non-literal-variable-uses.cpp:16:15: note: declared here
+sema2-non-literal-variable-uses.cpp:18:15: error: constexpr variable 'q' must be initialized by a constant expression [dcl.constexpr]
+sema2-non-literal-variable-uses.cpp:18:19: note: undefined function 'p' cannot be used in a constant expression
+sema2-non-literal-variable-uses.cpp:16:15: note: declared here
+sema2-non-literal-variable-uses.cpp:19:23: error: variable of non-literal type 'N' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+sema2-non-literal-variable-uses.cpp:19:33: error: use of undeclared identifier 'zz' [basic.lookup.unqual]
+sema2-non-literal-variable-uses.cpp:21:9: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-non-literal-variable-uses.cpp:21:9: note: undefined function 'm' cannot be used in a constant expression
+sema2-non-literal-variable-uses.cpp:14:15: note: declared here
+sema2-non-literal-variable-uses.cpp:21:5: error: variable length array declaration not allowed at file scope [ext:clang_vla]
+sema2-non-literal-variable-uses.cpp:23:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-non-literal-variable-uses.cpp:22:29: note: undefined function 'm' cannot be used in a constant expression
+sema2-non-literal-variable-uses.cpp:23:15: note: in call to 'mm()'
+sema2-non-literal-variable-uses.cpp:14:15: note: declared here

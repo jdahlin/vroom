@@ -78,6 +78,17 @@ static Scope outside_declaration(Scope region)
     return outside;
 }
 
+/* the first declaration of `name` that a lookup from `region` outwards
+   meets, none when it meets none */
+static Optional<Declaration> looked_up(const Context &context, Scope region,
+                                       Name name)
+{
+    for (Optional<Scope> s = region; s; s = s->enclosing())
+        if (auto first = context.lookup_in(*s, name).first())
+            return first;
+    return none_value;
+}
+
 static Equivalence equivalent_arguments(const Context &context,
                                         Specialization a, Specialization b);
 
@@ -189,11 +200,25 @@ static Equivalence equivalent_positions(const Context &context,
     return same_if(a == b);
 }
 
+/* [ext:clang_vla]: `e` without the evaluation of its types' bounds */
+static Expression without_bounds(Expression e)
+{
+    while (e.kind() == ExpressionKind::Comma &&
+           e.left().kind() == ExpressionKind::VariableBound)
+        e = e.right();
+    return e;
+}
+
 Equivalence equivalent(const Context &context, Expression a, Expression b)
 {
     /* (/5: "would satisfy the one-definition rule": the same tokens,
        parentheses too) */
-    if (a.kind() != b.kind() || a.parentheses() != b.parentheses())
+    if (context.equivalent_to_substituted) {
+        a = without_bounds(a);
+        b = without_bounds(b);
+    }
+    if (a.kind() != b.kind() || (a.parentheses() != b.parentheses() &&
+                                 !context.equivalent_to_substituted))
         return Equivalence::Different;
     Equivalence types = equivalent(context, a.type(), b.type());
     if (types == Equivalence::Different)
@@ -365,7 +390,14 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         if (outside_declaration(a.unresolved_scope()) ==
             outside_declaration(b.unresolved_scope()))
             return types;
-        return both(types, Equivalence::Unknown);
+        /* (a member's declaration in its class and its definition outside) */
+        auto one = looked_up(context, outside_declaration(a.unresolved_scope()),
+                             a.unresolved_name());
+        auto other =
+            looked_up(context, outside_declaration(b.unresolved_scope()),
+                      b.unresolved_name());
+        return both(types, same_if(one.has_value() == other.has_value() &&
+                                   (!one || Declaration(*one) == *other)));
     }
     /* (the name with its qualifier and template arguments) */
     case ExpressionKind::DependentMember:
@@ -422,11 +454,66 @@ static Equivalence equivalent_arguments(const Context &context,
     return result;
 }
 
+Optional<TemplateParameterPosition> bare_parameter(const Context &context,
+                                                   TemplateArgument argument)
+{
+    if (argument.kind == TemplateArgumentKind::Pack) {
+        Specialization elements = context.elements(argument);
+        if (elements.argument_count() != 1 || !elements.argument(0).expansion)
+            return none_value;
+        argument = elements.argument(0);
+    }
+    if (argument.kind == TemplateArgumentKind::Template)
+        return context.named_template(argument).parameter_position();
+    if (argument.kind == TemplateArgumentKind::Type) {
+        Type type = context.bound_type(argument.type);
+        if (!(type.qualifiers() == CvQualifiers{}))
+            return none_value;
+        return type.as_template_parameter();
+    }
+    if (argument.kind != TemplateArgumentKind::Expression)
+        return none_value;
+    Expression e = context.expression(*argument.dependent);
+    if (e.kind() != ExpressionKind::TemplateParameterValue)
+        return none_value;
+    return e.template_parameter();
+}
+
+/* [temp.dep.type]/1: whether `named` is the class template `c` is the
+   definition of, with its own parameters for arguments; `reversed`: `named`
+   is the first of the two compared */
+static bool is_current_instantiation(const Context &context, Class c,
+                                     Specialization named, bool reversed)
+{
+    auto of = c.class_template();
+    if (!c.is_pattern() || !of || !(*of == named.of()) ||
+        named.argument_count() != of->parameter_count())
+        return false;
+    for (uint32_t i = 0; i < named.argument_count(); i++) {
+        auto parameter = bare_parameter(context, named.argument(i));
+        if (!parameter)
+            return false;
+        TemplateParameterPosition own{.depth = of->depth(),
+                                      .index = static_cast<uint16_t>(i),
+                                      .pack = named.argument(i).kind ==
+                                              TemplateArgumentKind::Pack};
+        Equivalence same = equivalent_positions(context, own, *parameter);
+        if (reversed)
+            same = equivalent_positions(context, *parameter, own);
+        if (same != Equivalence::Same)
+            return false;
+    }
+    return true;
+}
+
 Equivalence equivalent(const Context &context, Type a, Type b)
 {
     if (a == b)
         return Equivalence::Same;
-    if (!a.is_dependent() || !b.is_dependent() ||
+    /* (one alone may be of the current instantiation, whose class is no
+       dependent type here) */
+    bool one_dependent = a.is_dependent() != b.is_dependent();
+    if ((!a.is_dependent() && !b.is_dependent()) ||
         !(a.qualifiers() == b.qualifiers()))
         return Equivalence::Different;
     /* (an array's qualifiers are its elements', [basic.type.qualifier]/3) */
@@ -575,8 +662,22 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return Equivalence::Different;
     auto sa = a.as_dependent_specialization();
     auto sb = b.as_dependent_specialization();
+    /* [temp.dep.type]/1: the injected-class-name is the simple-template-id
+       of the template's own parameters */
+    if (auto ca = a.as_class(); ca && sb)
+        return same_if(is_current_instantiation(
+            context, *ca, context.specialization(*sb), false));
+    if (auto cb = b.as_class(); cb && sa)
+        return same_if(is_current_instantiation(
+            context, *cb, context.specialization(*sa), true));
     if (static_cast<bool>(na) != static_cast<bool>(nb) ||
         static_cast<bool>(sa) != static_cast<bool>(sb))
+        return Equivalence::Different;
+    /* [dcl.type.class.deduct]: the same template's placeholder */
+    if (auto deduced = a.as_deduced_class())
+        if (auto other = b.as_deduced_class())
+            return equivalent_templates(*deduced, *other);
+    if (one_dependent)
         return Equivalence::Different;
     if (!sa)
         return Equivalence::Unknown;

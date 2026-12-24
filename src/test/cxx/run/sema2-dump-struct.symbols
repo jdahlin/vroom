@@ -1,0 +1,11 @@
+_Z3sumiPKcz global
+_Z4showI1AEvRKT_ weak comdat
+_ZN1AC1Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN7PrinterclEPKc weak comdat
+_ZN7PrinterclIJPKcEEEvS2_DpT_ weak comdat
+_ZN7PrinterclIJPKcS2_S2_iEEEvS2_DpT_ weak comdat
+_ZTC1A0_4Base weak comdat
+_ZTT1A weak comdat
+_ZTV1A weak comdat
+main global

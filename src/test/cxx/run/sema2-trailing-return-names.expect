@@ -1,0 +1,19 @@
+vtest-expect exit=0
+I c(I)
+T d(T) [T = int]
+<dependent type> e(T) [T = int]
+<dependent type> g(T, U) [T = int, U = long]
+int h(T) [T = int]
+const T *i(T) [T = int]
+T S<int>::a(T) [T = int]
+<dependent type> S<int>::b() [T = int]
+int S<int>::k() [T = int]
+static I S<int>::s(int) [T = int]
+S<U> S<int>::j(U) [T = int, U = char]
+T S<int>::q() const [T = int]
+int n(int)
+int (*o())(char)
+decltype(auto) w(T) [T = int]
+auto main()::(lambda)::operator()(auto) const [x:auto = int]
+auto main()::(lambda)::operator()(T) const [T = int]
+auto main()::(lambda)::operator()(int) const

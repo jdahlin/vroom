@@ -306,6 +306,7 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
 
     t->punct = CxxPunct::None;
     t->suffix_length = 0;
+    t->reserved_suffix = false;
     pp::cxx_read(p, k);
     /* an unterminated comment runs to its file's end: said once, and on */
     while (k->kind == lex::LexTokenUnknown && k->len >= 2 && k->s[0] == '/' &&
@@ -382,12 +383,21 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     t->suffix_length = pp::suffix_inside(k->s, k->len);
     if (t->suffix_length)
         return;
-    if ((!pp::character_is_identifier(static_cast<unsigned char>(*end)) &&
-         !pp::cxx_replayed(p)) ||
-        !(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
+    bool touched =
+        pp::character_is_identifier(static_cast<unsigned char>(*end));
+    if (!touched && !pp::cxx_replayed(p))
         return;
-    if (!pp::literal_suffix(p->options->cxx, k->kind, n->s, n->len))
+    /* (a macro's name there is expanded: no ud-suffix either) */
+    int cxx = p->options->cxx;
+    t->reserved_suffix = touched && cxx >= 11 && cxx < 98 &&
+                         !pp::cxx_replayed(p) && (*end < '0' || *end > '9');
+    if (!(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
         return;
+    t->reserved_suffix = false;
+    if (!pp::literal_suffix(cxx, k->kind, n->s, n->len)) {
+        t->reserved_suffix = cxx >= 11 && cxx < 98;
+        return;
+    }
     t->suffix_length = n->len;
     pp::cxx_join(p, k);
 }

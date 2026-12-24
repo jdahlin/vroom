@@ -339,6 +339,10 @@ class Class : public Declaration
     bool is_fundamental_type_info() const;
     /* [class.dtor]/8: its destructor is not trivial */
     bool has_nontrivial_destructor() const;
+    /* (after an error) a base or a data member of it, or of one of them, is
+       of an incomplete type: what initializes it is not known */
+    bool lacks_subobject() const;
+    void mark_lacking(Context &context);
     /* [dcl.constexpr]/5, [class.dtor]/9: its destructor is constexpr:
        declared so, or defaulted or implicit where those it calls are; and
        [basic.types]/10.5: it is a literal type (before it is

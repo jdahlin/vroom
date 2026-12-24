@@ -29,6 +29,7 @@ class LambdaRules
        enclosing closure's init-capture, in the body of a lambda-expression:
        the member that captures it, when it is an enclosing scope's */
     Analysed<Expression> named(Location at, Declaration entity);
+    static bool const_copy(Declaration entity, LambdaBody &innermost);
     /* [expr.prim.lambda.capture]/7.3: a call, in a generic lambda's body,
        of the functions `found` that one of its parameters leaves to the
        instantiation: a non-static member among them captures the object */
@@ -113,8 +114,7 @@ class LambdaRules
     Checked
     captures_not_shadowed(Closure closure, FunctionParameters list,
                           const ScratchFrame<TemplateParameter> &parameters);
-    Checked operator_constraints(LambdaExpression written,
-                                 const LambdaBody &lambda,
+    Checked operator_constraints(LambdaExpression written, LambdaBody &lambda,
                                  const Placeholders &auto_,
                                  ScratchFrame<TemplateParameter> &parameters,
                                  const FunctionParameters &declared_parameters,

@@ -2,9 +2,10 @@ sema2-template-declarations.cpp:5:1: error: a template with C language linkage [
 sema2-template-declarations.cpp:8:38: error: default arguments cannot be added to a function template already declared [dcl.fct.default]
 sema2-template-declarations.cpp:9:42: error: missing default argument on parameter [dcl.fct.default]
 sema2-template-declarations.cpp:10:30: error: default initialization of an object of const type 'const int' [dcl.init]
-sema2-template-declarations.cpp:11:35: error: a redeclaration that differs in constexpr or consteval [dcl.constexpr]
+sema2-template-declarations.cpp:12:25: error: non-constexpr declaration of 'constexpr_first' follows constexpr declaration [dcl.constexpr]
+sema2-template-declarations.cpp:11:35: note: previous declaration is here
 sema2-template-declarations.cpp:15:20: error: a template parameter pack that is not the last template parameter [temp.param]
 sema2-template-declarations.cpp:16:11: error: a storage class, typedef, constexpr or inline on a template parameter [temp.param]
-sema2-template-declarations.cpp:17:11: error: a type cannot be defined in a template parameter [temp.param]
-sema2-template-declarations.cpp:19:21: error: a default template argument on a friend template declaration [temp.param]
+sema2-template-declarations.cpp:17:18: error: 'A' cannot be defined in a type specifier [dcl.type]
+sema2-template-declarations.cpp:19:21: error: default template argument not permitted on a friend template [temp.param]
 sema2-template-declarations.cpp:21:24: error: 'main' declared as a template [basic.start.main]

@@ -1,0 +1,2 @@
+sema2-block-arrays.cpp:9:19: error: invalid application of 'sizeof' to an incomplete type 'int[]' [expr.sizeof]
+sema2-block-arrays.cpp:14:19: error: invalid application of 'sizeof' to an incomplete type 'int[]' [expr.sizeof]

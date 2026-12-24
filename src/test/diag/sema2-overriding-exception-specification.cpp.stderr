@@ -8,3 +8,4 @@ sema2-overriding-exception-specification.cpp:26:14: error: exception specificati
 sema2-overriding-exception-specification.cpp:7:18: note: overridden virtual function is here
 sema2-overriding-exception-specification.cpp:30:10: error: exception specification of overriding function is more lax than base version [except.spec]
 sema2-overriding-exception-specification.cpp:7:18: note: overridden virtual function is here
+sema2-overriding-exception-specification.cpp:33:13: note: in instantiation of template class 'Holder<int>' requested here

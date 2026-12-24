@@ -207,13 +207,14 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
             return context.ill_formed(named->bracket, "dcl.array",
                                       "a new-expression of an array of this "
                                       "type");
-        if (!named->bound)
-            return context.not_yet(named->bracket, "expr.new",
-                                   "an array new-declarator with no bound");
-        auto bound = expression(named->bound);
-        if (!bound)
-            return bound.failure();
-        parts.count = *bound;
+        if (named->bound) {
+            auto bound = expression(named->bound);
+            if (!bound)
+                return bound.failure();
+            parts.count = *bound;
+        } else {
+            parts.allocated = context.array_of(named->type, none_value);
+        }
     } else if (auto array = named->type.as_array();
                array &&
                (array->is_variable() || array->has_dependent_bound())) {
@@ -264,7 +265,7 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
     } else if (syntax_parts.braced) {
         parts.form = NewInitializerForm::Braced;
         /* (an array's elements are initialized clause by clause) */
-        if (dependent || named->placeholder || parts.count) {
+        if (dependent || named->placeholder || parts.count || named->array) {
             if (!syntax::braced_init_list_items(
                     BracedInitList(syntax_parts.braced), &clause_items))
                 return context.not_yet(syntax_parts.braced, "dcl.init.list",
@@ -348,6 +349,12 @@ ExpressionRules::new_values(NewParts parts,
             kept.append(argument);
         for (Expression clause : clauses)
             kept.append(clause);
+        /* /5: (T[] yields a pointer to T too) */
+        if (auto array = parts.allocated.as_array();
+            array && !array->has_bound() && !parts.count) {
+            form.unbounded = true;
+            parts.allocated = array->element();
+        }
         /* [temp.dep.expr]/3: type-dependent when its type is */
         return new (context) NewNode(at, context.pointer_to(parts.allocated),
                                      form, kept.span(), none_value, none_value);
@@ -357,13 +364,12 @@ ExpressionRules::new_values(NewParts parts,
        typedef's array too */
     if (!parts.count)
         if (auto array = parts.allocated.as_array()) {
-            if (!array->has_bound())
-                return context.ill_formed(at, "expr.new",
-                                          "array size must be specified in new "
-                                          "expression with no initializer");
+            auto elements = new_array_bound(parts, *array, clauses);
+            if (!elements)
+                return elements.failure();
             Expression bound = new (context)
                 LiteralExpression(at, Type::fundamental(context.size_type()),
-                                  array->bound(), LiteralCategory::Integer);
+                                  *elements, LiteralCategory::Integer);
             parts.count = bound;
             parts.allocated = array->element();
             form.counted = true;
@@ -443,6 +449,11 @@ ExpressionRules::new_values(NewParts parts,
        Otherwise, if the allocation function has a non-throwing exception
        specification, ... the value of the new-expression is the null
        pointer" */
+    if (Checked known = TemplateRules(context).exception_needed(function);
+        !known)
+        return known.failure();
+    if (parameters.exception_state() != ExceptionState::Known)
+        return exception_unknown(at, function);
     form.may_be_null = !form.reserved && parameters.non_throwing();
     if (parts.count && !form.reserved)
         form.cookie = rules.array_cookie(allocated);
@@ -493,14 +504,61 @@ ExpressionRules::new_values(NewParts parts,
                                  operands.span(), function, deallocation);
 }
 
+/* /8: an array's own bound, or "If the expression in the
+   noptr-new-declarator is omitted" the number of elements its initializer
+   gives ([dcl.init.aggr]/9, [dcl.init]/17.5) */
+Analysed<uint32_t>
+ExpressionRules::new_array_bound(const NewParts &parts, ArrayType array,
+                                 const ScratchFrame<Expression> &clauses)
+{
+    if (array.has_bound())
+        return array.bound();
+    if (parts.form == NewInitializerForm::None)
+        return context.ill_formed(parts.at, "expr.new",
+                                  "array size must be specified in new "
+                                  "expression with no initializer");
+    if (clauses.empty() && parts.form == NewInitializerForm::Parenthesized)
+        return context.ill_formed(parts.at, "expr.new",
+                                  "cannot determine allocated array size from "
+                                  "initializer");
+    if (clauses.empty())
+        return 0;
+    bool text = clauses.size() == 1 &&
+                clauses[0].kind() == ExpressionKind::StringLiteral;
+    if (parts.form == NewInitializerForm::Parenthesized && !text)
+        return clauses.size();
+    auto made =
+        InitializationRules(context,
+                            {.kind = InitializedEntity::Kind::Allocated,
+                             .written = parts.written,
+                             .place = parts.at})
+            .list_initialize(
+                parts.allocated,
+                Expression(new (context) BracedListNode(parts.at, clauses)),
+                false);
+    if (!made)
+        return made.failure();
+    return made->type().as_array()->bound();
+}
+
 /* /7-/9: the bound as a value of type std::size_t */
 Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
                                                   Type element)
 {
     Type type = bound.type().loaded_type();
-    if (type.as_class())
-        return context.not_yet(at, "class.conv.fct",
-                               "an array bound of class type");
+    /* /6: "it is implicitly converted to std::size_t" */
+    if (type.as_class() || type.is_floating_point()) {
+        auto converted =
+            InitializationRules(context,
+                                {.kind = InitializedEntity::Kind::Temporary,
+                                 .written = {},
+                                 .place = at})
+                .copy_initialize(Type::fundamental(context.size_type()), bound);
+        if (!converted)
+            return converted.failure();
+        bound = *converted;
+        type = bound.type();
+    }
     auto enumeration = type.as_enumeration();
     bool unscoped = enumeration && !enumeration->is_scoped();
     if (!unscoped && !type.is_integral())
@@ -516,7 +574,8 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
     if (!prvalue)
         return prvalue.failure();
     if (!prvalue->is_value_dependent()) {
-        auto constant = initialization.constant_value(*prvalue);
+        auto constant = ConstantExpressionRules(context).evaluate_operand(
+            *prvalue, ConstantExpressionRules::Report::Refusals);
         if (!constant)
             return constant.failure();
         /* /8: "If the expression is a core constant expression that is
@@ -533,9 +592,9 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
             constexpr uint64_t most = (uint64_t{1} << 61) - 1;
             if (layout && layout->size &&
                 static_cast<common::UInt128>(asked) > most / layout->size)
-                return context.ill_formed(
-                    at, "expr.new", "array is too large ({} elements)",
-                    context.shown_integer(**constant, given));
+                return context.ill_formed(at, "expr.new",
+                                          "array is too large ({} elements)",
+                                          GroupedInteger{asked});
         }
     }
     return ConversionRules(context).integral(*prvalue, context.size_type());
@@ -602,7 +661,10 @@ ExpressionRules::new_initializer(const NewParts &parts,
         } else {
             Optional<uint32_t> bound;
             if (parts.count && !parts.count->is_value_dependent()) {
-                auto constant = initialization.constant_value(*parts.count);
+                auto constant =
+                    ConstantExpressionRules(context).evaluate_operand(
+                        *parts.count,
+                        ConstantExpressionRules::Report::Refusals);
                 if (!constant)
                     return constant.failure();
                 if (*constant) {
@@ -661,14 +723,12 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
         c = none_value;
     AllocationRules rules(context);
     Name name = Name::allocation(false, static_cast<bool>(parts.count));
+    if (aligned)
+        rules.declare_alignment(at);
     auto found = rules.lookup(name, c, at);
     if (!found)
         return found.failure();
     AllocationTypes types = allocation_types(context);
-    if (aligned && !types.align)
-        return context.not_yet(at, "expr.new",
-                               "an object of new-extended alignment without "
-                               "std::align_val_t");
     OwnedArray<Expression> passed;
     Optional<Function> chosen;
     uint32_t implied = 1;
@@ -836,6 +896,23 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
     }
     if (matches != 1)
         return Optional<Function>();
+    /* /28: "If the lookup finds a usual deallocation function and that
+       function, considered as a placement deallocation function, would have
+       been selected as a match for the allocation function, the program is
+       ill-formed." (clang's words, of a class's) */
+    bool plain_one = false;
+    for (Declaration d : found->functions)
+        if (auto f = d.as_function())
+            plain_one = plain_one || f->parameters().size() == 1;
+    if (found->in_class && !matching->specialization() && !plain_one &&
+        usual_parameters(*matching, types)) {
+        Failed failed = context.ill_formed(
+            at, "expr.new",
+            "'new' expression with placement arguments refers to "
+            "non-placement 'operator delete'");
+        context.note(matching->where(), "'{}' declared here", matching->name());
+        return failed;
+    }
     /* [dcl.fct.def.delete]/2 */
     if (matching->is_deleted())
         return context.ill_formed(at, "dcl.fct.def.delete",

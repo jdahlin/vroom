@@ -27,6 +27,9 @@ void append_function_name(Context &context, DiagnosticText &out, Declaration in)
         return;
     }
     if (auto owner = function->member_of()) {
+        /* [impl.clang]: an inherited constructor's name is its base's */
+        if (function->inherited_from())
+            owner = function->original_constructor().member_of();
         if (function->is_constructor()) {
             context.append_name(out, owner->name());
             return;
@@ -56,21 +59,29 @@ static Optional<Specialization> instantiated_arguments(Class c)
 class PrettyNames final : public TypeNaming
 {
   public:
-    explicit PrettyNames(Context &context) : context(context)
+    /* (`keyed`: a class or enumeration after its key, "struct S") */
+    PrettyNames(Context &context, bool keyed) : context(context), keyed(keyed)
     {
     }
     void append(DiagnosticText &out, Declaration named) const override;
+    void append_scope(DiagnosticText &out, Declaration scope) const override
+    {
+        append_named(out, scope);
+    }
     /* "name" or "name<args>" of a class, with no scope */
     void append_class(DiagnosticText &out, Class c) const;
     /* the scopes `d` is a member of as the arguments' types name them */
     void append_scopes(DiagnosticText &out, Declaration d) const;
-    void append_argument(DiagnosticText &out, Specialization s,
-                         uint32_t i) const;
-    void append_arguments(DiagnosticText &out, Specialization s,
-                          uint32_t count) const;
+    /* (`typed`: a value with its type) */
+    void append_argument(DiagnosticText &out, Specialization s, uint32_t i,
+                         bool typed) const;
+    void append_arguments(DiagnosticText &out, Specialization s, uint32_t count,
+                          Optional<bool> pack_typed) const;
 
   private:
     Context &context;
+    bool keyed;
+    void append_named(DiagnosticText &out, Declaration named) const;
     uint32_t shown_arguments(Class c, Specialization s) const;
     bool preferred_name(DiagnosticText &out, Class c) const;
 };
@@ -110,7 +121,7 @@ uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
 }
 
 void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
-                                  uint32_t i) const
+                                  uint32_t i, bool typed) const
 {
     TemplateArgument argument = s.argument(i);
     switch (argument.kind) {
@@ -120,56 +131,23 @@ void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
         break;
     case TemplateArgumentKind::Value: {
         Type type = s.argument_type(i);
-        if (type.fundamental_type() == FundamentalType::Bool) {
-            if (argument.kept())
-                out.append("true");
-            else
-                out.append("false");
+        if (type.is_integral() || type.as_enumeration()) {
+            context.append_integral_argument(out, s.argument_value(i), type,
+                                             typed);
             break;
         }
-        if (auto enumeration = type.as_enumeration()) {
-            ConstantValue held = s.argument_value(i);
-            for (Enumerator e : enumeration->enumerators())
-                if (e.value() == held) {
-                    append(out, e);
-                    return;
-                }
-            out.append("(");
-            append(out, *enumeration);
-            out.append(")");
-            context.append_value(out, held, type.representation());
+        if (s.argument_value(i).low == 0) {
+            out.append("nullptr");
             break;
         }
-        if (!type.is_integral()) {
-            if (s.argument_value(i).low == 0) {
-                out.append("nullptr");
-                break;
-            }
-            if (type.as_pointer())
-                out.append("&");
-            append(out, s.argument_referent(i));
+        auto named = s.argument_referent(i);
+        if (!named) {
+            out.append("<expr>");
             break;
         }
-        context.append_value(out, s.argument_value(i), type.fundamental_type());
-        switch (type.fundamental_type()) {
-        case FundamentalType::UnsignedInt:
-            out.append("U");
-            break;
-        case FundamentalType::LongInt:
-            out.append("L");
-            break;
-        case FundamentalType::UnsignedLongInt:
-            out.append("UL");
-            break;
-        case FundamentalType::LongLongInt:
-            out.append("LL");
-            break;
-        case FundamentalType::UnsignedLongLongInt:
-            out.append("ULL");
-            break;
-        default:
-            break;
-        }
+        if (type.as_pointer() || type.as_member_pointer())
+            out.append("&");
+        append(out, *named);
         break;
     }
     case TemplateArgumentKind::Expression:
@@ -181,7 +159,7 @@ void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
     case TemplateArgumentKind::Pack: {
         Specialization elements = s.elements(i);
         out.append("<");
-        append_arguments(out, elements, elements.argument_count());
+        append_arguments(out, elements, elements.argument_count(), typed);
         out.append(">");
         break;
     }
@@ -192,7 +170,8 @@ void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
 
 /* the first `count` arguments of `s`, a pack's elements among them */
 void PrettyNames::append_arguments(DiagnosticText &out, Specialization s,
-                                   uint32_t count) const
+                                   uint32_t count,
+                                   Optional<bool> pack_typed) const
 {
     bool first = true;
     for (uint32_t i = 0; i < count; i++) {
@@ -202,11 +181,14 @@ void PrettyNames::append_arguments(DiagnosticText &out, Specialization s,
         if (!first)
             out.append(", ");
         first = false;
+        bool typed = pack_typed.value_or(false);
+        if (!pack_typed)
+            typed = s.typed_argument(i);
         if (s.argument(i).kind == TemplateArgumentKind::Pack)
-            append_arguments(out, s.elements(i),
-                             s.elements(i).argument_count());
+            append_arguments(out, s.elements(i), s.elements(i).argument_count(),
+                             typed);
         else
-            append_argument(out, s, i);
+            append_argument(out, s, i, typed);
     }
 }
 
@@ -222,7 +204,7 @@ void PrettyNames::append_class(DiagnosticText &out, Class c) const
         out.append("(unnamed struct)");
     if (auto s = c.specialization()) {
         out.append("<");
-        append_arguments(out, *s, shown_arguments(c, *s));
+        append_arguments(out, *s, shown_arguments(c, *s), none_value);
         out.append(">");
     }
 }
@@ -277,20 +259,47 @@ bool PrettyNames::preferred_name(DiagnosticText &out, Class c) const
     return true;
 }
 
+static const char *class_key(ClassKey key)
+{
+    switch (key) {
+    case ClassKey::Class:
+        return "class ";
+    case ClassKey::Struct:
+        return "struct ";
+    case ClassKey::Union:
+        return "union ";
+    }
+    return "";
+}
+
 void PrettyNames::append(DiagnosticText &out, Declaration named) const
+{
+    if (keyed) {
+        if (auto c = named.as_class())
+            out.append(class_key(c->key()));
+        else if (named.as_enumeration())
+            out.append("enum ");
+    }
+    append_named(out, named);
+}
+
+void PrettyNames::append_named(DiagnosticText &out, Declaration named) const
 {
     if (auto c = named.as_class()) {
         if (preferred_name(out, *c))
             return;
         append_scopes(out, named);
-        append_class(out, *c);
+        if (named.name() == Name(0) && !c->specialization())
+            context.append_unnamed(out, named);
+        else
+            append_class(out, *c);
         return;
     }
     append_scopes(out, named);
     if (named.name() != Name(0))
         context.append_name(out, named.name());
     else
-        out.append("(unnamed enum)");
+        context.append_unnamed(out, named);
 }
 
 /* what `d` is declared in: a class, a namespace or a function (of a
@@ -403,7 +412,11 @@ static void append_bindings(Context &context, const PrettyNames &names,
             out.append_integer(i + 1, false);
         }
         out.append(" = ");
-        names.append_argument(out, s, i);
+        /* [impl.clang] a function template's may be overloaded by its
+           parameters' types */
+        names.append_argument(out, s, i,
+                              s.typed_argument(i) ||
+                                  of.pattern()->as_function().has_value());
     }
 }
 
@@ -440,10 +453,60 @@ static void append_enclosing_bindings(Context &context,
         out.append("]");
 }
 
-bool append_pretty_function_name(Context &context, DiagnosticText &out,
-                                 Declaration in)
+/* `declarator` with the denoted return type of `f`, its template's if one's
+   ([impl.clang]: as written where it is dependent, a decltype-specifier
+   aside); false for one not followed */
+static bool append_returning(Context &context, DiagnosticText &out, Function f,
+                             const WrittenSignature &written,
+                             const DiagnosticText &declarator)
 {
-    PrettyNames names(context);
+    Function pattern = f;
+    Optional<Declaration> from = Declaration(f).instantiated_from();
+    if (auto s = f.specialization())
+        from = s->of().origin().pattern();
+    if (from && from->as_function())
+        pattern = *from->as_function();
+    Type returned = pattern.declared_return_type();
+    if (!returned.is_dependent()) {
+        context.append_declaration(out, returned, declarator);
+        return true;
+    }
+    if (returned.as_dependent_decltype()) {
+        out.append("<dependent type>");
+    } else {
+        if (!written.trailing_followed)
+            return false;
+        out.append(written.result);
+    }
+    if (out.last() != '*' && out.last() != '&')
+        out.append(" ");
+    out.append(declarator);
+    return true;
+}
+
+/* an inherited constructor's, which no declaration of the class writes */
+static void append_parameter_types(Context &context, Function of,
+                                   DiagnosticText &out)
+{
+    bool first = true;
+    for (Parameter parameter : of.parameters()) {
+        if (!first)
+            out.append(", ");
+        first = false;
+        context.append_type(out, parameter.type);
+    }
+    if (!of.parameters().variadic())
+        return;
+    if (!first)
+        out.append(", ");
+    out.append("...");
+}
+
+bool append_pretty_function_name(Context &context, DiagnosticText &out,
+                                 Declaration in, FunctionSpelling spelling)
+{
+    bool qualified = spelling == FunctionSpelling::MicrosoftQualified;
+    PrettyNames names(context, qualified);
     Restore<Optional<const TypeNaming &>> naming(context.naming, names);
     if (auto c = in.as_class()) {
         /* (an implicit default constructor) */
@@ -456,22 +519,35 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
         return true;
     }
     Function f = *in.as_function();
-    if (f.inherited_from())
-        return false;
+    if (qualified) {
+        if (!function_prefix(context, names, out, f))
+            return false;
+        append_function_name(context, out, f);
+        return !out.truncated();
+    }
+    bool signature = spelling == FunctionSpelling::MicrosoftSignature;
     bool implicit_default =
         f.is_implicit() && f.is_constructor() && f.parameters().empty();
     Optional<Class> injected = enclosing_specialization(f);
     WrittenSignature written;
-    if (!implicit_default && !written_signature(context, f, injected, written))
+    if (f.inherited_from())
+        append_parameter_types(context, f, written.parameters);
+    else if (!implicit_default &&
+             !written_signature(context, f, injected, written))
         return false;
     DiagnosticText declarator;
+    if (signature)
+        declarator.append("__cdecl ");
     if (!function_prefix(context, names, declarator, f))
         return false;
     append_function_name(context, declarator, f);
     declarator.append("(");
+    if (signature && written.parameters.empty())
+        declarator.append("void");
     declarator.append(written.parameters);
     declarator.append(")");
     append_member_qualifiers(declarator, f.parameters().object_qualifiers());
+    append_enclosing_bindings(context, names, declarator, f);
     if (f.is_static_member())
         out.append("static ");
     if (f.is_virtual())
@@ -479,14 +555,14 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
     if (f.is_constructor() || f.name().is_destructor()) {
         out.append(declarator);
     } else if (written.denoted) {
-        context.append_declaration(out, f.declared_return_type(), declarator);
+        if (!append_returning(context, out, f, written, declarator))
+            return false;
     } else {
         out.append(written.result);
         if (written.result.last() != '*' && written.result.last() != '&')
             out.append(" ");
         out.append(declarator);
     }
-    append_enclosing_bindings(context, names, out, f);
     return !out.truncated();
 }
 

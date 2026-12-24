@@ -1,0 +1,18 @@
+_Z6chosenIiEiz weak comdat
+_Z9convertedI5EmptyEiiT_ weak comdat
+_ZL5applyPFivE local
+_ZL5threev local
+_ZL7pointer local
+_ZN1AC2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1XIJ1A1B1CEE1fEv weak comdat
+_ZN1XIJ1AEE1fEv weak comdat
+_ZN1XIJ1C1BEE1fEv weak comdat
+_ZN1Y1gEv weak comdat
+_ZN1ZI1AJ1BEE1hEv weak comdat
+_ZN1ZI1AJEE1hEv weak comdat
+_ZN4BaseIiEC2Ev weak comdat
+_ZN7DerivedIiE4readEv weak comdat
+_ZN7DerivedIiEC2Ev weak comdat
+main global

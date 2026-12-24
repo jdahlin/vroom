@@ -6,6 +6,7 @@
 #include <bit>
 #include "builtin-signatures.h"
 #include "constant-expression.h"
+#include "../overload/user-conversion.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -52,11 +53,24 @@ Analysed<Type> BuiltinSignatures::integer(uint32_t i, bool is_unsigned)
     Type type = passed(i);
     if (auto e = type.as_enumeration(); e && !e->is_scoped() && !is_unsigned)
         return type;
-    /* (clang converts a class by its conversion function) */
-    if (type.as_class())
-        return not_yet("this builtin of an object of class type");
     if (!type.is_integral())
         return wrong(i, "an integer");
+    if (is_unsigned && context.is_signed(type.representation()))
+        return wrong(i, "an unsigned integer");
+    return type;
+}
+
+Analysed<Type> BuiltinSignatures::converted_integer(uint32_t i,
+                                                    bool is_unsigned)
+{
+    if (!passed(i).as_class())
+        return integer(i, is_unsigned);
+    auto found = UserConversionRules(context, false).to_integral(arguments[i]);
+    if (!found)
+        return found.failure();
+    if (!found->value)
+        return wrong(i, "an integer");
+    Type type = found->value->type().without_reference().unqualified();
     if (is_unsigned && context.is_signed(type.representation()))
         return wrong(i, "an unsigned integer");
     return type;
@@ -109,8 +123,6 @@ Analysed<Type> BuiltinSignatures::overflow()
         enumeration = !e->is_scoped();
     if (!(result->is_integral() || enumeration) || result->is_const())
         return wrong(2, wanted);
-    if (is_bool(*result))
-        return not_yet("an overflow builtin into this type");
     parameters.append(context.pointer_to(*result));
     return Type::fundamental(FundamentalType::Bool);
 }
@@ -119,11 +131,12 @@ Analysed<Type> BuiltinSignatures::overflow()
    __builtin_popcountg: an unsigned integer's bits counted */
 Analysed<Type> BuiltinSignatures::bit_count()
 {
-    auto counted = integer(0, true);
+    /* (an unscoped enumeration as it is, of its underlying type) */
+    auto counted = integer(0, !passed(0).is_enumeration());
     if (!counted)
         return counted.failure();
-    if (is_bool(*counted))
-        return not_yet("this builtin of a bool");
+    if (context.is_signed(counted->representation()))
+        return wrong(0, "an unsigned integer");
     parameters.append(*counted);
     Type count = Type::fundamental(FundamentalType::Int);
     if (arguments.size() == 2) {
@@ -141,13 +154,19 @@ Analysed<Type> BuiltinSignatures::bit_function()
 {
     bool any =
         builtin.id == BuiltinId::Bswapg || builtin.id == BuiltinId::Bitreverseg;
-    auto of = integer(0, !any);
+    bool rotates = builtin.id == BuiltinId::StdcRotateLeft ||
+                   builtin.id == BuiltinId::StdcRotateRight;
+    Analysed<Type> of = Type::placeholder();
+    if (rotates)
+        of = converted_integer(0, true);
+    else
+        of = integer(0, !any);
     if (!of)
         return of.failure();
     /* (bswapg and bitreverseg take a bool or an unscoped enumeration as
        it is) */
     if (!any && (is_bool(*of) || of->is_enumeration()))
-        return not_yet("this builtin of a bool or an enumeration");
+        return wrong(0, "neither a boolean nor an enumeration");
     /* [ext:clang_bit_int]: bytes are swapped in pairs, so a _BitInt has a
        multiple of 16 bits (or one byte, or one bit).  Clang sees only a type
        written so, not through an alias: a slip of its own, not followed */
@@ -165,7 +184,7 @@ Analysed<Type> BuiltinSignatures::bit_function()
     switch (builtin.id) {
     case BuiltinId::StdcRotateLeft:
     case BuiltinId::StdcRotateRight: {
-        auto count = integer(1, false);
+        auto count = converted_integer(1, false);
         if (!count)
             return count.failure();
         parameters.append(*count);
@@ -365,6 +384,25 @@ Analysed<Type> BuiltinSignatures::object_pointer()
     return Type::fundamental(FundamentalType::Void);
 }
 
+/* bool __builtin_is_within_lifetime(pointer), [impl.clang]: P2641R4's
+   std::is_within_lifetime, a consteval function */
+Analysed<Type> BuiltinSignatures::lifetime_query()
+{
+    const char *refused = "";
+    auto pointer = passed(0).as_pointer();
+    if (!pointer)
+        refused = "non-pointer argument to '{}' is not allowed";
+    else if (pointer->pointee().as_function_type())
+        refused = "function pointer argument to '{}' is not allowed";
+    else if (pointer->pointee().is_variably_sized())
+        refused = "variable length arrays are not supported in '{}'";
+    if (*refused)
+        return context.ill_formed(place, "expr.call", refused,
+                                  builtin.spelling);
+    parameters.append(passed(0));
+    return Type::fundamental(FundamentalType::Bool);
+}
+
 /* void *__builtin_trivially_relocate(to, from, count): pointers to one
    object type, trivially relocatable */
 Analysed<Type> BuiltinSignatures::relocation()
@@ -438,11 +476,8 @@ Analysed<Type> BuiltinSignatures::argument_list()
     auto taken = argument_lists(lists);
     if (!taken)
         return taken.failure();
-    /* C++20's second operand names the last parameter ([cstdarg.syn]/1),
-       C23's are not evaluated */
-    for (uint32_t i = lists; i < arguments.size(); i++)
-        if (!passed(i).is_scalar())
-            return not_yet("va_start after a parameter of this type");
+    /* (C++20's second operand names the last parameter, [cstdarg.syn]/1:
+       of any type, and not evaluated) */
     return Type::fundamental(FundamentalType::Void);
 }
 
@@ -518,6 +553,8 @@ Analysed<Type> BuiltinSignatures::signature()
         return virtual_table_pointer();
     case BuiltinId::TriviallyRelocate:
         return relocation();
+    case BuiltinId::IsWithinLifetime:
+        return lifetime_query();
     case BuiltinId::VaStart:
     case BuiltinId::VaEnd:
     case BuiltinId::VaCopy:

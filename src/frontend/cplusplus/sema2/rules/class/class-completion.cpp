@@ -267,7 +267,9 @@ static bool structural(Type type)
         return reference->is_lvalue();
     if (auto c = type.as_class())
         return c->is_structural();
-    return !type.is_void() && !type.as_array() && !type.as_function_type();
+    /* ([ext:clang_atomic]: an atomic type is no scalar type) */
+    return !type.is_void() && !type.as_array() && !type.as_function_type() &&
+           !type.as_atomic();
 }
 
 /* [temp.param]/7: "a literal class type with the following properties: all

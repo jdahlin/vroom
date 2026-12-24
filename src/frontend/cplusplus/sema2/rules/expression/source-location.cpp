@@ -37,11 +37,12 @@ SourceLocationRules::written(ClangSourceLocationExpression e)
 {
     SyntaxElement builtin = syntax::location_builtin(e);
     Location at = context.location(e);
-    static constexpr std::array<std::pair<const char *, SourceLocationKind>, 6>
+    static constexpr std::array<std::pair<const char *, SourceLocationKind>, 7>
         builtins = {
             {{"__builtin_FILE", SourceLocationKind::File},
              {"__builtin_FILE_NAME", SourceLocationKind::FileName},
              {"__builtin_FUNCTION", SourceLocationKind::Function},
+             {"__builtin_FUNCSIG", SourceLocationKind::Signature},
              {"__builtin_LINE", SourceLocationKind::Line},
              {"__builtin_COLUMN", SourceLocationKind::Column},
              {"__builtin_source_location", SourceLocationKind::Object}}};
@@ -109,8 +110,7 @@ Analysed<Expression> SourceLocationRules::rebound(Expression e, Location at,
 {
     if (auto use = use_of(e.index())) {
         /* (a predefined name is that of where it is written) */
-        if (use->which == SourceLocationKind::Func ||
-            use->which == SourceLocationKind::PrettyFunction)
+        if (use->which >= SourceLocationKind::Func)
             return e;
         return make(use->which, use->written, at, in);
     }
@@ -150,6 +150,24 @@ Analysed<Expression> SourceLocationRules::rebound(Expression e, Location at,
     return made;
 }
 
+/* whether what `written` is the function around is made in `made`: none, or
+   a lambda's call operator that is no instance of it */
+bool SourceLocationRules::signature_of(Optional<DeclarationIndex> written,
+                                       Optional<DeclarationIndex> made) const
+{
+    if (!made)
+        return true;
+    auto f = context.declaration(*made).as_function();
+    if (!f)
+        return false;
+    auto closure = f->member_of();
+    if (!closure || !closure->is_closure())
+        return false;
+    auto around = context.declaration(*written).as_function();
+    auto of = around->member_of();
+    return !of || !of->is_closure();
+}
+
 Analysed<Optional<Expression>>
 SourceLocationRules::substituted(Expression pattern)
 {
@@ -159,12 +177,34 @@ SourceLocationRules::substituted(Expression pattern)
     if (!use)
         return Optional<Expression>();
     auto in = function_here();
+    /* (a lambda's signature is made in no function, or its call operator:
+       in the one the lambda is in) */
+    if (use->in && signature_of(use->in, in))
+        for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+            if (auto function = s->function();
+                function && !signature_of(use->in, function->index())) {
+                in = function->index();
+                break;
+            }
     if (in == use->in)
         return Optional<Expression>(pattern);
     auto made = make(use->which, use->written, use->at, in);
     if (!made)
         return made.failure();
     return Optional<Expression>(*made);
+}
+
+/* a pointer to `pointee` in a template's pattern: the value is each
+   specialization's, made again by it */
+static Expression instantiated_value(Context &context, Location written,
+                                     Type pointee)
+{
+    std::array<Expression, 1> none{Expression(new (context) LiteralExpression(
+        written, Type::fundamental(FundamentalType::UnsignedInt), uint64_t{0},
+        LiteralCategory::Integer))};
+    return new (context) DependentOperationNode(
+        written, DependentForm::Initialize, 0, {none.data(), none.size()},
+        context.pointer_to(pointee));
 }
 
 /* the value of the builtin written at `written` that names the place `at`,
@@ -205,8 +245,30 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
     case SourceLocationKind::Object:
         made = object(written, p, in);
         break;
+    case SourceLocationKind::Signature: {
+        DiagnosticText name;
+        /* (a template's pattern: made again by its specializations) */
+        Optional<Function> f;
+        if (in)
+            f = context.declaration(*in).as_function();
+        if (f && f->is_templated()) {
+            made = instantiated_value(context, written,
+                                      Type::fundamental(FundamentalType::Char)
+                                          .qualified({.const_ = true}));
+            break;
+        }
+        if (in && !append_pretty_function_name(
+                      context, name, context.declaration(*in),
+                      FunctionSpelling::MicrosoftSignature))
+            return context.not_yet(written, "ext:clang_source_location",
+                                   "the name of this function");
+        made = string(written, name.text(), name.size());
+        break;
+    }
     case SourceLocationKind::Func:
     case SourceLocationKind::PrettyFunction:
+    case SourceLocationKind::MicrosoftSignature:
+    case SourceLocationKind::MicrosoftFunction:
         made = named_array(which, written, in);
         break;
     }
@@ -234,12 +296,19 @@ SourceLocationRules::named_array(SourceLocationKind which, Location written,
         if (in)
             append_function_name(context, name, context.declaration(*in));
     } else if (!in) {
-        name.append("top level");
+        if (which == SourceLocationKind::PrettyFunction)
+            name.append("top level");
     } else {
         Declaration function = context.declaration(*in);
         auto f = function.as_function();
+        FunctionSpelling spelling = FunctionSpelling::Pretty;
+        if (which == SourceLocationKind::MicrosoftSignature)
+            spelling = FunctionSpelling::MicrosoftSignature;
+        if (which == SourceLocationKind::MicrosoftFunction)
+            spelling = FunctionSpelling::MicrosoftQualified;
         pattern = f && f->is_templated();
-        if (!pattern && !append_pretty_function_name(context, name, function))
+        if (!pattern &&
+            !append_pretty_function_name(context, name, function, spelling))
             return context.not_yet(written, "ext:clang_predefined_names",
                                    "the name of this function");
     }
@@ -283,6 +352,33 @@ SourceLocationRules::string(Location written, const char *text, size_t length)
         made_string_literal(context, written, text, length));
 }
 
+/* the members __builtin_source_location gives values to, and no other */
+static bool holds_location(Context &context, Class implementation)
+{
+    Type text = context.pointer_to(
+        Type::fundamental(FundamentalType::Char).qualified({.const_ = true}));
+    uint32_t members = 0;
+    for (Declaration d : implementation.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        members++;
+        Name name = member->name();
+        if (name == context.name_of("_M_file_name") ||
+            name == context.name_of("_M_function_name")) {
+            if (!(member->type() == text))
+                return false;
+        } else if (name == context.name_of("_M_line") ||
+                   name == context.name_of("_M_column")) {
+            if (!member->type().is_integral())
+                return false;
+        } else {
+            return false;
+        }
+    }
+    return members == 4 && implementation.is_standard_layout();
+}
+
 /* std::source_location::__impl, which clang asks to be defined before */
 Analysed<Class> SourceLocationRules::implementation_class(Location written)
 {
@@ -311,6 +407,13 @@ Analysed<Class> SourceLocationRules::implementation_class(Location written)
             written, "ext.clang",
             "'std::source_location::__impl' must be defined before "
             "'__builtin_source_location' is called");
+    if (!holds_location(context, *found))
+        return context.ill_formed(
+            written, "ext:clang_source_location",
+            "'std::source_location::__impl' must be standard-layout and have "
+            "only two 'const char *' fields '_M_file_name' and "
+            "'_M_function_name', and two integral fields '_M_line' and "
+            "'_M_column'");
     return *found;
 }
 
@@ -328,17 +431,10 @@ Analysed<Expression> SourceLocationRules::object(Location written,
        again by it) */
     if (in) {
         auto f = context.declaration(*in).as_function();
-        if (f && f->is_templated()) {
-            std::array<Expression, 1> line{
-                Expression(new (context) LiteralExpression(
-                    written, Type::fundamental(FundamentalType::UnsignedInt),
-                    uint64_t{position.line}, LiteralCategory::Integer))};
-            return Expression(new (context) DependentOperationNode(
-                written, DependentForm::Initialize, 0,
-                {line.data(), line.size()},
-                context.pointer_to(Type::of_class(*implementation)
-                                       .qualified({.const_ = true}))));
-        }
+        if (f && f->is_templated())
+            return instantiated_value(
+                context, written,
+                Type::of_class(*implementation).qualified({.const_ = true}));
     }
     DiagnosticText function;
     if (in && (!append_pretty_function_name(context, function,

@@ -314,8 +314,8 @@ inline Optional<Template> Template::first_partial() const
 inline uint16_t Template::depth() const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);
-    if (t.count == 0)
-        return 0;
+    if (t.count == 0) [[unlikely]]
+        return depth_without_parameters();
     return home->template_parameters[t.first].position.depth;
 }
 

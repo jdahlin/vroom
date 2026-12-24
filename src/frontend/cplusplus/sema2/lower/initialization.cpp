@@ -665,10 +665,26 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
     AggregateElements elements(c, aggregate);
     Restore<Optional<Value>> outer(this_value);
     Optional<Value> enclosing = this_value;
+    bool pointers = aggregate.lists_two_pointers();
+    Value first = at;
     while (auto element = elements.next()) {
         if (failed)
             return;
         Value place = element_address(at, element->offset, b);
+        /* [dcl.init.list]/5: the array's end */
+        if (pointers && element->initializer == aggregate.argument(1)) {
+            Type to = element->member->type().as_pointer()->pointee();
+            Value begin =
+                b.load({.address = first, .scalar = Scalar::Ptr, .align = 8});
+            b.store({.address = place, .scalar = Scalar::Ptr, .align = 8},
+                    element_address(begin,
+                                    aggregate.argument(1).value().low *
+                                        context.layout(to)->size,
+                                    b));
+            continue;
+        }
+        if (pointers)
+            first = place;
         if (!element->member) {
             initialize_object(element->initializer, place, extended, b);
             constructed(Type::of_class(*element->declaration.as_class()),

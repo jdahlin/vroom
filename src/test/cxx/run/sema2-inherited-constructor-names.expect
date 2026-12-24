@@ -1,0 +1,6 @@
+vtest-expect exit=0
+B::P(int)
+B::P(int, char)
+R<int>::Q(int) [T = int]
+n::V::P(int)
+P::P(int)

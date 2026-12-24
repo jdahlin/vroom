@@ -19,17 +19,18 @@ class SpecializationKeys
     /* the record of `of` for `arguments`, if one was made */
     static Optional<SpecializationIndex>
     find(const Storage &storage, DeclarationIndex of,
-         CheckedSpan<const TemplateArgument> arguments, bool written);
+         CheckedSpan<const TemplateArgument> arguments, bool written,
+         uint16_t defaulted = 0);
     /* ... recorded: its arguments appended to their table */
     static SpecializationIndex
     add(Storage &storage, DeclarationIndex of,
         CheckedSpan<const TemplateArgument> arguments, DeclarationIndex made,
-        bool written);
+        bool written, uint16_t defaulted = 0);
 
   private:
     static uint32_t hash(DeclarationIndex of,
                          CheckedSpan<const TemplateArgument> arguments,
-                         bool written);
+                         bool written, uint16_t defaulted);
     static uint32_t argument_hash(uint32_t seed,
                                   const TemplateArgument &argument);
     static void grow(Storage &storage);

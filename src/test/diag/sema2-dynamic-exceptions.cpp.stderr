@@ -1,0 +1,4 @@
+sema2-dynamic-exceptions.cpp:4:35: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
+sema2-dynamic-exceptions.cpp:4:41: error: a type invalid with the template's arguments [temp.inst]
+sema2-dynamic-exceptions.cpp:6:12: note: in instantiation of exception specification for 'C' requested here
+sema2-dynamic-exceptions.cpp:7:3: note: in evaluation of exception specification for 'E::E' needed here
