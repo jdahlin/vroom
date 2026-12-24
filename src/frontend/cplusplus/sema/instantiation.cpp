@@ -1824,6 +1824,25 @@ AnalysisResult SemanticAnalysis::define_static_member(sema::Declared e)
     return r;
 }
 
+/* [temp.inst]/3: "the initialization (and any associated side effects) of a
+   static data member does not occur unless the static data member is itself
+   used in a way that requires the definition of the static data member to
+   exist": an unevaluated operand does not, but for an array whose bound the
+   initializer gives; a constant evaluation in one that reads the member
+   defines it (evaluate_constant) */
+AnalysisResult SemanticAnalysis::define_named_static_member(sema::Declared e)
+{
+    if (!entity_table[e].initializer_deferred)
+        return AnalysisResult::WellFormed;
+    const struct Type &t = type_table[entity_table[e].type.unqualified()];
+    const bool bound_needed = t.kind == Type::Kind::Array && !t.bound_known;
+    /* (a default argument is analysed as an unevaluated operand, once) */
+    const bool in_default = default_argument_function && evaluated_in_default();
+    if (unevaluated && !in_default && !bound_needed)
+        return AnalysisResult::WellFormed;
+    return define_static_member(e);
+}
+
 /* [temp.inst]/4: the definition of a static data member of a class
    template's specialization is instantiated where it is needed, among them
    where the completeness of its type matters ([basic.types]/6: an array of

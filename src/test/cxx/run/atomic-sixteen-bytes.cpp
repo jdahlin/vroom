@@ -36,7 +36,7 @@ bool swap_if(size_t n, void *p, void *expected, const void *desired, int, int)
 }
 
 struct Two {
-    long first, second;
+    long long first, second;
 };
 struct Bytes {
     char c[4];

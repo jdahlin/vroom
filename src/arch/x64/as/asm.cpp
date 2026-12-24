@@ -1632,7 +1632,8 @@ static int x64_float_compare_alias(as::Context *a, const char *mn, as::XOp *o,
          "nlt_uq", "nle_uq", "ord_s", "eq_us",  "nge_uq", "ngt_uq",  "false_os",
          "neq_os", "ge_oq",  "gt_oq", "true_us"});
     const size_t n = strlen(mn);
-    if (nops != 3 || strncmp(mn, "vcmp", 4) || n <= 6)
+    /* (its operands are vcmpps's without the immediate) */
+    if (nops != 3 || o[0].kind == as::XkImm || strncmp(mn, "vcmp", 4) || n <= 6)
         return as::X64Next;
     const char *element = mn + n - 2;
     if ((element[0] != 'p' && element[0] != 's') ||

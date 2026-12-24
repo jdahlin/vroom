@@ -197,7 +197,7 @@ AnalysisResult SemanticAnalysis::member_access(
         /* [class.union.anon]/1: a member of an anonymous union, of its
            unnamed object (one of a namespace or block, an anonymous union
            variable, is the object m already) */
-        VTRY(r, member_access(at, *through, m));
+        VTRY(r, member_access(at, *through, m, written_class));
         object_class = class_or_none(m.type);
     }
     /* [class.temporary]/2: a member of a value-initialized temporary whose
@@ -227,7 +227,8 @@ AnalysisResult SemanticAnalysis::member_access(
     if (written_class)
         accessed_through = written_class;
     if (!overload_set_called(at, e)) {
-        VTRY(allowed, member_access_allowed(at, e, accessed_through));
+        VTRY(allowed,
+             member_access_allowed(at, e, accessed_through, object_class));
     }
     /* a copy: a node's types are completed ([temp.inst]/2), and what that
        instantiates moves the entities */
@@ -544,22 +545,20 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                                         !in_declarator_with_this());
     if (without_this || !of_current) {
         /* [class.static.mfct]/1: an overload set containing both non-static
-           and static member functions can still be called without `this`
-           (overload resolution selects the static overloads) */
+           and static member functions can still be called without `this`:
+           the whole set is resolved, and a non-static one chosen is the
+           call's error (resolve_call) */
         if (entity_table[e].kind == Entity::Kind::Function) {
-            Optional<sema::Declared> static_fn;
+            bool any_static = false;
             for (sema::Declared o : overloads_of(e))
-                if (!entity_table[o].nonstatic_member) {
-                    static_fn = o;
-                    break;
-                }
-            if (static_fn) {
-                m.type = entity_table[*static_fn].type;
+                any_static = any_static || !entity_table[o].nonstatic_member;
+            if (any_static) {
+                m.type = entity_table[e].type;
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = Constness::Constant;
-                m.entity = static_fn;
+                m.entity = declared_of(e);
                 m.node = expression_node(SemanticNode::Kind::Entity, m, at,
-                                         index_of(static_fn).index());
+                                         e.index());
                 return AnalysisResult::WellFormed;
             }
         }
@@ -700,7 +699,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
        though A is an ambiguous base of the class (LLVM's
        MirroringOutputBackend calling ProxyOutputBackend1::createFileImpl) */
     Optional<sema::Class> written_class;
-    if (naming && index_of(naming) != member_of &&
+    if (naming &&
         type_table[object.type.unqualified()].entity != index_of(naming)) {
         bool through_ambiguous = false;
         bool member_ambiguous = false;
@@ -708,7 +707,8 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                 class_or_none(type_table[object.type.unqualified()].entity),
                 naming->to_class(), through_ambiguous) &&
             !through_ambiguous &&
-            base_step(naming, member_of, member_ambiguous) &&
+            (index_of(naming) == member_of ||
+             base_step(naming, member_of, member_ambiguous)) &&
             !member_ambiguous) {
             /* ([class.protected]/1: access is checked against the class
                of *this) */

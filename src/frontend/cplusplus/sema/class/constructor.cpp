@@ -5227,17 +5227,26 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
     SyntaxRef n, QualifiedType type, OwnedArray<ExpressionMeaning> &arguments,
     const OwnedArray<SyntaxElement> &written, InitializedValue &result)
 {
+    bool as_list = false;
     for (SyntaxElement w : written)
-        if (w.is(SyntaxKind::BracedInitList))
-            return class_list_initialization(n, written, type, true, result);
+        as_list = as_list || w.is(SyntaxKind::BracedInitList);
     /* (a reference member's temporary: the list's path has its storage) */
     const sema::Class held_class =
         class_of(type_table[type.unqualified()].entity);
     for (sema::Field member_index : held_class.members()) {
         Type::Kind k = type_table[member_index.type().unqualified()].kind;
-        if (k == Type::Kind::LvalueReference ||
-            k == Type::Kind::RvalueReference)
-            return class_list_initialization(n, written, type, true, result);
+        as_list = as_list || k == Type::Kind::LvalueReference ||
+                  k == Type::Kind::RvalueReference;
+    }
+    if (as_list) {
+        VTRY(r, class_list_initialization(n, written, type, true, result));
+        /* (from parentheses, which extend no temporary's lifetime,
+           [class.temporary]/6) */
+        if (result.node &&
+            semantics[result.node].kind == SemanticNode::Kind::InitializerList)
+            result.node = semantics.with(
+                result.node, [&](SemanticNode &changed) { changed.op = 1; });
+        return AnalysisResult::WellFormed;
     }
     return parenthesized_aggregate_initialization(n, type, arguments, result);
 }

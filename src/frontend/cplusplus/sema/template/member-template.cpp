@@ -972,7 +972,8 @@ AnalysisResult SemanticAnalysis::bound_member_call(
         named_in = object_class;
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(at, f, named_in));
+    const Optional<sema::Class> naming = through;
+    VTRY(allowed, member_access_allowed(at, f, named_in, naming));
     if (x.enclosing != index_of(object_class)) {
         /* [class.access.base]/6: the object converts to the naming class;
            access to the member through it was checked above (a public

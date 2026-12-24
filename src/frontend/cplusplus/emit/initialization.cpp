@@ -77,13 +77,11 @@ CEmitter::DataAddress CEmitter::extended_member_data(sema::Declared e,
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
             return {.symbol = made.symbol, .addend = made.addend};
-    static_owner = e;
-    static_root = binding;
-    static_temporaries = 0;
+    ScopedValue<Optional<sema::Declared>> owner(static_owner, e);
+    ScopedValue<SemanticIndex> root(static_root, binding);
+    ScopedValue<uint32_t> named(static_temporaries, 0u);
     uint32_t s = reference_temporary_symbol(t, n.at);
-    bool bytes = s && raw_object(s, bound.type, whole, e);
-    static_owner = {};
-    static_root = {};
+    bool bytes = s && raw_data(s, bound.type, whole, e);
     if (!bytes)
         return {};
     /* the member accesses from the whole outward: their offsets add */
@@ -105,6 +103,40 @@ CEmitter::DataAddress CEmitter::extended_member_data(sema::Declared e,
     return {.symbol = s, .addend = offset};
 }
 
+/* the type of the object the temporary bound makes, which a reference (or
+   pointer) of type referred names */
+cc::AstQualifiedType CEmitter::temporary_type(const SemanticNode &bound,
+                                              QualifiedType referred,
+                                              TokenIndex at)
+{
+    const struct Type &rt = record(referred);
+    if (rt.kind == Type::Kind::LvalueReference ||
+        rt.kind == Type::Kind::RvalueReference ||
+        rt.kind == Type::Kind::Pointer)
+        referred = rt.operand;
+    /* [dcl.stc]/8: a mutable subobject may be written through a const
+       reference, so such a temporary is writable data */
+    Qualifiers cv = referred.cv();
+    if (has_mutable_subobject(bound.type))
+        cv = {};
+    return type(QualifiedType::make(bound.type.unqualified(), cv), at);
+}
+
+/* the temporary a reference member of static_owner's constant data extends,
+   bound by the node binding: its symbol, 0 when it has no bytes */
+uint32_t CEmitter::member_temporary_data(SemanticIndex binding)
+{
+    const SemanticNode &n = node(binding);
+    const SemanticIndex prvalue =
+        n.as<SemanticNode::Kind::BindReference>().operand();
+    const SemanticNode &bound = node(prvalue);
+    const uint32_t s =
+        reference_temporary_symbol(temporary_type(bound, n.type, n.at), n.at);
+    if (!s || !raw_data(s, bound.type, prvalue, static_owner->index()))
+        return 0;
+    return s;
+}
+
 CEmitter::DataAddress CEmitter::extended_temporary_data(sema::Declared e,
                                                         SemanticIndex binding)
 {
@@ -122,28 +154,15 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(sema::Declared e,
     QualifiedType referred = n.type;
     if (materialized)
         referred = node(materialized).type;
-    const struct Type &rt = record(referred);
-    if (rt.kind == Type::Kind::LvalueReference ||
-        rt.kind == Type::Kind::RvalueReference ||
-        rt.kind == Type::Kind::Pointer)
-        referred = rt.operand;
-    /* [dcl.stc]/8: a mutable subobject may be written through a const
-       reference, so such a temporary is writable data */
-    Qualifiers cv = referred.cv();
-    if (has_mutable_subobject(bound.type))
-        cv = {};
-    cc::AstQualifiedType t =
-        type(QualifiedType::make(bound.type.unqualified(), cv), n.at);
+    cc::AstQualifiedType t = temporary_type(bound, referred, n.at);
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
             return {.symbol = made.symbol, .addend = made.addend};
-    static_owner = e;
-    static_root = binding;
-    static_temporaries = 0;
+    ScopedValue<Optional<sema::Declared>> owner(static_owner, e);
+    ScopedValue<SemanticIndex> root(static_root, binding);
+    ScopedValue<uint32_t> named(static_temporaries, 0u);
     uint32_t s = reference_temporary_symbol(t, n.at);
-    bool bytes = s && raw_object(s, bound.type, prvalue, e);
-    static_owner = {};
-    static_root = {};
+    bool bytes = s && raw_data(s, bound.type, prvalue, e);
     if (!bytes)
         return {};
     extended_temporaries.append({.reference = analysis.variable_of(e),
