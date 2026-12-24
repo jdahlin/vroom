@@ -4387,10 +4387,39 @@ D	10:8	int *
 D	15:25	int
 D	16:27	int
 D	18:31	float
+D	33:25	int
+D	35:26	void ()
+D	36:28	int *
+D	38:27	int
+D	39:29	int
+D	40:32	int
+D	52:34	float
 E	12:5-12:6	lvalue	int *
 E	12:5-12:35	lvalue	int *
 E	12:9-12:35	prvalue	int *
 E	12:33-12:34	prvalue	int	7
+E	33:34-33:36	prvalue	int	42
+E	38:31-38:32	prvalue	int	0
+E	39:33-39:34	prvalue	int	1
+E	40:36-40:37	lvalue	int
+E	40:36-40:41	prvalue	int
+E	40:40-40:41	lvalue	int
+E	41:33-41:34	lvalue	int
+E	41:33-41:42	lvalue	int
+E	41:37-41:38	lvalue	int
+E	41:37-41:42	prvalue	int
+E	41:41-41:42	lvalue	int
+E	43:37-43:38	lvalue	int
+E	43:37-43:44	prvalue	bool
+E	43:42-43:44	prvalue	int	10
+E	43:46-43:47	lvalue	int
+E	43:46-43:52	lvalue	int
+E	43:51-43:52	prvalue	int	4
+E	44:30-44:34	prvalue	bool	1
+E	45:31-45:32	lvalue	int
+E	47:5-47:6	lvalue	int
+E	47:5-47:12	lvalue	int
+E	47:10-47:12	prvalue	int	10
 @	SemaCXX/attr-swiftcall.cpp	-std=gnu++17
 D	48:6	void (void *)
 @	SemaCXX/attr-target-clones-aarch64.cpp	-std=c++14

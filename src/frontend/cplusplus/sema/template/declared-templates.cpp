@@ -105,8 +105,15 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                                   "expected the class name after '~' to "
                                   "name the enclosing class",
                                   "class.dtor");
-            if (out_of_class_member(f) || out_of_class_member_class_function(f))
+            if (out_of_class_member(f) ||
+                out_of_class_member_class_function(f)) {
+                /* [dcl.fct]/22: an abbreviated member template, whose
+                   template-head is only the class's: its own parameters
+                   are the definition's invented ones */
+                if (abbreviated_function(f))
+                    return member_definition_of_template(t, f, f);
                 return member_definition_of_template(t, f);
+            }
             /* [class.ctor]/1: a constructor's declarator-id outside its
                class is a qualified-id that names the constructor
                ([class.qual]/2: by the injected-class-name), not A<T>::A<T>
@@ -353,12 +360,15 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        __attribute__((transparent_union)), which clang ignores in C++) */
     if (!only && s.size() == 2) {
         SyntaxElement seq = first_element(s.elements());
-        if (seq.is(SyntaxKind::DeclSpecifierSeq) && seq.size() == 2 &&
-            first_element(seq.elements()).is(SyntaxKind::ClassSpecifier) &&
-            first_element(seq.elements(1))
-                .is(SyntaxKind::GnuAttributeSpecifier) &&
-            class_head_attributes_without_effect(
-                first_element(seq.elements(1))))
+        bool without =
+            seq.is(SyntaxKind::DeclSpecifierSeq) && seq.size() >= 2 &&
+            first_element(seq.elements()).is(SyntaxKind::ClassSpecifier);
+        for (uint32_t k = 1; without && k < seq.size(); k++) {
+            SyntaxElement after = first_element(seq.elements(k));
+            without = after.is(SyntaxKind::GnuAttributeSpecifier) &&
+                      class_head_attributes_without_effect(after);
+        }
+        if (without)
             only = first_element(seq.elements());
     }
     if (only && only.is(SyntaxKind::ClassSpecifier)) {

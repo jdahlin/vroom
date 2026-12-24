@@ -1024,7 +1024,10 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
                 id != entity_table[e].name)
                 continue;
         } else if (!declared_by(e, b.body) ||
-                   index_of(b.c) != entity_table[e].enclosing) {
+                   (index_of(b.c) != entity_table[e].enclosing &&
+                    /* ([temp.friend]/1: a friend each specialization
+                       defines, a member of the namespace) */
+                    friend_defined_by(b.body, class_of(index_of(b.c))) != e)) {
             continue;
         }
         const PostponedBody taken = b;

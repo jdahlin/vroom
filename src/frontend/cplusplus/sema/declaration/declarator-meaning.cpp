@@ -2495,8 +2495,18 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     };
     OwnedArray<Suffix> suffixes;
     OwnedArray<SyntaxElement> written;
-    for (SyntaxElement part : d.elements())
+    for (SyntaxElement part : d.elements()) {
+        /* [ext:gnu_attributes] several __attribute__((...)) in a row: each
+           one's rules */
+        if (part.is(SyntaxKind::AttributeSpecifierSeq) &&
+            first_element(part.elements())
+                .is(SyntaxKind::GnuAttributeSpecifier)) {
+            for (SyntaxElement one : part.elements())
+                written.append(one);
+            continue;
+        }
         written.append(part);
+    }
     while (i < written.size()) {
         auto c = written[i];
         if (c.gnu_attribute_specifier()) {

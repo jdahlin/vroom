@@ -718,6 +718,11 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         ScopedValue<Optional<sema::Scope>> access(access_class, head_access);
         VTRY_SET(
             r, template_head_parameters(n, parameters, true, true, true, true));
+        if (inner == definition) {
+            OwnedArray<SyntaxRef> invented;
+            abbreviated_parameters(definition, invented);
+            parameters.resize(parameters.size() - invented.size());
+        }
     }
     /* [temp.static]/1: a static data member's definition is a
        simple-declaration */
