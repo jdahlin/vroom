@@ -209,7 +209,11 @@ class Collector
     void adt(Adt *a);
     void impl(Impl *i);
     void missing(const Impl &i, Name name);
+    void undeclared(const Impl &i, const char *code, const char *what,
+                    Location at, Name name);
     void add_method(Function *f);
+    void add_constant(Constant *c);
+    void check_supertraits(Trait *t, uint32_t depth);
 
     void resolve_imports();
     void import(Import &i);
@@ -264,6 +268,42 @@ void Collector::add_method(Function *f)
     entry.first_method = f;
 }
 
+void Collector::add_constant(Constant *c)
+{
+    NameEntry &entry = unit.entry(c->name);
+    c->same_name = entry.first_constant;
+    entry.first_constant = c;
+}
+
+/* one of the impl's items that its trait does not declare */
+void Collector::undeclared(const Impl &i, const char *code, const char *what,
+                           Location at, Name name)
+{
+    unit.error(at, code, "%s `%.*s` is not a member of trait `%.*s`", what,
+               unit.length_of(name), unit.text_of(name),
+               unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+}
+
+/* trait A: B, trait B: A */
+void Collector::check_supertraits(Trait *t, uint32_t depth)
+{
+    constexpr uint32_t deepest = 100;
+    if (t->state == Trait::State::Checked)
+        return;
+    if (t->state == Trait::State::Checking || depth > deepest) {
+        unit.error(t->at, "E0391",
+                   "cycle detected when computing the supertraits of `%.*s`",
+                   unit.length_of(t->name), unit.text_of(t->name));
+        t->supertraits = {};
+        return;
+    }
+    t->state = Trait::State::Checking;
+    for (const Path *super : t->supertraits)
+        if (Trait *of = unit.trait_of_path(*super))
+            check_supertraits(of, depth + 1);
+    t->state = Trait::State::Checked;
+}
+
 void Collector::missing(const Impl &i, Name name)
 {
     unit.error(i.at, "E0046",
@@ -276,9 +316,15 @@ void Collector::impl(Impl *i)
     if (!i->trait_path) {
         for (Function *f : i->functions)
             add_method(f);
+        for (Constant *c : i->constants)
+            add_constant(c);
         return;
     }
     i->trait = unit.trait_of_path(*i->trait_path);
+    if (!i->trait && i->module->in_core) {
+        /* (of a file of core that is not there yet) */
+        return;
+    }
     if (!i->trait) {
         const PathSegment &named = i->trait_path->last();
         unit.error(named.at, "E0405", "cannot find trait `%.*s`",
@@ -292,10 +338,28 @@ void Collector::impl(Impl *i)
         for (const Function *wanted : i->trait->functions)
             declared = declared || wanted->name == f->name;
         if (!declared)
-            unit.error(
-                f->at, "E0407", "method `%.*s` is not a member of trait `%.*s`",
-                unit.length_of(f->name), unit.text_of(f->name),
-                unit.length_of(i->trait->name), unit.text_of(i->trait->name));
+            undeclared(*i, "E0407", "method", f->at, f->name);
+    }
+    for (const Alias *a : i->types) {
+        bool declared = false;
+        for (const Alias *wanted : i->trait->types)
+            declared = declared || wanted->name == a->name;
+        if (!declared)
+            undeclared(*i, "E0437", "type", a->at, a->name);
+    }
+    for (const Constant *c : i->constants) {
+        bool declared = false;
+        for (const Constant *wanted : i->trait->constants)
+            declared = declared || wanted->name == c->name;
+        if (!declared)
+            undeclared(*i, "E0438", "const", c->at, c->name);
+    }
+    for (const Constant *wanted : i->trait->constants) {
+        bool given = wanted->value != nullptr;
+        for (const Constant *c : i->constants)
+            given = given || wanted->name == c->name;
+        if (!given)
+            missing(*i, wanted->name);
     }
     for (const Alias *wanted : i->trait->types) {
         bool given = false;
@@ -456,7 +520,9 @@ void Collector::report(Import &i)
             unit.length_of(path.last().name), unit.text_of(path.last().name));
         return;
     }
-    if (imports_macro(unit, i))
+    /* (of a file of core that is not there yet: an error where the name is
+       used) */
+    if (imports_macro(unit, i) || i.in->in_core)
         return;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;
@@ -500,6 +566,8 @@ void Collector::run()
             t;
         for (Function *f : t->functions)
             add_method(f);
+        for (Constant *c : t->constants)
+            add_constant(c);
     }
     for (Function *f : unit.functions)
         item(f->module, f->name, f->at, Namespace::Value, f->visibility)
@@ -512,6 +580,8 @@ void Collector::run()
             .constant = c;
     }
     resolve_imports();
+    for (Trait *t : unit.traits)
+        check_supertraits(t, 0);
     for (Impl *i : unit.impls)
         impl(i);
 }

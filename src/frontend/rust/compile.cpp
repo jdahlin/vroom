@@ -36,7 +36,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
             unit.library = m;
     }
     VCHECK(unit.std_prelude && unit.library);
-    uint32_t source = 0;
+    uint32_t &source = unit.main_source;
     if (options.text) {
         source =
             unit.add_source(options.path, options.text, options.text_length);
@@ -62,7 +62,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);
     /* (-MD: its modules' files; the root is the job's main file) */
-    for (size_t i = 2; i < unit.sources.size(); i++)
+    for (size_t i = unit.main_source + 1; i < unit.sources.size(); i++)
         pp::dependency_note(p, unit.sources[i].path, 0);
     if (!is_read)
         return 1;

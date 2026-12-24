@@ -306,11 +306,19 @@ struct TypeSyntax {
     List<TypeSyntax *> elements;   /* a tuple's, a function's parameters */
 };
 
+/* Iterator<Item = T>, and the result of Fn(A) -> T as its Output */
+struct TypeBinding {
+    Name name;
+    Location at;
+    TypeSyntax *type = nullptr;
+};
+
 struct PathSegment {
     Name name;
     Location at;
     bool has_arguments = false;
     List<TypeSyntax *> arguments;
+    List<TypeBinding> bindings;
 };
 
 struct Path {
@@ -322,6 +330,8 @@ struct Path {
     Module *macro_crate = nullptr;
     /* <T>::f: the segments follow this type */
     TypeSyntax *of = nullptr;
+    /* <T as Trait>::f */
+    Path *as_trait = nullptr;
     List<PathSegment> segments;
     const PathSegment &last() const
     {
@@ -335,11 +345,23 @@ struct Path {
     }
 };
 
-/* T: A + B */
+/* T: A + B = Default */
 struct Generic {
     Name name;
     Location at;
     List<Path *> bounds;
+    TypeSyntax *standard = nullptr;
+    bool may_be_unsized = false; /* ?Sized */
+};
+
+/* where Vec<T>: A + B; a parameter's own are in its Generic */
+struct Predicate {
+    TypeSyntax *type = nullptr;
+    List<Path *> bounds;
+};
+
+struct Generics : List<Generic> {
+    List<Predicate> predicates;
 };
 
 struct MacroRules;
@@ -598,6 +620,9 @@ struct Statement {
 
 struct Block {
     Location at;
+    /* of a function of core: what in it is not supported yet, an error only
+       where the function is used */
+    const char *refused = nullptr;
     Module *scope = nullptr;
     List<Statement> statements;
     Expression *tail = nullptr;
@@ -615,7 +640,7 @@ enum class Intrinsic : uint8_t;
 struct Function {
     Name name;
     Location at;
-    List<Generic> generics;
+    Generics generics;
     List<Parameter> parameters;
     TypeSyntax *result = nullptr; /* null: () */
     Block *body = nullptr;
@@ -629,6 +654,8 @@ struct Function {
     Intrinsic intrinsic{};
     Impl *impl = nullptr;
     Trait *trait = nullptr; /* declared in this trait */
+    /* the associated constant this is the value of (Constant::function) */
+    Constant *constant = nullptr;
     /* the next method or associated function of the same name */
     Function *same_name = nullptr;
 };
@@ -654,7 +681,8 @@ struct Variant {
 
 namespace derive
 {
-inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8;
+inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8,
+                          Eq = 16;
 } // namespace derive
 
 struct Adt {
@@ -665,13 +693,16 @@ struct Adt {
     bool is_enum = false;
     bool is_c = false; /* #[repr(C)] */
     uint32_t derives = 0;
-    List<Generic> generics;
+    Generics generics;
     List<Variant> variants; /* a struct has one, of its own name */
     /* an enum's discriminants: how they are kept, once numbered */
     bool is_numbered = false;
     codegen::gen::Scalar tag = codegen::gen::Scalar::U8;
 };
 
+/* An associated constant's value may differ by its impl's arguments: it is a
+   function without parameters that returns it.  One of an impl without
+   arguments is also checked and used as any other constant is */
 struct Constant {
     Name name;
     Location at;
@@ -683,8 +714,12 @@ struct Constant {
     Expression *value = nullptr;
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked;
+    bool is_lowering = false; /* its value is */
     Type *type = nullptr;
     uint32_t symbol = 0;
+    Function *function = nullptr;
+    /* the next associated constant of the same name */
+    Constant *same_name = nullptr;
 };
 
 /* (also an impl's `type Name = T;`, and without its type a trait's) */
@@ -693,18 +728,18 @@ struct Alias {
     Location at;
     Module *module = nullptr;
     Visibility visibility;
-    List<Generic> generics;
+    Generics generics;
     TypeSyntax *type = nullptr;
     bool converting = false;
 };
 
-/* a trait of the prelude the compiler itself says who implements
-   (program.cpp) */
+/* a trait of core the compiler itself says who implements (program.cpp) */
 enum class Marker : uint8_t {
     None,
-    Always, /* Sized, Send, Sync */
+    Always, /* Send, Sync, an auto trait */
+    Sized,
     Copy,
-    Eq,
+    Callable, /* Fn, FnMut, FnOnce */
     Integer,
     Signed,
     Unsigned,
@@ -712,6 +747,7 @@ enum class Marker : uint8_t {
     Primitive, /* a number, bool, char, pointer or function */
     /* whose impl is made from its parts: a tuple, an array, a derive */
     EqualParts,
+    TotalParts, /* Eq */
     CloneParts,
     DebugParts,
 };
@@ -721,24 +757,32 @@ struct Trait {
     Location at;
     Module *module = nullptr;
     Visibility visibility;
-    List<Generic> generics;
+    Generics generics;
     List<Path *> supertraits;
     List<Function *> functions;
     List<Alias *> types;
+    List<Constant *> constants;
     Impl *first_impl = nullptr;
     Marker marker = Marker::None;
+    enum class State : uint8_t { Unchecked, Checking, Checked };
+    State state = State::Unchecked; /* no supertrait of itself */
 };
 
 struct Impl {
     Location at;
-    List<Generic> generics;
+    Generics generics;
     TypeSyntax *self_type = nullptr;
     Path *trait_path = nullptr;
     Trait *trait = nullptr;
     List<Function *> functions;
     List<Alias *> types;
+    List<Constant *> constants;
     Module *module = nullptr;
     Impl *next_of_trait = nullptr;
+    /* the type and the trait's arguments, once converted, if there are no
+       generics (TraitRef) */
+    Type *type = nullptr;
+    List<Type *> trait_arguments;
 };
 
 } // namespace rust

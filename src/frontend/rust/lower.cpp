@@ -208,10 +208,10 @@ void CrateLowering::lower_main()
     if (const Definitions *d = unit.definitions(unit.root, unit.intern("main")))
         main = d->function;
     if (!main) {
-        /* (at the end of its root file, the second source) */
-        const SourceText &file = unit.sources[1];
+        /* (at the end of its root file) */
+        const SourceText &file = unit.sources[unit.main_source];
         if (!unit.no_main)
-            unit.error({file.base + file.length}, "E0601",
+            unit.error({.at = file.base + file.length}, "E0601",
                        "`main` function not found in crate");
         return;
     }
@@ -262,6 +262,12 @@ bool CrateLowering::run()
             program.layout_of(program.constant_type(*c));
             checker.check_constant(*c);
         }
+    for (const Impl *i : unit.impls)
+        for (Constant *c : i->constants)
+            if (!i->module->in_core && i->generics.empty()) {
+                program.layout_of(program.constant_type(*c));
+                checker.check_constant(*c);
+            }
     if (unit.errors)
         return false;
     /* (the last is made first: errors come in the source's order) */

@@ -237,8 +237,7 @@ Value FunctionLowering::equals(Type *t, Value x, Value y)
     } else {
         arguments = {spill(t, x), spill(t, y)};
     }
-    Function *eq = program.equal_trait->functions[0];
-    return call_function(types.definition(eq, {.items = &t, .count = 1}),
+    return call_function(program.method_of(*program.equal_trait, 0, t),
                          arguments.data(), {});
 }
 
@@ -266,8 +265,7 @@ Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
     /* partial_cmp, then lt, le, gt, ge in the prelude's PartialOrd */
     uint32_t at =
         1 + static_cast<uint32_t>(op) - static_cast<uint32_t>(Operator::Less);
-    Function *f = program.compare_trait->functions[at];
-    return call_function(types.definition(f, {.items = &t, .count = 1}),
+    return call_function(program.method_of(*program.compare_trait, at, t),
                          arguments.data(), {});
 }
 

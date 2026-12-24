@@ -112,6 +112,7 @@ struct NameEntry {
     Definitions *first = nullptr; /* by Definitions::next_of_name */
     /* the methods and associated functions of the name (Function::same_name) */
     Function *first_method = nullptr;
+    Constant *first_constant = nullptr; /* Constant::same_name */
 };
 
 /* a macro's call, and in what it became the tokens that expansion `outside`
@@ -120,6 +121,14 @@ struct Expansion {
     const MacroRules *macro = nullptr;
     uint32_t outside = 0;
     Location call;
+};
+
+/* #[lang = "add"], #[rustc_diagnostic_item = "debug_trait"]: how core says
+   which of its items the language means */
+struct LangItem {
+    Name name;
+    Trait *trait = nullptr;
+    Adt *adt = nullptr;
 };
 
 struct Place {
@@ -138,6 +147,8 @@ class Unit
     Pool pool;
     /* by their bases */
     OwnedArray<SourceText> sources;
+    /* the crate's root file among them, behind core's */
+    uint32_t main_source = 0;
     /* what relative paths are read from; null: the process's */
     const char *directory = nullptr;
     /* what cfg() asks of the target */
@@ -154,6 +165,7 @@ class Unit
     OwnedArray<Alias *> aliases;
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
+    OwnedArray<LangItem> lang_items;
 
     /* the crate; core; the library's items in it (prelude.cpp); what every
        module has without a `use`; the crates' names */

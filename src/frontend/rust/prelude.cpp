@@ -20,9 +20,9 @@ namespace rust
 
 static constexpr std::string_view numbers = R"rust(
 mod __library {
-pub trait Sized {} pub trait Send {} pub trait Sync {} pub trait Copy {} pub trait Eq {}
 pub trait __Integer {} pub trait __Signed {} pub trait __Unsigned {} pub trait __Float {}
-pub trait __Primitive {} pub trait __EqualParts {} pub trait __CloneParts {}
+pub trait __Primitive {} pub trait __EqualParts {} pub trait __TotalParts {}
+pub trait __CloneParts {}
 pub trait __DebugParts {}
 
 extern "intrinsic" {
@@ -359,41 +359,41 @@ impl char {
 }
 )rust";
 
-static constexpr std::string_view traits = R"rust(
-/* ---- clone, default, comparison ---- */
+/* what core's marker.rs, clone.rs, default.rs, cmp.rs and ops/arith.rs have */
+static constexpr std::string_view replaced = R"rust(
+/* ---- marker, clone, default, comparison ---- */
 
-pub trait Clone { fn clone(&self) -> Self; }
+#[lang = "sized"] pub trait Sized {}
+#[rustc_diagnostic_item = "send_trait"] pub trait Send {}
+#[lang = "sync"] pub trait Sync {}
+#[lang = "copy"] pub trait Copy: Clone {}
+
+#[lang = "clone"] pub trait Clone { fn clone(&self) -> Self; }
 impl<T: __Primitive> Clone for T { fn clone(&self) -> T { *self } }
-impl<T> Clone for &T { fn clone(&self) -> &T { *self } }
-impl<T: __CloneParts> Clone for T { fn clone(&self) -> T { __clone_parts(self) } }
+impl<T: ?Sized> Clone for &T { fn clone(&self) -> &T { *self } }
 
 pub trait Default { fn default() -> Self; }
 impl<T: __Integer> Default for T { fn default() -> T { 0 } }
 impl<T: __Float> Default for T { fn default() -> T { 0.0 } }
 impl Default for bool { fn default() -> bool { false } }
 impl Default for char { fn default() -> char { '\0' } }
-impl Default for &str { fn default() -> &str { "" } }
 impl Default for () { fn default() {} }
-impl<T> Default for Option<T> { fn default() -> Option<T> { None } }
 
-pub trait PartialEq {
-    fn eq(&self, other: &Self) -> bool;
-    fn ne(&self, other: &Self) -> bool { !self.eq(other) }
+#[lang = "eq"] pub trait PartialEq<Rhs: ?Sized = Self> {
+    fn eq(&self, other: &Rhs) -> bool;
+    fn ne(&self, other: &Rhs) -> bool { !self.eq(other) }
 }
 impl<T: __Primitive> PartialEq for T { fn eq(&self, other: &T) -> bool { *self == *other } }
-impl<T: PartialEq> PartialEq for &T { fn eq(&self, other: &&T) -> bool { *self == *other } }
-impl<T: PartialEq> PartialEq for &mut T { fn eq(&self, other: &&mut T) -> bool { T::eq(*self, *other) } }
-impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
-impl PartialEq for str {
-    fn eq(&self, other: &str) -> bool { self.as_bytes() == other.as_bytes() }
+impl<A: ?Sized + PartialEq<B>, B: ?Sized> PartialEq<&B> for &A {
+    fn eq(&self, other: &&B) -> bool { PartialEq::eq(*self, *other) }
 }
-impl<T: PartialEq> PartialEq for [T] {
-    fn eq(&self, other: &[T]) -> bool {
-        if self.len() != other.len() { return false; }
-        for i in 0..self.len() { if self[i] != other[i] { return false; } }
-        true
-    }
+impl<A: ?Sized + PartialEq<B>, B: ?Sized> PartialEq<&mut B> for &mut A {
+    fn eq(&self, other: &&mut B) -> bool { PartialEq::eq(*self, *other) }
 }
+pub trait Eq: PartialEq<Self> {}
+impl<T: __Integer> Eq for T {}
+impl Eq for bool {} impl Eq for char {} impl Eq for ! {}
+impl<T: ?Sized + Eq> Eq for &T {} impl<T: ?Sized + Eq> Eq for &mut T {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ordering { Less = -1, Equal = 0, Greater = 1 }
@@ -408,22 +408,16 @@ impl Ordering {
     pub fn then(self, next: Ordering) -> Ordering {
         if self == Ordering::Equal { next } else { self }
     }
-    pub fn is_lt(self) -> bool { self == Ordering::Less }
-    pub fn is_le(self) -> bool { self != Ordering::Greater }
-    pub fn is_gt(self) -> bool { self == Ordering::Greater }
-    pub fn is_ge(self) -> bool { self != Ordering::Less }
-    pub fn is_eq(self) -> bool { self == Ordering::Equal }
-    pub fn is_ne(self) -> bool { self != Ordering::Equal }
 }
 
-pub trait PartialOrd {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering>;
-    fn lt(&self, other: &Self) -> bool { self.partial_cmp(other) == Some(Ordering::Less) }
-    fn le(&self, other: &Self) -> bool {
+#[lang = "partial_ord"] pub trait PartialOrd<Rhs: ?Sized = Self>: PartialEq<Rhs> {
+    fn partial_cmp(&self, other: &Rhs) -> Option<Ordering>;
+    fn lt(&self, other: &Rhs) -> bool { matches!(self.partial_cmp(other), Some(Ordering::Less)) }
+    fn le(&self, other: &Rhs) -> bool {
         matches!(self.partial_cmp(other), Some(Ordering::Less | Ordering::Equal))
     }
-    fn gt(&self, other: &Self) -> bool { self.partial_cmp(other) == Some(Ordering::Greater) }
-    fn ge(&self, other: &Self) -> bool {
+    fn gt(&self, other: &Rhs) -> bool { matches!(self.partial_cmp(other), Some(Ordering::Greater)) }
+    fn ge(&self, other: &Rhs) -> bool {
         matches!(self.partial_cmp(other), Some(Ordering::Greater | Ordering::Equal))
     }
 }
@@ -435,8 +429,88 @@ impl<T: __Primitive> PartialOrd for T {
         else { None }
     }
 }
-impl<T: PartialOrd> PartialOrd for &T {
-    fn partial_cmp(&self, other: &&T) -> Option<Ordering> { T::partial_cmp(*self, *other) }
+impl<A: ?Sized + PartialOrd<B>, B: ?Sized> PartialOrd<&B> for &A {
+    fn partial_cmp(&self, other: &&B) -> Option<Ordering> { PartialOrd::partial_cmp(*self, *other) }
+}
+
+pub trait Ord: Eq + PartialOrd<Self> {
+    fn cmp(&self, other: &Self) -> Ordering;
+    fn max(self, other: Self) -> Self where Self: Sized { if other < self { self } else { other } }
+    fn min(self, other: Self) -> Self where Self: Sized { if other < self { other } else { self } }
+    fn clamp(self, low: Self, high: Self) -> Self where Self: Sized {
+        assert!(low <= high);
+        if self < low { low } else if self > high { high } else { self }
+    }
+}
+impl<T: __Integer> Ord for T { fn cmp(&self, other: &T) -> Ordering { __total(self, other) } }
+impl Ord for bool { fn cmp(&self, other: &bool) -> Ordering { __total(self, other) } }
+impl Ord for char { fn cmp(&self, other: &char) -> Ordering { __total(self, other) } }
+impl<T: ?Sized + Ord> Ord for &T { fn cmp(&self, other: &&T) -> Ordering { Ord::cmp(*self, *other) } }
+pub fn min<T: Ord>(a: T, b: T) -> T { a.min(b) }
+pub fn max<T: Ord>(a: T, b: T) -> T { a.max(b) }
+
+/* ---- arithmetic operators ---- */
+
+#[lang = "add"] pub trait Add<Rhs = Self> { type Output; fn add(self, b: Rhs) -> Self::Output; }
+#[lang = "sub"] pub trait Sub<Rhs = Self> { type Output; fn sub(self, b: Rhs) -> Self::Output; }
+#[lang = "mul"] pub trait Mul<Rhs = Self> { type Output; fn mul(self, b: Rhs) -> Self::Output; }
+#[lang = "div"] pub trait Div<Rhs = Self> { type Output; fn div(self, b: Rhs) -> Self::Output; }
+#[lang = "rem"] pub trait Rem<Rhs = Self> { type Output; fn rem(self, b: Rhs) -> Self::Output; }
+#[lang = "neg"] pub trait Neg { type Output; fn neg(self) -> Self::Output; }
+#[lang = "add_assign"] pub trait AddAssign<Rhs = Self> { fn add_assign(&mut self, b: Rhs); }
+#[lang = "sub_assign"] pub trait SubAssign<Rhs = Self> { fn sub_assign(&mut self, b: Rhs); }
+#[lang = "mul_assign"] pub trait MulAssign<Rhs = Self> { fn mul_assign(&mut self, b: Rhs); }
+#[lang = "div_assign"] pub trait DivAssign<Rhs = Self> { fn div_assign(&mut self, b: Rhs); }
+#[lang = "rem_assign"] pub trait RemAssign<Rhs = Self> { fn rem_assign(&mut self, b: Rhs); }
+impl<T: __Integer> Add for T { type Output = T; fn add(self, b: T) -> T { self + b } }
+impl<T: __Integer> Sub for T { type Output = T; fn sub(self, b: T) -> T { self - b } }
+impl<T: __Integer> Mul for T { type Output = T; fn mul(self, b: T) -> T { self * b } }
+impl<T: __Integer> Div for T { type Output = T; fn div(self, b: T) -> T { self / b } }
+impl<T: __Integer> Rem for T { type Output = T; fn rem(self, b: T) -> T { self % b } }
+impl<T: __Float> Add for T { type Output = T; fn add(self, b: T) -> T { self + b } }
+impl<T: __Float> Sub for T { type Output = T; fn sub(self, b: T) -> T { self - b } }
+impl<T: __Float> Mul for T { type Output = T; fn mul(self, b: T) -> T { self * b } }
+impl<T: __Float> Div for T { type Output = T; fn div(self, b: T) -> T { self / b } }
+impl<T: __Float> Rem for T { type Output = T; fn rem(self, b: T) -> T { self % b } }
+impl<T: __Signed> Neg for T { type Output = T; fn neg(self) -> T { -self } }
+impl<T: __Float> Neg for T { type Output = T; fn neg(self) -> T { -self } }
+impl<T: __Integer> AddAssign for T { fn add_assign(&mut self, b: T) { *self += b; } }
+impl<T: __Integer> SubAssign for T { fn sub_assign(&mut self, b: T) { *self -= b; } }
+impl<T: __Integer> MulAssign for T { fn mul_assign(&mut self, b: T) { *self *= b; } }
+impl<T: __Integer> DivAssign for T { fn div_assign(&mut self, b: T) { *self /= b; } }
+impl<T: __Float> AddAssign for T { fn add_assign(&mut self, b: T) { *self += b; } }
+impl<T: __Float> SubAssign for T { fn sub_assign(&mut self, b: T) { *self -= b; } }
+impl<T: __Float> MulAssign for T { fn mul_assign(&mut self, b: T) { *self *= b; } }
+impl<T: __Float> DivAssign for T { fn div_assign(&mut self, b: T) { *self /= b; } }
+)rust";
+
+static constexpr std::string_view traits = R"rust(
+/* ---- what core's other files have of these traits ---- */
+
+impl<T: __CloneParts> Clone for T { fn clone(&self) -> T { __clone_parts(self) } }
+impl Default for &str { fn default() -> &str { "" } }
+impl<T> Default for Option<T> { fn default() -> Option<T> { None } }
+impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
+impl<T: __TotalParts> Eq for T {}
+impl PartialEq for str {
+    fn eq(&self, other: &str) -> bool { self.as_bytes() == other.as_bytes() }
+}
+impl Eq for str {}
+impl<T: PartialEq> PartialEq for [T] {
+    fn eq(&self, other: &[T]) -> bool {
+        if self.len() != other.len() { return false; }
+        for i in 0..self.len() { if self[i] != other[i] { return false; } }
+        true
+    }
+}
+impl<T: Eq> Eq for [T] {}
+impl Ordering {
+    pub fn is_lt(self) -> bool { self == Ordering::Less }
+    pub fn is_le(self) -> bool { self != Ordering::Greater }
+    pub fn is_gt(self) -> bool { self == Ordering::Greater }
+    pub fn is_ge(self) -> bool { self != Ordering::Less }
+    pub fn is_eq(self) -> bool { self == Ordering::Equal }
+    pub fn is_ne(self) -> bool { self != Ordering::Equal }
 }
 impl PartialOrd for str {
     fn partial_cmp(&self, other: &str) -> Option<Ordering> {
@@ -454,82 +528,35 @@ impl<T: PartialOrd> PartialOrd for [T] {
         self.len().partial_cmp(&other.len())
     }
 }
-
-pub trait Ord: PartialOrd {
-    fn cmp(&self, other: &Self) -> Ordering;
-    fn max(self, other: Self) -> Self { if other < self { self } else { other } }
-    fn min(self, other: Self) -> Self { if other < self { other } else { self } }
-    fn clamp(self, low: Self, high: Self) -> Self {
-        assert!(low <= high);
-        if self < low { low } else if self > high { high } else { self }
-    }
-}
-pub fn __total<T: PartialOrd>(a: &T, b: &T) -> Ordering {
+pub fn __total<T: ?Sized + PartialOrd>(a: &T, b: &T) -> Ordering {
     match a.partial_cmp(b) { Some(order) => order, None => Ordering::Equal }
 }
-impl<T: __Integer> Ord for T { fn cmp(&self, other: &T) -> Ordering { __total(self, other) } }
-impl Ord for bool { fn cmp(&self, other: &bool) -> Ordering { __total(self, other) } }
-impl Ord for char { fn cmp(&self, other: &char) -> Ordering { __total(self, other) } }
 impl Ord for str { fn cmp(&self, other: &str) -> Ordering { __total(self, other) } }
-impl<T: Ord> Ord for &T { fn cmp(&self, other: &&T) -> Ordering { T::cmp(*self, *other) } }
-pub fn min<T: Ord>(a: T, b: T) -> T { a.min(b) }
-pub fn max<T: Ord>(a: T, b: T) -> T { a.max(b) }
 
-/* ---- operators ---- */
+/* ---- bit operators ---- */
 
-pub trait Add { type Output; fn add(self, b: Self) -> Self::Output; }
-pub trait Sub { type Output; fn sub(self, b: Self) -> Self::Output; }
-pub trait Mul { type Output; fn mul(self, b: Self) -> Self::Output; }
-pub trait Div { type Output; fn div(self, b: Self) -> Self::Output; }
-pub trait Rem { type Output; fn rem(self, b: Self) -> Self::Output; }
-pub trait BitAnd { type Output; fn bitand(self, b: Self) -> Self::Output; }
-pub trait BitOr { type Output; fn bitor(self, b: Self) -> Self::Output; }
-pub trait BitXor { type Output; fn bitxor(self, b: Self) -> Self::Output; }
-pub trait Shl { type Output; fn shl(self, b: Self) -> Self::Output; }
-pub trait Shr { type Output; fn shr(self, b: Self) -> Self::Output; }
-pub trait Neg { type Output; fn neg(self) -> Self::Output; }
-pub trait Not { type Output; fn not(self) -> Self::Output; }
-pub trait AddAssign { fn add_assign(&mut self, b: Self); }
-pub trait SubAssign { fn sub_assign(&mut self, b: Self); }
-pub trait MulAssign { fn mul_assign(&mut self, b: Self); }
-pub trait DivAssign { fn div_assign(&mut self, b: Self); }
-pub trait RemAssign { fn rem_assign(&mut self, b: Self); }
-pub trait BitAndAssign { fn bitand_assign(&mut self, b: Self); }
-pub trait BitOrAssign { fn bitor_assign(&mut self, b: Self); }
-pub trait BitXorAssign { fn bitxor_assign(&mut self, b: Self); }
-pub trait ShlAssign { fn shl_assign(&mut self, b: Self); }
-pub trait ShrAssign { fn shr_assign(&mut self, b: Self); }
-
-impl<T: __Integer> Add for T { type Output = T; fn add(self, b: T) -> T { self + b } }
-impl<T: __Integer> Sub for T { type Output = T; fn sub(self, b: T) -> T { self - b } }
-impl<T: __Integer> Mul for T { type Output = T; fn mul(self, b: T) -> T { self * b } }
-impl<T: __Integer> Div for T { type Output = T; fn div(self, b: T) -> T { self / b } }
-impl<T: __Integer> Rem for T { type Output = T; fn rem(self, b: T) -> T { self % b } }
+#[lang = "bitand"] pub trait BitAnd<Rhs = Self> { type Output; fn bitand(self, b: Rhs) -> Self::Output; }
+#[lang = "bitor"] pub trait BitOr<Rhs = Self> { type Output; fn bitor(self, b: Rhs) -> Self::Output; }
+#[lang = "bitxor"] pub trait BitXor<Rhs = Self> { type Output; fn bitxor(self, b: Rhs) -> Self::Output; }
+#[lang = "shl"] pub trait Shl<Rhs = Self> { type Output; fn shl(self, b: Rhs) -> Self::Output; }
+#[lang = "shr"] pub trait Shr<Rhs = Self> { type Output; fn shr(self, b: Rhs) -> Self::Output; }
+#[lang = "not"] pub trait Not { type Output; fn not(self) -> Self::Output; }
+#[lang = "bitand_assign"] pub trait BitAndAssign<Rhs = Self> { fn bitand_assign(&mut self, b: Rhs); }
+#[lang = "bitor_assign"] pub trait BitOrAssign<Rhs = Self> { fn bitor_assign(&mut self, b: Rhs); }
+#[lang = "bitxor_assign"] pub trait BitXorAssign<Rhs = Self> { fn bitxor_assign(&mut self, b: Rhs); }
+#[lang = "shl_assign"] pub trait ShlAssign<Rhs = Self> { fn shl_assign(&mut self, b: Rhs); }
+#[lang = "shr_assign"] pub trait ShrAssign<Rhs = Self> { fn shr_assign(&mut self, b: Rhs); }
 impl<T: __Integer> BitAnd for T { type Output = T; fn bitand(self, b: T) -> T { self & b } }
 impl<T: __Integer> BitOr for T { type Output = T; fn bitor(self, b: T) -> T { self | b } }
 impl<T: __Integer> BitXor for T { type Output = T; fn bitxor(self, b: T) -> T { self ^ b } }
 impl<T: __Integer> Shl for T { type Output = T; fn shl(self, b: T) -> T { self << b } }
 impl<T: __Integer> Shr for T { type Output = T; fn shr(self, b: T) -> T { self >> b } }
 impl<T: __Integer> Not for T { type Output = T; fn not(self) -> T { !self } }
-impl<T: __Signed> Neg for T { type Output = T; fn neg(self) -> T { -self } }
-impl<T: __Float> Add for T { type Output = T; fn add(self, b: T) -> T { self + b } }
-impl<T: __Float> Sub for T { type Output = T; fn sub(self, b: T) -> T { self - b } }
-impl<T: __Float> Mul for T { type Output = T; fn mul(self, b: T) -> T { self * b } }
-impl<T: __Float> Div for T { type Output = T; fn div(self, b: T) -> T { self / b } }
-impl<T: __Float> Rem for T { type Output = T; fn rem(self, b: T) -> T { self % b } }
-impl<T: __Float> Neg for T { type Output = T; fn neg(self) -> T { -self } }
-impl<T: __Integer> AddAssign for T { fn add_assign(&mut self, b: T) { *self += b; } }
-impl<T: __Integer> SubAssign for T { fn sub_assign(&mut self, b: T) { *self -= b; } }
-impl<T: __Integer> MulAssign for T { fn mul_assign(&mut self, b: T) { *self *= b; } }
-impl<T: __Integer> DivAssign for T { fn div_assign(&mut self, b: T) { *self /= b; } }
-impl<T: __Float> AddAssign for T { fn add_assign(&mut self, b: T) { *self += b; } }
-impl<T: __Float> SubAssign for T { fn sub_assign(&mut self, b: T) { *self -= b; } }
-impl<T: __Float> MulAssign for T { fn mul_assign(&mut self, b: T) { *self *= b; } }
-impl<T: __Float> DivAssign for T { fn div_assign(&mut self, b: T) { *self /= b; } }
 
 /* ---- Option, Result ---- */
 
 /* (the lowering of ? and for knows their variants' order) */
+#[rustc_diagnostic_item = "option_type"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Option<T> { None, Some(T) }
 impl<T> Option<T> {
@@ -568,6 +595,7 @@ impl<T> Option<&T> {
     pub fn cloned(self) -> Option<T> { match self { Some(value) => Some(value.clone()), None => None } }
 }
 
+#[rustc_diagnostic_item = "result_type"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Result<T, E> { Ok(T), Err(E) }
 impl<T, E> Result<T, E> {
@@ -728,6 +756,7 @@ impl<I: Iterator> Iterator for StepBy<I> {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+#[lang = "Range"]
 pub struct Range<T> { pub start: T, pub end: T }
 impl<T: __Integer> Iterator for Range<T> {
     type Item = T;
@@ -763,6 +792,7 @@ impl<T: Debug> Debug for Range<T> {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+#[lang = "RangeInclusive"]
 pub struct RangeInclusive<T> { pub start: T, pub end: T, pub is_done: bool }
 impl<T: __Integer> Iterator for RangeInclusive<T> {
     type Item = T;
@@ -793,6 +823,7 @@ impl<T: Debug> Debug for RangeInclusive<T> {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+#[lang = "RangeFrom"]
 pub struct RangeFrom<T> { pub start: T }
 impl<T: __Integer> Iterator for RangeFrom<T> {
     type Item = T;
@@ -1112,6 +1143,7 @@ impl Formatter {
 }
 
 pub trait Display { fn fmt(&self, f: &mut Formatter) -> __FormatResult; }
+#[rustc_diagnostic_item = "debug_trait"]
 pub trait Debug { fn fmt(&self, f: &mut Formatter) -> __FormatResult; }
 
 pub fn __integer(f: &mut Formatter, is_negative: bool, value: u64) -> __FormatResult {
@@ -1299,10 +1331,10 @@ impl<T: __DebugParts> Debug for T {
         if __format_parts(self, f) { Ok(()) } else { Err(Error) }
     }
 }
-impl<T: Display> Display for &T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(*self, f) } }
-impl<T: Display> Display for &mut T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(*self, f) } }
-impl<T: Debug> Debug for &T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Debug::fmt(*self, f) } }
-impl<T: Debug> Debug for &mut T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Debug::fmt(*self, f) } }
+impl<T: ?Sized + Display> Display for &T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(*self, f) } }
+impl<T: ?Sized + Display> Display for &mut T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(*self, f) } }
+impl<T: ?Sized + Debug> Debug for &T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Debug::fmt(*self, f) } }
+impl<T: ?Sized + Debug> Debug for &mut T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Debug::fmt(*self, f) } }
 pub fn __pointer(f: &mut Formatter, at: usize) -> __FormatResult {
     f.flags = f.flags & 0xff | 0x7808;
     Display::fmt(&at, f)
@@ -1403,15 +1435,16 @@ pub mod f32 {
 )rust";
 
 /* (a string literal has a limit of its own) */
-constexpr size_t source_size = numbers.size() + traits.size() +
-                               sequences.size() + writing.size() +
-                               facade.size() + 1;
+constexpr size_t source_size = numbers.size() + replaced.size() +
+                               traits.size() + sequences.size() +
+                               writing.size() + facade.size() + 1;
 
 static consteval std::array<char, source_size> joined_source()
 {
     std::array<char, source_size> joined{};
     size_t n = 0;
-    for (std::string_view part : {numbers, traits, sequences, writing, facade})
+    for (std::string_view part :
+         {numbers, replaced, traits, sequences, writing, facade})
         for (char c : part)
             joined[n++] = c;
     return joined;

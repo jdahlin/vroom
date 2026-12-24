@@ -1,3 +1,0 @@
-unsupported-generic-trait.rs:2:14: error: a generic trait is not supported yet
-    2 | trait Convert<T> {}
-      |              ^

@@ -221,6 +221,7 @@ Type *TypeTable::unknown(Type::Unknown kind)
     made->kind = Type::Kind::Unknown;
     made->unknown = kind;
     made->has_unknown = true;
+    made->serial = next_serial++;
     return made;
 }
 
@@ -297,6 +298,20 @@ bool TypeTable::contains(Type *t, const Type *variable)
     return found;
 }
 
+bool TypeTable::found_older(size_t since, uint32_t serial) const
+{
+    bool is_found = false;
+    for (size_t i = since; i < trail.size(); i++) {
+        const Type *variable = trail[i];
+        const Type *now = known(variable->found);
+        is_found = is_found ||
+                   (variable->serial < serial &&
+                    (!now->is(Type::Kind::Unknown) || now->serial < serial ||
+                     now->unknown != variable->unknown));
+    }
+    return is_found;
+}
+
 bool TypeTable::unify(Type *a, Type *b)
 {
     Type *written = b, *other = a;
@@ -354,8 +369,29 @@ void TypeTable::write_list(List<Type *> list, OwnedArray<char> &out)
     }
 }
 
+void TypeTable::spell(const TraitRef &t, OwnedArray<char> &out)
+{
+    OwnedArray<Type *> given;
+    for (uint32_t i = 1; i < t.arguments.count; i++)
+        given.append(resolve(t.arguments[i], false));
+    /* (the default ones are not written) */
+    while (!given.empty() && t.trait->generics[given.size() - 1].standard &&
+           known(given[given.size() - 1]) == known(t.self()))
+        given.resize(given.size() - 1);
+    spell(resolve(t.self(), false), out);
+    write(out, ": ");
+    for (int i = 0; i < unit.length_of(t.trait->name); i++)
+        out.append(unit.text_of(t.trait->name)[i]);
+    if (given.empty())
+        return;
+    out.append('<');
+    write_list({.items = given.data(), .count = given.size()}, out);
+    out.append('>');
+}
+
 void TypeTable::spell(Type *t, OwnedArray<char> &out)
 {
+    t = known(t);
     switch (t->kind) {
     case Type::Kind::Bool:
         write(out, "bool");

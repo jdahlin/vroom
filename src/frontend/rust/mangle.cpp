@@ -33,6 +33,7 @@ class Mangler
     void module(const Module &m);
     void type(Type *t);
     void path(Name name, const Module &in, List<Type *> arguments);
+    void trait(const TraitRef &t);
 
     Program &program;
     Unit &unit;
@@ -59,7 +60,7 @@ void Mangler::crate(const Module &root)
         identifier("core", 4);
         return;
     }
-    const char *base = unit.sources[1].path;
+    const char *base = unit.sources[unit.main_source].path;
     for (const char *c = base; *c; c++)
         if (*c == '/')
             base = c + 1;
@@ -215,13 +216,19 @@ void Mangler::type(Type *t)
     }
 }
 
+void Mangler::trait(const TraitRef &t)
+{
+    path(t.trait->name, *t.trait->module,
+         {.items = t.arguments.items + 1, .count = t.arguments.count - 1});
+}
+
 /* M impl type, X impl type trait, Y type trait; then the function in it */
 void Mangler::function(Type *definition)
 {
     const Function &f = *definition->function;
     uint32_t outer = 0;
     if (f.trait)
-        outer = 1;
+        outer = f.trait->generics.count + 1;
     else if (f.impl)
         outer = f.impl->generics.count;
     bool is_generic = definition->arguments.count > outer;
@@ -230,22 +237,20 @@ void Mangler::function(Type *definition)
     if (!f.trait && !f.impl) {
         item('v', f.name, *f.module);
     } else {
-        Type *self = program.environment_of(definition).self;
-        const Trait *trait = f.trait;
+        Environment in = program.environment_of(definition);
         write("Nv");
         if (f.trait) {
             out.append('Y');
         } else {
-            trait = f.impl->trait;
-            if (trait)
+            if (in.trait)
                 out.append('X');
             else
                 out.append('M');
             module(*f.module);
         }
-        type(self);
-        if (trait)
-            item('t', trait->name, *trait->module);
+        type(in.self);
+        if (in.trait)
+            trait(in.trait);
         identifier(unit.text_of(f.name),
                    static_cast<uint32_t>(unit.length_of(f.name)));
     }

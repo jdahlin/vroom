@@ -9,7 +9,17 @@ namespace rust
 
 /* ---- paths ---- */
 
-/* f with its impl's arguments and the ones its path gives, or unknowns */
+/* a definition, kept until its arguments are known: what its bounds say of
+   them is used then */
+Type *Checker::instance(Type *definition)
+{
+    if (types.resolve(definition, false)->has_unknown)
+        open_instances.append(definition);
+    return definition;
+}
+
+/* f with its impl's or trait's arguments and the ones its path gives, or
+   unknowns */
 Type *Checker::instance_of(Function *f, List<Type *> outer,
                            const PathSegment &s)
 {
@@ -27,7 +37,18 @@ Type *Checker::instance_of(Function *f, List<Type *> outer,
         else
             arguments.append(types.unknown());
     }
-    return types.definition(f, unit.pool.list(arguments));
+    return instance(types.definition(f, unit.pool.list(arguments)));
+}
+
+/* e is the associated constant that definition is the function of */
+Type *Checker::use_constant(Expression *e, Type *definition)
+{
+    const Function &f = *definition->function;
+    require_visible(e->path->last().at, "E0624", "associated constant", f.name,
+                    f.visibility);
+    e->constant = f.constant;
+    e->callee = instance(definition);
+    return program.signature_of(definition).result;
 }
 
 /* e is v of the struct or enum `of`: its value, or the function of its
@@ -71,16 +92,22 @@ void Checker::require_visible(Location at, const char *code, const char *what,
    or a bound of the function's says that a type has it */
 bool Checker::is_in_scope(const Trait &t)
 {
-    if (environment.trait && program.extends(*environment.trait, t))
-        return true;
-    for (List<Generic> generics : {environment.inner, environment.outer})
-        for (const Generic &g : generics)
-            for (const Path *bound : g.bounds) {
-                const Trait *of = unit.trait_of_path(*bound);
-                if (of && program.extends(*of, t))
-                    return true;
-            }
-    return unit.is_trait_in_scope(block_scope, t);
+    bool found =
+        environment.trait && program.extends(*environment.trait.trait, t);
+    OwnedArray<const Path *> bounds;
+    for (const Generics *of : {&environment.inner, &environment.outer}) {
+        for (const Generic &g : *of)
+            for (const Path *bound : g.bounds)
+                bounds.append(bound);
+        for (const Predicate &p : of->predicates)
+            for (const Path *bound : p.bounds)
+                bounds.append(bound);
+    }
+    for (const Path *bound : bounds) {
+        const Trait *of = unit.trait_of_path(*bound);
+        found = found || (of && program.extends(*of, t));
+    }
+    return found || unit.is_trait_in_scope(block_scope, t);
 }
 
 /* the function s names of a T by its bounds, which come before anything the
@@ -89,17 +116,22 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
                             SelfMode mode)
 {
     Function *chosen = nullptr;
+    TraitRef from;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
-        if (!f->trait || !program.is_bounded(*parameter, *f->trait))
+        if (!f->trait)
+            continue;
+        TraitRef bound = program.bounded(parameter, *f->trait, environment);
+        if (!bound)
             continue;
         if (chosen)
             unit.error(s.at, "E0034", "multiple applicable items in scope");
         chosen = f;
+        from = bound;
     }
     if (chosen)
-        return instance_of(chosen, {.items = &parameter, .count = 1}, s);
+        return instance_of(chosen, from.arguments, s);
     return nullptr;
 }
 
@@ -125,12 +157,16 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
     }
     /* of several traits' (Display::fmt, Debug::fmt) the one in scope */
     Function *chosen = nullptr;
+    TraitRef from;
     bool is_ambiguous = false;
     for (Function *f = first; f; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
         FoundImpl found;
-        if (!f->trait || !program.find_impl(*f->trait, of, true, found))
+        if (!f->trait)
+            continue;
+        TraitRef wanted = program.open_ref(*f->trait, of);
+        if (program.find_impl(wanted, true, found) == Match::None)
             continue;
         if (!is_in_scope(*f->trait)) {
             out_of_scope = f->trait;
@@ -138,12 +174,31 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
         }
         is_ambiguous = chosen;
         chosen = f;
+        from = wanted;
     }
     if (is_ambiguous)
         unit.error(s.at, "E0034", "multiple applicable items in scope");
     if (chosen)
-        return instance_of(chosen, {.items = &of, .count = 1}, s);
+        return instance_of(chosen, from.arguments, s);
     return nullptr;
+}
+
+/* e, the last segment of its path, of a trait: Trait::f, <T as Trait>::N */
+Type *Checker::check_trait_item(Expression *e, const TraitRef &from)
+{
+    const PathSegment &last = e->path->last();
+    for (Function *f : from.trait->functions)
+        if (f->name == last.name)
+            return instance_of(f, from.arguments, last);
+    for (const Constant *c : from.trait->constants)
+        if (c->name == last.name)
+            return use_constant(e,
+                                types.definition(c->function, from.arguments));
+    unit.error(last.at, "E0576", "cannot find `%.*s` in trait `%.*s`",
+               unit.length_of(last.name), unit.text_of(last.name),
+               unit.length_of(from.trait->name),
+               unit.text_of(from.trait->name));
+    return types.unknown();
 }
 
 /* A::b: a variant, a number such as u8::MAX, or a function */
@@ -151,6 +206,14 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
 {
     const Path &path = *e->path;
     const PathSegment &last = path.last();
+    if (path.as_trait && path.segments.count == 1) {
+        Type *self = program.convert(*path.of, environment);
+        TraitRef from =
+            program.convert_trait(*path.as_trait, self, environment, true);
+        if (!from)
+            return types.unknown();
+        return check_trait_item(e, from);
+    }
     Type *of = program.type_of_path(path, path.segments.count - 1, environment);
     if (!of) {
         uint32_t prefix = path.segments.count - 1;
@@ -170,15 +233,16 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
                        unit.length_of(first.name), unit.text_of(first.name));
             return types.unknown();
         }
-        for (Function *f : trait->functions)
-            if (f->name == last.name) {
-                Type *self = types.unknown();
-                return instance_of(f, {.items = &self, .count = 1}, last);
-            }
-        unit.error(last.at, "E0576", "cannot find `%.*s` in trait `%.*s`",
-                   unit.length_of(last.name), unit.text_of(last.name),
-                   unit.length_of(first.name), unit.text_of(first.name));
-        return types.unknown();
+        /* (Trait<A>::f) */
+        Type *self = types.unknown();
+        TraitRef from = program.open_ref(*trait, self);
+        const PathSegment &named = path.segments[prefix - 1];
+        if (named.has_arguments) {
+            Path of_trait = path;
+            of_trait.segments.count = prefix;
+            from = program.convert_trait(of_trait, self, environment, true);
+        }
+        return check_trait_item(e, from);
     }
     Type *written = of;
     of = TypeTable::known(of);
@@ -190,10 +254,15 @@ Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
                     types.undo(mark);
                 return use_variant(e, &v, of, is_called);
             }
-    Type *t = nullptr;
-    if (program.known_number(of, last.name, t, e->value, e->floating)) {
+    AssociatedConstant constant;
+    if (program.associated_constant(written, last.name, environment,
+                                    constant)) {
+        if (constant.definition)
+            return use_constant(e, constant.definition);
         e->is_known = true;
-        return t;
+        e->value = constant.bits;
+        e->floating = constant.floating;
+        return constant.type;
     }
     if (!of->is(Type::Kind::Unknown))
         if (Type *found = find_associated(written, last, SelfMode::Any))
@@ -310,7 +379,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
     } else {
         check(callee, nullptr);
     }
-    Type *t = TypeTable::known(callee->type);
+    Type *t = settled(callee->type);
     if (t->is(Type::Kind::Definition)) {
         e->callee = t;
         if (t->function->is_unsafe)
@@ -402,7 +471,7 @@ void Checker::no_method(const Expression *e, const char *type)
 Type *Checker::check_method_call(Expression *e)
 {
     Type *written = check(e->left, nullptr);
-    Type *receiver = TypeTable::known(written);
+    Type *receiver = settled(written);
     e->peeled = 0;
     e->borrows = e->borrows_mutable = e->unsizes = false;
     uint32_t count = 0;

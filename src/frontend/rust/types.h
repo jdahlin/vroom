@@ -32,6 +32,21 @@ struct Layout {
     uint32_t pointer_variant = 0;
 };
 
+/* Trait<A, B> for a type: Self, then the trait's own arguments, as the first
+   arguments of a Definition of one of its functions */
+struct TraitRef {
+    const Trait *trait = nullptr;
+    List<Type *> arguments;
+    explicit operator bool() const
+    {
+        return trait != nullptr;
+    }
+    Type *self() const
+    {
+        return arguments[0];
+    }
+};
+
 struct Type {
     enum class Kind : uint8_t {
         Bool,
@@ -49,7 +64,7 @@ struct Type {
         Function,   /* a fn pointer: arguments to element */
         Definition, /* the type of a function's name: its instance for the
                        arguments (its impl's, then its own; a trait's
-                       function: Self, then its own) */
+                       function: Self, the trait's, then its own) */
         Unknown,
     };
     enum class Unknown : uint8_t { Any, Integer, Float };
@@ -70,12 +85,13 @@ struct Type {
     Function *function = nullptr;
     /* what an unknown was found to be */
     Type *found = nullptr;
+    uint32_t serial = 0; /* an unknown's, by when it was made */
     /* while an instance of a generic function is checked, the type its T or a
        trait's Self stands for: an unknown that is found.  What the source
        says of it are T's bounds and the trait of Self */
     bool is_parameter = false;
+    bool is_self = false; /* a trait's Self */
     List<Path *> bounds;
-    const Trait *self_trait = nullptr;
 
     Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
@@ -92,6 +108,11 @@ struct Type {
     bool is_unit() const
     {
         return kind == Kind::Tuple && arguments.empty();
+    }
+    /* nothing is known of it, not even that it is a number */
+    bool is_open() const
+    {
+        return kind == Kind::Unknown && unknown == Unknown::Any;
     }
     bool is_unsized() const
     {
@@ -145,6 +166,13 @@ class TypeTable
        differ (some may have been found) */
     bool unify(Type *a, Type *b);
     /* what was found since a mark is unknown again */
+    /* whether an unknown made before the serial was found since mark(): to be
+       more than another unknown that stands for as little */
+    bool found_older(size_t since, uint32_t serial) const;
+    uint32_t serial() const
+    {
+        return next_serial;
+    }
     size_t mark() const
     {
         return trail.size();
@@ -152,6 +180,8 @@ class TypeTable
     void undo(size_t to);
 
     void spell(Type *t, OwnedArray<char> &out);
+    /* Type: Trait<A> */
+    void spell(const TraitRef &t, OwnedArray<char> &out);
 
   private:
     Type *make(const Type &from);
@@ -164,6 +194,7 @@ class TypeTable
     static constexpr size_t bucket_count = 1024;
     List<Type *> buckets;
     OwnedArray<Type *> trail;
+    uint32_t next_serial = 0;
 };
 
 /* a type's text for a message, freed with it */
@@ -173,6 +204,11 @@ class Spelled
     Spelled(TypeTable &types, Type *t)
     {
         types.spell(types.resolve(t, false), text);
+        text.append('\0');
+    }
+    Spelled(TypeTable &types, const TraitRef &t)
+    {
+        types.spell(t, text);
         text.append('\0');
     }
     const char *c_str() const

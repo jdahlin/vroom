@@ -33,6 +33,32 @@ bool Checker::names_value(Name name) const
     return d->constant || d->variant;
 }
 
+/* whether path is one to an associated constant, not to a variant */
+bool Checker::names_associated(const Path &path)
+{
+    if (path.segments.count < 2 && !path.of)
+        return false;
+    if (!path.of) {
+        Resolved r =
+            unit.resolve(path, path.segments.count, Namespace::Value, false);
+        if (r.found && r.next == path.segments.count)
+            return false;
+    }
+    if (!path.as_trait) {
+        Type *of =
+            program.type_of_path(path, path.segments.count - 1, environment);
+        if (!of)
+            return false;
+        of = TypeTable::known(of);
+        if (of->is(Type::Kind::Adt) && of->adt->is_enum)
+            for (const Variant &v : of->adt->variants)
+                if (v.name == path.last().name)
+                    return false;
+    }
+    AssociatedConstant found;
+    return program.associated_constant(path, environment, found);
+}
+
 /* the struct or the enum's variant a path names, type then its type */
 Variant *Checker::variant_of_path(const Path &path, Type *&type)
 {
@@ -193,7 +219,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     p->variant = nullptr;
     p->constant = nullptr;
     Type *written = type;
-    type = TypeTable::known(type);
+    type = settled(type);
     Pattern::Kind kind = p->kind;
     if (kind == Pattern::Kind::Binding && !p->element && !p->by_reference &&
         !p->is_mutable && names_value(p->name)) {
@@ -204,6 +230,14 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         p->path->scope = block_scope;
         p->path->segments = unit.pool.list(&s, 1);
         p->kind = kind = Pattern::Kind::Path;
+    }
+    if (kind == Pattern::Kind::Path && names_associated(*p->path)) {
+        /* T::N: matched as the literal it stands for */
+        p->first = unit.pool.make<Expression>();
+        p->first->kind = Expression::Kind::Path;
+        p->first->at = p->at;
+        p->first->path = p->path;
+        p->kind = kind = Pattern::Kind::Literal;
     }
     bool is_string = p->first && p->first->kind == Expression::Kind::String;
     bool looks_through =

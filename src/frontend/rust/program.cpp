@@ -15,20 +15,44 @@ struct MarkerRow {
     const char *name;
     Marker marker;
 };
+/* by what core calls them */
+static constexpr auto lang_markers = std::to_array<MarkerRow>({
+    {.name = "sized", .marker = Marker::Sized},
+    {.name = "send_trait", .marker = Marker::Always},
+    {.name = "sync", .marker = Marker::Always},
+    {.name = "copy", .marker = Marker::Copy},
+    {.name = "fn", .marker = Marker::Callable},
+    {.name = "fn_mut", .marker = Marker::Callable},
+    {.name = "fn_once", .marker = Marker::Callable},
+});
+/* the stand-in's own */
 static constexpr auto markers = std::to_array<MarkerRow>({
-    {.name = "Sized", .marker = Marker::Always},
-    {.name = "Send", .marker = Marker::Always},
-    {.name = "Sync", .marker = Marker::Always},
-    {.name = "Copy", .marker = Marker::Copy},
-    {.name = "Eq", .marker = Marker::Eq},
     {.name = "__Integer", .marker = Marker::Integer},
     {.name = "__Signed", .marker = Marker::Signed},
     {.name = "__Unsigned", .marker = Marker::Unsigned},
     {.name = "__Float", .marker = Marker::Float},
     {.name = "__Primitive", .marker = Marker::Primitive},
     {.name = "__EqualParts", .marker = Marker::EqualParts},
+    {.name = "__TotalParts", .marker = Marker::TotalParts},
     {.name = "__CloneParts", .marker = Marker::CloneParts},
     {.name = "__DebugParts", .marker = Marker::DebugParts},
+});
+
+/* by Operator */
+struct OperatorRow {
+    const char *name, *assigning;
+};
+static constexpr auto operator_names = std::to_array<OperatorRow>({
+    {.name = "add", .assigning = "add_assign"},
+    {.name = "sub", .assigning = "sub_assign"},
+    {.name = "mul", .assigning = "mul_assign"},
+    {.name = "div", .assigning = "div_assign"},
+    {.name = "rem", .assigning = "rem_assign"},
+    {.name = "bitand", .assigning = "bitand_assign"},
+    {.name = "bitor", .assigning = "bitor_assign"},
+    {.name = "bitxor", .assigning = "bitxor_assign"},
+    {.name = "shl", .assigning = "shl_assign"},
+    {.name = "shr", .assigning = "shr_assign"},
 });
 
 const Definitions &Program::library_item(const char *name) const
@@ -38,25 +62,52 @@ const Definitions &Program::library_item(const char *name) const
     return *d;
 }
 
-Trait *Program::required_trait(const char *name, Marker marker)
+Trait *Program::lang_trait(const char *name) const
 {
-    Trait *t = library_item(name).trait;
-    VCHECK(t);
-    t->marker = marker;
-    return t;
+    Trait *found = nullptr;
+    for (const LangItem &item : unit.lang_items)
+        if (unit.is_named(item.name, name))
+            found = item.trait;
+    return found;
+}
+
+Adt *Program::lang_adt(const char *name) const
+{
+    Adt *found = nullptr;
+    for (const LangItem &item : unit.lang_items)
+        if (unit.is_named(item.name, name))
+            found = item.adt;
+    VCHECK(found);
+    return found;
 }
 
 Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit)
 {
+    for (const MarkerRow &row : lang_markers)
+        if (Trait *t = lang_trait(row.name))
+            t->marker = row.marker;
     for (const MarkerRow &row : markers)
-        required_trait(row.name, row.marker);
-    copy_trait = library_item("Copy").trait;
-    equal_trait = required_trait("PartialEq", Marker::None);
-    compare_trait = required_trait("PartialOrd", Marker::None);
-    clone_trait = required_trait("Clone", Marker::None);
-    debug_trait = required_trait("Debug", Marker::None);
-    display_trait = required_trait("Display", Marker::None);
-    iterator_trait = required_trait("Iterator", Marker::None);
+        library_item(row.name).trait->marker = row.marker;
+    copy_trait = lang_trait("copy");
+    sized_trait = lang_trait("sized");
+    equal_trait = lang_trait("eq");
+    compare_trait = lang_trait("partial_ord");
+    clone_trait = lang_trait("clone");
+    debug_trait = lang_trait("debug_trait");
+    static_assert(operator_names.size() == operator_count);
+    for (size_t i = 0; i < operator_count; i++) {
+        operators[i] = lang_trait(operator_names[i].name);
+        assigning[i] = lang_trait(operator_names[i].assigning);
+        VCHECK(operators[i] && assigning[i]);
+    }
+    negate_trait = lang_trait("neg");
+    not_trait = lang_trait("not");
+    /* (1.49 has no such name for these) */
+    total_trait = library_item("Eq").trait;
+    display_trait = library_item("Display").trait;
+    iterator_trait = library_item("Iterator").trait;
+    VCHECK(copy_trait && sized_trait && equal_trait && compare_trait &&
+           clone_trait && debug_trait && negate_trait && not_trait);
 }
 
 bool Program::extends(const Trait &t, const Trait &wanted)
@@ -101,6 +152,16 @@ List<Type *> Program::arguments_of(const PathSegment &s,
     for (TypeSyntax *argument : s.arguments)
         arguments.append(convert(*argument, in));
     bool left_out = !s.has_arguments && in.allows_unknown;
+    /* struct S<T = i32> */
+    for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {
+        if (!of[i].standard)
+            break;
+        Environment before;
+        static_cast<List<Generic> &>(before.inner) = {.items = of.items,
+                                                      .count = i};
+        before.arguments = {.items = arguments.data(), .count = i};
+        arguments.append(convert(*of[i].standard, before));
+    }
     if (arguments.size() != of.count && !left_out)
         unit.error(s.at, "E0107",
                    "`%.*s` takes %u generic arguments but %zu were supplied",
@@ -148,65 +209,21 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     return t;
 }
 
-static bool declares_type(const Trait &t, Name name)
-{
-    bool declares = false;
-    for (const Alias *a : t.types)
-        declares = declares || a->name == name;
-    return declares;
-}
-
-const Trait *Program::trait_declaring(const PathSegment &s, Name name,
-                                      const Environment &in)
-{
-    if (unit.is_named(s.name, "Self")) {
-        if (in.trait && declares_type(*in.trait, name))
-            return in.trait;
-        return nullptr;
-    }
-    for (List<Generic> generics : {in.inner, in.outer})
-        for (const Generic &g : generics) {
-            if (g.name != s.name)
-                continue;
-            for (const Path *bound : g.bounds) {
-                const Trait *t = unit.trait_of_path(*bound);
-                if (t && declares_type(*t, name))
-                    return t;
-            }
-            return nullptr;
-        }
-    return nullptr;
-}
-
-Type *Program::associated_type(Type *of, Name name, const Trait *only)
-{
-    of = TypeTable::known(of);
-    if (of->is(Type::Kind::Unknown))
-        return nullptr;
-    for (Trait *t : unit.traits) {
-        if ((only && t != only) || !declares_type(*t, name))
-            continue;
-        FoundImpl found;
-        if (!find_impl(*t, of, false, found))
-            continue;
-        for (const Alias *a : found.impl->types)
-            if (a->name == name) {
-                Environment in{.outer = found.impl->generics,
-                               .arguments = found.arguments,
-                               .self = of,
-                               .trait = t};
-                return convert(*a->type, in);
-            }
-    }
-    return nullptr;
-}
-
 Type *Program::type_of_path(const Path &path, uint32_t segments,
                             const Environment &in)
 {
     Type *t = nullptr;
     uint32_t next = 0;
-    if (path.of) {
+    if (path.as_trait) {
+        t = convert(*path.of, in);
+        if (!segments)
+            return t;
+        next = 1;
+        TraitRef from = convert_trait(*path.as_trait, t, in, false);
+        if (!from)
+            return types.unknown();
+        t = associated_type(from, path.segments[0].name);
+    } else if (path.of) {
         t = convert(*path.of, in);
     } else {
         if (!segments)
@@ -228,10 +245,14 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
         }
     }
     for (; t && next < segments; next++) {
-        const Trait *only = nullptr;
+        const Name name = path.segments[next].name;
+        TraitRef from;
         if (next == 1 && !path.of)
-            only = trait_declaring(path.segments[0], path.segments[1].name, in);
-        t = associated_type(t, path.segments[next].name, only);
+            from = trait_declaring(path.segments[0], name, in);
+        if (from)
+            t = associated_type(from, name);
+        else
+            t = associated_type(t, name);
     }
     return t;
 }
@@ -260,11 +281,11 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
         /* (an associated type of a type not found yet) */
         const PathSegment &last = path.last();
         Type *of = nullptr;
-        if (path.segments.count > 1 || path.of)
+        if (!path.as_trait && (path.segments.count > 1 || path.of))
             of = type_of_path(path, path.segments.count - 1, in);
         if (of && TypeTable::known(of)->is(Type::Kind::Unknown))
             return types.unknown();
-        if (of)
+        if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
         else
@@ -314,18 +335,8 @@ uint32_t Program::generic_count(const Function &f)
     if (f.impl)
         count += f.impl->generics.count;
     if (f.trait)
-        count++;
+        count += f.trait->generics.count + 1;
     return count;
-}
-
-bool Program::is_bounded(const Type &parameter, const Trait &t)
-{
-    bool found = parameter.self_trait && extends(*parameter.self_trait, t);
-    for (const Path *bound : parameter.bounds) {
-        const Trait *of = unit.trait_of_path(*bound);
-        found = found || (of && extends(*of, t));
-    }
-    return found;
 }
 
 Type *Program::with_parameters(Type *definition)
@@ -339,11 +350,14 @@ Type *Program::with_parameters(Type *definition)
         arguments.append(made);
     }
     uint32_t next = 0;
-    if (f.trait)
-        arguments[next++]->self_trait = f.trait;
-    else if (f.impl)
+    if (f.trait) {
+        arguments[next++]->is_self = true;
+        for (const Generic &g : f.trait->generics)
+            arguments[next++]->bounds = g.bounds;
+    } else if (f.impl) {
         for (const Generic &g : f.impl->generics)
             arguments[next++]->bounds = g.bounds;
+    }
     for (const Generic &g : f.generics)
         arguments[next++]->bounds = g.bounds;
     return types.definition(definition->function, unit.pool.list(arguments));
@@ -356,14 +370,18 @@ Environment Program::environment_of(Type *definition)
                    .arguments = definition->arguments,
                    .module = f.module};
     if (f.trait) {
+        in.outer = f.trait->generics;
         in.self = in.arguments[0];
-        in.trait = f.trait;
+        in.trait = {.trait = f.trait,
+                    .arguments = {.items = in.arguments.items,
+                                  .count = in.outer.count + 1}};
         in.arguments.items++;
         in.arguments.count--;
     } else if (f.impl) {
         in.outer = f.impl->generics;
-        in.self = convert(*f.impl->self_type, in);
-        in.trait = f.impl->trait;
+        in.self = self_of(*f.impl, in);
+        if (f.impl->trait)
+            in.trait = convert_trait(*f.impl->trait_path, in.self, in, false);
     }
     return in;
 }
@@ -387,23 +405,34 @@ Type *Program::implementation_of(Type *definition)
     const Function &f = *definition->function;
     if (!f.trait)
         return definition;
+    uint32_t outer = f.trait->generics.count + 1;
     FoundImpl found;
-    if (!find_impl(*f.trait, definition->arguments[0], false, found))
+    TraitRef wanted{
+        .trait = f.trait,
+        .arguments = {.items = definition->arguments.items, .count = outer}};
+    if (find_impl(wanted, false, found) == Match::None)
         return nullptr;
-    for (Function *own : found.impl->functions) {
-        if (own->name != f.name)
-            continue;
-        OwnedArray<Type *> arguments;
-        for (Type *argument : found.arguments)
-            arguments.append(argument);
-        for (uint32_t i = 1; i < definition->arguments.count; i++)
-            arguments.append(definition->arguments[i]);
-        /* (E0049, found where the impl is checked) */
-        if (arguments.size() != generic_count(*own))
-            return nullptr;
-        return types.definition(own, unit.pool.list(arguments));
+    Function *own = nullptr;
+    if (f.constant) {
+        for (const Constant *c : found.impl->constants)
+            if (c->name == f.name)
+                own = c->function;
+    } else {
+        for (Function *other : found.impl->functions)
+            if (other->name == f.name)
+                own = other;
     }
-    return definition;
+    if (!own)
+        return definition;
+    OwnedArray<Type *> arguments;
+    for (Type *argument : found.arguments)
+        arguments.append(argument);
+    for (uint32_t i = outer; i < definition->arguments.count; i++)
+        arguments.append(definition->arguments[i]);
+    /* (E0049, found where the impl is checked) */
+    if (arguments.size() != generic_count(*own))
+        return nullptr;
+    return types.definition(own, unit.pool.list(arguments));
 }
 
 } // namespace rust

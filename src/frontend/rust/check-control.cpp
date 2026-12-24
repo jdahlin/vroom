@@ -238,13 +238,13 @@ Type *Checker::for_element(Expression *e)
         }
         return element;
     }
-    Type *t = TypeTable::known(check(over, nullptr));
+    Type *t = settled(check(over, nullptr));
     if (t->is(Type::Kind::Array)) {
         e->source = LoopSource::Elements;
         return t->element;
     }
     if (t->is(Type::Kind::Reference)) {
-        Type *of = TypeTable::known(t->element);
+        Type *of = settled(t->element);
         if (of->is(Type::Kind::Array) || of->is(Type::Kind::Slice)) {
             e->source = LoopSource::References;
             return types.reference(of->element, t->is_mutable);
@@ -254,14 +254,14 @@ Type *Checker::for_element(Expression *e)
     FoundImpl found;
     const Trait &iterator = *program.iterator_trait;
     if (t->is(Type::Kind::Unknown) ||
-        !program.find_impl(iterator, t, true, found)) {
+        program.find_impl(program.standard_ref(iterator, t), true, found) ==
+            Match::None) {
         Spelled spelled(types, t);
         unit.error(over->at, "E0277", "`%s` is not an iterator",
                    spelled.c_str());
         return types.unknown();
     }
-    e->callee =
-        types.definition(iterator.functions[0], {.items = &t, .count = 1});
+    e->callee = instance(program.method_of(iterator, 0, t));
     /* (next's result is an Option of the element) */
     Type *option = TypeTable::known(program.signature_of(e->callee).result);
     return option->arguments[0];

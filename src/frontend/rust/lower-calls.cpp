@@ -257,10 +257,8 @@ Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
             make_fat(x, size_constant(t->length), {}),
             make_fat(y, size_constant(t->length), {})};
         Type *slice = types.slice(t->element);
-        Function *eq = program.equal_trait->functions[0];
-        return call_function(
-            types.definition(eq, {.items = &slice, .count = 1}), slices.data(),
-            {});
+        return call_function(program.method_of(*program.equal_trait, 0, slice),
+                             slices.data(), {});
     }
     const Layout &layout = program.layout_of(t);
     Value tag;

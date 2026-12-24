@@ -176,9 +176,44 @@ Value FunctionLowering::evaluate_number(const Expression *e)
 
 Value FunctionLowering::evaluate_constant(Constant &c, Type *t, Value into)
 {
-    if (!crate.ready(c))
+    if (!crate.open(c))
         return anything(t, into);
-    return evaluate(c.value, into);
+    Value v = evaluate(c.value, into);
+    c.is_lowering = false;
+    return v;
+}
+
+/* T::N: its bits, or what the function of its value returns */
+Value FunctionLowering::evaluate_associated(Expression *e, Value into)
+{
+    Type *t = e->type;
+    Type *own = program.implementation_of(e->callee);
+    if (!own)
+        VBUG("no impl has a constant that was checked");
+    if (own->arguments.empty())
+        return evaluate_constant(*own->function->constant, t, into);
+    uint64_t bits = 0;
+    switch (program.evaluate_associated(own, bits)) {
+    case Evaluation::Done:
+        return b.integer(codegen::gen::scalar_type(scalar_of(*t)),
+                         static_cast<int64_t>(bits));
+    case Evaluation::Overflow:
+        unit.error(own->function->body->at, "E0080",
+                   "evaluation of constant value failed");
+        return anything(t, into);
+    case Evaluation::NotConstant:
+        break;
+    }
+    for (const Type *asker = instance; asker && asker->function->constant;
+         asker = asker->asked_by)
+        if (asker == own) {
+            unit.error(own->function->at, "E0391",
+                       "cycle detected when evaluating `%.*s`",
+                       unit.length_of(own->function->name),
+                       unit.text_of(own->function->name));
+            return anything(t, into);
+        }
+    return call_function(own, nullptr, into);
 }
 
 Value FunctionLowering::evaluate_path(Expression *e, Value into)
@@ -186,6 +221,8 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
     Type *t = e->type;
     if (e->is_known)
         return evaluate_number(e);
+    if (e->constant && e->callee)
+        return evaluate_associated(e, into);
     if (e->variant) {
         if (form_of(t) == Form::Scalar)
             return b.integer(codegen::gen::scalar_type(t->adt->tag),
@@ -376,6 +413,12 @@ Value FunctionLowering::evaluate_compound(Expression *e)
 Value FunctionLowering::evaluate_binary(Expression *e, Value into)
 {
     Type *t = used_type(e->left);
+    if (e->callee && operator_compares(e->op)) {
+        std::array<Value, 2> arguments;
+        arguments[0] = borrow(e->left, false, {});
+        arguments[1] = borrow(e->right, false, {});
+        return call_function(e->callee, arguments.data(), into);
+    }
     if (e->callee) {
         std::array<Value, 2> arguments;
         arguments[0] = evaluate(e->left);

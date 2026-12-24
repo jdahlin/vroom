@@ -2,8 +2,6 @@
  * check-expressions.cpp: the types of expressions, and coercions
  * (reference.expressions, .coercions).
  */
-#include <stdio.h>
-
 #include <array>
 
 #include "checker.h"
@@ -183,9 +181,9 @@ void Checker::require_mutable(const Expression *e, Location at)
 
 Type *Checker::peel(Type *t, uint32_t &peeled)
 {
-    t = TypeTable::known(t);
+    t = settled(t);
     while (t->is(Type::Kind::Reference)) {
-        t = TypeTable::known(t->element);
+        t = settled(t->element);
         peeled++;
     }
     return t;
@@ -193,37 +191,40 @@ Type *Checker::peel(Type *t, uint32_t &peeled)
 
 /* ---- operators ---- */
 
-/* by Operator */
-static constexpr auto operator_traits =
-    std::to_array<const char *>({"Add", "Sub", "Mul", "Div", "Rem", "BitAnd",
-                                 "BitOr", "BitXor", "Shl", "Shr"});
-
-/* the type of an operator the operand's own impl defines; null: it has
-   none.  suffix: of the assigning operators' names */
-Type *Checker::check_operator_trait(Expression *e, const char *suffix)
+/* whether the language itself has the operators of t */
+static bool has_operators(const Type &t)
 {
-    Type *of = TypeTable::known(e->left->type);
-    if (!of->is(Type::Kind::Adt))
+    return t.is_number() || t.is(Type::Kind::Bool) || t.is(Type::Kind::Never) ||
+           t.is(Type::Kind::Unknown);
+}
+
+/* the type of an operator that an impl of t for the left operand defines, by
+   what the right one is if there are several; null: there is none
+   (reference.expressions.operator-expr.arithmetic-logical) */
+Type *Checker::check_operator_trait(Expression *e, const Trait &t)
+{
+    TraitRef wanted = program.open_ref(t, used_type(e->left));
+    Match match = program.satisfies(wanted, true);
+    bool has_right = wanted.arguments.count > 1;
+    if (match == Match::None) {
+        if (has_right)
+            check(e->right, nullptr);
         return nullptr;
-    const char *base = "Neg";
-    if (e->kind == Expression::Kind::Not)
-        base = "Not";
-    else if (e->kind != Expression::Kind::Negate)
-        base = operator_traits[static_cast<size_t>(e->op)];
-    std::array<char, 16> name{};
-    snprintf(name.data(), name.size(), "%s%s", base, suffix);
-    for (Trait *t : unit.traits) {
-        if (!t->module->in_core || !unit.is_named(t->name, name.data()) ||
-            !program.satisfies(of, *t))
-            continue;
-        e->callee =
-            types.definition(t->functions[0], {.items = &of, .count = 1});
-        SignatureTypes signature = program.signature_of(e->callee);
-        if (signature.parameters.count > 1)
-            demand(e->right, signature.parameters[1]);
-        return signature.result;
     }
-    return nullptr;
+    if (has_right) {
+        Type *right = wanted.arguments[1];
+        if (match == Match::Several) {
+            check(e->right, nullptr);
+            if (!types.unify(e->right->type, right))
+                mismatch(e->right->at, right, e->right->type);
+            if (program.satisfies(wanted, true) == Match::None)
+                return nullptr;
+        } else {
+            demand(e->right, right);
+        }
+    }
+    e->callee = instance(types.definition(t.functions[0], wanted.arguments));
+    return program.signature_of(e->callee).result;
 }
 
 /* a number read through references: &a + 1 */
@@ -237,6 +238,28 @@ void Checker::read_operand(Expression *e)
     }
 }
 
+/* left == right of different types, by the impl there is for them; false:
+   there is none */
+bool Checker::check_comparison(Expression *e)
+{
+    const Trait *t = program.compare_trait;
+    uint32_t at = 1 + static_cast<uint32_t>(e->op) -
+                  static_cast<uint32_t>(Operator::Less);
+    if (e->op == Operator::Equal || e->op == Operator::NotEqual) {
+        t = program.equal_trait;
+        at = static_cast<uint32_t>(e->op) -
+             static_cast<uint32_t>(Operator::Equal);
+    }
+    std::array<Type *, 2> arguments = {e->left->type, e->right->type};
+    TraitRef wanted{.trait = t,
+                    .arguments = {.items = arguments.data(), .count = 2}};
+    if (settled(arguments[0])->is_open() || settled(arguments[1])->is_open() ||
+        program.satisfies(wanted, true) == Match::None)
+        return false;
+    e->callee = instance(types.definition(t->functions[at], wanted.arguments));
+    return true;
+}
+
 Type *Checker::check_binary(Expression *e)
 {
     Type *left = check(e->left, nullptr);
@@ -244,22 +267,41 @@ Type *Checker::check_binary(Expression *e)
         check(e->right, left);
         if (TypeTable::known(left)->is(Type::Kind::Never))
             return types.boolean;
+        size_t mark = types.mark();
+        if (types.unify(e->right->type, left))
+            return types.boolean;
+        types.undo(mark);
+        if (check_comparison(e))
+            return types.boolean;
         if (!coerce(e->right, left))
             mismatch(e->right->at, left, e->right->type);
         return types.boolean;
     }
-    if (Type *t = check_operator_trait(e, ""))
-        return t;
+    const Trait &t = *program.operators[static_cast<size_t>(e->op)];
+    uint32_t count = 0;
+    left = settled(left);
+    if (!has_operators(*peel(left, count)))
+        return operator_result(e, t);
+    /* (2.0 * v: what the right one is decides) */
+    Type *hint = left;
+    if (count || operator_shifts(e->op))
+        hint = nullptr;
+    check(e->right, hint);
+    count = 0;
+    if (!has_operators(*peel(e->right->type, count))) {
+        std::array<Type *, 2> arguments = {left, e->right->type};
+        TraitRef wanted{.trait = &t,
+                        .arguments = {.items = arguments.data(), .count = 2}};
+        if (program.satisfies(wanted, true) != Match::None) {
+            e->callee =
+                instance(types.definition(t.functions[0], wanted.arguments));
+            return program.signature_of(e->callee).result;
+        }
+    }
     read_operand(e->left);
     left = used_type(e->left);
-    if (operator_shifts(e->op)) {
-        check(e->right, nullptr);
-        read_operand(e->right);
-        return left;
-    }
-    check(e->right, left);
     read_operand(e->right);
-    if (TypeTable::known(left)->is(Type::Kind::Never))
+    if (operator_shifts(e->op) || TypeTable::known(left)->is(Type::Kind::Never))
         return left;
     Type *right = used_type(e->right);
     if (TypeTable::known(right)->is(Type::Kind::Never))
@@ -267,6 +309,16 @@ Type *Checker::check_binary(Expression *e)
     else if (!types.unify(left, right))
         mismatch(e->right->at, left, right);
     return left;
+}
+
+/* the type of an operator the language does not have for its operands: an
+   impl's, or it is reported */
+Type *Checker::operator_result(Expression *e, const Trait &t)
+{
+    if (Type *made = check_operator_trait(e, t))
+        return made;
+    /* (finish_operator reports it) */
+    return used_type(e->left);
 }
 
 Type *Checker::check_compound(Expression *e)
@@ -277,8 +329,10 @@ Type *Checker::check_compound(Expression *e)
                    "invalid left-hand side of a compound assignment");
     else
         require_mutable(e->left, e->left->at);
-    if (check_operator_trait(e, "Assign"))
+    if (!has_operators(*settled(left))) {
+        operator_result(e, *program.assigning[static_cast<size_t>(e->op)]);
         return types.unit_type;
+    }
     Type *wanted = left;
     if (operator_shifts(e->op))
         wanted = nullptr;
@@ -409,7 +463,7 @@ Type *Checker::check_range(Expression *e, Type *expected)
     }
     if (e->is_inclusive)
         name = "RangeInclusive";
-    return program.prelude_type(name, {.items = &element, .count = 1});
+    return types.adt(program.lang_adt(name), {.items = &element, .count = 1});
 }
 
 Type *Checker::check_tuple(Expression *e, Type *expected)
@@ -514,9 +568,9 @@ Type *Checker::check_struct(Expression *e, Type *expected)
 /* e?: an Option's or Result's value, or the function returns */
 Type *Checker::check_try(Expression *e)
 {
-    Type *t = TypeTable::known(check(e->left, nullptr));
-    Adt *option = program.library_item("Option").adt;
-    Adt *of_result = program.library_item("Result").adt;
+    Type *t = settled(check(e->left, nullptr));
+    Adt *option = program.lang_adt("option_type");
+    Adt *of_result = program.lang_adt("result_type");
     if (!t->is(Type::Kind::Adt) || (t->adt != option && t->adt != of_result)) {
         unit.error(e->at, "E0277",
                    "the `?` operator can only be applied to values of type "
@@ -583,8 +637,8 @@ Type *Checker::check_macro(Expression *e)
     case Macro::WriteLine: {
         std::array<Type *, 2> arguments = {types.unit_type,
                                            program.prelude_type("Error", {})};
-        return program.prelude_type("Result",
-                                    {.items = arguments.data(), .count = 2});
+        return types.adt(program.lang_adt("result_type"),
+                         {.items = arguments.data(), .count = 2});
     }
     default:
         return types.unit_type;
@@ -664,13 +718,19 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
         e->left->is_negated = e->kind == Expression::Kind::Negate;
-        check(e->left, expected);
-        if (Type *t = check_operator_trait(e, ""))
-            return t;
-        read_operand(e->left);
-        return used_type(e->left);
+        {
+            check(e->left, expected);
+            uint32_t count = 0;
+            const Trait *t = program.not_trait;
+            if (e->kind == Expression::Kind::Negate)
+                t = program.negate_trait;
+            if (!has_operators(*peel(e->left->type, count)))
+                return operator_result(e, *t);
+            read_operand(e->left);
+            return used_type(e->left);
+        }
     case Expression::Kind::Dereference: {
-        Type *t = TypeTable::known(check(e->left, nullptr));
+        Type *t = settled(check(e->left, nullptr));
         if (t->is(Type::Kind::Pointer))
             require_unsafe(e->at, "dereference of raw pointer");
         if (t->is(Type::Kind::Pointer) || t->is(Type::Kind::Reference))

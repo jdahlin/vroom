@@ -29,6 +29,8 @@ void Checker::enter(const Environment &in)
     expressions.resize(0);
     patterns.resize(0);
     locals.resize(0);
+    open_instances.resize(0);
+    program.projections.resize(0);
     irrefutable.resize(0);
     loops = nullptr;
     in_alternative = false;
@@ -42,6 +44,10 @@ bool Checker::check_function(Type *definition)
 {
     uint32_t before = unit.errors;
     const Function &f = *definition->function;
+    if (f.body->refused) {
+        unit.unsupported(f.at, f.body->refused);
+        return false;
+    }
     Type *viewed = program.with_parameters(definition);
     enter(program.environment_of(viewed));
     SignatureTypes signature = program.signature_of(viewed);
@@ -75,7 +81,7 @@ bool Checker::check_constant(Constant &c)
     }
     uint32_t before = unit.errors;
     c.state = Constant::State::Checking;
-    enter({.module = c.module});
+    enter(program.environment_of(c));
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
@@ -95,87 +101,119 @@ bool Checker::check_constant(Constant &c)
     return good;
 }
 
+/* own of impl i against what its trait declares */
+void Checker::check_impl_function(const Impl &i, Function *own,
+                                  Function *declared)
+{
+    const char *what = "method";
+    if (own->constant)
+        what = "const";
+    if (own->has_self != declared->has_self ||
+        own->parameters.count != declared->parameters.count) {
+        unit.error(own->at, "E0050",
+                   "method `%.*s` does not take the parameters its trait "
+                   "declares",
+                   unit.length_of(own->name), unit.text_of(own->name));
+        return;
+    }
+    if (own->generics.count != declared->generics.count) {
+        unit.error(own->at, "E0049",
+                   "method `%.*s` does not have the generic parameters its "
+                   "trait declares",
+                   unit.length_of(own->name), unit.text_of(own->name));
+        return;
+    }
+    if (!i.generics.empty() || !own->generics.empty())
+        return;
+    Type *of_impl = types.definition(own, {});
+    TraitRef trait = program.environment_of(of_impl).trait;
+    SignatureTypes a = program.signature_of(of_impl);
+    SignatureTypes b =
+        program.signature_of(types.definition(declared, trait.arguments));
+    bool agrees = types.unify(a.result, b.result);
+    for (uint32_t n = 0; n < a.parameters.count; n++)
+        agrees = agrees && types.unify(a.parameters[n], b.parameters[n]);
+    if (agrees)
+        return;
+    const char *code = "E0053";
+    if (own->constant)
+        code = "E0326";
+    unit.error(own->at, code,
+               "%s `%.*s` has an incompatible type for trait `%.*s`", what,
+               unit.length_of(own->name), unit.text_of(own->name),
+               unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+}
+
 void Checker::check_impl(Impl &i)
 {
     if (!i.trait)
         return;
+    uint32_t before = unit.errors;
+    Environment in{.outer = i.generics, .module = i.module};
+    if (i.generics.empty()) {
+        in.self = program.self_of(i, in);
+        in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
+        if (unit.errors != before)
+            return;
+    }
     for (Function *own : i.functions)
-        for (Function *declared : i.trait->functions) {
-            if (own->name != declared->name)
-                continue;
-            if (own->has_self != declared->has_self ||
-                own->parameters.count != declared->parameters.count)
-                unit.error(own->at, "E0050",
-                           "method `%.*s` does not take the parameters its "
-                           "trait declares",
-                           unit.length_of(own->name), unit.text_of(own->name));
-            else if (own->generics.count != declared->generics.count)
-                unit.error(own->at, "E0049",
-                           "method `%.*s` does not have the generic parameters "
-                           "its trait declares",
-                           unit.length_of(own->name), unit.text_of(own->name));
-            else if (i.generics.empty() && own->generics.empty()) {
-                Type *self = program.convert(*i.self_type, {});
-                SignatureTypes a =
-                    program.signature_of(types.definition(own, {}));
-                SignatureTypes b = program.signature_of(
-                    types.definition(declared, {.items = &self, .count = 1}));
-                bool agrees = types.unify(a.result, b.result);
-                for (uint32_t n = 0; n < a.parameters.count; n++)
-                    agrees =
-                        agrees && types.unify(a.parameters[n], b.parameters[n]);
-                if (!agrees)
-                    unit.error(own->at, "E0053",
-                               "method `%.*s` has an incompatible type for "
-                               "trait `%.*s`",
-                               unit.length_of(own->name),
-                               unit.text_of(own->name),
-                               unit.length_of(i.trait->name),
-                               unit.text_of(i.trait->name));
-            }
-        }
+        for (Function *declared : i.trait->functions)
+            if (own->name == declared->name)
+                check_impl_function(i, own, declared);
+    for (const Constant *own : i.constants)
+        for (const Constant *declared : i.trait->constants)
+            if (own->name == declared->name)
+                check_impl_function(i, own->function, declared->function);
     if (!i.generics.empty())
         return;
-    Type *self = program.convert(*i.self_type, {});
     for (const Path *super : i.trait->supertraits) {
-        const Trait *t = unit.trait_of_path(*super);
-        if (t && program.satisfies(self, *t))
-            continue;
-        Spelled spelled(types, self);
-        unit.error(i.at, "E0277", "the trait bound `%s: %.*s` is not satisfied",
-                   spelled.c_str(), unit.length_of(super->last().name),
-                   unit.text_of(super->last().name));
+        TraitRef wanted = program.super_ref(in.trait, *super);
+        if (wanted && program.satisfies(wanted, false) == Match::None)
+            unsatisfied(i.at, {.trait = wanted});
     }
 }
 
 /* ---- once the types are known ---- */
 
+void Checker::unsatisfied(Location at, const Unmet &missing)
+{
+    const Trait &t = *missing.trait.trait;
+    if (missing.wanted) {
+        Spelled self(types, missing.trait.self());
+        Spelled wanted(types, missing.wanted);
+        unit.error(at, "E0271",
+                   "type mismatch resolving `<%s as %.*s>::%.*s == %s`",
+                   self.c_str(), unit.length_of(t.name), unit.text_of(t.name),
+                   unit.length_of(missing.binding),
+                   unit.text_of(missing.binding), wanted.c_str());
+        return;
+    }
+    if (&t == program.sized_trait) {
+        Spelled spelled(types, missing.trait.self());
+        unit.error(at, "E0277",
+                   "the size for values of type `%s` cannot be known at "
+                   "compilation time",
+                   spelled.c_str());
+        return;
+    }
+    Spelled spelled(types, missing.trait);
+    unit.error(at, "E0277", "the trait bound `%s` is not satisfied",
+               spelled.c_str());
+}
+
 void Checker::check_bounds(Location at, Type *definition)
 {
     const Function &f = *definition->function;
-    List<Type *> arguments = definition->arguments;
-    Type *by = nullptr;
-    const Trait *missing = nullptr;
-    if (f.trait) {
-        if (!program.satisfies(arguments[0], *f.trait)) {
-            by = arguments[0];
-            missing = f.trait;
-        }
-        arguments = {.items = arguments.items + 1,
-                     .count = arguments.count - 1};
-    } else if (f.impl) {
-        missing = program.unsatisfied(f.impl->generics, arguments, by);
-        arguments = {.items = arguments.items + f.impl->generics.count,
-                     .count = arguments.count - f.impl->generics.count};
-    }
-    if (!missing)
-        missing = program.unsatisfied(f.generics, arguments, by);
-    if (!missing)
-        return;
-    Spelled spelled(types, by);
-    unit.error(at, "E0277", "the trait bound `%s: %.*s` is not satisfied",
-               spelled.c_str(), unit.length_of(missing->name),
-               unit.text_of(missing->name));
+    Environment in = program.environment_of(definition);
+    Unmet missing{.trait = in.trait};
+    bool fails = false;
+    if (f.trait)
+        fails = program.satisfies(in.trait, false) == Match::None ||
+                program.fails(f.trait->generics, 0, in, missing);
+    else if (f.impl)
+        fails = program.fails(f.impl->generics, 0, in, missing);
+    if (fails || program.fails(f.generics, in.outer.count, in, missing))
+        unsatisfied(at, missing);
 }
 
 /* a derived function goes through of's fields: each has the trait */
@@ -382,6 +420,8 @@ void Checker::finish_expression(Expression *e)
     case Expression::Kind::Path:
         if (e->type->is(Type::Kind::Definition))
             check_bounds(e->at, e->type);
+        if (e->constant && e->callee)
+            check_bounds(e->at, e->callee);
         return;
     case Expression::Kind::Call:
     case Expression::Kind::MethodCall:
@@ -435,8 +475,76 @@ void Checker::finish_expression(Expression *e)
     }
 }
 
+/* false: nothing new was found */
+bool Checker::settle_once()
+{
+    size_t before = types.mark();
+    uint32_t serial = types.serial();
+    size_t kept = 0;
+    for (Type *instance : open_instances) {
+        Type *definition = types.resolve(instance, false);
+        const Function &f = *definition->function;
+        Environment in = program.environment_of(definition);
+        Unmet missing;
+        if (f.trait) {
+            program.satisfies(in.trait, true);
+            program.fails(f.trait->generics, 0, in, missing);
+        } else if (f.impl) {
+            program.fails(f.impl->generics, 0, in, missing);
+        }
+        program.fails(f.generics, in.outer.count, in, missing);
+        if (types.resolve(definition, false)->has_unknown)
+            open_instances[kept++] = instance;
+    }
+    open_instances.resize(kept);
+    kept = 0;
+    for (size_t i = 0; i < program.projections.size(); i++) {
+        Projection p = program.projections[i];
+        Type *found = nullptr;
+        Match match = program.project(p.from, p.name, found);
+        if (match == Match::Several)
+            program.projections[kept++] = p;
+        else if (found)
+            types.unify(p.result, found);
+    }
+    program.projections.resize(kept);
+    return types.found_older(before, serial);
+}
+
+void Checker::settle()
+{
+    /* (impls that make a type of the one they are asked for would go on) */
+    constexpr uint32_t most_rounds = 100;
+    bool goes_on = !open_instances.empty() || !program.projections.empty();
+    for (uint32_t i = 0; goes_on && i < most_rounds; i++)
+        goes_on = settle_once();
+}
+
+Type *Checker::settled(Type *t)
+{
+    t = TypeTable::known(t);
+    if (!t->is_open())
+        return t;
+    settle();
+    return TypeTable::known(t);
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
+    if (unit.errors != errors_before)
+        return false;
+    settle();
+    if (!open_instances.empty() || !program.projections.empty()) {
+        /* (a number that nothing decides may decide others) */
+        for (Expression *e : expressions)
+            types.resolve(e->type, true);
+        settle();
+    }
+    for (Type *definition : open_instances)
+        for (const Expression *e : expressions)
+            if (unit.errors == errors_before &&
+                (e->type == definition || e->callee == definition))
+                check_bounds(e->at, types.resolve(definition, false));
     if (unit.errors != errors_before)
         return false;
     const Expression *open = nullptr;

@@ -26,6 +26,10 @@ struct Attributes {
     /* #[path = "..."] */
     List<uint8_t> path;
     bool is_c = false; /* repr(C) */
+    /* #[lang = "..."] or #[rustc_diagnostic_item = "..."] of core */
+    Name lang;
+    /* #[rustc_builtin_macro]: the parser knows it */
+    bool is_built_in = false;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
@@ -122,22 +126,31 @@ class Parser
     void use_declaration(Visibility visible);
     void use_tree(Visibility visible, bool is_global,
                   OwnedArray<PathSegment> &prefix);
-    void trait(Visibility visible);
+    /* what is in a trait or an impl */
+    struct Members {
+        OwnedArray<Function *> functions;
+        OwnedArray<Alias *> types;
+        OwnedArray<Constant *> constants;
+    };
+    void trait(Visibility visible, const Attributes &given);
     void implementation();
-    void implementation_members(Impl *i, OwnedArray<Function *> &functions,
-                                OwnedArray<Alias *> &types);
-    void trait_members(Trait *t, OwnedArray<Function *> &functions,
-                       OwnedArray<Alias *> &types);
+    void implementation_members(Impl *i, Members &out);
+    void trait_members(Trait *t, Members &out);
+    Constant *associated_constant(Function *f);
+    void function_qualifiers(Function *f);
     void external_block();
-    List<Generic> generics();
-    void bounds(List<Path *> &out);
-    void where_clause(List<Generic> &of);
+    Generics generics();
+    /* may_be_unsized: a ?Sized among them */
+    void bounds(List<Path *> &out, bool &may_be_unsized);
+    void where_clause(Generics &of);
+    void higher_ranked();
 
     /* ---- types and patterns ---- */
     TypeSyntax *type();
     Path *path(bool in_expression);
     PathSegment segment(bool in_expression);
     void generic_arguments(PathSegment &s);
+    void function_arguments(PathSegment &s);
     Pattern *pattern();
     Pattern *pattern_alternative();
     Pattern *pattern_path();
@@ -226,6 +239,8 @@ class Parser
     const MacroRules *textual = nullptr;
     /* the calls this is in what they became of */
     uint32_t expansions = 0;
+    /* the body being read is a function's of core: Block::refused */
+    Block *lenient = nullptr;
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
     bool matching = false;

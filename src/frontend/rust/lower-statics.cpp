@@ -23,12 +23,46 @@ bool CrateLowering::ready(Constant &c)
     return other.check_constant(c);
 }
 
+bool CrateLowering::open(Constant &c)
+{
+    if (!ready(c))
+        return false;
+    if (c.is_lowering) {
+        program.unit.error(
+            c.at, "E0391", "cycle detected when evaluating `%.*s`",
+            program.unit.length_of(c.name), program.unit.text_of(c.name));
+        return false;
+    }
+    c.is_lowering = true;
+    return true;
+}
+
 void CrateLowering::write_bytes(StaticData &out, uint64_t at, uint64_t bits,
                                 uint64_t size)
 {
     constexpr uint32_t bits_per_byte = 8;
     for (uint64_t i = 0; i < size; i++)
         out.bytes[at + i] = static_cast<uint8_t>(bits >> (bits_per_byte * i));
+}
+
+/* e names a constant, or not one with a value */
+bool CrateLowering::write_constant(const Expression &e, Type *t, uint64_t at,
+                                   StaticData &out)
+{
+    Constant *c = e.constant;
+    if (c && e.callee) {
+        const Type *own = program.implementation_of(e.callee);
+        /* (one that differs by its impl's arguments is a function's
+           result) */
+        if (!own || !own->arguments.empty())
+            return false;
+        c = own->function->constant;
+    }
+    if (!c || c->is_static || !open(*c))
+        return false;
+    bool is_written = write_static(*c->value, t, at, out);
+    c->is_lowering = false;
+    return is_written;
 }
 
 /* a tuple's, an array's or a variant's */
@@ -154,9 +188,7 @@ bool CrateLowering::write_static_value(const Expression &e, Type *t,
             write_bytes(out, at, bits, size);
             return true;
         }
-        if (!e.constant || e.constant->is_static || !ready(*e.constant))
-            return false;
-        return write_static(*e.constant->value, t, at, out);
+        return write_constant(e, t, at, out);
     case Expression::Kind::Call:
         if (!e.variant)
             return false;

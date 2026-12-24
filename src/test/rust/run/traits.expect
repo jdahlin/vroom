@@ -1,0 +1,26 @@
+vtest-expect exit=0
+21.5 21 above
+22 21.5
+below (21, 21.5)
+V2 { x: 4.0, y: 7.0 } V2 { x: 2.0, y: 3.0 } V2 { x: 2.0, y: 4.0 }
+V2 { x: 2.0, y: 4.0 } 13 V2 { x: 2.0, y: 3.0 } V2 { x: -1.0, y: -2.0 }
+V2 { x: 1.5, y: 2.5 } V2 { x: 6.0, y: 10.0 }
+13 V2 { x: 3.0, y: 6.0 }
+Flags(5) 12 Flags(15)
+6 0.75
+true false true
+true false true false
+(3, 6, "shape") (4, 80, "square")
+(300, 600, "shape") 140
+V2 { x: 0.5, y: 1.5 } [1, 2, 4, 8] 4
+2 24 Some(7)
+[3, 4, 6, 0]
+three
+four
+most
+other
+1
+(1, 'x') 42
+4 3 4
+14 7 7
+Flags(9) 9

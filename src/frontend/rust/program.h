@@ -6,6 +6,8 @@
 #ifndef VCC_FRONTEND_RUST_PROGRAM_H
 #define VCC_FRONTEND_RUST_PROGRAM_H
 
+#include <array>
+
 #include "types.h"
 
 namespace rust
@@ -14,15 +16,17 @@ namespace rust
 /* the names in scope where a type is written: generic parameters and their
    arguments, an impl's (or a struct's) before a function's; Self */
 struct Environment {
-    List<Generic> outer, inner;
+    Generics outer, inner;
     List<Type *> arguments;
     Type *self = nullptr;
     /* what declares Self::Name, in a trait or an impl of one */
-    const Trait *trait = nullptr;
+    TraitRef trait;
     /* what private fields and methods may be named from */
     Module *module = nullptr;
     /* in a function's body: `_`, and generic arguments left out */
     bool allows_unknown = false;
+    /* the expressions hold what the checker found for another instance */
+    bool is_stale = false;
 };
 
 struct SignatureTypes {
@@ -34,6 +38,36 @@ struct SignatureTypes {
 struct FoundImpl {
     Impl *impl = nullptr;
     List<Type *> arguments;
+};
+
+/* how many impls of a trait may be meant; a type not found yet may match
+   several */
+enum class Match : uint8_t { None, One, Several };
+
+/* <type as Trait>::Name where the type is not known enough: `result` is an
+   unknown until it is */
+struct Projection {
+    TraitRef from;
+    Name name;
+    Type *result = nullptr;
+};
+
+/* a bound that does not hold: the trait, or its type `binding`, which is not
+   the wanted one */
+struct Unmet {
+    TraitRef trait;
+    Name binding;
+    Type *wanted = nullptr;
+};
+
+/* what T::NAME is: an associated constant's function (Constant::function) as
+   a Definition, or a number the language knows (u8::MAX) */
+struct AssociatedConstant {
+    Type *definition = nullptr;
+    /* the number's, its bits or its value */
+    Type *type = nullptr;
+    uint64_t bits = 0;
+    double floating = 0;
 };
 
 /* a constant is evaluated, or not one, or its arithmetic overflows */
@@ -56,27 +90,33 @@ class Program
        reported) */
     Type *type_of_path(const Path &path, uint32_t segments,
                        const Environment &in);
-    /* <of as some trait>::name, or <of as only>::name; null: no impl has
-       one */
-    Type *associated_type(Type *of, Name name, const Trait *only);
-    /* the trait that s, Self or a bounded generic, takes ::name from, or
-       null: it may be any */
-    const Trait *trait_declaring(const PathSegment &s, Name name,
-                                 const Environment &in);
+    /* <of as some trait>::name; null: no impl has one */
+    Type *associated_type(Type *of, Name name);
+    /* <Self as from>::name; null: no such type, or no impl */
+    Type *associated_type(const TraitRef &from, Name name);
+    /* the trait that s, Self or a bounded generic, takes ::name from; none: it
+       may be any */
+    TraitRef trait_declaring(const PathSegment &s, Name name,
+                             const Environment &in);
     /* the types given to the generics `of` at s, or unknown ones */
     List<Type *> arguments_of(const PathSegment &s, const List<Generic> &of,
                               const Environment &in);
     /* the library's own item of the name (Unit::library), which it has */
     const Definitions &library_item(const char *name) const;
+    /* core's item by its #[lang] or #[rustc_diagnostic_item], or null */
+    Trait *lang_trait(const char *name) const;
+    /* ... which it has */
+    Adt *lang_adt(const char *name) const;
     /* t or one of its supertraits is `wanted` */
     bool extends(const Trait &t, const Trait &wanted);
-    /* a unique type of a library's enum or struct, `Option` of T */
+    /* a unique type of a library's enum or struct */
     Type *prelude_type(const char *name, List<Type *> arguments);
     Function *prelude_function(const char *name) const;
 
     /* ---- functions ---- */
-    /* the bounds of a parameter's type (Type::is_parameter) say it has t */
-    bool is_bounded(const Type &parameter, const Trait &t);
+    /* the bounds of a parameter's type (Type::is_parameter) say it has t:
+       with which arguments, unknown ones if they say several; or none */
+    TraitRef bounded(Type *parameter, const Trait &t, const Environment &in);
     /* the instance with its generic arguments as parameters */
     Type *with_parameters(Type *definition);
     Environment environment_of(Type *definition);
@@ -85,7 +125,7 @@ class Program
        default body); other functions as they are; null: no impl */
     Type *implementation_of(Type *definition);
     /* what a function's generics are called with: its impl's and its own,
-       or Self's one more and its own */
+       or Self, its trait's and its own */
     static uint32_t generic_count(const Function &f);
 
     /* ---- structs and enums ---- */
@@ -99,18 +139,39 @@ class Program
     static bool is_plain_enum(const Type &t);
 
     /* ---- traits ---- */
-    bool satisfies(Type *t, const Trait &trait);
-    /* commits: what the match finds of t's unknown parts stays found */
-    bool find_impl(const Trait &trait, Type *t, bool commits, FoundImpl &out);
-    /* the first bound of generics their arguments do not satisfy, or null */
-    const Trait *unsatisfied(List<Generic> generics, List<Type *> arguments,
-                             Type *&by);
+    /* the trait for self, its arguments the ones it has by default, or not
+       known */
+    TraitRef standard_ref(const Trait &t, Type *self);
+    TraitRef open_ref(const Trait &t, Type *self);
+    /* the trait a bound or an impl names.  infers: arguments that are left out
+       are to be found, not the default ones.  None: reported */
+    TraitRef convert_trait(const Path &path, Type *self, const Environment &in,
+                           bool infers);
+    /* the supertrait of `of` that its declaration names */
+    TraitRef super_ref(const TraitRef &of, const Path &super);
+    /* the type an impl is for, its arguments in `in` */
+    Type *self_of(Impl &i, const Environment &in);
+    /* the function of t for self */
+    Type *method_of(const Trait &t, uint32_t at, Type *self);
+
+    /* commits: what the only match finds of unknown parts stays found */
+    Match satisfies(const TraitRef &wanted, bool commits);
+    bool satisfies(Type *t, const Trait &trait)
+    {
+        return satisfies(standard_ref(trait, t), false) != Match::None;
+    }
+    Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
+    /* whether a bound of the generics does not hold, whose arguments are
+       in.arguments from the first-th on: the first such, if it is `missing`;
+       what the bounds say of unknown arguments is found */
+    bool fails(const Generics &generics, uint32_t first, const Environment &in,
+               Unmet &missing);
     bool is_copy(Type *t)
     {
         return satisfies(t, *copy_trait);
     }
-    /* f in impl i matched against receiver type t */
-    bool match_self(const Impl &i, Type *t, List<Type *> &arguments);
+    /* an impl of no trait, for t */
+    bool match_self(Impl &i, Type *t, List<Type *> &arguments);
 
     /* ---- constants ---- */
     /* an integer, bool or char constant's bits */
@@ -118,6 +179,16 @@ class Program
                         uint64_t &bits);
     /* the constant or static a path names, or null */
     Constant *constant_of_path(const Path &path);
+    /* T::NAME, for a path to one or a type and its name; false: none */
+    bool associated_constant(const Path &path, const Environment &in,
+                             AssociatedConstant &out);
+    bool associated_constant(Type *of, Name name, const Environment &in,
+                             AssociatedConstant &out);
+    /* the value of the constant that definition, a trait's or an impl's, is
+       the function of */
+    Evaluation evaluate_associated(Type *definition, uint64_t &bits);
+    /* where a constant's type and value are written */
+    Environment environment_of(const Constant &c);
     /* an array's length */
     uint64_t length_of(const Expression &e, const Environment &in);
     Type *constant_type(Constant &c);
@@ -125,10 +196,19 @@ class Program
     bool known_number(Type *of, Name name, Type *&type, uint64_t &bits,
                       double &floating);
 
-    Trait *copy_trait = nullptr, *equal_trait = nullptr,
+    Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,
           *compare_trait = nullptr, *clone_trait = nullptr,
           *debug_trait = nullptr, *display_trait = nullptr,
-          *iterator_trait = nullptr;
+          *iterator_trait = nullptr, *sized_trait = nullptr;
+    /* the trait of an operator, by Operator, and of the one that assigns */
+    static constexpr size_t operator_count = 10;
+    std::array<Trait *, operator_count> operators{}, assigning{};
+    Trait *negate_trait = nullptr, *not_trait = nullptr;
+
+    /* not resolved yet */
+    OwnedArray<Projection> projections;
+    /* `result`, if from is known enough by now: One; null: no such type */
+    Match project(const TraitRef &from, Name name, Type *&result);
 
   private:
     Type *converted(const TypeSyntax &syntax, const Environment &in);
@@ -136,6 +216,16 @@ class Program
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
+    Match is_callable(const TraitRef &wanted, bool commits);
+    bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
+    bool bound_holds(const Path &bound, Type *of, const Environment &in,
+                     Unmet &missing);
+    /* from, or the supertrait of it that is `wanted` */
+    TraitRef ascend(const TraitRef &from, const Trait &wanted);
+    /* ... that declares the type */
+    TraitRef declaring(const TraitRef &from, Name name);
+    List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
+                          bool uses_defaults);
     Layout *laid_out(Type *t);
     bool is_nullable(Type *t, Layout &made);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
@@ -144,7 +234,6 @@ class Program
     Type *stated_by_kind(const Expression &e, const Environment &in);
     Evaluation evaluate_binary(const Expression &e, Type *type,
                                const Environment &in, uint64_t &bits);
-    Trait *required_trait(const char *name, Marker marker);
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0;
 };

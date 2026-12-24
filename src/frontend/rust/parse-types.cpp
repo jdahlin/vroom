@@ -62,7 +62,9 @@ void Parser::stop()
 
 void Parser::unsupported(const char *what)
 {
-    if (!failed)
+    if (!failed && lenient)
+        lenient->refused = what;
+    else if (!failed)
         unit.unsupported(current.at, what);
     stop();
 }
@@ -196,9 +198,35 @@ TypeSyntax *Parser::type()
     return t;
 }
 
+/* reference.paths.types: Fn(A, B) -> C is Fn<(A, B), Output = C> */
+void Parser::function_arguments(PathSegment &s)
+{
+    auto *tuple = unit.pool.make<TypeSyntax>();
+    auto *returned = unit.pool.make<TypeSyntax>();
+    tuple->at = returned->at = current.at;
+    tuple->kind = returned->kind = TypeSyntax::Kind::Tuple;
+    expect(TokenKind::LeftParenthesis);
+    OwnedArray<TypeSyntax *> parameters;
+    while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
+        parameters.append(type());
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightParenthesis);
+    tuple->elements = unit.pool.list(parameters);
+    if (take(TokenKind::Arrow))
+        returned = type();
+    TypeBinding binding{
+        .name = unit.intern("Output"), .at = returned->at, .type = returned};
+    s.has_arguments = true;
+    s.arguments = unit.pool.list(&tuple, 1);
+    s.bindings = unit.pool.list(&binding, 1);
+}
+
 void Parser::generic_arguments(PathSegment &s)
 {
     OwnedArray<TypeSyntax *> arguments;
+    OwnedArray<TypeBinding> bindings;
     if (at(TokenKind::ShiftLeft))
         split(TokenKind::Less);
     else
@@ -212,9 +240,11 @@ void Parser::generic_arguments(PathSegment &s)
         }
         /* Add<Output = T> */
         if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
+            TypeBinding binding{.name = current.name, .at = current.at};
             advance();
             advance();
-            type();
+            binding.type = type();
+            bindings.append(binding);
         } else if (!take(TokenKind::Lifetime)) {
             arguments.append(type());
         }
@@ -224,6 +254,7 @@ void Parser::generic_arguments(PathSegment &s)
     if (!take_greater())
         fail(">");
     s.arguments = unit.pool.list(arguments);
+    s.bindings = unit.pool.list(bindings);
 }
 
 PathSegment Parser::segment(bool in_expression)
@@ -248,6 +279,8 @@ PathSegment Parser::segment(bool in_expression)
     if (turbofish ||
         (!in_expression && (at(TokenKind::Less) || at(TokenKind::ShiftLeft))))
         generic_arguments(s);
+    else if (!in_expression && at(TokenKind::LeftParenthesis))
+        function_arguments(s);
     return s;
 }
 
@@ -282,10 +315,8 @@ Path *Parser::path(bool in_expression)
         else
             advance();
         p->of = type();
-        if (at(TokenKind::As)) {
-            unsupported("a qualified path `<T as Trait>`");
-            return p;
-        }
+        if (take(TokenKind::As))
+            p->as_trait = path(false);
         if (!take_greater())
             fail(">");
         expect(TokenKind::PathSeparator);

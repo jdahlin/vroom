@@ -61,6 +61,14 @@ class Checker
     void finish_operator(Expression *e);
     void finish_call(Expression *e);
     void check_bounds(Location at, Type *definition);
+    void unsatisfied(Location at, const Unmet &missing);
+    void check_impl_function(const Impl &i, Function *own, Function *declared);
+    /* the types that the traits of what was found so far decide, for those
+       not known yet */
+    void settle();
+    bool settle_once();
+    /* t as far as it is known, settled if it is not */
+    Type *settled(Type *t);
     void check_parts(Expression *e, Type *of, const Trait &trait);
     void mismatch(Location at, Type *expected, Type *found);
     void require_unsafe(Location at, const char *what);
@@ -78,7 +86,9 @@ class Checker
     Type *check_integer(Expression *e, Type *expected);
     Type *check_binary(Expression *e);
     Type *check_compound(Expression *e);
-    Type *check_operator_trait(Expression *e, const char *suffix);
+    Type *check_operator_trait(Expression *e, const Trait &t);
+    Type *operator_result(Expression *e, const Trait &t);
+    bool check_comparison(Expression *e);
     void read_operand(Expression *e);
     Type *check_cast(Expression *e);
     Type *check_field(Expression *e);
@@ -112,6 +122,9 @@ class Checker
     Type *check_associated(Expression *e, bool is_called, Type *expected);
     Type *use_variant(Expression *e, Variant *v, Type *of, bool is_called);
     Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
+    Type *instance(Type *definition);
+    Type *check_trait_item(Expression *e, const TraitRef &from);
+    Type *use_constant(Expression *e, Type *definition);
     bool is_in_scope(const Trait &t);
     Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
@@ -132,6 +145,7 @@ class Checker
     Variant *variant_of_path(const Path &path, Type *&type);
     /* what a lone name is a pattern of, if not a new variable */
     bool names_value(Name name) const;
+    bool names_associated(const Path &path);
     /* reports a name that is not visible here */
     void require_visible(Location at, const char *code, const char *what,
                          Name name, Visibility visibility);
@@ -153,6 +167,8 @@ class Checker
     Type *result = nullptr;
     OwnedArray<Local *> scope;
     OwnedArray<Expression *> expressions;
+    /* instances whose arguments are not all known yet */
+    OwnedArray<Type *> open_instances;
     OwnedArray<Pattern *> patterns;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */

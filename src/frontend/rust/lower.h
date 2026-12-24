@@ -58,6 +58,9 @@ class CrateLowering
     Symbol promoted(const Expression &e, Type *t);
     /* a constant checked, for its value to be lowered */
     bool ready(Constant &c);
+    /* before c's value is lowered in the place of its name; false: it already
+       is, which is reported */
+    bool open(Constant &c);
 
     /* how t is passed or returned; its form is Memory */
     Passing passing_of(Type *t, bool is_result);
@@ -70,6 +73,8 @@ class CrateLowering
   private:
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
+    bool write_constant(const Expression &e, Type *t, uint64_t at,
+                        StaticData &out);
     bool write_static(const Expression &e, Type *t, uint64_t at,
                       StaticData &out);
     bool write_static_value(const Expression &e, Type *t, uint64_t at,
@@ -152,6 +157,7 @@ class FunctionLowering
     Value borrow(Expression *e, bool is_mutable, Value into);
     Value evaluate_path(Expression *e, Value into);
     Value evaluate_constant(Constant &c, Type *t, Value into);
+    Value evaluate_associated(Expression *e, Value into);
     Value evaluate_number(const Expression *e);
     Value evaluate_parts(Expression *e, Value into);
     Value evaluate_struct(Expression *e, Value into);

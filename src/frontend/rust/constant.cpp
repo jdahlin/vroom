@@ -25,10 +25,17 @@ uint64_t integer_wrapped(uint64_t bits, const Type &type)
     return low;
 }
 
+Environment Program::environment_of(const Constant &c)
+{
+    if (c.function)
+        return environment_of(types.definition(c.function, {}));
+    return {.module = c.module};
+}
+
 Type *Program::constant_type(Constant &c)
 {
     if (!c.type)
-        c.type = convert(*c.annotation, {});
+        c.type = convert(*c.annotation, environment_of(c));
     return c.type;
 }
 
@@ -83,7 +90,8 @@ bool Program::known_number(Type *of, Name name, Type *&type, uint64_t &bits,
    length and a discriminant are not); null: a number without one */
 Type *Program::stated_type(const Expression &e, const Environment &in)
 {
-    if (e.type && !TypeTable::known(e.type)->is(Type::Kind::Unknown))
+    if (e.type && !in.is_stale &&
+        !TypeTable::known(e.type)->is(Type::Kind::Unknown))
         return TypeTable::known(e.type);
     /* (evaluate refuses what is deeper) */
     if (depth > deepest_constant)
@@ -109,15 +117,12 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
         const Path &path = *e.path;
         if (Constant *c = constant_of_path(path))
             return constant_type(*c);
-        if (path.segments.count == 1 && !path.of)
+        AssociatedConstant found;
+        if (!associated_constant(path, in, found))
             return nullptr;
-        Type *of = type_of_path(path, path.segments.count - 1, in);
-        Type *got = nullptr;
-        uint64_t bits = 0;
-        double floating = 0;
-        if (of && known_number(of, path.last().name, got, bits, floating))
-            return got;
-        return nullptr;
+        if (found.definition)
+            return signature_of(found.definition).result;
+        return found.type;
     }
     case Expression::Kind::Cast:
         return convert(*e.annotation, in);
@@ -313,18 +318,30 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
-        if (Constant *c = constant_of_path(path)) {
-            if (!c->is_static && c->value)
-                done = evaluate(*c->value, constant_type(*c), {}, bits);
+        /* (what the checker found: a T of the function's is not in `in`) */
+        if (!in.is_stale && e.is_known) {
+            bits = e.value;
+            done = Evaluation::Done;
             break;
         }
-        if (path.segments.count > 1 || path.of) {
-            Type *of = type_of_path(path, path.segments.count - 1, in);
-            Type *got = nullptr;
-            double floating = 0;
-            if (of && known_number(of, path.last().name, got, bits, floating) &&
-                got->is(Type::Kind::Integer))
-                done = Evaluation::Done;
+        if (!in.is_stale && e.callee && e.constant) {
+            done = evaluate_associated(e.callee, bits);
+            break;
+        }
+        if (Constant *c = constant_of_path(path)) {
+            if (!c->is_static && c->value)
+                done = evaluate(*c->value, constant_type(*c),
+                                environment_of(*c), bits);
+            break;
+        }
+        AssociatedConstant found;
+        if (!associated_constant(path, in, found))
+            break;
+        if (found.definition) {
+            done = evaluate_associated(found.definition, bits);
+        } else if (found.type->is(Type::Kind::Integer)) {
+            bits = found.bits;
+            done = Evaluation::Done;
         }
         break;
     }
@@ -344,6 +361,79 @@ Constant *Program::constant_of_path(const Path &path)
     if (!r.found || r.next != segments)
         return nullptr;
     return r.found->constant;
+}
+
+Evaluation Program::evaluate_associated(Type *definition, uint64_t &bits)
+{
+    /* (one that is still being looked for) */
+    definition = types.resolve(definition, false);
+    Type *own = implementation_of(definition);
+    if (!own || !own->function->constant->value)
+        return Evaluation::NotConstant;
+    Environment in = environment_of(own);
+    in.is_stale = !own->arguments.empty();
+    Type *type = TypeTable::known(signature_of(own).result);
+    return evaluate(*own->function->constant->value, type, in, bits);
+}
+
+bool Program::associated_constant(Type *of, Name name, const Environment &in,
+                                  AssociatedConstant &out)
+{
+    Constant *first = unit.entry(name).first_constant;
+    if (Type *parameter = TypeTable::parameter_of(of))
+        for (const Constant *c = first; c; c = c->same_name) {
+            if (!c->function->trait)
+                continue;
+            TraitRef from = bounded(parameter, *c->function->trait, in);
+            if (!from)
+                continue;
+            out.definition = types.definition(c->function, from.arguments);
+            return true;
+        }
+    if (known_number(of, name, out.type, out.bits, out.floating))
+        return true;
+    for (const Constant *c = first; c; c = c->same_name) {
+        Impl *i = c->function->impl;
+        List<Type *> arguments;
+        if (!i || i->trait_path || !match_self(*i, of, arguments))
+            continue;
+        out.definition = types.definition(c->function, arguments);
+        return true;
+    }
+    for (const Constant *c = first; c; c = c->same_name) {
+        if (!c->function->trait)
+            continue;
+        TraitRef from = open_ref(*c->function->trait, of);
+        FoundImpl found;
+        if (find_impl(from, true, found) == Match::None)
+            continue;
+        out.definition = types.definition(c->function, from.arguments);
+        return true;
+    }
+    return false;
+}
+
+bool Program::associated_constant(const Path &path, const Environment &in,
+                                  AssociatedConstant &out)
+{
+    const Name name = path.last().name;
+    uint32_t segments = path.segments.count;
+    if (!path.as_trait) {
+        if (segments < 2 && !path.of)
+            return false;
+        Type *of = type_of_path(path, segments - 1, in);
+        return of && associated_constant(of, name, in, out);
+    }
+    if (segments != 1)
+        return false;
+    TraitRef from = convert_trait(*path.as_trait, convert(*path.of, in), in,
+                                  in.allows_unknown);
+    if (!from)
+        return false;
+    for (const Constant *c : from.trait->constants)
+        if (c->name == name)
+            out.definition = types.definition(c->function, from.arguments);
+    return out.definition != nullptr;
 }
 
 uint64_t Program::length_of(const Expression &e, const Environment &in)
