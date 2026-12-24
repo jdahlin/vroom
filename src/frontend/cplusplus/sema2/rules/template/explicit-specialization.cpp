@@ -58,6 +58,13 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written,
                                    "this explicit-specialization");
         return explicit_type_specialization(d.decl_specifier_seq(), declared);
     }
+    /* [dcl.fct]/18: an abbreviated function template has the template-head
+       of its placeholders */
+    auto clause = abbreviated_clause(declared);
+    if (!clause)
+        return clause.failure();
+    if (*clause)
+        return abbreviated_specialization(written, declared);
     syntax::Declaration(declared).visit(Overloaded{
         /* [temp.expl.spec]/17: a "template <>" for each enclosing class
            template, and one for a member template */

@@ -43,61 +43,10 @@ Analysed<Qualifier>
 ExpressionRules::object_qualifier(NestedNameSpecifier written,
                                   Expression object)
 {
-    ScratchFrame<SyntaxElement> names(context.scratch);
-    syntax::NestedNameParts parts =
-        syntax::nested_name_components(SyntaxRef(written), &names);
     Type type = object.type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
-    auto c = type.as_class();
-    if (c && c->is_defined() && names.size() == 1 && !parts.global &&
-        names[0].is_identifier()) {
-        auto member = MemberLookupRules(context).lookup(
-            *c, context.name(names[0]), names[0]);
-        if (!member)
-            return member.failure();
-        if (auto first = member->found.first()) {
-            Optional<Class> named = first->as_class();
-            Optional<Enumeration> enumeration = first->as_enumeration();
-            if (auto aliased = first->as_type_alias()) {
-                named = aliased->as_class();
-                enumeration = aliased->as_enumeration();
-                /* [temp.dep.type]/9, [temp.dep.expr]/5: a typedef-name of
-                   a type the arguments decide qualifies as the
-                   instantiation finds it */
-                if (!named && !enumeration && aliased->is_dependent())
-                    return Qualifier{.region = {},
-                                     .dependent = *aliased,
-                                     .written = {.levels = 1}};
-            }
-            if (enumeration)
-                return Qualifier{
-                    .region = QualifiedRegion::of_enumeration(*enumeration),
-                    .dependent = {},
-                    .written = {.levels = 1}};
-            if (!named)
-                return context.not_yet(written, "class.qual",
-                                       "a member of this qualifier");
-            return Qualifier{.region = QualifiedRegion::of_class(*named),
-                             .dependent = {},
-                             .written = {.levels = 1}};
-        }
-    }
-    /* [basic.lookup.qual]: of a dependent object's class, a name that no
-       unqualified lookup finds is looked up there, in each instantiation */
-    if (type.is_dependent() && names.size() == 1 && !parts.global &&
-        names[0].is_identifier()) {
-        Name name = context.name(names[0]);
-        auto found = NameLookup(context).unqualified(name, names[0]);
-        if (!found)
-            return found.failure();
-        if (found->empty())
-            return Qualifier{.region = {},
-                             .dependent = context.dependent_name_type(
-                                 Type::placeholder(), name),
-                             .written = {.levels = 1}};
-    }
-    auto named = qualifier(context, written);
+    auto named = qualifier(context, written, false, none_value, type);
     if (!named)
         return named.failure();
     if (!named->dependent &&

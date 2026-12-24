@@ -208,7 +208,7 @@ TemplateRules::non_dependent_convert(Template of,
         Type to = parameter.type;
         if (auto reference = to.as_reference())
             to = reference->referred();
-        auto user = converts_by_user(argument.type(), to.unqualified());
+        auto user = converts_by_user(argument.type(), context.unqualified(to));
         if (!user)
             return user;
         if (*user)
@@ -306,13 +306,12 @@ TemplateRules::call_candidate(Template of,
        parameters in the template parameter list of the template are
        replaced with the corresponding deduced or default argument
        values"; one neither is a failure (default arguments not yet) */
-    if (origin(of).constraint()) {
-        auto convert = non_dependent_convert(of, arguments);
-        if (!convert)
-            return convert.failure();
-        if (!*convert)
-            return Optional<Function>();
-    }
+    /* (CWG1391: a parameter whose type has none of them is checked first) */
+    auto convert = non_dependent_convert(of, arguments);
+    if (!convert)
+        return convert.failure();
+    if (!*convert)
+        return Optional<Function>();
     return deduced_specialization(of, deduced);
 }
 
@@ -490,7 +489,18 @@ TemplateRules::deduced_specialization(Template of,
         if (!*holds)
             return Optional<Function>();
     }
+    uint32_t errors = context.errors();
     auto made = function_specialization(of, found.span(), own);
+    if (called_at && context.errors() != errors && !context.is_trapping()) {
+        const char *how = "deduced";
+        for (Deduced argument : deduced)
+            if (argument.explicit_)
+                how = "explicitly-specified";
+        context.note(*called_at,
+                     "while substituting {} template arguments into function "
+                     "template '{}'",
+                     how, of.name());
+    }
     if (!made)
         return made.failure();
     return *made;
@@ -1648,6 +1658,17 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
                        object_of_declaration(of_object, pattern));
     Substitution substitution(context, pattern.where(), of.depth(), kept);
     (void)enclose(of, substitution);
+    /* [temp.deduct]/7: "The substitution proceeds in lexical order and stops
+       when a condition is encountered that causes deduction to fail." */
+    Optional<FunctionParameters> parameters;
+    if (pattern.parameters().trailing_return()) {
+        auto substituted = substitution.parameters(pattern);
+        if (!substituted)
+            return substituted.failure();
+        parameters = *substituted;
+        if (!parameters)
+            return Optional<Function>();
+    }
     auto returns_substituted =
         substitution.type(pattern.declared_return_type());
     if (!returns_substituted)
@@ -1655,12 +1676,14 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Optional<Type> returns = *returns_substituted;
     if (!returns)
         return Optional<Function>();
-    auto substituted = substitution.parameters(pattern);
-    if (!substituted)
-        return substituted.failure();
-    Optional<FunctionParameters> parameters = *substituted;
-    if (!parameters)
-        return Optional<Function>();
+    if (!parameters) {
+        auto substituted = substitution.parameters(pattern);
+        if (!substituted)
+            return substituted.failure();
+        parameters = *substituted;
+        if (!parameters)
+            return Optional<Function>();
+    }
     /* [over.oper]/7 (reported, and the candidate ignored: [impl.clang]) */
     if (pattern.name().is_operator() && !pattern.member_of() &&
         !DeclarationRules::has_class_operand(

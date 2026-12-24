@@ -1035,3 +1035,4 @@ PLAN-sema2.md, "Scope").  Then sema1 is removed.
 | 2026-12-24, new of an array sized by its initializer or a class, block-scope default arguments, C99 designators, incomplete enumerations, names of ill-formed declarations | | | | 814 of 1,017 | 1,403 |
 | 2026-12-24, what clang says after a parse error or of literals and names only the parser sees, `__has_builtin` for sema2, folded enumerators, dependent member template arguments, CWG2303 | | | | 818 of 1,017 | 1,400 |
 | 2026-12-24, ordering by constraints and object parameters, partial specializations against their primary template, friends that are allocation functions or implicit constructors, typeof of dependent expressions | | | | 825 of 1,017 | 1,178 |
+| 2026-12-24, trailing return types of any declarator, constructor names, C++26 friend lists, deduction in lexical order (CWG1391), specialized arguments of dependent type, instantiation notes | | | | 833 of 1,017 | 1,139 |

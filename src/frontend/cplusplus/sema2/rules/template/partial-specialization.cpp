@@ -348,6 +348,22 @@ Analysed<Template> DeclarationRules::partial_specialization(
                                   "template, remove the template argument "
                                   "list",
                                   kind);
+    /* [temp.class.spec]/9.1: "The type of a template parameter corresponding to
+       a specialized non-type argument shall not be dependent on a parameter of
+       the specialization." (clang: nor the argument's own) */
+    for (TemplateArgument argument : arguments.span()) {
+        if (argument.kind != TemplateArgumentKind::Expression)
+            continue;
+        Expression e = context.expression(*argument.dependent);
+        while (e.kind() == ExpressionKind::Conversion)
+            e = e.operand();
+        if (e.kind() != ExpressionKind::TemplateParameterValue &&
+            e.is_type_dependent())
+            return context.ill_formed(
+                id, "temp.class.spec",
+                "type of specialized non-type template argument depends on a "
+                "template parameter of the partial specialization");
+    }
     /* [impl.clang]: clang 23 has template <bool &v> struct X<bool &, v> no
        more specialized than template <class T, T v> struct X, later ones
        do */

@@ -321,6 +321,7 @@ class InitializationRules
         const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
 
     Checked use_default_constructor(Class c, Location at);
+    Checked implicit_exception_known(Class c, Location at);
 
   private:
     /* [temp.inst]/2: the class `type` is (of) needs to be complete */

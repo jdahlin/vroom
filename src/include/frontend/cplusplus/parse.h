@@ -1725,6 +1725,7 @@ class Parser
     NodeIndex parameter_declaration_clause(Optional<bool &> placeholder = {});
     NodeIndex parameter_declaration(Optional<bool &> placeholder = {});
     NodeIndex trailing_return_type();
+    bool after_placeholder(size_t mark, TokenIndex first) const;
     NodeIndex type_id();
     NodeIndex noexcept_specifier();
     /* [except.spec] of C++17 and earlier: throw ( type-id-list_opt ) */
@@ -1745,6 +1746,7 @@ class Parser
     NodeIndex class_body(uint32_t name, ScopeIndex region, bool specialization);
     NodeIndex member_specification();
     NodeIndex member_declaration();
+    NodeIndex clang_friend_type_declaration(size_t mark, TokenIndex first);
     NodeIndex member_declaration_alternative();
     NodeIndex member_declarator(const DeclSpecifierFacts &specifiers,
                                 size_t mark, TokenIndex first, bool first_one,

@@ -129,6 +129,11 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
             return gnu_declarator_suffix(mark, first, facts);
         return facts.node;
     }
+    /* [dcl.fct]/2 (CWG1223): '->' after a declarator of specifiers without
+       auto is no trailing-return-type's where the tokens may be an
+       expression */
+    if (speculation > recovery_level && !after_placeholder(mark, first))
+        return facts.node;
     /* [dcl.fct]/2's second form: only after parameters-and-qualifiers that
        are the declarator's last part */
     const SyntaxChild last = pending.back();
@@ -697,6 +702,22 @@ NodeIndex Parser::cv_qualifier_seq()
     if (position == first + 1)
         return 0; /* one cv-qualifier passes through */
     return finish_node(SyntaxKind::CvQualifierSeq, mark, first);
+}
+
+/* whether the specifiers parsed right before the declarator that starts at
+   `first`, `pending` from `mark`, have the word auto */
+bool Parser::after_placeholder(size_t mark, TokenIndex first) const
+{
+    if (!mark)
+        return true;
+    const SyntaxChild before = pending[mark - 1];
+    TokenIndex from = first - 1;
+    if (!before.is_token())
+        from = tree[before.node()].first_token;
+    bool found = false;
+    for (TokenIndex i = from; i < first; i++)
+        found = found || keyword_of(tokens[i]) == StandardKeyword::Auto;
+    return found;
 }
 
 /*

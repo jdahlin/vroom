@@ -18,4 +18,4 @@ sema2-ordering-and-friends.cpp:57:12: error: a function with a trailing-return-t
 sema2-ordering-and-friends.cpp:67:22: error: exception specification in declaration does not match previous declaration [except.spec]
 sema2-ordering-and-friends.cpp:68:33: error: exception specification in declaration does not match previous declaration [except.spec]
 sema2-ordering-and-friends.cpp:64:15: note: previous declaration is here
-sema2-ordering-and-friends.cpp:74:69: warning: ISO C++ specifies that qualified reference to 'A' is a constructor name rather than a template name in this context [-Winjected-class-name]
+sema2-ordering-and-friends.cpp:74:69: warning: ISO C++ specifies that qualified reference to 'A' is a constructor name rather than a template name in this context, despite preceding 'template' keyword [-Winjected-class-name]

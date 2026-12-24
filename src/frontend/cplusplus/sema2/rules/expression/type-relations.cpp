@@ -311,7 +311,7 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
         for (;; j++) {
             if (j == right.size() || (j > i && !unions))
                 return false;
-            auto same = members_compatible(at, left[i], right[j]);
+            auto same = members_compatible(at, left[i], right[j], unions);
             if (!same)
                 return same;
             if (*same)
@@ -325,16 +325,17 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
 
 /* [class.mem]/22: "either both entities are declared with the
    no_unique_address attribute or neither is" ([impl.clang] neither, as
-   CWG2759 has it, and with the same alignment-specifiers, as CWG2583) */
+   CWG2759 has it, and with the same alignment-specifiers, as CWG2583, but of
+   a union's) */
 Analysed<bool> ExpressionRules::members_compatible(Location at, DataMember a,
-                                                   DataMember b)
+                                                   DataMember b, bool unions)
 {
     if (a.bit_width() != b.bit_width())
         return false;
     SymbolAttributes one = a.symbol_attributes();
     SymbolAttributes other = b.symbol_attributes();
     if (one.no_unique_address || other.no_unique_address ||
-        one.alignment != other.alignment)
+        (!unions && one.alignment != other.alignment))
         return false;
     return layout_compatible(at, a.type(), b.type());
 }

@@ -1303,9 +1303,9 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                                              Type specified, bool composed)
 {
     if (composed || specified.qualifiers().any())
-        return context.not_yet(written, "dcl.fct",
-                               "a trailing-return-type of a declarator other "
-                               "than a function's");
+        return context.ill_formed(written, "dcl.fct",
+                                  "a function with a trailing-return-type "
+                                  "whose decl-specifier-seq is not auto");
     SyntaxElement inner = syntax::declarator_before_trailing_return(written);
     if (inner.is_token() || !SuffixedDeclarator::accepts(inner.kind()) ||
         !SuffixedDeclarator(inner).parameters_and_qualifiers())
@@ -1368,15 +1368,13 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
         return context.ill_formed(written.trailing_return_type(), "dcl.fct",
                                   "a function returning a function");
     }
+    FunctionParameters with_return = *parameters;
+    with_return.trailing_return = true;
     auto meaning =
         declared_function(written, d1, function.parameters_and_qualifiers(),
-                          *returns, *parameters);
+                          *returns, with_return);
     if (!meaning)
         return meaning;
-    if (!meaning->function)
-        return context.not_yet(written, "dcl.fct",
-                               "a trailing-return-type of a declarator other "
-                               "than a function's");
     DeclaratorMeaning trailing = *meaning;
     trailing.trailing_return = true;
     trailing.names_constructor =
@@ -1657,6 +1655,14 @@ SyntaxElement DeclarationRules::defined_type(syntax::DeclSpecifierSeq written)
 Analysed<DeclaratorMeaning>
 DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
 {
+    if (TrailingAbstractDeclarator::accepts(written.kind())) {
+        auto abstract =
+            trailing_type(specified, TrailingAbstractDeclarator(written));
+        if (!abstract)
+            return abstract.failure();
+        return DeclaratorMeaning{
+            .type = *abstract, .parameters = {}, .trailing_return = true};
+    }
     if (syntax::PtrAbstractDeclarator::accepts(written.kind())) {
         auto abstract = abstract_declarator(written, specified);
         if (!abstract)
@@ -1687,6 +1693,7 @@ DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
     return DeclaratorMeaning{.id = meaning->id,
                              .type = *function,
                              .parameters = {},
+                             .trailing_return = meaning->trailing_return,
                              .pack = meaning->pack};
 }
 
@@ -1804,7 +1811,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;
-    if (generic)
+    Restore<const char *> place(placeholder_place, "in function prototype");
+    if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   specifiers, alias);
     else
@@ -1844,6 +1852,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         /* a function declarator: the parameter's type is the function
            type, its parameters' names gone with it ([basic.scope.param]:
            their region is the declarator's) */
+        if (meaning->trailing_return)
+            if (Checked checked = return_placeholder(specifiers, *meaning);
+                !checked)
+                return checked.failure();
         parameter.type = meaning->type;
         id = meaning->id;
         pack = pack || meaning->pack || syntax::declares_pack(written);

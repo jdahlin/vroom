@@ -528,6 +528,36 @@ NodeIndex Parser::member_declaration()
     return recover_declaration(&Parser::member_declaration_alternative);
 }
 
+/* [ext:clang_later_edition_features] C++26's friend-type-declaration
+   (P2893R3), after its first decl-specifier-seq:
+ *
+ *     clang-friend-type-declaration:
+ *         clang-friend-type-specifier-list ;
+ *
+ *     clang-friend-type-specifier-list:
+ *         decl-specifier-seq ..._opt
+ *         clang-friend-type-specifier-list , decl-specifier-seq ..._opt
+ */
+NodeIndex Parser::clang_friend_type_declaration(size_t mark, TokenIndex first)
+{
+    accept(PreprocessingOpOrPunc::Ellipsis);
+    while (accept(PreprocessingOpOrPunc::Comma)) {
+        DeclSpecifierFacts specifiers;
+        specifiers.implicit_typename =
+            tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+        decl_specifier_seq(specifiers, false);
+        if (failed())
+            return 0;
+        if (!specifiers.node)
+            return violates("a type-specifier in all declarations", "dcl.type",
+                            position);
+        accept(PreprocessingOpOrPunc::Ellipsis);
+    }
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
+        return expected("';' after a friend declaration", "class.friend");
+    return finish_node(SyntaxKind::ClangFriendTypeDeclaration, mark, first);
+}
+
 /*
  * Which alternative of member-declaration the tokens are, by their first
  * ones.  template-declaration, explicit-specialization and deduction-guide
@@ -604,11 +634,9 @@ NodeIndex Parser::member_declaration_alternative()
         return violates("a decl-specifier-seq, omitted only by a "
                         "constructor, destructor or conversion function",
                         "class.mem", position);
-    /* C++26's friend-type-specifier-list (P2893R3, friend T, U; and
-       friend Ts...;): a later edition's, P9's */
     if (specifiers.friend_ && (at(PreprocessingOpOrPunc::Comma) ||
                                at(PreprocessingOpOrPunc::Ellipsis)))
-        return beyond_this_step();
+        return clang_friend_type_declaration(mark, first);
     if (at(PreprocessingOpOrPunc::Semicolon)) {
         /* [dcl.type.elab]/1: an elaborated-type-specifier alone only as
            class-key attribute-specifier-seq_opt identifier ;, or in a

@@ -6823,6 +6823,7 @@ D	25:14	int &
 D	26:15	int &&
 @	CXX/dcl.decl/dcl.meaning/p1-0x.cpp	-std=c++11
 D	5:14	int
+D	9:22	int
 D	31:12	void ()
 D	32:12	void ()
 D	33:18	int
@@ -10292,6 +10293,7 @@ E	30:30-30:31	prvalue	int	0
 E	31:22-31:33	xvalue	int	0
 E	31:31-31:32	prvalue	int	0
 E	67:5-67:14	lvalue	int
+E	69:5-69:14	lvalue	int
 E	78:27-78:28	-
 E	143:25-143:26	prvalue	int	4
 E	146:10-146:11	prvalue	int	1
@@ -10345,6 +10347,7 @@ E	30:30-30:31	prvalue	int	0
 E	31:22-31:33	xvalue	int	0
 E	31:31-31:32	prvalue	int	0
 E	67:5-67:14	lvalue	int
+E	69:5-69:14	lvalue	int
 E	78:27-78:28	-
 E	143:25-143:26	prvalue	int	4
 E	146:10-146:11	prvalue	int	1
@@ -10398,6 +10401,7 @@ E	30:30-30:31	prvalue	int	0
 E	31:22-31:33	xvalue	int	0
 E	31:31-31:32	prvalue	int	0
 E	67:5-67:14	lvalue	int
+E	69:5-69:14	lvalue	int
 E	78:27-78:28	-
 E	143:25-143:26	prvalue	int	4
 E	146:10-146:11	prvalue	int	1
@@ -10452,6 +10456,7 @@ E	30:30-30:31	prvalue	int	0
 E	31:22-31:33	xvalue	int	0
 E	31:31-31:32	prvalue	int	0
 E	67:5-67:14	lvalue	int
+E	69:5-69:14	lvalue	int
 E	78:27-78:28	-
 E	143:25-143:26	prvalue	int	4
 E	146:10-146:11	prvalue	int	1
@@ -10507,6 +10512,7 @@ E	31:22-31:33	xvalue	int	0
 E	31:31-31:32	prvalue	int	0
 E	61:5-61:17	lvalue	int
 E	67:5-67:14	lvalue	int
+E	69:5-69:14	lvalue	int
 E	78:27-78:28	-
 E	143:25-143:26	prvalue	int	4
 E	146:10-146:11	prvalue	int	1
@@ -10562,6 +10568,7 @@ E	31:22-31:33	xvalue	int	0
 E	31:31-31:32	prvalue	int	0
 E	61:5-61:17	lvalue	int
 E	67:5-67:14	lvalue	int
+E	69:5-69:14	lvalue	int
 E	78:27-78:28	-
 E	143:25-143:26	prvalue	int	4
 E	146:10-146:11	prvalue	int	1

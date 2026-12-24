@@ -657,8 +657,12 @@ class TemplateRules
     Checked define_local_member(Substitution &substitution, Declaration member);
     static Optional<Type> object_of_declaration(Optional<Class> of,
                                                 Function pattern);
+
+  public:
     Analysed<bool> expanded(Substitution &substitution, Type pattern,
                             OwnedArray<Type> &types);
+
+  private:
     Checked instantiate_base(Substitution &substitution, Type pattern,
                              Location where, OwnedArray<Class> &bases);
     Checked member_parameters(Substitution &substitution, Template declared);
@@ -940,8 +944,10 @@ class Substitution
     /* a class's declarations instantiated: a member named without access
        is an error there, not a candidate left out ([temp.deduct]/8) */
     bool diagnoses_access = false;
-    /* a template template-parameter's default argument substituted */
-    bool takes_constructor_name = false;
+    /* what is substituted can only name a class: a qualifier, a base */
+    bool names_class = false;
+    /* the base a mem-initializer names */
+    Optional<Type> subobject_type;
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
     /* [temp.mem]/1: `named` is or is in a specialization, for arguments

@@ -702,6 +702,15 @@ class DeclarationRules
        must be known */
     Analysed<Type> trailing_type_id(SyntaxRef written,
                                     TrailingAbstractDeclarator abstract);
+    Analysed<Type> trailing_type(Type specified,
+                                 TrailingAbstractDeclarator abstract);
+    Failed placeholder_misplaced(SyntaxElement at, const char *word);
+    /* [dcl.spec.auto]/6: what is analysed, where a placeholder is not
+       allowed, in clang's words */
+    const char *placeholder_place = "here";
+    /* [dcl.spec.auto]/7: a declarator beside others */
+    Checked alone_in_group(const DeclSpecifiers &specifiers,
+                           const ScratchFrame<SyntaxElement> &declarators);
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);
@@ -1003,9 +1012,23 @@ class DeclarationRules
     qualified_type_name(SimpleTypeName written,
                         Optional<AliasAlignment &> alias = none_value);
     Analysed<Type> typename_specifier(TypenameSpecifier written);
+    /* what a name that may name a constructor is written as, after which
+       keyword */
+    struct ConstructorNameContext {
+        bool template_name = false;
+        bool typename_ = false;
+        bool template_ = false;
+        /* only a class can be named: a base, a friend */
+        bool class_name = false;
+    };
+    Checked no_constructor_name(SyntaxElement identifier,
+                                QualifiedRegion region,
+                                const LookupResult &found,
+                                ConstructorNameContext in);
     Analysed<Type> type_named_in(NestedNameSpecifier qualifier,
                                  SyntaxElement identifier,
-                                 SimpleTemplateId template_id, bool typename_,
+                                 SimpleTemplateId template_id,
+                                 ConstructorNameContext in_context,
                                  Optional<AliasAlignment &> alias = none_value);
     /* [dcl.type.simple]: the class a type-name names */
     Analysed<Type> type_name(SyntaxElement identifier,
@@ -1034,6 +1057,8 @@ class DeclarationRules
     explicit_function_specialization(FunctionDefinition written,
                                      Optional<MemberFunctionBody> &deferred);
     Checked template_headers(Scope member_of, bool templated, SyntaxElement at);
+    Checked abbreviated_specialization(ExplicitSpecialization written,
+                                       SyntaxElement declared);
     Checked same_alignment(SyntaxElement at, Class of,
                            const AttributeEffects &effects);
     Optional<SyntaxElement>
@@ -1217,6 +1242,10 @@ class DeclarationRules
 
   public:
     Checked direct_base(Class derived, Class base, Location at);
+    void befriend_type(SyntaxElement written, Type type);
+    void friend_types(ClangFriendTypeDeclaration written);
+    void templated_friend_types(ClangFriendTypeDeclaration written,
+                                const ScratchFrame<TemplateParameter> &own);
     /* [temp.inst]/3 (friends.cpp) */
     Checked instantiated_friend(Substitution &substitution, Class made,
                                 Declaration member);

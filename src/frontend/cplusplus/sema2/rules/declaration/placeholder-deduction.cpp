@@ -53,6 +53,13 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                 [&](ParenthesizedInitializer list) -> Result {
                     ScratchFrame<SyntaxElement> items(context.scratch);
                     syntax::parenthesized_initializer_items(list, &items);
+                    if (items.size() == 1 && !items[0].is_token() &&
+                        BracedInitList::accepts(items[0].kind()))
+                        return context.ill_formed(
+                            list, "dcl.type.auto.deduct",
+                            "cannot deduce type for variable '{}' with type "
+                            "'auto' from parenthesized initializer list",
+                            context.name(id));
                     if (items.size() == 1)
                         return items[0];
                     if (items.size() == 2 &&

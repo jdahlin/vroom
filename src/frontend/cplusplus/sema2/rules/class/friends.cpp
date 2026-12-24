@@ -13,6 +13,7 @@
 #include "../../context/exception-specification.h"
 #include "../basic/qualified-lookup.h"
 #include "../template/templates.h"
+#include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
 {
@@ -50,6 +51,87 @@ static bool defines_no_default(Context &context,
    as a friend; otherwise, the friend declaration is ignored"; /8: "No
    storage-class-specifier shall appear in the decl-specifier-seq of a
    friend declaration" (clang: of a function, virtual neither) */
+void DeclarationRules::befriend_type(SyntaxElement written, Type type)
+{
+    Class befriending = *context.scope().owner()->as_class();
+    if (!expanded(context, type, context.location(written),
+                  "friend declaration"))
+        return;
+    if (auto friend_class = type.as_class())
+        context.befriend(befriending, *friend_class);
+    /* (a specialization's friend is known only with its arguments) */
+    else if (type.is_dependent())
+        context.keep_friend(context.location(written), {.type = type}, {});
+}
+
+/* [ext:clang_later_edition_features] C++26's friend A, Ts...;: each type as
+   in a declaration of its own, a pack's each element */
+void DeclarationRules::friend_types(ClangFriendTypeDeclaration written)
+{
+    ScratchFrame<syntax::FriendTypeSpecifier> types(context.scratch);
+    syntax::friend_type_specifiers(written, &types);
+    SyntaxElement extension = types[0].ellipsis;
+    if (!extension)
+        extension = types[1].specifiers;
+    context.extension_warning(
+        context.location(extension), "c++26-extensions",
+        "variadic 'friend' declarations are a C++2c extension");
+    SyntaxElement friend_;
+    for (syntax::FriendTypeSpecifier one : types) {
+        DeclSpecifiers flags;
+        flags.friend_ = friend_;
+        auto type = decl_specifier_seq(one.specifiers, false, flags);
+        friend_ = flags.friend_;
+        if (!type)
+            continue;
+        if (!one.ellipsis) {
+            befriend_type(one.specifiers, *type);
+            continue;
+        }
+        if (!has_unexpanded_pack(context, *type)) {
+            context.ill_formed(one.ellipsis, "temp.variadic",
+                               "pack expansion does not contain any "
+                               "unexpanded parameter packs");
+            continue;
+        }
+        befriend_type(one.specifiers, context.pack_expansion(*type));
+    }
+}
+
+/* [impl.clang] (CWG2917): ... of a template */
+void DeclarationRules::templated_friend_types(
+    ClangFriendTypeDeclaration written,
+    const ScratchFrame<TemplateParameter> &own)
+{
+    ScratchFrame<syntax::FriendTypeSpecifier> types(context.scratch);
+    syntax::friend_type_specifiers(written, &types);
+    if (types.size() > 1) {
+        context.ill_formed(types[1].specifiers, "temp.friend",
+                           "a friend declaration that befriends a template "
+                           "must contain exactly one type-specifier");
+        return;
+    }
+    DeclSpecifiers flags;
+    auto type = decl_specifier_seq(types[0].specifiers, false, flags);
+    if (!type)
+        return;
+    UnexpandedPacks named;
+    unexpanded_packs(context, *type, named);
+    for (UnexpandedPack pack : named)
+        for (TemplateParameter parameter : own)
+            if (pack.parameter && *pack.parameter == parameter.position &&
+                parameter.name) {
+                context.ill_formed(types[0].ellipsis, "temp.friend",
+                                   "friend declaration expands pack '{}' that "
+                                   "is declared it its own template "
+                                   "parameter list",
+                                   *parameter.name);
+                return;
+            }
+    context.not_yet(written, "temp.friend",
+                    "a friend template that is a pack expansion");
+}
+
 void DeclarationRules::friend_declaration(
     syntax::MemberSimpleDeclaration written, Type type,
     const DeclSpecifiers &flags, const ScratchFrame<SyntaxElement> &declarators)
@@ -67,7 +149,13 @@ void DeclarationRules::friend_declaration(
     for (SyntaxElement member : declarators)
         of_type = of_type || syntax::qualified_or_template_declarator_id(
                                  syntax::declarator_of_gnu(member));
-    if (flags.explicit_ || (!of_type && !flags.virtual_)) {
+    if (!flags.explicit_ && !of_type && !flags.virtual_) {
+        context.ill_formed(flags.friend_, "dcl.type",
+                           "a type specifier is required for all "
+                           "declarations");
+        return;
+    }
+    if (flags.explicit_) {
         context.not_yet(written, "class.friend",
                         "a friend declaration without a type-specifier");
         return;
@@ -78,14 +166,7 @@ void DeclarationRules::friend_declaration(
         return;
     }
     if (declarators.empty()) {
-        if (!expanded(context, type, context.location(written),
-                      "friend declaration"))
-            return;
-        if (auto friend_class = type.as_class())
-            context.befriend(befriending, *friend_class);
-        /* (a specialization's friend is known only with its arguments) */
-        else if (type.is_dependent())
-            context.keep_friend(context.location(written), {.type = type}, {});
+        befriend_type(written, type);
         return;
     }
     for (SyntaxElement member : declarators) {
@@ -456,17 +537,21 @@ Checked DeclarationRules::instantiated_friend(Substitution &substitution,
     DependentFriend kept = *member.as_dependent_friend();
     Location at = member.where();
     if (kept.type) {
-        auto type = substitution.type(*kept.type);
-        if (!type)
-            return type.failure();
-        if (!*type)
+        Restore<bool> of_class(substitution.names_class, true);
+        OwnedArray<Type> types;
+        auto valid =
+            TemplateRules(context).expanded(substitution, *kept.type, types);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
             return context.ill_formed(at, "temp.inst",
                                       "a friend's type invalid with the "
                                       "template's arguments");
         /* [class.friend]/3: "otherwise, the friend declaration is
            ignored" */
-        if (auto friend_class = (**type).as_class())
-            context.befriend(made, *friend_class);
+        for (Type type : types)
+            if (auto friend_class = type.as_class())
+                context.befriend(made, *friend_class);
         return done;
     }
     Scope region = *kept.region;
@@ -658,7 +743,8 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
                 return named.failure();
             if (named->dependent)
                 return type_named_in(written.nested_name_specifier(),
-                                     written.identifier(), {}, true);
+                                     written.identifier(), {},
+                                     {.typename_ = true, .class_name = true});
         }
         auto found = elaborated_class_found(written, key);
         if (!found)

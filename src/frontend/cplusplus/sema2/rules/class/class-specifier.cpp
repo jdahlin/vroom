@@ -808,7 +808,7 @@ Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
         if (written.nested_name_specifier())
             type = type_named_in(written.nested_name_specifier(),
                                  template_id.template_id().name(), template_id,
-                                 true);
+                                 {.typename_ = true, .class_name = true});
         else
             type = template_id_type(template_id);
         if (!type)
@@ -1154,9 +1154,9 @@ DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
     /* [temp.res]/5: "A qualified name used as the name in a
        class-or-decltype ... is implicitly assumed to name a type" */
     if (parts.nested_name_specifier) {
-        auto named =
-            type_named_in(NestedNameSpecifier(parts.nested_name_specifier),
-                          identifier, parts.template_id, true);
+        auto named = type_named_in(
+            NestedNameSpecifier(parts.nested_name_specifier), identifier,
+            parts.template_id, {.typename_ = true, .class_name = true});
         if (!named)
             return named.failure();
         if (named->is_dependent() || parts.template_id)
@@ -1291,6 +1291,7 @@ void DeclarationRules::member_specification(
                 if (!abbreviated_template(d).declared)
                     member_declaration(d);
             },
+            [&](ClangFriendTypeDeclaration d) { friend_types(d); },
             /* [dcl.pre]/7: "An empty-declaration has no effect." */
             [&](EmptyDeclaration) {},
             [&](StaticAssertDeclaration d) {

@@ -937,6 +937,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                C++03's auto was only for an object of block scope or a
                parameter (C++03 [dcl.stc]/2) */
             ScopeKind in = names.kind_of(names.current());
+            /* [impl.clang]: after another type-specifier it is one too */
+            bool repeats = has_auto && k == StandardKeyword::Auto;
+            if (repeats)
+                return violates_whatever_the_names(
+                    "at most one defining-type-specifier, not auto after "
+                    "another",
+                    "dcl.type", specifier);
             if (has_auto &&
                 (in == ScopeKind::Namespace || in == ScopeKind::Class))
                 return violates_whatever_the_names(

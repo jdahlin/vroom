@@ -43,18 +43,18 @@ CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.decltype/p1.cpp	agree
 CXX/dcl.decl/dcl.decl.general/p4-20.cpp	agree
 CXX/dcl.decl/dcl.fct.def/dcl.fct.def.default/p1.cpp	agree
 CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp	agree
-CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	not-yet	dcl.spec.auto
+CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	agree
 CXX/dcl/dcl.decl/p3.cpp	not-yet	dcl.decl
-CXX/dcl/dcl.fct/p17.cpp	not-yet	dcl.spec.auto
+CXX/dcl/dcl.fct/p17.cpp	agree
 CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	agree
 CXX/drs/cwg0xx.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg10xx.cpp	agree
 CXX/drs/cwg118.cpp	agree
 CXX/drs/cwg11xx.cpp	agree
 CXX/drs/cwg124.cpp	agree
-CXX/drs/cwg12xx.cpp	not-yet	dcl.name
-CXX/drs/cwg13xx.cpp	not-yet	class.qual
-CXX/drs/cwg14xx.cpp	not-parsed
+CXX/drs/cwg12xx.cpp	agree
+CXX/drs/cwg13xx.cpp	wrong
+CXX/drs/cwg14xx.cpp	agree
 CXX/drs/cwg158.cpp	agree
 CXX/drs/cwg15xx.cpp	not-yet	class.inhctor.init
 CXX/drs/cwg16xx.cpp	not-yet	temp.explicit
@@ -68,7 +68,7 @@ CXX/drs/cwg185.cpp	agree
 CXX/drs/cwg18xx.cpp	not-yet	dcl.meaning
 CXX/drs/cwg193.cpp	agree
 CXX/drs/cwg199.cpp	agree
-CXX/drs/cwg19xx.cpp	not-parsed
+CXX/drs/cwg19xx.cpp	agree
 CXX/drs/cwg1xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg201.cpp	agree
 CXX/drs/cwg2026.cpp	agree
@@ -83,7 +83,7 @@ CXX/drs/cwg23xx.cpp	agree
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	agree
 CXX/drs/cwg2504.cpp	agree
-CXX/drs/cwg25xx.cpp	not-yet	dcl.spec.auto
+CXX/drs/cwg25xx.cpp	agree
 CXX/drs/cwg26xx.cpp	not-yet	expr.const
 CXX/drs/cwg273.cpp	agree
 CXX/drs/cwg2771.cpp	agree
@@ -91,7 +91,7 @@ CXX/drs/cwg27xx.cpp	agree
 CXX/drs/cwg2881.cpp	agree
 CXX/drs/cwg28xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg292.cpp	agree
-CXX/drs/cwg29xx.cpp	not-parsed
+CXX/drs/cwg29xx.cpp	agree
 CXX/drs/cwg2xx.cpp	not-yet	temp.names
 CXX/drs/cwg3088.cpp	agree
 CXX/drs/cwg30xx.cpp	agree
@@ -119,7 +119,7 @@ CXX/drs/cwg653.cpp	agree
 CXX/drs/cwg658.cpp	agree
 CXX/drs/cwg661.cpp	agree
 CXX/drs/cwg672.cpp	agree
-CXX/drs/cwg6xx.cpp	not-yet	dcl.spec.auto
+CXX/drs/cwg6xx.cpp	not-yet	dcl.meaning
 CXX/drs/cwg722.cpp	agree
 CXX/drs/cwg787.cpp	agree
 CXX/drs/cwg7xx.cpp	not-yet	temp.class.spec
@@ -762,7 +762,7 @@ src/test/cxx/sema/gram/dcl.init.list.cpp	agree
 src/test/cxx/sema/gram/dcl.link.cpp	agree
 src/test/cxx/sema/gram/dcl.meaning.cpp	agree
 src/test/cxx/sema/gram/dcl.mptr-incomplete-class.cpp	agree
-src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	not-yet	dcl.spec.auto
+src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	agree
 src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	agree
 src/test/cxx/sema/gram/dcl.stc.register.cpp	agree
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	agree

@@ -137,6 +137,9 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
+    /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
+       parameters in lexical order ([temp.deduct]/7) */
+    bool trailing_return = false;
     /* its constant-expression, when it could not be evaluated there */
     Optional<ExceptionSpecificationIndex> exception;
     /* the first of its enable_if attributes */
@@ -162,6 +165,7 @@ struct FunctionParameters {
         variadic = other.variadic;
         non_throwing = other.non_throwing;
         noexcept_written = other.noexcept_written;
+        trailing_return = other.trailing_return;
         exception = other.exception;
         conditions = other.conditions;
         diagnoses = other.diagnoses;
@@ -255,6 +259,10 @@ class ParameterList
     }
     /* (Dependent) its constant-expression */
     [[nodiscard]] Expression dependent_exception() const;
+    [[nodiscard]] bool trailing_return() const
+    {
+        return list.trailing_return;
+    }
     [[nodiscard]] bool noexcept_written() const
     {
         return list.noexcept_written;

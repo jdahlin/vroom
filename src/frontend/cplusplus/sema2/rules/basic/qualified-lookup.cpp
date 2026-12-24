@@ -16,6 +16,7 @@
 #include "qualified-lookup.h"
 #include "name-lookup.h"
 #include "../class/access.h"
+#include "../class/member-lookup.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 
@@ -170,9 +171,28 @@ static bool in_class_of_dependent_bases(Context &context)
     return dependent;
 }
 
+/* [basic.lookup.classref]/4: the class, enumeration or template `name` is in
+   the class `object` has or points to (empty: none is) */
+static Analysed<LookupResult> object_class_name(Context &context, Type object,
+                                                Name name, SyntaxElement at)
+{
+    auto c = object.as_class();
+    if (!c || !c->is_defined())
+        return LookupResult();
+    auto member = MemberLookupRules(context).lookup(*c, name, at);
+    if (!member)
+        return member.failure();
+    auto first = member->found.first();
+    if (first && (first->as_class() || first->as_enumeration() ||
+                  first->as_type_alias() || first->as_template()))
+        return member->found;
+    return LookupResult();
+}
+
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               bool declarator,
-                              Optional<QualifyingScalar &> scalar)
+                              Optional<QualifyingScalar &> scalar,
+                              Optional<Type> object)
 {
     ScratchFrame<SyntaxElement> names(context.scratch);
     syntax::NestedNameParts parts =
@@ -252,6 +272,33 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         auto looked_up = qualifier_lookup(context, searched, name, id);
         if (!looked_up)
             return looked_up.failure();
+        if (object && after + 1 == names.size() && !parts.global) {
+            auto member = object_class_name(context, *object, name, id);
+            if (!member)
+                return member.failure();
+            if (!member->empty())
+                looked_up = *member;
+            /* [basic.lookup.qual]: of a dependent object's class, a name that
+               no unqualified lookup finds is looked up there, in each
+               instantiation */
+            bool template_ =
+                template_id &&
+                !(looked_up->first() && injected_template(*looked_up->first()));
+            if (object->is_dependent() && (looked_up->empty() || template_)) {
+                Optional<SpecializationIndex> arguments;
+                if (template_id) {
+                    auto given = DeclarationRules(context).dependent_arguments(
+                        SimpleTemplateId(component).template_id().arguments());
+                    if (!given)
+                        return given.failure();
+                    arguments = *given;
+                }
+                dependent = context.dependent_name_type(Type::placeholder(),
+                                                        name, arguments);
+                before.levels++;
+                continue;
+            }
+        }
         Optional<Declaration> found = looked_up->first();
         /* (a member of a nested class is in the classes around it) */
         bool nested =

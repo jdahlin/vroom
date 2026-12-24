@@ -151,7 +151,40 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         if (result && !declared)
             result = declared;
     }
+    if (result && !specifiers.typedef_)
+        result = alone_in_group(specifiers, declarators);
     return result;
+}
+
+/* [dcl.spec.auto]/7: "If the init-declarator-list contains more than one
+   init-declarator, they shall all form declarations of variables", in
+   clang's words, of the first that is none */
+Checked
+DeclarationRules::alone_in_group(const DeclSpecifiers &specifiers,
+                                 const ScratchFrame<SyntaxElement> &declarators)
+{
+    if (!specifiers.placeholder || declarators.size() < 2)
+        return done;
+    SyntaxElement first;
+    bool trailing = false;
+    for (SyntaxElement one : declarators) {
+        SyntaxElement declarator =
+            syntax::init_declarator_parts(one).declarator;
+        if (first || !declarator || declarator.is_token())
+            continue;
+        trailing = TrailingReturnDeclarator::accepts(declarator.kind());
+        if (trailing || syntax::declared_parameters(declarator))
+            first = declarator;
+    }
+    if (!first)
+        return done;
+    if (trailing)
+        return context.ill_formed(first, "dcl.spec.auto",
+                                  "declaration with trailing return type must "
+                                  "be the only declaration in its group");
+    return context.ill_formed(first, "dcl.spec.auto",
+                              "function with deduced return type must be the "
+                              "only declaration in its group");
 }
 
 /* [dcl.typedef]/1: "Declarations containing the decl-specifier typedef
@@ -181,6 +214,12 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
         return context.ill_formed(meaning->effects.at, "dcl.align",
                                   "'alignas' attribute only applies to "
                                   "variables, data members and tag types");
+    if (meaning->type.is_placeholder() || meaning->type.has_placeholder())
+        if (specifiers.placeholder &&
+            (specifiers.placeholder.is_token() ||
+             PlaceholderTypeSpecifier::accepts(specifiers.placeholder.kind())))
+            return context.ill_formed(specifiers.placeholder, "dcl.spec.auto",
+                                      "'auto' not allowed in typedef");
     /* (a mode is in the type; nothing is asked of a typedef-name's symbol) */
     type = meaning->type;
     AliasAlignment own{.bytes = meaning->effects.symbol.alignment,
@@ -263,6 +302,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     Restore<bool> implied(context.typename_implied, true);
+    Restore<const char *> place(placeholder_place, "in type alias");
     NamedType named;
     if (Checked checked =
             named_type(type_id.defining_type_specifier_seq(),
@@ -1341,7 +1381,7 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
             deduced_later = type;
         type = deduced->replacement;
         deduced_from = deduced->initial;
-    } else if (specifiers.placeholder) {
+    } else if (type.has_placeholder()) {
         Restore<Optional<Context::Deducing>> deducing(
             context.deducing, Context::Deducing{.name = context.name(id),
                                                 .scope = context.scope()});

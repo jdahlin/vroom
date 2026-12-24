@@ -822,6 +822,7 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
         base = Type::of_class(*c);
     Optional<Declaration> subobject;
     if (base) {
+        Restore<bool> of_class(substitution.names_class, true);
         auto made_substituted = substitution.type(*base);
         if (!made_substituted)
             return made_substituted.failure();
@@ -854,6 +855,7 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
             at, *subobject, initialized);
         !once)
         return once;
+    Restore<Optional<Type>> constructed(substitution.subobject_type, base);
     auto value = substitution.initializer(initializer);
     if (!value)
         return value.failure();
@@ -1388,7 +1390,6 @@ TemplateRules::default_argument(Template of, uint32_t i,
         else
             written = TemplateArgument::of_dependent_template(
                 context.bound_type(parameter.default_type));
-        substitution.takes_constructor_name = !context.is_trapping();
         auto named = substitution.substituted_argument(
             written, ArgumentMatching::Matched);
         if (!named)
@@ -2062,6 +2063,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         DeferredAccessCheck access_check(context);
         context.access_as = Declaration(made);
         context.access_from = made.members();
+        Restore<bool> of_class(substitution.names_class, true);
         failed_bases.add(
             instantiate_base(substitution, pattern_type, where, of_specifier));
         for (Class base : of_specifier)

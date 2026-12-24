@@ -2051,6 +2051,10 @@ inline SyntaxElement templated_declaration(TemplateDeclaration written)
 {
     if (MemberSimpleDeclaration member = templated_member_declaration(written))
         return member;
+    for (SyntaxElement child : written.elements())
+        if (!child.is_token() &&
+            ClangFriendTypeDeclaration::accepts(child.kind()))
+            return child;
     if (Declaration declaration = written.declaration())
         return declaration;
     return {};
@@ -2080,6 +2084,29 @@ void member_declarators(MemberSimpleDeclaration written, Out *out)
         out->append(id);
     else if (SyntaxElement gnu = declared_gnu_declarator(written))
         out->append(gnu);
+}
+
+/* [ext:clang_later_edition_features]: one type of C++26's
+   friend-type-declaration, and the ellipsis after it */
+struct FriendTypeSpecifier {
+    DeclSpecifierSeq specifiers;
+    SyntaxElement ellipsis;
+};
+
+template <typename Out>
+void friend_type_specifiers(ClangFriendTypeDeclaration written, Out *out)
+{
+    FriendTypeSpecifier one;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+            one.ellipsis = e;
+        } else if (e.is_token()) {
+            out->append(one);
+            one = {};
+        } else {
+            one.specifiers = DeclSpecifierSeq(e);
+        }
+    }
 }
 
 /* [dcl.fct.spec]/1: explicit ( constant-expression ) */

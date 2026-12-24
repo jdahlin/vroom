@@ -123,9 +123,21 @@ inline void lambda_specifiers(SyntaxRef written, LambdaSpecifiers *out)
 
 /* [dcl.spec.auto]/2: a parameter-declaration's decl-specifier auto, whose
    parameter makes a generic lambda or an abbreviated function template */
+/* [dcl.fct]/2: a parameter whose declarator has a trailing-return-type: its
+   auto is that function's */
+inline bool has_trailing_return(ParameterDeclaration written)
+{
+    SyntaxElement d = parameter_declaration_parts(written).declarator;
+    return d && !d.is_token() &&
+           (TrailingReturnDeclarator::accepts(d.kind()) ||
+            TrailingAbstractDeclarator::accepts(d.kind()));
+}
+
 inline SyntaxElement placeholder_parameter(ParameterDeclaration written)
 {
     SyntaxElement found;
+    if (has_trailing_return(written))
+        return found;
     for (SyntaxElement e : decl_specifiers(written.decl_specifier_seq()))
         if (e.is(StandardKeyword::Auto) ||
             (!e.is_token() && e.kind() == SyntaxKind::PlaceholderTypeSpecifier))

@@ -150,9 +150,11 @@ DeclarationRules::abbreviated_clause(SyntaxElement declaration)
             syntax::declared_parameters(declarator);
         if (!clause.has(SyntaxFact::PlaceholderParameter))
             continue;
+        ScratchFrame<PlaceholderParameter> own(context.scratch);
+        placeholder_parameters(SyntaxRef(clause), &own);
+        if (own.empty())
+            continue;
         if (declarators.size() > 1) {
-            ScratchFrame<PlaceholderParameter> own(context.scratch);
-            placeholder_parameters(SyntaxRef(clause), &own);
             return context.not_yet(own[0].placeholder, "dcl.fct",
                                    "an abbreviated function template beside "
                                    "another declarator");
@@ -229,6 +231,43 @@ Optional<MemberFunctionBody> DeclarationRules::abbreviated_template(
     Restore<Optional<const TemplateHeads &>> written_heads(heads, own);
     templated_declaration(declaration, parameters, constraints);
     return none_value;
+}
+
+/* [temp.expl.spec]/16: `declared`, an abbreviated function template, is a member template of
+   a class template's specialization, a 'template<>' for each of those
+   classes and none for its own */
+Checked
+DeclarationRules::abbreviated_specialization(ExplicitSpecialization written,
+                                             SyntaxElement declared)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    declarators_of(declared, &declarators);
+    auto target = specialized_in(declarators[0]);
+    if (!target)
+        return target.failure();
+    uint32_t needed = 0;
+    for (Optional<Scope> around = *target;
+         around && around->kind() == ScopeKind::Class;) {
+        Class c = *around->owner()->as_class();
+        if (c.explicitly() == Explicitly::Specialized)
+            break;
+        if (c.specialization())
+            needed++;
+        around = c.scope();
+    }
+    if (specialization_heads > needed)
+        return context.ill_formed(written, "temp.expl.spec",
+                                  "extraneous template parameter list in "
+                                  "template specialization");
+    ScratchFrame<TemplateParameter> none(context.scratch);
+    EnteredScope specialized(context, context.template_parameter_scope(
+                                          none, static_cast<uint16_t>(needed)));
+    Restore<bool> member(specializing_member_template, true);
+    uint32_t errors = context.errors();
+    (void)abbreviated_template(declared);
+    if (context.errors() != errors)
+        return Failed{Failure::Diagnosed};
+    return done;
 }
 
 } // namespace cplusplus::sema2

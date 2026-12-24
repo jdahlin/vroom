@@ -1909,7 +1909,12 @@ Analysed<bool> ExpressionRules::pass_arguments(
         if (auto c = parameters[at].as_class();
             c && context.within.unevaluated ==
                      context.within.requirement_unevaluated) {
-            if (Checked made = TemplateRules(context).complete(*c); !made)
+            Location passed = place;
+            if (at < arguments.size())
+                passed = arguments[at].where();
+            if (Checked made =
+                    TemplateRules(context).complete(parameters[at], passed);
+                !made)
                 return made.failure();
             if (!c->is_defined())
                 return context.ill_formed(place, "expr.call",

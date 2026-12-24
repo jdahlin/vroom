@@ -745,7 +745,7 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
             auto [nested, identifier] =
                 syntax::qualified_name(syntax::id_expression_in(argument));
             type = type_named_in(NestedNameSpecifier(nested), identifier,
-                                 SimpleTemplateId(), false);
+                                 SimpleTemplateId(), {});
         } else if (argument.is_token())
             type = simple_type_specifier(argument);
         else

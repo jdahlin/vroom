@@ -813,6 +813,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
         /* [dcl.struct.bind]: made with the variable they are of */
         if (variable.binding())
             continue;
+        Restore<Location> declared_at(point, variable.where());
         if (is_bound(pattern, variable)) {
             if (Checked bound = bind(pattern, variable); !bound)
                 return bound.failure();

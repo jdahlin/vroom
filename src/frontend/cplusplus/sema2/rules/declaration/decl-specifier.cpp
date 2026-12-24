@@ -90,7 +90,7 @@ Analysed<Type> DeclarationRules::specified_type(
     Optional<Type> named;
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
-    bool befriends = false;
+    bool befriends = specifiers && specifiers->friend_;
     SyntaxElement class_template;
     SyntaxElement bit_int;
     bool class_defined = false;
@@ -169,10 +169,13 @@ Analysed<Type> DeclarationRules::specified_type(
            type-constraint_opt decltype ( auto ) */
         if (specifier.is_node() &&
             PlaceholderTypeSpecifier::accepts(specifier.kind())) {
-            if (!specifiers || !specifiers->placeholder_allowed)
-                return context.not_yet(specifier, "dcl.spec.auto",
-                                       "a placeholder type");
             PlaceholderTypeSpecifier placeholder(specifier);
+            if (!specifiers || !specifiers->placeholder_allowed) {
+                const char *word = "auto";
+                if (syntax::is_decltype_auto(placeholder))
+                    word = "decltype(auto)";
+                return placeholder_misplaced(specifier, word);
+            }
             specifiers->placeholder = specifier;
             specifiers->type_constraint = placeholder.type_constraint();
             decltype_auto = syntax::is_decltype_auto(placeholder);
@@ -456,8 +459,7 @@ Analysed<Type> DeclarationRules::specified_type(
            [dcl.fct]/18) */
         if (specifier.is(StandardKeyword::Auto)) {
             if (!specifiers || !specifiers->placeholder_allowed)
-                return context.not_yet(specifier, "dcl.spec.auto",
-                                       "a placeholder type");
+                return placeholder_misplaced(specifier, "auto");
             specifiers->placeholder = specifier;
             continue;
         }
@@ -771,6 +773,16 @@ static bool names_parameter(Context &context,
 /* [dcl.fct]/2: `auto D1 ( parameters ) -> R` of a type-id: what the
    noptr-abstract-declarator makes of R ([dcl.spec.auto]: the placeholder
    stands for nothing else) */
+/* [dcl.spec.auto]/2, /6: "A program that uses a placeholder type in a
+   context not explicitly allowed in this subclause is ill-formed" (clang's
+   words) */
+Failed DeclarationRules::placeholder_misplaced(SyntaxElement at,
+                                               const char *word)
+{
+    return context.ill_formed(at, "dcl.spec.auto", "'{}' not allowed {}", word,
+                              placeholder_place);
+}
+
 Analysed<Type>
 DeclarationRules::trailing_type_id(SyntaxRef written,
                                    TrailingAbstractDeclarator abstract)
@@ -779,21 +791,45 @@ DeclarationRules::trailing_type_id(SyntaxRef written,
     auto type = decl_specifier_seq(written, true, specifiers);
     if (!type)
         return type;
-    if (!type->is_placeholder() || type->qualifiers().any() ||
-        specifiers.type_constraint)
+    if (specifiers.type_constraint)
+        type = Type::fundamental(FundamentalType::Void);
+    return trailing_type(*type, abstract);
+}
+
+/* ... of the type `specified` of the specifiers */
+Analysed<Type>
+DeclarationRules::trailing_type(Type specified,
+                                TrailingAbstractDeclarator abstract)
+{
+    if (!specified.is_placeholder() || specified.qualifiers().any())
         return context.ill_formed(abstract.trailing_return_type(), "dcl.fct",
                                   "a function with a trailing-return-type "
                                   "whose decl-specifier-seq is not auto");
     SyntaxElement inner = abstract.noptr_abstract_declarator();
     SyntaxElement own = abstract.parameters_and_qualifiers();
-    /* (R may name a parameter: [basic.scope.param]/1) */
-    if (names_parameter(context, abstract))
-        return context.not_yet(abstract, "dcl.fct",
-                               "a trailing-return-type of a type-id that "
-                               "names parameters");
     AliasAlignment named;
-    auto returns =
-        type_id(abstract.trailing_return_type().type_id(), false, named);
+    SyntaxElement written_return = abstract.trailing_return_type().type_id();
+    /* (R may name a parameter: [basic.scope.param]/1) */
+    SyntaxElement clause = own;
+    if (!clause)
+        clause = NoptrAbstractDeclarator(inner).parameters_and_qualifiers();
+    auto returns = [&]() -> Analysed<Type> {
+        if (!names_parameter(context, abstract))
+            return type_id(written_return, false, named);
+        auto parameters =
+            parameters_and_qualifiers(ParametersAndQualifiers(clause), false);
+        if (!parameters)
+            return parameters.failure();
+        auto type = [&] {
+            DeclaratorScope in(
+                context,
+                *context.parameter_list(*parameters).declarator_scope(),
+                none_value);
+            return type_id(written_return, false, named);
+        }();
+        context.drop_parameters(*parameters);
+        return type;
+    }();
     if (!returns)
         return returns;
     if (named)
@@ -1083,8 +1119,11 @@ DeclarationRules::qualified_type_name(SimpleTypeName written,
     if (!identifier || !written.nested_name_specifier())
         return context.not_yet(written, "dcl.type.simple",
                                "this simple-type-specifier");
-    return type_named_in(written.nested_name_specifier(), identifier,
-                         template_id, false, alias);
+    return type_named_in(
+        written.nested_name_specifier(), identifier, template_id,
+        {.template_ = template_id &&
+                      syntax::template_keyword_before(written, template_id)},
+        alias);
 }
 
 /*
@@ -1105,8 +1144,11 @@ Analysed<Type> DeclarationRules::typename_specifier(TypenameSpecifier written)
     SimpleTemplateId template_id = written.simple_template_id();
     if (template_id)
         identifier = template_id.template_id().name();
-    return type_named_in(written.nested_name_specifier(), identifier,
-                         template_id, true);
+    return type_named_in(
+        written.nested_name_specifier(), identifier, template_id,
+        {.typename_ = true,
+         .template_ = template_id &&
+                      syntax::template_keyword_before(written, template_id)});
 }
 
 /* [expr.prim.req.type]/1:
@@ -1121,21 +1163,65 @@ Analysed<Type> DeclarationRules::type_requirement(TypeRequirement written)
     if (template_id)
         identifier = template_id.template_id().name();
     if (NestedNameSpecifier qualifier = written.nested_name_specifier())
-        return type_named_in(qualifier, identifier, template_id, true);
+        return type_named_in(qualifier, identifier, template_id,
+                             {.typename_ = true});
     if (template_id)
         return simple_type_specifier(template_id);
     return simple_type_specifier(identifier);
+}
+
+/* [class.qual]/2: "In a lookup in which function names are not ignored and the
+   nested-name-specifier nominates a class C: if the name specified after the
+   nested-name-specifier, when looked up in C, is the injected-class-name of C
+   ... the name is instead considered to name the constructor of class C"
+   ([impl.clang] with typename or template before it, an extension) */
+Checked DeclarationRules::no_constructor_name(SyntaxElement identifier,
+                                              QualifiedRegion region,
+                                              const LookupResult &found,
+                                              ConstructorNameContext in)
+{
+    if (in.class_name || region.kind() != QualifiedRegion::Kind::Class ||
+        !found.is_injected() ||
+        !names_own_class(found, *region.owner()->as_class()))
+        return done;
+    const char *what = "type";
+    if (in.template_name)
+        what = "template name";
+    if (!in.typename_ && !in.template_)
+        return context.ill_formed(identifier, "class.qual",
+                                  "qualified reference to '{}' is a "
+                                  "constructor name rather than a {} in this "
+                                  "context",
+                                  context.name(identifier), what);
+    const char *keyword = "typename";
+    if (in.template_)
+        keyword = "template";
+    context.extension_warning(
+        context.location(identifier), "injected-class-name",
+        "ISO C++ specifies that qualified reference to '{}' is a constructor "
+        "name rather than a {} in this context, despite preceding '{}' "
+        "keyword",
+        context.name(identifier), what, keyword);
+    if (context.is_trapping())
+        return Failed{Failure::Diagnosed};
+    return done;
+}
+
+bool names_own_class(const LookupResult &found, Class c)
+{
+    auto first = found.first();
+    auto named = first->as_class();
+    return named && Declaration(*named) == Declaration(c);
 }
 
 /* [dcl.type.simple], [temp.res]/5: the type `identifier` names in what
    `qualifier` nominates; of a dependent qualifier, its member's type,
    known at instantiation (without typename, in a function body only in
    [temp.res]/5's implicit typename contexts) */
-Analysed<Type>
-DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
-                                SyntaxElement identifier,
-                                SimpleTemplateId template_id, bool typename_,
-                                Optional<AliasAlignment &> alias)
+Analysed<Type> DeclarationRules::type_named_in(
+    NestedNameSpecifier qualifier_written, SyntaxElement identifier,
+    SimpleTemplateId template_id, ConstructorNameContext in_context,
+    Optional<AliasAlignment &> alias)
 {
     auto named = qualifier(context, qualifier_written);
     if (!named)
@@ -1143,7 +1229,7 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     if (named->dependent) {
         /* [temp.res]/5, /6: elsewhere in a function body it names no
            type (clang's words) */
-        if (!typename_ && !context.typename_implied &&
+        if (!in_context.typename_ && !context.typename_implied &&
             context.enclosing_return_type())
             return context.ill_formed(identifier, "temp.res",
                                       "missing 'typename' prior to dependent "
@@ -1183,6 +1269,11 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     if (!found || found->as_variable() || found->as_function() ||
         found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");
+    in_context.template_name = static_cast<bool>(template_id);
+    if (Checked checked =
+            no_constructor_name(identifier, *region, *in, in_context);
+        !checked)
+        return checked.failure();
     if (template_id) {
         auto of = found->as_template();
         if (in->is_injected())

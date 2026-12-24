@@ -368,6 +368,11 @@ Optional<MemberFunctionBody> DeclarationRules::templated_member(
         class_template(d.decl_specifier_seq(), parameters, constraints);
         return none_value;
     }
+    if (ClangFriendTypeDeclaration::accepts(declaration.kind())) {
+        templated_friend_types(ClangFriendTypeDeclaration(declaration),
+                               parameters);
+        return none_value;
+    }
     Optional<MemberFunctionBody> body;
     if (AliasDeclaration::accepts(declaration.kind()) &&
         named_as_class(AliasDeclaration(declaration).identifier()))
@@ -1017,13 +1022,15 @@ Checked DeclarationRules::explicitly_instantiated_function(
         return done;
     }
     published.explicitly(*chosen, Explicitly::Instantiated);
-    if (Checked defined = templates.define(*chosen); !defined) {
+    uint32_t errors = context.errors();
+    Checked defined = templates.define(*chosen);
+    if (!defined || context.errors() != errors)
         context.note(context.location(id),
                      "in instantiation of function template "
                      "specialization '{}' requested here",
                      Declaration(*chosen));
-        return defined.failure();
-    }
+    if (!defined)
+        return defined;
     /* /7: "the definition of a function template ... or a member function
        ... of a class template shall be present", here or later */
     if (!chosen->body() && !chosen->is_deleted() && !chosen->is_defaulted())

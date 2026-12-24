@@ -1,0 +1,166 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-trailing-returns-and-constructor-names.cpp:6:15: error: extraneous template parameter list in template specialization [temp.expl.spec]
+sema2-trailing-returns-and-constructor-names.cpp:14:61: error: extraneous template parameter list in template specialization [temp.expl.spec]
+sema2-trailing-returns-and-constructor-names.cpp:18:29: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:22:29: error: 'decltype(auto)' not allowed in function prototype [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:26:124: error: no matching function for call to 'f7' [over.match.viable]
+sema2-trailing-returns-and-constructor-names.cpp:30:57: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:34:54: error: a function with a trailing-return-type whose decl-specifier-seq is not auto [dcl.fct]
+sema2-trailing-returns-and-constructor-names.cpp:42:35: error: 'auto' not allowed here [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:46:24: error: 'auto' not allowed here [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:50:30: error: 'auto' not allowed here [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:54:34: error: 'auto' not allowed here [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:58:10: error: 'auto' not allowed here [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:62:11: error: 'auto' not allowed in type alias [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:66:9: error: 'auto' not allowed in typedef [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:70:12: error: a function with a trailing-return-type whose decl-specifier-seq is not auto [dcl.fct]
+sema2-trailing-returns-and-constructor-names.cpp:82:23: error: declaration with trailing return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:86:13: error: declaration with trailing return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:90:6: error: declaration with trailing return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:94:6: error: declaration with trailing return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:98:6: error: function with deduced return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:102:13: error: function with deduced return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:106:6: error: function with deduced return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:110:58: error: member reference type 'n27::B' is not a pointer; did you mean to use '.'? [expr.ref]
+sema2-trailing-returns-and-constructor-names.cpp:118:15: error: declaration with trailing return type must be the only declaration in its group [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:122:53: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:126:61: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:138:46: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:138:77: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:142:16: error: new expression for type 'auto' requires a constructor argument [dcl.type.auto.deduct]
+sema2-trailing-returns-and-constructor-names.cpp:142:49: error: 'auto' not allowed here [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:142:67: error: cannot deduce type of initializer list because std::initializer_list was not found; include <initializer_list> [dcl.init.list]
+sema2-trailing-returns-and-constructor-names.cpp:146:12: error: 'auto' not allowed in non-static class member [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:146:32: error: declaration of variable 'n' with deduced type 'auto' requires an initializer [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:146:35: error: 'auto' not allowed in non-static class member [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:146:64: error: 'auto' not allowed in non-static class member [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:150:7: error: a function with a trailing-return-type whose decl-specifier-seq is not auto [dcl.fct]
+sema2-trailing-returns-and-constructor-names.cpp:154:23: error: a function with a trailing-return-type whose decl-specifier-seq is not auto [dcl.fct]
+sema2-trailing-returns-and-constructor-names.cpp:164:27: error: qualified reference to 'S' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:172:207: error: qualified reference to 'W' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:180:207: error: qualified reference to 'W' is a constructor name rather than a template name in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:184:216: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a type in this context, despite preceding 'typename' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:192:216: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a template name in this context, despite preceding 'typename' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:196:216: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a template name in this context, despite preceding 'template' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:204:225: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a template name in this context, despite preceding 'template' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:208:210: error: qualified reference to 'W' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:212:211: error: qualified reference to 'W' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:220:219: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a template name in this context, despite preceding 'template' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:244:231: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a type in this context, despite preceding 'typename' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:248:245: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a template name in this context, despite preceding 'template' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:252:236: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a type in this context, despite preceding 'typename' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:256:235: warning: ISO C++ specifies that qualified reference to 'W' is a constructor name rather than a template name in this context, despite preceding 'template' keyword [-Winjected-class-name]
+sema2-trailing-returns-and-constructor-names.cpp:280:69: error: type of specialized non-type template argument depends on a template parameter of the partial specialization [temp.class.spec]
+sema2-trailing-returns-and-constructor-names.cpp:284:7: error: cannot deduce type for variable 'd' with type 'auto' from parenthesized initializer list [dcl.type.auto.deduct]
+sema2-trailing-returns-and-constructor-names.cpp:288:7: error: cannot deduce type for variable 'd' with type 'auto' from parenthesized initializer list [dcl.type.auto.deduct]
+sema2-trailing-returns-and-constructor-names.cpp:292:14: error: cannot deduce type for variable 'd' with type 'auto' from parenthesized initializer list [dcl.type.auto.deduct]
+sema2-trailing-returns-and-constructor-names.cpp:296:14: error: cannot deduce type for variable 'd' with type 'auto' from parenthesized initializer list [dcl.type.auto.deduct]
+sema2-trailing-returns-and-constructor-names.cpp:312:37: warning: declaration does not declare anything [-Wmissing-declarations]
+sema2-trailing-returns-and-constructor-names.cpp:312:60: warning: declaration does not declare anything [-Wmissing-declarations]
+sema2-trailing-returns-and-constructor-names.cpp:312:122: warning: declaration does not declare anything [-Wmissing-declarations]
+sema2-trailing-returns-and-constructor-names.cpp:316:12: warning: declaration does not declare anything [-Wmissing-declarations]
+sema2-trailing-returns-and-constructor-names.cpp:328:37: error: a member typedef's type invalid with the template's arguments [temp.inst]
+sema2-trailing-returns-and-constructor-names.cpp:328:167: note: while substituting explicitly-specified template arguments into function template 'g'
+sema2-trailing-returns-and-constructor-names.cpp:332:88: error: call to deleted constructor of 'n82::B' [dcl.fct.def.delete]
+sema2-trailing-returns-and-constructor-names.cpp:332:25: note: 'B' has been explicitly marked deleted here
+sema2-trailing-returns-and-constructor-names.cpp:344:81: error: a friend declaration that befriends a template must contain exactly one type-specifier [temp.friend]
+sema2-trailing-returns-and-constructor-names.cpp:348:117: error: friend declaration expands pack 'Ts' that is declared it its own template parameter list [temp.friend]
+sema2-trailing-returns-and-constructor-names.cpp:362:69: error: type of specialized non-type template argument depends on a template parameter of the partial specialization [temp.class.spec]
+sema2-trailing-returns-and-constructor-names.cpp:366:69: error: type of specialized non-type template argument depends on a template parameter of the partial specialization [temp.class.spec]
+sema2-trailing-returns-and-constructor-names.cpp:382:70: error: type of specialized non-type template argument depends on a template parameter of the partial specialization [temp.class.spec]
+sema2-trailing-returns-and-constructor-names.cpp:386:70: error: type of specialized non-type template argument depends on a template parameter of the partial specialization [temp.class.spec]
+sema2-trailing-returns-and-constructor-names.cpp:390:70: error: type of specialized non-type template argument depends on a template parameter of the partial specialization [temp.class.spec]
+sema2-trailing-returns-and-constructor-names.cpp:394:69: error: type of specialized non-type template argument depends on a template parameter of the partial specialization [temp.class.spec]
+sema2-trailing-returns-and-constructor-names.cpp:398:50: error: a friend declaration that befriends a template must contain exactly one type-specifier [temp.friend]
+sema2-trailing-returns-and-constructor-names.cpp:398:73: error: use of undeclared identifier 'x' [basic.lookup.unqual]
+sema2-trailing-returns-and-constructor-names.cpp:402:45: error: use of undeclared identifier 'x' [basic.lookup.unqual]
+sema2-trailing-returns-and-constructor-names.cpp:406:59: error: a friend declaration that befriends a template must contain exactly one type-specifier [temp.friend]
+sema2-trailing-returns-and-constructor-names.cpp:412:41: error: 'error' declared as an array with a negative size [dcl.array]
+sema2-trailing-returns-and-constructor-names.cpp:415:3: error: no matching function for call to 'b' [over.match.viable]
+sema2-trailing-returns-and-constructor-names.cpp:420:41: error: 'error' declared as an array with a negative size [dcl.array]
+sema2-trailing-returns-and-constructor-names.cpp:422:3: error: no matching function for call to 'c' [over.match.viable]
+sema2-trailing-returns-and-constructor-names.cpp:439:58: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+sema2-trailing-returns-and-constructor-names.cpp:440:12: note: in instantiation of exception specification for 'C' requested here
+sema2-trailing-returns-and-constructor-names.cpp:441:3: note: in evaluation of exception specification for 'n105::E::E' needed here
+sema2-trailing-returns-and-constructor-names.cpp:445:40: error: qualified reference to 'T' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:445:53: error: qualified reference to 'T' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:445:81: error: qualified reference to 'T' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:445:104: error: qualified reference to 'T' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:449:38: error: qualified reference to 'T' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:449:49: error: qualified reference to 'T' is a constructor name rather than a type in this context [class.qual]
+sema2-trailing-returns-and-constructor-names.cpp:456:22: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:456:42: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:456:57: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:456:80: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:457:43: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:457:58: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:457:89: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:457:94: error: friend declaration contains unexpanded parameter pack 'Ts' [temp.variadic]
+sema2-trailing-returns-and-constructor-names.cpp:458:53: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:458:68: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:458:68: error: pack expansion does not contain any unexpanded parameter packs [temp.variadic]
+sema2-trailing-returns-and-constructor-names.cpp:458:90: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:458:109: error: friends can only be classes or functions [class.friend]
+sema2-trailing-returns-and-constructor-names.cpp:458:140: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:458:153: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:458:192: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:457:65: error: a friend's type invalid with the template's arguments [temp.inst]
+sema2-trailing-returns-and-constructor-names.cpp:459:9: note: in instantiation of template class 'friends::G<friends::A, friends::B>' requested here
+sema2-trailing-returns-and-constructor-names.cpp:460:20: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:460:20: error: pack expansion does not contain any unexpanded parameter packs [temp.variadic]
+sema2-trailing-returns-and-constructor-names.cpp:460:39: error: friends can only be classes or functions [class.friend]
+sema2-trailing-returns-and-constructor-names.cpp:460:42: error: friends can only be classes or functions [class.friend]
+sema2-trailing-returns-and-constructor-names.cpp:460:80: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:460:72: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
+sema2-trailing-returns-and-constructor-names.cpp:460:72: note: remove 'enum' to befriend an enum
+sema2-trailing-returns-and-constructor-names.cpp:460:77: error: ISO C++ forbids forward references to 'enum' types [dcl.type.elab]
+sema2-trailing-returns-and-constructor-names.cpp:460:93: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:460:118: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:460:121: error: a type specifier is required for all declarations [dcl.type]
+sema2-trailing-returns-and-constructor-names.cpp:460:146: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:460:162: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:460:156: error: 'auto' not allowed here [dcl.spec.auto]
+sema2-trailing-returns-and-constructor-names.cpp:460:185: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+sema2-trailing-returns-and-constructor-names.cpp:38:42: error: at most one defining-type-specifier, not auto after another ([dcl.type])
+   38 | struct AStruct {}; void a_struct(AStruct auto);
+      |                                          ^
+sema2-trailing-returns-and-constructor-names.cpp:154:10: error: expected parameters-and-qualifiers before '->' ([dcl.decl])
+  154 | int *f() -> int; int (g)() -> int;
+      |          ^
+sema2-trailing-returns-and-constructor-names.cpp:158:11: error: expected parameters-and-qualifiers before '->' ([dcl.decl])
+  158 | auto *f() -> int; auto &g() -> int; auto (h)() -> int; decltype(auto) i() -> int;
+      |           ^
+sema2-trailing-returns-and-constructor-names.cpp:158:29: error: expected parameters-and-qualifiers before '->' ([dcl.decl])
+  158 | auto *f() -> int; auto &g() -> int; auto (h)() -> int; decltype(auto) i() -> int;
+      |                             ^
+sema2-trailing-returns-and-constructor-names.cpp:356:42: error: at most one defining-type-specifier, not auto after another ([dcl.type])
+  356 | struct AStruct {}; void a_struct(AStruct auto);
+      |                                          ^
+sema2-trailing-returns-and-constructor-names.cpp:402:25: error: expected an identifier or '{' ([dcl.type.elab])
+  402 | struct S { friend class ; int y; void f() { x; } };
+      |                         ^
+sema2-trailing-returns-and-constructor-names.cpp:406:18: error: expected ';' after the member-declaration ([class.mem])
+  406 | struct S { int a b; template <typename> friend class Foo, int; };
+      |                  ^
+sema2-trailing-returns-and-constructor-names.cpp:458:122: error: a type-specifier in all declarations ([dcl.type])
+  458 | template<class T, class... Ts> struct H { friend T, Ts...; friend T...; friend P<Ts...>, P<Ts>...; friend A B; friend A, ; friend const A, B; friend A, const B; friend A*, B; friend class T, A;};
+      |                                                                                                                          ^
+sema2-trailing-returns-and-constructor-names.cpp:458:171: error: expected a declarator ([dcl.decl])
+  458 | template<class T, class... Ts> struct H { friend T, Ts...; friend T...; friend P<Ts...>, P<Ts>...; friend A B; friend A, ; friend const A, B; friend A, const B; friend A*, B; friend class T, A;};
+      |                                                                                                                                                                           ^
+sema2-trailing-returns-and-constructor-names.cpp:460:60: error: expected ';' after a friend declaration ([class.friend])
+  460 | struct I { friend A..., B; friend int x, A; friend A, void f(); friend enum Q, A; friend A, struct Z {}; int friend, A; friend; static friend A, B; friend auto, A; friend decltype(1), A; };
+      |                                                            ^
+sema2-trailing-returns-and-constructor-names.cpp:464:42: error: at most one defining-type-specifier, not auto after another ([dcl.type])
+  464 | struct AStruct {}; void a_struct(AStruct auto);
+      |                                          ^
+sema2-trailing-returns-and-constructor-names.cpp:465:20: error: at most one defining-type-specifier, not auto after another ([dcl.type])
+  465 | struct A { AStruct auto x; }; AStruct auto y = 1; void f() { AStruct auto z = 1; }
+      |                    ^
+sema2-trailing-returns-and-constructor-names.cpp:465:39: error: at most one defining-type-specifier, not auto after another ([dcl.type])
+  465 | struct A { AStruct auto x; }; AStruct auto y = 1; void f() { AStruct auto z = 1; }
+      |                                       ^
+sema2-trailing-returns-and-constructor-names.cpp:465:70: error: expected ';' after the expression ([stmt.expr])
+  465 | struct A { AStruct auto x; }; AStruct auto y = 1; void f() { AStruct auto z = 1; }
+      |                                                                      ^
+14 errors generated.

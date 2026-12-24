@@ -903,7 +903,8 @@ class ExpressionRules
     Analysed<Optional<Expression>> conversion_of(Location at, Type from,
                                                  Type to);
     Analysed<bool> layout_compatible(Location at, Type a, Type b);
-    Analysed<bool> members_compatible(Location at, DataMember a, DataMember b);
+    Analysed<bool> members_compatible(Location at, DataMember a, DataMember b,
+                                      bool unions);
     /* [impl.clang]: __builtin_constant_p(operand) */
     Analysed<Expression> constant_probe(Location place, Expression operand);
     /* __builtin_operator_new and __builtin_operator_delete */

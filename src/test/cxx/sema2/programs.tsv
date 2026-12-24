@@ -2818,6 +2818,7 @@ sema2-using-typename-qualifier	compiles
 sema2-value-initialization	compiles
 sema2-variable-template-object	compiles
 sema2-variadic-class	compiles
+sema2-variadic-friends	compiles
 sema2-variadic-partial	compiles
 sema2-vector-builtins	compiles
 sema2-vector-memory	compiles

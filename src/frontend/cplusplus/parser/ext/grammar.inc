@@ -382,6 +382,14 @@ PRODUCTION(clang_later_edition_features, "concept-definition",
 /* CWG2707: a deduction guide's constraint */
 PRODUCTION(clang_later_edition_features, "deduction-guide",
            "attribute-specifier-seq_opt explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id requires-clause ;")
+/* C++26's friend-type-declaration (P2893R3); `friend` is the first's */
+PRODUCTION(clang_later_edition_features, "member-declaration", "clang-friend-type-declaration")
+PRODUCTION(clang_later_edition_features, "clang-friend-type-declaration",
+           "clang-friend-type-specifier-list ;")
+PRODUCTION(clang_later_edition_features, "clang-friend-type-specifier-list",
+           "decl-specifier-seq ..._opt")
+PRODUCTION(clang_later_edition_features, "clang-friend-type-specifier-list",
+           "clang-friend-type-specifier-list , decl-specifier-seq ..._opt")
 /* CWG2450 */
 PRODUCTION(clang_later_edition_features, "template-argument", "braced-init-list")
 

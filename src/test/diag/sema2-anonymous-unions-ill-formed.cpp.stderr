@@ -6,6 +6,7 @@ sema2-anonymous-unions-ill-formed.cpp:10:13: error: union cannot be marked const
 sema2-anonymous-unions-ill-formed.cpp:11:13: error: anonymous union at class scope must not have a storage specifier [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:12:13: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
 sema2-anonymous-unions-ill-formed.cpp:14:32: error: static data member 'a' not allowed in anonymous union [class.static.data]
+sema2-anonymous-unions-ill-formed.cpp:14:13: warning: declaration does not declare anything [-Wmissing-declarations]
 sema2-anonymous-unions-ill-formed.cpp:15:26: error: functions cannot be declared in an anonymous union [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:16:28: error: types cannot be declared in an anonymous union [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:18:33: error: types cannot be declared in an anonymous union [class.union.anon]
@@ -24,6 +25,8 @@ sema2-anonymous-unions-ill-formed.cpp:28:22: error: -fsema2 does not analyse a m
 sema2-anonymous-unions-ill-formed.cpp:29:27: error: types cannot be declared in an anonymous union [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:31:39: error: member of anonymous union redeclares 'T' [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:31:20: note: previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:32:13: warning: declaration does not declare anything [-Wmissing-declarations]
+sema2-anonymous-unions-ill-formed.cpp:33:13: warning: declaration does not declare anything [-Wmissing-declarations]
 sema2-anonymous-unions-ill-formed.cpp:35:25: error: anonymous struct cannot contain a private data member [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:37:13: error: -fsema2 does not analyse an anonymous struct with a base class yet [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:38:35: error: functions cannot be declared in an anonymous struct [class.union.anon]

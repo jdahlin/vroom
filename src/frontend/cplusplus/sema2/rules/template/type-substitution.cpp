@@ -443,6 +443,7 @@ Substituted<Type> Substitution::written_name(Type written)
     auto parts = written.as_dependent_name();
     Type qualifier = parts->qualifier;
     if (!qualifier.is_placeholder() && !in_object_class(qualifier)) {
+        Restore<bool> of_member(names_class, true);
         auto enclosing = type(qualifier);
         if (!enclosing)
             return enclosing.failure();
@@ -529,15 +530,17 @@ Substituted<TemplateArgument> Substitution::dependent_template(Type named,
          of->templated() != DeclarationKind::TypeAlias))
         return Result();
     /* [temp.local]/1, [class.qual]/2: T::template A of class A itself names
-       its constructor: no template but in a default argument, where clang
+       its constructor: no template but in no deduction, where clang
        takes it as an extension */
-    if (found->is_injected() && !takes_constructor_name)
+    bool constructor = found->is_injected() && names_own_class(*found, *c);
+    if (constructor && context.is_trapping())
         return Result();
-    if (found->is_injected())
+    if (constructor)
         context.extension_warning(
             point, "injected-class-name",
             "ISO C++ specifies that qualified reference to '{}' is a "
-            "constructor name rather than a template name in this context",
+            "constructor name rather than a template name in this context, "
+            "despite preceding 'template' keyword",
             parts->name);
     TemplateArgument template_ = TemplateArgument::of_template(of->index());
     template_.expansion = expansion;
@@ -615,6 +618,26 @@ Substituted<Type> Substitution::member_type(Type written)
             return invalid();
         break;
     }
+    }
+    /* [class.qual]/2: the constructor's name ([impl.clang] a failure, or an
+       extension) */
+    bool of_base = subobject_type && *subobject_type == written;
+    if (!names_class && !of_base && parts->keyword == ElaboratedKeyword::None &&
+        found->is_injected() && names_own_class(*found, *c)) {
+        if (context.is_trapping())
+            return invalid();
+        const char *what = "type";
+        const char *keyword = "typename";
+        if (parts->arguments) {
+            what = "template name";
+            keyword = "template";
+        }
+        context.extension_warning(
+            point, "injected-class-name",
+            "ISO C++ specifies that qualified reference to '{}' is a "
+            "constructor name rather than a {} in this context, despite "
+            "preceding '{}' keyword",
+            parts->name, what, keyword);
     }
     if (parts->arguments) {
         Optional<Template> of = injected_template(*first);

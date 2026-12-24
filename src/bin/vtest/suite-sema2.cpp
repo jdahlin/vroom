@@ -204,7 +204,9 @@ static bool next_line_instantiation(const char *line)
 {
     const char *end = strchr(line, '\n');
     const char *note = strstr(line, ": note: in instantiation of ");
-    return note && (!end || note < end);
+    const char *evaluation = strstr(line, ": note: in evaluation of ");
+    return (note && (!end || note < end)) ||
+           (evaluation && (!end || evaluation < end));
 }
 
 void run_one(Run &r)
@@ -287,6 +289,8 @@ void run_one(Run &r)
         /* (an implicit constructor's exception specification too) */
         if (!error)
             error = strstr(line, ": note: in evaluation of exception ");
+        if (!error)
+            error = strstr(line, ": note: while substituting ");
         /* (a constraint's check and a concept's too) */
         if (!error)
             if (char *note = strstr(line, ": note: while checking "))

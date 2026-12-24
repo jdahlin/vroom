@@ -421,6 +421,35 @@ Checked InitializationRules::use_constructor(Function constructor)
 /* [class.default.ctor]/4, [basic.def.odr]/10: the default constructor of
    `c` is odr-used for a subobject of an object being made: its definition
    instantiated, its default arguments analysed ([dcl.fct.default]/9) */
+/* [except.spec]/8: the implicit default constructor's exception specification
+   asks for those of its bases' */
+Checked InitializationRules::implicit_exception_known(Class c, Location at)
+{
+    for (BaseClass base : c.bases()) {
+        if (base.base.default_constructor_is_implicit())
+            continue;
+        auto constructor =
+            SpecialMemberRules(context).selected_default_constructor(base.base);
+        if (!constructor)
+            continue;
+        uint32_t errors = context.errors();
+        Checked known = TemplateRules(context).exception_needed(*constructor);
+        if (context.errors() != errors && !context.is_trapping()) {
+            context.note(base.where,
+                         "in instantiation of exception specification for "
+                         "'{}' requested here",
+                         Declaration(base.base).name());
+            context.note(at,
+                         "in evaluation of exception specification for "
+                         "'{}::{}' needed here",
+                         Declaration(c), Declaration(c).name());
+        }
+        if (!known)
+            return known;
+    }
+    return done;
+}
+
 Checked InitializationRules::use_default_constructor(Class c, Location at)
 {
     /* [basic.def.odr]/2: an unevaluated operand uses nothing; a later use
@@ -441,6 +470,8 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
     if (c.default_constructor_is_implicit()) {
         if (c.has_trivial_default_constructor())
             return done;
+        if (Checked known = implicit_exception_known(c, at); !known)
+            return known;
         return default_initialize_subobjects(c, {}, at);
     }
     auto constructor =

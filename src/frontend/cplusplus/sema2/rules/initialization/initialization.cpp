@@ -626,7 +626,7 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     }
     /* [temp.inst]/2: the classes the conversion inspects */
     if (Checked made = ConversionSequenceRules(context).complete_inspected(
-            initializer.type(), destination);
+            initializer.type(), destination, initializer.where());
         !made)
         return made.failure();
 
@@ -1480,7 +1480,7 @@ InitializationRules::bind_reference(ReferenceType reference,
     /* [temp.inst]/2: the classes the binding inspects (a derived class
        bound to a reference to its base) */
     if (Checked made = ConversionSequenceRules(context).complete_inspected(
-            initializer.type(), reference.referred());
+            initializer.type(), reference.referred(), initializer.where());
         !made)
         return made.failure();
     if (scalar_imaginary_part(initializer))
