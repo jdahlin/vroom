@@ -688,6 +688,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     bool elements = value_initialized || listed_array ||
                     (array && c &&
                      (entity_table[*c].details().first_constructor ||
+                      entity_table[*c].details().constructor_templates ||
                       destroys(*c) || cookie));
     if (array && bound) {
         /* [expr.new]/9: "If the expression in a noptr-new-declarator is
@@ -1029,7 +1030,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            performed."  /7: "If a program calls for the
            default-initialization of an object of a const-qualified type
            T, T shall be a const-default-constructible class type" */
+        /* (its constructors may be templates only) */
         if (c && (entity_table[*c].details().first_constructor ||
+                  entity_table[*c].details().constructor_templates ||
                   default_constructor_deleted(*c))) {
             r = construct(n, type, none, object.node, value);
         } else {

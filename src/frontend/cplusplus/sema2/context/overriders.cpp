@@ -60,31 +60,48 @@ static bool overrides_alike(Function a, Function b)
     return same_virtual_signature(a, b);
 }
 
-/* the function `c` itself declares that overrides alike with `f`; `refused`:
-   also one that is not virtual, as an error left it */
-static Optional<Function> declared_alike(Class c, Function f, bool refused)
+static bool differs_by_ref_qualifier(Function a, Function b)
 {
+    ParameterList mine = a.parameters();
+    ParameterList theirs = b.parameters();
+    bool unqualified = mine.object_qualifiers().ref == RefQualifier::None;
+    return unqualified !=
+               (theirs.object_qualifiers().ref == RefQualifier::None) &&
+           theirs.same_types(mine);
+}
+
+/* `refused`: also functions that are not virtual, as an error left them */
+static VirtualNamesakes namesakes(Class c, Function f, bool refused)
+{
+    VirtualNamesakes found;
     LookupResult named = LookupResult::in(c.members(), f.name());
     for (auto at = named.begin(); at != named.end(); ++at) {
         if (at.entry().is_using())
             continue;
         auto candidate = (*at).as_function();
-        if (candidate && (refused || candidate->is_virtual()) &&
-            overrides_alike(*candidate, f))
-            return candidate;
+        if (!candidate || (!refused && !candidate->is_virtual()))
+            continue;
+        if (overrides_alike(*candidate, f))
+            return {.same = candidate, .hidden = none_value};
+        if (!found.hidden && differs_by_ref_qualifier(*candidate, f))
+            found.hidden = candidate;
     }
-    return none_value;
+    return found;
+}
+
+VirtualNamesakes virtual_namesakes(Class c, Function f)
+{
+    if (!f.name().is_destructor())
+        return namesakes(c, f, false);
+    auto destructor = c.destructor();
+    if (destructor && destructor->is_virtual())
+        return {.same = destructor, .hidden = none_value};
+    return {};
 }
 
 Optional<Function> same_virtual_function(Class c, Function f)
 {
-    if (f.name().is_destructor()) {
-        auto destructor = c.destructor();
-        if (destructor && destructor->is_virtual())
-            return destructor;
-        return none_value;
-    }
-    return declared_alike(c, f, false);
+    return virtual_namesakes(c, f).same;
 }
 
 /* the class a return type points or refers to */
@@ -227,7 +244,7 @@ void final_overriders(Class most_derived, const VirtualMember &member,
 {
     SubobjectPlace whole{.of = most_derived, .in = none_value, .within = 0};
     /* (nor an overrider that was refused: that error is enough) */
-    if (!declared_alike(most_derived, *member.function, true))
+    if (!namesakes(most_derived, *member.function, true).same)
         OverriderSearch(member).maximal(whole, out);
 }
 
