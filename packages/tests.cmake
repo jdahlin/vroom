@@ -26,10 +26,10 @@ if(VCPKG AND NOT MSVC)
   endfunction()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests, openttd, postgresql, skia and v8 test inside their install (the port runs the project's
-  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e`)
+  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8 and webkit-jsc test inside their install (the port runs the project's
+  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e`)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   # the ffmpeg program is a feature (the default ones are the libraries)

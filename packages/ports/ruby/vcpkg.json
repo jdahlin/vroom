@@ -1,0 +1,11 @@
+{
+  "name": "ruby",
+  "version": "4.0.9",
+  "description": "The Ruby interpreter with its standard library (psych for YAML), as a host tool: WebKit's source generators are Ruby programs",
+  "homepage": "https://www.ruby-lang.org",
+  "license": "Ruby OR BSD-2-Clause",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "libyaml"
+  ]
+}
