@@ -176,6 +176,8 @@ LANGUAGE_FEATURE(DefaultConstructibleLambdas, "default_constructible_lambdas", C
                  "default constructor and copy assignment operator")
 LANGUAGE_FEATURE(InitCapturePacks, "init_capture_packs", Cplusplus20, Never,
                  "P0780R2: an init-capture pack, ...identifier initializer")
+LANGUAGE_FEATURE(ConstexprPlacementNew, "constexpr_placement_new", Cplusplus26, Never,
+                 "P2747R2: a placement new-expression in a constant expression")
 LANGUAGE_FEATURE(ConstantCastFromVoidPointer, "constant_cast_from_void_pointer", Cplusplus26, Never,
                  "P2738R1: a cast from cv void* to a pointer to object is allowed in a "
                  "constant expression")
