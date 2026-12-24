@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The C++ front end's parser (src/frontend/cplusplus, through the driver:
 v++ -fcxx-dump=, src/frontend/cplusplus/dump/dump.h)
-against clang, on clang's parser tests (doc/PLAN-cxx-parse.md, V4-V6).
+against clang, on clang's parser tests.
 
 Tests: clang/test/Parser/*.cpp and clang/test/CXX/**/*.cpp of the
 llvm-project checkout src/scripts/fetch-testsuites.sh llvm makes (work/testsuites),

@@ -1,5 +1,5 @@
 /* c-type-table.cpp: the C type table the back end reads: C types of C++ types, a class as a C struct,
-   parameters, -g's names and enumerations (c-type-table.h; doc/PLAN-cxx-emit.md D4) */
+   parameters, -g's names and enumerations (c-type-table.h) */
 #include <algorithm>
 #include <array>
 

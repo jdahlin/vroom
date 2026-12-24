@@ -217,7 +217,7 @@ SYNTAX_NODE(CompoundRequirement, "compound-requirement", "expr.prim.req.compound
 SYNTAX_NODE(ReturnTypeRequirement, "return-type-requirement", "expr.prim.req.compound")
 SYNTAX_NODE(NestedRequirement, "nested-requirement", "expr.prim.req.nested")
 
-/* the extensions' (ext/VENDOR/, doc/PLAN-cxx-parse.md P9): the vendor and
+/* the extensions' (ext/VENDOR/): the vendor and
    the name its manual gives the construct, the subclause "ext.VENDOR" */
 SYNTAX_NODE(GnuAttributeSpecifier, "gnu-attribute-specifier", "ext.gnu")
 SYNTAX_NODE(GnuAttributeList, "gnu-attribute-list", "ext.gnu")

@@ -1,58 +1,53 @@
 # Inlining on VIR
 
-Status: **started** (2026-12-08): inlining on VIR for the functions the
-direct C++ builder makes (`-fvir-cxx=on`), `vir/inline.cpp`; the walker still
-inlines everything else.  Steps I0-I5 below.
+Status (2026-12-24): C++ inlines on VIR (`vir/inline.cpp`); C still inlines in
+the walker.  I2 is done for C++, I1 for the walker; I0, I3 and I4 for C, and the
+rest of I5 are open.
 
-## What is built (2026-12-08)
+## What is built
 
-- The callee is the saved VIR of a directly built function of the same unit,
-  as the front end made it (not optimized first, so no snapshot step and no
-  order between threads; its size may be, below); calls inside a copy are inlined in later rounds
-  (at most 8, the caller at most 12000 instructions).
-- Policy (`virbuild_inline_callee`, `codegen/vir/build-attempt.cpp`; from -O1 as clang, was -O2 alone): cost
-  (`vir::inline_cost`: instructions less parameters, jumps and own-slot
-  accesses) up to 30, 80 for `inline` and templates, 2000 for a static
-  function called once.  Doubling or halving moves Stockfish under 2%.
-- Measured cost (2026-12-24): a function above those limits and up to 1000 is
-  compiled as far as `simplify-again` before the unit's code generation
-  starts (`virbuild_inline_cost_measure`, on all its threads), and inlined
-  when at most 45 instructions are left, 65 of an `inline` one (clang's 225
-  and 325, of 5 an instruction).  What it calls is inlined there by the first
-  limits alone, so the measures need no order.  The measure (`vir::inline_optimized_cost`) counts
-  as LLVM does: an address's constant part and a bitcast are free, and the threshold is half as
-  much again for a callee of one block, 2.5 times for one mostly of vectors.  Skia at `-O1` with
-  that and `pmin`: instructions 1.227 to 1.198 times clang's, cycles 1.123 to 1.083; the vector
-  bonus is 0.3% of text (without it `conic-eval-tan0` is 1.83, with it 1.17).  Skia at `-O1`: cycles against
-  clang 1.47 to 1.31 times (with `lane-division`), text +1.6%, 3 to 7% more
-  instructions to compile; doubling the first limits instead: 1.32, text +10%.
-  Open: using the measured function as the copy (I2's snapshot), which would
-  pay the measure back.
-- Exceptions (I5's first half): at an invoke a callee's calls become invokes
-  of the same pad; a callee with pads of its own stays a call there.
-- Not inlined: variadic and noreturn callees, asm, labels' addresses, va_arg,
-  alloca, setjmp, musttail.
-- A function the allocator cannot lower after inlining (a value live into a
-  landing pad that needs a move on the unwind edge; three in Stockfish) is
-  built again without inlining.
-- Open: `-g` line rows (no direct building with `-g` yet), arguments' constants
-  in the cost, callees the direct builder declines, I0-I4 for C.
+- The callee is the saved VIR of a C++ function of the same unit, as the front
+  end made it (not optimized first, so there is no order between threads).  Calls
+  inside a copy are inlined in later rounds: at most 64 rounds, the caller at
+  most 40000 instructions (`codegen/vir/build-attempt.cpp`).
+- Policy (`virbuild_inline_callee`, same file), from `-O1`: cost
+  (`vir::inline_cost`: instructions less parameters, jumps and own-slot accesses)
+  against a limit: 30, 80 for `inline` functions and templates, 2000 for a
+  static function called once.  Doubling or halving them moves Stockfish under 2%.
+- A function above those limits and up to 1000 is measured: compiled as far as
+  `simplify-again` before the unit's code generation starts
+  (`virbuild_inline_cost_measure`), and inlined when at most 45 instructions are
+  left, 65 of an `inline` one (clang's 225 and 325, of 5 an instruction).  The
+  measure (`vir::inline_optimized_cost`) counts as LLVM's: addresses' constants and
+  bitcasts are free, the limit is half as much again for a callee of one block and
+  2.5 times for one mostly of vectors.  Skia at `-O1` (2026-12-24), cycles
+  against clang's: the measure with `lane-division` 1.47 to 1.31, text +1.6%, 3 to 7% more
+  instructions to compile (doubling the first limits instead: 1.32, text +10%); the bonuses for
+  one block and for vectors, with `pmin`, 1.123 to 1.083 (the vector bonus is 0.3% of text;
+  `conic-eval-tan0` 1.83 without it, 1.17 with it).  What a measured
+  function calls is inlined there by the first limits alone, so the measures need no
+  order.
+- Open: using the measured function as the copy (I2's snapshot), which would pay the measure
+  back.
+- Exceptions: at an `invoke` a callee's calls become invokes of the same pad; a
+  callee with pads of its own stays a call there.
+- Not inlined: variadic and noreturn callees, `asm goto`, labels' addresses,
+  `va_arg`, `alloca`, `setjmp`, `musttail`.
+- A round leaves the function uncanonical; `canon` runs once after the last one.
+- `-fvir-passes` neither names nor skips it: it runs before the pass table.
+- Open: the measured function as the copy, which would pay the measure back;
+  constant arguments in the cost.  A callee of the caller's recursion
+  group is not rejected (TODO.md).  `sites_find` and `expanded_size` are computed
+  again per call site and round.
 
-## Today
+## C today
 
 Inlining happens while the walker reads the AST (`walk_call_can_inline`,
-`walk_call_inline` in `codegen/walk/statement.cpp`): each copy is walked
-again into the caller's pre-IR and the passes then work on the whole.  A
-callee's size is its AST node count with what it inlines itself
-(`codegen_inline_size`, `codegen/prepass.cpp`): 150, 600 with a constant
-argument, 4000 for a static function called once.
-
-clang inlines on IR, callees first: each function is optimized, then its cost
-(instructions that remain, minus what the call's arguments would fold) is
-weighed against a threshold (225; 325 `inline`; 250 at `-O3`; 3000 hot call
-site, with a profile or block frequencies; 45 cold; +50% single block; up to
-+150% vector code; 15000 for the last call of a static function; 5 per
-instruction, 25 per call).
+`walk_call_inline` in `codegen/walk/statement.cpp`): each copy is walked again
+into the caller, and the passes then work on the whole.  A callee's size is its
+AST node count with what it inlines itself (`codegen_inline_size`,
+`codegen/prepass.cpp`): 150, 600 with a constant argument, 4000 for a static
+function called once.
 
 ## What gcc and clang do
 
@@ -134,13 +129,13 @@ compile time**.  If the goal is Stockfish's speed alone, do I1 and stop.
 
 ## Design
 
-A pass early in the pre-IR pipeline (after `dead-params`, before `unroll`)
-replaces a call with a copy of the callee's pre-IR.
+For C as for C++: a step in front of the pass table replaces a call with a copy
+of the callee's VIR.
 
 - **Order.** Callees first, over the recursion groups `codegen_inline_search`
   already computes (Tarjan).  No inlining within a group.
 - **Callee form.** After a function's clean-up passes (through
-  `simplify-again`), a candidate's pre-IR is saved as a relocatable snapshot:
+  `simplify-again`), a candidate's VIR is saved as a relocatable snapshot:
   blocks, instructions, `extra` lists, slots, constants by value.  A splice
   renumbers values, blocks and slots and re-makes the constants (they are
   hash-consed per thread).  Symbol references are unit-wide already.
@@ -157,7 +152,7 @@ replaces a call with a copy of the callee's pre-IR.
   for hotness.
 - **Stays in the walker.** `always_inline`, and whatever needs the argument as
   source: `__builtin_constant_p`, asm `i` operands (the kernel depends on
-  both), `__builtin_object_size`.  Also the `-O1` direct emitter's inliner.
+  both), `__builtin_object_size`.
 - **Not inlined at first.** Callees with `setjmp`, `alloca`/VLAs, inline asm
   with labels, `va_start`, computed goto, or other target features than the
   caller; a callee VIR cannot build stays a call.
@@ -179,31 +174,12 @@ replaces a call with a copy of the callee's pre-IR.
 
 | Step | Content | Done when |
 |---|---|---|
-| I0 | `src/scripts/inline-measure.py`: the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
+| I0 | A measurement (to be written): the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
 | I1 (done: the loop-depth limit, `WALK_INLINE_VIR_OUTSIDE_LOOP_MAX`) | Tune the walker's policy: a limit for `inline` and one for others, loop depth of the call site | no benchmark slower, SQLite text not larger; a table in this file |
-| I2 (built for directly built C++, see below the table; the gate below is the original) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
+| I2 (done for C++) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
 | I3 | Any control flow, loops, slots, calls (bottom-up) | I2's gate, `inline` suite |
 | I4 | Cost model on snapshots; the walker keeps only the list above | speed no worse on every benchmark, SQLite text and compile instructions lower than today |
 | I5 | Exceptions, debug rows | `vcc-eh`, `vcc-dwarf`, `cxx-run` |
-
-I2 as built: any callee shape listed in "What is built", run before the pass
-table and not as a row of it, so `-fvir-passes` neither names nor skips it;
-`-fvir-verify` checks after all rounds, not after each splice.  A callee of
-the caller's recursion group is not rejected (`TODO.md`).
-
-One canon per function (2026-12-10): a round renames the operands
-(`Editor::rename`) and leaves the function uncanonical, the next round scans
-the blocks (not the index range) and `inline_calls` runs `canon` once after
-the last round; with debug values each round still canonicalises.  Before, a
-chain of one-line callees (`vir-direct-worklist-deep-chain`, 8 rounds a
-function) paid `canon` and the dominators at every level.  Measured at -O2,
-user instructions of `v++ -x c++ -c`: that test 476.9 M -> 448.5 M (-6.0%),
-every 12th test of `src/test/cxx/run` 1869.8 M -> 1867.7 M (-0.1%).  Output
-is byte-identical on the C suites (35670 outputs, `vcc-same.py`) and on 2425
-of 2426 C++ run tests at -O2 and -O3; the one other
-(`deferred-specialization-required-complete`) has the same VIR with two blocks
-in another order, because `canon` keeps the array order when it can and the
-array now carries the rounds' appended blocks differently.
 
 Stop after I2 if the splice's compile cost is not clearly below the walker's
 second walk of the same callee.

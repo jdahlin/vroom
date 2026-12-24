@@ -1,5 +1,5 @@
 /*
- * Allocated VIR to arm64 records (PLAN-vir.md V4, SPEC-vir.md 15.3): the
+ * Allocated VIR to arm64 records (SPEC-vir.md 15.3): the
  * registers arm64 offers the allocator, the fixed operands of calls,
  * parameters and returns, then one pass over the blocks that writes the
  * emitter's records with the allocated registers, the edits and the edges'

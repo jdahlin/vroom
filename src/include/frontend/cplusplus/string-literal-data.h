@@ -4,7 +4,7 @@
 /*
  * The bytes of a string literal or a predefined name ([lex.string],
  * [dcl.fct.def.general]/8): the code units little-endian, the terminator
- * included, from the analysis alone (doc/PLAN-cxx-emit.md U3).
+ * included, from the analysis alone.
  */
 
 #include "frontend/cplusplus/sema.h"

@@ -1,5 +1,5 @@
 /*
- * link-mingw.c: `vcc x.c -o x.exe` for x86_64-w64-mingw32 (PLAN-win64.md WIN5/WIN8): compile each
+ * link-mingw.c: `vcc x.c -o x.exe` for x86_64-w64-mingw32 (PLAN-win64.md WIN5): compile each
  * source with driver_job_run to a temporary object next to the output, then link with vlink and the
  * line clang's MinGW toolchain gives ld.lld (`clang -###`), with vcc's run-time library libvccrt.a where
  * clang has compiler-rt's builtins, and never libgcc or libunwind.

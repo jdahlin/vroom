@@ -1,7 +1,7 @@
 # Beginner C diagnostic repair tests
 
 One directory per mistake, 25 in all: the practical teaching targets, not a measured frequency
-ranking.  The learner research is in [compiler-onboarding.md](../../../doc/compiler-onboarding.md).
+ranking.
 
 ## Files of a case
 

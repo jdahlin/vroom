@@ -31,9 +31,11 @@ The compiler driver is `v++`: one compile job per process, clang's command line.
 | SQLite 3.50.4, compile `sqlite3.c` for x86-64 Windows | 12.9 s | 0.60 s | **22×** |
 | Linux 7.4-rc2, compile 36,269 arm64 kernel and module objects (compiler CPU time) | 14,304 s | 503 s | **28×** |
 
-**SQLite.** Both builds produced the same verification hash in SQLite’s `speedtest1`. Under Wine, the vcc binary took 1.15× as long to run that test as the Clang binary. [SQLite benchmark notes](doc/PLAN-win64.md#win8-2026-11-14-zlib-sqlite-and-ffmpegs-c-fallbacks-by-vccs-own-toolchain-under-wine)
+**SQLite.** Both builds produced the same verification hash in SQLite’s `speedtest1`. Under Wine, the vcc binary took 1.15× as long to run that test as the Clang binary (2026-11-14).
 
 **Linux.** On a Ryzen 7 9700X, six vcc workers compiled the same object jobs Clang built from an arm64 configuration derived from `allmodconfig`. The vcc batch took 84 s of wall time. This run ended at object emission.
+
+Both were measured on 2026-11-15. Code generation has changed a lot since, and neither run is recorded again.
 
 For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian.
 
@@ -41,20 +43,17 @@ For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1
 
 [doc/BUILDING.md](doc/BUILDING.md) describes the CMake presets, options and tests.
 
-Build with clang on Apple Silicon or Linux (arm64 or x86-64). To compile and run a native C program:
+Build with clang on Apple Silicon or Linux (arm64 or x86-64). To compile and run a C program on x86-64 Linux:
 
 ```sh
 (cd src && cmake --preset vcc && cmake --build --preset vcc)
-case "$(uname -s)" in
-  Linux) export PATH="$PWD/build/linux/src:$PATH" ;;
-  Darwin) export PATH="$PWD/build/src:$PATH" ;;
-esac
+export PATH="$PWD/build/linux/src:$PATH"   # build/src on macOS
 echo 'int main(void) { return 0; }' > foo.c
 v++ -o main foo.c
 ./main
 ```
 
-Native Linux linking uses the host glibc development files and, on arm64 Linux, the system linker. Run `v++ --help` for compiler options.
+`v++` links by itself on x86-64 Linux (against the host's glibc development files) and for MinGW-w64. For the other targets it makes objects (`-c`); link those with the platform's linker. Run `v++ --help` for compiler options.
 
 ### Building on Windows
 
@@ -65,15 +64,16 @@ vcc builds with MSVC (`cl`) on Windows x64 with the same commands as on Linux an
 cd src
 cmake --preset vcc
 cmake --build --preset vcc
-ctest --preset vcc
 ```
+
+Then `vtest --tests` from the build directory runs the tests ([TESTING](doc/TESTING.md)).
 
 What has to be installed, each on `PATH` (CI's `windows-2025` runner has all four):
 
 | Tool | Version | Why |
 | --- | --- | --- |
 | Visual Studio or Build Tools with the C++ x64 tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) | VS 2022 or later; 14.52 (VS 18) is what we test | `cl`, `link`, the Windows SDK; found through `vswhere` |
-| CMake | 3.25 or later | the build and `ctest` (presets, workflow presets) |
+| CMake | 3.25 or later | the build (presets, workflow presets) |
 | Ninja | any recent | the generator the presets name |
 | Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
 
@@ -91,10 +91,12 @@ python3 src/scripts/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --t
 
 The targets are arm64 and x86-64 Linux (ELF), macOS arm64 (Mach-O) and Windows x64: `x86_64-pc-windows-msvc` ([doc/PLAN-msvc.md](doc/PLAN-msvc.md)), and MinGW-w64, whose CI jobs run by hand only ([doc/PLAN-win64.md](doc/PLAN-win64.md)).
 
-- **C++.** The C++ front end is the main focus and is roughly 90% done; what it does not handle yet is a compile error with the reason, never a silent miscompile.
-- **C.** The C front end is in maintenance. The preprocessor matches clang token for token on kernel translation units; macro dumps, dependency lists, include traces and line markers have byte-for-byte checks.
-- **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer. This part is in the middle of large refactorings. [VIR specification](doc/SPEC-vir.md)
-- **Programs that build.** PostgreSQL, SQLite, zlib and FFmpeg build with vcc.
+What is implemented, module by module, with test numbers and known gaps: **[doc/STATUS.md](doc/STATUS.md)**.
+
+- **C++.** The main focus. The semantic analysis is being rewritten (`-fsema2`, C++20 and later); the older one is the default until the new one can replace it. What the front end does not handle yet is a compile error that says why.
+- **C.** Maintained. The preprocessor is compared with clang token for token on the kernel's translation units.
+- **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer ([specification](doc/SPEC-vir.md), [levels and passes](doc/OPTIMIZATION.md)).
+- **Programs that build.** Real projects are vcpkg ports in [packages/](packages/), built by `v++` and running their own tests: SQLite, FFmpeg, Stockfish, OpenTTD, V8, PostgreSQL, Skia and libraries they need.
 - **Diagnostics.** vcc supports clang-compatible locations and flags, JSON, SARIF and HTML output, plus `--fix` and `--explain ID`.
 
 ## Tests
@@ -109,13 +111,11 @@ build/linux/src/vtest vir -j 6     # the IR parser, printer and verifier
 build/linux/src/vtest --check all --check  # source checks
 ```
 
-Tests are CMake's: configure and build as above, then run them with CTest from `src/`:
+All of them, or one group:
 
 ```sh
-cd src
-cmake --preset vcc && cmake --build --preset vcc
-ctest --preset vcc                 # every test in src/tests.cmake
-ctest --preset x86                 # one label (x86, vtest, vir); or ctest --test-dir ../build/cmake/vcc -L vtest -R NAME
+build/linux/src/vtest --tests -L fast -j 6       # the fast ones
+build/linux/src/vtest --tests --preset x86       # what one CI job runs
 ```
 
 A new test is a `vcc_test(...)` line in [src/tests.cmake](src/tests.cmake); programs a test compiles and runs go through vtest (one build process, one run process, see [contributor notes](AGENTS.md)).
@@ -124,7 +124,7 @@ Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target; all its jobs are required checks on `main`.
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job but the macOS ones is a required check on `main`.
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
@@ -132,8 +132,8 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 Linux suites, natively |
 | [macos](.github/workflows/macos.yml) | macOS | Mach-O, arm64 macOS |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
-| [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, `ctest` |
-| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target |
+| [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
+| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target; off today |
 | [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
 
 Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).
@@ -148,7 +148,7 @@ Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [
 | `src/as/`, `src/obj/`, `src/ld/` | assembler, in-memory object, linker |
 | `src/diag/` | the diagnostics engine |
 | `src/driver/` | compile jobs |
-| `src/bin/<prog>/` | each program's `main`: `vcc` (shim), `v++`, `vasm`, `lextest`, `virtest`, `viralloc` |
+| `src/bin/<prog>/` | each program's `main`: `v++`, `vasm`, `vbuild`, `vtest`, `virtest`, `viralloc`, `lextest` |
 | `src/include/` | the headers modules share, at their module's path (`common/region.h`, `frontend/pp/pp.h`) |
 | `src/common/`, `src/port/` | shared data structures; host-specific code |
 | `src/headers/` | vcc's own `<arm_neon.h>`, `<stdatomic.h>`, ... |
@@ -160,23 +160,23 @@ Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [
 | `src/third_party/` | vendored data the build reads (clang's builtin tables) |
 | [src/scripts/](src/scripts/) | harnesses: parity against clang, test runners, benchmarks, kernel build and boot |
 | [.github/ci/](.github/ci/), [src/scripts/env/](src/scripts/env/) | CI scripts, kernel configs and the Linux/macOS environments |
-| [doc/](doc/) | plans, specs, research notes and reviews ([index](doc/README.md)) |
+| [packages/](packages/) | real projects as vcpkg ports, built by `v++` |
+| [doc/](doc/) | status, plans, specifications and research ([index](doc/README.md)) |
 
 Most directories under `src/` have their own README.
 
-[AGENTS.md](AGENTS.md) has the full per-file map.
+[src/README.md](src/README.md) has the file map.
 
 ## Documentation
 
 All documentation (plans, status notes, specs, research notes and agent
 notes) is in English.
 
-- [PLAN-cxx-sema.md](doc/PLAN-cxx-sema.md): the C++ front end
+- [STATUS.md](doc/STATUS.md): what is implemented, and what is not
 - [PLAN-release.md](doc/PLAN-release.md): what vcc 1.0 is and its release gates
-- [PLAN-vir.md](doc/PLAN-vir.md), [SPEC-vir.md](doc/SPEC-vir.md): the SSA IR
-- [PLAN-x86.md](doc/PLAN-x86.md), [PLAN-diag.md](doc/PLAN-diag.md): further targets and diagnostics
-- `doc/RESEARCH-*.md`: preprocessor, VIR, register allocation, vectors, diagnostics
-- [TEST.plan](doc/TEST.plan): external C test suites and how vcc is validated against them
+- [PLAN-sema2-migration.md](doc/PLAN-sema2-migration.md): the rewrite of the C++ analysis
+- [SPEC-vir.md](doc/SPEC-vir.md), [OPTIMIZATION.md](doc/OPTIMIZATION.md): the SSA IR and the optimizer
+- [doc/README.md](doc/README.md): every document
 - [TODO.md](TODO.md): what is left before a production compiler, each item with its validation
 
 ## License

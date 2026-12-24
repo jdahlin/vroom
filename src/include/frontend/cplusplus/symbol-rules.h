@@ -3,8 +3,7 @@
 
 /*
  * When an entity has a symbol at all and which variant of a constructor or
- * destructor a use names, from the analysis alone (doc/PLAN-cxx-emit.md
- * U2a).  What each refusal says and what the lowering does with it stays
+ * destructor a use names, from the analysis alone.  What each refusal says and what the lowering does with it stays
  * with the caller.
  */
 

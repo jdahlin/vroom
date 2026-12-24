@@ -1,5 +1,5 @@
 /* The function as the walker builds it, straight in VIR: instructions, constants, blocks and
-   terminators (PLAN-vir.md V2). */
+   terminators. */
 #include "port/jump.h"
 #include "common/attributes.h"
 #include "common/literal.h"

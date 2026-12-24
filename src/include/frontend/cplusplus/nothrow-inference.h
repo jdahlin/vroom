@@ -5,7 +5,7 @@
  * [except.spec]/5 (LLVM's nounwind inference): the functions defined in the
  * unit that cannot throw though not declared so: no throw of their own and
  * every call to a function that cannot either.  From plain records, so
- * both lowerings can use it (doc/PLAN-cxx-emit.md U4).
+ * both lowerings can use it.
  */
 
 #include "frontend/cplusplus/sema.h"

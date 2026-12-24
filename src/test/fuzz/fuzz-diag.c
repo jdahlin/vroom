@@ -1,5 +1,5 @@
 /*
- * fuzz-diag: the diagnostic renderers (PLAN-diag.md D4, layer 8) on random
+ * fuzz-diag: the diagnostic renderers on random
  * records over random text.
  *
  * The input is a control part and a source file, split at the first \x01:

@@ -3,7 +3,7 @@
 
 /*
  * What an entity's GNU attributes and exception specification ask of its
- * symbol, from the analysis alone (doc/PLAN-cxx-emit.md U2b).
+ * symbol, from the analysis alone.
  */
 
 #include "frontend/cplusplus/sema.h"

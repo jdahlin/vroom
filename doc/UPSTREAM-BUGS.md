@@ -10,7 +10,7 @@ shows it, the exact version and command, and how it affects a harness.
 
 ## 1. SemaCXX/using-decl-templates.cpp: segmentation fault
 
-Noted in `src/scripts/cxx-sema.py` (`check`): the harness compares only up to the
+Noted in `vtest cxx-sema` (`check`): the harness compares only up to the
 place clang crashed.  Not re-checked or reduced here.
 
 ## 2. Recursive noexcept specification: stack overflow, segmentation fault
@@ -32,14 +32,14 @@ it does with a small `-ftemplate-depth`.  g++ reports the depth.
 In the suite this is `SemaTemplate/instantiation-depth.cpp -std=c++11
 -DNOEXCEPT` (the harness does not pass the test's `-ftemplate-depth=5`).
 Where clang crashes, line 21 on is not compared; where it does not (the
-premerge run of 2026-11-25 on jdahlin/vroom#594), `cxx-sema.py --check`
+premerge run of 2026-11-25 on jdahlin/vroom#594), `vtest cxx-sema --check`
 failed with a new "we accept" at `instantiation-depth.cpp:21`: vcc accepted
 the program, which the crash hid.  vcc now refuses this self-growing shape
 ([temp.inst]/15's deferred specifications are still not instantiated).
 
 ## Related: warning analysis
 
-`src/scripts/cxx-sema.py` also notes that clang 23's `-Wthread-safety` crashes on
+`vtest cxx-sema` also notes that clang 23's `-Wthread-safety` crashes on
 SemaCXX/warn-thread-safety-analysis.cpp; the harness retries without the
 `-W` options.  Not re-checked here.
 

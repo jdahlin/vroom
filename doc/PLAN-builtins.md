@@ -1,5 +1,7 @@
 # Builtin coverage for C and C++
 
+(Scripts named here that are no longer in the tree: `cxx-fe-bench.py`.)
+
 Implement the builtin and intrinsic families exposed for arm64 Linux and Darwin,
 x86-64 Linux and MinGW, in C and C++. Track wasm separately while it is disabled
 by default. Inventory pinned Clang and GCC releases, their public headers, and
@@ -101,7 +103,7 @@ and SME share scalable type and name expansion. The reader treats NEON
 header bodies as opaque DAGs. Their presence determines whether a
 record emits a compiler builtin.
 
-`make -C src -j 6 clang-builtin-reader-check` checks the sorted spelling
+`(cd src && cmake --build --preset vcc --target clang-builtin-reader)-check` checks the sorted spelling
 set for each table against a digest captured from the pinned LLVM
 revision. The common, x86, x86-64 and AArch64 record-based tables export
 prototype templates, type substitutions, feature guards, language and
@@ -117,125 +119,6 @@ The reader is a C++20 self-hosting workload. Its host build uses the C++
 standard library. A v++ syntax check with GCC 15's C++ include paths
 currently stops in `type_traits` and `shared_ptr_base.h`; building and
 running the reader with v++ remains a milestone.
-
-## First registry migration
-
-The first shared table covers 30 fixed-signature integer spellings in
-the integer registration table generated under `$(OUT)/generated/include/frontend/`.
-C uses each row's ABI-relative signature and AST ID. C++ uses the same
-signature via the C AST builder and the row's named fold operation. Both
-frontends exercise the generated independent constant and runtime cases.
-The generator also emits 13 target-specific registrations for x86 CRC
-and add-carry, AArch64 bit operations, and scalar FP16 add and subtract.
-These rows use explicit vroom dispatch IDs and derive spellings and
-prototype codes from the pinned inputs.
-
-```sh
-make -C src -j 6 builtin-registrations
-make -C src -j 6 clang-builtin-reader-check
-vtest builtins -k stub/
-```
-
-Generated C stubs cover the inventoried `__builtin_*` spellings on their
-table's architecture. They use a sorted suffix pool and packed offsets,
-consulted only when ordinary builtin and library lookup fail. A stub
-reports that the builtin is unimplemented. The table adds no feature
-query claims or per-TU registrations. Normal builds consume the generated
-includes from `$(OUT)/generated/include/`; no generated registration or
-stub include is checked in. The compiler build first builds the host reader,
-then generates these includes as dependencies of the C and C++ frontend
-objects. The TableGen inputs and generator are dependencies, so an upstream
-table or generator change regenerates the output. The test fixture remains
-checked in for now; moving generated test output to the build tree is a
-separate harness change.
-The C frontend now folds fixed-width bit reversal and rotation in
-constant expressions. The shared walker also lowers the fixed-width
-rotations for x86-64. The arity check requires rejection of too-few and
-too-many calls for all 30 rows in both languages.
-
-Fixed-signature population counts are the starting case.
-Clang describes these with one templated record. In vroom, the C table
-records three spellings and signatures, the C++ registry lists all three
-again for call checking and folding, and the code generators dispatch
-all three IDs. The shared walker already gets the machine operand width
-from the converted operand. The registry should preserve that property.
-
-## Executable builtin bodies
-
-Clang's [TableGen emitter](https://github.com/llvm/llvm-project/blob/main/clang/utils/TableGen/ClangBuiltinsEmitter.cpp)
-generates registration data from builtin names, prototypes, attributes and
-target features. Executable behavior lives elsewhere. For example,
-[Clang's AVX header](https://github.com/llvm/llvm-project/blob/main/clang/lib/Headers/avxintrin.h)
-implements `_mm256_add_ps` with ordinary vector addition and calls a target
-builtin for `_mm256_addsub_pd`. Clang's
-[builtin lowering](https://github.com/llvm/llvm-project/blob/main/clang/lib/CodeGen/CGBuiltin.cpp)
-maps the population count spellings to the same LLVM intrinsic.
-
-In vroom, put executable definitions in ordinary C functions grouped by
-family, such as `builtins-math.c`, `builtins-x86.c` and
-`builtins-x86-avx.c`. Keep the Clang tables as the source of public names,
-types and feature gates. A small vroom mapping binds names to C functions
-or shared compiler primitives. The generator can resolve aliases and
-typed variants into those bindings at build time. Adding a C body should
-require its definition and binding, without adding a builtin ID or switch
-arm. Generate the combined registration and body inputs under the build
-directory.
-
-Parse each needed body once in the target's type environment and substitute
-its typed AST at the call. Bind converted arguments to fresh locals so each
-is evaluated once, and remap locals when cloning the body. Expand before
-constant evaluation and optimization so C and C++ can share the bodies and
-calls can expand at `-O0`. Keep argument constraints such as AVX immediate
-ranges in metadata and validate them at the call site. Compiler primitives
-remain available to C bodies for operations that need target instructions
-or compiler state.
-
-VIR lowering lives in `src/codegen/vir/builtins-*.cpp` by family.
-`builtins-bit.cpp` binds the existing integer bit builtin IDs to lowering
-functions that emit VIR. The population count and parity bindings share the
-same population count helper, including its baseline x86 expansion.
-
-Start with a fixed signature and a single return expression. Check type
-conversion, repeated parameter references with side effects, constant
-evaluation and absence of a helper call at `-O0` before extending the
-substitution to local declarations and general control flow.
-
-[Clang's population-count definitions](https://github.com/llvm/llvm-project/blob/5b10d2d74929eae78912771222c9855af97496f4/clang/include/clang/Basic/Builtins.td#L738)
-
-| Spelling | Converted argument | Result | Operation |
-| --- | --- | --- | --- |
-| `__builtin_popcount` | `unsigned int` | `int` | Population count |
-| `__builtin_popcountl` | `unsigned long` | `int` | Population count |
-| `__builtin_popcountll` | `unsigned long long` | `int` | Population count |
-
-Store the public spelling and prototype on the variant. Store the semantic
-operation and its fold on the family. Resolve the argument type in each
-frontend before folding or constructing the AST. For example, the width of
-`unsigned long` is 64 bits on the supported Linux and Darwin targets and
-32 bits on MinGW. A test with `1ULL << 40` passed to `__builtin_popcountl`
-should fold to 1 on LP64 and 0 on MinGW. Cover the same conversion with a
-runtime operand, and check in C and C++ that an argument with side effects
-is evaluated once. Exercise direct codegen and VIR with the existing
-target test tooling.
-
-Generate adapters for the existing C and C++ lookup entry points and keep
-the existing AST IDs for this first migration. This lets the new
-definition prove that it can replace duplicated frontend registration
-while the current ABI and backend paths remain testable. Check C++ calls
-through template instantiation, constant evaluation and runtime lowering,
-and compare feature queries before and after the migration. Consolidate
-backend dispatch only once the shared description preserves those results.
-Use `__builtin_popcountg` as the follow-up that exercises a type-generic
-operand without the fixed-prototype conversion.
-
-The upstream inventory and vroom's registry have separate update paths.
-Clang's records contain useful spelling, prototype, attribute and feature
-information, and some records delegate their type checking to Clang's
-handwritten Sema. A TableGen enumerator establishes inventory membership.
-Vroom's registry entries must point to vroom's own checking and lowering;
-only those entries can contribute implemented support to the coverage
-ledger. Retain original Clang table membership so revisions can be
-compared even when multiple records generate the same spelling.
 
 ## Implementation steps
 
@@ -290,7 +173,7 @@ With a built v++ and Clang on PATH, run:
 ```sh
 src/scripts/vcc-builtins.py --all-targets --language c --language c++ --json
 src/scripts/vcc-builtins.py --target x86_64-linux-gnu --flag=-mavx2 --language c++
-make -C src -j 6 clang-builtin-reader
+(cd src && cmake --build --preset vcc --target clang-builtin-reader)
 src/scripts/vcc-builtins.py --clang-vendored --all-targets --language c --language c++ --json
 src/scripts/vcc-builtins.py --llvm-source /path/to/llvm-project --all-targets --language c --language c++ --json
 ```
@@ -315,11 +198,10 @@ Run the typed sample probes and the execution tests separately.
 
 ```sh
 src/scripts/vcc-builtins.py --clang-vendored --sample-calls
-src/scripts/vcc-ctests.py -j 6 --suite vcc 'builtin-'
+vtest vcc -j 6 -k builtin-
 vtest vcc -j 6 -k 'builtin-popcount-abi or builtin-x86-addcarry or x86_crc32 or x86_sse_builtins'
 vtest cxx-run -j 6 -k gnu-builtin-constexpr-integers
 vtest cxx-run -j 6 -k shared-integer-builtins
-src/scripts/vcc-builtins.py --check-integer-arity
 ```
 
 The sample probe builds two typed C calls per upstream table at each
@@ -442,7 +324,7 @@ to) and the `body` flag on the spelling's row in the builtin table.
   measured on sqlite3.c (`v++ -O2 -w -c`, user instructions, three runs each):
   3.9651 / 3.9654 / 3.9665 G before, 3.9680 / 3.9644 / 3.9643 G after (noise
   +-0.05 %); best-of-five wall time 453 ms both ways at -O2, 127 / 125 ms at
-  -O0.  `src/scripts/cxx-fe-bench.py` over the 764 common programs: -0.39 % (budget
+  -O0.  `cxx-fe-bench.py` over the 764 common programs: -0.39 % (budget
   +0.5 %).
 - **Moved so far.**  `__builtin_addc{,b,s,l,ll}` and `__builtin_subc*` (statement
   expression with an out-parameter; arm64 keeps its adds/adcs lowering),
@@ -513,48 +395,15 @@ and the `fprintf`/`fscanf` family whose `FILE *` is not decoded. Known
 violations are in `src/test/builtins/consistency-failures.txt` (`--check`:
 no new line, no line that passes now; `--bless` rewrites it).
 
-| invariant | known lines |
+| invariant | known lines (2026-12-24) |
 | --- | --- |
-| claimed-not-callable (`__has_builtin` 1, call rejected) | 16 |
-| c-only-callable (callable in C, rejected in C++) | 26 |
-| not-compiled (callable, `-c` fails at -O0/-O1/-O2) | 105 |
-| crash (v++ dies on the call) | 0 |
-| constexpr-claimed-not-folded (`__has_constexpr_builtin` 1, no fold) | 58 |
-| constexpr-folds-unclaimed (folds, claim 0) | 0 |
-| fold-c-only / fold-cxx-only (folds in one language only) | 4 / 2 |
+| claimed-not-callable (`__has_builtin` 1, call rejected) | 10 |
+| c-only-callable (callable in C, rejected in C++) | 7 |
+| not-compiled (callable, `-c` fails at -O0/-O1/-O2) | 3 |
+| crash; constexpr-claimed-not-folded; constexpr-folds-unclaimed; fold-c-only | 0 |
+| fold-cxx-only (folds in C++ only) | 2 |
 
 Each step that fixes a violation removes its lines in the same commit.
-
-The remaining `constexpr-claimed-not-folded` lines are calls clang cannot
-fold either, in the shape the probe writes them (clang answers 1 for them):
-a cast of an infinity or NaN to `long` (`inf`, `huge_val`, `nan` and their
-`f`/`l`/`s` forms), the overflow builtins with a null result pointer, and the
-wide string functions on a null pointer.  `fold-c-only` is `fabsl` and
-`copysignl` (the C++ front end has no long double constexpr variable); `fold-cxx-only` is `__builtin_is_constant_evaluated`,
-which vcc's C accepts and does not fold.  In the C++ probe of the folds a
-line that vcc refuses ("the rules of ... are not implemented yet") is
-reported only in a translation unit with no other error, so the lines
-without an error are probed again together until a unit has none
-(`probe(..., refusals=True)`); without that a refused fold looks ok.  The
-`-fsyntax-only` call probes use it too (a refused call used to look callable
-whenever its batch held another error: claimed-not-callable 3 -> 16,
-c-only-callable 6 -> 26, not-compiled 249 -> 177, fold-c-only 10 -> 4, as the
-AArch64 `_Float16` add/subtract and `__builtin_stdc_rotate_*` are now
-recognised as not callable in C++).  The `-c` probes bisect to single lines,
-so they never hid a refusal.
-
-### Demand
-
-`src/scripts/vcc-builtins-demand.py` counts the builtins and intrinsics that real
-code references (the kernel tree, PostgreSQL, SQLite, zlib, FFmpeg, Skia,
-nlohmann/json, TSVC and libc++'s headers; a comment- and string-skipping
-scan, with `_mm*`/NEON intrinsics mapped to the builtins clang's own headers
-call for them), classifies each name with v++ (consistent, known failures,
-stub, unknown) and writes [`builtins-demand.md`](builtins-demand.md): a
-summary per project, the "next 30" blocked names by family and the per-project
-lists, ranked by number of projects then references.  The next implementation
-step works from it.  It is regenerated by hand (its inputs are in `work/` and
-LLVM 23, not in the checkout, so there is no `--check`).
 
 ### The fold table
 
