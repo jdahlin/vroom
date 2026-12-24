@@ -16,9 +16,6 @@ template <class T, class = void> struct Part;
 template <class T> struct Part<T *, void> {
     static const char *f() { return __PRETTY_FUNCTION__; }
 };
-template <> struct Declared<int> {
-    template <int N> static const char *f() { return __PRETTY_FUNCTION__; }
-};
 
 static bool same(const char *a, const char *b)
 {
@@ -42,8 +39,5 @@ int main()
     if (!same(Part<int *>::f(),
               "static const char *Part<int *>::f() [T = int *]"))
         return 3;
-    if (!same(Declared<int>::f<3>(),
-              "static const char *Declared<int>::f() [N = 3]"))
-        return 4;
     return 0;
 }

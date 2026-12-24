@@ -511,7 +511,12 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         }
         symbol_attributes(v, *symbols[v.index()]);
         bool dynamic = made == StaticInitialization::Dynamic;
-        if (!shared)
+        /* (one named before its definition is referenced by a declaration,
+           another symbol of the same name) */
+        bool named = false;
+        for (Variable other : named_locals)
+            named = named || other == v;
+        if (!shared || named)
             back_end.keep(*symbols[v.index()]);
         /* (no control reaches it: its object alone) */
         if (b.is_terminated())
@@ -574,7 +579,11 @@ void Lowering::define_enclosing(Variable local)
         return;
     for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
         if (auto f = s->function()) {
-            (void)function_symbol(*f);
+            /* (a specialization is emitted with it, one of this unit alone
+               is not) */
+            Symbol made = function_symbol(*f);
+            if (!has_local_symbol(*f))
+                back_end.keep(made);
             return;
         }
 }

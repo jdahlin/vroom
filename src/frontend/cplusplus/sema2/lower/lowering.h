@@ -1383,6 +1383,9 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* the parameters' entries of `live`: not destroyed before that call
+       ([impl.clang]; [except.terminate]/2 leaves it to the implementation) */
+    uint32_t parameters_live = 0;
     /* the next call made is a musttail return's */
     bool pending_tail = false;
     /* an array or class object among its variables, which -fstack-protector

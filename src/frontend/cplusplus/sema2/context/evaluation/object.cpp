@@ -1110,27 +1110,31 @@ bool Evaluator::under_construction(ConstantAddress at, Class c) const
 }
 
 /* [dcl.type.cv]/4: whether a subobject of the `root` that `at` points into,
-   which `at` is or is in, is const (`root` itself aside) */
+   which `at` is or is in, is const (`root` itself, or the elements of a root
+   that is an array, aside).  [class.ctor]/5: const semantics "are not applied
+   on an object under construction", whatever const object it is part of */
 bool Evaluator::in_const_part(ConstantAddress at, Type root) const
 {
     uint32_t left = at.offset();
     Type type = root;
+    bool constant = false;
     for (bool whole = true;; whole = false) {
-        auto c = type.as_class();
-        if (!whole && type.is_const() &&
-            !(c &&
-              under_construction(at.at_offset(at.offset() - left, false), *c)))
-            return true;
-        if (auto array = type.as_array()) {
+        /* ([basic.type.qualifier]/3: an array is as const as its elements) */
+        while (auto array = type.as_array()) {
             type = array->element();
             auto layout = context.layout(type);
             if (!layout || !layout->size)
-                return false;
+                return constant;
             left %= static_cast<uint32_t>(layout->size);
-            continue;
         }
+        auto c = type.as_class();
+        if (c &&
+            under_construction(at.at_offset(at.offset() - left, false), *c))
+            constant = false;
+        else if (!whole && type.is_const())
+            constant = true;
         if (!c || c->key() == ClassKey::Union)
-            return false;
+            return constant;
         Optional<Type> inner;
         uint32_t begins = 0;
         for (BaseClass base : c->bases()) {
@@ -1153,7 +1157,7 @@ bool Evaluator::in_const_part(ConstantAddress at, Type root) const
             }
         }
         if (!inner)
-            return false;
+            return constant;
         type = *inner;
         left -= begins;
     }

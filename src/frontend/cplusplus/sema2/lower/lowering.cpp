@@ -717,6 +717,7 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
     if (context.microsoft_layout())
         for (uint32_t end = live.size(); mark + 1 < end; mark++, end--)
             std::swap(live[mark], live[end - 1]);
+    parameters_live = live.size();
 }
 
 void Lowering::sized_parameter(Variable of, uint8_t object_size, Value size,
