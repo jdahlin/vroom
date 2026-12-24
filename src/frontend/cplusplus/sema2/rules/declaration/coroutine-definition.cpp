@@ -16,6 +16,7 @@
 #include "../class/member-lookup.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include "../template/templates.h"
 
@@ -284,19 +285,11 @@ Checked CoroutineRules::promise_constructed(Function function, Class promise)
     bool viable = false;
     if (!values.empty()) {
         OverloadResolution resolution(context, where, constructor, values);
-        TemplateRules templates(context);
-        for (Declaration d :
-             context.lookup_in(promise.members(), constructor)) {
-            auto candidate = d.as_function();
-            if (auto from = d.as_template()) {
-                auto made = templates.call_candidate(*from, values);
-                if (!made)
-                    return made.failure();
-                candidate = *made;
-            }
-            if (candidate)
-                resolution.consider(*candidate);
-        }
+        CandidateFunctions candidates(context, values);
+        for (Declaration d : context.lookup_in(promise.members(), constructor))
+            if (Checked considered = candidates.consider(resolution, d);
+                !considered)
+                return considered;
         if (resolution.has_candidates()) {
             OverloadResolution::Attempt attempt(resolution);
             auto any = resolution.any_viable(attempt);

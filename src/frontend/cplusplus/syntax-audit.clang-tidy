@@ -26,14 +26,14 @@ CustomChecks:
       match cxxMethodDecl(isConst(), ofClass(cxxRecordDecl(anyOf(hasName("Node"), isDerivedFrom("Node"), hasName("Base"), hasName("Enum")))), hasAnyParameter(hasType(references(qualType(isConstQualified(), hasDeclaration(cxxRecordDecl(hasName("SemanticAnalysis"))))))), isExpansionInFileMatching("include/frontend/cplusplus/sema/")).bind("root")
     Diagnostic:
       - BindName: root
-        Message: "read-only sema handle query takes SemanticAnalysis: use sema::current_analysis() instead (doc/SEP-1.md)"
+        Message: "read-only sema handle query takes SemanticAnalysis: use sema::current_analysis() instead"
         Level: Warning
   - Name: vcc-sema-range-entity-index
     Query: |
       match cxxForRangeStmt(hasLoopVariable(varDecl(hasType(namedDecl(hasName("EntityIndex"))))), hasRangeInit(hasType(namedDecl(anyOf(hasName("EntityRange"), hasName("MemberRun"), hasName("BaseRun"), hasName("DataMembers"), hasName("Bases"), hasName("VirtualBases"), hasName("BaseClasses"), hasName("Constructors"), hasName("DirectSubobjects")))))).bind("root")
     Diagnostic:
       - BindName: root
-        Message: "range-for loop discards typed sema handle into EntityIndex: bind the handle type directly (doc/SEP-1.md S6d)"
+        Message: "range-for loop discards typed sema handle into EntityIndex: bind the handle type directly"
         Level: Warning
   - Name: vcc-entity-index-loop-over-typed-range
     Query: |

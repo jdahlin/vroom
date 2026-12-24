@@ -793,7 +793,7 @@ template <typename T> class ScratchFrame
  * A vbuffer whose storage is freed with the owner.  The first bytes are in
  * the owner itself (VBUFFER_INLINE): most buffers hold one spelling or one
  * path, and a function that makes one for every token must not allocate for
- * it (doc/RESEARCH-cxx-performance.md, finding 2).  An owner therefore does
+ * it.  An owner therefore does
  * not move.
  */
 class OwnedBuffer

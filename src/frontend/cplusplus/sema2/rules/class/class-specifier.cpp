@@ -669,7 +669,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     SpecialMemberRules(context).inherit_constructors(defined);
     ClassCompletion(context).complete(defined);
     AllocationRules(context).completed_class_deallocation(defined);
-    overriders_deleted_alike(context, defined);
+    completed_overriders(context, defined);
     /* (a static data member of the class itself, declared before the class
        was complete; a recovery point) */
     for (Declaration d : defined.members())
@@ -2493,10 +2493,13 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         if (copy_member(declared, of))
             declared.mark_copying_constructor(context, of);
     }
-    if (!static_ && !meaning.names_constructor)
-        if (Checked checked = virtual_function(id, declared, of, virtuals);
-            !checked)
-            return checked.failure();
+    Checked overrides = done;
+    if (static_)
+        overrides = static_overrides_none(context, declared, of);
+    else if (!meaning.names_constructor)
+        overrides = virtual_function(id, declared, of, virtuals);
+    if (!overrides)
+        return overrides.failure();
     return declared;
 }
 

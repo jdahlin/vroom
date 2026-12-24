@@ -603,7 +603,7 @@ CC_PRIVATE uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v);
 CC_PRIVATE uint32_t node_integer_new(cc::Context *c, I128 v,
                                      cc::AstQualifiedType ty, uint32_t loc);
 CC_PRIVATE uint32_t node_error_new(cc::Context *c, uint32_t loc);
-/* rustc's delay_bug (PLAN-diag D2.1): code that goes quiet because an error was
+/* rustc's delay_bug: code that goes quiet because an error was
    reported (an error node, an invalid declaration) says so; a TU that ends
    with no error reports "internal error" instead of compiling wrongly */
 CC_PRIVATE VNOINLINE VCOLD void report_delayed_bug(cc::Context *c, uint32_t loc,

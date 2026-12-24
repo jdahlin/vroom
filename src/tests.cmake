@@ -11,6 +11,13 @@ vcc_add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-l
 vcc_add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 vcc_test_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 vcc_test_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
+# ... with a linker script, before and after the source: -T takes a value, which the compile must not look for
+vcc_add_test(NAME driver-link-script COMMAND ${OUT}/v++ -T ${SRC}/test/driver/empty.ld -DSTATUS=0 ${SRC}/test/driver/link-script.c -o ${OUT}/link-script)
+vcc_add_test(NAME driver-link-script-last COMMAND ${OUT}/v++ -DSTATUS=0 ${SRC}/test/driver/link-script.c -T ${SRC}/test/driver/empty.ld -o ${OUT}/link-script-last)
+vcc_add_test(NAME driver-link-script-run COMMAND ${OUT}/link-script)
+vcc_test_properties(driver-link-script PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-script)
+vcc_test_properties(driver-link-script-last PROPERTIES LABELS "x86;fast")
+vcc_test_properties(driver-link-script-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-script)
 # C++ from standard input, through the shell for the redirection
 foreach(flag -c -S)
   vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
@@ -62,6 +69,15 @@ vcc_add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
 vcc_test_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME ambient-analysis COMMAND ${OUT}/ambient-analysis-test)
 vcc_test_properties(ambient-analysis PROPERTIES LABELS "x86;fast")
+vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
+vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
+# a target v++ has no link step for: an error, not some other output
+foreach(target aarch64-linux-gnu x86_64-pc-windows-msvc arm64-apple-macos)
+  vcc_add_test(NAME driver-no-link-${target} COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
+  vcc_test_properties(driver-no-link-${target} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "cannot link for ${target}")
+  vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
+  vcc_test_properties(driver-no-link-${target}-status PROPERTIES LABELS fast WILL_FAIL TRUE)
+endforeach()
 vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
 vcc_test_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups
@@ -167,7 +183,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
-# compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).
+# compiler; its expectations are the files next to the tests.
 function(vtest_suite name labels)
   list(GET ARGN 0 suite)
   if(suite IN_LIST vtest_unavailable)
@@ -234,7 +250,7 @@ if(vtest_dep)
       vtest_suite(eh-lsda-O${level} "x86;vtest;fast" eh-lsda -O ${level} -d ${OUT}/vtest-out/eh-lsda-O${level})
     endif()
   endforeach()
-  # the source checks (vtest check, doc/PLAN-tests.md T7): one process each, no Python
+  # the source checks (vtest check): one process each, no Python
   foreach(check std-headers type-names conditional-operator cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
@@ -361,7 +377,7 @@ if(vtest_dep)
       endforeach()
     endforeach()
   endif()
-  # VIR: units, shape tests, vectorizer, random mutants (no Python; doc/PLAN-tests.md T7)
+  # VIR: units, shape tests, vectorizer, random mutants (no Python)
   foreach(suite vir vir-shape vir-vectorize vir-mutate vir-slots asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
     if(MSVC AND suite MATCHES "^vir-roundtrip") # (they dump the functions of the C suites, not ported to Windows yet: 200 s there)
       continue()

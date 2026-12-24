@@ -14,6 +14,7 @@
 #include "../../context/specializations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 
@@ -270,24 +271,21 @@ Checked ClassDeduction::consider(Considered which,
                                  const ScratchFrame<Expression> &arguments,
                                  OverloadResolution &resolution)
 {
-    TemplateRules templates(context);
+    CandidateFunctions functions(context, arguments);
     OwnedArray<Candidate> candidates;
     for (Context::Guide guide : guides) {
         Declaration declared = context.declaration(guide.declared);
         auto f = declared.as_function();
-        auto t = declared.as_template();
-        if (t)
+        if (auto t = declared.as_template())
             f = t->pattern()->as_function();
         if (which.list_only && !takes_list(*f))
             continue;
-        if (t) {
-            auto made = templates.call_candidate(*t, arguments);
-            if (!made)
-                return made.failure();
-            if (!*made)
-                continue;
-            f = **made;
-        }
+        auto made = functions.of(declared);
+        if (!made)
+            return made.failure();
+        if (!*made)
+            continue;
+        f = *made;
         /* [over.match.copy]/1.1: "The converting constructors
            ([class.conv.ctor]) of T are candidate functions." */
         if (which.converting && f->is_explicit())

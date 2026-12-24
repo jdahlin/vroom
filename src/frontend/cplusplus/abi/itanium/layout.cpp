@@ -1,7 +1,7 @@
 /*
  * layout.cpp: [abi:class-types] the layout of a class: the offset of each
  * base class subobject and non-static data member, and the class's size,
- * data size and alignment (doc/PLAN-cxx-sema.md, S4).
+ * data size and alignment.
  *
  * The class rules ([class.mem], [class.derived], [class.bit]) declare the
  * bases and members and say what each is; no offset is known until the

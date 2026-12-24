@@ -3,7 +3,7 @@
 
 /*
  * [impl.clang] The ELF visibility of the symbol of an entity or a class,
- * from the analysis alone (doc/PLAN-cxx-emit.md U2b): its visibility
+ * from the analysis alone: its visibility
  * attribute, its class's and namespace's, -fvisibility-inlines-hidden, its
  * template arguments'.  none: nothing decides, the symbol keeps the
  * default.

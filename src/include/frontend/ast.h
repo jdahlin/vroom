@@ -9,7 +9,7 @@
  * and the few TU-wide values codegen/ and arch/<cpu>/codegen/ read.  A
  * front end owns a struct ast and fills it; the C front end embeds it as the
  * first member of struct cc (ccint.h), which the layout measurement
- * (doc/quality/MEASURE-ast-split.md) requires: the per-node tables first, o
+ * of 2026-11 requires: the per-node tables first, o
  * next to ty, under 504 bytes in all.
  */
 #include "common/int128.h"

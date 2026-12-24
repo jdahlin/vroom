@@ -131,6 +131,10 @@ Checked TemplateRules::structural(Type type, Location at)
         return context.ill_formed(
             at, "temp.param",
             "non-type template parameter has incomplete type '{}'", type);
+    if (!c->is_literal())
+        return context.ill_formed(
+            at, "temp.param",
+            "non-type template parameter has non-literal type '{}'", type);
     if (!c->is_structural())
         return context.ill_formed(at, "temp.param",
                                   "type '{}' of non-type template parameter "
@@ -283,24 +287,28 @@ Analysed<Type> TemplateRules::placeholder_argument_type(Type type,
 {
     if (value.is_type_dependent())
         return type;
+    Optional<Type> completed;
     {
         /* (the deduction's message is replaced by the one below) */
         Diagnostics::Trap trap(context);
         auto deduced =
             DeclarationRules(context).deduced_type(at, none_value, type, value);
-        if (deduced) {
-            if (Checked checked = structural(deduced->completed, at); !checked)
-                return checked.failure();
-            return deduced->completed;
-        }
-        if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())
+        if (deduced)
+            completed = deduced->completed;
+        else if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())
             return deduced.failure();
-        trap.answered();
+        else
+            trap.answered();
     }
-    return context.ill_formed(at, "temp.arg.nontype",
-                              "non-type template parameter with type '{}' has "
-                              "incompatible initializer of type '{}'",
-                              type, value.type());
+    if (!completed)
+        return context.ill_formed(
+            at, "temp.arg.nontype",
+            "non-type template parameter with type '{}' has incompatible "
+            "initializer of type '{}'",
+            type, value.type());
+    if (Checked checked = structural(*completed, at); !checked)
+        return checked.failure();
+    return *completed;
 }
 
 /* [temp.arg.nontype]/2: "A template-argument for a non-type

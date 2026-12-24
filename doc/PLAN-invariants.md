@@ -1,7 +1,7 @@
 # Plan: invariants in the structure, not in conventions
 
-A proposal (2026-12-15), started the same day.  Steps IV0-IV9; update a
-step's status in the last section when it changes.
+Status (2026-12-24): IV0, IV1, IV2, IV4 and IV9 done, IV8 in part; IV3, IV5,
+IV6 and IV7 open.  The last section has the details.
 
 `PLAN-robustness.md` makes a bug end as an internal error instead of a
 miscompile: checks in every build, one error path, bounded recursion,
@@ -24,17 +24,17 @@ by itself.  The fix protects two such paths.  The verifier and
 
 ## The classes
 
-Every defect of `REVIEW-cxx-codegen.md` section 3, and the liblzma bug,
+Every defect of the 2026-12-06 code generation review, and the liblzma bug,
 falls in one of six classes:
 
 | Class | Instances |
 |---|---|
-| A. **State outside the model**: a fact the code relies on that no data structure records | liblzma (outputs pending until their projection); defect 1 (arm64's allocator not told about returns-twice); folds after allocation the checker does not see (`address-folds.cpp`) |
-| B. **Parallel code that drifts** | defect 1 (guard on x86-64 only); defect 14 (returns-twice names listed three times); eight store-forwarding and dead-store mechanisms; different middle ends per target |
+| A. **State outside the model**: a fact the code relies on that no data structure records | liblzma (outputs pending until their projection); arm64's allocator not told about returns-twice calls (fixed); folds after allocation the checker does not see (`address-folds.cpp`) |
+| B. **Parallel code that drifts** | that guard on x86-64 only; returns-twice names listed three times; eight store-forwarding and dead-store mechanisms (fewer now) |
 | C. **A check that shares the checked code's view** | `-fvir-check` silent on liblzma |
-| D. **Weak types at interfaces** | defect 8 (a block passed as a span length); defect 7 (a 16-element buffer overrun); upper bits of a register assumed |
-| E. **State saved by hand** | defect 13 (35 members saved, others not); defect 11 (refusals cut off in trials); defect 12 (a list grown inside its own loop) |
-| F. **Unbounded resources** | defects 2 and 9 (robustness R3) |
+| D. **Weak types at interfaces** | a block passed as a span length; a 16-element buffer overrun; upper bits of a register assumed |
+| E. **State saved by hand** | 35 members of the analysis saved, others not; refusals cut off in trials; a list grown inside its own loop; sema2's on-demand definitions inheriting the state of their use (2026-12-24, TODO.md) |
+| F. **Unbounded resources** | recursion without a bound (robustness R3) |
 
 ## Rules
 

@@ -1,6 +1,5 @@
 /*
- * vcc front end: declaration replay per region (RESEARCH-preprocessor.md
- * §6.9), step 2.
+ * vcc front end: declaration replay per region.  Runs only with VCC_DR=1.
  *
  * A region is a header-cache hit that starts and ends at file-scope
  * declaration boundaries.  Its tokens are a function of (entry, __COUNTER__

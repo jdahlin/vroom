@@ -1,6 +1,6 @@
 /*
  * The bitint suite: wide _BitInt arithmetic, conversions to and from floating point, static values
- * and the calling convention, built by vcc for this host and run (doc/PLAN-tests.md T7).
+ * and the calling convention, built by vcc for this host and run.
  *   ops/W, float/W-FP, constants   src/test/bitint/generated: callers whose expected values were written
  *                                  once by an independent integer oracle, linked with operations.c,
  *                                  float-runtime.c or values.c, counts.c

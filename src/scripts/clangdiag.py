@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-clang's diagnostic table as data (PLAN-diag.md D0.1).
+clang's diagnostic table as data.
 
 Parses clang's include/clang/Basic/Diagnostic*.td (fetched once into
 work/clang-td/VERSION/, git-ignored) into one record per diagnostic:

@@ -202,8 +202,16 @@ class DeclarationRules
     /* [dcl.constexpr]/3: of a function being defined */
     static Checked literal_signature(Context &context, Function defined,
                                      ParameterList parameters);
-    /* [class.virtual]/17: once `of` is complete */
-    static void overriders_deleted_alike(Context &context, Class of);
+    /* [class.virtual]/2, /4, /17: what the functions of `of` and of its
+       bases override, once it is complete */
+    static void completed_overriders(Context &context, Class of);
+    /* [impl.clang] the static member function `f` of `of` would override a
+       virtual function if it were not static */
+    static Checked static_overrides_none(Context &context, Function f,
+                                         Class of);
+    /* [dcl.init]/7: `type`, default-initialized at `at` */
+    static Checked const_initialized(Context &context, Location at, Type type,
+                                     ConstexprKind constexpr_kind);
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
@@ -1262,8 +1270,6 @@ class DeclarationRules
     partial_specialization(Template of, SimpleTemplateId id,
                            const ScratchFrame<TemplateParameter> &parameters,
                            const TemplateConstraints &constraints);
-    Checked const_initialized(SyntaxElement id, Type type,
-                              ConstexprKind constexpr_kind);
     Checked may_instantiate(SyntaxElement at, Declaration named,
                             Explicitly before, bool qualified, bool definition);
     /* variable-template.cpp: [temp.pre]/3 a variable template or static

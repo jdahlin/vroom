@@ -1,6 +1,6 @@
 /*
  * vir_function_compact: what a pass that only rewrites operands and turns
- * instructions into nops calls before it returns (DESIGN-vir-optimizer.md 3).
+ * instructions into nops calls before it returns.
  * Two sweeps in place instead of a second vir_canon (which costs a dominator
  * tree and a copy): mark the constants still used, then shift the block
  * region over the nops, renumbering operands through f->scratch.  The order of

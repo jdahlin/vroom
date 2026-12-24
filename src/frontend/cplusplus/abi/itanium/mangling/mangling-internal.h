@@ -1,6 +1,6 @@
 /*
  * mangling/: [abi:mangling] the Itanium C++ ABI's external names, the
- * symbol of each function and variable (doc/PLAN-cxx-sema.md, S1d).
+ * symbol of each function and variable.
  *
  * Written against the ABI as the front end is against the standard: one
  * function per nonterminal of the mangling grammar, each quoting the
