@@ -19,7 +19,11 @@ inlines everything else.  Steps I0-I5 below.
   starts (`virbuild_inline_cost_measure`, on all its threads), and inlined
   when at most 45 instructions are left, 65 of an `inline` one (clang's 225
   and 325, of 5 an instruction).  What it calls is inlined there by the first
-  limits alone, so the measures need no order.  Skia at `-O1`: cycles against
+  limits alone, so the measures need no order.  The measure (`vir::inline_optimized_cost`) counts
+  as LLVM does: an address's constant part and a bitcast are free, and the threshold is half as
+  much again for a callee of one block, 2.5 times for one mostly of vectors.  Skia at `-O1` with
+  that and `pmin`: instructions 1.227 to 1.198 times clang's, cycles 1.123 to 1.083; the vector
+  bonus is 0.3% of text (without it `conic-eval-tan0` is 1.83, with it 1.17).  Skia at `-O1`: cycles against
   clang 1.47 to 1.31 times (with `lane-division`), text +1.6%, 3 to 7% more
   instructions to compile; doubling the first limits instead: 1.32, text +10%.
   Open: using the measured function as the copy (I2's snapshot), which would

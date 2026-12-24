@@ -443,7 +443,7 @@ static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
         !virbuild_function_emit(e, virbuild_pass_row("canon"),
                                 virbuild_pass_row("simplify-again") + 1))
         return UINT32_MAX;
-    return vir::inline_cost(&e->vir_builder->f);
+    return vir::inline_optimized_cost(&e->vir_builder->f);
 }
 
 VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
