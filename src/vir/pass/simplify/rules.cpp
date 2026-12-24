@@ -519,6 +519,8 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
                      VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2;
         if (!whole && sign != (xi.flags & vir::VirInsnFlagMs))
             debug_values_forget(state, x);
+        if (xi.type == vir::Type::I32 && in.type == vir::Type::I64)
+            debug_values_widen(state, x);
         f->insns[x].type = in.type;
         f->insns[x].flags =
             static_cast<uint16_t>((xi.flags & ~vir::VirInsnFlagMs) | sign);
@@ -614,7 +616,7 @@ bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
         state->use_counts[x] == 1 && VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) <= 2) {
         /* (a long with its upper half gone is not that long) */
         if (xi.type != vir::Type::I32)
-            debug_values_forget(state, x);
+            debug_values_narrow(state, x);
         f->insns[x].type = vir::Type::I32;
         if (VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2)
             f->insns[x].flags &= static_cast<uint16_t>(~vir::VirInsnFlagMs);

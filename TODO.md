@@ -42,11 +42,16 @@ by its effect, whoever found it and however sure it is.
   messages of 2,048 bytes.
 - [ ] **R24-33 [P] C++: `#pragma clang attribute push` drops everything but `target`** without a message.  `#pragma weak a = b`
   is refused, as the `alias` attribute is in both analyses.
+- [ ] **R24-106 [P] C++: `#pragma redefine_extname foo bar` is used up by an overload**: with `int foo(double)` declared
+  before `extern "C" int foo(int)`, both analyses warn for the first and leave the second named `foo`; clang names it `bar`.
+- [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
+  the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
 - [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides.  Both analyses:
   a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
   a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
   `tt<HT>()`).  `-fsema2` also: a function first declared by a friend declaration, and a class first named in a parameter
-  (`void par(struct PS *);`).  *Validate:* `cxx/run` symbols, `pragma-visibility-weak-extname.cpp`.
+  (`void par(struct PS *);`).  Both also: a specialization with a hidden type in a function type (`f<void(H)>()`) or a
+  pack (`g<int, H>()`).  *Validate:* `cxx/run` symbols, `pragma-visibility-weak-extname.cpp`.
 - [ ] **R24-104 [P] `-O1 -g`: a value the debugger could have is optimized out**: in `long v = *(unsigned char *)p; int w = v;`
   `v` is shown as `<optimized out>` and `w` is right.  The load now has `w`'s type, and a register would hold `v` too, but
   a 4-byte spill slot would not.  *Validate:* `debug-info`.

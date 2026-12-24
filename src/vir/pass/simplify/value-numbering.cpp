@@ -42,6 +42,29 @@ ValueEntry *value_table_lookup(State *state, const ValueEntry *x)
     }
 }
 
+void debug_values_widen(const State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t i = 0; i < f->debug_value_count; i++)
+        if (f->debug_values[i].value &&
+            state->resolve(f->debug_values[i].value) == v)
+            f->debug_values[i].constant.flags |= vir::VIR_DEBUG_VALUE_LOW32;
+}
+
+void debug_values_narrow(const State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+        vir::DebugValue &d = f->debug_values[i];
+
+        if (d.value && state->resolve(d.value) == v &&
+            !(d.constant.flags & vir::VIR_DEBUG_VALUE_LOW32))
+            d.value = 0;
+    }
+}
+
 void debug_values_forget(const State *state, uint32_t v)
 {
     vir::Function *f = state->f;
@@ -502,7 +525,7 @@ Step insn_number(State *state, uint32_t q)
                 VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
                 !(f->insns[x].flags & vir::VirInsnFlagVol) &&
                 state->use_counts[x] == 1) {
-                debug_values_forget(state, x);
+                debug_values_narrow(state, x);
                 f->insns[x].type = vir::Type::I32;
                 f->insns[x].flags &= ~vir::VirInsnFlagMs;
                 value_forward(state, q, x);
@@ -580,6 +603,7 @@ Step insn_number(State *state, uint32_t q)
                 VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
                 !(f->insns[x].flags & vir::VirInsnFlagVol) &&
                 state->use_counts[x] == 1) {
+                debug_values_widen(state, x);
                 f->insns[x].type = vir::Type::I64;
                 f->insns[x].flags = (f->insns[x].flags & ~vir::VirInsnFlagMs) |
                                     (f->insns[q].flags & vir::VirInsnFlagMs);

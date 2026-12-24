@@ -65,6 +65,16 @@ static Optional<Declaration> around_it(Declaration entity)
     return entity.scope().owner();
 }
 
+/* the outermost function `entity` is in */
+static Optional<Declaration> outermost_function(Declaration entity)
+{
+    Optional<Declaration> found;
+    for (auto each = around_it(entity); each; each = around_it(*each))
+        if (each->as_function())
+            found = each;
+    return found;
+}
+
 /* the attribute of the innermost entity around that has one (a namespace
    alone without `classes`) */
 SymbolVisibility SymbolVisibilities::attributed(Optional<Declaration> around,
@@ -73,6 +83,10 @@ SymbolVisibility SymbolVisibilities::attributed(Optional<Declaration> around,
     for (; around; around = around_it(*around)) {
         if (!classes && around->as_class())
             continue;
+        /* [impl.clang]: a local class has its outermost function's */
+        if (around->as_class())
+            if (auto f = outermost_function(*around))
+                around = f;
         if (auto v = asked_of(*around).visibility;
             v != SymbolVisibility::Unsaid)
             return v;
@@ -179,14 +193,24 @@ SymbolVisibility
 SymbolVisibilities::of_entity(Declaration entity,
                               const SymbolAttributes &asked) const
 {
-    if (asked.visibility != SymbolVisibility::Unsaid)
+    auto around = around_it(entity);
+    /* [impl.clang]: a static local variable has its outermost function's,
+       whatever its own attribute or a pragma says: every module that has the
+       function is to use one object */
+    Optional<Declaration> function;
+    if (auto v = entity.as_variable();
+        v && v->is_defined() &&
+        v->storage_duration() == StorageDuration::Static)
+        function = outermost_function(entity);
+    if (function)
+        around = function;
+    else if (asked.visibility != SymbolVisibility::Unsaid)
         return asked.visibility;
     if (auto variable = entity.as_variable())
         if (auto made = variable->specialization())
             if (auto v = made->of().symbol_attributes().visibility;
                 v != SymbolVisibility::Unsaid)
                 return v;
-    auto around = around_it(entity);
     auto f = entity.as_function();
     /* [impl.clang]: the implicitly declared allocation functions are of
        default visibility: a program's replace the library's */

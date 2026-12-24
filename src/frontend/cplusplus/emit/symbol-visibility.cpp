@@ -83,9 +83,23 @@ int VisibilityRules::own_visibility(EntityIndex k) const
     return v;
 }
 
+/* the outermost function e is in, 0 for an entity of a class or namespace */
+static EntityIndex outermost_function(const Entities &table, EntityIndex e)
+{
+    EntityIndex found = 0;
+    for (EntityIndex k = table[e].enclosing; k; k = table[k].enclosing)
+        if (table[k].kind == Entity::Kind::Function)
+            found = k;
+    return found;
+}
+
 int VisibilityRules::attributed_visibility(EntityIndex k, bool classes) const
 {
     for (; k; k = analysis.entity_table[k].enclosing) {
+        /* [impl.clang]: a local class has its outermost function's */
+        if (analysis.entity_table[k].kind == Entity::Kind::ClassType)
+            if (EntityIndex f = outermost_function(analysis.entity_table, k))
+                k = f;
         const Entity &x = analysis.entity_table[k];
         if (!classes && x.kind == Entity::Kind::ClassType)
             continue;
@@ -197,11 +211,21 @@ Optional<SymbolVisibility> VisibilityRules::of_entity(EntityIndex e) const
     /* [ext:gnu_attributes] [impl.clang]: the declaration's own
        visibility attribute decides */
     int v = own_visibility(e);
+    EntityIndex around = x.enclosing;
+    /* [impl.clang]: a static local variable has its outermost function's,
+       whatever its own attribute or a pragma says: every module that has the
+       function is to use one object */
+    if (x.kind == Entity::Kind::Variable &&
+        x.linkage_of_name == Entity::Linkage::None)
+        if (EntityIndex f = outermost_function(analysis.entity_table, e)) {
+            v = -1;
+            around = f;
+        }
     /* [ext:gnu_attributes] [impl.clang]: an explicit instantiation's own
        visibility("default") (libc++'s extern template
        _LIBCPP_EXPORTED_FROM_ABI of a hidden function template) is over the
        template's, which instantiating the definition merges back in */
-    if (x.gnu_flags.has(GnuFlag::DefaultVisibility) &&
+    if (around == x.enclosing && x.gnu_flags.has(GnuFlag::DefaultVisibility) &&
         x.gnu_flags.has(GnuFlag::HiddenVisibility) &&
         x.details().explicitly_instantiated !=
             EntityDetails::InstantiationKind::None)
@@ -235,7 +259,7 @@ Optional<SymbolVisibility> VisibilityRules::of_entity(EntityIndex e) const
             if (v < 0)
                 v = stv_hidden;
         } else {
-            v = attributed_visibility(x.enclosing, true);
+            v = attributed_visibility(around, true);
         }
         decided = v >= 0;
         if (!decided)

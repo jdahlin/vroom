@@ -174,6 +174,10 @@ inline uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
 void use_count_increment(State *state, uint32_t v);
 /* v is rewritten in place to another value: no source variable has it any more */
 void debug_values_forget(const State *state, uint32_t v);
+/* the i32 v becomes an i64 whose low half it is; an i64 v becomes its low half, which a
+   variable that was that i32 still is */
+void debug_values_widen(const State *state, uint32_t v);
+void debug_values_narrow(const State *state, uint32_t v);
 void use_count_decrement(State *s, uint32_t v);
 bool value_integer_constant(const State *s_state, uint32_t v, int64_t *k);
 void constant_seed(State *state, uint32_t v);
