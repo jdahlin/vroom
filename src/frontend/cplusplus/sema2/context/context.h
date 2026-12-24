@@ -778,6 +778,19 @@ class Context : public Diagnostics
     void add_parameter(FunctionParameters &list, Parameter parameter);
     /* [dcl.fct.default]/4: `function`'s i-th parameter given a default
        argument, its expression when analysed */
+    /* [dcl.fct.default]/4: "Declarations in different scopes have completely
+       distinct sets of default arguments": those `function`, declared again
+       in the current block, has around it are set aside until the block ends;
+       `all`: none of them is this declaration's (its first one's are) */
+    void hide_default_arguments(Function function, bool all);
+    void restore_default_arguments(uint32_t from);
+    struct HiddenDefault {
+        Function function;
+        uint32_t parameter = 0;
+        bool has_default = false;
+        Optional<ExpressionIndex> value;
+    };
+    OwnedArray<HiddenDefault> hidden_defaults;
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
     void drop_parameters(FunctionParameters list);
@@ -1342,8 +1355,20 @@ class Context : public Diagnostics
     /* [impl.sema2] a declaration whose analysis was refused declares
        nothing: the names it would have declared in the current scope are
        kept, so that a lookup that finds nothing of one is refused too, and
-       not reported as ill-formed (an undeclared name) */
-    void names_refused(SyntaxElement e);
+       not reported as ill-formed (an undeclared name); [impl.clang] an
+       ill-formed alias-declaration's name is undeclared, and an ill-formed
+       function template no candidate of a call */
+    struct Lost {
+        Failure why = Failure::Unsupported;
+        bool of_template = false;
+    };
+    void names_refused(SyntaxElement e)
+    {
+        names_refused(e, {});
+    }
+    void names_refused(SyntaxElement e, Lost lost);
+    /* `name`, which no lookup finds, is of an ill-formed template */
+    bool is_ill_formed_template(Name name) const;
     /* ... and a class whose definition was, never complete */
     void definition_refused(Class c);
     /* a member of `of`, a specialization, that could not be made: its name
@@ -1602,9 +1627,10 @@ class Context : public Diagnostics
         Name name;
         /* the refusal that lost it (Diagnostics::failure_record) */
         uint32_t origin;
+        bool ill_formed_template = false;
     };
     OwnedArray<RefusedName> refused_names;
-    bool name_refused(SyntaxElement d);
+    bool name_refused(SyntaxElement d, bool ill_formed_template = false);
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
@@ -1937,13 +1963,23 @@ class BoundsCollector
 class BlockScope
 {
   public:
-    explicit BlockScope(Context &context) : current(context.current)
+    explicit BlockScope(Context &context)
+        : current(context.current), context(context),
+          hidden(context.hidden_defaults.size())
     {
         context.enter_block();
     }
+    ~BlockScope()
+    {
+        context.restore_default_arguments(hidden);
+    }
+    BlockScope(const BlockScope &) = delete;
+    BlockScope &operator=(const BlockScope &) = delete;
 
   private:
     Restore<Scope> current;
+    Context &context;
+    uint32_t hidden;
 };
 
 } // namespace cplusplus::sema2

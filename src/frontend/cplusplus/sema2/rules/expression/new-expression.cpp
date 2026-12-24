@@ -207,13 +207,14 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
             return context.ill_formed(named->bracket, "dcl.array",
                                       "a new-expression of an array of this "
                                       "type");
-        if (!named->bound)
-            return context.not_yet(named->bracket, "expr.new",
-                                   "an array new-declarator with no bound");
-        auto bound = expression(named->bound);
-        if (!bound)
-            return bound.failure();
-        parts.count = *bound;
+        if (named->bound) {
+            auto bound = expression(named->bound);
+            if (!bound)
+                return bound.failure();
+            parts.count = *bound;
+        } else {
+            parts.allocated = context.array_of(named->type, none_value);
+        }
     } else if (auto array = named->type.as_array();
                array &&
                (array->is_variable() || array->has_dependent_bound())) {
@@ -264,7 +265,7 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
     } else if (syntax_parts.braced) {
         parts.form = NewInitializerForm::Braced;
         /* (an array's elements are initialized clause by clause) */
-        if (dependent || named->placeholder || parts.count) {
+        if (dependent || named->placeholder || parts.count || named->array) {
             if (!syntax::braced_init_list_items(
                     BracedInitList(syntax_parts.braced), &clause_items))
                 return context.not_yet(syntax_parts.braced, "dcl.init.list",
@@ -357,13 +358,12 @@ ExpressionRules::new_values(NewParts parts,
        typedef's array too */
     if (!parts.count)
         if (auto array = parts.allocated.as_array()) {
-            if (!array->has_bound())
-                return context.ill_formed(at, "expr.new",
-                                          "array size must be specified in new "
-                                          "expression with no initializer");
+            auto elements = new_array_bound(parts, *array, clauses);
+            if (!elements)
+                return elements.failure();
             Expression bound = new (context)
                 LiteralExpression(at, Type::fundamental(context.size_type()),
-                                  array->bound(), LiteralCategory::Integer);
+                                  *elements, LiteralCategory::Integer);
             parts.count = bound;
             parts.allocated = array->element();
             form.counted = true;
@@ -498,14 +498,57 @@ ExpressionRules::new_values(NewParts parts,
                                  operands.span(), function, deallocation);
 }
 
+/* /8: an array's own bound, or "If the expression in the
+   noptr-new-declarator is omitted" the number of elements its initializer
+   gives ([dcl.init.aggr]/9, [dcl.init]/17.5) */
+Analysed<uint32_t>
+ExpressionRules::new_array_bound(const NewParts &parts, ArrayType array,
+                                 const ScratchFrame<Expression> &clauses)
+{
+    if (array.has_bound())
+        return array.bound();
+    if (parts.form == NewInitializerForm::None)
+        return context.ill_formed(parts.at, "expr.new",
+                                  "array size must be specified in new "
+                                  "expression with no initializer");
+    if (clauses.empty())
+        return 0;
+    bool text = clauses.size() == 1 &&
+                clauses[0].kind() == ExpressionKind::StringLiteral;
+    if (parts.form == NewInitializerForm::Parenthesized && !text)
+        return clauses.size();
+    auto made =
+        InitializationRules(context,
+                            {.kind = InitializedEntity::Kind::Allocated,
+                             .written = parts.written,
+                             .place = parts.at})
+            .list_initialize(
+                parts.allocated,
+                Expression(new (context) BracedListNode(parts.at, clauses)),
+                false);
+    if (!made)
+        return made.failure();
+    return made->type().as_array()->bound();
+}
+
 /* /7-/9: the bound as a value of type std::size_t */
 Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
                                                   Type element)
 {
     Type type = bound.type().loaded_type();
-    if (type.as_class())
-        return context.not_yet(at, "class.conv.fct",
-                               "an array bound of class type");
+    /* /6: "it is implicitly converted to std::size_t" */
+    if (type.as_class()) {
+        auto converted =
+            InitializationRules(context,
+                                {.kind = InitializedEntity::Kind::Temporary,
+                                 .written = {},
+                                 .place = at})
+                .copy_initialize(Type::fundamental(context.size_type()), bound);
+        if (!converted)
+            return converted.failure();
+        bound = *converted;
+        type = bound.type();
+    }
     auto enumeration = type.as_enumeration();
     bool unscoped = enumeration && !enumeration->is_scoped();
     if (!unscoped && !type.is_integral())

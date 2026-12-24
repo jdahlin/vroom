@@ -1368,7 +1368,10 @@ void DeclarationRules::member_specification(
         bool failed =
             context.errors() != errors && context.scope().last() == before;
         if (context.refusals() != refusals || failed) {
-            context.names_refused(e);
+            Failure why = Failure::Diagnosed;
+            if (context.refusals() != refusals)
+                why = Failure::Unsupported;
+            context.names_refused(e, {.why = why});
             context.member_failed(defined);
             if (MemberSimpleDeclaration::accepts(e.kind()) &&
                 syntax::may_change_layout(MemberSimpleDeclaration(e)))

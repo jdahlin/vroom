@@ -637,6 +637,38 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
     list.count++;
 }
 
+void Context::hide_default_arguments(Function function, bool all)
+{
+    FunctionParameters list = get_record(function).parameters;
+    for (uint32_t i = 0; i < list.count; i++) {
+        ParameterRecord &record = storage.parameters[list.first.after(i)];
+        HiddenDefault hidden{.function = function,
+                             .parameter = i,
+                             .has_default = false,
+                             .value = none_value};
+        if (all) {
+            hidden.has_default = record.has_default;
+            hidden.value = record.default_argument;
+            record.has_default = false;
+            record.default_argument = none_value;
+        }
+        hidden_defaults.append(hidden);
+    }
+}
+
+void Context::restore_default_arguments(uint32_t from)
+{
+    while (hidden_defaults.size() > from) {
+        HiddenDefault hidden = hidden_defaults[hidden_defaults.size() - 1];
+        hidden_defaults.resize(hidden_defaults.size() - 1);
+        FunctionParameters list = get_record(hidden.function).parameters;
+        ParameterRecord &record =
+            storage.parameters[list.first.after(hidden.parameter)];
+        record.has_default = hidden.has_default;
+        record.default_argument = hidden.value;
+    }
+}
+
 void Context::set_default_argument(Function function, uint32_t i,
                                    Optional<Expression> value)
 {
@@ -2505,14 +2537,15 @@ namespace cplusplus::sema2
 /* the declarator-id of `d`: its first identifier but an attribute's or a
    nested-name-specifier's, ahead of its parameters, bound and trailing
    return type (false: none, an operator's) */
-bool Context::name_refused(SyntaxElement d)
+bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
 {
     if (!d)
         return false;
     if (d.is_identifier()) {
         refused_names.append({.scope = current.index(),
                               .name = name(d),
-                              .origin = last_refusal()});
+                              .origin = last_refusal(),
+                              .ill_formed_template = ill_formed_template});
         return true;
     }
     if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
@@ -2523,7 +2556,7 @@ bool Context::name_refused(SyntaxElement d)
         /* (an unnamed bit-field's width follows) */
         if (child.is(PreprocessingOpOrPunc::Colon))
             return false;
-        if (name_refused(child))
+        if (name_refused(child, ill_formed_template))
             return true;
     }
     return false;
@@ -2535,7 +2568,7 @@ bool Context::name_refused(SyntaxElement d)
  * namespaces and using-declarators it introduces; not the names it only
  * uses, whose errors stand.
  */
-void Context::names_refused(SyntaxElement e)
+void Context::names_refused(SyntaxElement e, Lost lost)
 {
     if (!e || e.is_token())
         return;
@@ -2554,33 +2587,37 @@ void Context::names_refused(SyntaxElement e)
         e.kind() == SyntaxKind::MemberSpecification ||
         e.kind() == SyntaxKind::DeclarationSeq)
         return;
+    if (syntax::TemplateDeclaration::accepts(e.kind()))
+        lost.of_template = true;
+    bool no_candidate = lost.of_template && lost.why == Failure::Diagnosed;
     if (SimpleDeclaration::accepts(e.kind()) ||
         MemberSimpleDeclaration::accepts(e.kind())) {
         /* (its declarators are its other children, one of any kind or a
            list; a structured binding's identifiers) */
         for (SyntaxElement child : e.elements()) {
             if (!child.is_token() && DeclSpecifierSeq::accepts(child.kind())) {
-                names_refused(child);
+                names_refused(child, lost);
             } else if (!child.is_token() &&
                        (InitDeclarators::accepts(child.kind()) ||
                         MemberDeclarators::accepts(child.kind()) ||
                         IdentifierList::accepts(child.kind()))) {
                 for (SyntaxElement one : child.elements())
-                    name_refused(one);
+                    name_refused(one, no_candidate);
             } else {
-                name_refused(child);
+                name_refused(child, no_candidate);
             }
         }
         return;
     }
     if (FunctionDefinition::accepts(e.kind())) {
         FunctionDefinition d(e);
-        names_refused(d.decl_specifier_seq());
-        name_refused(syntax::function_declarator(d));
+        names_refused(d.decl_specifier_seq(), lost);
+        name_refused(syntax::function_declarator(d), no_candidate);
         return;
     }
     if (AliasDeclaration::accepts(e.kind())) {
-        name_refused(AliasDeclaration(e).identifier());
+        if (lost.why != Failure::Diagnosed)
+            name_refused(AliasDeclaration(e).identifier());
         return;
     }
     if (ClassSpecifier::accepts(e.kind())) {
@@ -2644,7 +2681,15 @@ void Context::names_refused(SyntaxElement e)
         return;
     }
     for (SyntaxElement child : e.elements())
-        names_refused(child);
+        names_refused(child, lost);
+}
+
+bool Context::is_ill_formed_template(Name name) const
+{
+    uint32_t count = 0;
+    for (RefusedName r : refused_names)
+        count += r.name == name && r.ill_formed_template;
+    return count != 0;
 }
 
 void Context::names_lost_in(Scope members)

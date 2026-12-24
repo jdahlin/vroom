@@ -40,11 +40,7 @@ static Analysed<Expression> initial_value(InitializationRules &initialization,
                                           Type type,
                                           Optional<Expression> analysed,
                                           SyntaxElement initializer);
-/* [dcl.fct.default]/4: a redeclaration's default arguments added to
-   `function`'s */
 static bool is_memcpy(Context &context, Function declared);
-static Checked merge_default_arguments(Context &context, Function function,
-                                       FunctionParameters redeclared);
 static Failed using_conflict(Context &context, SyntaxElement id,
                              LookupEntry using_);
 
@@ -1117,8 +1113,8 @@ static bool is_memcpy(Context &context, Function declared)
     return same;
 }
 
-static Checked merge_default_arguments(Context &context, Function function,
-                                       FunctionParameters redeclared)
+Checked merge_default_arguments(Context &context, Function function,
+                                FunctionParameters redeclared)
 {
     ParameterList kept = function.parameters();
     ParameterList added = context.parameter_list(redeclared);

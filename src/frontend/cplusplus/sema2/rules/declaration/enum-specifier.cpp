@@ -110,10 +110,17 @@ class EnumerationDefinition
     /* [dcl.enum]/2: the enumerators in order, each after the one before */
     Checked declare_all(const ScratchFrame<SyntaxElement> &written)
     {
+        /* ([impl.clang]: the enumerators after an ill-formed one are
+           declared too) */
         for (SyntaxElement d : written)
-            if (Checked declared = declare(d); !declared)
+            if (Checked declared = declare(d); !declared && !goes_on(declared))
                 return declared.failure();
         return done;
+    }
+    bool goes_on(const Checked &failed) const
+    {
+        return failed.failure().why == Failure::Diagnosed &&
+               !context.is_trapping();
     }
     Checked declare(SyntaxElement written);
     /* the enumerator `name`, of the initializer analysed, if one, which
@@ -349,6 +356,7 @@ Checked DeclarationRules::instantiated_enumerators(Substitution &substitution,
     if (made.is_scoped())
         region = made.members();
     EnteredScope list(context, region);
+    uint32_t errors = context.errors();
     for (Enumerator from : pattern.enumerators()) {
         Optional<Expression> initializer;
         Location at = from.where();
@@ -369,6 +377,9 @@ Checked DeclarationRules::instantiated_enumerators(Substitution &substitution,
         context.instantiated_from(*declared, from);
     }
     definition.finish();
+    /* (whose instantiation is then named) */
+    if (context.errors() != errors)
+        return Failed{Failure::Diagnosed};
     return done;
 }
 
@@ -408,13 +419,17 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
         at = context.location(initializer);
         EnteredScope looked_up(context, names.value_or(context.scope()));
         auto analysed = ExpressionRules(context).expression(initializer);
+        Checked known = done;
         if (!analysed)
-            return analysed.failure();
-        if (Checked checked = expanded(context, *analysed, analysed->where(),
-                                       "enumerator value");
-            !checked)
-            return checked.failure();
-        value = *analysed;
+            known = analysed.failure();
+        else
+            known = expanded(context, *analysed, analysed->where(),
+                             "enumerator value");
+        /* ([impl.clang]: one of an ill-formed value is as one without) */
+        if (known)
+            value = *analysed;
+        else if (!goes_on(known))
+            return known.failure();
     }
     auto declared = declare(context.location(id), context.name(id), value, at);
     if (!declared)
@@ -434,8 +449,10 @@ EnumerationDefinition::declare(Location id, Name name,
                     initializer->is_value_dependent();
     if (initializer && !dependent) {
         auto found = initialized(*initializer, at);
-        if (!found)
+        if (!found && !goes_on(found.failure()))
             return found.failure();
+        if (!found)
+            return declare(id, name, none_value, at);
         value = *found;
     } else if (previous && !dependent) {
         /* [dcl.enum]/2: "An enumerator-definition without an initializer
@@ -987,10 +1004,6 @@ DeclarationRules::elaborated_enumeration(ElaboratedEnumSpecifier written)
     auto named = enumeration_named(written, false);
     if (!named)
         return named.failure();
-    if (named->underlying_type() == FundamentalType::None)
-        return context.not_yet(written, "dcl.enum",
-                               "an enumeration named before its closing "
-                               "brace");
     return Type::of_enumeration(*named);
 }
 

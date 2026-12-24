@@ -413,6 +413,9 @@ class ExpressionRules
     Analysed<Expression> unary_values(Location at, UnaryOperator op,
                                       Expression operand);
     Failed invalid_argument(Location at, Expression operand);
+    Failed lost_candidate(SyntaxElement id,
+                          const ScratchFrame<Expression> &arguments,
+                          Failed failed);
     [[gnu::cold, gnu::noinline]] Failed undeclared(SyntaxElement identifier,
                                                    Name name);
     /* [expr.mul] to [expr.or]: an operation of the form
@@ -660,6 +663,9 @@ class ExpressionRules
     Analysed<Expression> new_values(NewParts parts,
                                     const ScratchFrame<Expression> &placement,
                                     const ScratchFrame<Expression> &clauses);
+    Checked enumeration_complete(Location at, Type type);
+    Analysed<uint32_t> new_array_bound(const NewParts &parts, ArrayType array,
+                                       const ScratchFrame<Expression> &clauses);
     Analysed<Expression> array_bound(Location at, Expression bound,
                                      Type element);
     Analysed<Optional<Expression>>

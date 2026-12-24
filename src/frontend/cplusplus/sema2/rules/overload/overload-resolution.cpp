@@ -981,7 +981,9 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
                     .form == ConversionSequence::Form::Bad)
             return object_not_bound(only);
         /* [over.ics.list]/6: an array from a list needs a conversion of each
-           element, which initializing it (brace elision) would not ask for */
+           element, which initializing it (brace elision) would not ask for;
+           a designated-initializer-list's conversion has fewer extensions
+           than the initialization ([impl.clang]) */
         uint32_t position = 0;
         for (Parameter declared_as : only.parameters()) {
             if (before) {
@@ -995,8 +997,13 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
             Type parameter = declared;
             if (auto reference = declared.as_reference())
                 parameter = reference->referred();
-            if (argument.kind() != ExpressionKind::BracedList ||
-                !parameter.as_array())
+            if (argument.kind() != ExpressionKind::BracedList)
+                continue;
+            bool designated = false;
+            for (Expression clause : argument.arguments())
+                designated =
+                    designated || clause.kind() == ExpressionKind::Designated;
+            if (!designated && !parameter.as_array())
                 continue;
             auto sequence = ranking.implicit(argument, declared);
             if (!sequence)

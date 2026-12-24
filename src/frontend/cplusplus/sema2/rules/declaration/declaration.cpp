@@ -52,12 +52,18 @@ void DeclarationRules::declaration(syntax::Declaration written)
         return;
     }
     uint32_t refusals = context.refusals();
+    uint32_t errors = context.errors();
     Optional<Declaration> last = context.scope().last();
     analyse_declaration(written);
     if (holds)
         return;
+    /* (an ill-formed one that declared nothing: its name is not reported
+       again where it is used) */
+    bool failed = context.errors() != errors && context.scope().last() == last;
     if (context.refusals() != refusals)
         context.names_refused(written);
+    else if (failed)
+        context.names_refused(written, {.why = Failure::Diagnosed});
     /* (what __extension__ is before is looked at as a declaration itself) */
     if (context.exports() &&
         written.kind() != SyntaxKind::GnuExtensionDeclaration)

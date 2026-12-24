@@ -15,7 +15,9 @@ sema2-anonymous-members-ill-formed.cpp:19:12: note: variable 'q' declared const 
 sema2-anonymous-members-ill-formed.cpp:20:27: error: cannot assign to variable 'q' with const-qualified type 'const Q &' [expr.ass]
 sema2-anonymous-members-ill-formed.cpp:20:18: note: variable 'q' declared const here
 sema2-anonymous-members-ill-formed.cpp:22:18: error: initializer partially overrides prior initialization of this subobject [dcl.init.aggr]
-sema2-anonymous-members-ill-formed.cpp:23:18: error: -fsema2 does not analyse a designator of an anonymous union's member out of order yet [dcl.init.aggr]
+sema2-anonymous-members-ill-formed.cpp:22:9: note: previous initialization is here
+sema2-anonymous-members-ill-formed.cpp:23:23: warning: ISO C++ requires field designators to be specified in declaration order; field 't' will be initialized after field 'Rr::(anonymous union at sema2-anonymous-members-ill-formed.cpp:21:13)' [-Wreorder-init-list]
+sema2-anonymous-members-ill-formed.cpp:23:15: note: previous initialization for field 't' is here
 sema2-anonymous-members-ill-formed.cpp:24:16: error: excess elements in struct initializer [dcl.init.aggr]
 sema2-anonymous-members-ill-formed.cpp:26:116: error: member 'a' found in multiple base classes of different types [class.member.lookup]
 sema2-anonymous-members-ill-formed.cpp:26:25: note: member found by ambiguous name lookup

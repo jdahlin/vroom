@@ -749,6 +749,22 @@ Analysed<Expression> ExpressionRules::template_id_call(
                                         .written = template_id});
 }
 
+/* [impl.clang] a call of an ill-formed function template alone, `failed`
+   to be found: it is no candidate */
+Failed ExpressionRules::lost_candidate(
+    SyntaxElement id, const ScratchFrame<Expression> &arguments, Failed failed)
+{
+    if (!id.is_identifier() ||
+        !context.is_ill_formed_template(context.name(id)))
+        return failed;
+    for (Expression argument : arguments)
+        if (argument.is_type_dependent())
+            return failed;
+    return context.ill_formed(id, "over.match.viable",
+                              "no matching function for call to '{}'",
+                              context.name(id));
+}
+
 Analysed<Expression>
 ExpressionRules::function_call(PostfixOperationCall written)
 {
@@ -849,7 +865,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         SyntaxElement id = syntax::unqualified_name(name_written).name;
         auto looked_up = NameLookup(context).unqualified(context.name(id), id);
         if (!looked_up)
-            return looked_up.failure();
+            return lost_candidate(id, arguments, looked_up.failure());
         /* [expr.type.conv]: a builtin template's simple-template-id is a
            type */
         if (looked_up->empty() && context.is_reserved(context.name(id)) &&
@@ -888,7 +904,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         Name name = context.name(name_written);
         auto looked_up = NameLookup(context).unqualified(name, name_written);
         if (!looked_up)
-            return looked_up.failure();
+            return lost_candidate(name_written, arguments, looked_up.failure());
         LookupResult found = *looked_up;
         if (found.base_using())
             return dependent_call(context.location(written.node),

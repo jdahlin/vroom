@@ -320,18 +320,13 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
                                   named, type);
     if (!same_unqualified(type, named)) {
         /* (a base's: of the base class subobject) */
-        if (!c->derives_from(*of))
+        if (!qualified || !c->derives_from(*of))
             return context.ill_formed(
                 at, "class.dtor",
                 "destructor type '{}' in object destruction expression does "
                 "not match the type '{}' of the object being destroyed",
                 named, type);
-        if (auto destructor = of->destructor())
-            object = to_member_class(object, *destructor);
-        else
-            return context.not_yet(at, "class.dtor",
-                                   "a base's implicit destructor called by "
-                                   "name");
+        object = new (context) BaseSubobject(object, *of);
     }
     auto destructor = of->destructor();
     if (destructor && destructor->is_deleted()) {

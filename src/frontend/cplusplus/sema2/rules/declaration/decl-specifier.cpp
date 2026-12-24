@@ -1038,13 +1038,8 @@ Analysed<Type> DeclarationRules::found_type(SyntaxElement identifier,
             *alias = found.symbol_attributes().alias();
         return Type::of_class(found);
     }
-    /* [dcl.enum]/1: an enum-name; [dcl.enum]/6: incomplete before its
-       closing brace when its underlying type is not fixed */
+    /* [dcl.enum]/1: an enum-name */
     if (auto enumeration = found.as_enumeration()) {
-        if (enumeration->underlying_type() == FundamentalType::None)
-            return context.not_yet(identifier, "dcl.enum",
-                                   "an enumeration named before its "
-                                   "closing brace");
         if (alias)
             *alias = found.symbol_attributes().alias();
         return Type::of_enumeration(*enumeration);

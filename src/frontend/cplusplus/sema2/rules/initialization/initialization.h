@@ -340,7 +340,9 @@ class InitializationRules
                       Expression clause);
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
-    Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
+    /* `itself`: the clause designates the element, not a part of it */
+    Analysed<Expression> aggregate_element(Type type, ListCursor &cursor,
+                                           bool itself = false);
     /* recovery (doc/PLAN-sema2-recovery.md, SR5): the other elements are
        initialized after one that failed so.  Not under a Trap, and not
        after a diagnosed one of a call's argument, whose function is then
@@ -352,9 +354,12 @@ class InitializationRules
                  (entity.kind == InitializedEntity::Kind::Argument ||
                   entity.kind == InitializedEntity::Kind::ConstructorArgument));
     }
+    void braced_scalar(Type type, Expression list);
     Checked overridden(Expression earlier, Expression clause);
-    Checked reordered(Name before, Name member, Expression earlier,
-                      Expression clause);
+    Checked partially_overridden(Expression earlier, Expression clause);
+    void c99_designators(const ScratchFrame<syntax::ListClause> &written);
+    Checked reordered(Declaration before, Declaration member,
+                      Expression earlier, Expression clause);
     Analysed<Expression> omitted_element(Declaration element, Location at);
     Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,

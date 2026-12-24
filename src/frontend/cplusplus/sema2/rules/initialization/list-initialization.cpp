@@ -102,10 +102,52 @@ InitializationRules::designated_part(SyntaxElement designation,
     return new (context) DesignatedNode(designation, clause, element);
 }
 
+/* [ext:gnu_designated_initializers] what [dcl.init.aggr]/3.1 has not of C99's
+   designators, each once a list */
+void InitializationRules::c99_designators(
+    const ScratchFrame<syntax::ListClause> &written)
+{
+    Optional<Location> designated, plain;
+    bool nested = false, array = false;
+    for (syntax::ListClause one : written) {
+        if (!one.designation) {
+            if (!plain)
+                plain = context.location(one.item);
+            continue;
+        }
+        Location at = context.location(one.designation);
+        if (!designated)
+            designated = at;
+        ScratchFrame<syntax::DesignatorParts> parts(context.scratch);
+        syntax::list_designators(one.designation, &parts);
+        if (parts.size() > 1 && !nested) {
+            nested = true;
+            context.extension_warning(at, "c99-designator",
+                                      "nested designators are a C99 extension");
+        }
+        for (syntax::DesignatorParts part : parts) {
+            if (part.identifier || array)
+                continue;
+            array = true;
+            context.extension_warning(context.location(part.first),
+                                      "c99-designator",
+                                      "array designators are a C99 extension");
+        }
+    }
+    if (designated && plain) {
+        context.extension_warning(
+            *designated, "c99-designator",
+            "mixture of designated and non-designated initializers in the "
+            "same initializer list is a C99 extension");
+        context.note(*plain, "first non-designated initializer is here");
+    }
+}
+
 Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
 {
     ScratchFrame<syntax::ListClause> written(context.scratch);
     syntax::list_clauses(SyntaxRef(list), &written);
+    c99_designators(written);
     ScratchFrame<Expression> clauses(context.scratch);
     /* the clauses are independent of each other */
     Failures failures;
@@ -328,12 +370,18 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     if (count != 1)
         return context.ill_formed(list.where(), "dcl.init.list",
                                   "excess elements in scalar initializer");
-    /* (`int i = {{1}}`: [over.ics.list]/9 has it only as clang does, with
-       a warning) */
-    if (!single)
-        return context.not_yet(list.where(), "dcl.init.list",
-                               "a braced-init-list for a scalar in a "
-                               "braced-init-list");
+    /* [impl.clang]: `int i = {{1}}` is a warning, no conversion of an
+       overload's argument and a substitution failure */
+    if (!single) {
+        Expression inner = list.argument(0);
+        static constexpr const char *message =
+            "too many braces around scalar initializer";
+        if (context.errors_trapped())
+            return context.ill_formed(inner.where(), "dcl.init.list", message);
+        context.extension_warning(inner.where(),
+                                  "many-braces-around-scalar-init", message);
+        return list_initialize(destination, inner, copy);
+    }
     /* /3.8: "Otherwise, if T is an enumeration with a fixed underlying type
        ([dcl.enum]), the initializer-list has a single element v, and the
        initialization is direct-list-initialization, the object is

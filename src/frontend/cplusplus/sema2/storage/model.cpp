@@ -4518,8 +4518,9 @@ bool Type::is_complete() const
        one whose underlying type is not fixed after "the closing } of its
        enum-specifier" (a type of it is made once its underlying type is
        known: complete) */
-    if (is_enumeration())
-        return true;
+    if (auto e = as_enumeration())
+        return e->underlying_type() != FundamentalType::None ||
+               e->is_dependent();
     /* [basic.types]/5: "an array of unknown bound or of incomplete
        element type, is an incompletely-defined object type" */
     if (auto array = as_array())
@@ -4689,8 +4690,6 @@ ConstantValue Enumerator::value() const
 
 Type Type::of_enumeration(Enumeration declared)
 {
-    VCHECK(declared.is_dependent() ||
-           declared.underlying_type() != FundamentalType::None);
     return bound(*declared.home,
                  StoredType::of_enumeration(declared.index(),
                                             declared.underlying_type()));

@@ -100,6 +100,7 @@ sema2-recovery-not-yet.cpp:285:32: error: a template parameter missing a default
 sema2-recovery-not-yet.cpp:285:41: error: a template parameter missing a default argument after one that has one [temp.param]
 sema2-recovery-not-yet.cpp:286:5: error: first parameter of 'main' (argument count) must be of type 'int' [basic.start.main]
 sema2-recovery-not-yet.cpp:286:5: error: second parameter of 'main' (argument array) must be of type 'char **' [basic.start.main]
+sema2-recovery-not-yet.cpp:289:18: warning: array designators are a C99 extension [-Wc99-designator]
 sema2-recovery-not-yet.cpp:289:18: error: use of undeclared identifier 'nothing_first' [basic.lookup.unqual]
 sema2-recovery-not-yet.cpp:289:36: error: use of undeclared identifier 'nothing_last' [basic.lookup.unqual]
 sema2-recovery-not-yet.cpp:295:37: error: no member named 'absent' in 'Grid' [expr.ref]

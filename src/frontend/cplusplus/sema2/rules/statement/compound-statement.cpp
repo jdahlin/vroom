@@ -67,7 +67,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             failed.add(analysed);
             previous = none_value;
             if (syntax::in_error(s) || declares_names(s))
-                context.names_refused(s);
+                context.names_refused(s, {.why = analysed.failure().why});
             continue;
         }
         statements.append(*analysed);

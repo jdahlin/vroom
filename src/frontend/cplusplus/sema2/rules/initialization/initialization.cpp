@@ -145,12 +145,13 @@ InitializationRules::direct_initialize(Type destination, Location at,
         return parenthesized_array(destination, at, values);
     if (values.size() != 1)
         return excess_elements(at);
-    /* (`int i({1})`: [impl.clang] has it with a warning) */
+    /* /17.1 is of the braced-init-list alone, which `int i({1})` is not */
     if (values[0].kind() == ExpressionKind::BracedList &&
         !destination.as_reference())
-        return context.not_yet(at, "dcl.init",
-                               "a parenthesized braced-init-list for a "
-                               "scalar");
+        return context.ill_formed(at, "dcl.init",
+                                  "cannot initialize non-class type '{}' with "
+                                  "a parenthesized initializer list",
+                                  destination);
     Restore<bool> directly(direct, true);
     return copy_initialize(destination, values[0]);
 }
@@ -608,8 +609,12 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
             return chosen.failure();
         initializer = *chosen;
     }
-    if (initializer.kind() == ExpressionKind::BracedList)
+    if (initializer.kind() == ExpressionKind::BracedList) {
+        if (entity.kind == InitializedEntity::Kind::Argument ||
+            entity.kind == InitializedEntity::Kind::ConstructorArgument)
+            braced_scalar(destination, initializer);
         return list_initialize(destination, initializer, true);
+    }
     if (destination.as_deduced_class()) {
         auto deduced = ClassDeduction(context).deduced(
             destination, entity_place(initializer), initializer,

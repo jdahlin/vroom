@@ -72,14 +72,14 @@ CXX/drs/cwg19xx.cpp	not-parsed
 CXX/drs/cwg1xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg201.cpp	agree
 CXX/drs/cwg2026.cpp	agree
-CXX/drs/cwg20xx.cpp	not-yet	dcl.init.list
+CXX/drs/cwg20xx.cpp	not-yet	class.local
 CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
 CXX/drs/cwg21xx.cpp	not-parsed
 CXX/drs/cwg22xx.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg2335.cpp	not-yet	temp.inst
 CXX/drs/cwg2353.cpp	agree
-CXX/drs/cwg23xx.cpp	not-yet	dcl.fct.default
+CXX/drs/cwg23xx.cpp	not-parsed
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg2504.cpp	agree
@@ -99,7 +99,7 @@ CXX/drs/cwg31xx.cpp	agree
 CXX/drs/cwg329.cpp	agree
 CXX/drs/cwg390.cpp	agree
 CXX/drs/cwg392.cpp	agree
-CXX/drs/cwg3xx.cpp	not-yet	class.conv.fct
+CXX/drs/cwg3xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg412.cpp	agree
 CXX/drs/cwg438.cpp	agree
 CXX/drs/cwg439.cpp	agree
@@ -125,7 +125,7 @@ CXX/drs/cwg787.cpp	agree
 CXX/drs/cwg7xx.cpp	not-yet	temp.class.spec
 CXX/drs/cwg8xx.cpp	agree
 CXX/drs/cwg98.cpp	agree
-CXX/drs/cwg9xx.cpp	not-yet	dcl.enum
+CXX/drs/cwg9xx.cpp	not-yet	dcl.pre
 CXX/except/except.spec/p11-2a.cpp	agree
 CXX/except/except.spec/p11-2a.cpp#2	agree
 CXX/expr/expr.arith.conv/p2.cpp	agree
@@ -377,13 +377,13 @@ SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	agree
 SemaCXX/cxx2a-destroying-delete.cpp	agree
 SemaCXX/cxx2a-explicit-bool-deferred.cpp	agree
 SemaCXX/cxx2a-explicit-bool.cpp	not-yet	dcl.init
-SemaCXX/cxx2a-initializer-aggregates.cpp	not-yet	dcl.init.aggr
-SemaCXX/cxx2a-initializer-aggregates.cpp#2	not-yet	dcl.init.aggr
-SemaCXX/cxx2a-initializer-aggregates.cpp#3	not-yet	dcl.init.aggr
-SemaCXX/cxx2a-initializer-aggregates.cpp#4	not-yet	dcl.init.aggr
-SemaCXX/cxx2a-initializer-aggregates.cpp#5	not-yet	dcl.init.aggr
-SemaCXX/cxx2a-initializer-aggregates.cpp#6	not-yet	dcl.init.aggr
-SemaCXX/cxx2a-initializer-aggregates.cpp#7	not-yet	dcl.init.aggr
+SemaCXX/cxx2a-initializer-aggregates.cpp	agree
+SemaCXX/cxx2a-initializer-aggregates.cpp#2	agree
+SemaCXX/cxx2a-initializer-aggregates.cpp#3	agree
+SemaCXX/cxx2a-initializer-aggregates.cpp#4	agree
+SemaCXX/cxx2a-initializer-aggregates.cpp#5	agree
+SemaCXX/cxx2a-initializer-aggregates.cpp#6	agree
+SemaCXX/cxx2a-initializer-aggregates.cpp#7	agree
 SemaCXX/cxx2a-lambda-default-ctor-assign.cpp	agree
 SemaCXX/cxx2a-lambda-equals-this.cpp	agree
 SemaCXX/cxx2a-ms-no-unique-address.cpp	agree
@@ -457,8 +457,8 @@ SemaCXX/ms-constexpr-invalid.cpp	not-yet	dcl.attr.grammar
 SemaCXX/ms-constexpr-new.cpp	not-yet	dcl.attr.grammar
 SemaCXX/ms-constexpr.cpp	not-yet	dcl.attr.grammar
 SemaCXX/nested-name-spec.cpp	not-yet	dcl.meaning
-SemaCXX/new-delete.cpp	not-yet	expr.new
-SemaCXX/new-delete.cpp#2	not-yet	expr.new
+SemaCXX/new-delete.cpp	not-parsed
+SemaCXX/new-delete.cpp#2	not-parsed
 SemaCXX/no-exceptions.cpp	agree
 SemaCXX/noexcept-destroying-delete.cpp	agree
 SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	dcl.enum
@@ -475,7 +475,7 @@ SemaCXX/pr62174.cpp	agree
 SemaCXX/pr64462.cpp	not-yet	temp.inst
 SemaCXX/pr98102.cpp	agree
 SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.pre
-SemaCXX/recovery-expr-type.cpp	not-yet	dcl.enum
+SemaCXX/recovery-expr-type.cpp	agree
 SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
 SemaCXX/reserved-identifier.cpp	agree
 SemaCXX/return-stack-addr.cpp	agree

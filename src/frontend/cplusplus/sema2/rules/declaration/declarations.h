@@ -161,6 +161,10 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e);
    nothing */
 bool own_alignment(const Context &context, Type type, AliasAlignment named);
 
+/* [dcl.fct.default]/4: the default arguments a redeclaration adds to those
+   of `function` in the same scope */
+Checked merge_default_arguments(Context &context, Function function,
+                                FunctionParameters redeclared);
 /* `id`, at namespace scope, declares `earlier` again: attached to the same
    module ([basic.link]/10), and exported only if it was ([module.interface]/6).
    (The second is reported alone: it is that entity still.) */

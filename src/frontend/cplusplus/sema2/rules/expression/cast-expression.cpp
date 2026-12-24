@@ -195,6 +195,21 @@ bool ExpressionRules::related_at_instantiation(Expression operand, Type to)
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
    perform */
+/* [dcl.enum]/6: an enumeration whose underlying type is not fixed is
+   incomplete before "the closing } of its enum-specifier" */
+Checked ExpressionRules::enumeration_complete(Location at, Type type)
+{
+    auto enumeration = type.as_enumeration();
+    if (!enumeration || type.is_complete())
+        return done;
+    Failed failed =
+        context.ill_formed(at, "dcl.enum", "'{}' is an incomplete type", type);
+    context.note(Declaration(*enumeration).where(),
+                 "definition of '{}' is not complete until the closing '}'",
+                 type);
+    return failed;
+}
+
 Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                                                           Expression operand,
                                                           WrittenCast kinds)
@@ -210,6 +225,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }
+    if (Checked complete = enumeration_complete(at, to); !complete)
+        return complete.failure();
     if (kinds == WrittenCast::Dynamic)
         return dynamic_cast_value(at, to, operand);
     /* [over.over]/1: the target can be "an explicit type conversion" */
@@ -676,6 +693,9 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
             TemplateRules(context).complete(*to, context.location(at));
         !made)
         return made.failure();
+    if (Checked complete = enumeration_complete(context.location(at), *to);
+        !complete)
+        return complete.failure();
     /* (a member class of a class template may be defined after it,
        [temp.mem.class]/1: each specialization's is asked) */
     if (auto c = to->as_class();

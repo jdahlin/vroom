@@ -113,11 +113,13 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                                   "qualifier",
                                   cv_spelling(meaning.parameters.object_cv));
     ParameterList parameters = context.parameter_list(meaning.parameters);
+    bool defaulted = false;
     for (Parameter parameter : parameters)
-        if (parameter.has_default)
-            return context.not_yet(id, "dcl.fct.default",
-                                   "a default argument of a block-scope "
-                                   "function declaration");
+        defaulted = defaulted || parameter.has_default;
+    if (defaulted && context.scope().is_templated())
+        return context.not_yet(id, "dcl.fct.default",
+                               "a default argument of a block-scope function "
+                               "declaration in a template");
     Scope target = innermost_namespace(context.scope());
     Name name = declared_name(meaning);
     Optional<Function> earlier = earlier_function(target, name, parameters);
@@ -133,6 +135,15 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                                       specifiers.constexpr_.kind);
             !same)
             return same.failure();
+    bool again = false;
+    for (Declaration here : context.declarations_here(name))
+        again = again || here == Declaration(*earlier);
+    if (!again)
+        context.hide_default_arguments(*earlier, !first);
+    if (Checked merged =
+            merge_default_arguments(context, *earlier, meaning.parameters);
+        !merged)
+        return merged.failure();
     if (Checked introduced =
             block_name(context, context.location(id), *earlier);
         !introduced)
