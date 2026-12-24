@@ -707,7 +707,7 @@ sema2 becomes the default when all of this holds; then sema1 (`sema/`, `emit/`,
 | Criterion | Today (2026-12-24) |
 |---|---|
 | **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | a function and one line row; no locals, no types.  Not started |
-| **Editions**: C++11 to C++26 in sema2, or a written decision to keep some on sema1 | C++20 and later; an older edition, and a command without `-std=`, is an error.  **No decision** |
+| **Editions**: C++11 to C++26 in sema2 | C++20 and later.  Decided 2026-12-24: the older ones may be worse in sema2 at first and follow later |
 | `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | C++20 programs: all.  clang's tests: 950 of 1,017 |
 | `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | not in CI; 25 symbol differences at `-O0` |
 | The packages of `packages/` build and run | V8 does; the others not recorded |
@@ -715,3 +715,20 @@ sema2 becomes the default when all of this holds; then sema1 (`sema/`, `emit/`,
 | The Microsoft target: names, layout with virtual bases, exceptions | Itanium names and layout there |
 | `-fcxx-prefix=` (`vbuild`'s prefixes) works, or goes | refused |
 | Every inventory row judged, none in scope `missing` or `partial` without a reason | 2,418 of 3,925 not classified; judge them or drop this criterion |
+| `-fcxx-dump=` (the claims of `cxx-sema` and `sema2-claims`, `vref`) reads sema2 | the old analysis alone |
+| Apple targets: `__builtin_arm_clz`, array cookies, constructors that return `this`, dynamic `thread_local` | the old analysis alone |
+| Nothing outside `sema/` includes its headers | sema2 and the preprocessor do (syntax parts, `ext/clang/feature-checks.cpp`) |
+
+The default changes before all of this holds (decided 2026-12-24): C++20 is
+the default edition, and C++20 and later go to sema2 unless the command has
+`-g`, `-fcxx-prefix=` or `-fcxx-dump=` or a Windows or Apple target.
+`-fsema2` and `-fno-sema2` select the analysis, the last one wins.  The table
+is what stands between here and removing sema1.
+
+Tests that sema1 passes and sema2 does not, as the default: `cxx-run -O0` 28
+(26 for symbols alone), `cxx-run -O2` 2 (constant evaluation of P2280R4
+references and of C++26 placement new), `cxx-mangle-unit` 7, `diag` 124 (93
+differ in wording alone, 21 lose a diagnostic), `cxx-spec` 36 (18 files lose a
+verdict, the others gain), `cxx-sema` 17 (GH161671.cpp crashes).  Many of the
+symbols have one cause: the model keeps no alias template-id in a signature's
+expression.
