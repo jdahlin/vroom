@@ -1,0 +1,25 @@
+sema2-final-overriders-ill-formed.cpp:15:8: error: virtual function 'A::f' has more than one final overrider in 'Two' [class.virtual]
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'
+sema2-final-overriders-ill-formed.cpp:29:8: error: virtual function 'A::f' has more than one final overrider in 'Twice' [class.virtual]
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+sema2-final-overriders-ill-formed.cpp:39:8: error: virtual function 'A::f' has more than one final overrider in 'Three' [class.virtual]
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'
+sema2-final-overriders-ill-formed.cpp:19:10: note: final overrider of 'A::f' in 'Own'
+sema2-final-overriders-ill-formed.cpp:50:8: error: virtual function 'A::f' has more than one final overrider in 'Deep' [class.virtual]
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+sema2-final-overriders-ill-formed.cpp:45:10: note: final overrider of 'A::f' in 'V1'
+sema2-final-overriders-ill-formed.cpp:48:10: note: final overrider of 'A::f' in 'V2'
+sema2-final-overriders-ill-formed.cpp:50:8: error: virtual function 'V::f' has more than one final overrider in 'Deep' [class.virtual]
+sema2-final-overriders-ill-formed.cpp:42:10: note: overridden virtual function is here
+sema2-final-overriders-ill-formed.cpp:45:10: note: final overrider of 'V::f' in 'V1'
+sema2-final-overriders-ill-formed.cpp:48:10: note: final overrider of 'V::f' in 'V2'
+sema2-final-overriders-ill-formed.cpp:51:36: error: virtual function 'A::f' has more than one final overrider in 'Joined<B, C>' [class.virtual]
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'

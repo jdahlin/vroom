@@ -64,8 +64,11 @@ Optional<Function> same_virtual_function(Class c, Function f)
         if (at.entry().is_using())
             continue;
         auto candidate = (*at).as_function();
-        if (candidate && candidate->is_virtual() &&
-            same_virtual_signature(*candidate, f))
+        if (!candidate || !candidate->is_virtual())
+            continue;
+        if (same_virtual_signature(*candidate, f) ||
+            (f.is_static_member() &&
+             candidate->parameters().same_types(f.parameters())))
             return candidate;
     }
     return none_value;
@@ -149,6 +152,28 @@ class OverriderSearch
         return found;
     }
 
+    /* the overriders in the base classes of `whole`, none of them in the
+       subobject of another */
+    void maximal(const SubobjectPlace &whole, OwnedArray<VirtualMember> &out)
+    {
+        for (BaseClass base : whole.of.bases()) {
+            auto below = in_base(whole, base);
+            bool overridden = !below;
+            for (const VirtualMember &earlier : out) {
+                VirtualBasesMet met;
+                overridden = overridden || contains(earlier.at, below->at, met);
+            }
+            if (overridden)
+                continue;
+            OwnedArray<VirtualMember> kept;
+            for (const VirtualMember &earlier : out)
+                if (VirtualBasesMet met; !contains(below->at, earlier.at, met))
+                    kept.append(earlier);
+            kept.append(*below);
+            out = std::move(kept);
+        }
+    }
+
   private:
     struct Known {
         DeclarationIndex base;
@@ -182,6 +207,14 @@ VirtualMember final_overrider(Class most_derived, const VirtualMember &member)
             .destructor = true,
             .slot = *most_derived.virtual_destructor_slot(),
             .at = whole};
+}
+
+void final_overriders(Class most_derived, const VirtualMember &member,
+                      OwnedArray<VirtualMember> &out)
+{
+    SubobjectPlace whole{.of = most_derived, .in = none_value, .within = 0};
+    if (!same_virtual_function(most_derived, *member.function))
+        OverriderSearch(member).maximal(whole, out);
 }
 
 /* each class subobject of `at`, once */

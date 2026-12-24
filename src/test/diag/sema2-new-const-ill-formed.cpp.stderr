@@ -1,0 +1,9 @@
+sema2-new-const-ill-formed.cpp:23:9: error: default initialization of an object of const type 'const A' without a user-provided default constructor [dcl.init]
+sema2-new-const-ill-formed.cpp:26:9: error: default initialization of an object of const type 'const D' without a user-provided default constructor [dcl.init]
+sema2-new-const-ill-formed.cpp:30:9: error: default initialization of an object of const type 'const A[2]' [dcl.init]
+sema2-new-const-ill-formed.cpp:32:9: error: default initialization of an object of const type 'const A[][3]' [dcl.init]
+sema2-new-const-ill-formed.cpp:33:9: error: default initialization of an object of const type 'const A[4]' [dcl.init]
+sema2-new-const-ill-formed.cpp:34:9: error: default initialization of an object of const type 'const int' [dcl.init]
+sema2-new-const-ill-formed.cpp:35:9: error: default initialization of an object of const type 'const int[2]' [dcl.init]
+sema2-new-const-ill-formed.cpp:42:5: error: default initialization of an object of const type 'const A' without a user-provided default constructor [dcl.init]
+sema2-new-const-ill-formed.cpp:45:15: note: in instantiation of function template specialization 'make' requested here
