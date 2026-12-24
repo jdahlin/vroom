@@ -32,6 +32,11 @@ template <typename Value> class IndexMap
     {
         place(key_of(a), value, true);
     }
+    /* the value kept of the pair, `value` from now on */
+    template <typename A, typename B> void replace(A a, B b, Value value)
+    {
+        place(key_of(a, b), value, true);
+    }
     /* `value` kept of the pair, unless one is already */
     template <typename A, typename B> void add(A a, B b, Value value)
     {

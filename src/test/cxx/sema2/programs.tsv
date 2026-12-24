@@ -1261,6 +1261,7 @@ ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	compiles
 ext.clang.intrinsic-headers	compiles
 ext.clang.relocatable-constructor-template	compiles
+ext.clang.source-location-constructor-template	compiles
 ext.clang.source-location-object	compiles
 ext.flexible-array-of-class	compiles
 ext.gnu-attribute-uninitialized	compiles

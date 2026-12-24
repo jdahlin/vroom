@@ -226,6 +226,9 @@ class Class : public Declaration
     /* [class.mem]/10: a non-static data member of it has a default member
        initializer (analysed or not) */
     bool has_default_member_initializer() const;
+    /* [ext:clang_source_location]: one names the place of the constructor
+       that uses it */
+    bool initializers_name_place() const;
     /* [class.default.ctor]/3: its default constructor is trivial: no
        default member initializer, in it or in a member of class type */
     bool has_trivial_default_constructor() const;

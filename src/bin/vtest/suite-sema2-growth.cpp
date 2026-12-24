@@ -168,6 +168,31 @@ void virtual_functions(FILE *f, int n)
     fputs("};\nD d;\n", f);
 }
 
+/* N constructors and N default member initializers in a program with a source location builtin; the
+   parameters have few characters for each */
+void constructors_and_initializers(FILE *f, int n)
+{
+    fputs("inline const char *here(const char *f = __builtin_FUNCTION()) { "
+          "return f; }\n"
+          "template <int> struct P;\nstruct A {\n    const char *place = "
+          "here();\n",
+          f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    int m%d = %d + 1;\n    A(P<%d> *) {}\n", i, i, i);
+    fputs("};\n", f);
+}
+
+/* inline members call a name that only argument-dependent lookup finds, after N other declarations */
+void hidden_friends(FILE *f, int n)
+{
+    fputs("struct A { friend int hidden(A); };\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f,
+                "struct S%d { int f(A a) { return hidden(a); } int g(A a) { "
+                "return hidden(a); } };\n",
+                i);
+}
+
 void refused_access(FILE *f, int n)
 {
     fputs("struct B0 { protected: int x; private: int y; };\n", f);
@@ -186,7 +211,7 @@ void refused_access(FILE *f, int n)
         n, n, n);
 }
 
-constexpr std::array<Shape, 13> shapes = {{
+constexpr std::array<Shape, 15> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -226,6 +251,11 @@ constexpr std::array<Shape, 13> shapes = {{
      .size = 500,
      .most = 8,
      .write = virtual_functions},
+    {.name = "constructors-and-initializers",
+     .size = 60,
+     .most = 32,
+     .write = constructors_and_initializers},
+    {.name = "hidden-friends", .size = 800, .most = 8, .write = hidden_friends},
     {.name = "refused-access", .size = 6, .most = 32, .write = refused_access},
 }};
 
