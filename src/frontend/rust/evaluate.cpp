@@ -74,7 +74,7 @@ std::string_view run_name(void *context, uint32_t symbol)
 bool run_finish(void *context, const vir::RunMemory &memory)
 {
     Run &run = *static_cast<Run *>(context);
-    return run.crate.keep(memory, run.type, run.at, run.out, 0);
+    return run.crate.finish_run(memory, run.type, run.at, run.out);
 }
 
 } // namespace
@@ -145,9 +145,7 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
     vir::RunPlace place = memory.place(memory.run, address);
     if (place.kind == vir::RunPlace::Kind::None)
         return true;
-    if (place.kind == vir::RunPlace::Kind::Gone)
-        return false;
-    if (place.kind == vir::RunPlace::Kind::Frame) {
+    if (place.kind != vir::RunPlace::Kind::Symbol) {
         Type *to = t.element;
         const Layout &layout = program.layout_of(to);
         uint64_t size = layout.size;
@@ -160,22 +158,36 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
             size = element.size * number_at(out, at + 8, 8);
             to = program.types.array(to->element, number_at(out, at + 8, 8));
         }
+        /* (one of nothing may be behind the last element) */
         if (!size) {
             write_bytes(out, at, align, 8);
             return true;
         }
+        if (place.kind == vir::RunPlace::Kind::Gone)
+            return false;
         /* (a pointer may be used for what is beside a `to`) */
         const bool is_whole = !place.offset && place.size == size;
         if (t.is_mutable || size > place.size - place.offset ||
             (!t.is(Type::Kind::Reference) && !is_whole))
             return false;
-        StaticData data;
-        data.bytes.resize(size);
-        if (!memory.copy(memory.run, address, size, data.bytes.data()) ||
-            !keep(memory, to, 0, data, depth + 1))
-            return false;
-        place.symbol = constant_data(data, align);
+        /* (two references to one place are equal) */
         place.offset = 0;
+        for (size_t i = interned.size(); i > 0 && !place.symbol; i--)
+            if (interned[i - 1].address == address &&
+                interned[i - 1].type == to && interned[i - 1].size == size)
+                place.symbol = interned[i - 1].symbol;
+        if (!place.symbol) {
+            StaticData data;
+            data.bytes.resize(size);
+            if (!memory.copy(memory.run, address, size, data.bytes.data()) ||
+                !keep(memory, to, 0, data, depth + 1))
+                return false;
+            place.symbol = constant_data(data, align);
+            interned.append({.address = address,
+                             .type = to,
+                             .size = size,
+                             .symbol = place.symbol});
+        }
     }
     write_bytes(out, at, 0, 8);
     out.addresses.append({.offset = static_cast<uint32_t>(at),
@@ -191,7 +203,7 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
 bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
                          StaticData &out, uint32_t depth)
 {
-    constexpr uint32_t deepest = 100;
+    constexpr uint32_t deepest = 1000;
     const Layout &layout = program.layout_of(t);
     if (depth > deepest)
         return false;
@@ -250,13 +262,21 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
     return is_kept;
 }
 
+bool CrateLowering::finish_run(const vir::RunMemory &memory, Type *t,
+                               uint64_t at, StaticData &out)
+{
+    interned.resize(0);
+    return keep(memory, t, at, out, 0);
+}
+
 uint64_t CrateLowering::size_of_data(Symbol symbol)
 {
     cc::RawData data{};
     if (object.data(symbol, data))
         return data.size;
-    for (const Constant *c : open_statics)
-        if (c->symbol == symbol)
+    /* (one of zeros has no data, only a size) */
+    for (const Constant *c : program.unit.constants)
+        if (c->is_static && c->symbol == symbol)
             return program.layout_of(c->type).size;
     return 0;
 }

@@ -700,6 +700,7 @@ struct Function {
     Block *body = nullptr;
     bool is_unsafe = false;
     bool is_constant = false;   /* const fn */
+    bool is_promotable = false; /* &f() may live as long as the program */
     bool is_being_made = false; /* an instance of it is being lowered */
     bool is_c = false;          /* extern "C" */
     bool is_variadic = false;

@@ -140,6 +140,8 @@ Reached FunctionLowering::reach_place(Expression *e)
 /* where e is: a place's own memory, or new memory with e's value */
 Reached FunctionLowering::reach(Expression *e)
 {
+    if (e == shared_base)
+        return {.address = b.symbol_address(shared_data)};
     if (e->adjustment == Adjustment::None) {
         Reached at = reach_place(e);
         if (at.address.id)
@@ -148,19 +150,49 @@ Reached FunctionLowering::reach(Expression *e)
     return {.address = spill(used_type(e), evaluate(e))};
 }
 
+/* the data of e's value, which lives as long as the program: e is a constant
+   or could be one; 0: it is neither */
+Symbol FunctionLowering::shared_symbol(Expression *e)
+{
+    if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None)
+        return 0;
+    const Symbol constant = constant_of(*e);
+    if (constant)
+        return constant;
+    return crate.promoted(*e, used_type(e));
+}
+
+/* where e is, for a shared reference: of a part of a constant that is in the
+   constant, not in a copy that ends with the function */
+Reached FunctionLowering::reach_shared(Expression *e, uint32_t peeled, Type *&t)
+{
+    Expression *base = e;
+    while (base->adjustment == Adjustment::None &&
+           (base->kind == Expression::Kind::Field ||
+            base->kind == Expression::Kind::Index ||
+            (base->kind == Expression::Kind::Dereference && base->callee)))
+        base = base->left;
+    const Expression *outer = shared_base;
+    const Symbol outer_data = shared_data;
+    shared_data = shared_symbol(base);
+    shared_base = nullptr;
+    if (shared_data)
+        shared_base = base;
+    Reached at = reach_through(e, peeled, t);
+    shared_base = outer;
+    shared_data = outer_data;
+    return at;
+}
+
 /* &e, or &mut e */
 Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
 {
-    Type *t = used_type(e);
-    if (!is_mutable && !CrateLowering::is_place(*e) &&
-        e->adjustment == Adjustment::None) {
-        Symbol constant = constant_of(*e);
-        if (!constant)
-            constant = crate.promoted(*e, t);
-        if (constant)
-            return b.symbol_address(constant);
-    }
-    Reached at = reach(e);
+    Type *t = nullptr;
+    Reached at;
+    if (is_mutable)
+        at = reach_through(e, 0, t);
+    else
+        at = reach_shared(e, 0, t);
     /* (an array's length is in its type) */
     if (!t->is_unsized())
         at.length = {};

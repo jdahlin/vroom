@@ -268,6 +268,8 @@ void Parser::attribute(Attributes &given)
         given.is_never_null =
             given.is_never_null ||
             unit.is_named(name, "rustc_layout_scalar_valid_range_start");
+        given.is_promotable =
+            given.is_promotable || unit.is_named(name, "rustc_promotable");
         if (!is_hint(unit, name, scope->in_core) && !failed)
             unit.error(where, nullptr,
                        "the attribute `%.*s` is not supported yet",
@@ -1436,6 +1438,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->is_constant = qualified.is_constant;
         f->is_c = qualified.is_c;
         f->keeps_name = given.keeps_name;
+        f->is_promotable = given.is_promotable;
         f->impl = i;
         if (end_item(start))
             continue;
@@ -1593,6 +1596,7 @@ void Parser::known_item(const Attributes &given)
         f->is_constant = is_constant;
         f->is_c = is_c;
         f->keeps_name = given.keeps_name;
+        f->is_promotable = given.is_promotable;
         /* (its own body only calls itself: the compiler makes it) */
         if (given.lang && unit.is_named(given.lang, "drop_in_place"))
             f->intrinsic = Intrinsic::DropInPlace;

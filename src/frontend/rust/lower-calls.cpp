@@ -229,7 +229,11 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
         arguments.append(receiver);
     } else {
         Type *t = nullptr;
-        Reached at = reach_through(e->left, e->peeled, t);
+        Reached at;
+        if (e->borrows && !e->borrows_mutable)
+            at = reach_shared(e->left, e->peeled, t);
+        else
+            at = reach_through(e->left, e->peeled, t);
         if (e->borrows) {
             if (!e->unsizes && !t->is_unsized())
                 at.length = {};

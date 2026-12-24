@@ -670,7 +670,9 @@ pub fn swap<T>(a: &mut T, b: &mut T) {
     *b = old;
 }
 pub fn take<T: Default>(from: &mut T) -> T { replace(from, T::default()) }
+#[rustc_promotable]
 pub fn size_of<T>() -> usize { __size_of::<T>() }
+#[rustc_promotable]
 pub fn align_of<T>() -> usize { __align_of::<T>() }
 pub unsafe fn transmute<A, B>(a: A) -> B { __transmute(a) }
 pub fn drop<T>(value: T) {}

@@ -89,6 +89,8 @@ class CrateLowering
     void evaluate(Constant &c);
     bool keep(const vir::RunMemory &memory, Type *t, uint64_t at,
               StaticData &out, uint32_t depth);
+    bool finish_run(const vir::RunMemory &memory, Type *t, uint64_t at,
+                    StaticData &out);
     void refuse_open(Symbol symbol);
     uint64_t size_of_data(Symbol symbol);
     /* a function that waits to be made, if symbol is one's */
@@ -131,6 +133,14 @@ class CrateLowering
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
     OwnedArray<const Constant *> open_statics; /* being written */
+    /* what a run's references are to, once it is data */
+    struct Kept {
+        uint64_t address = 0;
+        const Type *type = nullptr;
+        uint64_t size = 0;
+        Symbol symbol = 0;
+    };
+    OwnedArray<Kept> interned;
     uint32_t run_depth = 0; /* of constants that use others */
     uint32_t promoted_count = 0, run_count = 0;
 };
@@ -211,6 +221,8 @@ class FunctionLowering
     /* what e, a reference or a place, leads to through `peeled` references;
        t: the type there */
     Reached reach_through(Expression *e, uint32_t peeled, Type *&t);
+    Symbol shared_symbol(Expression *e);
+    Reached reach_shared(Expression *e, uint32_t peeled, Type *&t);
     Value borrow(Expression *e, bool is_mutable, Value into);
     Value evaluate_path(Expression *e, Value into);
     Value evaluate_constant(Constant &c, Type *t, Value into);
@@ -354,6 +366,9 @@ class FunctionLowering
     Symbol self;
     FunctionBuilder &b;
     bool checks_overflow;
+    /* the constant whose part a reference is made to, and its data */
+    const Expression *shared_base = nullptr;
+    Symbol shared_data = 0;
     Type *result = nullptr;
     Value result_address;
     LoopTarget *loops = nullptr;

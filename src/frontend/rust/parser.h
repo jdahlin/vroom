@@ -31,6 +31,7 @@ struct Attributes {
     Name lang;
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
+    bool is_promotable = false;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by

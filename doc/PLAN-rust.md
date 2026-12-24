@@ -195,11 +195,15 @@ Found by a review of the first version, not fixed yet:
   access outside one local that hits another, a use of memory whose block or
   function has ended, memory never written (it reads as 0), a `bool` or `char`
   no value of the type has, an address turned into an integer, a misaligned
-  access, a read of a `static mut`.
+  access, a read of a `static mut`, `to_int_unchecked` of what does not fit.
+- An address 2^28 bytes or more into a static is refused in a constant.
 - `struct S<const N: u32 = 7>;` and `let s: S = S;` is E0282; the default is used
   where `S` is written as a type.
 - `impl Drop for D<u8>` is accepted (E0366).
-- A value with a destructor and no bytes is refused like any other that moves.
+- Of values with destructors, only a variable that is given its value once and
+  never moves works.  Refused: assigning to it again, a temporary, `let _ =`, one
+  inside `Some`, an array or a struct, and a constant of such a type (one
+  without bytes too).
 - `{:?}` does not escape characters such as `\u{200b}`.
 - `vir::ContextScope` is not restored when `job_fail` leaves it by `longjmp`
   (found by reading; the compile ends there).

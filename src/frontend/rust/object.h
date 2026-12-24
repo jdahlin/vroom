@@ -21,6 +21,8 @@ struct StaticData {
     OwnedArray<cc::RawRelocation> addresses;
     /* what is no literal is run (CrateLowering::run) */
     bool is_run = false;
+    /* ... and a panic there is no error */
+    bool may_fail = false;
 };
 
 class ObjectUnit

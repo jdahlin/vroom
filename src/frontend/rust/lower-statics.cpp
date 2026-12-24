@@ -83,10 +83,12 @@ bool CrateLowering::write_constant(Expression &e, Type *t, uint64_t at,
     if (!c || c->is_static || !open(*c))
         return false;
     /* (a constant is evaluated, whatever it is in) */
-    const bool is_run = out.is_run;
+    const bool is_run = out.is_run, may_fail = out.may_fail;
     out.is_run = true;
+    out.may_fail = false;
     bool is_written = write_static(*c->value, t, at, out);
     out.is_run = is_run;
+    out.may_fail = may_fail;
     c->is_lowering = false;
     return is_written;
 }
@@ -98,7 +100,15 @@ bool CrateLowering::write_fields(Expression &e, Type *t, uint64_t at,
     const Layout &layout = program.layout_of(t);
     if (t->is(Type::Kind::Array)) {
         uint64_t stride = program.layout_of(t->element).size;
+        const size_t addresses = out.addresses.size();
         for (uint64_t i = 0; i < t->length; i++) {
+            /* ([x; n]: x's bytes, unless there are addresses among them) */
+            if (e.kind == Expression::Kind::Repeat && i &&
+                out.addresses.size() == addresses) {
+                for (uint64_t k = stride; k < t->length * stride; k++)
+                    out.bytes[at + k] = out.bytes[at + k - stride];
+                return true;
+            }
             Expression *item = e.left;
             if (e.kind == Expression::Kind::Array)
                 item = e.items[static_cast<uint32_t>(i)];
@@ -115,6 +125,7 @@ bool CrateLowering::write_fields(Expression &e, Type *t, uint64_t at,
                         codegen::gen::scalar_size(t->adt->tag));
     }
     const List<FieldLayout> &fields = layout.variants[variant];
+    const bool is_union = t->is(Type::Kind::Adt) && t->adt->is_union;
     for (uint32_t i = 0; i < fields.count; i++) {
         Expression *item = nullptr;
         if (e.kind == Expression::Kind::Struct) {
@@ -124,6 +135,9 @@ bool CrateLowering::write_fields(Expression &e, Type *t, uint64_t at,
         } else if (i < e.items.count) {
             item = e.items[i];
         }
+        /* (a union has one of them) */
+        if (!item && is_union)
+            continue;
         if (!item ||
             !write_static(*item, fields[i].type, at + fields[i].offset, out))
             return false;
@@ -151,6 +165,9 @@ bool CrateLowering::write_static(Expression &e, Type *t, uint64_t at,
     case Evaluation::NotConstant:
         return false;
     case Evaluation::Overflow:
+        /* (it panics where it is) */
+        if (out.may_fail)
+            return false;
         program.unit.error(e.at, "E0080",
                            "evaluation of constant value failed");
         break;
@@ -304,7 +321,9 @@ bool CrateLowering::is_place(const Expression &e)
    panic or is a variable */
 static bool is_promotable(const Expression &e)
 {
-    if (e.adjustment != Adjustment::None && e.adjustment != Adjustment::Unsize)
+    if (e.adjustment != Adjustment::None &&
+        e.adjustment != Adjustment::Unsize &&
+        e.adjustment != Adjustment::FunctionValue)
         return false;
     bool are_parts = true;
     switch (e.kind) {
@@ -323,9 +342,15 @@ static bool is_promotable(const Expression &e)
     case Expression::Kind::Not:
     case Expression::Kind::Cast:
         return !e.callee && is_promotable(*e.left);
+    case Expression::Kind::Field:
+        return !e.peeled && is_promotable(*e.left);
+    case Expression::Kind::Index:
+        return !e.peeled && !e.callee && is_promotable(*e.left) &&
+               is_promotable(*e.right);
+    case Expression::Kind::Closure:
+        return e.type->closure->captures.empty();
     case Expression::Kind::Binary:
-        return !e.callee && e.type->is(Type::Kind::Float) &&
-               is_promotable(*e.left) && is_promotable(*e.right);
+        return !e.callee && is_promotable(*e.left) && is_promotable(*e.right);
     case Expression::Kind::Repeat:
         return is_promotable(*e.left);
     case Expression::Kind::Struct:
@@ -333,7 +358,8 @@ static bool is_promotable(const Expression &e)
             are_parts = are_parts && is_promotable(*f.value);
         return are_parts && !e.left;
     case Expression::Kind::Call:
-        are_parts = e.variant != nullptr;
+        are_parts =
+            e.variant || (e.callee && e.callee->function->is_promotable);
         break;
     case Expression::Kind::Tuple:
     case Expression::Kind::Array:
@@ -364,6 +390,7 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
         return 0;
     StaticData data;
     data.is_run = is_run || is_promotable(e);
+    data.may_fail = !is_run;
     resize_to_zeros(data, layout.size);
     if (!write_static(e, t, 0, data))
         return 0;
