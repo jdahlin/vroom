@@ -1296,6 +1296,12 @@ Type Context::constrained_placeholder(Type base, SpecializationIndex written)
     Specialization made = specialization(written);
     for (uint32_t i = 1; i < made.argument_count(); i++)
         dependent = dependent || is_dependent(made.argument(i));
+    /* (the placeholder is the first argument, or a pack's first element) */
+    if (made.argument(0).kind == TemplateArgumentKind::Pack) {
+        Specialization among = elements(made.argument(0));
+        for (uint32_t i = 1; i < among.argument_count(); i++)
+            dependent = dependent || is_dependent(among.argument(i));
+    }
     return Type::constrained_placeholder(storage, base, written, dependent);
 }
 

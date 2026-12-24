@@ -834,6 +834,7 @@ class ExpressionRules
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
     Analysed<Expression> this_expression(Location at);
+    bool this_in_default_argument() const;
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
     Analysed<Expression> implicit_object(Location at, Declaration member);

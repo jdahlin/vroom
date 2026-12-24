@@ -1388,6 +1388,7 @@ TemplateRules::default_argument(Template of, uint32_t i,
         else
             written = TemplateArgument::of_dependent_template(
                 context.bound_type(parameter.default_type));
+        substitution.takes_constructor_name = !context.is_trapping();
         auto named = substitution.substituted_argument(
             written, ArgumentMatching::Matched);
         if (!named)

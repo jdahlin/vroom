@@ -450,6 +450,9 @@ class TemplateRules
     Optional<Class> defined_class(Type named);
     bool constrained_as_written(Template of);
     bool defined_within(Declaration pattern);
+    /* [temp.class.spec]/9.2: `partial` matches all that `of`, its primary
+       template, does (partial-specialization.cpp) */
+    Analysed<bool> general_as_primary(Template of, Template partial);
     bool own_arguments(uint16_t of_depth, uint32_t count,
                        CheckedSpan<const TemplateArgument> arguments) const;
     /* [temp.func.order]: `a` at least as specialized as `b`, for a call
@@ -459,9 +462,14 @@ class TemplateRules
     bool at_least_as_specialized(Template a, Template b, uint32_t count,
                                  bool reversed = false);
     /* [temp.func.order]/3: the types ordering compares, a member's object
-       parameter first when `with_object` */
-    void ordered_parameters(Template of, bool with_object, bool reversed,
-                            ScratchFrame<Type> &types);
+       parameter first when `with_object`, as `other`'s first parameter has
+       it */
+    void ordered_parameters(Template of, Template other, bool with_object,
+                            bool reversed, ScratchFrame<Type> &types);
+    /* [temp.func.order]/6: `a` is more constrained than `b`, whose template
+       parameters and function parameter types are the same */
+    bool more_constrained_alike(Template a, Template b, uint32_t count,
+                                bool reversed);
     /* [temp.deduct.type]/8 (partial-specialization.cpp) */
     static void deducible(const Context &context, Type type, uint16_t depth,
                           OwnedArray<bool> &used);
@@ -932,6 +940,8 @@ class Substitution
     /* a class's declarations instantiated: a member named without access
        is an error there, not a candidate left out ([temp.deduct]/8) */
     bool diagnoses_access = false;
+    /* a template template-parameter's default argument substituted */
+    bool takes_constructor_name = false;
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
     /* [temp.mem]/1: `named` is or is in a specialization, for arguments

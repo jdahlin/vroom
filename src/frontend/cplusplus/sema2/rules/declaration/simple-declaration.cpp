@@ -21,6 +21,7 @@
 #include "../class/access.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
+#include "../../context/exception-specification.h"
 
 namespace cplusplus::sema2
 {
@@ -1202,7 +1203,11 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
             Declaration(earlier).has_c_language_linkage() &&
             context.in_system_header(earlier.where()))
             return done;
-        if (first.non_throwing() != later.non_throwing())
+        /* (a defaulted one's is what it calls: [except.spec]/8) */
+        bool non_throwing = first.non_throwing();
+        if (earlier.is_defaulted())
+            non_throwing = sema2::non_throwing(earlier);
+        if (non_throwing != later.non_throwing())
             return exception_specification_mismatch(context, id, earlier);
         return done;
     }

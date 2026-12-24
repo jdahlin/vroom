@@ -60,6 +60,50 @@ static void overridden_functions(Function f, Class of,
     }
 }
 
+/* [impl.clang]: `f` hides a virtual function of a base of `of` that is an
+   overload of it only by [over.load]/2.3's rule, one with a ref-qualifier
+   and the other without: an error */
+static Checked hides_by_ref_qualifier(Context &context, Function f, Class of)
+{
+    Failures failed;
+    ParameterList mine = f.parameters();
+    RefQualifier ref = mine.object_qualifiers().ref;
+    for (BaseClass base : of.bases()) {
+        if (!base.base.is_polymorphic() || failed)
+            continue;
+        if (Checked hidden = hides_by_ref_qualifier(context, f, base.base);
+            !hidden)
+            return hidden;
+        for (Declaration d : base.base.members()) {
+            auto hidden = d.as_function();
+            if (!hidden || !hidden->is_virtual() || failed ||
+                hidden->name() != f.name() || f.name().is_destructor() ||
+                !hidden->parameters().same_types(mine))
+                continue;
+            RefQualifier theirs = hidden->parameters().object_qualifiers().ref;
+            if ((ref == RefQualifier::None) == (theirs == RefQualifier::None))
+                continue;
+            if (ref != RefQualifier::None)
+                failed.add(context.ill_formed(
+                    f.where(), "over.load",
+                    "cannot overload a member function with ref-qualifier "
+                    "'{}' with a member function without a ref-qualifier",
+                    FunctionQualifiers{.ref = ref}));
+            else
+                failed.add(context.ill_formed(
+                    f.where(), "over.load",
+                    "cannot overload a member function without a "
+                    "ref-qualifier with a member function with "
+                    "ref-qualifier '{}'",
+                    FunctionQualifiers{.ref = theirs}));
+            context.note(hidden->where(), "previous declaration is here");
+        }
+    }
+    if (failed)
+        return failed.failed();
+    return done;
+}
+
 /* [class.virtual]/8: a pointer or reference to a class, as a covariant
    return type is */
 struct ClassIndirection {
@@ -338,6 +382,8 @@ Checked DeclarationRules::instantiated_virtual_function(Context &context,
 {
     f.mark_virtual_written(context, pattern.is_virtual_written(),
                            pattern.is_override_written());
+    if (Checked checked = hides_by_ref_qualifier(context, f, of); !checked)
+        return checked;
     OwnedArray<Function> overridden;
     overridden_functions(f, of, overridden);
     if (!pattern.is_virtual() && overridden.empty())
@@ -363,6 +409,8 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
 {
     f.mark_virtual_written(context, static_cast<bool>(virtuals.virtual_),
                            static_cast<bool>(virtuals.override_));
+    if (Checked checked = hides_by_ref_qualifier(context, f, of); !checked)
+        return checked;
     OwnedArray<Function> overridden;
     overridden_functions(f, of, overridden);
     /* [class.virtual]/2: "then Derived::vf overrides Base::vf" and is

@@ -357,6 +357,10 @@ LambdaRules::this_outside(Location at, Optional<LambdaBody &> outer,
 {
     if (outer)
         return captured_this(at, *outer);
+    if (ExpressionRules(context).this_in_default_argument())
+        return context.ill_formed(at, "expr.prim.lambda.capture",
+                                  "lambda expression in default argument "
+                                  "cannot capture any entity");
     Optional<Class> class_ = context.enclosing_initializer_class();
     CvQualifiers cv;
     if (enclosing) {

@@ -556,7 +556,13 @@ Checked DeclarationRules::template_arguments(
     }
     /* [temp.arg]/4: "When default template-arguments are used, a
        template-argument list can be empty" */
+    uint32_t errors = context.errors();
     auto complete = templates.defaulted(of, *out);
+    if (context.errors() != errors)
+        context.note(context.location(at),
+                     "in instantiation of default argument for '{}' required "
+                     "here",
+                     of.name());
     if (!complete)
         return complete.failure();
     if (!*complete)

@@ -528,6 +528,17 @@ Substituted<TemplateArgument> Substitution::dependent_template(Type named,
         (of->templated() != DeclarationKind::Class &&
          of->templated() != DeclarationKind::TypeAlias))
         return Result();
+    /* [temp.local]/1, [class.qual]/2: T::template A of class A itself names
+       its constructor: no template but in a default argument, where clang
+       takes it as an extension */
+    if (found->is_injected() && !takes_constructor_name)
+        return Result();
+    if (found->is_injected())
+        context.extension_warning(
+            point, "injected-class-name",
+            "ISO C++ specifies that qualified reference to '{}' is a "
+            "constructor name rather than a template name in this context",
+            parts->name);
     TemplateArgument template_ = TemplateArgument::of_template(of->index());
     template_.expansion = expansion;
     return Result(template_);

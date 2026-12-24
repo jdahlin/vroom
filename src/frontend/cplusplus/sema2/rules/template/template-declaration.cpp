@@ -1857,6 +1857,8 @@ void DeclarationRules::qualified_class_template(
         (void)class_specifier(written);
         return;
     }
+    if (!id.is_token() && !encloses_primary(SimpleTemplateId(id), *region))
+        return;
     EnteredScope in_head(context, head_scope(region->members()));
     if (!id.is_token()) {
         (void)partial_class_specialization(written, SimpleTemplateId(id),
@@ -1871,6 +1873,23 @@ void DeclarationRules::qualified_class_template(
                                    constraints, true);
     if (declared)
         (void)class_specifier(written, *declared);
+}
+
+/* [temp.class.spec]/6: "A class template partial specialization may be
+   declared in any scope in which the corresponding primary template may be
+   defined" */
+bool DeclarationRules::encloses_primary(SimpleTemplateId id,
+                                        QualifiedRegion region)
+{
+    if (region.kind() != QualifiedRegion::Kind::Namespace ||
+        context.scope().outside_template_parameters().encloses(
+            region.members()))
+        return true;
+    context.ill_formed(id, "temp.class.spec",
+                       "class template partial specialization of '{}' not in a "
+                       "namespace enclosing '{}'",
+                       context.name(id.template_id().name()), *region.owner());
+    return false;
 }
 
 void DeclarationRules::qualified_partial_declaration(
@@ -1893,6 +1912,8 @@ void DeclarationRules::qualified_partial_declaration(
                         "declared by a qualified name");
         return;
     }
+    if (!encloses_primary(id, *region))
+        return;
     context.access_from = region->members();
     access.collected();
     EnteredScope in_head(context, head_scope(region->members()));

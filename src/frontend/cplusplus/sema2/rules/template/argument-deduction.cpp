@@ -605,7 +605,8 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     if (!specified_all &&
         (!deduce_list({ps.data(), ps.size()}, {as.data(), as.size()}, deduced,
                       true) ||
-         (returns && !deduce_type(function.return_type(), *returns, deduced))))
+         (returns && !function.return_type().has_placeholder() &&
+          !deduce_type(function.return_type(), *returns, deduced))))
         return Optional<Function>();
     if (own) {
         SpecializationDeclared typed = *own;
@@ -1418,9 +1419,9 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
     bool with_object = reversed || !pa->as_function()->member_of() ||
                        !pb->as_function()->member_of();
     ScratchFrame<Type> as(context.scratch);
-    ordered_parameters(a, with_object, false, as);
+    ordered_parameters(a, b, with_object, false, as);
     ScratchFrame<Type> bs(context.scratch);
-    ordered_parameters(b, with_object, reversed, bs);
+    ordered_parameters(b, a, with_object, reversed, bs);
     ScratchFrame<Deduced> deduced(context.scratch);
     for (uint32_t i = 0; i < b.parameter_count(); i++)
         deduced.append({});
@@ -1491,15 +1492,32 @@ static bool without_trailing_pack(Template f, Template g)
     return g_pack && !f_pack && fs.size() < gs.size();
 }
 
-void TemplateRules::ordered_parameters(Template of, bool with_object,
-                                       bool reversed, ScratchFrame<Type> &types)
+/* [temp.func.order]/3: "The type X(M) is “rvalue reference to cv A” if the
+   optional ref-qualifier of M is && or if M has no ref-qualifier and the
+   positionally-corresponding parameter of the other transformed template has
+   rvalue reference type" */
+static bool rvalue_object(Function f, Template other)
+{
+    RefQualifier written = f.parameters().object_qualifiers().ref;
+    if (written != RefQualifier::None)
+        return written == RefQualifier::Rvalue;
+    Function theirs = *other.pattern()->as_function();
+    if (theirs.member_of() || theirs.parameters().empty())
+        return false;
+    auto first = (*theirs.parameters().begin()).type.as_reference();
+    return first && !first->is_lvalue();
+}
+
+void TemplateRules::ordered_parameters(Template of, Template other,
+                                       bool with_object, bool reversed,
+                                       ScratchFrame<Type> &types)
 {
     Function f = *of.pattern()->as_function();
     auto c = f.object_class();
     if (c && with_object)
         types.append(context.reference_to(
             context.qualified(Type::of_class(*c), f.object_qualifiers()),
-            true));
+            !rvalue_object(f, other)));
     for (Parameter parameter : f.parameters())
         types.append(parameter.type);
     if (!reversed || types.size() != 2)
@@ -1533,6 +1551,17 @@ bool TemplateRules::more_specialized(Template a, Template b, uint32_t count,
         return false;
     if (a_ignored != b_ignored)
         return b_ignored;
+    return more_constrained_alike(a, b, count, reversed);
+}
+
+bool TemplateRules::more_constrained_alike(Template a, Template b,
+                                           uint32_t count, bool reversed)
+{
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (a.depth() != b.depth())
+        context.equivalent_depths =
+            Context::Depths{.a = a.depth(), .b = b.depth()};
     if (equivalent_parameters(a, b) != Equivalence::Same)
         return false;
     /* (of the parameters the call's arguments are for: [temp.func.order]/5;
@@ -1542,14 +1571,17 @@ bool TemplateRules::more_specialized(Template a, Template b, uint32_t count,
     if (count == whole_type &&
         (pa.size() != pb.size() || pa.variadic() != pb.variadic()))
         return false;
-    uint32_t compared = 0;
-    for (auto [parameter, other] : std::views::zip(pa, pb)) {
-        if (compared++ == count)
-            break;
-        if (equivalent(parameter.type.unqualified(),
-                       other.type.unqualified()) != Equivalence::Same)
+    /* (a member's object parameter beside a non-member's first) */
+    bool with_object = reversed || !a.pattern()->as_function()->member_of() ||
+                       !b.pattern()->as_function()->member_of();
+    ScratchFrame<Type> as(context.scratch);
+    ordered_parameters(a, b, with_object, false, as);
+    ScratchFrame<Type> bs(context.scratch);
+    ordered_parameters(b, a, with_object, reversed, bs);
+    for (uint32_t i = 0; i < std::min({as.size(), bs.size(), count}); i++)
+        if (equivalent(as[i].unqualified(), bs[i].unqualified()) !=
+            Equivalence::Same)
             return false;
-    }
     if (a.guide_of() || b.guide_of())
         return ClassDeduction(context).more_constrained(a, b);
     return ConstraintOrder(context).more_constrained(origin(a), origin(b));

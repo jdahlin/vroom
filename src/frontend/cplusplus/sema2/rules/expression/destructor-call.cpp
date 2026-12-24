@@ -42,9 +42,10 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
         return object.failure();
     Expression glvalue = *object;
     if (access.op().is(PreprocessingOpOrPunc::Arrow)) {
-        if (glvalue.type().as_class())
-            return context.not_yet(access.op(), "over.ref",
-                                   "operator-> of a class");
+        object = arrow_operand(context.location(access.op()), glvalue);
+        if (!object)
+            return object.failure();
+        glvalue = *object;
         if (!glvalue.is_type_dependent()) {
             auto pointer = InitializationRules(context).pointer_value(glvalue);
             if (!pointer)

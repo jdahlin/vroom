@@ -298,8 +298,12 @@ Analysed<Expression> OverloadedAddress::most_constrained(Expression set)
         auto satisfied = TemplateRules(context).satisfies(*f, set.where());
         if (!satisfied)
             return satisfied.failure();
-        if (*satisfied)
-            left.append(*f);
+        if (!*satisfied)
+            continue;
+        /* (functions of other types are not ordered) */
+        if (!left.empty() && !left[0].parameters().same_types(f->parameters()))
+            return set;
+        left.append(*f);
     }
     auto best =
         ConstraintOrder(context).most_constrained({left.data(), left.size()});
@@ -315,6 +319,8 @@ Analysed<Expression> OverloadedAddress::single_specialization(Expression set)
     OwnedArray<TemplateArgument> specified;
     explicit_arguments(set, &specified);
     Optional<Function> single;
+    bool ambiguous = false;
+    TemplateRules templates(context);
     for (uint32_t i = 0; i < set.overload_count(); i++) {
         auto t = set.overload(i).as_template();
         if (!t)
@@ -323,12 +329,20 @@ Analysed<Expression> OverloadedAddress::single_specialization(Expression set)
             *t, none_value, {specified.data(), specified.size()}, set.where());
         if (!made)
             return made.failure();
-        if (*made && single)
-            return set;
-        if (*made)
-            single = *made;
+        if (!*made)
+            continue;
+        /* [over.over]/5: of two that differ by their constraints alone, the
+           more constrained */
+        constexpr uint32_t whole = TemplateRules::whole_type;
+        if (single && templates.more_constrained_alike(
+                          single->specialization()->of(), *t, whole, false))
+            continue;
+        ambiguous =
+            single && !templates.more_constrained_alike(
+                          *t, single->specialization()->of(), whole, false);
+        single = *made;
     }
-    if (!single)
+    if (!single || ambiguous)
         return set;
     return named(set, *single);
 }

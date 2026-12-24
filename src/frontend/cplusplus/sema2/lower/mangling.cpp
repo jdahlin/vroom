@@ -2401,6 +2401,11 @@ void Mangler::compound_type(Type written)
     /* [abi:mangling-type]: "<type> ::= u <source-name> [<template-args>]"
        (clang's, of a transformation) */
     if (auto made = written.as_transformation()) {
+        /* ([impl.clang]: a typeof as the decltype of its operand) */
+        if (made->which == TypeTransformation::Typeof) {
+            type(made->operand);
+            return;
+        }
         writer.write(itanium::Terminal::UVendorType);
         const char *keyword = type_transformation_name(made->which);
         writer.source_name(keyword, strlen(keyword));

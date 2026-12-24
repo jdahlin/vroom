@@ -1393,7 +1393,8 @@ Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
 {
     if (!specifiers.placeholder && !meaning.trailing_return)
         return done;
-    if (specifiers.placeholder)
+    if (specifiers.placeholder &&
+        !(meaning.trailing_return && specifiers.type_constraint))
         return done;
     if (meaning.function)
         context.drop_parameters(meaning.parameters);

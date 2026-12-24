@@ -46,9 +46,9 @@ CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp	agree
 CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	not-yet	dcl.spec.auto
 CXX/dcl/dcl.decl/p3.cpp	not-yet	dcl.decl
 CXX/dcl/dcl.fct/p17.cpp	not-yet	dcl.spec.auto
-CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	not-parsed
+CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	agree
 CXX/drs/cwg0xx.cpp	not-yet	dcl.fct.default
-CXX/drs/cwg10xx.cpp	not-yet	expr.context
+CXX/drs/cwg10xx.cpp	agree
 CXX/drs/cwg118.cpp	agree
 CXX/drs/cwg11xx.cpp	agree
 CXX/drs/cwg124.cpp	agree
@@ -56,7 +56,7 @@ CXX/drs/cwg12xx.cpp	not-yet	dcl.name
 CXX/drs/cwg13xx.cpp	not-yet	class.qual
 CXX/drs/cwg14xx.cpp	not-parsed
 CXX/drs/cwg158.cpp	agree
-CXX/drs/cwg15xx.cpp	not-yet	ext:gnu_typeof
+CXX/drs/cwg15xx.cpp	not-yet	class.inhctor.init
 CXX/drs/cwg16xx.cpp	not-yet	temp.explicit
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
@@ -81,7 +81,7 @@ CXX/drs/cwg2335.cpp	not-yet	temp.inst
 CXX/drs/cwg2353.cpp	agree
 CXX/drs/cwg23xx.cpp	agree
 CXX/drs/cwg2406.cpp	agree
-CXX/drs/cwg24xx.cpp	not-parsed
+CXX/drs/cwg24xx.cpp	agree
 CXX/drs/cwg2504.cpp	agree
 CXX/drs/cwg25xx.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg26xx.cpp	not-yet	expr.const
@@ -106,7 +106,7 @@ CXX/drs/cwg439.cpp	agree
 CXX/drs/cwg441.cpp	agree
 CXX/drs/cwg462.cpp	agree
 CXX/drs/cwg492.cpp	agree
-CXX/drs/cwg4xx.cpp	not-yet	over.ref
+CXX/drs/cwg4xx.cpp	not-yet	expr.prim.id.unqual
 CXX/drs/cwg519.cpp	agree
 CXX/drs/cwg563.cpp	agree
 CXX/drs/cwg571.cpp	agree

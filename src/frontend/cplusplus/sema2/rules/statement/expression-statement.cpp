@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../overload/overloaded-address.h"
 
 namespace cplusplus::sema2
 {
@@ -35,6 +36,13 @@ StatementRules::expression_statement(ExpressionStatement written)
             expanded(context, *value, value->where(), "expression");
         !checked)
         return checked.failure();
+    /* [over.over]/1: a set of overloaded functions without a target */
+    if (value->kind() == ExpressionKind::OverloadSet &&
+        !value->is_type_dependent()) {
+        value = OverloadedAddress(context).without_target(*value);
+        if (!value)
+            return value.failure();
+    }
     if (!context.lambda_closure)
         context.pack_named = false;
     if (context.binary_count() != binaries) {
@@ -46,16 +54,12 @@ StatementRules::expression_statement(ExpressionStatement written)
        id-expression or an indirection (of the model's), "the
        lvalue-to-rvalue conversion is applied": the object is read (an
        array is not: [conv.lval]/1 takes a non-array type, and clang reads
-       none) */
+       none; [impl.clang]: nor of a class, which it does not copy) */
     Expression discarded = *value;
     if (!discarded.is_prvalue() && discarded.type().is_volatile() &&
-        !discarded.type().as_array() &&
+        !discarded.type().as_array() && !discarded.type().as_class() &&
         (discarded.kind() == ExpressionKind::Name ||
          discarded.kind() == ExpressionKind::Indirection)) {
-        if (discarded.type().as_class())
-            return context.not_yet(operand, "expr.context",
-                                   "a discarded volatile object of class "
-                                   "type");
         discarded = new (context) LvalueToRvalue{discarded};
     }
     return new (context) ExpressionStatementNode(at, discarded);

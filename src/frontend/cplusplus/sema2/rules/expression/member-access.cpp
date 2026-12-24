@@ -696,6 +696,26 @@ Expression ExpressionRules::to_member_class(Expression object,
     return new (context) BaseSubobject(object, owner);
 }
 
+/* a default argument of a function declared in a block names `this` here, in
+   no function defined within it */
+bool ExpressionRules::this_in_default_argument() const
+{
+    if (!context.within.in_default_argument ||
+        !context.within.default_argument_of)
+        return false;
+    Scope declared = *context.within.default_argument_of;
+    bool within = false;
+    bool in_block = false;
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+        within = within || *s == declared;
+        /* (a function's own block is met first when it is in the argument) */
+        if (!within && s->function() && !context.active_lambda())
+            return false;
+        in_block = in_block || (within && s->kind() == ScopeKind::Block);
+    }
+    return within && in_block;
+}
+
 /* [expr.prim.this]/1: "The keyword this names a pointer to the object for
    which a non-static member function ([class.this]) is invoked"; /2: "If
    a declaration declares a member function or member function template of
@@ -704,6 +724,12 @@ Expression ExpressionRules::to_member_class(Expression object,
    of the function-definition, member-declarator, or declarator." */
 Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
+    /* [dcl.fct.default]/8: "The keyword this may not appear in a default
+       argument of a member function"; nor of a function declared in one's
+       block */
+    if (!context.active_lambda() && this_in_default_argument())
+        return context.ill_formed(at, "dcl.fct.default",
+                                  "default argument references 'this'");
     auto pointer = LambdaRules(context).this_pointer(at);
     if (!pointer)
         return pointer.failure();

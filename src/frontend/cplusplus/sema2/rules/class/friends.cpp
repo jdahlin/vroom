@@ -5,9 +5,12 @@
  */
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
+#include "../basic/allocation-functions.h"
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
 #include "access.h"
+#include "special-members.h"
+#include "../../context/exception-specification.h"
 #include "../basic/qualified-lookup.h"
 #include "../template/templates.h"
 
@@ -286,7 +289,8 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     if (!chosen)
         return;
     if (!*chosen) {
-        (void)unmatched(id, *meaning, *region);
+        if (!befriends_implicit_constructor(id, *meaning, *region))
+            (void)unmatched(id, *meaning, *region);
         return;
     }
     Function befriended = **chosen;
@@ -296,6 +300,29 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     if (flags.inline_)
         befriended.mark_inline(context);
     befriended.add_symbol_attributes(context, meaning->effects.symbol);
+}
+
+/* [class.default.ctor]/1: the implicitly declared default constructor of the
+   class of `region`, no function of the model: it names nothing that being a
+   friend lets it name */
+bool DeclarationRules::befriends_implicit_constructor(
+    SyntaxElement id, const DeclaratorMeaning &meaning, Scope region)
+{
+    auto owner = region.owner();
+    if (!meaning.names_constructor || meaning.parameters.count ||
+        meaning.parameters.variadic || !owner || !owner->as_class())
+        return false;
+    Class of = *owner->as_class();
+    if (!of.is_defined() || !of.default_constructor_is_implicit())
+        return false;
+    /* [except.spec]/3: the declarations' exception specifications are
+       compatible */
+    if (context.parameter_list(meaning.parameters).non_throwing() ==
+        default_construction_throws(of))
+        context.ill_formed(id, "except.spec",
+                           "exception specification in declaration does not "
+                           "match previous declaration");
+    return true;
 }
 
 Failed DeclarationRules::unmatched(SyntaxElement id,
@@ -384,6 +411,10 @@ Analysed<Optional<Function>> DeclarationRules::befriend_named(
             return context.not_yet(id, "class.friend",
                                    "a friend constructor or destructor of a "
                                    "class not named by its own name");
+        /* [special]/1: implicitly declared, now that they are named */
+        if (meaning.names_constructor && owner->as_class() &&
+            owner->as_class()->is_defined())
+            SpecialMemberRules(context).declare_copies(*owner->as_class());
         Analysed<LookupResult> found =
             context.lookup_in(region, declared_name(meaning));
         if (found->empty() && !meaning.names_constructor &&
@@ -534,8 +565,10 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
     ParameterList parameters = context.parameter_list(meaning.parameters);
     Name name = declared_name(meaning);
     if (name.is_allocation())
-        return context.not_yet(id, "class.free",
-                               "a friend allocation function");
+        if (Checked checked = AllocationRules(context).declaration(
+                id, name, meaning.type, parameters, false);
+            !checked)
+            return checked.failure();
     if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, false, false);

@@ -26,6 +26,9 @@ Analysed<Type> DeclarationRules::conversion_type(ConversionFunctionId written)
 {
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
     Restore<bool> qualified(qualified_declarator, false);
+    /* [impl.clang]: `operator T::R` takes T::R as a type wherever it is
+       written */
+    Restore<bool> implied(context.typename_implied, true);
     ScratchFrame<SyntaxElement> operators(context.scratch);
     TypeSpecifierSeq specifiers =
         syntax::conversion_type_parts(written, &operators);

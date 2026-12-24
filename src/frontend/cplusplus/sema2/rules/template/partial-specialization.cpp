@@ -425,7 +425,15 @@ Analysed<Template> DeclarationRules::partial_specialization(
        than the primary template": of the primary's own arguments, by its
        constraints alone, and in their order ([temp.func.order]/6: the
        parameters of the same types) */
-    if (general &&
+    auto matches = TemplateRules(context).general_as_primary(of, partial);
+    if (!matches)
+        return matches.failure();
+    /* (an expansion where the primary has no pack: more than its parameter
+       may be deduced from, so not even as specialized) */
+    bool spread = false;
+    for (TemplateArgument argument : arguments.span())
+        spread = spread || argument.expansion;
+    if ((general || *matches || spread) &&
         (!own || !ConstraintOrder(context).more_constrained(partial, of))) {
         Failed failed =
             context.ill_formed(id, "temp.class.spec",
@@ -513,6 +521,14 @@ TemplateRules::partial_matches(Template of, Template partial,
         if (!found[i].found)
             return false;
         TemplateParameter parameter = partial.parameter(i);
+        /* (ordering: `auto *` from another parameter's `auto`) */
+        if (ordering &&
+            found[i].argument.kind == TemplateArgumentKind::Expression &&
+            context.bound_type(parameter.type).has_placeholder() &&
+            !placeholder_part(
+                context, context.bound_type(parameter.type),
+                context.expression(*found[i].argument.dependent).type()))
+            return false;
         if (found[i].argument.kind == TemplateArgumentKind::Value &&
             context.bound_type(parameter.type).has_placeholder()) {
             /* [temp.arg.nontype]/1: a value the declared type can be
@@ -565,6 +581,18 @@ TemplateRules::partial_matches(Template of, Template partial,
     if (!satisfied)
         return satisfied.failure();
     return holds(*satisfied);
+}
+
+/* [temp.class.spec]/9.2, [temp.func.order]: whether the primary template's
+   own template-id, its parameters as unique types, matches `partial` */
+Analysed<bool> TemplateRules::general_as_primary(Template of, Template partial)
+{
+    ScratchFrame<TemplateArgument> own(context.scratch);
+    for (TemplateParameter parameter : of.parameters())
+        own.append(Specializations(context).naming(parameter));
+    OwnedArray<TemplateArgument> deduced;
+    Restore<bool> partials(ordering, true);
+    return partial_matches(partial, partial, own.span(), deduced);
 }
 
 /* [temp.class.order]/1's order over the matching partial

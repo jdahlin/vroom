@@ -1182,6 +1182,9 @@ class DeclarationRules
     void friend_declaration(syntax::MemberSimpleDeclaration written, Type type,
                             const DeclSpecifiers &flags,
                             const ScratchFrame<SyntaxElement> &declarators);
+    bool befriends_implicit_constructor(SyntaxElement id,
+                                        const DeclaratorMeaning &meaning,
+                                        Scope region);
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
                                        const DeclSpecifiers &flags);
@@ -1310,6 +1313,7 @@ class DeclarationRules
                              syntax::DeclSpecifierSeq specifiers,
                              const ScratchFrame<TemplateParameter> &parameters,
                              const TemplateConstraints &constraints);
+    bool encloses_primary(SimpleTemplateId id, QualifiedRegion region);
     void qualified_partial_declaration(
         syntax::ElaboratedClassSpecifier written, SimpleTemplateId id,
         const ScratchFrame<TemplateParameter> &parameters,

@@ -386,8 +386,13 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
                                       "non-const reference cannot bind to "
                                       "bit-field");
         }
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast of a bit-field to a reference");
+        /* [expr.static.cast]/3: "otherwise, the lvalue-to-rvalue conversion
+           ([conv.lval]) is applied to the bit-field and the resulting
+           prvalue is used as the expression of the static_cast for the
+           remainder of this subclause" */
+        if (!by_static || (to.is_lvalue() && !referred.qualifiers().const_))
+            return no_reference_cast(at, kinds, operand, to);
+        return bound_temporary(at, to, new (context) LvalueToRvalue{operand});
     }
     bool alike = same || similar_types(from, referred);
     if (alike) {
