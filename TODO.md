@@ -91,19 +91,15 @@ by its effect, whoever found it and however sure it is.
   invalid for `T`: refused, clang accepts ([temp.explicit]/10).
 - [ ] **R24-62 vlink: a linker script whose addresses never settle hangs the link** (`ld/link-run.cpp`), and an archive not
   named `.a` is loaded whole.
-- [ ] **R24-68 [P] C on arm64 ignores `#pragma STDC FP_CONTRACT OFF`**: `a * b + c` is still one `fmadd`, so
-  `f(1 + 0x1p-30, 1 - 0x1p-30, -1)` gives `-0x1p-60`, clang 0; `-ffp-contract=off` works
-  (`codegen/vir/lower-value.cpp`; no code reads the pragma in C).  Before R24-71.
-- [ ] **R24-76 [P] The default C++ analysis leaves out the ABI tag of an inline namespace**: with libstdc++ `std::string f()`
-  is `_Z1fv`, clang's `_Z1fB5cxx11v`, so it does not link with clang's or GCC's objects.  sema2 is right.
-- [ ] **R24-77 [P] `__is_target_arch`, `__is_target_os`, `__is_target_vendor` and `__is_target_environment` answer 0** for
-  almost every target (`__is_target_os(linux)` on Linux), so `#if` takes the wrong branch.
-- [ ] **R24-78 [P] C: an initializer after a nested redefinition crashes**: `struct S { struct S { int a; } b; int c; };
-  struct S u = {1};`.  The redefinition is accepted, clang refuses it.
-- [ ] **R24-79 [P] C ignores `#pragma STDC FENV_ACCESS ON`**: `1.0 / 3.0` under it is folded in the default rounding mode.
-- [ ] **R24-80 [P] C: the size of an array type can overflow without an error**: `sizeof(int[1L << 40][1L << 40])` is 0.
-- [ ] **R24-81 [P] sema2: a chain of 20,000 operators (`a + a + ...`) overflows the stack**; 15,000 pass (reviewer).
-  doc/PLAN-robustness.md, R3.
+- [ ] **R24-101 [R] C++ ignores `#pragma STDC FENV_ACCESS ON`**, in both analyses and without a message: `1.0 / 3.0` under it
+  is folded in the default rounding mode.  C honours it (`cc::AstBodyFlagFenvAccess`); C++ functions carry no such flag
+  (`codegen_body_flags`).
+- [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows"); the
+  first analysis compiles it.  Each operation makes a temporary object (`Lowering::continues_chain`).
+- [ ] **R24-105 [P] C++: a static member function of a local class in a conversion function is never emitted**, by the
+  default analysis: `struct J { operator int() { struct L { static void s(int) {} }; L::s(1); return 0; } };` calls the weak
+  undefined `_ZN1J1L1sEi`, so the program links and jumps to 0 when it runs.  The symbol lacks the function
+  (`_ZZN1JcviEvEN1L1sEi`) too.  `-fsema2` is right.  *Validate:* a `cxx/run` program.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 

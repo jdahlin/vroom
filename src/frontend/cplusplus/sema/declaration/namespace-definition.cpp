@@ -85,6 +85,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     bool inline_next = false;
     bool body = false;
     GnuFlags namespace_visibility;
+    TokenIndex abi_tag;
     /* the tokens before the '{': inline, namespace, the names and ::, and
        those of an enclosing-namespace-specifier */
     OwnedArray<SyntaxElement> head;
@@ -97,9 +98,8 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             continue;
         }
         if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
-            /* GNU attributes that change nothing a namespace's members
-               get (abi_tag: clang writes no tag of a namespace's for its members) */
-            /* (visibility: its members' [impl.clang]; internal_linkage is
+            /* (abi_tag: of the names that have a member class's type,
+               [abi:mangle.abi-tag]; visibility: its members' [impl.clang]; internal_linkage is
                ignored, clang's "only applies to variables, functions, and
                classes") */
             GnuAttributeSet g;
@@ -110,6 +110,9 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                 return not_supported_because(
                     n, "dcl.attr",
                     "a GNU attribute on a namespace that has an effect");
+            if (g.abi_tag)
+                abi_tag = g.abi_tag;
+            g.gnu_flags = g.gnu_flags.without(GnuFlag::AbiTag);
             if (g.gnu_flags)
                 namespace_visibility = g.gnu_flags;
             continue;
@@ -211,6 +214,9 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         entity_table.add_declaration(entered, n);
         scope = as_scope(entered).value();
     }
+    /* (clang and GCC ignore it on a namespace that is not inline) */
+    if (abi_tag && entity_table[scope].inline_)
+        entity_table[scope].abi_tag = abi_tag;
     if (namespace_visibility) {
         entity_table[scope].gnu_flags -= gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
