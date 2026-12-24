@@ -75,6 +75,9 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
     written.visit(Overloaded{
         /* what the parser kept as tokens: its reason is in its note */
         [&](syntax::Declaration d) {
+            /* (the parser reported it) */
+            if (d.kind() == SyntaxKind::Erroneous)
+                return;
             context.not_yet(d, "dcl.pre",
                             "a declaration the parser kept as "
                             "tokens");

@@ -790,6 +790,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
     if (facts.name && specifiers.friend_ && function)
         friend_names.append(facts.name);
     bool virt = false;
+    bool constrained = false;
     /* [class.mem]/1: member-declarator: declarator requires-clause */
     /* a requires-clause after a member that is no function: clang's
        error is semantic, [dcl.decl]/3 */
@@ -804,6 +805,8 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
             names.reenter(outside_parameters);
         if (failed())
             return 0;
+        /* (of one of several, its own) */
+        constrained = !first_one || at(PreprocessingOpOrPunc::Comma);
     } else if (function && at_virt_specifier()) {
         virt_specifier_seq();
         if (failed())
@@ -825,7 +828,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         *definition = true;
         return 0;
     }
-    bool more = virt;
+    bool more = virt || constrained;
     if (at(PreprocessingOpOrPunc::Equal) && function &&
         spelled_zero(*this, 1)) {
         size_t pure_mark = begin_node();

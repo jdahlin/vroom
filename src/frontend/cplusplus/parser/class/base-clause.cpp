@@ -207,7 +207,6 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
-    bool dependent_qualifier = qualifier && qualifier_dependent;
     bool template_keyword = qualifier && accept(StandardKeyword::Template);
     if (!at_identifier())
         return expected("a class-name", "class.derived");
@@ -223,8 +222,6 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
         kind = names.lookup_qualified(scope, name, found);
     if (at(PreprocessingOpOrPunc::Less) &&
         (template_keyword || is_template_kind(kind) || (qualifier && !known))) {
-        if (dependent_qualifier && !template_keyword)
-            return template_keyword_missing(id_first);
         template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
         if (failed())
             return 0;
@@ -270,9 +267,8 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
        reading makes it a class-name, [impl.clang] "no template named",
        "unknown class name") */
     if (kind == NameKind::NotDeclared && !qualifier && !in_mem_initializer_id &&
-        undeclared_for_certain(name, true))
-        return violates_whatever_the_names("a class-name that lookup finds",
-                                           "class.derived", id_first);
+        undeclared_for_certain(name, true) && !at(PreprocessingOpOrPunc::Less))
+        return NodeIndex{};
     if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;
         return expected("a class-name", "class.derived");

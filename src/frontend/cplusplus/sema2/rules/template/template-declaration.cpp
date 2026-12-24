@@ -559,6 +559,9 @@ DeclarationRules::member_function_template_declared(
                 .granting = *context.scope().enclosing(), .region = *region};
         Restore<Optional<Context::FriendDeclarator>> friend_(
             context.friend_declarator, names);
+        Restore<bool> consteval_(immediate_arguments,
+                                 specifiers.constexpr_.kind ==
+                                     ConstexprKind::Consteval);
         return declarator(declarator_written, *return_type);
     }();
     if (!meaning || !return_placeholder(specifiers, *meaning))
@@ -915,6 +918,33 @@ static Checked explicitly_instantiated_of(Context &context, Declaration member,
     return done;
 }
 
+/* [temp.explicit]/5: "A definition of a class template ... shall precede an
+   explicit instantiation" */
+static Failed undefined_class(Context &context, Class c, SyntaxElement at)
+{
+    Optional<Declaration> from = Declaration(c).instantiated_from();
+    auto of = Declaration(c).scope().owner();
+    Failed failed{Failure::Diagnosed};
+    if (from && of && of->as_class()) {
+        failed = context.ill_formed(at, "temp.explicit",
+                                    "explicit instantiation of undefined "
+                                    "member class '{}' of class template "
+                                    "'{}'",
+                                    Declaration(c).name(),
+                                    Type::of_class(*of->as_class()));
+    } else {
+        failed = context.ill_formed(at, "temp.explicit",
+                                    "explicit instantiation of undefined "
+                                    "template '{}'",
+                                    Type::of_class(c));
+        if (auto specialization = c.specialization())
+            from = TemplateRules::origin(specialization->of());
+    }
+    if (from)
+        context.note(from->where(), "explicit instantiation refers here");
+    return failed;
+}
+
 /* [temp.explicit]/12: "An explicit instantiation definition that names a
    class template specialization explicitly instantiates the class
    template specialization and is an explicit instantiation definition of
@@ -935,10 +965,7 @@ static Checked explicitly_instantiated_class(Context &context, Class c,
            preceded by an explicit specialization" */
         if (made && !c.is_defined() &&
             c.explicitly() != Explicitly::Specialized)
-            return context.ill_formed(at, "temp.explicit",
-                                      "explicit instantiation of the "
-                                      "undefined template '{}'",
-                                      Type::of_class(c));
+            return undefined_class(context, c, at);
         if (context.errors() != errors)
             context.note(context.location(at),
                          "in instantiation of template class '{}' requested "
@@ -1378,6 +1405,14 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
  * a declarator that is an identifier alone; the default argument is not
  * analysed: it may name earlier parameters
  */
+static Location parameter_at(const Context &context, SyntaxElement written,
+                             SyntaxElement id)
+{
+    if (id)
+        return context.location(id);
+    return context.location(written);
+}
+
 Checked DeclarationRules::non_type_parameter(
     syntax::ParameterDeclaration written,
     ScratchFrame<TemplateParameter> *parameters)
@@ -1443,6 +1478,7 @@ Checked DeclarationRules::non_type_parameter(
         syntax::parameter_declaration_parts(written);
     SyntaxElement id = parts.identifier;
     bool pack = static_cast<bool>(parts.ellipsis);
+    BoundsCollector bounds(context);
     if (parts.declarator) {
         EnteredScope earlier(context, region);
         auto meaning = parameter_declarator(parts.declarator, *type);
@@ -1456,14 +1492,18 @@ Checked DeclarationRules::non_type_parameter(
     /* /10: "A non-type template-parameter of type 'array of T' or of
        function type T is adjusted to be of type 'pointer to T'" */
     type = context.adjusted_parameter(*type);
+    if (bounds.any_variable())
+        return context.ill_formed(parameter_at(context, written, id),
+                                  "temp.param",
+                                  "non-type template parameter of variably "
+                                  "modified type '{}'",
+                                  *type);
     /* [temp.variadic]/2, [temp.param]/17: a pack whose type names packs is
        their expansion, one parameter for each element */
     if (pack && has_unexpanded_pack(context, *type))
         type = context.pack_expansion(*type);
     /* (a lambda-expression's may be in the pattern of an expansion) */
-    Location named_at = context.location(written);
-    if (id)
-        named_at = context.location(id);
+    Location named_at = parameter_at(context, written, id);
     if (Checked checked = expanded(context, *type, named_at,
                                    "non-type template parameter type");
         !checked)

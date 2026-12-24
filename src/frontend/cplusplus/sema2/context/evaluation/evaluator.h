@@ -110,6 +110,9 @@ struct EvaluationResult {
     Optional<Location> unsupported_at;
     const char *subclause = "";
     const char *what = "";
+    /* [expr.const]/11: the initialization is constant, and this is why the
+       object's destruction is not */
+    bool in_destruction = false;
 };
 
 /* [impl.clang]: an object larger than this is not evaluated */
@@ -675,6 +678,18 @@ class Evaluator
     uint32_t steps = 0;
     /* inside a __builtin_constant_p probe: the first object it may write */
     uint32_t probe_floor = 0;
+    /* [expr.const]/11: the constexpr object whose constant destruction is
+       evaluated, and the objects there were before that */
+    struct Destroyed {
+        uint64_t object = 0;
+        uint32_t before = 0;
+    };
+    Optional<Destroyed> destroyed;
+    /* whether `from`, an object as a constexpr variable's destruction finds
+       it, has a value there: not a mutable subobject, nor a temporary of the
+       initialization */
+    Evaluated kept_until_destruction(Expression at, ConstantAddress from,
+                                     Type type);
     /* [impl.clang]: a const variable of floating type is read (in what
        __builtin_constant_p probes and chooses) */
     bool reads_floating = false;

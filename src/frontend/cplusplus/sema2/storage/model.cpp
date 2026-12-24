@@ -1841,6 +1841,11 @@ bool Function::is_ill_formed_comparison() const
     return record().ill_formed_comparison;
 }
 
+bool Function::has_failed_body() const
+{
+    return record().body_failed;
+}
+
 bool Function::is_defaulted_later() const
 {
     return record().defaulted_later;

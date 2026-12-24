@@ -240,6 +240,12 @@ NodeIndex Parser::violates(const char *rule, const char *subclause,
     return 0;
 }
 
+void Parser::violation(const char *rule, const char *subclause, TokenIndex at)
+{
+    diagnostics.issue(DiagnosticId::ParseViolation, tokens.location(at))
+        << rule << subclause;
+}
+
 NodeIndex Parser::violates_whatever_the_names(const char *rule,
                                               const char *subclause,
                                               TokenIndex at)
@@ -256,14 +262,33 @@ NodeIndex Parser::auto_type_misplaced(TokenIndex at)
                                        "ext.gnu", at);
 }
 
-/* [temp.names]/4: a dependent name before a '<' that names a template only
-   with the keyword; Microsoft's compatibility mode supplies it */
-NodeIndex Parser::template_keyword_missing(TokenIndex name)
+/* [temp.names]/4: a dependent name before a '<' names a template only with
+   the keyword template; whether the '<' here starts a
+   template-argument-list whatever the name is: its first argument is
+   certainly a type ([impl.clang] sema says that the keyword is missing) */
+bool Parser::type_argument_follows()
 {
-    const char *rule = "template before a dependent template-name";
-    if (tokens.files.behavior.microsoft_compatibility)
-        return violates(rule, "temp.names", name);
-    return violates_whatever_the_names(rule, "temp.names", name);
+    unsigned end = angle_group_end(0);
+    if (!end || at(PreprocessingOpOrPunc::ColonColon, end))
+        return false;
+    if (at(PreprocessingOpOrPunc::Greater, 1))
+        return true;
+    bool type = false;
+    if (peek(1).kind == TokenKind::Identifier) {
+        NameKind kind =
+            names.lookup_unqualified(tokens.identifier(position + 1));
+        type = kind == NameKind::TypeName;
+    } else {
+        StandardKeyword k = keyword_of(peek(1));
+        if (k == StandardKeyword::Const || k == StandardKeyword::Volatile ||
+            k == StandardKeyword::Class || k == StandardKeyword::Struct ||
+            k == StandardKeyword::Union || k == StandardKeyword::Enum)
+            return true;
+        type = is_simple_type_keyword(k);
+    }
+    return type && !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
+           !at(PreprocessingOpOrPunc::LeftBrace, 2) &&
+           !at(PreprocessingOpOrPunc::ColonColon, 2);
 }
 
 /*

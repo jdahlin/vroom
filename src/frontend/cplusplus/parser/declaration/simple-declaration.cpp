@@ -475,9 +475,12 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
        [dcl.fct.def.general]/1: declarator requires-clause function-body */
     /* [dcl.decl]/3 [impl.clang] as clang reads it: "trailing requires clause
        can only be used when declaring a function" */
-    if (at(StandardKeyword::Requires) && !function)
-        return violates("a requires-clause only after a function's declarator",
-                        "dcl.decl", position);
+    if (at(StandardKeyword::Requires) && !function &&
+        facts.first != Derivation::None &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
+        return 0;
     if (at(StandardKeyword::Requires)) {
         /* [basic.scope.param]/1: the parameters are in scope in a trailing
            requires-clause, as in the trailing-return-type */

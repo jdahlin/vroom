@@ -1040,8 +1040,10 @@ NodeIndex Parser::simple_type_specifier_with_name()
     /* ([temp.names]/4: whatever the name is, without template it is no
        template-name here, and no reading of a < after it is a
        decl-specifier's) */
+    bool type_argument = qualifier && qualifier_dependent &&
+                         !template_keyword && type_argument_follows();
     if (at(PreprocessingOpOrPunc::Less) && qualifier && qualifier_dependent &&
-        !template_keyword)
+        !template_keyword && !type_argument)
         return violates_whatever_the_names(
             "template before a dependent template-name", "temp.names",
             name_first);
@@ -1050,7 +1052,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
         if (qualifier && (!known || kind == NameKind::NotDeclared))
             /* (or one classify() took for a member type template) */
             is_template_id =
-                template_keyword ||
+                template_keyword || type_argument ||
                 (!qualifier_dependent &&
                  names.declared_only_as_member_type_template(name));
         else
@@ -1212,13 +1214,22 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool definition = (!facts.type_specifier_seq || facts.definitions_parsed) &&
                       (final_ || at(PreprocessingOpOrPunc::LeftBrace) ||
                        at(PreprocessingOpOrPunc::Colon));
+    /* ([impl.clang]: reported, and the class befriended as one named) */
+    if (definition && facts.friend_ && name &&
+        at(PreprocessingOpOrPunc::LeftBrace)) {
+        violation("cannot define a type in a friend declaration",
+                  "class.friend", position);
+        for (unsigned skipped = group_end(0); skipped; skipped--)
+            consume();
+        definition = false;
+    }
+    if (definition && facts.friend_)
+        return violates("cannot define a type in a friend declaration",
+                        "class.friend", facts.friend_at);
     if (definition) {
         /* [class.friend]/2: "A class shall not be defined in a friend
            declaration." */
-        if (facts.friend_)
-            return violates("no class defined in a friend declaration",
-                            "class.friend", facts.friend_at);
-        if (qualifier)
+        if (qualifier && !facts.friend_)
             finish_node(SyntaxKind::ClassHeadName, name_mark, name_first);
         if (final_) {
             /* N3272 (C++11); before it [ext.clang] clang's extension: P9 */

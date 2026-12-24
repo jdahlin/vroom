@@ -964,16 +964,22 @@ Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
        elaborated-type-specifier shall agree in kind with the declaration to
        which the name in the elaborated-type-specifier refers." (clang's
        words) */
-    if ((key == ClassKey::Union) != (class_->key() == ClassKey::Union)) {
-        Failed failed = context.ill_formed(
-            syntax::class_key(written), "dcl.type.elab",
-            "use of '{}' with tag type that does not match previous "
-            "declaration",
-            class_->name());
-        context.note(class_->where(), "previous use is here");
-        return failed;
-    }
+    if ((key == ClassKey::Union) != (class_->key() == ClassKey::Union))
+        return tag_mismatch(context, written, *class_);
     return named;
+}
+
+/* /3: a union named by struct or class, or a class by union (clang's words) */
+Failed tag_mismatch(Context &context, syntax::ElaboratedClassSpecifier written,
+                    Class named)
+{
+    Failed failed =
+        context.ill_formed(syntax::class_key(written), "dcl.type.elab",
+                           "use of '{}' with tag type that does "
+                           "not match previous declaration",
+                           named.name());
+    context.note(named.where(), "previous use is here");
+    return failed;
 }
 
 /* [temp.local]/6: "The name of a template-parameter shall not be redeclared
@@ -1139,7 +1145,7 @@ Checked DeclarationRules::base_specifier(
                     return done;
                 }
             }
-    if (base_type->is_dependent()) {
+    if (base_type->is_dependent() || is_dependent_base(derived, *base_type)) {
         dependent.append({.type = base_type->stored(),
                           .where = context.location(parts.at),
                           .access = access,
@@ -1148,6 +1154,20 @@ Checked DeclarationRules::base_specifier(
         return done;
     }
     return add_base_class(derived, parts, *base_type, access, written_before);
+}
+
+/* [temp.dep.type]: a member class of a template that is not the current
+   instantiation as `derived` sees it: an explicit specialization may give
+   the member another definition */
+bool DeclarationRules::is_dependent_base(Class derived, Type type)
+{
+    auto base = type.as_class();
+    if (!base || !base->members().is_templated())
+        return false;
+    bool current = false;
+    for (Optional<Scope> at = derived.members(); at; at = at->enclosing())
+        current = current || *at == base->members();
+    return !current;
 }
 
 /* [class.derived]/2: `type`, not dependent, a direct base of `derived` */
@@ -2866,6 +2886,9 @@ uint32_t DeclarationRules::function_default_arguments(
         Restore<Optional<Context::DefaultArgumentOf>> analysed(
             context.argument_of,
             Context::DefaultArgumentOf{.function = function, .parameter = i});
+        Restore<bool> consteval_(immediate_arguments,
+                                 function.constexpr_kind() ==
+                                     ConstexprKind::Consteval);
         /* (a recovery point) */
         if (auto value =
                 default_argument(pending[next].initializer, parameter.type))

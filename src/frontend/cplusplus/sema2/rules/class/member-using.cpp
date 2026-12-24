@@ -381,6 +381,7 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
                                             Optional<Type> conversion)
 {
     LookupResult found;
+    Optional<Declaration> hidden_type;
     if (conversion) {
         auto one =
             ExpressionRules(context).conversion_lookup(at, base, *conversion);
@@ -392,6 +393,10 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         if (!looked_up)
             return looked_up.failure();
         found = looked_up->found;
+        /* [basic.scope.hiding]/2: a class or enumeration that a member of
+           its name hides is introduced with it */
+        if (looked_up->in && !found.is_injected())
+            hidden_type = looked_up->in->members().class_or_enumeration(name);
     }
     if (found.empty())
         return context.ill_formed(at, "namespace.udecl",
@@ -465,7 +470,19 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         if (*introduced)
             context.member_accessed(**introduced, access.access,
                                     access.written);
+        if (hidden_type && *hidden_type == target)
+            hidden_type = none_value;
     }
+    if (!hidden_type)
+        return done;
+    if (Checked checked = AccessRules(context).nameable(at, *hidden_type, base);
+        !checked)
+        return checked;
+    auto introduced = introduce(at, *hidden_type);
+    if (!introduced)
+        return introduced.failure();
+    if (*introduced)
+        context.member_accessed(**introduced, access.access, access.written);
     return done;
 }
 

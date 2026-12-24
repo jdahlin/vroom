@@ -2423,6 +2423,7 @@ sema2-constant-int128	compiles
 sema2-constant-objects	compiles
 sema2-constant-operators	compiles
 sema2-constant-specializations	compiles
+sema2-consteval-default-arguments	compiles
 sema2-consteval	compiles
 sema2-constexpr-aggregates	compiles
 sema2-constexpr-calls	compiles

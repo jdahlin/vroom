@@ -1199,6 +1199,8 @@ struct Storage {
            template, each specialization's defined memberwise, or a
            comparison */
         bool defaulted_later : 1 = false;
+        /* (its definition was looked at and failed: it has no body) */
+        bool body_failed : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the
            defaulted copy or move member is, once its class's subobjects
            were looked at ([class.copy.ctor], [class.copy.assign]):

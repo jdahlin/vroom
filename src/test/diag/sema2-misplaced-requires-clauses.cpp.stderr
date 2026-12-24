@@ -1,0 +1,29 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-misplaced-requires-clauses.cpp:5:23: error: non-templated function cannot have a requires clause [dcl.decl]
+sema2-misplaced-requires-clauses.cpp:7:15: error: non-templated function cannot have a requires clause [dcl.decl]
+sema2-misplaced-requires-clauses.cpp:8:26: error: non-templated function cannot have a requires clause [dcl.decl]
+sema2-misplaced-requires-clauses.cpp:8:44: error: non-templated function cannot have a requires clause [dcl.decl]
+sema2-misplaced-requires-clauses.cpp:17:7: error: trailing requires clause can only be used when declaring a function [dcl.decl]
+sema2-misplaced-requires-clauses.cpp:19:15: error: non-templated function cannot have a requires clause [dcl.decl]
+sema2-misplaced-requires-clauses.cpp:6:13: error: trailing requires clause should be placed outside parentheses ([dcl.decl])
+    6 | void (f8n() requires true);
+      |             ^
+sema2-misplaced-requires-clauses.cpp:9:32: error: trailing requires clause should be placed outside parentheses ([dcl.decl])
+    9 | template <typename> void (f8() requires true);
+      |                                ^
+sema2-misplaced-requires-clauses.cpp:10:12: error: trailing requires clause should be placed outside parentheses ([dcl.decl])
+   10 | void (*(f9 requires (true)))();
+      |            ^
+sema2-misplaced-requires-clauses.cpp:11:14: error: trailing requires clause can only be used when declaring a function ([dcl.decl])
+   11 | void (*pf)() requires true;
+      |              ^
+sema2-misplaced-requires-clauses.cpp:12:20: error: trailing requires clause can only be used when declaring a function ([dcl.decl])
+   12 | void g1(int (*d)() requires false);
+      |                    ^
+sema2-misplaced-requires-clauses.cpp:13:25: error: trailing requires clause can only be used when declaring a function ([dcl.decl])
+   13 | void g2(int (*(*d)())() requires true);
+      |                         ^
+sema2-misplaced-requires-clauses.cpp:14:25: error: trailing requires clause should be placed outside parentheses ([dcl.decl])
+   14 | void g3(int (*(*d)(int) requires true)() );
+      |                         ^
+7 errors generated.

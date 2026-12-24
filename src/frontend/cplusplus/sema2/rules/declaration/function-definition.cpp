@@ -128,6 +128,9 @@ Analysed<Function> DeclarationRules::function_defined(
         named = head_scope(target);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
+        Restore<bool> consteval_(immediate_arguments,
+                                 specifiers.constexpr_.kind ==
+                                     ConstexprKind::Consteval);
         auto declared =
             declarator(syntax::function_declarator(written), return_type);
         if (declared)
@@ -810,6 +813,17 @@ Analysed<Statement>
 DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                 FunctionParameters parameters,
                                 Optional<Function> defined)
+{
+    auto body =
+        function_body_statement(written, return_type, parameters, defined);
+    if (!body && defined)
+        Function(*defined).body_failed(context);
+    return body;
+}
+
+Analysed<Statement> DeclarationRules::function_body_statement(
+    syntax::FunctionBody written, Type return_type,
+    FunctionParameters parameters, Optional<Function> defined)
 {
     if (written.defaulted())
         return not_defaulted(written, false);

@@ -290,6 +290,53 @@ Checked TemplateRules::define_at(Function used, Location at)
     return defined;
 }
 
+/* whether what `f` is instantiated from has a body that failed */
+static bool failed_origin(Function f)
+{
+    for (Optional<Declaration> from = Declaration(f); from;) {
+        auto function = from->as_function();
+        if (!function)
+            return false;
+        if (function->has_failed_body())
+            return true;
+        if (auto s = function->specialization())
+            from = TemplateRules::origin(s->of()).pattern();
+        else
+            from = function->instantiated_from();
+    }
+    return false;
+}
+
+void TemplateRules::undefined_instantiation(Declaration entity, Location at)
+{
+    const char *what = "static data member";
+    auto f = entity.as_function();
+    if (f) {
+        what = "member function";
+        if (failed_origin(*f))
+            return;
+    }
+    if (f && f->specialization()) {
+        Template of = f->specialization()->of();
+        context.ill_formed(at, "temp.explicit",
+                           "explicit instantiation of undefined function "
+                           "template '{}'",
+                           of.name());
+        context.note(origin(of).where(), "explicit instantiation refers here");
+        return;
+    }
+    auto from = entity.instantiated_from();
+    auto of = entity.scope().owner();
+    if (!of || !of->as_class())
+        return;
+    context.ill_formed(at, "temp.explicit",
+                       "explicit instantiation of undefined {} '{}' of class "
+                       "template '{}'",
+                       what, entity.name(), Type::of_class(*of->as_class()));
+    if (from)
+        context.note(from->where(), "explicit instantiation refers here");
+}
+
 void TemplateRules::define_used()
 {
     /* (each definition may use others, and make objects of other classes) */
@@ -304,13 +351,8 @@ void TemplateRules::define_used()
             Restore<uint32_t> within(context.defining_use, next);
             if (auto variable = entity.as_variable()) {
                 (void)define(*variable);
-                if (used.required && !variable->is_defined() &&
-                    !context.errors())
-                    (void)context.ill_formed(used.at, "temp.explicit",
-                                             "explicit instantiation of the "
-                                             "undefined static data member "
-                                             "'{}'",
-                                             entity);
+                if (used.required && !variable->is_defined())
+                    undefined_instantiation(entity, used.at);
                 continue;
             }
             uint32_t errors = context.errors();
@@ -323,13 +365,8 @@ void TemplateRules::define_used()
                     note_requested(context.declaration(by.function), by.at);
                     outer = by.within;
                 }
-            if (defined && used.required && !entity.as_function()->body() &&
-                /* (a definition that failed has no body either) */
-                !context.errors())
-                (void)context.ill_formed(used.at, "temp.explicit",
-                                         "explicit instantiation of the "
-                                         "undefined function '{}'",
-                                         entity);
+            if (defined && used.required && !entity.as_function()->body())
+                undefined_instantiation(entity, used.at);
         }
         define_constructed_members(next_class);
     } while (next < context.used_instantiations.size());
@@ -365,6 +402,11 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
     DeferredAccessCheck access(context);
     context.access_as = Declaration(used);
     context.access_from = used.scope();
+    /* [expr.const]/13: in an immediate function context */
+    Restore<bool> immediate(context.nesting.immediate,
+                            context.nesting.immediate ||
+                                used.constexpr_kind() ==
+                                    ConstexprKind::Consteval);
     if (Optional<Specialization> specialization = used.specialization()) {
         Template of = specialization->of();
         Substitution substitution(context, used.where(), of.depth(),
@@ -1303,6 +1345,9 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
     /* [impl.clang]: its default arguments and exception specification
        with it, not once they are needed ([temp.inst]/4, /14) */
     if (function && from && !function->is_deleted()) {
+        Restore<bool> immediate(context.nesting.immediate,
+                                function->constexpr_kind() ==
+                                    ConstexprKind::Consteval);
         uint32_t i = 0;
         for (Parameter parameter : function->parameters()) {
             uint32_t at = i++;
@@ -2344,14 +2389,14 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
     return SourceLocationRules(context).bind_member_initializers(of);
 }
 
-Checked TemplateRules::instantiate_explicit(Substitution &substitution,
-                                            Function pattern, Function made)
+/* what the explicit-specifier of `pattern` is with the arguments */
+Analysed<InstantiatedExplicit>
+TemplateRules::explicit_of(Substitution &substitution, Function pattern)
 {
-    if (pattern.is_explicit())
-        made.mark_explicit(context);
+    InstantiatedExplicit made{.always = pattern.is_explicit()};
     auto condition = pattern.explicit_condition();
     if (!condition)
-        return done;
+        return made;
     uint32_t errors = context.errors();
     /* (an expansion of a pack of the class and one of the member template:
        kept as written, both substituted with the template's arguments) */
@@ -2363,8 +2408,8 @@ Checked TemplateRules::instantiate_explicit(Substitution &substitution,
         value = substitution.expression(*condition);
     }
     if (substitution.mixed) {
-        made.explicit_if(context, *condition);
-        return done;
+        made.condition = *condition;
+        return made;
     }
     if (!value && value.failure().why == Failure::Diagnosed)
         value = substitution.expression(*condition);
@@ -2378,9 +2423,27 @@ Checked TemplateRules::instantiate_explicit(Substitution &substitution,
     if (!known)
         return known.failure();
     if (known->state == ExceptionState::Dependent)
-        made.explicit_if(context, *value);
+        made.condition = *value;
     else if (known->non_throwing)
+        made.always = true;
+    return made;
+}
+
+void TemplateRules::make_explicit(Function made, InstantiatedExplicit as)
+{
+    if (as.always)
         made.mark_explicit(context);
+    if (as.condition)
+        made.explicit_if(context, *as.condition);
+}
+
+Checked TemplateRules::instantiate_explicit(Substitution &substitution,
+                                            Function pattern, Function made)
+{
+    auto explicit_ = explicit_of(substitution, pattern);
+    if (!explicit_)
+        return explicit_.failure();
+    make_explicit(made, *explicit_);
     return done;
 }
 
@@ -2639,6 +2702,11 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
                 not_declared_twice(at, member.name(), *returns, *parameters);
             !once)
             return once;
+    /* ([impl.clang]: a constructor whose explicit-specifier is ill-formed
+       is not declared) */
+    auto explicit_ = explicit_of(substitution, *function);
+    if (!explicit_)
+        return explicit_.failure();
     Function declared =
         context.declare_function(at, member.name(), *returns, *parameters,
                                  false, function->constexpr_kind(), false);
@@ -2672,10 +2740,7 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
         declared.mark_defaulted_in(context, made);
     if (function->is_deleted())
         declared.mark_deleted(context, function->deleted_message());
-    if (Checked explicit_ =
-            instantiate_explicit(substitution, *function, declared);
-        !explicit_)
-        return explicit_.failure();
+    make_explicit(declared, *explicit_);
     /* [temp.inst]/4: defined where it is used, as an inline function
        is */
     declared.mark_inline(context);
@@ -2799,6 +2864,9 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
                                   "arguments");
     if (Checked returned = returnable(at, *returns); !returned)
         return returned;
+    auto explicit_ = explicit_of(substitution, pattern);
+    if (!explicit_)
+        return explicit_.failure();
     Function declared = context.declare_hidden_function(
         made.members(), at, member.name(), *returns, *parameters,
         pattern.constexpr_kind());
@@ -2808,10 +2876,7 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
         declared.mark_constructor_template_of(context, made);
     if (pattern.is_deleted())
         declared.mark_deleted(context, pattern.deleted_message());
-    if (Checked explicit_ =
-            instantiate_explicit(substitution, pattern, declared);
-        !explicit_)
-        return explicit_.failure();
+    make_explicit(declared, *explicit_);
     declared.mark_inline(context);
     context.instantiated_from(declared, pattern);
     Template made_template =

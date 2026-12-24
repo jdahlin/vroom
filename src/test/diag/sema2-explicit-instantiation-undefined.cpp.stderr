@@ -1,0 +1,12 @@
+sema2-explicit-instantiation-undefined.cpp:10:10: error: explicit instantiation of undefined member class 'N' of class template 'S<int>' [temp.explicit]
+sema2-explicit-instantiation-undefined.cpp:7:61: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:14:10: error: explicit instantiation of undefined template 'U<int>' [temp.explicit]
+sema2-explicit-instantiation-undefined.cpp:13:26: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:8:23: error: explicit instantiation of undefined member function 'm' of class template 'S<int>' [temp.explicit]
+sema2-explicit-instantiation-undefined.cpp:7:35: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:9:22: error: explicit instantiation of undefined static data member 's' of class template 'S<int>' [temp.explicit]
+sema2-explicit-instantiation-undefined.cpp:7:51: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:11:23: error: explicit instantiation of undefined function template 't' [temp.explicit]
+sema2-explicit-instantiation-undefined.cpp:7:101: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:19:15: error: explicit instantiation of undefined function template 'f2' [temp.explicit]
+sema2-explicit-instantiation-undefined.cpp:18:24: note: explicit instantiation refers here

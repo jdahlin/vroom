@@ -5236,6 +5236,8 @@ D	6:12	int
 @	CXX/dcl.dcl/p4-0x.cpp	-std=c++11
 E	16:17-16:21	-
 @	CXX/dcl.decl/dcl.decl.general/p4-20.cpp	-std=c++20
+D	17:8	void (*)()
+D	21:6	void (int (*)())
 D	47:6	void ()
 @	CXX/dcl.decl/dcl.decomp/p2.cpp	-std=c++1z -Wpedantic
 D	8:5	int ()
@@ -6879,6 +6881,14 @@ E	19:9-19:13	lvalue	int
 E	19:11-19:12	prvalue	int	0
 @	CXX/dcl/dcl.decl/p3.cpp	-std=c++2a
 D	9:7	void ()
+D	18:7	void ()
+D	44:9	void (*)()
+D	46:8	void (*)()
+D	47:6	void (int (*)())
+D	48:6	void (int (*(*)())())
+D	49:6	void (int (*(*)(int))())
+E	45:15-45:50	lvalue	const bool
+E	45:34-45:36	-
 @	CXX/dcl/dcl.fct/p17.cpp	-std=c++17
 D	29:7	int ()
 D	29:26	void ()
@@ -18209,6 +18219,7 @@ D	91:33	void *
 D	94:11	void
 D	105:5	int
 D	108:5	int
+D	146:8	void ()
 D	201:8	void (int, int)
 D	203:8	void (int, int)
 D	209:8	void ()
@@ -18317,6 +18328,7 @@ E	94:40-94:56	prvalue	void
 E	94:59-94:76	lvalue	volatile void ()
 E	94:59-94:78	prvalue	void
 E	95:19-95:46	prvalue	bool	?
+E	147:5-147:19	prvalue	void
 E	158:10-158:11	prvalue	int	0
 E	164:14-164:15	prvalue	int	1
 E	164:17-164:18	prvalue	int	2
@@ -18385,6 +18397,7 @@ D	91:33	void *
 D	94:11	void
 D	105:5	int
 D	108:5	int
+D	146:8	void ()
 D	201:8	void (int, int)
 D	203:8	void (int, int)
 D	209:8	void ()
@@ -18493,6 +18506,7 @@ E	94:40-94:56	prvalue	void
 E	94:59-94:76	lvalue	volatile void ()
 E	94:59-94:78	prvalue	void
 E	95:19-95:46	prvalue	bool	?
+E	147:5-147:19	prvalue	void
 E	158:10-158:11	prvalue	int	0
 E	164:14-164:15	prvalue	int	1
 E	164:17-164:18	prvalue	int	2
@@ -18561,6 +18575,7 @@ D	91:33	void *
 D	94:11	void
 D	105:5	int
 D	108:5	int
+D	146:8	void ()
 D	201:8	void (int, int)
 D	203:8	void (int, int)
 D	209:8	void ()
@@ -18669,6 +18684,7 @@ E	94:40-94:56	prvalue	void
 E	94:59-94:76	lvalue	volatile void () noexcept
 E	94:59-94:78	prvalue	void
 E	95:19-95:46	prvalue	bool	?
+E	147:5-147:19	prvalue	void
 E	158:10-158:11	prvalue	int	0
 E	164:14-164:15	prvalue	int	1
 E	164:17-164:18	prvalue	int	2
@@ -18737,6 +18753,7 @@ D	91:33	void *
 D	94:11	void
 D	105:5	int
 D	108:5	int
+D	146:8	void ()
 D	201:8	void (int, int)
 D	203:8	void (int, int)
 D	209:8	void ()
@@ -18845,6 +18862,7 @@ E	94:40-94:56	prvalue	void
 E	94:59-94:76	lvalue	volatile void () noexcept
 E	94:59-94:78	prvalue	void
 E	95:19-95:46	prvalue	bool	?
+E	147:5-147:19	prvalue	void
 E	158:10-158:11	prvalue	int	0
 E	164:14-164:15	prvalue	int	1
 E	164:17-164:18	prvalue	int	2
@@ -18913,6 +18931,7 @@ D	91:33	void *
 D	94:11	void
 D	105:5	int
 D	108:5	int
+D	146:8	void ()
 D	201:8	void (int, int)
 D	203:8	void (int, int)
 D	209:8	void ()
@@ -19021,6 +19040,7 @@ E	94:40-94:56	prvalue	void
 E	94:59-94:76	lvalue	volatile void () noexcept
 E	94:59-94:78	prvalue	void
 E	95:19-95:46	prvalue	bool	?
+E	147:5-147:19	prvalue	void
 E	158:10-158:11	prvalue	int	0
 E	164:14-164:15	prvalue	int	1
 E	164:17-164:18	prvalue	int	2
@@ -19089,6 +19109,7 @@ D	91:33	void *
 D	94:11	void
 D	105:5	int
 D	108:5	int
+D	146:8	void ()
 D	201:8	void (int, int)
 D	203:8	void (int, int)
 D	209:8	void ()
@@ -19197,6 +19218,7 @@ E	94:40-94:56	prvalue	void
 E	94:59-94:76	lvalue	volatile void () noexcept
 E	94:59-94:78	prvalue	void
 E	95:19-95:46	prvalue	bool	?
+E	147:5-147:19	prvalue	void
 E	158:10-158:11	prvalue	int	0
 E	164:14-164:15	prvalue	int	1
 E	164:17-164:18	prvalue	int	2

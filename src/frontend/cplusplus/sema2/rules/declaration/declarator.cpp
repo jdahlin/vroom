@@ -1251,6 +1251,9 @@ DeclarationRules::declarator_object(const FunctionParameters &list)
 {
     if (declarator_of != DeclaratorOf::NonStaticMember && !qualified_declarator)
         return none_value;
+    /* (a friend's is a member of another class, if of any) */
+    if (context.friend_declarator)
+        return none_value;
     Optional<Scope> around = context.scope();
     while (around && around->is_template_parameters())
         around = around->enclosing();
@@ -1720,6 +1723,8 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
 Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                                                         Type type)
 {
+    Restore<bool> immediate(context.nesting.immediate,
+                            context.nesting.immediate || immediate_arguments);
     Restore<Optional<Scope>> of(context.within.default_argument_of,
                                 context.scope());
     Restore<bool> analysing(context.within.in_default_argument, true);

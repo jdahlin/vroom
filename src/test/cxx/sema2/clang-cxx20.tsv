@@ -44,7 +44,7 @@ CXX/dcl.decl/dcl.decl.general/p4-20.cpp	agree
 CXX/dcl.decl/dcl.fct.def/dcl.fct.def.default/p1.cpp	agree
 CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp	agree
 CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	agree
-CXX/dcl/dcl.decl/p3.cpp	not-yet	dcl.decl
+CXX/dcl/dcl.decl/p3.cpp	agree
 CXX/dcl/dcl.fct/p17.cpp	agree
 CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	agree
 CXX/drs/cwg0xx.cpp	not-parsed
@@ -57,7 +57,7 @@ CXX/drs/cwg13xx.cpp	agree
 CXX/drs/cwg14xx.cpp	agree
 CXX/drs/cwg158.cpp	agree
 CXX/drs/cwg15xx.cpp	agree
-CXX/drs/cwg16xx.cpp	not-parsed
+CXX/drs/cwg16xx.cpp	agree
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
 CXX/drs/cwg177x.cpp	agree
@@ -65,14 +65,14 @@ CXX/drs/cwg17xx.cpp	agree
 CXX/drs/cwg1807.cpp	agree
 CXX/drs/cwg1818.cpp	agree
 CXX/drs/cwg185.cpp	agree
-CXX/drs/cwg18xx.cpp	not-parsed
+CXX/drs/cwg18xx.cpp	agree
 CXX/drs/cwg193.cpp	agree
 CXX/drs/cwg199.cpp	agree
 CXX/drs/cwg19xx.cpp	agree
 CXX/drs/cwg1xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg201.cpp	agree
 CXX/drs/cwg2026.cpp	agree
-CXX/drs/cwg20xx.cpp	not-parsed
+CXX/drs/cwg20xx.cpp	agree
 CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
 CXX/drs/cwg21xx.cpp	agree
@@ -130,7 +130,7 @@ CXX/except/except.spec/p11-2a.cpp	agree
 CXX/except/except.spec/p11-2a.cpp#2	agree
 CXX/expr/expr.arith.conv/p2.cpp	agree
 CXX/expr/expr.const/p2-0x.cpp	not-yet	stmt.pre
-CXX/expr/expr.const/p6-2a.cpp	not-yet	expr.const
+CXX/expr/expr.const/p6-2a.cpp	agree
 CXX/expr/expr.const/p8-2a.cpp	agree
 CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	agree
 CXX/expr/expr.prim/expr.prim.id/mixed-constraints.cpp	agree
@@ -196,7 +196,7 @@ CXX/temp/temp.decls/temp.fct/temp.func.order/p2.cpp	agree
 CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp	agree
 CXX/temp/temp.decls/temp.friend/p5.cpp	agree
 CXX/temp/temp.decls/temp.mem/p1.cpp	agree
-CXX/temp/temp.decls/temp.mem/p5.cpp	not-yet	temp.deduct.conv
+CXX/temp/temp.decls/temp.mem/p5.cpp	wrong
 CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	agree
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-parsed
 CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
@@ -376,7 +376,7 @@ SemaCXX/cxx2a-constexpr-dynalloc.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	agree
 SemaCXX/cxx2a-destroying-delete.cpp	agree
 SemaCXX/cxx2a-explicit-bool-deferred.cpp	agree
-SemaCXX/cxx2a-explicit-bool.cpp	not-parsed
+SemaCXX/cxx2a-explicit-bool.cpp	agree
 SemaCXX/cxx2a-initializer-aggregates.cpp	agree
 SemaCXX/cxx2a-initializer-aggregates.cpp#2	agree
 SemaCXX/cxx2a-initializer-aggregates.cpp#3	agree
@@ -420,7 +420,7 @@ SemaCXX/friend-default-parameters.cpp	agree
 SemaCXX/gh113468.cpp	agree
 SemaCXX/gh134265.cpp	agree
 SemaCXX/gh135694.cpp	agree
-SemaCXX/gh138098.cpp	not-yet	temp.names
+SemaCXX/gh138098.cpp	wrong
 SemaCXX/gh138775.cpp	agree
 SemaCXX/gh138775.cpp#2	agree
 SemaCXX/gh183887.cpp	agree
@@ -457,8 +457,8 @@ SemaCXX/ms-constexpr-invalid.cpp	agree
 SemaCXX/ms-constexpr-new.cpp	agree
 SemaCXX/ms-constexpr.cpp	agree
 SemaCXX/nested-name-spec.cpp	not-yet	ext:clang_blocks
-SemaCXX/new-delete.cpp	not-parsed
-SemaCXX/new-delete.cpp#2	not-parsed
+SemaCXX/new-delete.cpp	agree
+SemaCXX/new-delete.cpp#2	agree
 SemaCXX/no-exceptions.cpp	agree
 SemaCXX/noexcept-destroying-delete.cpp	agree
 SemaCXX/opaque-enum-declaration-in-class-template.cpp	agree
@@ -494,7 +494,7 @@ SemaCXX/type-traits-nonobject.cpp	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	agree
-SemaCXX/type-traits-unsatisfied-diags.cpp	not-parsed
+SemaCXX/type-traits-unsatisfied-diags.cpp	agree
 SemaCXX/type-traits.cpp	not-yet	dcl.attr.grammar
 SemaCXX/typeid-requires-typeinfo.cpp	agree
 SemaCXX/typo-correction.cpp	not-parsed
@@ -721,7 +721,7 @@ src/test/cxx/sema/gram/class.dtor-deleted-uses.cpp	agree
 src/test/cxx/sema/gram/class.dtor-subobject-destructor-inaccessible.cpp	agree
 src/test/cxx/sema/gram/class.dtor-variable-private-destructor.cpp	agree
 src/test/cxx/sema/gram/class.friend-template-head-access.cpp	agree
-src/test/cxx/sema/gram/class.friend.cpp	not-yet	dcl.type.elab
+src/test/cxx/sema/gram/class.friend.cpp	agree
 src/test/cxx/sema/gram/class.mem.body-error-keeps-class.cpp	agree
 src/test/cxx/sema/gram/class.mem.incomplete-member-keeps-class.cpp	agree
 src/test/cxx/sema/gram/class.mem.nested-default-argument-names-outer.cpp	agree
@@ -738,7 +738,7 @@ src/test/cxx/sema/gram/constant-parameter-read.cpp	agree
 src/test/cxx/sema/gram/constexpr-declaration-paths.cpp	agree
 src/test/cxx/sema/gram/dcl.align.declarator.cpp	agree
 src/test/cxx/sema/gram/dcl.align.too-large.cpp	agree
-src/test/cxx/sema/gram/dcl.array-non-constant-bounds.cpp	not-yet	ext:clang_vla
+src/test/cxx/sema/gram/dcl.array-non-constant-bounds.cpp	agree
 src/test/cxx/sema/gram/dcl.attr-after-declarator-id.cpp	agree
 src/test/cxx/sema/gram/dcl.attr.class-head-fallthrough.cpp	agree
 src/test/cxx/sema/gram/dcl.attr.declaration.cpp	agree

@@ -340,6 +340,7 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
                 if (d.as_variable())
                     variables.append(d.index());
         uint32_t named = 0;
+        uint32_t allocated = memory.allocation_count();
         for (Parameter parameter : f.definition_parameters())
             if (parameter.name && named < variables.size() &&
                 !make(body.where(), parameter.type, variables[named++]))
@@ -356,7 +357,6 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
             if (!default_members(frame.object, *f.object_class(), f, at))
                 return Evaluated{};
         }
-        uint32_t allocated = memory.allocation_count();
         Flow flow = execute(body);
         if (flow.jump == Jump::Failed)
             return Evaluated{};
@@ -539,22 +539,14 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
             if (!kept || !variable.is_constexpr())
                 return kept;
             initializing = none_value;
-            if (type.as_class() &&
-                type.as_class()->has_nontrivial_destructor()) {
-                auto unread = [](const ValuePlace &place) {
-                    return !place.is_mutable &&
-                           place.kind != ValuePlace::Kind::Reference;
-                };
-                uint32_t unions = 0;
-                if (!each_value(context, type, 0, memory.view(at), unions,
-                                false, unread))
-                    return unsupported(init.where(), "expr.const",
-                                       "the constant destruction of an object "
-                                       "with a mutable or reference member");
-            }
             memory[at].read_only = false;
-            if (!destroy(object, type, init))
+            Restore<Optional<Destroyed>> ending(
+                destroyed,
+                Destroyed{.object = object.number(), .before = memory.top()});
+            if (!destroy(object, type, init)) {
+                failure.in_destruction = true;
                 return Evaluated{};
+            }
             return kept;
         });
         steps = counted;

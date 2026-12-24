@@ -259,6 +259,11 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
     declarator(DeclaratorForm::Either, facts);
     if (failed())
         return 0;
+    if (at(StandardKeyword::Requires) &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
+        return 0;
     if (facts.name && !facts.qualified_id)
         names.declare_in(names.current(), facts.name, NameKind::Other);
     if (accept(PreprocessingOpOrPunc::Equal)) {

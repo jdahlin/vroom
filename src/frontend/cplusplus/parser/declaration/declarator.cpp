@@ -77,9 +77,12 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     /* init-declarator: declarator requires-clause ([dcl.decl]/1); that
        its declarator declares a templated function is [dcl.decl]/3's
        semantic rule */
-    if (at(StandardKeyword::Requires) && facts.first != Derivation::Function)
-        return violates("a requires-clause only after a function's declarator",
-                        "dcl.decl", position);
+    if (at(StandardKeyword::Requires) && facts.first != Derivation::Function &&
+        facts.first != Derivation::None &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
+        return 0;
     if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
@@ -100,6 +103,17 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     if (failed())
         return 0;
     return finish_node(SyntaxKind::InitDeclarator, mark, first_token);
+}
+
+bool Parser::misplaced_requires_clause(const char *rule)
+{
+    size_t mark = pending.size();
+    violation(rule, "dcl.decl", position);
+    requires_clause();
+    if (failed())
+        return false;
+    pending.resize(mark);
+    return true;
 }
 
 /*
@@ -325,6 +339,10 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         ptr_declarator(form, facts);
         facts.parenthesized = outer;
         if (failed())
+            return 0;
+        if (at(StandardKeyword::Requires) &&
+            !misplaced_requires_clause("trailing requires clause should be "
+                                       "placed outside parentheses"))
             return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the declarator", "dcl.decl");

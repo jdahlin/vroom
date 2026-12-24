@@ -352,7 +352,9 @@ Analysed<Type> DeclarationRules::specified_type(
                 return context.ill_formed(specifier, "dcl.fct.spec",
                                           "'explicit' can only appear on "
                                           "non-static member functions");
-            specifiers->explicit_ = specifier;
+            if (Checked once = one_explicit(*specifiers, specifier, false);
+                !once)
+                return once.failure();
             continue;
         /* [class.friend] (a member-declaration's: of another declaration,
            its rules say) */
@@ -1278,6 +1280,8 @@ Analysed<Type> DeclarationRules::type_named_in(
                                       context.name(identifier));
         Optional<SpecializationIndex> arguments;
         if (template_id) {
+            if (Checked keyword = after_template_keyword(identifier); !keyword)
+                return keyword.failure();
             auto given =
                 dependent_arguments(template_id.template_id().arguments());
             if (!given)
@@ -1302,11 +1306,20 @@ Analysed<Type> DeclarationRules::type_named_in(
     /* [temp.dep.type]/6: a member of an unknown specialization, of a
        dependent base ([namespace.udecl]/20: introduced by a
        using-declaration or not) */
-    if (region->kind() == QualifiedRegion::Kind::Class && !template_id) {
+    if (region->kind() == QualifiedRegion::Kind::Class) {
         Class of = *region->owner()->as_class();
-        if ((!found && of.is_pattern() && of.dependent_base_count()) ||
-            (found && found->as_base_using()))
-            return context.dependent_name_type(Type::of_class(of), name);
+        bool unknown = !found && of.is_pattern() && of.dependent_base_count();
+        Optional<SpecializationIndex> arguments;
+        if (unknown && template_id) {
+            auto given =
+                dependent_arguments(template_id.template_id().arguments());
+            if (!given)
+                return given.failure();
+            arguments = *given;
+        }
+        if (unknown || (found && !template_id && found->as_base_using()))
+            return context.dependent_name_type(Type::of_class(of), name,
+                                               arguments);
     }
     if (!found || found->as_variable() || found->as_function() ||
         found->as_namespace() || found->as_enumerator())

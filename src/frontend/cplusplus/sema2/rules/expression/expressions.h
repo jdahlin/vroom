@@ -837,6 +837,7 @@ class ExpressionRules
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
     Analysed<Expression> this_expression(Location at);
+    bool names_class_template(SyntaxElement id);
     bool this_in_default_argument() const;
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
@@ -1008,7 +1009,9 @@ class ExpressionRules
     /* the conversion function to `type` of the class of the object looked up
        in (E1.operator T) */
     bool has_conversion_template(Class c);
-    Analysed<LookupResult> conversion_lookup(Location at, Class c, Type type);
+    Analysed<LookupResult>
+    conversion_lookup(Location at, Class c, Type type,
+                      Optional<CvQualifiers> object = none_value);
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);

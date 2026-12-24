@@ -349,6 +349,12 @@ ExpressionRules::new_values(NewParts parts,
             kept.append(argument);
         for (Expression clause : clauses)
             kept.append(clause);
+        /* /5: (T[] yields a pointer to T too) */
+        if (auto array = parts.allocated.as_array();
+            array && !array->has_bound() && !parts.count) {
+            form.unbounded = true;
+            parts.allocated = array->element();
+        }
         /* [temp.dep.expr]/3: type-dependent when its type is */
         return new (context) NewNode(at, context.pointer_to(parts.allocated),
                                      form, kept.span(), none_value, none_value);

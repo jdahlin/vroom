@@ -408,6 +408,8 @@ class Function : public Declaration
     /* a class template's copy or move member defaulted after its first
        declaration ([dcl.fct.def.default]/5) */
     bool is_defaulted_later() const;
+    /* whether it was defined, by a body that failed */
+    bool has_failed_body() const;
     /* its declaration says virtual, or override */
     bool is_virtual_written() const;
     bool is_override_written() const;
@@ -564,6 +566,7 @@ class Function : public Declaration
     /* `message`: [ext:clang_deleted_function_message] its text after ": " */
     void mark_deleted(Context &context, Optional<Name> message = none_value);
     void mark_defaulted_later(Context &context);
+    void body_failed(Context &context);
     void mark_virtual_written(Context &context, bool virtual_, bool override_);
     void mark_comparison_reported(Context &context);
     void mark_comparison_redeclared(Context &context);

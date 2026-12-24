@@ -140,7 +140,8 @@ DeclarationRules::exception_specification(SyntaxElement argument)
 Checked DeclarationRules::explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers)
 {
-    specifiers.explicit_ = written;
+    if (Checked once = one_explicit(specifiers, written, true); !once)
+        return once;
     SyntaxElement condition = syntax::explicit_condition(written);
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
@@ -157,6 +158,25 @@ Checked DeclarationRules::explicit_specifier(ExplicitSpecifier written,
         specifiers.explicit_condition = *analysed;
     else
         specifiers.explicit_false = !known->non_throwing;
+    return done;
+}
+
+/* [impl.clang]: a repeated explicit is a warning, one with a condition an
+   error */
+Checked DeclarationRules::one_explicit(DeclSpecifiers &specifiers,
+                                       SyntaxElement specifier, bool condition)
+{
+    SyntaxElement earlier = specifiers.explicit_;
+    specifiers.explicit_ = specifier;
+    if (!earlier)
+        return done;
+    if (condition || !earlier.is_token())
+        return context.ill_formed(specifier, "dcl.fct.spec",
+                                  "duplicate '{}' declaration specifier",
+                                  "explicit");
+    context.extension_warning(
+        context.location(specifier), "duplicate-decl-specifier",
+        "duplicate '{}' declaration specifier", "explicit");
     return done;
 }
 

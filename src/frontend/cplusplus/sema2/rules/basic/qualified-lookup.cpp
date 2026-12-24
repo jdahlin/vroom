@@ -241,14 +241,11 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         if (template_id)
             id = SimpleTemplateId(component).template_id().name();
         Name name = context.name(id);
-        /* [temp.names]/4 (clang's words): `<` after a member of a dependent
-           type is a template-argument-list only after template */
-        if (dependent && template_id &&
-            !syntax::template_keyword_before(written, component))
-            return context.ill_formed(component, "temp.names",
-                                      "use 'template' keyword to treat '{}' "
-                                      "as a dependent template name",
-                                      name);
+        if (dependent && template_id)
+            if (Checked keyword =
+                    DeclarationRules(context).after_template_keyword(id);
+                !keyword)
+                return keyword.failure();
         /* [temp.res]/5: a member of a dependent type is a dependent type
            itself (a type or a class: what precedes a ::) */
         if (dependent) {

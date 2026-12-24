@@ -304,6 +304,9 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
    What clang answers by rules not followed here is refused */
 Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26)
 {
+    /* ([ext:clang_vla]: an array whose size the run gives is not) */
+    if (type.is_variably_modified())
+        return false;
     type = type.element_type().unqualified();
     if (type.as_reference() || type.as_function_type() || type.is_void())
         return false;

@@ -679,6 +679,8 @@ Analysed<Expression> Substitution::dependent_new(Expression pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a type invalid with the template's "
                                   "arguments");
+    if (form.unbounded)
+        allocated = Optional<Type>(context.array_of(**allocated, none_value));
     NewParts parts{.written = {},
                    .at = at,
                    .global = form.global,

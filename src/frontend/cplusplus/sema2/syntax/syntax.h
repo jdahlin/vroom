@@ -3451,6 +3451,16 @@ inline void tokens_of(SyntaxElement written, ScratchFrame<SyntaxElement> *out)
     for (TokenIndex t = written.first_token(); t < written.end_token(); t++)
         out->append(SyntaxElement::from_token(t));
 }
+/* [temp.names]/5: whether the keyword `template` is the token before the
+   name `written` */
+inline bool follows_template_keyword(SyntaxElement written)
+{
+    TokenIndex first = SyntaxRef(written).first_token();
+    if (written.is_token())
+        first = written.token();
+    return first.index() > 0 &&
+           SyntaxElement::from_token(first - 1).is(StandardKeyword::Template);
+}
 /* the class-specifier or enum-specifier among the specifiers `written`, or
    of the type-id it is (none: it defines no type) */
 inline SyntaxElement type_definition(SyntaxElement written)

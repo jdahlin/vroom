@@ -1859,6 +1859,14 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
         return constant.failure();
     if (*constant)
         return done;
+    if (constants.not_destroyed()) {
+        Failed failed = context.ill_formed(
+            at, "expr.const",
+            "constexpr variable '{}' must have constant destruction",
+            variable.name());
+        explain_not_constant(initializer, variable.type());
+        return failed;
+    }
     Failed failed = context.ill_formed(
         at, "dcl.constexpr",
         "constexpr variable '{}' must be initialized by a constant expression",

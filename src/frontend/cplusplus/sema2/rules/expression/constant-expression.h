@@ -72,6 +72,12 @@ class ConstantExpressionRules
     {
         return refused;
     }
+    /* whether the variable last asked about is not constant for its
+       destruction alone ([expr.const]/11) */
+    bool not_destroyed() const
+    {
+        return failed && failure.in_destruction;
+    }
     void forget_refusals()
     {
         refused = false;

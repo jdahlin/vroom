@@ -480,6 +480,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                             static_cast<bool>(qualified_id));
     /* [ext:clang_vla] what the declarator writes is evaluated where a
        variable is declared */
+    Restore<bool> consteval_(immediate_arguments, specifiers.constexpr_.kind ==
+                                                      ConstexprKind::Consteval);
     BoundsCollector bounds(context);
     auto meaning = declarator(parts.declarator, type);
     context.defer_access = false;
@@ -1384,6 +1386,11 @@ Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
     auto class_ = type.element_type().as_class();
     /* (clang names the missing constructor for a class object, not for an
        array of them) */
+    /* (one without any is the initialization's to report) */
+    if (class_ && type.as_class() &&
+        !class_->default_constructor_is_implicit() &&
+        !class_->is_const_default_constructible())
+        return done;
     if (class_ && type.as_class() && !class_->is_const_default_constructible())
         return context.ill_formed(
             id, "dcl.init",

@@ -563,6 +563,7 @@ class DeclaredNames
        one ([namespace.unnamed]/1) are found by lookup in the enclosing
        namespace too. */
     ScopeIndex enter_namespace(uint32_t name, bool inline_);
+    ScopeIndex namespace_declared(ScopeIndex in, uint32_t name) const;
     /* a new region of another kind inside the current one */
     ScopeIndex enter(ScopeKind kind);
     /* a region made by enter() is the current one again: a function
@@ -843,6 +844,7 @@ class DeclaredNames
            ([namespace.unnamed]/1: every unnamed-namespace-definition of a
            scope extends the one) */
         ScopeIndex unnamed = 0;
+        bool inline_namespace = false;
         bool dependent_base = false;
         /* a base the parser could not resolve to a class (an alias
            template's specialization, a decltype) */
@@ -1491,11 +1493,13 @@ class Parser
        subclause), at token at; returns 0 */
     NodeIndex violates(const char *rule, const char *subclause, TokenIndex at);
     /* the name before a '<' is dependent and not written template */
-    NodeIndex template_keyword_missing(TokenIndex name);
+    bool type_argument_follows();
     /* [ext:gnu_auto_type]: __auto_type is a variable's type only */
     NodeIndex auto_type_misplaced(TokenIndex at);
     /* violates, for a rule on the tokens alone: no reading of the names
        before them makes the tokens well-formed (failure.whatever_the_names) */
+    /* `rule` is violated at `at`: reported, and the parse goes on */
+    void violation(const char *rule, const char *subclause, TokenIndex at);
     NodeIndex violates_whatever_the_names(const char *rule,
                                           const char *subclause, TokenIndex at);
 
@@ -2078,6 +2082,9 @@ class Parser
     bool type_constraint_follows(unsigned ahead, unsigned *length);
     NodeIndex type_constraint();
     NodeIndex requires_clause();
+    /* [dcl.decl]/4: a requires-clause where none may be: `rule` reported, and
+       it is read past */
+    bool misplaced_requires_clause(const char *rule);
     NodeIndex constraint_logical_or_expression();
     NodeIndex concept_definition();
     bool deduction_guide_follows();

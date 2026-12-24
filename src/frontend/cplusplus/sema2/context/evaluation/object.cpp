@@ -364,6 +364,10 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
             !under_construction(from.at_offset(0, false), *root.as_class()))
             return stated(glvalue, "read of volatile object is not allowed in "
                                    "a constant expression");
+        if (destroyed)
+            if (Evaluated kept = kept_until_destruction(glvalue, from, type);
+                !kept)
+                return kept;
         return load_bytes(glvalue, held, from, type, bit_field);
     }
     case Base::Variable: {
@@ -412,6 +416,23 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
         break;
     }
     return violated(Violation::None, glvalue);
+}
+
+Evaluated Evaluator::kept_until_destruction(Expression at, ConstantAddress from,
+                                            Type type)
+{
+    uint32_t place = *memory.find(from.number());
+    if (from.number() == destroyed->object) {
+        if (reads_mutable(context, context.bound_type(memory[place].block.type),
+                          from.offset(), type))
+            return mutable_read(at);
+        return value(0);
+    }
+    if (place < destroyed->before && memory[place].extended)
+        return stated(at, "read of temporary is not allowed in a constant "
+                          "expression outside the expression that created the "
+                          "temporary");
+    return value(0);
 }
 
 /* [expr.const] */
@@ -1161,6 +1182,17 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
         (void)violated(Violation::Modification, at);
         return false;
     }
+    if (destroyed && to.number() == destroyed->object &&
+        reads_mutable(context, context.bound_type(memory[*place].block.type),
+                      to.offset(), at.type()))
+        return static_cast<bool>(
+            stated(at, "assignment to mutable member is not allowed in a "
+                       "constant expression"));
+    if (destroyed && *place < destroyed->before && memory[*place].extended)
+        return static_cast<bool>(
+            stated(at, "assignment to temporary is not allowed in a constant "
+                       "expression outside the expression that created the "
+                       "temporary"));
     if (!alive(to)) {
         (void)misallocated(at, "assignment to object outside its lifetime is "
                                "not allowed in a constant expression");

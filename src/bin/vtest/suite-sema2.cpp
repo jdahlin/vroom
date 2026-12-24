@@ -314,8 +314,11 @@ void run_one(Run &r)
            prints it with the definition's first diagnostic, which may be a
            warning, whose notes the record has not) */
         if (!error)
-            if (char *note = strstr(line, ": note: in defaulted "))
-                if (strstr(note, " first required here") && !after_warning)
+            for (const char *how : {": note: in defaulted ",
+                                    ": note: in implicit default constructor "})
+                if (char *note = strstr(line, how);
+                    note && !error && strstr(note, " first required here") &&
+                    !after_warning)
                     error = note;
         if (error) {
             bool in_copy = false;

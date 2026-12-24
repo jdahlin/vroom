@@ -44,6 +44,10 @@ static bool lacks_linkage(Type type)
     if (!local)
         return named->scope().kind() != ScopeKind::Class;
     auto function = local->scope().function();
+    if (function)
+        if (auto owner = Declaration(*function).scope().owner())
+            if (auto c = owner->as_class(); c && c->is_closure())
+                return !Context::closure_numbered(*c->closure());
     return !function ||
            (!function->is_inline() && !function->specialization() &&
             !function->instantiated_from());

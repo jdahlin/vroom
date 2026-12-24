@@ -100,6 +100,21 @@ static Optional<Type> always_pointer(Expression object)
     return none_value;
 }
 
+/* [basic.lookup.classref]/1: whether the entire postfix-expression's
+   context has a class template of the name `id`: a < after it is no
+   operator, whatever class the object has */
+bool ExpressionRules::names_class_template(SyntaxElement id)
+{
+    if (!id.is_identifier())
+        return false;
+    Diagnostics::Trap trap(context);
+    auto found = NameLookup(context).unqualified(context.name(id), id);
+    if (!found)
+        return false;
+    auto first = found->first();
+    return first && injected_template(*first);
+}
+
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
    a glvalue.  For the second option (arrow) the first expression shall be
    a prvalue having pointer type.  The expression E1->E2 is converted to
@@ -184,6 +199,11 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         waits = found->dependent;
     }
     if (waits) {
+        if (parts.template_id && !names_class_template(id))
+            if (Checked keyword =
+                    DeclarationRules(context).after_template_keyword(id);
+                !keyword)
+                return keyword.failure();
         Type qualifier = Type::placeholder();
         if (naming)
             qualifier = Type::of_class(*naming);
@@ -333,8 +353,19 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
        consists of two component sets: the declaration set, a set of
        members named f; and the subobject set" */
     LookupResult found;
+    /* [temp.dep.type]/9: an object of a class with a dependent base, outside
+       the class: an unknown specialization's member, which another base may
+       have too */
+    if (class_->is_pattern() && class_->dependent_base_count() && !naming) {
+        bool inside = false;
+        for (Optional<Scope> at = context.scope(); at; at = at->enclosing())
+            inside = inside || *at == class_->members();
+        if (!inside)
+            return dependent;
+    }
     if (conversion) {
-        auto named = conversion_lookup(member, *class_, *conversion);
+        auto named =
+            conversion_lookup(member, *class_, *conversion, type.qualifiers());
         if (!named)
             return named.failure();
         found = *named;
@@ -372,8 +403,9 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
                         .through = through};
 }
 
-Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
-                                                          Type type)
+Analysed<LookupResult>
+ExpressionRules::conversion_lookup(Location at, Class c, Type type,
+                                   Optional<CvQualifiers> object)
 {
     OwnedArray<Declaration> found;
     if (Checked known = UserConversionRules(context, true).visible(c, found);
@@ -397,6 +429,22 @@ Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
             return made.failure();
         if (!*made || (*made)->declared_return_type() != type)
             continue;
+        /* [over.match.best]/2.1: called on `object`, the function whose
+           implicit object parameter adds the fewest qualifiers to it */
+        if (object) {
+            CvQualifiers own = (*made)->object_qualifiers();
+            if (!((own | *object) == own))
+                continue;
+            if (deduced) {
+                CvQualifiers other = deduced->object_qualifiers();
+                bool more = (own | other) == own;
+                bool less = (own | other) == other;
+                if (more && !less)
+                    continue;
+                if (less && !more)
+                    best = none_value;
+            }
+        }
         /* [temp.func.order]/2 */
         if (best && templates.more_specialized_conversion(*best, *of))
             continue;
@@ -685,8 +733,7 @@ bool ExpressionRules::in_class_of_function() const
             return false;
         auto owner = s->owner();
         if (s->kind() == ScopeKind::Class && owner && owner->as_class())
-            return !owner->as_class()->is_closure() &&
-                   owner->as_class()->scope().function().has_value();
+            return !owner->as_class()->is_closure();
     }
     return false;
 }

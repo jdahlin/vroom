@@ -55,10 +55,8 @@ NodeIndex Parser::typename_specifier()
     if (known)
         names.lookup_qualified(scope, tokens.identifier(name_first), region);
     if (!arguments && at(PreprocessingOpOrPunc::Less)) {
-        if (!known)
-            return template_keyword_missing(name_first);
-        arguments = is_template_kind(
-            names.lookup_qualified(scope, tokens.identifier(name_first)));
+        arguments = !known || is_template_kind(names.lookup_qualified(
+                                  scope, tokens.identifier(name_first)));
     }
     if (arguments && at(PreprocessingOpOrPunc::Less)) {
         template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);

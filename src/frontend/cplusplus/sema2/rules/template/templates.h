@@ -176,6 +176,13 @@ struct FunctionSignature {
     TemplateConstraints constraints;
 };
 
+/* [dcl.fct.spec]/4: an instantiated explicit-specifier: `condition` when it
+   depends on a template parameter still */
+struct InstantiatedExplicit {
+    bool always = false;
+    Optional<Expression> condition = none_value;
+};
+
 class TemplateRules
 {
     friend struct PartialOrder;
@@ -594,6 +601,12 @@ class TemplateRules
                             Location at);
     Analysed<bool> defaulted(Template of, ScratchFrame<TemplateArgument> &made);
     Analysed<bool> template_matches(Template p, Template a, Location at);
+    Analysed<InstantiatedExplicit> explicit_of(Substitution &substitution,
+                                               Function pattern);
+    void make_explicit(Function made, InstantiatedExplicit as);
+    /* [temp.explicit]/7: what an explicit instantiation at `at` names has
+       no definition */
+    void undefined_instantiation(Declaration entity, Location at);
     /* [dcl.fct.spec]/4: `made` is explicit as `pattern` is with the
        arguments */
     Checked instantiate_explicit(Substitution &substitution, Function pattern,

@@ -3,6 +3,7 @@
  * classes and functions, and [namespace.memdef]/3's functions a friend
  * declaration first declares.
  */
+#include "local-class.h"
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "../basic/allocation-functions.h"
@@ -132,6 +133,36 @@ void DeclarationRules::templated_friend_types(
                     "a friend template that is a pack expansion");
 }
 
+/* [class.friend]/3: "friend elaborated-type-specifier ; friend
+   simple-type-specifier ; friend typename-specifier ;": friend first, and
+   no cv-qualifier beside the type (clang's words) */
+static bool only_friend(Context &context, syntax::MemberSimpleDeclaration of,
+                        const DeclSpecifiers &flags)
+{
+    bool first = true;
+    Failures failed;
+    for (SyntaxElement specifier :
+         syntax::decl_specifiers(of.decl_specifier_seq())) {
+        StandardKeyword keyword = specifier.keyword();
+        if (keyword == StandardKeyword::Friend && !first)
+            failed.add(context.ill_formed(flags.friend_, "class.friend",
+                                          "'friend' must appear first in a "
+                                          "non-function declaration"));
+        first = false;
+        if (keyword == StandardKeyword::Const)
+            failed.add(context.ill_formed(specifier, "class.friend",
+                                          "'{}' is invalid in friend "
+                                          "declarations",
+                                          "const"));
+        if (keyword == StandardKeyword::Volatile)
+            failed.add(context.ill_formed(specifier, "class.friend",
+                                          "'{}' is invalid in friend "
+                                          "declarations",
+                                          "volatile"));
+    }
+    return !failed;
+}
+
 void DeclarationRules::friend_declaration(
     syntax::MemberSimpleDeclaration written, Type type,
     const DeclSpecifiers &flags, const ScratchFrame<SyntaxElement> &declarators)
@@ -166,6 +197,8 @@ void DeclarationRules::friend_declaration(
         return;
     }
     if (declarators.empty()) {
+        if (!only_friend(context, written, flags))
+            return;
         befriend_type(written, type);
         return;
     }
@@ -420,6 +453,14 @@ bool DeclarationRules::befriends_implicit_member(
     Class of = *owner->as_class();
     if (!of.is_defined() || !of.default_constructor_is_implicit())
         return false;
+    if (written == ConstexprKind::None &&
+        of.has_constexpr_default_constructor()) {
+        context.ill_formed(id, "dcl.constexpr",
+                           "non-constexpr declaration of '{}' follows "
+                           "constexpr declaration",
+                           owner->name());
+        return true;
+    }
     /* [except.spec]/3: the declarations' exception specifications are
        compatible */
     if (context.parameter_list(meaning.parameters).non_throwing() ==
@@ -582,8 +623,28 @@ Analysed<Optional<Function>> DeclarationRules::befriend_named(
             !same)
             return same.failure();
     if (!chosen) {
+        /* ([impl.clang] CWG386: a template-id names a template of a namespace
+           around the friend declaration, not one that a using-declaration or
+           using-directive names there) */
+        Optional<Scope> of_namespace;
+        if (syntax::is_template_id(name) && !given) {
+            Name written =
+                declared_name(meaning, syntax::unqualified_name(name).name);
+            for (Optional<Scope> at = region; at; at = at->enclosing()) {
+                if (at->kind() != ScopeKind::Namespace)
+                    continue;
+                if (!of_namespace)
+                    of_namespace = at;
+                if (context.lookup_in(*at, written).empty())
+                    continue;
+                of_namespace = at;
+                break;
+            }
+            if (region.kind() == ScopeKind::Class && of_region)
+                of_namespace = none_value;
+        }
         auto named =
-            named_specialization(meaning, none_value, none_value, given);
+            named_specialization(meaning, none_value, of_namespace, given);
         if (!named)
             return named.failure();
         if (named->matches == 1)
@@ -840,17 +901,26 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
             .unqualified_within(target, name, written.identifier());
     if (!looked_up)
         return looked_up.failure();
-    if (auto found = looked_up->first())
+    auto found = looked_up->first();
+    if (found) {
         if (auto named = found->as_class()) {
-            /* [dcl.type.elab]/3: the class-key agrees with the class's
-               (refused: a union named by struct or class) */
+            /* [dcl.type.elab]/3: the class-key agrees with the class's */
             if ((syntax::class_key(written).keyword() ==
                  StandardKeyword::Union) != (named->key() == ClassKey::Union))
-                return context.not_yet(written, "dcl.type.elab",
-                                       "a friend whose class-key does not "
-                                       "agree with the class's");
+                return tag_mismatch(context, written, *named);
             return Type::of_class(*named);
         }
+        /* /2: "If the identifier ... resolves to a typedef-name ..., the
+           elaborated-type-specifier is ill-formed" */
+        if (found->as_type_alias()) {
+            Failed failed = context.ill_formed(
+                written.identifier(), "dcl.type.elab",
+                "typedef '{}' cannot be referenced with the '{}' specifier",
+                name, class_key_spelling(key));
+            context.note(found->where(), "declared here");
+            return failed;
+        }
+    }
     /* [namespace.memdef]/3: first declared, a member of the namespace
        (one declared before, hidden, again) */
     Class befriending = *context.scope().owner()->as_class();

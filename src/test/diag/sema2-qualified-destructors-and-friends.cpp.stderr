@@ -80,6 +80,6 @@ sema2-qualified-destructors-and-friends.cpp:328:16: error: non-friend class memb
 sema2-qualified-destructors-and-friends.cpp:334:17: error: non-friend class member 'f' cannot have a qualified name [dcl.meaning]
 sema2-qualified-destructors-and-friends.cpp:334:27: error: non-friend class member '~Z' cannot have a qualified name [dcl.meaning]
 sema2-qualified-destructors-and-friends.cpp:339:19: error: non-constexpr declaration of '~X' follows constexpr declaration [dcl.constexpr]
-sema2-qualified-destructors-and-friends.cpp:341:8: error: exception specification in declaration does not match previous declaration [except.spec]
+sema2-qualified-destructors-and-friends.cpp:341:8: error: non-constexpr declaration of 'X' follows constexpr declaration [dcl.constexpr]
 sema2-qualified-destructors-and-friends.cpp:346:19: error: non-constexpr declaration of '~X' follows constexpr declaration [dcl.constexpr]
 sema2-qualified-destructors-and-friends.cpp:352:23: error: expected the class name after '~' to name the enclosing class [class.dtor]

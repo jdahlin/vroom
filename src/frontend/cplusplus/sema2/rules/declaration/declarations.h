@@ -55,6 +55,8 @@ struct VirtualSpecifiers {
    keyword) */
 Optional<ClassKey> class_key(SyntaxElement keyword);
 Checked no_template_parameter(Context &context, SyntaxElement id);
+Failed tag_mismatch(Context &context, syntax::ElaboratedClassSpecifier written,
+                    Class named);
 
 struct MemberFunctionBody {
     Function function;
@@ -476,6 +478,9 @@ class DeclarationRules
                                   SyntaxElement at,
                                   ScratchFrame<TemplateArgument> *out,
                                   bool leading = false);
+    /* [temp.names]/4 (clang's words): `<` after a member of a dependent
+       type is a template-argument-list only after template */
+    Checked after_template_keyword(SyntaxElement name);
     /* [temp.dep]: the name `written` as a member of the dependent type
        `qualifier` (the placeholder: of a dependent object), a
        DependentName type */
@@ -982,6 +987,10 @@ class DeclarationRules
                                       Type return_type,
                                       FunctionParameters parameters,
                                       Optional<Function> defined);
+    Analysed<Statement> function_body_statement(syntax::FunctionBody written,
+                                                Type return_type,
+                                                FunctionParameters parameters,
+                                                Optional<Function> defined);
     /* [dcl.constexpr]/6: the function whose body was just analysed
        (`complete`: without an error) returns something */
     Checked constexpr_result(Function f, bool complete);
@@ -1031,6 +1040,8 @@ class DeclarationRules
                                             ClassKey key,
                                             const AttributeEffects &effects);
     void dynamic_exceptions(SyntaxElement written, FunctionParameters &list);
+    [[nodiscard]] Checked one_explicit(DeclSpecifiers &specifiers,
+                                       SyntaxElement specifier, bool condition);
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
@@ -1071,6 +1082,7 @@ class DeclarationRules
         /* only a class can be named: a base, a friend */
         bool class_name = false;
     };
+    static bool is_dependent_base(Class derived, Type type);
     Checked no_constructor_name(SyntaxElement identifier,
                                 QualifiedRegion region,
                                 const LookupResult &found,
@@ -1586,6 +1598,9 @@ class DeclarationRules
        the declarations that give them) */
     Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
     Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
+    /* [expr.const]/13: the default arguments are of an immediate function,
+       whose parameter scope is an immediate function context */
+    bool immediate_arguments = false;
     Optional<OwnedArray<DeferredException> &> pending_exceptions;
     DeclaratorOf declarator_of = DeclaratorOf::Other;
     static DeclaratorOf declarator_of_member(const DeclSpecifiers &specifiers);

@@ -1959,8 +1959,9 @@ Analysed<bool> ExpressionRules::pass_arguments(
                     return failures.failed();
                 continue;
             }
-            given =
-                ConstantExpressionRules(context).default_argument_used(*given);
+            if (called->constexpr_kind() != ConstexprKind::Consteval)
+                given = ConstantExpressionRules(context).default_argument_used(
+                    *given);
             if (!given) {
                 failures.add(given);
                 if (context.is_trapping())

@@ -260,6 +260,8 @@ struct NewForm {
     bool deallocation_sized : 1 = false;
     bool deallocation_aligned : 1 = false;
     bool counted : 1 = false;
+    /* (in a template) T[] is allocated, the initializer has its elements */
+    bool unbounded : 1 = false;
     bool initialized : 1 = false;
     bool dependent : 1 = false;
     /* /12: begun with the unary :: */

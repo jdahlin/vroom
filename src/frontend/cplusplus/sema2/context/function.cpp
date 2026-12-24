@@ -266,6 +266,11 @@ void Function::mark_ill_formed_comparison(Context &context, bool ill_formed)
     mutable_record(context).ill_formed_comparison = ill_formed;
 }
 
+void Function::body_failed(Context &context)
+{
+    mutable_record(context).body_failed = true;
+}
+
 void Function::mark_defaulted_later(Context &context)
 {
     mutable_record(context).defaulted_later = true;

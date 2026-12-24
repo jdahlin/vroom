@@ -496,13 +496,6 @@ E	55:12-55:13	prvalue	int
 @	SemaTemplate/class-template-ctor-initializer.cpp	-std=c++11
 D	52:3	int ()
 E	55:12-55:13	prvalue	int	0
-@	SemaTemplate/class-template-decl.cpp	-std=c++14
-D	39:13	int
-D	89:8	void ()
-D	116:7	int
-D	119:7	int
-D	126:7	int
-D	126:10	int
 @	SemaTemplate/class-template-id.cpp	-std=gnu++17
 D	8:15	float
 D	24:11	const int
@@ -6537,6 +6530,7 @@ E	27:28-27:29	prvalue	int	0
 D	5:10	void ()
 D	11:10	void ()
 D	23:8	void ()
+D	28:8	void ()
 @	SemaTemplate/typo-variadic.cpp	-std=gnu++17
 D	2:5	int
 @	SemaTemplate/undefined-template.cpp	-std=c++14 -Wundefined-func-template

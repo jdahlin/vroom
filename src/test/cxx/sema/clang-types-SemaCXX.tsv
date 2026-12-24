@@ -65195,11 +65195,7 @@ D	34:16	int *const
 E	9:19-9:24	xvalue	int
 @	SemaCXX/invalid-decl-hiding.cpp	-std=gnu++17
 D	36:5	int ()
-D	44:5	int ()
 D	46:5	int ()
-E	44:22-44:23	prvalue	int	0
-E	47:10-47:15	lvalue	int ()
-E	47:10-47:17	prvalue	int
 @	SemaCXX/invalid-if-constexpr.cpp	-std=c++20
 D	4:6	void ()
 D	9:6	void ()
@@ -66743,6 +66739,7 @@ D	204:8	void ()
 D	233:6	void ()
 D	235:13	int[]
 D	236:11	const int (&())[]
+D	238:6	void ()
 E	74:5-74:12	prvalue	void
 E	74:9-74:11	prvalue	int	17
 E	142:16-142:17	prvalue	int	0
@@ -66776,6 +66773,7 @@ D	204:8	void ()
 D	233:6	void ()
 D	235:13	int[]
 D	236:11	const int (&())[]
+D	238:6	void ()
 E	74:5-74:12	prvalue	void
 E	74:9-74:11	prvalue	int
 E	142:16-142:17	prvalue	int
@@ -66809,6 +66807,7 @@ D	204:8	void ()
 D	233:6	void ()
 D	235:13	int[]
 D	236:11	const int (&())[]
+D	238:6	void ()
 E	74:5-74:12	prvalue	void
 E	74:9-74:11	prvalue	int	17
 E	142:16-142:17	prvalue	int	0

@@ -586,6 +586,16 @@ Checked DeclarationRules::template_arguments(
     return done;
 }
 
+Checked DeclarationRules::after_template_keyword(SyntaxElement name)
+{
+    if (syntax::follows_template_keyword(name))
+        return done;
+    return context.ill_formed(name, "temp.names",
+                              "use 'template' keyword to treat '{}' as a "
+                              "dependent template name",
+                              context.name(name));
+}
+
 Analysed<Type>
 DeclarationRules::written_member_name(Type qualifier,
                                       syntax::UnqualifiedName written)

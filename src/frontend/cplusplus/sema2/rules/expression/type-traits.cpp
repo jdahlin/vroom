@@ -69,6 +69,9 @@ static WithoutExtents without_extents(Type t)
    a literal class */
 bool is_literal(Type type)
 {
+    /* ([ext:clang_vla]: no array whose size the run gives is one) */
+    if (type.is_variably_modified() && type.as_array())
+        return false;
     Type element = without_extents(type).element;
     if (auto c = element.as_class())
         return c->is_literal();
