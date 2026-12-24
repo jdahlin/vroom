@@ -8405,10 +8405,7 @@ class SemanticAnalysis
        analysing (one that needs itself, as FibTree's new FibTree{n-1}, is
        not analysed again) */
     OwnedArray<SyntaxRef> member_defaults_analysed;
-    bool library_container(sema::Class c, TokenIndex at) const;
-    AnalysisResult copied_from_empty_list(SyntaxRef list, sema::Class c,
-                                          const InitializedValue &made,
-                                          bool omitted);
+    bool constructed_by_template(sema::Class c) const;
     AnalysisResult omitted_element_value(SyntaxRef list, QualifiedType element,
                                          SyntaxRef default_initializer,
                                          Optional<sema::Class> owner,

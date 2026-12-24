@@ -80,6 +80,8 @@ Template:
   exit 1, and 12 with `-fsema2`).
 - **Class**: B.
 - **Structure**: `Class::has_constructors()` is the question; no form reads `first_constructor`.
+  An empty base's constructor template (`struct BE : Em { int k; }; BE b{};`), which was left
+  out too, is refused as not implemented, as an ordinary one that does something was already.
 
 ### 2026-12-24 An implicit assignment operator that overrides is not in the virtual table (sema2)
 - **Symptom**: none in a project; found in the review of #1581.  With `-fsema2` alone.
