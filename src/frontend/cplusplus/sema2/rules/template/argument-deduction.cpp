@@ -135,20 +135,27 @@ Checked TemplateRules::complete_argument(Type parameter, Expression argument)
     return complete(type);
 }
 
-/* a reference to a specialization of a template, of which the argument's
-   class is one too: it is deduced without a base class */
+/* a specialization of a template (or of any: a template
+   template-parameter's), a reference or a pointer to one, of which the
+   argument's class is one too: it is deduced without a base class */
 static bool same_template(const Context &context, Type parameter, Type argument)
 {
-    auto reference = parameter.as_reference();
-    if (!reference || reference->referred().as_array())
+    parameter = parameter.without_reference();
+    auto pointer = parameter.as_pointer();
+    auto passed = argument.as_pointer();
+    if (pointer && passed) {
+        parameter = pointer->pointee();
+        argument = passed->pointee();
+    }
+    if (parameter.as_array())
         return false;
-    auto written =
-        reference->referred().unqualified().as_dependent_specialization();
+    auto written = parameter.unqualified().as_dependent_specialization();
     auto c = argument.as_class();
     if (!written || !c)
         return false;
     auto own = c->specialization();
-    return own && own->of() == context.specialization(*written).of();
+    Template named = context.specialization(*written).of();
+    return own && (named.parameter_position() || own->of() == named);
 }
 
 Analysed<bool> TemplateRules::deduce_completing(Type parameter,
@@ -354,11 +361,11 @@ TemplateRules::call_candidate(Template of,
         pack.trailing_of_aggregate = context.within.aggregate_candidate ==
                                      Optional<DeclarationIndex>(of.index());
         for (; i < arguments.size(); i++) {
-            if (Checked complete = complete_argument(*repeated, arguments[i]);
-                !complete)
-                return complete.failure();
             pack.begin_element();
-            if (!deduce_from_argument(*repeated, arguments[i], deduced))
+            auto matches = deduce_completing(*repeated, arguments[i], deduced);
+            if (!matches)
+                return matches.failure();
+            if (!*matches)
                 return Optional<Function>();
             pack.end_element(false);
         }

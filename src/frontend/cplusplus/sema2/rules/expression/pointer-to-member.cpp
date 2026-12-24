@@ -12,6 +12,7 @@
 #include "constant-expression.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../conversion/composite-types.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -382,22 +383,10 @@ Failed ExpressionRules::incompatible_object(Location at, const char *spelling,
                               spelling, what, object);
 }
 
-/* whether a cast from `from` to `to` keeps the member's cv-qualifiers
-   ([expr.static.cast]/12's cv2, [expr.reinterpret.cast]/2) */
-static bool keeps_qualifiers(MemberPointerType from, MemberPointerType to)
-{
-    if (from.to_function() || from.member_type().as_array() ||
-        to.member_type().as_array())
-        return true;
-    CvQualifiers a = from.member_type().qualifiers();
-    CvQualifiers b = to.member_type().qualifiers();
-    return (!a.const_ || b.const_) && (!a.volatile_ || b.volatile_);
-}
-
 /* a cast of the prvalue `value` to the pointer-to-member type `result`:
    an implicit conversion ([expr.static.cast]/4), the reverse of
    [conv.mem]/2's (/12), or a reinterpret_cast's ([expr.reinterpret.cast]/2,
-   /10) */
+   /10); a const_cast alone, or with the others ([expr.cast]/4) */
 Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
                                                           Type result,
                                                           Expression value,
@@ -413,6 +402,25 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
     if (from && from->type() == result)
         return new (context) ConversionExpression(
             at, value, result, ConversionKind::Identity, kinds);
+    /* [expr.const.cast]/3, not of functions (/9): the member's type changed
+       first, then the class by the other casts */
+    if (from && cast_by_const(kinds) && !to.to_function()) {
+        Type adjusted =
+            context.member_pointer_to(from->class_type(), to.member_type());
+        bool only = kinds == WrittenCast::Const;
+        if (only && !(adjusted == result && same_bounds(from->type(), result)))
+            return no_cast(at, kinds, value, result);
+        if (!(from->type() == adjusted) &&
+            similar_types(from->type(), adjusted)) {
+            value = new (context) ConversionExpression(
+                at, value, adjusted, ConversionKind::Qualification, kinds);
+            from = adjusted.as_member_pointer();
+            if (adjusted == result)
+                return value;
+        }
+    }
+    if (kinds == WrittenCast::Const)
+        return no_cast(at, kinds, value, result);
     if (by_static) {
         auto classified = ConversionRules(context).classify_member_pointer(
             value, value.type(), result);
@@ -439,10 +447,11 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
     }
     if (!from)
         return no_cast(at, kinds, value, result);
-    if (!keeps_qualifiers(*from, to))
-        return context.not_yet(at, "expr.const.cast",
-                               "a cast of a pointer to member that casts "
-                               "away constness");
+    if (!cast_by_const(kinds) && casts_away_constness(from->type(), result)) {
+        if (kinds == WrittenCast::Static)
+            return no_cast(at, kinds, value, result);
+        return casts_away(at, kinds, value.type(), result);
+    }
     auto derived = from->class_type().as_class();
     auto base = to.class_type().as_class();
     if (by_static && derived && base && !(*derived == *base))

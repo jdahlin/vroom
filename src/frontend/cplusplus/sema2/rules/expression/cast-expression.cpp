@@ -321,7 +321,8 @@ Analysed<Expression> ExpressionRules::scalar_cast(Location at, Type to,
         (from.is_integral() || from.is_enumeration() || from.as_pointer()))
         return new (context) ConversionExpression(
             at, *value, result, ConversionKind::Identity, kinds);
-    if (kinds == WrittenCast::Const && !from.as_pointer())
+    if (kinds == WrittenCast::Const && !from.as_pointer() &&
+        !from.as_member_pointer())
         return no_cast(at, kinds, *value, to);
     if (result.is_enumeration() ||
         (from.is_enumeration() && !result.as_pointer())) {
@@ -434,7 +435,9 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     /* [expr.const.cast]/1, /3, /9 (clang's words) */
     if (kinds == WrittenCast::Const) {
         auto pointer = to.as_pointer();
-        if (!pointer || pointer->pointee().as_function_type())
+        auto member = to.as_member_pointer();
+        if ((!pointer || pointer->pointee().as_function_type()) &&
+            (!member || member->to_function()))
             return context.ill_formed(
                 at, "expr.const.cast",
                 "const_cast to '{}', which is not a reference, "
