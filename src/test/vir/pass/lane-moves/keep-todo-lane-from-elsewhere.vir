@@ -2,7 +2,7 @@
 -; PASSES: canon,lane-moves
 -; CHANGES: no
 -; EQUIV: @f 3
--; one lane is a scalar from elsewhere
+-; one lane is a scalar from elsewhere: the shuffle of the others and an insertion (pinsrd)
 vir 1
 target x86_64-linux
 -sig %s = (int, int) -> none

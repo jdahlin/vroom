@@ -9,7 +9,7 @@ inlines everything else.  Steps I0-I5 below.
 - The callee is the saved VIR of a directly built function of the same unit,
   as the front end made it (not optimized first, so no snapshot step and no
   order between threads; its size may be, below); calls inside a copy are inlined in later rounds
-  (at most 8, the caller at most 12000 instructions).
+  (at most 64, the caller at most 40000 instructions).
 - Policy (`virbuild_inline_callee`, `codegen/vir/build-attempt.cpp`; from -O1 as clang, was -O2 alone): cost
   (`vir::inline_cost`: instructions less parameters, jumps and own-slot
   accesses) up to 30, 80 for `inline` and templates, 2000 for a static

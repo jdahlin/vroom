@@ -1,0 +1,39 @@
+; FORMAT: diff
+-; PASSES: canon,vector-constants
+-; CHANGES: no
+-; EQUIV: @f 3
+-; zero in the first round only: the store below the load reaches the next
+vir 1
+target x86_64-linux
+-sig %p = (int, int) -> none
+-func @f %p {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  memset $0, 0, 16
+-  br b1(0:i32)
+-b1(v90:i32):
+-  v2:i32x4 = load.4 $0
+-  store.4 v0, v2
++  br b1(0)
++b1(v2:i32):
++  v3:i32x4 = load.4 $0
++  store.4 v0, v3
+  store.4 $0+4, 7:i32
+-  v91:i32 = add v90, 1
+-  v92:i32 = icmp.slt v91, 3
+-  brif v92, b3, b2
++  v4:i32 = add v2, 1
++  v5:i32 = icmp.slt v4, 3
++  brif v5, b2, b3
++b2:
++  br b1(v4)
+b3:
+-  br b1(v91)
+-b2:
+  ret
+}

@@ -643,6 +643,12 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **`-mstrict-align` on arm64 only keeps the optimizer from widening**: `merge-stores` and
+  `pair-stores` respect it, but the lowering copies a 4-aligned `struct { int a, b, c, d; }` with
+  `ldr x16`/`str x16`, and an 8-byte load of claimed alignment 1 is one `ldr`, at every level
+  (clang: pieces no wider than the alignment).  `aggregate-copy` and `slot-copies` make such pieces too.
+  *Validate:* an asm-shape test of a struct copy, a `memcpy` into a `long` and a `memset`, each at
+  alignments 1, 4 and 8, with and without the option.
 - [ ] **Strict floating environment for wide integer casts**: Linux wide
   integer-to-float lowering currently constructs nearest-even bits and does
   not raise inexact/overflow flags. Accepting `-frounding-math` or

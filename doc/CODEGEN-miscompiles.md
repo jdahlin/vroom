@@ -50,6 +50,17 @@ Template:
 
 ## Entries
 
+### 2026-12-24 Two aligned stores become one that is not (-mstrict-align)
+- **Symptom**: none in a project; found by a review of the pass, before it reached main.
+- **Reduced**: `void f(double *p, V v) { p[0] = v[0]; p[1] = v[1]; }` for arm64 with
+  `-mstrict-align`: one `str q0` at an address aligned by 8, a fault where the option is needed.
+- **Root cause**: `pair-stores` never read `PassContext::aligned_accesses`; `merge-stores` did.
+- **Why nothing caught it**: nothing tested the option, and no host here faults.
+- **Fix and test**: the commit that adds this entry; `asm-shape/a64-strict-align-lanes.cpp`.
+- **Class**: A (a rule about every access, asked by the passes that remember it).
+- **Structure**: the verifier refuses an access wider than its claimed alignment in a function
+  marked so.  The lowering ignores the option too, on every level (TODO.md).
+
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.
 - **Reduced**: a loop whose block reads all 16 bytes of an object, then writes the upper 8,

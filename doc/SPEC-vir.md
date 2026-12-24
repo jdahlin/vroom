@@ -1474,7 +1474,8 @@ dominator tree (`; dom @f bN idom bM pre P post Q`) as comments. `PASSES:`
 lists `canon` and the names of the registry's passes, run in that order on
 every function; `CHANGES: yes` appends, per registry pass and function,
 `; pass NAME @f: changed, N instructions` or `; pass NAME @f: unchanged`, so
-that a test can say that nothing changed. `RUN:` runs each `@f ARG...` in
+that a test can say that nothing changed; `CHANGES: no` is an error when the
+last pass changes a function. `RUN:` runs each `@f ARG...` in
 the interpreter (section 13; ARG an integer, a float piece's bits) after the
 passes and appends its status and log as comments; `EQUIV:` runs each before
 and after the passes and fails when the logs differ and the run before was

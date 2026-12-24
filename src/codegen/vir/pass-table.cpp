@@ -236,10 +236,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
-    /* records copied no further than needed (a temporary's stores retargeted to the copy's
-       destination, a callee's memory result written in place, a zeroed record's fields
-       stored at the copy's destination): more slots promotable.  A temporary it empties is
-       dropped */
     /* inlined bodies are chains of blocks until now, and what follows a slot's bytes (pair-loads,
        overwritten-stores) follows them in one block */
     {.name = "join-blocks-inlined",
@@ -251,6 +247,10 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("slot-copies", 11)},
+    /* records copied no further than needed (a temporary's stores retargeted to the copy's
+       destination, a callee's memory result written in place, a zeroed record's fields
+       stored at the copy's destination): more slots promotable.  A temporary it empties is
+       dropped */
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
      .flags = 0,
@@ -268,8 +268,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = 0,
      .vir = vir::pass_find("vector-elements",
                            15)}, /* vir/pass/vector-elements.cpp */
-    /* a load through a select or block parameter of slot addresses loads each slot and chooses
-       the value: the addresses then go no further, for promote-again */
     /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
        are separate loads (nothing proves them equal): a 256-bit vector read back whole from
        narrower element stores is built in registers, not stalled on (store forwarding does
@@ -283,6 +281,8 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_x86_vector_elements,
      .flags = VirbuildPassFlagTargetX64,
      .vir = nullptr}, /* arch/x64/vir/vector-elements.cpp */
+    /* a load through a select or block parameter of slot addresses loads each slot and chooses
+       the value: the addresses then go no further, for promote-again */
     {.name = "slot-address-loads",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
