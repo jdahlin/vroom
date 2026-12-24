@@ -1,6 +1,6 @@
 /* A switch on a value that has only a slot: the selector's reload is read by every compare, or by
    the bound check and the table's jump, so no one of them may read the slot instead */
-using u = unsigned long;
+using u = unsigned long long;
 
 [[gnu::noinline]] static u f(const u *p, int n)
 {
@@ -120,5 +120,5 @@ int main()
         values[10] = s;
         hash = hash * 31 + f(values, 5);
     }
-    return hash != 1226075855153567527ul;
+    return hash != 1226075855153567527ull;
 }
