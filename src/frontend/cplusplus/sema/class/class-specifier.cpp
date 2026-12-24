@@ -3999,6 +3999,17 @@ AnalysisResult SemanticAnalysis::member_declarator(
         return not_supported_because(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
+    /* [ext:gnu_attributes] the member's type by the declarator's mode or
+       vector_size (the decl-specifiers' is in s.type) */
+    if (m.mode) {
+        VTRY(moded, gnu_mode_type(declaration, m.mode, type));
+        m.mode = 0;
+    }
+    if (m.vector_bytes) {
+        VTRY(vectored, gnu_vector_type(declaration, m.vector_bytes, type));
+        m.vector_bytes = 0;
+    }
+    m.gnu_flags -= GnuFlag::Mode | GnuFlag::VectorSize;
     /* [ext:gnu_attributes] the declaration's and the declarator's */
     join_gnu_attributes(m, s);
     /* clang's layout of a data member keeps alignments up to 2^28 only */
