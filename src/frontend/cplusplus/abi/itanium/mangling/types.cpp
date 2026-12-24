@@ -739,7 +739,7 @@ bool ItaniumMangler::type_of_written(QualifiedType t, EntityIndex member_class)
     if (n.is(SyntaxKind::TypenameSpecifier))
         return typename_of_written(t, n);
     if (n.is(SyntaxKind::SimpleTemplateId))
-        return make_integer_seq_of_written(t);
+        return builtin_template_id(t);
     DecltypeSpecifierWritten decltype_ = n.decltype_specifier().written();
     if (!decltype_ || !encoding_template)
         return false;
@@ -888,43 +888,69 @@ bool ItaniumMangler::typename_of_written(QualifiedType t, SyntaxRef n)
     return true;
 }
 
+/* a builtin template's name, a candidate as a template prefix is (no
+   entity: a scope of its own) */
+void ItaniumMangler::builtin_template_name(const char *spelled,
+                                           EntityIndex scope)
+{
+    if (substitution_of_scope(scope))
+        return;
+    enc.source_name(spelled);
+    add_scope_candidate(scope);
+}
+
+/* X <expression> E of a value builtin_template_value found */
+bool ItaniumMangler::builtin_template_value(
+    const SemanticAnalysis::WrittenBinding &value)
+{
+    enc.write(Terminal::XTemplateArgExpression);
+    if (!value.specialization)
+        /* ([temp.dep.constexpr]/2: a parameter of the template itself) */
+        template_param(value.pack_position - 1);
+    else if (!dependent_value(analysis.declared_of(value.specialization),
+                              false))
+        return false;
+    enc.write(Terminal::EEnd);
+    return true;
+}
+
 /* [abi:mangling-type]: a template-id's <class-enum-type> <template-args>;
-   [impl.clang] __make_integer_seq<B, T, N> of a dependent length keeps the
-   builtin template's name (builtin_make_integer_seq's bindings) */
-bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
+   [impl.clang] a builtin template's of dependent arguments keeps its name
+   (the bindings its analysis recorded): __make_integer_seq<B, T, N>, and
+   __type_pack_element<N, T...> with the types one argument pack */
+bool ItaniumMangler::builtin_template_id(QualifiedType t)
 {
     const Entity &w = analysis.entity_table[record(t).entity];
-    std::array<const SemanticAnalysis::WrittenBinding *, 3> parts = {};
+    OwnedArray<const SemanticAnalysis::WrittenBinding *> parts;
     for (const auto &b :
-         analysis.written_bindings.run(w.first_member, w.member_count)) {
-        if (b.cast == w.value && !b.identifier && b.element < 3)
-            parts[b.element] = &b;
-    }
-    if (!parts[0] || !parts[1] || !parts[2] || !parts[0]->specialization)
+         analysis.written_bindings.run(w.first_member, w.member_count))
+        if (b.cast == w.value && !b.identifier && b.element == parts.size())
+            parts.append(&b);
+    if (parts.empty())
         return false;
-    /* (the builtin template's name a candidate as a template prefix is; no
-       entity: a scope of its own) */
-    if (!substitution_of_scope(EntityIndex{UINT32_MAX})) {
-        enc.source_name("__make_integer_seq");
-        Candidate builtin;
-        builtin.scope = EntityIndex{UINT32_MAX};
-        enc.add_candidate(builtin);
-    }
-    enc.write(Terminal::ITemplateArgs);
-    if (!template_template_arg(analysis.declared_of(parts[0]->specialization),
-                               0) ||
-        !type(parts[1]->type))
-        return false;
-    enc.write(Terminal::XTemplateArgExpression);
-    if (parts[2]->specialization) {
-        /* (a value-dependent argument of the alias that wrote it) */
-        if (!dependent_value(analysis.declared_of(parts[2]->specialization),
-                             false))
+    const auto n = SyntaxRef(NodeIndex(static_cast<uint32_t>(w.value)));
+    if (analysis.is_builtin_type_pack_element(analysis.token_identifier(
+            n.simple_template_id().template_name().token()))) {
+        builtin_template_name("__type_pack_element",
+                              EntityIndex{UINT32_MAX - 1});
+        enc.write(Terminal::ITemplateArgs);
+        if (!builtin_template_value(*parts[0]))
             return false;
+        enc.write(Terminal::JTemplateArgPack);
+        for (size_t i = 1; i < parts.size(); i++)
+            if (!type(parts[i]->type))
+                return false;
+        enc.write(Terminal::EEnd);
     } else {
-        template_param(parts[2]->pack_position - 1);
+        if (parts.size() != 3 || !parts[0]->specialization)
+            return false;
+        builtin_template_name("__make_integer_seq", EntityIndex{UINT32_MAX});
+        enc.write(Terminal::ITemplateArgs);
+        if (!template_template_arg(
+                analysis.declared_of(parts[0]->specialization), 0) ||
+            !type(parts[1]->type) || !builtin_template_value(*parts[2]))
+            return false;
     }
-    enc.write(Terminal::EEnd);
     enc.write(Terminal::EEnd);
     add_candidate(t);
     return true;

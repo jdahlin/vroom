@@ -2583,41 +2583,19 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 if (b.scope == x.found_in && b.name == name)
                     dependent = false;
         }
-        if (dependent && !expanded.empty()) {
-            OwnedArray<QualifiedType> types;
-            for (const ExpressionMeaning &e : expanded) {
-                types.append(e.type);
-                early.append(e);
-            }
-            OwnedArray<sema::Function> set;
-            if (x.entity)
-                set.append(function_of(index_of(x.entity)));
-            if (several)
-                for (sema::Declared d : declared)
-                    if (Optional<sema::Function> member = as_function(d))
-                        set.append(member.value());
-            if (!argument_dependent_lookup(name, types, set) || set.empty() ||
-                (!x.entity && !several))
-                return not_supported_because(
-                    n, "basic.lookup.argdep",
-                    "argument-dependent lookup that failed or found nothing "
-                    "for a name");
-            for (sema::Function e : set)
-                overload_set(e, found_by_adl);
-            if (several) {
-                r = with_value(overloaded_callee, t, [&] {
-                    return named_entity(t, declared_of(set[0]), f);
-                });
-                if (r != AnalysisResult::WellFormed)
-                    return r;
-                looked_up = true;
-            }
-        } else if (dependent) {
+        if (dependent) {
             OwnedArray<QualifiedType> types;
             /* [temp.dep]/2: an argument naming a template argument (a
                parameter of type T) makes the call dependent */
             uint32_t names_before = argument_names_found;
+            /* ([temp.variadic]/5: the expansions' elements, analysed) */
+            for (const ExpressionMeaning &e : expanded) {
+                types.append(e.type);
+                early.append(e);
+            }
             for (SyntaxElement a : arguments) {
+                if (!expanded.empty())
+                    break;
                 ExpressionMeaning e;
                 FunctionSet named_set;
                 size_t types_before = types.size();
@@ -2695,8 +2673,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    argument-dependent lookup at the point of instantiation
                    finds them: they are candidates like the others
                    (cwg164) */
-                bool dependent_call =
-                    argument_names_found != names_before && held.empty();
+                bool names_argument =
+                    argument_names_found != names_before || !expanded.empty();
+                if (associated)
+                    for (SyntaxElement a : arguments)
+                        names_argument =
+                            names_argument || names_template_argument(a);
+                bool dependent_call = names_argument && held.empty();
                 if (associated && !dependent_call && !x.found_in.is_global())
                     late_associated = x.found_in;
                 else if (!associated) {

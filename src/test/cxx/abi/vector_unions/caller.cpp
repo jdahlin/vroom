@@ -33,6 +33,9 @@ int main()
     Halves h = {{1, 2}}, g = {{3, 4}};
     h = halves(2, h, 3.0, g);
     printf("halves %d %d\n", h.p[0], h.p[1]);
+    Lone t = {{1, 2}}, u = {{3, 4}};
+    t = lone(2, t, 3.0, u);
+    printf("lone %d %d\n", t.p[0], t.p[1]);
     Beside b = beside(2, {{1, 2}, 3}, 3.0, {{4, 5}, 6});
     printf("beside %d %d %lld\n", b.p[0], b.p[1], b.n);
     Behind e = behind(2, {1.5, {1, 2, 3, 4}}, 3.0, {2.5, {5, 6, 7, 8}});

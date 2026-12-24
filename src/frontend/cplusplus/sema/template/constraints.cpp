@@ -840,6 +840,28 @@ SemanticAnalysis::constraint_own_type_parameter(sema::TemplateName t,
     return {};
 }
 
+/* what an alias-declaration or typedef declaration gives a name to: the
+   defining-type-id, or the decl-specifier-seq of a plain declarator-id's
+   ([dcl.typedef]/1, /2); none for another declarator */
+SyntaxElement SemanticAnalysis::aliased_type(SyntaxRef declaration) const
+{
+    SyntaxElement specifiers;
+    bool equals = false;
+    for (SyntaxElement part : declaration.elements()) {
+        if (equals)
+            return part;
+        equals = part.is(PreprocessingOpOrPunc::Equal);
+        if (equals)
+            continue;
+        if (part.is(SyntaxKind::DeclSpecifierSeq))
+            specifiers = part;
+        else if (specifiers && !part.is(PreprocessingOpOrPunc::Semicolon) &&
+                 !part.is_identifier())
+            return {};
+    }
+    return specifiers;
+}
+
 /* function template t's own non-type parameter at position (0: none) */
 Optional<sema::Declared>
 SemanticAnalysis::constraint_own_value_parameter(sema::TemplateName t,
@@ -869,15 +891,8 @@ SemanticAnalysis::constraint_member_alias_type_id(Optional<sema::Class> members,
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return {};
-    SyntaxRef declaration =
-        entity_table.declaration(entity_table[e].first_declaration).node;
-    bool equals = false;
-    for (SyntaxElement part : declaration.elements()) {
-        if (equals)
-            return part;
-        equals = part.is(PreprocessingOpOrPunc::Equal);
-    }
-    return {};
+    return aliased_type(
+        entity_table.declaration(entity_table[e].first_declaration).node);
 }
 
 /* whether an enclosing template's type parameter and t's own of the same
@@ -910,9 +925,10 @@ bool SemanticAnalysis::outer_parameter_clashes(sema::TemplateName t,
    behind: the records it adds are dropped) */
 bool SemanticAnalysis::constraint_type(sema::TemplateName t,
                                        SyntaxElement written,
-                                       QualifiedType &type) const
+                                       QualifiedType &type,
+                                       Optional<sema::Class> members) const
 {
-    return lazy().constraint_type_in(t, written, type);
+    return lazy().constraint_type_in(t, written, type, members);
 }
 
 /*
@@ -921,11 +937,14 @@ bool SemanticAnalysis::constraint_type(sema::TemplateName t,
  * restored: an enclosing template's type parameter a stand-in parameter,
  * and a member alias-declaration of the class the type its type-id names
  * with those (using init_type = typename Traits<P>::init_type;), which is
- * what is mangled ([impl.clang]).
+ * what is mangled ([impl.clang]).  members: the class whose own member's
+ * requires-clause it is, t the class template, whose scope has none of its
+ * members.
  */
 void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
                                          SyntaxElement written, unsigned depth,
-                                         Optional<sema::Declared> &rebind_scope)
+                                         Optional<sema::Declared> &rebind_scope,
+                                         Optional<sema::Class> members)
 {
     for (TokenIndex k = written.first_token(); k < written.end_token(); k++) {
         /* (a name after :: is looked up in its qualifier's) */
@@ -943,6 +962,9 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             continue;
         Optional<sema::Declared> bound =
             lookup_unqualified(name, LookupFilter::Any).entity;
+        const bool of_members = !bound && members;
+        if (of_members)
+            bound = find_declared(index_of(members), name);
         if (!bound || entity_table[bound].kind != Entity::Kind::TypedefName)
             continue;
         QualifiedType type;
@@ -966,29 +988,27 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
                 entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
                 !entity_table[x.enclosing].instantiation)
                 continue;
-            SyntaxRef declaration =
-                entity_table.declaration(x.first_declaration).node;
-            SyntaxElement aliased;
-            bool equals = false;
-            for (SyntaxElement part : declaration.elements()) {
-                if (equals)
-                    aliased = part;
-                equals = part.is(PreprocessingOpOrPunc::Equal);
-            }
+            const SyntaxElement aliased = aliased_type(
+                entity_table.declaration(x.first_declaration).node);
             if (!aliased)
                 continue;
             Optional<sema::Declared> before_scope = rebind_scope;
             const EntityMark before_entities = entity_mark();
-            constraint_rebind(t, aliased, depth + 1, rebind_scope);
+            constraint_rebind(t, aliased, depth + 1, rebind_scope, members);
             /* (one that names nothing of the class template's stays; a
                declarator's is not analysed here) */
-            if ((rebind_scope == before_scope &&
-                 !entities_created_after(before_entities)) ||
-                !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
+            if (!of_members && rebind_scope == before_scope &&
+                !entities_created_after(before_entities))
                 continue;
+            SyntaxElement specifiers = aliased;
+            if (aliased.is(SyntaxKind::DefiningTypeId)) {
+                if (aliased.size() != 1)
+                    continue;
+                specifiers = first_element(aliased.elements());
+            }
             Specified spelled;
-            if (decl_specifier_seq(first_element(aliased.elements()), spelled,
-                                   false) != AnalysisResult::WellFormed ||
+            if (decl_specifier_seq(specifiers, spelled, false) !=
+                    AnalysisResult::WellFormed ||
                 !spelled.has_type)
                 continue;
             type = spelled.type;
@@ -1004,7 +1024,8 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
 
 bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
                                           SyntaxElement written,
-                                          QualifiedType &type)
+                                          QualifiedType &type,
+                                          Optional<sema::Class> members)
 {
     TemplateRef ft = template_record(t);
     if (!ft || !function_templates[ft].parameter_count)
@@ -1019,7 +1040,7 @@ bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
     /* an enclosing template's parameter, bound in the specialization to
        its argument: shadowed in a temporary scope without mutating entities */
     Optional<sema::Declared> rebind_scope;
-    constraint_rebind(t, written, 0, rebind_scope);
+    constraint_rebind(t, written, 0, rebind_scope, members);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         /* (A...: the expansion of the pattern's type) */
@@ -1063,12 +1084,16 @@ bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
         } else if (written.is(SyntaxKind::SimpleTypeSpecifier)) {
             /* (a functional cast's N::C<args> in a requirement) */
             r = qualified_type_name(written).into(type);
-        } else if (written.is(SyntaxKind::DefiningTypeId) &&
-                   written.size() == 1) {
-            /* (a member alias-declaration's type-id, using B = ...;) */
+        } else if (written.is(SyntaxKind::DeclSpecifierSeq) ||
+                   (written.is(SyntaxKind::DefiningTypeId) &&
+                    written.size() == 1)) {
+            /* (a member alias-declaration's type-id, using B = ...;, or a
+               member typedef's specifiers) */
             Specified spelled;
-            r = decl_specifier_seq(first_element(written.elements()), spelled,
-                                   false);
+            SyntaxElement specifiers = written;
+            if (written.is(SyntaxKind::DefiningTypeId))
+                specifiers = first_element(written.elements());
+            r = decl_specifier_seq(specifiers, spelled, false);
             if (r == AnalysisResult::WellFormed && !spelled.has_type)
                 r = AnalysisResult::Unsupported;
             if (r == AnalysisResult::WellFormed)

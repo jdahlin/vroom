@@ -342,7 +342,8 @@ bool ItaniumMangler::constraint_written_type(sema::Declared t,
 {
     QualifiedType argument;
     if (!analysis.constraint_type(analysis.template_name_of(t), written,
-                                  argument))
+                                  argument,
+                                  analysis.class_or_none(constraint_members)))
         return false;
     EntityIndex level_of = 0;
     if (constraint_level(t))

@@ -34,6 +34,12 @@ Halves halves(int a, Halves x, double d, Halves y)
     return x;
 }
 
+Lone lone(int a, Lone x, double d, Lone y)
+{
+    x.o += y.o * static_cast<long long>(a + static_cast<int>(d));
+    return x;
+}
+
 Beside beside(int a, Beside x, double d, Beside y)
 {
     x.p += y.p * a;

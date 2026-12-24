@@ -564,14 +564,23 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         out.append({.offset = base, .scalar = Scalar::F64, .vector = 16});
         return true;
     }
-    if (vector(t)) {
-        /* (SysV's one-lane 8-byte vectors and wider ones: not yet) */
+    /* (lanes no operation is built for travel as the vector they are in) */
+    bool wide_lanes = false;
+    if (is_vector_kind(k.kind)) {
+        const Wide lanes = wide_kind(k.operand);
+        wide_lanes = is_int128(lanes) || lanes == Wide::Half;
+    }
+    if (vector(t) || wide_lanes) {
+        /* (SysV's <1 x double>, which clang gives no class, and wider
+           vectors: not yet) */
         uint64_t size = a.size_of_type(t);
+        Scalar lane = Scalar::I64;
+        bool one_double = r.target == vir::Target::X8664linux && size == 8 &&
+                          scalar_of(k.operand, lane) && lane == Scalar::F64;
         bool wide_vector = r.target == vir::Target::X8664linux &&
                            (size == 32 || size == 64) && base == 0 &&
                            align_of(t) == size;
-        if (size != 16 && !wide_vector &&
-            (size != 8 || a.size_of_type(k.operand) == 8))
+        if (size != 16 && !wide_vector && (size != 8 || one_double))
             return false;
         out.append({.offset = base,
                     .scalar = Scalar::I64,

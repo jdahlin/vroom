@@ -5602,6 +5602,7 @@ class SemanticAnalysis
     /* the type typename Q::name for a dependent Q, one per Q and name */
     TypeIndex dependent_member_type(TypeIndex qualifier, uint32_t name);
     bool names_dependent_entity(TokenIndex first, TokenIndex end) const;
+    bool names_template_argument(SyntaxElement a, unsigned depth = 0) const;
     bool pack_depends(sema::Declared pack_declared) const;
     OwnedArray<sema::Declared> dependent_members;
     RecordChains dependent_members_by_operand;
@@ -5638,6 +5639,8 @@ class SemanticAnalysis
         Optional<sema::Declared> placeholder;
     };
     OwnedArray<WrittenBinding> written_bindings;
+    bool builtin_template_value(SyntaxRef whole, SyntaxElement n,
+                                uint32_t element, WrittenBinding &part) const;
     /* the class template (an alias template too, with alias) that x, a
        name or N::name, names alone; 0 for any other */
     Optional<sema::Declared> placeholder_template_named(SyntaxElement x,
@@ -10372,10 +10375,10 @@ class SemanticAnalysis
     AnalysisResult dedup_pack_types(SyntaxRef id,
                                     OwnedArray<QualifiedType> &types,
                                     bool &dependent);
-    bool is_builtin_type_pack_element(uint32_t name) const;
     AnalysisResult builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
                                              Optional<Qualifiers &> cv = {});
     /* __make_integer_seq<B, T, N> */
+    QualifiedType expansion_of_own_pack(SyntaxRef a);
     bool is_builtin_make_integer_seq(uint32_t name) const;
     AnalysisResult builtin_make_integer_seq(SyntaxRef id, TypeIndex &type);
     AnalysisResult
@@ -10580,6 +10583,9 @@ class SemanticAnalysis
                             uint32_t first, size_t count);
     bool dependent_arguments(const OwnedArray<TemplateArgument> &a) const;
     bool same_token_spelling(TokenIndex a, TokenIndex b);
+    bool same_alias(const FunctionTemplate &prior,
+                    const OwnedArray<SyntaxRef> &parameters, SyntaxRef n,
+                    SyntaxRef alias);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
     bool writes_lambda(SyntaxRef d);
     bool template_parameters_renamed(SyntaxRef a, SyntaxRef b);
@@ -12049,6 +12055,7 @@ class SemanticAnalysis
                                    uint64_t position) const;
     /* the type-id of a member alias-declaration of class members named by
        token i (using B = maybe_const<C, V>;), none for another name */
+    SyntaxElement aliased_type(SyntaxRef declaration) const;
     SyntaxElement constraint_member_alias_type_id(Optional<sema::Class> members,
                                                   TokenIndex i) const;
     bool constraint_parameter_is_own(sema::TemplateName t,
@@ -12078,7 +12085,8 @@ class SemanticAnalysis
     /* the type a type-id written in t's requires-clause names, analysed in
        t's template-parameter scope (what [abi:mangle.template-args] spells) */
     bool constraint_type(sema::TemplateName t, SyntaxElement written,
-                         QualifiedType &type) const;
+                         QualifiedType &type,
+                         Optional<sema::Class> members) const;
     /* the type of member_class's member alias that token i names, in the
        terms of the parameters of the partial specialization member_class
        is of (what [impl.clang] mangles for it in a requires-clause);
@@ -12088,9 +12096,10 @@ class SemanticAnalysis
         QualifiedType &type) const;
     void constraint_rebind(sema::TemplateName t, SyntaxElement written,
                            unsigned depth,
-                           Optional<sema::Declared> &rebind_scope);
+                           Optional<sema::Declared> &rebind_scope,
+                           Optional<sema::Class> members);
     bool constraint_type_in(sema::TemplateName t, SyntaxElement written,
-                            QualifiedType &type);
+                            QualifiedType &type, Optional<sema::Class> members);
     bool constraint_requirement_parameters_in(
         sema::TemplateName t, SyntaxElement list, QualifiedType &function_type,
         OwnedArray<RequirementParameter> &names);
@@ -12142,6 +12151,7 @@ class SemanticAnalysis
     {
         return tokens.files.identifiers.spelling(id - 1, length);
     }
+    bool is_builtin_type_pack_element(uint32_t name) const;
     uint32_t token_identifier(TokenIndex i) const
     {
         return tokens.identifier(i);
