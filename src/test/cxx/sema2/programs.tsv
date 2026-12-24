@@ -286,6 +286,7 @@ braced-assignment-overloads	compiles
 braced-initializer-values	compiles
 braced-reference-argument	compiles
 braced-scalar-constructor-argument	compiles
+branch-decided-before	compiles
 builtin-addressof	compiles
 builtin-align-pointer-constant	compiles
 builtin-align-pointer-runtime	compiles

@@ -31,6 +31,7 @@
  * A loop at a time: each is an edit of its own, up to ROTATE_LOOPS_MAX.  Behind them the
  * blocks are put in order again: the way past a loop in front of it, its exit behind.  -fno-rotate-loops leaves the pass out.
  */
+#include "block-copy.h"
 #include "loop-accesses.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -43,6 +44,7 @@ namespace
 
 constexpr uint32_t ROTATE_INSNS_MAX = 10, ROTATE_SHORT_MAX = 4,
                    ROTATE_VALUES_MAX = 16, ROTATE_LOOPS_MAX = 32;
+static_assert(ROTATE_VALUES_MAX + ROTATE_INSNS_MAX < BLOCK_COPY_MAX);
 
 struct ValueList {
     std::array<uint32_t, ROTATE_VALUES_MAX> value = {};
@@ -204,19 +206,8 @@ bool rotation_find(LoopAccesses *loop, uint32_t h, Rotation *r)
            readers_find(*loop, r);
 }
 
-/* the header made once more: its values there, by their place in the header */
-struct HeaderCopy {
-    vir::Editor *ed;
-    const vir::Block old; /* the header as it was */
-    std::array<uint32_t, ROTATE_VALUES_MAX + ROTATE_INSNS_MAX + 1> value = {};
-
-    uint32_t of(uint32_t v) const
-    {
-        if (v >= old.first && v < old.first + old.insn_count)
-            return value[v - old.first];
-        return v;
-    }
-
+/* the header made once more */
+struct HeaderCopy : BlockCopy {
     /* the branch, or the way it always goes: a counter's first value against a constant (canon
        drops the edge's block with the other way) */
     vir::Insn decided(const vir::Insn &branch) const
@@ -240,17 +231,12 @@ struct HeaderCopy {
        and `exit` */
     void make(const Rotation &r, uint32_t body, uint32_t exit)
     {
-        vir::Function *f = ed->f;
 
         for (uint32_t v = old.first + old.parameter_count;
              v < old.first + old.insn_count; v++) {
             debug_values_make(v);
-            vir::Insn in = f->insns[v];
-            vir::OperandIterator it = {};
+            vir::Insn in = renamed(v);
 
-            vir::operand_iterator_init(&it, f, &in, false);
-            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                *o = of(*o);
             if (in.op == vir::Op::Brif) {
                 if (in.b == r.body) {
                     in.b = body;
@@ -280,29 +266,6 @@ struct HeaderCopy {
             (in->flags & ~15u) |
             static_cast<uint32_t>(
                 vir::int_condition_swapped(vir::int_condition(in))));
-    }
-
-    /* the header's debug values in front of v, for the instruction made next */
-    void debug_values_make(uint32_t v)
-    {
-        const vir::Function *f = ed->f;
-
-        for (uint32_t i = 0; i < ed->old_debug_value_count; i++)
-            if (f->debug_values[i].before == v)
-                debug_value_make(f->debug_values[i],
-                                 of(f->debug_values[i].value));
-    }
-
-    void debug_value_make(vir::DebugValue d, uint32_t v)
-    {
-        vir::Function *f = ed->f;
-
-        if (d.value) {
-            ed->debug_value_add(d.variable, v);
-        } else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
-            d.before = f->insn_count;
-            f->debug_values[f->debug_value_count++] = d;
-        }
     }
 };
 
@@ -375,8 +338,7 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
     const uint32_t entry = vir::block_terminator(f, r.before),
                    test = vir::block_terminator(f, r.header);
     const vir::Block old = f->blocks[r.header], before = f->blocks[r.before];
-    HeaderCopy first{.ed = &ed, .old = old, .value = {}},
-        last{.ed = &ed, .old = old, .value = {}};
+    HeaderCopy first{{.ed = &ed, .old = old}}, last{{.ed = &ed, .old = old}};
     ValueList body_parameter, exit_parameter;
     const uint16_t cold =
         f->blocks[r.exit].flags & uint16_t{vir::VirBlockFlagCold};

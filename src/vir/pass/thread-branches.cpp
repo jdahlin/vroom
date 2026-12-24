@@ -1,0 +1,494 @@
+/*
+ * thread-branches: a branch that an earlier branch on the same condition decides goes its way
+ * without the test, as LLVM's SimplifyCFG and jump threading do.
+ *
+ *     a: brif c, x, y                     a: brif c, x, y
+ *     x: ...; br m(1)                     x: ...; br m1(1)
+ *     y: ...; br m(2)              =>     y: ...; br m(2)
+ *     m(p): k = p * 3                     m1(p'): k' = p' * 3;  br t     (t reads p' and k')
+ *           brif c, t, e                  m(p):   k = p * 3;    br e
+ *
+ * `if (c) ...; work; if (c) ...` is that, and so is a flag that a condition is kept in
+ * (bool left = in && !before; if (left) ...).
+ *
+ * A way into m knows c when it is a side of a brif on c, or lies behind a block that is a side of
+ * one and has no other way in.  c is the same value, or its comparison with 0, either way round; a c
+ * that is a parameter of m is what the way passes, which may be a constant.
+ * When every way in agrees, m only loses its test.  Else those that know c to be true get a copy of
+ * m that goes on to its true side (those that know it false, when none does), and the rest keep m: a
+ * later round looks at it again.  No more instructions run than before, but the function grows by a
+ * copy of m, which is at most THREAD_INSNS_MAX instructions and holds no call.
+ *
+ * What m computes is read behind it.  With every way in decided, each side of m has one copy of m
+ * in front of it, and what is behind that side alone reads that copy.  Where the sides meet again (one
+ * block, whose ways in lie behind one side each) such a value is a parameter.  With some way in not decided, the
+ * side that the copy goes to is where they meet.
+ *
+ * m is not the header of a loop: a way into the loop past the header makes two entries of it.
+ */
+#include "../vir-internal.h"
+#include "block-copy.h"
+#include "vir/alias.h"
+#include "vir/edit.h"
+#include "vir/pass.h"
+
+namespace vir
+{
+
+namespace
+{
+
+constexpr uint32_t THREAD_INSNS_MAX = 8, THREAD_PARAMETERS_MAX = 16,
+                   THREAD_WAYS_MAX = 32, THREAD_ABOVE_MAX = 64,
+                   THREAD_ROUNDS_MAX = 64;
+static_assert(THREAD_INSNS_MAX + THREAD_PARAMETERS_MAX < BLOCK_COPY_MAX);
+
+enum class Known : uint8_t { No, True, False };
+
+/* a brif's condition: value != 0, or == 0 when `inverted` */
+struct Condition {
+    uint32_t value = 0;
+    bool inverted = false;
+};
+
+/* where m and its copy have both been, and their values that are read from there on */
+struct Meeting {
+    uint32_t block = VIR_BLOCK_NONE;
+    std::array<uint32_t, BLOCK_COPY_MAX> value = {};
+    uint32_t count = 0;
+
+    bool add(uint32_t v)
+    {
+        for (uint32_t i = 0; i < count; i++)
+            if (value[i] == v)
+                return true;
+        if (count == value.size())
+            return false;
+        value[count++] = v;
+        return true;
+    }
+};
+
+struct Thread {
+    uint32_t block = 0;
+    Known copied = Known::No; /* the ways that get the copy; No: none does */
+    uint32_t side = 0, other = 0; /* the copy's way out, and m's other one */
+    Meeting meeting;
+    uint32_t ways = 0; /* its predecessors */
+    std::array<Known, THREAD_WAYS_MAX> known = {};
+    std::array<uint32_t, 3> count = {}; /* by Known */
+
+    uint32_t of(Known k) const
+    {
+        return count[static_cast<size_t>(k)];
+    }
+};
+
+Condition condition_of(const vir::Function *f, uint32_t v)
+{
+    Condition c{.value = v};
+
+    for (;;) {
+        const vir::Insn &in = f->insns[c.value];
+        int64_t k = 0;
+
+        if (in.op != vir::Op::Icmp ||
+            !vir::alias::integer_constant(f, in.b, &k) || k)
+            return c;
+        const vir::IntCondition code = vir::int_condition(&in);
+        if (code == vir::IntCondition::Eq)
+            c.inverted = !c.inverted;
+        else if (code != vir::IntCondition::Ne)
+            return c;
+        c.value = in.a;
+    }
+}
+
+/* what going from block `from` to its successor `to` says of c */
+Known side_known(const vir::Function *f, uint32_t from, uint32_t to,
+                 const Condition &c)
+{
+    const uint32_t t = vir::block_terminator(f, from);
+
+    if (!t || f->insns[t].op != vir::Op::Brif || f->insns[t].b == f->insns[t].c)
+        return Known::No;
+    const Condition tested = condition_of(f, f->insns[t].a);
+    if (tested.value != c.value)
+        return Known::No;
+    const bool taken = f->insns[t].b == to;
+    if (taken == (tested.inverted == c.inverted))
+        return Known::True;
+    return Known::False;
+}
+
+/* what the way from p into m knows of c */
+Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c)
+{
+    const vir::Block &k = f->blocks[m];
+
+    if (c.value >= k.first && c.value < k.first + k.parameter_count) {
+        const vir::Insn &from = f->insns[vir::block_terminator(f, p)];
+        int64_t constant = 0;
+
+        if (from.op != vir::Op::Br)
+            return Known::No;
+        const uint32_t passed = f->extra[from.c + c.value - k.first];
+        if (vir::alias::integer_constant(f, passed, &constant)) {
+            if ((constant != 0) != c.inverted)
+                return Known::True;
+            return Known::False;
+        }
+        const Condition further = condition_of(f, passed);
+        c.value = further.value;
+        c.inverted = c.inverted != further.inverted;
+    }
+    Known known = side_known(f, p, m, c);
+
+    for (uint32_t b = p, n = 0; known == Known::No && b && n < THREAD_ABOVE_MAX;
+         b = f->blocks[b].immediate_dominator, n++)
+        if (f->blocks[b].predecessor_count == 1)
+            known =
+                side_known(f, f->extra[f->blocks[b].predecessor_first], b, c);
+    return known;
+}
+
+/* m may be made twice, and is no loop's header */
+bool block_is_copyable(const vir::Function *f, uint32_t m)
+{
+    const vir::Block &k = f->blocks[m];
+
+    if (k.parameter_count > THREAD_PARAMETERS_MAX ||
+        k.insn_count - k.parameter_count > THREAD_INSNS_MAX + 1)
+        return false;
+    for (uint32_t v = k.first + k.parameter_count; v < k.first + k.insn_count;
+         v++) {
+        const vir::Op op = f->insns[v].op;
+
+        if ((vir::opcode_info(op).effects & vir::VirEffectC) ||
+            op == vir::Op::Alloca || op == vir::Op::Barrier ||
+            op == vir::Op::VaStart || op == vir::Op::VaArg)
+            return false;
+    }
+    return true;
+}
+
+/* block b lies behind m's way out to `side` alone */
+bool is_behind(const vir::Function *f, uint32_t side, uint32_t b)
+{
+    return f->blocks[side].predecessor_count == 1 &&
+           vir::block_dominates(f, side, b);
+}
+
+/* where the ways out of m meet above b, which lies behind m but behind no side alone: right below m
+   among the dominators.  Each way in is a jump from behind one side, or m's own */
+bool meeting_find(const vir::Function *f, uint32_t b, Thread *way)
+{
+    while (f->blocks[b].immediate_dominator != way->block)
+        b = f->blocks[b].immediate_dominator;
+    if (way->meeting.block != VIR_BLOCK_NONE)
+        return way->meeting.block == b;
+    const vir::Block &k = f->blocks[b];
+
+    if (k.flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr))
+        return false;
+    for (uint32_t i = 0; i < k.predecessor_count; i++) {
+        const uint32_t p = f->extra[k.predecessor_first + i];
+
+        const vir::Insn &out = f->insns[vir::block_terminator(f, p)];
+
+        if ((out.op != vir::Op::Br &&
+             (out.op != vir::Op::Brif || out.b == out.c)) ||
+            (p != way->block && !is_behind(f, way->side, p) &&
+             !is_behind(f, way->other, p)))
+            return false;
+    }
+    way->meeting.block = b;
+    return true;
+}
+
+/* m's values that are read behind it have a copy of m in front of them, or a place to meet */
+bool readers_find(vir::Function *f, Thread *way)
+{
+    const vir::Block &m = f->blocks[way->block];
+    const bool decided = !way->of(Known::No);
+
+    if (m.insn_count == 1)
+        return true;
+    if (!decided && f->blocks[way->side].predecessor_count == 1 &&
+        !(f->blocks[way->side].flags &
+          (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
+        way->meeting.block = way->side;
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        if (b == way->block || !vir::block_dominates(f, way->block, b) ||
+            is_behind(f, way->other, b) ||
+            (decided && is_behind(f, way->side, b)))
+            continue;
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            vir::OperandIterator it = {};
+
+            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            for (const uint32_t *o = nullptr;
+                 (o = vir::operand_iterator_next(&it));) {
+                if (*o < m.first || *o >= m.first + m.insn_count)
+                    continue;
+                if (!decided && !is_behind(f, way->side, b))
+                    return false;
+                if ((decided && !meeting_find(f, b, way)) ||
+                    way->meeting.block == VIR_BLOCK_NONE ||
+                    !way->meeting.add(*o))
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool thread_find(vir::Function *f, uint32_t m, Thread *way)
+{
+    const vir::Block &k = f->blocks[m];
+    const uint32_t t = vir::block_terminator(f, m);
+
+    if (!t || f->insns[t].op != vir::Op::Brif ||
+        f->insns[t].b == f->insns[t].c || !k.predecessor_count ||
+        k.predecessor_count > THREAD_WAYS_MAX ||
+        (k.flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
+        return false;
+    const Condition c = condition_of(f, f->insns[t].a);
+
+    *way = Thread{.block = m, .ways = k.predecessor_count};
+    for (uint32_t i = 0; i < way->ways; i++) {
+        const uint32_t p = f->extra[k.predecessor_first + i];
+
+        if (vir::block_dominates(f, m, p))
+            return false;
+        way->known[i] = way_known(f, p, m, c);
+        way->count[static_cast<size_t>(way->known[i])]++;
+    }
+    if (way->of(Known::No) == way->ways)
+        return false;
+    if (way->of(Known::True) == way->ways || way->of(Known::False) == way->ways)
+        return true;
+    way->copied = Known::True;
+    way->side = f->insns[t].b;
+    way->other = f->insns[t].c;
+    if (!way->of(Known::True)) {
+        way->copied = Known::False;
+        std::swap(way->side, way->other);
+    }
+    return block_is_copyable(f, m) && readers_find(f, way);
+}
+
+/* the copy of m, and the ways in that take it */
+void copy_make(BlockCopy *copy, const Thread &way)
+{
+    vir::Function *f = copy->ed->f;
+    const uint32_t block = f->block_count;
+    const vir::Block &m = copy->old;
+    const uint32_t last = m.first + m.insn_count - 1;
+
+    copy->ed->block_add(m.flags);
+    for (uint32_t v = m.first; v < last; v++) {
+        copy->debug_values_make(v);
+        copy->value[v - m.first] = copy->ed->insert(copy->renamed(v), v);
+    }
+    copy->debug_values_make(last);
+    copy->ed->insert(
+        vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = way.side},
+        last);
+    for (uint32_t i = 0; i < way.ways; i++) {
+        vir::Insn &from = f->insns[vir::block_terminator(
+            f, f->extra[m.predecessor_first + i])];
+
+        if (way.known[i] != way.copied)
+            continue;
+        if (from.op == vir::Op::Br)
+            from.a = block;
+        else if (from.b == way.block)
+            from.b = block;
+        else
+            from.c = block;
+    }
+}
+
+/* the readers of m's values behind it, in place: behind the copy alone its values, from the
+   meeting on `parameter`s.  A variable whose value is none of them has none */
+void readers_rename(const BlockCopy &copy, const BlockCopy &parameter,
+                    const Thread &way, uint32_t b, const vir::Block &k)
+{
+    vir::Function *f = copy.ed->f;
+    const BlockCopy *to = nullptr;
+    const bool met = way.meeting.block != VIR_BLOCK_NONE &&
+                     vir::block_dominates(f, way.meeting.block, b);
+
+    if (met)
+        to = &parameter;
+    else if (!way.of(Known::No) && is_behind(f, way.side, b))
+        to = &copy;
+    else if (is_behind(f, way.other, b))
+        return;
+    for (uint32_t v = k.first; to && v < k.first + k.insn_count; v++) {
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+            *o = to->of(*o);
+    }
+    for (uint32_t i = 0; i < copy.ed->old_debug_value_count; i++) {
+        vir::DebugValue &d = f->debug_values[i];
+
+        if (d.before < k.first || d.before >= k.first + k.insn_count ||
+            !copy.holds(d.value))
+            continue;
+        if (to)
+            d.value = to->of(d.value);
+        else
+            d.value = 0;
+        if (!d.value)
+            d.constant = vir::Insn{};
+    }
+}
+
+/* the way that terminator t goes to the meeting passes its values too, as `from` has them (m itself:
+   none).  A branch passes nothing: a block of its own does */
+bool meeting_values_pass(vir::Editor &ed, const Meeting &meeting,
+                         uint32_t parameters, uint32_t t, const BlockCopy *from)
+{
+    vir::Function *f = ed.f;
+    std::array<uint32_t, size_t{2} * BLOCK_COPY_MAX> argument = {};
+
+    if (f->insns[t].op == vir::Op::Brif) {
+        const uint32_t edge = f->block_count;
+
+        if (ed.block_add(0) != edge)
+            return false;
+        const uint32_t jump = ed.insert(vir::Insn{.op = vir::Op::Br,
+                                                  .type = vir::Type::Void,
+                                                  .a = meeting.block},
+                                        t);
+        if (f->insns[t].b == meeting.block)
+            f->insns[t].b = edge;
+        else
+            f->insns[t].c = edge;
+        t = jump;
+    }
+    for (uint32_t i = 0; i < parameters; i++)
+        argument[i] = f->extra[f->insns[t].c + i];
+    for (uint32_t i = 0; i < meeting.count; i++) {
+        argument[parameters + i] = meeting.value[i];
+        if (from)
+            argument[parameters + i] = from->of(meeting.value[i]);
+    }
+    f->insns[t].c =
+        vir::extra_add(f, argument.data(), parameters + meeting.count);
+    return true;
+}
+
+/* some ways get a copy of m */
+bool copy_thread(vir::Editor &ed, const Thread &way)
+{
+    vir::Function *f = ed.f;
+    const uint32_t m = way.block, t = vir::block_terminator(f, m),
+                   blocks = f->block_count;
+    const Meeting &meeting = way.meeting;
+    BlockCopy copy{.ed = &ed, .old = f->blocks[m]};
+    BlockCopy parameter{.ed = &ed, .old = f->blocks[m]};
+    vir::Block met = {};
+
+    copy_make(&copy, way);
+    const uint32_t copy_jump = f->insn_count - 1;
+    if (!way.of(Known::No))
+        f->insns[t] = vir::Insn{
+            .op = vir::Op::Br, .type = vir::Type::Void, .a = way.other};
+    if (meeting.count) {
+        met = f->blocks[meeting.block];
+        ed.block_restart(meeting.block);
+        for (uint32_t v = met.first; v < met.first + met.parameter_count; v++)
+            ed.copy(v);
+        for (uint32_t i = 0; i < meeting.count; i++) {
+            const uint32_t v = meeting.value[i];
+
+            parameter.value[v - parameter.old.first] = ed.insert(
+                vir::Insn{.op = vir::Op::Bparam, .type = f->insns[v].type}, v);
+        }
+    }
+    for (uint32_t b = 0; b < blocks; b++) {
+        if (b == m || !vir::block_dominates(f, m, b))
+            continue;
+        if (meeting.count && b == meeting.block)
+            readers_rename(copy, parameter, way, b, met);
+        else
+            readers_rename(copy, parameter, way, b, f->blocks[b]);
+    }
+    if (!meeting.count)
+        return true;
+    for (uint32_t v = met.first + met.parameter_count;
+         v < met.first + met.insn_count; v++)
+        ed.copy(v);
+    /* the ways in: the copy, m, and what lies behind either's side */
+    bool passed =
+        way.side != meeting.block ||
+        meeting_values_pass(ed, meeting, met.parameter_count, copy_jump, &copy);
+    for (uint32_t i = 0; i < met.predecessor_count && passed; i++) {
+        const uint32_t p = f->extra[met.predecessor_first + i];
+        const BlockCopy *from = nullptr;
+
+        if (p == m && way.side == meeting.block && !way.of(Known::No))
+            continue; /* (the copy goes there, m no more) */
+        if (p != m && is_behind(f, way.side, p))
+            from = &copy;
+        passed = meeting_values_pass(ed, meeting, met.parameter_count,
+                                     vir::block_terminator(f, p), from);
+    }
+    return passed;
+}
+
+bool thread(vir::Function *f, const Thread &way, vir::PassContext *ctx)
+{
+    vir::Editor ed(f);
+
+    if (way.copied == Known::No) {
+        vir::Insn &branch = f->insns[vir::block_terminator(f, way.block)];
+        uint32_t to = branch.c;
+
+        if (way.of(Known::True))
+            to = branch.b;
+        branch = vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
+        ctx->changes++;
+    } else if (!copy_thread(ed, way)) {
+        return false;
+    }
+    ctx->changes += ed.changes;
+    return ed.finish();
+}
+
+} // namespace
+
+bool thread_branches_run(vir::Function *f, vir::PassContext *ctx)
+{
+    bool changed = false;
+
+    for (uint32_t round = 0; round < THREAD_ROUNDS_MAX; round++) {
+        Thread way;
+        bool found = false;
+
+        if (!vir::cfg_build(f) || !vir::dominators_build(f))
+            return changed;
+        for (uint32_t b = 1; b < f->block_count && !found; b++)
+            found = thread_find(f, b, &way);
+        if (!found)
+            break;
+        changed = true;
+        if (!thread(f, way, ctx))
+            return changed;
+    }
+    if (changed) {
+        vir::parameters_trivial_remove(f, ctx);
+        vir::join_blocks_run(f, ctx);
+        vir::dead_values_remove(f);
+    }
+    return changed;
+}
+
+} // namespace vir
