@@ -619,6 +619,12 @@ class ItaniumMangler
                               EntityIndex &scope) const;
     uint64_t constraint_level(sema::Declared t) const;
     bool type_constraint(sema::Declared t, SyntaxElement q);
+    bool template_id_of_constraint(sema::Declared t, sema::Declared found,
+                                   SyntaxElement q);
+    bool constraint_depends(sema::Declared t, SyntaxElement written,
+                            unsigned depth) const;
+    bool depends_in_constraint(sema::Declared t, TokenIndex k,
+                               unsigned depth) const;
     bool template_param_of_constraint(EntityIndex t, sema::Declared parameter);
     bool template_param_of_written(sema::Declared parameter);
 
@@ -634,6 +640,8 @@ class ItaniumMangler
             return Form::Mangled;
         return Form::Failed;
     }
+    Form known_specialization_of_constraint(SyntaxElement id,
+                                            EntityIndex scope);
     Form requires_expression_of_written(SyntaxElement expression);
     Form unresolved_name_as_written(const OwnedArray<SyntaxElement> &names,
                                     bool global, SyntaxElement member);
@@ -656,6 +664,7 @@ class ItaniumMangler
     Optional<const SemanticAnalysis::WrittenBinding &>
     written_value_binding(SyntaxElement name) const;
     bool value_expansion(SyntaxElement pattern, uint32_t &count) const;
+    bool expansion_resolves_call(SyntaxElement pattern) const;
     EntityIndex written_call(SyntaxElement call) const;
     /* an initializer-list's expressions, a pattern followed by ... as
        sp <expression> */

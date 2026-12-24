@@ -1708,3 +1708,33 @@ Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against cla
   using-directive written after a call is seen by it.
 - sema2: valid pack expansions refused with "unexpanded parameter pack": `requires(Of<T>... x)`,
   `val<void (*)(Of<T>...)>()`, `g(Of<T>{}...)`, `__type_pack_element<0, Of<T>...>`.
+
+## C++ front end: gaps found bringing up WebKit (#1587, 2026-12-24)
+
+Each is accepted by clang unless it says otherwise, and is validated by a test
+in `src/test/cxx/run` (or the suite named) that compiles and passes.
+
+- An abbreviated member template with a trailing requires-clause defined
+  outside its class: `int F::call(auto x) requires(...) {}`.
+- A default argument that calls a consteval function with a source location:
+  `consteval int line(int l = __builtin_LINE())`.
+- A generic lambda captures `this` for a non-dependent call it need not, and
+  not for a qualified name `S::s1(v)`.
+- `struct { int x; k{(int)c...} }`: a scalar's braced list with a pack.
+- `__builtin_reduce_max` and `_min` on float vectors; reading a lane of a
+  `_Float16` vector; a `long long` vector times a runtime scalar.
+- `[x = 1] noexcept(... x ...) {}`: an init-capture named in the
+  noexcept-specifier.
+- A constrained friend loses its requires-clause.
+- `int f(auto x);` defined as `int f(auto &&x)` is accepted until it is used;
+  so is an out-of-class definition whose trailing requires-clause differs.
+- noescape as a part of function types; GNU `__attribute__((noescape))`.
+- An alias template given a pack expansion among other arguments.
+- `__attribute__((suppress))` before a statement; `vector_size` on a qualified
+  name is refused.
+- Unions with a 32-byte vector, and a struct of one with an empty
+  `[[no_unique_address]]` member, are passed unlike clang under `-mavx2`
+  (`src/test/abi`, `src/test/cxx/abi`).
+- C: `struct { V8 a; int : 5; }` and a union of a 16-byte vector with a leading
+  unnamed bit-field are passed unlike clang (`src/test/abi`).
+- 16-byte atomics.

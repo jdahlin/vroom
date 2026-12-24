@@ -1142,6 +1142,14 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
                 pf.parameter_count != af.parameter_count)
                 return false;
         }
+        /* (a pointer to an object or void never matches a pointer to
+           function: no conversion makes one of the other, [conv.ptr],
+           [conv.fctptr]) */
+        if (k != Type::Kind::Function && k != Type::Kind::Dependent &&
+            k != Type::Kind::TemplateParameter &&
+            pr.kind == Type::Kind::Pointer &&
+            table[pr.operand.unqualified()].kind == Type::Kind::Function)
+            return false;
         /* (a T** never matches a pointer to a class or function: no
            conversion adds a level of pointer) */
         if ((k == Type::Kind::ClassType || k == Type::Kind::Function ||

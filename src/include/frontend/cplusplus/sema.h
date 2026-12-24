@@ -1313,6 +1313,9 @@ struct Entity {
     /* a variable: one of its declarations has an initializer
        ([dcl.constinit]/1's initializing declaration) */
     bool initializer_declared : 1 = false;
+    /* a static data member whose in-class initializer waits for a use:
+       deferred_static_initializers[value] */
+    bool initializer_deferred : 1 = false;
     /* a constexpr variable whose initializer is not a constant expression
        ([dcl.constexpr]/10): not usable in constant expressions, a read of
        it is not constant ([expr.const]/5.8) */
@@ -4374,7 +4377,7 @@ class SemanticAnalysis
     AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
-    void explicitly_instantiated_members(SyntaxRef n, sema::Class c);
+    AnalysisResult explicitly_instantiated_members(SyntaxRef n, sema::Class c);
     AnalysisResult explicitly_instantiated_member_classes(SyntaxRef n,
                                                           sema::Class c);
     void apply_instantiation_visibility(sema::Declared e, GnuFlags visibility);
@@ -4430,9 +4433,10 @@ class SemanticAnalysis
        (the class template whose function_templates' index plus one is
        ct) names when initialized from the arguments of n, a postfix
        expression C(arguments) or C{arguments} */
-    AnalysisResult deduced_class(SyntaxRef n, TemplateRef ct,
-                                 Optional<sema::Declared> &c,
-                                 SyntaxElement lone_argument = {});
+    AnalysisResult
+    deduced_class(SyntaxRef n, TemplateRef ct, Optional<sema::Declared> &c,
+                  SyntaxElement lone_argument = {},
+                  Optional<const ExpressionMeaning &> value = {});
     AnalysisResult simple_declaration(SyntaxRef n);
     AnalysisResult function_definition(FunctionDefinition definition);
     /* [dcl.link]: extern "C" or extern "C++", and the declarations in it */
@@ -5051,6 +5055,11 @@ class SemanticAnalysis
     /* a parameter with pass_object_size was analysed since the last
        function declaration took its flags */
     bool pass_object_size_seen = false;
+    /* how many parameters with noescape were analysed: a function type
+       written with one is refused, as is the type of a function declared
+       with one ([impl.clang]: noescape is part of it, U8noescape) */
+    uint32_t noescape_parameters = 0;
+    bool names_noescape(TokenIndex first, TokenIndex end) const;
     OwnedArray<FriendRecord> friends;
     /* a member function that a using-declaration in class c made more
        accessible than it is declared ([namespace.udecl]/19) */
@@ -5598,6 +5607,10 @@ class SemanticAnalysis
     TypeIndex dependent_member_type(TypeIndex qualifier, uint32_t name);
     bool names_dependent_entity(TokenIndex first, TokenIndex end) const;
     bool names_template_argument(SyntaxElement a, unsigned depth = 0) const;
+    SyntaxElement parameter_declared(SyntaxElement within, uint32_t name) const;
+    bool names_keyword(TokenIndex first, TokenIndex end,
+                       StandardKeyword keyword) const;
+    bool specifiers_name_argument(SyntaxElement written, unsigned depth) const;
     bool pack_depends(sema::Declared pack_declared) const;
     OwnedArray<sema::Declared> dependent_members;
     RecordChains dependent_members_by_operand;
@@ -6555,6 +6568,9 @@ class SemanticAnalysis
     /* the lambda whose lambda-declarator is analysed (names in it have the
        types of the members that would capture them) */
     Optional<LambdaContext &> declaring_lambda;
+    /* the lambda whose lambda-declarator is analysed: its noexcept-specifier
+       sees the captures as declaring_lambda's do */
+    Optional<LambdaContext &> declarator_lambda;
     bool declared_view_used = false;
     /* the closure type of a lambda-expression in a default member
        initializer, which each constructor's analysis of the initializer
@@ -6773,6 +6789,7 @@ class SemanticAnalysis
        capture's member ([expr.prim.lambda.capture]/11) */
     bool captured_by_name(sema::VariableOrBinding e);
     bool reference_entity(sema::VariableOrBinding e) const;
+    bool names_nonstatic_member(sema::Declared e) const;
     AnalysisResult captured_entity(TokenIndex t, sema::VariableOrBinding e,
                                    ExpressionMeaning &m, bool &deferred,
                                    bool &plain);
@@ -7112,6 +7129,8 @@ class SemanticAnalysis
        default member initializer: the constructor) */
     unsigned call_site_depth = 0;
     uint32_t call_site_nodes = 0;
+    /* call_site_nodes where the default argument analysed began */
+    uint32_t default_argument_site_nodes = 0;
     /* the source location builtins analysed so far */
     uint32_t source_location_uses = 0;
     /* define_defaulted_special_member is analysing a definition */
@@ -7131,7 +7150,9 @@ class SemanticAnalysis
        constructor that uses them is needed */
     struct TemporaryReference {
         sema::Function constructor;
-        TokenIndex initializer;
+        SyntaxRef initializer;
+        /* the declaration that first needs the constructor's definition */
+        SyntaxRef needed_by;
     };
     static constexpr const char *temporary_reference_error =
         "a temporary expression bound to a reference member from a default "
@@ -10883,6 +10904,21 @@ class SemanticAnalysis
                                            AnalysisResult &result);
     AnalysisResult define_member_enumeration(sema::Declared e_declared);
     void complete_static_member_array(sema::Declared e_declared);
+    /* [temp.inst]/3: the implicit instantiation of a class instantiates "the
+       declarations, but not ... the definitions" of its static data members:
+       an inline one's initializer waits for the first use of its name */
+    struct DeferredStaticInitializer {
+        EntityIndex scope, defining_class;
+        SyntaxRef declarator, declaration;
+        SyntaxElement initializer;
+        uint32_t class_instantiating = 0;
+        Access access = Access::Public;
+    };
+    OwnedArray<DeferredStaticInitializer> deferred_static_initializers;
+    bool defer_static_initializer(SyntaxRef declarator, sema::Variable e,
+                                  SyntaxElement initializer,
+                                  const Specified &s);
+    AnalysisResult define_static_member(sema::Declared e);
     /* the member enumerations of implicit specializations that an explicit
        specialization defined ([temp.expl.spec]/1.7) */
     OwnedArray<sema::Declared> explicitly_specialized_enumerations;
@@ -12071,6 +12107,13 @@ class SemanticAnalysis
                                                   TokenIndex i) const;
     bool constraint_parameter_is_own(sema::TemplateName t,
                                      sema::Declared p) const;
+    /* the template whose specialization class s is, a partial
+       specialization as it is */
+    TemplateRef pattern_of_specialization(sema::Scope s) const;
+    /* of parameter p of a class template function template t is a member
+       of: the number of class templates that one is itself a member of */
+    uint64_t enclosing_parameter_level(sema::TemplateName t,
+                                       sema::Declared p) const;
     /* whether template parameter entity p is a pack (the mangler's
        candidates of one position: a pack and a non-pack differ) */
     bool template_parameter_pack(sema::Declared p) const
@@ -12167,6 +12210,8 @@ class SemanticAnalysis
     {
         return tokens.identifier(i);
     }
+    /* whether token i is a name after a :: */
+    bool token_is_qualified(TokenIndex i) const;
     /* whether specialization e has internal linkage only from local
        classes or closure types other translation units name too: its
        symbol has its template's linkage (basic/translation-unit.cpp) */

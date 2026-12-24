@@ -108,6 +108,9 @@ void SemanticAnalysis::mark_needed(sema::FunctionOrVariable function)
         return;
     }
     entity_table[function].member_definition_needed = true;
+    for (TemporaryReference &r : temporary_references)
+        if (r.constructor == function && !r.needed_by)
+            r.needed_by = current_declaration;
 }
 
 void SemanticAnalysis::default_argument_used(SemanticIndex node)
@@ -229,10 +232,15 @@ void SemanticAnalysis::report_temporary_references()
     const Entities &entities = entity_table;
     size_t kept = 0;
     for (const TemporaryReference &r : temporary_references)
-        if (entities[r.constructor].member_definition_needed)
-            (void)recovered_error_at(r.initializer, temporary_reference_error,
+        if (entities[r.constructor].member_definition_needed) {
+            (void)recovered_error_at(r.initializer.first_token(),
+                                     temporary_reference_error,
                                      "class.base.init");
-        else
+            /* [impl.clang] the class's error and that declaration's */
+            use_ill_formed(r.initializer);
+            if (r.needed_by)
+                use_ill_formed(r.needed_by);
+        } else
             temporary_references[kept++] = r;
     temporary_references.resize(kept);
 }

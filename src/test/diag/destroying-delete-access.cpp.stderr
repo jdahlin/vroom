@@ -1,0 +1,4 @@
+destroying-delete-access.cpp:19:33: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   19 | void destroy(PrivateSized *p) { delete p; }
+      |                                 ^
+1 error generated.

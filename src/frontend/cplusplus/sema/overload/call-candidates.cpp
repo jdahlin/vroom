@@ -265,8 +265,9 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&
-        contains_placeholder(signature(c).result()))
-        deduce_member_body_now(c);
+        contains_placeholder(signature(c).result())) {
+        VTRY(u, undeduced_use(n.first_token(), function_or_variable_of(c)));
+    }
     /* [class.mfct.non-static]/1: with
        no object and no this, a non-static member function chosen is
        called without an object */

@@ -4,6 +4,7 @@
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++17: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++20: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 lookup CXX/dcl.dcl/dcl.attr/dcl.attr.noreturn/p1.cpp -std=c++11: 50:3: `test_type` finds the function declared at 38:17, clang the one at 37:27
+lower SemaCXX/constexpr-default-arg.cpp -std=c++1y: v++ -c defines ['_GLOBAL__sub_I_constexpr_default_arg.cpp', '__cxx_global_var_init'] clang -O0 does not, not []
 lower SemaCXX/cxx98-compat.cpp -std=c++20 -Wc++98-compat -DCXX14COMPAT -DCXX17COMPAT: v++ -c defines ['__cxx_global_var_init.1', '__cxx_global_var_init.2'] clang -O0 does not, not ['__cxx_global_var_init.7', '__cxx_global_var_init.8']
 lower SemaCXX/warn-unused-filescoped.cpp -Wunused -Wunused-template -Wunused-member-function -Wno-unused-local-typedefs -Wno-c++11-extensions -Wno-c++14-extensions -std=c++98: v++ -c defines [] clang -O0 does not, not ['_ZN5test5L1rE']
 verdict CXX/basic/basic.lookup/basic.lookup.qual/class.qual/p2.cpp -std=c++11: ill-formed for us, accepted by clang: line 34 (1 declarations)
@@ -29,13 +30,11 @@ verdict CXX/except/except.spec/p1.cpp -std=c++11: ill-formed for us, accepted by
 verdict CXX/expr/expr.const/p3-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 73 (2 declarations)
 verdict CXX/expr/expr.const/p3-0x.cpp -std=c++17: ill-formed for us, accepted by clang: line 73 (2 declarations)
 verdict CXX/expr/expr.post/expr.call/p4.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 11 (1 declarations)
-verdict CXX/expr/expr.prim/expr.prim.general/p12-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 11 (4 declarations)
 verdict CXX/expr/expr.prim/expr.prim.lambda/p23.cpp -std=c++1y -Wno-c++2a-extensions: ill-formed for us, accepted by clang: line 90 (1 declarations)
 verdict CXX/expr/expr.prim/expr.prim.lambda/p23.cpp -std=c++2a: ill-formed for us, accepted by clang: line 90 (1 declarations)
 verdict CXX/expr/expr.prim/expr.prim.req/equivalence.cpp -std=c++2a: ill-formed for us, accepted by clang: line 16 (6 declarations)
 verdict CXX/special/class.copy/p12-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 56 (4 declarations)
 verdict CXX/special/class.copy/p25-0x.cpp -std=c++11 -Wno-deprecated-builtins -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 87 (5 declarations)
-verdict CXX/special/class.ctor/p5-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: ill-formed for us, accepted by clang: line 47 (1 declarations)
 verdict CXX/special/class.inhctor/elsewhere.cpp -std=c++11: ill-formed for us, accepted by clang: line 64 (2 declarations)
 verdict CXX/special/class.init/class.inhctor.init/p1.cpp -std=c++11: ill-formed for us, accepted by clang: line 47 (4 declarations)
 verdict CXX/special/class.init/class.inhctor.init/p2.cpp -std=c++11: ill-formed for us, accepted by clang: line 24 (1 declarations)
@@ -62,7 +61,6 @@ verdict SemaCXX/builtin-object-size-cxx14.cpp -std=c++2a: ill-formed for us, acc
 verdict SemaCXX/builtin-object-size-cxx14.cpp -std=c++2b: ill-formed for us, accepted by clang: line 68 (3 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++14 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++20 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
-verdict SemaCXX/constexpr-function-recovery-crash.cpp -std=c++20: ill-formed for us, accepted by clang: line 21 (1 declarations)
 verdict SemaCXX/constrained-special-member-functions.cpp -std=c++20: ill-formed for us, accepted by clang: line 258 (3 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++11 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 463 (1 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++20 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 463 (2 declarations)
@@ -71,11 +69,9 @@ verdict SemaCXX/conversion-function.cpp -std=c++98 -Wbind-to-temporary-copy: ill
 verdict SemaCXX/crash-GH76228.cpp -std=c++20: ill-formed for us, accepted by clang: line 16 (3 declarations)
 verdict SemaCXX/cxx0x-defaulted-functions.cpp -std=c++11 -Wno-deprecated-builtins: ill-formed for us, accepted by clang: line 207 (3 declarations)
 verdict SemaCXX/cxx0x-initializer-stdinitializerlist.cpp -std=c++11: ill-formed for us, accepted by clang: line 379 (2 declarations)
-verdict SemaCXX/cxx11-default-member-initializers.cpp -std=c++11 -pedantic: ill-formed for us, accepted by clang: line 17 (2 declarations)
-verdict SemaCXX/cxx11-default-member-initializers.cpp -std=c++20 -pedantic: ill-formed for us, accepted by clang: line 17 (2 declarations)
 verdict SemaCXX/cxx1y-generic-lambdas-capturing.cpp -std=c++1y -fblocks: ill-formed for us, accepted by clang: line 1479 (1 declarations)
 verdict SemaCXX/cxx1y-generic-lambdas-capturing.cpp -std=c++2a -fblocks -Wno-deprecated-this-capture: ill-formed for us, accepted by clang: line 1479 (1 declarations)
-verdict SemaCXX/cxx1y-initializer-aggregates.cpp -std=c++1y: ill-formed for us, accepted by clang: line 76 (1 declarations)
+verdict SemaCXX/cxx1y-initializer-aggregates.cpp -std=c++1y: ill-formed for us, accepted by clang: line 78 (1 declarations)
 verdict SemaCXX/cxx1z-class-template-argument-deduction.cpp -std=c++1z -DERRORS -Wundefined-func-template: ill-formed for us, accepted by clang: line 74 (1 declarations)
 verdict SemaCXX/cxx1z-constexpr-lambdas.cpp -std=c++1z -fblocks: ill-formed for us, accepted by clang: line 129 (1 declarations)
 verdict SemaCXX/cxx1z-constexpr-lambdas.cpp -std=c++20 -fblocks: ill-formed for us, accepted by clang: line 129 (1 declarations)
@@ -115,7 +111,6 @@ verdict SemaCXX/libstdcxx_common_type_hack.cpp -std=c++11 -D__GLIBCXX__=20100000
 verdict SemaCXX/linkage2.cpp -Wno-non-c-typedef-for-linkage -Wno-c++11-extensions -Wno-local-type-template-args -std=gnu++98: ill-formed for us, accepted by clang: line 225 (1 declarations)
 verdict SemaCXX/linkage2.cpp -Wno-non-c-typedef-for-linkage -std=gnu++11: ill-formed for us, accepted by clang: line 225 (1 declarations)
 verdict SemaCXX/matrix-type.cpp -fenable-matrix -std=c++11: ill-formed for us, accepted by clang: line 46 (1 declarations)
-verdict SemaCXX/member-init.cpp -std=c++11 -Wall: ill-formed for us, accepted by clang: line 103 (1 declarations)
 verdict SemaCXX/ms-const-member-expr.cpp -std=c++11 -fms-compatibility: ill-formed for us, accepted by clang: line 9 (1 declarations)
 verdict SemaCXX/ms-constexpr-new.cpp -fms-compatibility -std=c++20: ill-formed for us, accepted by clang: line 25 (1 declarations)
 verdict SemaCXX/ms-ctor-closure.cpp -std=c++23 -fms-extensions: ill-formed for us, accepted by clang: line 19 (1 declarations)
@@ -140,7 +135,7 @@ verdict SemaTemplate/class-template-ctor-initializer.cpp -std=c++11: ill-formed 
 verdict SemaTemplate/class-template-ctor-initializer.cpp -std=c++98: ill-formed for us, accepted by clang: line 76 (1 declarations)
 verdict SemaTemplate/class-template-ctor-initializer.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 76 (1 declarations)
 verdict SemaTemplate/concepts-lambda.cpp -std=c++20: ill-formed for us, accepted by clang: line 456 (2 declarations)
-verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 126 (2 declarations)
+verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)
 verdict SemaTemplate/concepts.cpp -std=c++20: ill-formed for us, accepted by clang: line 1052 (4 declarations)
 verdict SemaTemplate/concepts.cpp -std=c++2c: ill-formed for us, accepted by clang: line 1052 (4 declarations)
 verdict SemaTemplate/ctad.cpp -std=c++20: ill-formed for us, accepted by clang: line 144 (1 declarations)

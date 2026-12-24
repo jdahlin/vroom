@@ -983,6 +983,25 @@ bool SemanticAnalysis::odr_use_in_statement(
 }
 
 /*
+ * Whether the overload set name e begins has a non-static member:
+ * [expr.prim.lambda.capture]/7, a call with a dependent argument in a
+ * generic lambda may choose it.  [impl.clang] any of them captures this,
+ * whatever its parameters are.
+ */
+bool SemanticAnalysis::names_nonstatic_member(sema::Declared e) const
+{
+    bool member = false;
+    for (sema::Declared overload : overloads_of(e))
+        member = member || entity_table[overload].nonstatic_member;
+    OwnedArray<TemplateRef> templates;
+    function_template_overloads(member_templates_of(e), templates);
+    for (TemplateRef t : templates)
+        member = member ||
+                 entity_table[function_templates[t].entity].nonstatic_member;
+    return member;
+}
+
+/*
  * [expr.prim.lambda.capture]/7: the entities a generic lambda's body
  * implicitly captures, which its capture-default captures.  The body is
  * analysed once per specialization of the function call operator
@@ -1061,13 +1080,8 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                template arguments (GetArg<Ops, ops.value>()): the class holds
                it as the name's unknown entity */
             bool member_template = false;
-            if (!e && !found.ambiguous && found.unknown_entity) {
-                TemplateRef mt =
-                    function_template_of(found.unknown_entity, true);
-                member_template =
-                    mt && entity_table[function_templates[mt].entity]
-                              .nonstatic_member;
-            }
+            if (!e && !found.ambiguous && found.unknown_entity)
+                member_template = names_nonstatic_member(*found.unknown_entity);
             /* [temp.variadic]/5: a function parameter pack of the
                enclosing specialization (m(in...)): each element is
                captured, as a capture in... would ([expr.prim.lambda.capture]/17) */
@@ -1103,7 +1117,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                 continue;
             if (member_template) {
                 names_this = true;
-            } else if (entity_table[*e].nonstatic_member) {
+            } else if (names_nonstatic_member(*e)) {
                 names_this = true;
             } else {
                 const sema::Declared named = *e;

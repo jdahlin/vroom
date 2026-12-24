@@ -723,11 +723,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                          "an array new bound that is not of "
                                          "integral or enumeration type");
         if (listed_array) {
-            if (b.evaluation != Constness::Constant || !b.value)
+            if (b.evaluation != Constness::Constant)
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with a braced list and a bound that is not "
-                    "a positive constant");
+                    "a constant");
             listed_bound = b.value;
         }
         bool negative = false;

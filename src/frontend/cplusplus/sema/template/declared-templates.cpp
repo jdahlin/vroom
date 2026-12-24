@@ -549,12 +549,17 @@ SyntaxElement SemanticAnalysis::head_constraint(SyntaxRef n) const
 
 /* [dcl.decl]/4: a function template's trailing requires-clause, after the
    declarator of its declaration ([class.mem], [dcl.pre]) or of its
-   function-definition ([dcl.fct.def.general]/1), or none */
+   function-definition ([dcl.fct.def.general]/1), or none.  An abbreviated
+   function template ([dcl.fct]/18) is that declaration itself */
 SyntaxElement SemanticAnalysis::trailing_constraint(SyntaxRef n) const
 {
-    SyntaxElement d = last_element(n.elements());
-    if (n.size() != 2 || d.is_token())
-        return {};
+    SyntaxElement d = n;
+    if (!n.is(SyntaxKind::FunctionDefinition, SyntaxKind::SimpleDeclaration,
+              SyntaxKind::MemberDeclaration)) {
+        d = last_element(n.elements());
+        if (n.size() != 2 || d.is_token())
+            return {};
+    }
     if (!d.is(SyntaxKind::FunctionDefinition, SyntaxKind::SimpleDeclaration,
               SyntaxKind::MemberDeclaration))
         return {};

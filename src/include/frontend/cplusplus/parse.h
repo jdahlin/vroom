@@ -1088,6 +1088,9 @@ struct DeclSpecifierFacts {
     bool declares_type = false;
     /* in: a type-id's type-specifier-seq, not a defining-type-specifier-seq */
     bool type_specifier_seq = false;
+    /* a new-type-id's: [impl.clang] ignored attributes may come before its
+       type's name too (new [[clang::annotate_type("x")]] C) */
+    bool leading_attributes = false;
     /* ... one in which a type definition is still parsed, for analysis to
        refuse (a conversion-type-id's, as clang) */
     bool definitions_parsed = false;

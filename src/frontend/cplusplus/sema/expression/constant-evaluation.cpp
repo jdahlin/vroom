@@ -6220,6 +6220,8 @@ Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
         /* (a pointer to member too: llvm::invoke(&C::m, ...)'s FnT &&) */
         if (bk != Type::Kind::Pointer && bk != Type::Kind::PointerToMember &&
             !is_vector_kind(bk) &&
+            fundamental_of(semantics[bound].type) !=
+                FundamentalType::StdNullptrT &&
             evaluated_type(semantics[bound].type) == FundamentalType::None)
             return CONST_UNKNOWN;
         ConstantValue u;

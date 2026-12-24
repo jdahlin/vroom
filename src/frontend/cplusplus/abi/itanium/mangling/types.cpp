@@ -391,6 +391,9 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter)
         for (const auto &o : analysis.outer_parameters)
             if (analysis.index_of(o.stand_in) == r.entity) {
+                if (leveled_template)
+                    return template_param_of_constraint(
+                        leveled_template, analysis.declared_of(o.parameter));
                 ScopedValue<EntityIndex> unleveled(leveled_template, 0);
                 return type(analysis.entity_table[o.parameter].type);
             }

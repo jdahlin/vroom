@@ -303,42 +303,163 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
     return false;
 }
 
-/* [temp.dep.expr]: whether expression a, analysed in an instantiation,
-   names a template argument, or a variable whose type is declared with
-   one (T *p; one of a placeholder type by its initializer) */
+bool SemanticAnalysis::names_keyword(TokenIndex first, TokenIndex end,
+                                     StandardKeyword keyword) const
+{
+    for (TokenIndex t = first; t < end; t++)
+        if (tokens[t].kind == TokenKind::Keyword &&
+            syntax_parser.keyword_of(tokens[t]) == keyword)
+            return true;
+    return false;
+}
+
+/* [temp.dep.type]: whether the decl-specifier-seq or type written names a
+   template argument, or a class of the instantiation; false also where it is
+   not known (an operand within the type) */
+bool SemanticAnalysis::specifiers_name_argument(SyntaxElement written,
+                                                unsigned depth) const
+{
+    if (!written || depth >= 8)
+        return false;
+    TokenIndex end = first_token(written) + 1;
+    if (written.is_node())
+        end = written.end_token();
+    if (names_keyword(first_token(written), end, StandardKeyword::Decltype) ||
+        names_keyword(first_token(written), end, StandardKeyword::Sizeof))
+        return false;
+    bool named = false;
+    for (TokenIndex t = first_token(written); t < end; t++) {
+        if (tokens[t].kind != TokenKind::Identifier)
+            continue;
+        const Optional<sema::Declared> e =
+            lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity;
+        if (!e)
+            continue;
+        const Entity &x = entity_table[e];
+        if (x.argument_bound ||
+            (x.kind == Entity::Kind::ClassType &&
+             (x.instantiation || entity_table[x.enclosing].instantiation)))
+            named = true;
+        else if (x.kind == Entity::Kind::TypedefName && x.first_declaration)
+            named = named ||
+                    specifiers_name_argument(
+                        aliased_type(
+                            entity_table.declaration(x.first_declaration).node),
+                        depth + 1);
+    }
+    return named;
+}
+
+/* the parameter-declaration of name in function-definition or
+   lambda-expression within, before its body */
+SyntaxElement SemanticAnalysis::parameter_declared(SyntaxElement within,
+                                                   uint32_t name) const
+{
+    if (!within.is_node() ||
+        within.is(SyntaxKind::FunctionBody, SyntaxKind::CompoundStatement))
+        return {};
+    const bool parameter = within.is(SyntaxKind::ParameterDeclaration);
+    for (SyntaxElement part : within.elements()) {
+        if (!parameter) {
+            if (SyntaxElement found = parameter_declared(part, name))
+                return found;
+            continue;
+        }
+        if (part.is(SyntaxKind::DeclSpecifierSeq,
+                    SyntaxKind::AttributeSpecifierSeq))
+            continue;
+        const TokenIndex id = declarator_id(part);
+        if (id && tokens.identifier(id) == name)
+            return within;
+    }
+    return {};
+}
+
+/* [temp.dep.expr]: whether expression a, analysed in an instantiation, is
+   type-dependent in the template: this, a variable whose type is declared
+   with a template argument (T *p; one of a placeholder type by its
+   initializer), an operator's result on one, a function's called by its
+   unqualified name with one.  False also where it is not known */
 bool SemanticAnalysis::names_template_argument(SyntaxElement a,
                                                unsigned depth) const
 {
-    const TokenIndex first = first_token(a);
-    TokenIndex end = first + 1;
-    if (a.is_node())
-        end = a.end_token();
-    bool placeholder = false;
-    for (TokenIndex t = first; t < end; t++) {
-        if (tokens[t].kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Auto)
-            placeholder = true;
-        /* (a declared variable's initializer is no part of its type) */
-        if (depth && !placeholder &&
-            tokens[t].kind == TokenKind::OperatorOrPunctuator &&
-            preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
-                PreprocessingOpOrPunc::Equal)
-            break;
-        if (tokens[t].kind != TokenKind::Identifier)
-            continue;
-        const uint32_t names_before = argument_names_found;
-        const Optional<sema::Declared> e =
-            lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity;
-        if (argument_names_found != names_before)
-            return true;
-        if (!e || depth >= 8 || entity_table[e].kind != Entity::Kind::Variable)
-            continue;
-        const DeclarationIndex d = entity_table[e].first_declaration;
-        if (d && names_template_argument(entity_table.declaration(d).node,
-                                         depth + 1))
-            return true;
+    while (
+        a.is(SyntaxKind::PrimaryExpression) && a.size() == 3 &&
+        first_element(a.elements()).is(PreprocessingOpOrPunc::LeftParenthesis))
+        a = first_element(a.elements(1));
+    if (depth >= 8)
+        return false;
+    if (a.is(StandardKeyword::This)) {
+        const Optional<sema::Class> c = current_class();
+        return c && entity_table[*c].instantiation;
     }
-    return false;
+    if (a.is(SyntaxKind::UnaryExpression) && a.size() == 2 &&
+        !first_element(a.elements()).is(StandardKeyword::Sizeof))
+        return names_template_argument(last_element(a.elements()), depth + 1);
+    if (a.is(SyntaxKind::PostfixExpression)) {
+        const PostfixOperationCall call =
+            SyntaxRef(a).postfix_operation().call();
+        if (!call || !call.callee().is_identifier() || !call.arguments())
+            return false;
+        const Optional<sema::Declared> f =
+            lookup_unqualified(tokens.identifier(call.callee().token()),
+                               LookupFilter::Any)
+                .entity;
+        if (!f || entity_table[f].kind != Entity::Kind::Function)
+            return false;
+        if (!call.arguments().is(SyntaxKind::InitializerList))
+            return names_template_argument(call.arguments(), depth + 1);
+        bool named = false;
+        for (SyntaxElement argument : call.arguments().elements())
+            named = named || names_template_argument(argument, depth + 1);
+        return named;
+    }
+    if (!a.is_identifier())
+        return false;
+    const Optional<sema::Declared> e =
+        lookup_unqualified(tokens.identifier(a.token()), LookupFilter::Any)
+            .entity;
+    if (!e || entity_table[e].kind != Entity::Kind::Variable ||
+        !entity_table[e].first_declaration)
+        return false;
+    SyntaxElement d(
+        entity_table.declaration(entity_table[e].first_declaration).node);
+    if (!d.is(SyntaxKind::SimpleDeclaration))
+        d = parameter_declared(d, entity_table[e].name);
+    if (!d)
+        return false;
+    SyntaxElement specifiers;
+    OwnedArray<SyntaxElement> declarators;
+    for (SyntaxElement part : d.elements()) {
+        if (part.is(SyntaxKind::DeclSpecifierSeq))
+            specifiers = part;
+        if (part.is(SyntaxKind::InitDeclarator))
+            declarators.append(part);
+        if (part.is(SyntaxKind::InitDeclaratorList))
+            for (SyntaxElement one : part.elements())
+                if (one.is(SyntaxKind::InitDeclarator))
+                    declarators.append(one);
+    }
+    SyntaxElement initializer;
+    for (SyntaxElement one : declarators) {
+        const TokenIndex id = declarator_id(first_element(one.elements()));
+        if (id && tokens.identifier(id) == entity_table[e].name)
+            initializer = last_element(one.elements());
+    }
+    if (specifiers_name_argument(specifiers, 0))
+        return true;
+    if (!specifiers.is_node() ||
+        !names_keyword(specifiers.first_token(), specifiers.end_token(),
+                       StandardKeyword::Auto))
+        return false;
+    /* ([dcl.spec.auto]/2: a parameter's is an invented template parameter) */
+    if (d.is(SyntaxKind::ParameterDeclaration))
+        return true;
+    return initializer.is(SyntaxKind::BraceOrEqualInitializer) &&
+           first_element(initializer.elements())
+               .is(PreprocessingOpOrPunc::Equal) &&
+           names_template_argument(last_element(initializer.elements()),
+                                   depth + 1);
 }
 
 /* whether no name in x names a template parameter or a type that depends

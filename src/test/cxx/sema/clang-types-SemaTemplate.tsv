@@ -932,6 +932,8 @@ D	371:5	int ()
 E	39:12-39:16	prvalue	bool	1
 E	47:12-47:22	prvalue	bool
 E	99:17-99:34	prvalue	bool	1
+E	128:17-128:19	prvalue	int	42
+E	129:31-129:32	lvalue	int
 E	203:15-203:44	prvalue	bool	1
 E	203:16-203:44	prvalue	bool	0
 E	230:17-230:18	prvalue	int	1
@@ -1160,7 +1162,10 @@ E	23:17-23:34	lvalue	const int
 E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
 E	23:38-23:39	prvalue	int	2
+E	24:17-24:34	lvalue	const int
+E	24:17-24:39	prvalue	bool	1
 E	24:22-24:27	-
+E	24:38-24:39	prvalue	int	1
 @	SemaTemplate/constraints.cpp	-std=c++20 -DDEPENDENT_OR
 D	11:40	const bool
 D	12:39	const bool
@@ -1186,7 +1191,10 @@ E	23:17-23:34	lvalue	const int
 E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
 E	23:38-23:39	prvalue	int	2
+E	24:17-24:34	lvalue	const int
+E	24:17-24:39	prvalue	bool	1
 E	24:22-24:27	-
+E	24:38-24:39	prvalue	int	1
 @	SemaTemplate/constructor-template.cpp	-std=gnu++17
 D	19:6	void (int, float)
 D	113:6	void ()
@@ -3564,7 +3572,10 @@ E	179:17-179:30	prvalue	<bound member function type>
 E	179:17-179:32	prvalue	int	0
 E	179:17-179:37	prvalue	bool	1
 E	179:36-179:37	prvalue	int	0
+E	266:17-268:8	prvalue	bool
+E	266:17-268:17	prvalue	bool
 E	268:6-268:7	prvalue	int	0
+E	268:12-268:17	prvalue	bool	0
 E	278:21-278:22	prvalue	int	0
 E	279:17-279:43	prvalue	bool	1
 E	279:30-279:31	lvalue	int ()

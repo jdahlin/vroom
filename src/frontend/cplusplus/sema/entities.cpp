@@ -344,6 +344,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     typeid_objects.clone_from(base.typeid_objects);
     parameter_objects.clone_from(base.parameter_objects);
     pass_object_size_seen = base.pass_object_size_seen;
+    noescape_parameters = base.noescape_parameters;
     friends.clone_from(base.friends);
     using_accesses.clone_from(base.using_accesses);
     using_conversions.clone_from(base.using_conversions);
@@ -643,6 +644,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
         base.explicitly_specialized_enumerations);
     deferred_member_enums.clone_from(base.deferred_member_enums);
     defining_deferred_enum = base.defining_deferred_enum;
+    deferred_static_initializers.clone_from(base.deferred_static_initializers);
     partial_arguments = base.partial_arguments;
     partial_arguments_taken = base.partial_arguments_taken;
     specialized_arguments = base.specialized_arguments;

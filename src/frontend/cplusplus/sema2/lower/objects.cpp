@@ -84,6 +84,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
              !is_half(wide_kind(vector->element()))) ||
             (layout->size != 16 && layout->size != 8 && !wide))
             return false;
+        /* [impl.clang] SysV's <1 x double>, as GCC's, is of class MEMORY */
+        if (back_end.target() == vir::Target::X8664linux && layout->size == 8 &&
+            scalar_of(vector->element()) == Scalar::F64) {
+            out.append({.offset = base, .memory = true});
+            return true;
+        }
         out.append({.offset = base,
                     .scalar = Scalar::I64,
                     .vector = static_cast<uint8_t>(layout->size)});

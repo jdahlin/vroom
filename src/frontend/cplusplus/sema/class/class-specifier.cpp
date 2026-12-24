@@ -1741,6 +1741,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     /* [dcl.meaning]: a class whose members are all declared and only
        whose member function bodies are ill-formed is a complete class
        the declarations after it use ([impl.clang] clang recovers) */
+    const bool members_declared = bodies_only_ill_formed;
     bodies_only_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;
     if (result == AnalysisResult::WellFormed || bodies_only_ill_formed) {
@@ -1774,6 +1775,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 result = worse(result, implicit);
         }
     }
+    /* (and one whose implicit constructor's definition is ill-formed) */
+    bodies_only_ill_formed =
+        members_declared && result == AnalysisResult::IllFormed;
     /* [impl.clang] one policy, on a polymorphic class with no polymorphic
        base */
     if (ptrauth_policies > 1 && result == AnalysisResult::WellFormed)
@@ -2691,16 +2695,17 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
         (k.instantiation &&
          entity_table[specialized_template(declared)].access_unchecked))
         return true;
+    /* [namespace.udecl]/19: a member naming's own using-declaration names
+       has that declaration's access there, whatever the base's */
+    Access by_using = Access::Public;
+    if (name && naming != declared &&
+        entity_table.bound_by_using_access(naming, name, by_using))
+        return accessible_at_here(naming, by_using);
     if (accessible_at_here(naming,
                            access_as_member_of(naming, declared, access, name)))
         return true;
     if (naming == declared)
         return false;
-    /* [namespace.udecl]/19: a member naming's own using-declaration names
-       has that declaration's access there, whatever the base's */
-    Access by_using = Access::Public;
-    if (name && entity_table.bound_by_using_access(naming, name, by_using))
-        return accessible_at_here(naming, by_using);
     for (sema::Base base_index : naming.bases()) {
         const sema::Class of = class_of(base_index.type());
         bool ambiguous = false;
@@ -3841,29 +3846,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
         const Optional<sema::Declared> e = last_declared;
         if (e && entity_table[*e].kind == Entity::Kind::Variable &&
             !entity_table[*e].nonstatic_member) {
-            /* [temp.inst]/3: the implicit instantiation of a class does not
-               instantiate its static data members' definitions; a constexpr
-               or inline one's in-class initializer is analysed when the
-               member is used (clang), so one that is ill-formed makes
-               the specialization no worse (libc++'s
-               basic_format_string<wchar_t, ...>::__handles_); the member
-               stays undefined */
-            const bool lazy =
-                instantiation_depth && !explicitly_instantiating &&
-                literal_type(entity_table[*e].type) == Constness::Constant &&
-                (s.constexpr_ || s.inline_);
-            size_t refusals_before = unsupported.size();
-            AnalysisResult analysed = AnalysisResult::WellFormed;
-            {
-                DiagnosticsSuppressedIf hush(diagnostics, lazy);
-                analysed = static_member_initializer(d, variable_of(e->index()),
-                                                     initializer, s);
-            }
-            if (lazy && analysed == AnalysisResult::IllFormed) {
-                unsupported.resize(refusals_before);
+            const sema::Variable member = variable_of(e->index());
+            if (defer_static_initializer(d, member, initializer, s))
                 return AnalysisResult::WellFormed;
-            }
-            return analysed;
+            return static_member_initializer(d, member, initializer, s);
         }
         if (e && entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].pure)

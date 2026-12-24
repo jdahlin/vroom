@@ -276,8 +276,12 @@ bool ItaniumMangler::type_argument_of_constraint(sema::Declared t,
                     analysis.class_or_none(constraint_members), alone))
             return constraint_written_type(t, alias_type_id);
     if (!a.is_token()) {
+        const size_t before = enc.position().bytes;
         if (constraint_written_type(t, written))
             return true;
+        /* (a type the mangler has no rule for, no expression) */
+        if (enc.position().bytes != before)
+            return false;
         enc.write(Terminal::XTemplateArgExpression);
         if (!expression_of_constraint(t, a))
             return false;
@@ -399,29 +403,131 @@ bool ItaniumMangler::type_constraint(sema::Declared t, SyntaxElement q)
     /* C and C<>: the concept's name alone */
     if (!named.arguments())
         return name(found.value());
+    return template_id_of_constraint(t, found.value(), q);
+}
+
+/* the template-id q written in t's requires-clause, of the concept or
+   variable template found */
+bool ItaniumMangler::template_id_of_constraint(sema::Declared t,
+                                               sema::Declared found,
+                                               SyntaxElement q)
+{
     /* (a substituted template-prefix of a namespace's member is still a
        nested-name's) */
-    const sema::Scope scope = analysis.entity_table[found.value()].enclosing;
+    const sema::Scope scope = analysis.entity_table[found].enclosing;
     bool wrapped = !scope.is_global() && !is_std(scope);
     /* [abi:mangle.name] <name> ::= <unscoped-template-name> <template-args>
        or <nested-name> ::= N <template-prefix> <template-args> E, the
        template-prefix the concept's prefix and name, or its substitution */
     if (wrapped)
         enc.write(Terminal::NNestedName);
-    if (!substitution(found.value())) {
+    if (!substitution(found)) {
         if (wrapped) {
-            if (!prefix(scope) || !unqualified_name(found.value()))
+            if (!prefix(scope) || !unqualified_name(found))
                 return false;
-        } else if (!unscoped_name(found.value())) {
+        } else if (!unscoped_name(found)) {
             return false;
         }
-        add_candidate(found.value());
+        add_candidate(found);
     }
     if (!template_args_of_constraint(t, q))
         return false;
     if (wrapped)
         enc.write(Terminal::EEnd);
     return true;
+}
+
+/* [impl.clang] whether what is written in t's requires-clause names a
+   template parameter, or a member of a class template's specialization that
+   may depend on one: an alias of a type that names neither does not */
+bool ItaniumMangler::constraint_depends(sema::Declared t, SyntaxElement written,
+                                        unsigned depth) const
+{
+    if (!written.is_node())
+        return depends_in_constraint(t, written.token(), depth);
+    const TokenIndex end = written.end_token();
+    for (TokenIndex k = written.first_token(); k < end; k++)
+        if (depends_in_constraint(t, k, depth))
+            return true;
+    return false;
+}
+
+bool ItaniumMangler::depends_in_constraint(sema::Declared t, TokenIndex k,
+                                           unsigned depth) const
+{
+    const uint32_t id = analysis.token_identifier(k);
+    /* (a member named after its qualifier: the qualifier's names tell) */
+    if (!id || analysis.token_is_qualified(k))
+        return false;
+    if (analysis.constraint_parameter(analysis.template_name_of(t), k) ||
+        analysis.function_parameter_position(analysis.template_name_of(t), k))
+        return true;
+    if (requirement_parameters)
+        for (size_t i = 0; i < requirement_parameters->size(); i++)
+            if ((*requirement_parameters)[i].name == id)
+                return true;
+    /* (an alias template's parameter: what it is bound to may depend) */
+    for (const auto &b :
+         analysis.written_bindings.run(written_first, written_count))
+        if (b.identifier == id)
+            return true;
+    const Optional<sema::Class> members =
+        analysis.class_or_none(constraint_members);
+    Optional<sema::Declared> named;
+    if (members)
+        named = members->scope().bound(analysis.token_identifier(k));
+    if (!named)
+        named = analysis.constraint_name(analysis.declaring_scope(t), k);
+    if (!named)
+        return false;
+    const Entity &x = analysis.entity_table[named];
+    if (x.enclosing.is_global() ||
+        !analysis.entity_table[x.enclosing].instantiation)
+        return false;
+    if (x.kind != Entity::Kind::TypedefName || !x.first_declaration ||
+        depth > 8)
+        return true;
+    const SyntaxElement aliased = analysis.aliased_type(
+        analysis.entity_table.declaration(x.first_declaration).node);
+    return !aliased || constraint_depends(t, aliased, depth + 1);
+}
+
+/* [impl.clang] a variable template's template-id in a requires-clause, none
+   of whose arguments depends on a template parameter: the specialization is
+   known, and named by its symbol, L _Z <encoding> E.  scope is its
+   qualifier's namespace; None: another template-id */
+ItaniumMangler::Form
+ItaniumMangler::known_specialization_of_constraint(SyntaxElement id,
+                                                   EntityIndex scope)
+{
+    const sema::Declared t = analysis.declared_of(encoding_template);
+    const SimpleTemplateIdTemplateId written = template_id_written(id);
+    if (!written || !written.name().is_identifier())
+        return Form::None;
+    Optional<sema::Declared> found;
+    if (scope)
+        found = analysis.constraint_member(analysis.scope_at(scope),
+                                           written.name().token());
+    else
+        found = analysis.constraint_name(analysis.declaring_scope(t),
+                                         written.name().token());
+    if (!analysis.names_variable_template(found))
+        return Form::None;
+    const sema::Scope home = analysis.entity_table[found].enclosing;
+    if (!home.is_global() &&
+        analysis.entity_table[home].kind != Entity::Kind::NamespaceEntity)
+        return Form::None;
+    OwnedArray<SyntaxElement> arguments;
+    template_arguments_written(id, arguments);
+    for (SyntaxElement a : arguments)
+        if ((!a.is(SyntaxKind::TypeId) && !written_argument_is_primary(a)) ||
+            constraint_depends(t, a, 0))
+            return Form::None;
+    enc.write(Terminal::LZExternalName);
+    if (!template_id_of_constraint(t, found.value(), id))
+        return Form::Failed;
+    enc.write(Terminal::EEnd);
+    return Form::Mangled;
 }
 
 /*
@@ -437,17 +543,20 @@ bool ItaniumMangler::type_constraint(sema::Declared t, SyntaxElement q)
  * L-1 as a non-negative number, then __ for the first parameter or _, the
  * parameter-2 number and _.
  *
- * L the number of class templates t is a member of (0: T_); a parameter
- * of another level is a candidate of its own, not the type T_ names.
+ * L the number of class templates the parameter's own is a member of (0:
+ * T_); a parameter of another level is a candidate of its own, not the type T_ names.
  */
 bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
                                                   sema::Declared parameter)
 {
     const Entities &table = analysis.entity_table;
     uint64_t level = constraint_level(analysis.declared_of(t));
-    if (!level ||
-        !analysis.constraint_parameter_is_own(
-            analysis.template_name_of(t), analysis.declared_of(parameter))) {
+    const bool own = analysis.constraint_parameter_is_own(
+        analysis.template_name_of(t), analysis.declared_of(parameter));
+    if (level && !own)
+        level = analysis.enclosing_parameter_level(
+            analysis.template_name_of(t), analysis.declared_of(parameter));
+    if (!level) {
         /* [abi:mangling-compression] a template template-parameter named
            as an argument is a candidate, the one its specializations'
            <template-template-param> adds */
@@ -468,7 +577,7 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
         }
         /* [impl.clang] a candidate apart from the own parameter's T_ when
            only one of the two is a pack */
-        if (level &&
+        if (!own &&
             analysis.outer_parameter_clashes(analysis.template_name_of(t),
                                              analysis.scope_at(parameter))) {
             if (!substitution(parameter)) {
