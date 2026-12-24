@@ -96,10 +96,18 @@ by its effect, whoever found it and however sure it is.
   (`codegen_body_flags`).
 - [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows"); the
   first analysis compiles it.  Each operation makes a temporary object (`Lowering::continues_chain`).
-- [ ] **R24-105 [P] C++: a static member function of a local class in a conversion function is never emitted**, by the
-  default analysis: `struct J { operator int() { struct L { static void s(int) {} }; L::s(1); return 0; } };` calls the weak
-  undefined `_ZN1J1L1sEi`, so the program links and jumps to 0 when it runs.  The symbol lacks the function
-  (`_ZZN1JcviEvEN1L1sEi`) too.  `-fsema2` is right.  *Validate:* a `cxx/run` program.
+- [ ] **R24-108 [R] C++: a template sees private members that only its user may name**, in both analyses.  With
+  `template <class T, class = void> struct Sees { static constexpr int v = 0; };`, a partial specialization for
+  `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
+  clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
+  the place that asked.  *Validate:* a `cxx/run` program whose value tells.
+- [ ] **R24-109 [R] sema2: a closure in a variable template's initializer is numbered as the unit's own**:
+  `template <class T> inline auto v = [](T x) { return x; };` gives a local `v<int>` and a closure called `$_0`, one object in
+  each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
+- [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
+  `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
+  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Reported by a reviewer,
+  not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 

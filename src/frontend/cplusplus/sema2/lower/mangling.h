@@ -243,6 +243,11 @@ class Mangler
     /* a trial encoding finds what tags are written: no name has any from
        its type in it */
     bool finding_tags = false;
+    /* whether the type of the entity being encoded has tags: [impl.clang]
+       its function's signature is then written once, without derived tags of
+       the functions that it names, and kept */
+    bool type_tagged = false;
+    bool plain_signature = false;
     /* the entity's encoding, or in `local_to` (local_symbol) its name there */
     void find_derived_tags(Declaration entity, Optional<Function> local_to);
     void encoding_with_tags(Declaration entity);

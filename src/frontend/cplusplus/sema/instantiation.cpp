@@ -2603,7 +2603,10 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     const sema::VariableDeclaration e = new_variable(t.name, t.enclosing);
     e.declare_type(type);
     e.declare_linkage(t.linkage_of_name);
-    if (s.static_ || type_without_external_linkage(type))
+    /* ([basic.link]/3.1: static gives internal linkage at namespace scope; a
+       static data member template has its class's) */
+    if ((s.static_ && !is_class_entity(t.enclosing)) ||
+        type_without_external_linkage(type))
         e.declare_linkage(Entity::Linkage::Internal);
     /* ([temp.expl.spec]/12: an explicit specialization's as declared) */
     /* ([dcl.constexpr]/1: a static data member declared constexpr is

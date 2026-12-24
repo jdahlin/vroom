@@ -589,16 +589,18 @@ void SemanticAnalysis::declare_new_entity(
        linkage" type's, which [impl.clang] clang gives internal linkage */
     bool unnamed_type = false;
     if (kind == Entity::Kind::Variable &&
-        implied == Entity::Linkage::External && unnamed_class_object(type)) {
+        implied == Entity::Linkage::External && unnamed_class_object(type) &&
+        type_without_external_linkage(type, true)) {
         implied = Entity::Linkage::Internal;
         unnamed_type = true;
     }
     /* [impl.clang] a function or variable whose type is made of a
        class or enumeration of an unnamed namespace cannot be named in
-       another translation unit: its symbol is local */
+       another translation unit: its symbol is local; one of a local class
+       or closure type of an inline function can (VisibleNoLinkage) */
     if ((kind == Entity::Kind::Variable || kind == Entity::Kind::Function) &&
         implied == Entity::Linkage::External && !c_language &&
-        type_without_external_linkage(type)) {
+        type_without_external_linkage(type, true)) {
         implied = Entity::Linkage::Internal;
         unnamed_type = true;
     }

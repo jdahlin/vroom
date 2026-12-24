@@ -4963,7 +4963,6 @@ SemanticAnalysis::member_function_definition(sema::Class c,
                 "a conversion function body that is neither plain nor deleted");
         function_parameters.clear();
         function_empty_pack = 0;
-        ScopedValue in_class(defining_class, c);
         return analyse_any_function_body(definition, body);
     }
     bool constexpr_specified = false, body_virtual = false,

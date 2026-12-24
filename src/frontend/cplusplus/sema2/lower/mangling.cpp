@@ -530,6 +530,7 @@ void Mangler::mangled_name(Declaration entity)
 void Mangler::encoding(Declaration entity)
 {
     Restore<Optional<Declaration>> outer(derived_for);
+    Restore<bool> outer_type(type_tagged);
     OwnedArray<Name> outer_tags = std::move(derived_tags);
     find_derived_tags(entity, none_value);
     encoding_with_tags(entity);
@@ -568,6 +569,7 @@ void Mangler::encoding_with_tags(Declaration entity)
         }
     name(entity);
     if (auto function = entity.as_function()) {
+        Restore<bool> plain(plain_signature, plain_signature || type_tagged);
         enable_if_qualifier(*function);
         bare_function_type(*function);
         /* ([impl.clang]: an explicit specialization of a class template's
@@ -666,6 +668,7 @@ void Mangler::specialization_encoding(Specialization specialization,
     template_args(specialization, constrained);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
+    Restore<bool> plain(plain_signature, plain_signature || type_tagged);
     enable_if_qualifier(made);
     /* (a generic closure type's: its pattern is the operator()'s) */
     if (named.name().is_conversion() && !pattern.name().is_conversion()) {
@@ -1625,7 +1628,8 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
 {
     derived_tags.clear();
     derived_for = none_value;
-    if (finding_tags)
+    type_tagged = false;
+    if (finding_tags || plain_signature)
         return;
     Optional<Type> of;
     Optional<Specialization> made;
@@ -1664,6 +1668,7 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     }
     out->n = bytes;
     candidates.truncate(seen);
+    type_tagged = true;
     derived_tags.clear();
     for (Name tag : of_type) {
         bool present = false;
