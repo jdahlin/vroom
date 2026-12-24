@@ -750,7 +750,21 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 - [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
   1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
   insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
+  The review of #1589 measured this loop faster on our lanes too, at every alignment of the code
+  (0.95 to 1.06 cycles an element, scalar 1.10 to 1.60); the first measurement found them equal
+  (0.24 ns), and `o[3 * i] = a[2 * i] * 2` slower on lanes or equal.
   Validated by `residue` of `test/vcc/vir_vector_stride.c` in `vir-x86`'s `vectorized` list.
+- [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
+  5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
+  1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all
+  values once for each preheader.
+- [ ] **`-g` changes the code of nested loops**: `.text` differed in 4 of 8 random programs (review
+  of #1589, not reproduced since).  Validated by `.text` with and without `-g`.
+- [ ] **C: an `always_inline, target("avx2")` function passed by its address to an `always_inline`
+  wrapper is an error** in a caller without AVX; clang calls it (review of #1589, not reproduced
+  since).  C++ does: `cxx/run/always-inline-target-by-address`.
+- [ ] **`x < 1.0` with a quiet NaN raises no `FE_INVALID`** with strict floating-point exceptions
+  (review of #1589, not reproduced since).
 - [ ] **`-mstrict-align` on arm64 only keeps the optimizer from widening**: `merge-stores` and
   `pair-stores` respect it, but the lowering copies a 4-aligned `struct { int a, b, c, d; }` with
   `ldr x16`/`str x16`, and an 8-byte load of claimed alignment 1 is one `ldr`, at every level

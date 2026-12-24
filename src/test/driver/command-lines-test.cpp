@@ -91,7 +91,7 @@ template <size_t N> int run(const char *const (&words)[N])
     std::array<char *, N + 2> argv{};
     std::array<char, 5> name{"v++"};
 
-    for (const char *old : {"a.o", "b.o", "c.o", "x.o", "x.d", "out", "messages"})
+    for (const char *old : {"a.o", "b.o", "c.o", "r.o", "x.o", "x.d", "out", "messages"})
         remove_here(old);
     argv[0] = name.data();
     for (size_t i = 0; i < N; i++)
@@ -162,6 +162,9 @@ void several_inputs()
     CHECK(contains("c.o", "in_c"));
     CHECK(run({LINUX, "-c", "-x", "c++", "-x", "none", "a.c"}) == 0);
     CHECK(object_machine("a.o") == machine_x64 && !contains("a.o", "_Z4in_av"));
+    CHECK(run({LINUX, "-c", "-x", "rust", "r.txt", "-x", "none", "a.c"}) == 0);
+    CHECK(contains("r.o", "in_r") && contains("a.o", "in_a"));
+    CHECK(run({LINUX, "-c", "r.rs"}) == 0 && contains("r.o", "in_r"));
     CHECK(run({LINUX, "-c", "-xfoo", "a.c"}) != 0);
     CHECK(contains("messages", "language not recognized: 'foo'"));
     CHECK(object_machine("a.o") == 0);
@@ -209,6 +212,43 @@ void targets()
     }
 }
 
+int no_linker(int, char **, void *)
+{
+    CHECK(!"the linker is not reached");
+    return 1;
+}
+
+/* a --sysroot with Rust's library is looked past for the C one only where a
+   Rust crate is linked */
+void rust_sysroot()
+{
+    std::array<char, 4096> path{}, option{};
+
+    for (const char *part : {"rust", "rust/lib", "rust/lib/rustlib"}) {
+        snprintf(path.data(), path.size(), "%s/%s", directory, part);
+        port::path_make_directory(path.data());
+    }
+    snprintf(option.data(), option.size(), "--sysroot=%s/rust", directory);
+    for (const char *source : {"a.c", "a.o"}) {
+        std::array<char *, 6> argv{};
+        std::array<const char *, 5> words = {"v++", option.data(), source, "-o",
+                                             "x"};
+
+        for (size_t i = 0; i < words.size(); i++)
+            argv[i] = const_cast<char *>(
+                words[i]); // const_cast: the driver only reads its arguments
+        driver::Environment environment = {.cwd = directory,
+                                           .outfd = create_here("out"),
+                                           .errfd = create_here("messages")};
+        CHECK(driver::linux_link_run(static_cast<int>(words.size()),
+                                     argv.data(), &environment, no_linker,
+                                     nullptr) != 0);
+        port::file_close(environment.outfd);
+        port::file_close(environment.errfd);
+        CHECK(contains("messages", "no GCC installation"));
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -221,9 +261,12 @@ int main(int argc, char **argv)
     port::path_make_directory(directory); /* (it may be there) */
     write_text("a.c", "int in_a(void) { return 1; }\n");
     write_text("b.c", "int in_b(void) { return 2; }\n");
+    write_text("r.txt", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
+    write_text("r.rs", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
     write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
     several_inputs();
     targets();
+    rust_sysroot();
     return check_failures != 0;
 }

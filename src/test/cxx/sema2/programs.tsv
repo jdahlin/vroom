@@ -1327,6 +1327,7 @@ folded-array-bound	compiles
 for-range-attribute	compiles
 forced-include-names	compiles
 forward-template-hides-used-class	compiles
+fp-exceptions-later-clause	compiles
 fp-pragma-list-initialization	compiles
 friend-aggregate-private-constructor	compiles
 friend-base-injected-class-name	compiles
@@ -3212,6 +3213,7 @@ temp.deduct.requires-missing-member-template	compiles
 temp.deduct.type-auto-pointer-parameter	compiles
 temp.deduct.type-pack-from-two-parameters	compiles
 temp.dep-member-alias-of-alias-template	compiles
+temp.dep-members-of-known-objects	compiles
 temp.dep.candidate-adl-only-statement-call	compiles
 temp.dep.candidate-late-associated-body-in-header	compiles
 temp.dep.candidate-late-associated-call	compiles
@@ -3370,6 +3372,7 @@ temp.variadic-class-braced-list-expansion	compiles
 temp.variadic-dedup-pack	compiles
 temp.variadic-expansion-in-class-list	compiles
 temp.variadic-expansion-in-initializer-list	compiles
+temp.variadic-implied-checks-of-expansion	compiles
 temp.variadic-inner-expansion-of-a-call-pattern	compiles
 temp.variadic-lambda-pack-shadows-outer-pack	compiles
 temp.variadic-nontype-param-pack-expansion	compiles

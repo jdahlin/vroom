@@ -1,0 +1,278 @@
+/*
+ * mangle.cpp: symbol names by Rust's v0 scheme (RFC 2603).  Without back
+ * references, which only make a name shorter, and without a crate's
+ * disambiguator, which rustc hashes from what cargo tells it.
+ */
+#include <stdio.h>
+
+#include <array>
+
+#include "lower.h"
+
+namespace rust
+{
+
+class Mangler
+{
+  public:
+    Mangler(Program &of, OwnedArray<char> &to)
+        : program(of), unit(of.unit), out(to)
+    {
+    }
+    void function(Type *definition);
+    void item(char name_space, Name name, const Module &in);
+
+  private:
+    void write(const char *text)
+    {
+        for (const char *c = text; *c; c++)
+            out.append(*c);
+    }
+    void identifier(const char *text, uint32_t length);
+    void crate(const Module &root);
+    void module(const Module &m);
+    void type(Type *t);
+    void path(Name name, const Module &in, List<Type *> arguments);
+    void trait(const TraitRef &t);
+
+    Program &program;
+    Unit &unit;
+    OwnedArray<char> &out;
+};
+
+/* its length, and _ between a digit or _ and that */
+void Mangler::identifier(const char *text, uint32_t length)
+{
+    std::array<char, 16> number{};
+    snprintf(number.data(), number.size(), "%u", length);
+    write(number.data());
+    if (length && ((*text >= '0' && *text <= '9') || *text == '_'))
+        out.append('_');
+    for (uint32_t i = 0; i < length; i++)
+        out.append(text[i]);
+}
+
+/* the crate's name is its file's */
+void Mangler::crate(const Module &root)
+{
+    out.append('C');
+    if (root.in_core) {
+        identifier("core", 4);
+        return;
+    }
+    const char *base = unit.sources[unit.main_source].path;
+    for (const char *c = base; *c; c++)
+        if (*c == '/')
+            base = c + 1;
+    OwnedArray<char> name;
+    for (const char *c = base; *c && *c != '.'; c++) {
+        bool is_word = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
+                       (*c >= '0' && *c <= '9');
+        if (is_word)
+            name.append(*c);
+        else
+            name.append('_');
+    }
+    identifier(name.data(), name.size());
+}
+
+/* a module's path.  An item in a function's block is named as one in the n-th
+   closure of the module: NC, the module, s, n in base 62, _, no name */
+void Mangler::module(const Module &m)
+{
+    if (!m.parent) {
+        crate(m);
+        return;
+    }
+    if (!m.is_block) {
+        item('t', m.name, *m.parent);
+        return;
+    }
+    if (!m.number) {
+        module(*m.parent);
+        return;
+    }
+    out.append('N');
+    out.append('C');
+    module(*m.parent);
+    out.append('s');
+    std::array<char, 8> digits{};
+    size_t n = 0;
+    for (uint32_t left = m.number; left; left /= 62)
+        digits[n++] = "0123456789abcdefghijklmnopqrstuvwxyz"
+                      "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[left % 62];
+    while (n)
+        out.append(digits[--n]);
+    write("_0");
+}
+
+/* N, a namespace (v a value, t a type), the module, a name */
+void Mangler::item(char name_space, Name name, const Module &in)
+{
+    out.append('N');
+    out.append(name_space);
+    module(in);
+    identifier(unit.text_of(name), static_cast<uint32_t>(unit.length_of(name)));
+}
+
+/* a type's path, with the arguments of a generic one */
+void Mangler::path(Name name, const Module &in, List<Type *> arguments)
+{
+    if (!arguments.empty())
+        out.append('I');
+    item('t', name, in);
+    for (Type *argument : arguments)
+        type(argument);
+    if (!arguments.empty())
+        out.append('E');
+}
+
+void Mangler::type(Type *t)
+{
+    switch (t->kind) {
+    case Type::Kind::Bool:
+        out.append('b');
+        return;
+    case Type::Kind::Character:
+        out.append('c');
+        return;
+    case Type::Kind::Str:
+        out.append('e');
+        return;
+    case Type::Kind::Never:
+    case Type::Kind::Parameter:
+    case Type::Kind::Unknown:
+        out.append('z');
+        return;
+    case Type::Kind::Integer: {
+        /* by size: i8, i16, i32, i64, isize */
+        constexpr auto of_signed = std::to_array({'a', 's', 'l', 'x', 'i'});
+        constexpr auto of_unsigned = std::to_array({'h', 't', 'm', 'y', 'j'});
+        size_t at = 4;
+        for (size_t i = 0; i < 4 && !t->is_size; i++)
+            if (t->bits == 8 << i)
+                at = i;
+        if (t->is_signed)
+            out.append(of_signed[at]);
+        else
+            out.append(of_unsigned[at]);
+        return;
+    }
+    case Type::Kind::Float:
+        if (t->bits == 32)
+            out.append('f');
+        else
+            out.append('d');
+        return;
+    case Type::Kind::Tuple:
+        if (t->is_unit()) {
+            out.append('u');
+            return;
+        }
+        out.append('T');
+        for (Type *element : t->arguments)
+            type(element);
+        out.append('E');
+        return;
+    case Type::Kind::Array: {
+        std::array<char, 32> length{};
+        snprintf(length.data(), length.size(), "j%llx_",
+                 static_cast<unsigned long long>(t->length));
+        out.append('A');
+        type(t->element);
+        write(length.data());
+        return;
+    }
+    case Type::Kind::Slice:
+        out.append('S');
+        type(t->element);
+        return;
+    case Type::Kind::Reference:
+        if (t->is_mutable)
+            out.append('Q');
+        else
+            out.append('R');
+        type(t->element);
+        return;
+    case Type::Kind::Pointer:
+        if (t->is_mutable)
+            out.append('O');
+        else
+            out.append('P');
+        type(t->element);
+        return;
+    case Type::Kind::Function:
+        out.append('F');
+        for (Type *parameter : t->arguments)
+            type(parameter);
+        out.append('E');
+        type(t->element);
+        return;
+    case Type::Kind::Adt:
+        path(t->adt->name, *t->adt->module, t->arguments);
+        return;
+    case Type::Kind::Definition:
+        path(t->function->name, *t->function->module, {});
+        return;
+    }
+}
+
+void Mangler::trait(const TraitRef &t)
+{
+    path(t.trait->name, *t.trait->module,
+         {.items = t.arguments.items + 1, .count = t.arguments.count - 1});
+}
+
+/* M impl type, X impl type trait, Y type trait; then the function in it */
+void Mangler::function(Type *definition)
+{
+    const Function &f = *definition->function;
+    uint32_t outer = 0;
+    if (f.trait)
+        outer = f.trait->generics.count + 1;
+    else if (f.impl)
+        outer = f.impl->generics.count;
+    bool is_generic = definition->arguments.count > outer;
+    if (is_generic)
+        out.append('I');
+    if (!f.trait && !f.impl) {
+        item('v', f.name, *f.module);
+    } else {
+        Environment in = program.environment_of(definition);
+        write("Nv");
+        if (f.trait) {
+            out.append('Y');
+        } else {
+            if (in.trait)
+                out.append('X');
+            else
+                out.append('M');
+            module(*f.module);
+        }
+        type(in.self);
+        if (in.trait)
+            trait(in.trait);
+        identifier(unit.text_of(f.name),
+                   static_cast<uint32_t>(unit.length_of(f.name)));
+    }
+    for (uint32_t i = outer; i < definition->arguments.count; i++)
+        type(definition->arguments[i]);
+    if (is_generic)
+        out.append('E');
+}
+
+void mangle_function(Program &program, Type *definition, OwnedArray<char> &out)
+{
+    out.append('_');
+    out.append('R');
+    Mangler(program, out).function(definition);
+}
+
+void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out)
+{
+    out.append('_');
+    out.append('R');
+    Mangler(program, out).item('v', c.name, *c.module);
+}
+
+} // namespace rust

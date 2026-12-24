@@ -1,0 +1,21 @@
+trait-bounds.rs:44:5: error: the trait bound `A: Convert<i64>` is not satisfied [E0277]
+   44 |     converted(A);
+      |     ^
+trait-bounds.rs:45:5: error: the size for values of type `str` cannot be known at compilation time [E0277]
+   45 |     plain("text");
+      |     ^
+trait-bounds.rs:46:5: error: the trait bound `Half: Eq` is not satisfied [E0277]
+   46 |     total(Half(1.0));
+      |     ^
+trait-bounds.rs:47:5: error: type mismatch resolving `<u8 as Add>::Output == i32` [E0271]
+   47 |     added(1u8);
+      |     ^
+trait-bounds.rs:48:5: error: the trait bound `Holder<i32>: Clone` is not satisfied [E0277]
+   48 |     where_not(1);
+      |     ^
+trait-bounds.rs:49:13: error: the trait bound `A: Sided` is not satisfied [E0277]
+   49 |     let u = <A as Sided>::SIDES;
+      |             ^
+trait-bounds.rs:50:25: error: operator `==` cannot be applied to type `Vector` [E0369]
+   50 |     let e = Vector(1.0) == Vector(2.0);
+      |                         ^

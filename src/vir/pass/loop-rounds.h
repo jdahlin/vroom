@@ -311,8 +311,21 @@ inline void LoopRounds::instructions_add(vir::Editor &ed, uint32_t first,
             uint64_t k = 0;
 
             round_constant(f, step[j], &k);
-            k *= number + 1;
             vir::Insn constant = f->insns[step[j]];
+            /* the sum is the loop's, but a product cut to the type is not what it is made of:
+               adding that may wrap where the steps did not */
+            for (bool is_signed : {true, false}) {
+                const common::Int128 product =
+                    round_value(k, constant.type, is_signed) * (number + 1);
+                if (product == round_value(static_cast<uint64_t>(product),
+                                           constant.type, is_signed))
+                    continue;
+                if (is_signed)
+                    y.flags &= ~vir::VirInsnFlagNsw;
+                else
+                    y.flags &= ~vir::VirInsnFlagNuw;
+            }
+            k *= number + 1;
             constant.b = static_cast<uint32_t>(k);
             constant.c = 0;
             if (constant.type == vir::Type::I64)
