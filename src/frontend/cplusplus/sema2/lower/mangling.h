@@ -309,6 +309,11 @@ class Mangler
     Optional<Class> clause_class;
     /* the function whose enable_if is written */
     Optional<Function> condition_of;
+    /* what is written is a part of a type or an expression that encodable()
+       allowed */
+    bool is_encodable = false;
+    /* where the entity symbol() names is declared */
+    Optional<Location> named_at;
 };
 
 /* [abi:rtti-layout]: a type's <type> encoding, which its type_info holds

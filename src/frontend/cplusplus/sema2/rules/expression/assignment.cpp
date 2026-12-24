@@ -221,11 +221,6 @@ ExpressionRules::assignment_values(Location at,
         /* [over.match.oper]/4: no built-in candidate takes a class left
            operand, and a right one of class type that converts to none
            (built_in_converted) is no operand */
-        if (compound && (left.type().as_class() || right.type().as_class()) &&
-            (beyond_built_in(left) || beyond_built_in(right)))
-            return context.not_yet(at, "over.built",
-                                   "a built-in candidate of a vector or an "
-                                   "atomic type");
         if (compound && left.type().as_class())
             return context.ill_formed(
                 at, "over.match.oper", "no viable overloaded '{}'",

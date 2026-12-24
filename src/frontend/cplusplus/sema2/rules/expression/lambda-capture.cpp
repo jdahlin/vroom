@@ -212,10 +212,10 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
             entity.name());
         context.note(entity.where(), "'{}' declared here", entity.name());
         context.note(lambda.introducer, "lambda expression begins here");
-        if (lambda.outer && lambda.in_template)
-            return context.not_yet(lambda.introducer, "temp.inst",
-                                   "the instantiation of an ill-formed "
-                                   "lambda-expression");
+        /* (the body goes on) */
+        if (auto variable = entity.as_variable();
+            variable && !context.is_trapping())
+            return new (context) VariableName(at, *variable);
         return failed;
     }
     auto value = outside(at, entity, lambda);
@@ -646,7 +646,9 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
        corresponding class scope" */
     bool local = lambda.outer || lambda.enclosing ||
                  context.enclosing_return_type() ||
-                 context.enclosing_initializer_class();
+                 context.enclosing_initializer_class() ||
+                 /* [impl.clang] */
+                 context.in_member_declarator;
     if (capture_default && !local)
         return context.ill_formed(capture_default, "expr.prim.lambda.capture",
                                   "non-local lambda expression cannot have a "

@@ -763,6 +763,18 @@ bool Expression::from_parentheses() const
     return home->expressions[slot].parenthesized_aggregate;
 }
 
+bool Expression::lists_two_pointers() const
+{
+    if (argument_count() != 2 || argument(1).kind() != ExpressionKind::Literal)
+        return false;
+    uint32_t pointers = 0;
+    for (Declaration d : type().as_class()->members())
+        if (auto member = d.as_data_member();
+            member && member->type().as_pointer())
+            pointers++;
+    return pointers == 2 && argument(1).type().is_integral();
+}
+
 bool Expression::is_array_element() const
 {
     return home->expressions[slot].array_element;

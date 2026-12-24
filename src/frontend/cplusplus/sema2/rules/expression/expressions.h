@@ -607,7 +607,6 @@ class ExpressionRules
        type converted by their conversion functions; left as they are when no
        built-in candidate is viable */
     bool has_conversions(Expression operand);
-    bool beyond_built_in(Expression operand);
     Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
                                Expression &left, Optional<Expression> &right);
     Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
@@ -1142,7 +1141,8 @@ class ExpressionRules
     /* [expr.call]/7, [dcl.fct.default]/1: the argument of `called`'s
        parameter `i`, which the call does not give: its default, before
        the conversion to the parameter's type */
-    Analysed<Expression> default_argument_of(Function called, uint32_t i);
+    Analysed<Expression> default_argument_of(Function called, uint32_t i,
+                                             Location at);
     /* [expr.ref]/4: `object` as one of the class `member` is of */
     Expression to_member_class(Expression object, Declaration member);
 

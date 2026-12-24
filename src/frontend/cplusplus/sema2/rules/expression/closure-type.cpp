@@ -154,6 +154,10 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     if (auto function = call->as_function()) {
         Specializations published(context);
         published.instantiation(*function, Instantiation::Defining);
+        /* [temp.deduct]/9: "A lambda-expression appearing in a function type
+           or a template parameter is not considered part of the immediate
+           context" */
+        Diagnostics::Reported reported(context);
         if (Checked defined = templates.instantiate_body(
                 substitution, *function, *pattern.as_function());
             !defined)

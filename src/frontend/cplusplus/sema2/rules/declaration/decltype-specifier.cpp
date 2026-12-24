@@ -49,9 +49,7 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     if (context.scope().is_templated() &&
         context.scope().kind() != ScopeKind::Block &&
         e->kind() != ExpressionKind::Lambda && holds_lambda(*e))
-        return context.not_yet(operand, "temp.over.link",
-                               "decltype of an expression with a "
-                               "lambda-expression in a template");
+        return context.dependent_decltype(*e);
     /* (a lambda's return type or a redeclaration of such a type in a
        template is not yet what clang makes it) */
     if (context.scope().is_templated() &&

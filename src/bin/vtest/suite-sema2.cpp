@@ -205,7 +205,9 @@ static bool next_line_instantiation(const char *line)
     const char *end = strchr(line, '\n');
     const char *note = strstr(line, ": note: in instantiation of ");
     const char *evaluation = strstr(line, ": note: in evaluation of ");
+    const char *substituting = strstr(line, ": note: while substituting ");
     return (note && (!end || note < end)) ||
+           (substituting && (!end || substituting < end)) ||
            (evaluation && (!end || evaluation < end));
 }
 

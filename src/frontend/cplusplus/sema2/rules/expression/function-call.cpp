@@ -1927,7 +1927,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
         }
         /* (overload resolution chose it: the rest are defaulted) */
         if (at >= arguments.size()) {
-            auto given = default_argument_of(*called, at);
+            auto given = default_argument_of(*called, at, place);
             if (!given) {
                 failures.add(given);
                 if (context.is_trapping() || given.diagnosed())
@@ -2058,14 +2058,14 @@ static Optional<Function> made_from(Function f)
     return from->as_function();
 }
 
-Analysed<Expression> ExpressionRules::default_argument_of(Function called,
-                                                          uint32_t i)
+Analysed<Expression>
+ExpressionRules::default_argument_of(Function called, uint32_t i, Location at)
 {
     if (auto from = called.inherited_from())
-        return default_argument_of(*from, i);
-    uint32_t at = 0;
+        return default_argument_of(*from, i, at);
+    uint32_t position = 0;
     for (Parameter parameter : called.parameters()) {
-        if (at++ != i)
+        if (position++ != i)
             continue;
         /* [class.mem]/6: an instance made while a class around its template
            was incomplete: the template's, analysed since */
@@ -2077,6 +2077,29 @@ Analysed<Expression> ExpressionRules::default_argument_of(Function called,
                     written.where == parameter.where)
                     return TemplateRules(context).function_default_argument(
                         called, *written.default_argument);
+        /* (its analysis failed, and was reported) */
+        Optional<Class> of;
+        if (auto owner = called.scope().owner())
+            of = owner->as_class();
+        if (!parameter.default_argument && of && of->is_defined() &&
+            !context.argument_of)
+            return Failed{Failure::Diagnosed};
+        /* [impl.clang] */
+        if (!parameter.default_argument && context.argument_of &&
+            context.argument_of->function == called &&
+            context.argument_of->parameter == i)
+            return context.ill_formed(parameter.where, "dcl.fct.default",
+                                      "recursive evaluation of default "
+                                      "argument");
+        if (!parameter.default_argument && context.argument_of && of) {
+            Failed failed =
+                context.ill_formed(at, "dcl.fct.default",
+                                   "use of default argument to function '{}' "
+                                   "that is declared later in class '{}'",
+                                   called.name(), Declaration(*of));
+            context.note(parameter.where, "default argument declared here");
+            return failed;
+        }
         if (!parameter.default_argument)
             return context.not_yet(parameter.where, "dcl.fct.default",
                                    "a default argument used before it is "

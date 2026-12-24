@@ -456,7 +456,7 @@ Analysed<Expression> InitializationRules::reference_list_initialize(
    initializer list, and the std::initializer_list<E> object is constructed
    to refer to that array."  The object is modelled as the initialization
    of the library class's two members ([support.initlist]: a pointer and a
-   length) */
+   length, or, as Microsoft's, two pointers) */
 Analysed<Expression>
 InitializationRules::initializer_list_object(Class c, Type element,
                                              Expression list)
@@ -469,12 +469,26 @@ InitializationRules::initializer_list_object(Class c, Type element,
     Optional<PointerType> begin;
     if (members.size() == 2)
         begin = members[0].as_data_member()->type().as_pointer();
-    if (!begin || !members[1].as_data_member()->type().is_integral() ||
-        !(context.unqualified(begin->pointee()) ==
-          context.unqualified(element)))
-        return context.not_yet(at, "support.initlist",
-                               "a std::initializer_list of other members than "
-                               "a pointer and a length");
+    bool modelled =
+        begin && begin->pointee().is_const() &&
+        context.unqualified(begin->pointee()) == context.unqualified(element);
+    Type length = Type::fundamental(context.size_type());
+    if (modelled) {
+        Type second = members[1].as_data_member()->type();
+        if (second.is_integral())
+            length = second.unqualified();
+        else
+            modelled = second.unqualified() ==
+                       members[0].as_data_member()->type().unqualified();
+    }
+    /* [impl.clang] */
+    if (!modelled)
+        return context.ill_formed(
+            Declaration(c).where(), "support.initlist",
+            "'{}' layout not recognized. Must be a non-polymorphic class type "
+            "with no bases and two fields: a 'const E *' and either another "
+            "'const E *' or a 'std::size_t'",
+            Type::of_class(c));
     uint32_t count = list.argument_count();
     ScratchFrame<Expression> elements(context.scratch);
     Failures failures;
@@ -490,9 +504,8 @@ InitializationRules::initializer_list_object(Class c, Type element,
     }
     if (failures)
         return failures.failed();
-    Type pointer = begin->type().unqualified();
-    Type length = members[1].as_data_member()->type().unqualified();
     ScratchFrame<Expression> listed(context.scratch);
+    Type pointer = begin->type().unqualified();
     if (count == 0) {
         auto null = value_initialize(pointer, at);
         if (!null)

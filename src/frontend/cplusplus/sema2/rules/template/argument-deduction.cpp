@@ -438,7 +438,15 @@ TemplateRules::deduced_specialization(Template of,
                 {elements.data(), elements.size()}));
             continue;
         }
+        /* (an error outside the immediate context, [temp.deduct]/9) */
+        uint32_t errors = context.errors();
         auto given = argument_found(of, k, d, found.span());
+        if (context.errors() != errors)
+            context.note(of.where(),
+                         "in instantiation of default argument for '{}' "
+                         "required here",
+                         of.name());
+        note_substituting(of, deduced, errors);
         if (!given)
             return given.failure();
         if (!*given)
@@ -494,19 +502,26 @@ TemplateRules::deduced_specialization(Template of,
     }
     uint32_t errors = context.errors();
     auto made = function_specialization(of, found.span(), own);
-    if (called_at && context.errors() != errors && !context.is_trapping()) {
-        const char *how = "deduced";
-        for (Deduced argument : deduced)
-            if (argument.explicit_)
-                how = "explicitly-specified";
-        context.note(*called_at,
-                     "while substituting {} template arguments into function "
-                     "template '{}'",
-                     how, of.name());
-    }
+    note_substituting(of, deduced, errors);
     if (!made)
         return made.failure();
     return *made;
+}
+
+void TemplateRules::note_substituting(Template of,
+                                      const ScratchFrame<Deduced> &deduced,
+                                      uint32_t errors)
+{
+    if (!called_at || context.errors() == errors || context.is_trapping())
+        return;
+    const char *how = "deduced";
+    for (Deduced argument : deduced)
+        if (argument.explicit_)
+            how = "explicitly-specified";
+    context.note(*called_at,
+                 "while substituting {} template arguments into function "
+                 "template '{}'",
+                 how, of.name());
 }
 
 /* a non-type parameter's type, or those of a template
@@ -1764,6 +1779,13 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);
+    /* ([temp.expl.spec]/14: so the one written in the class template) */
+    else if (auto written = class_scope_specialization(*made.specialization());
+             written && written->constexpr_kind() != made.constexpr_kind()) {
+        made.declare_constexpr(context, written->constexpr_kind());
+        if (written->constexpr_kind() != ConstexprKind::None)
+            made.mark_inline(context);
+    }
     return Optional<Function>(made);
 }
 

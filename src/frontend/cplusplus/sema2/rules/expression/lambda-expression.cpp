@@ -21,7 +21,6 @@
 #include "../class/class-completion.h"
 #include "../declaration/coroutine-definition.h"
 #include "lambda.h"
-#include "../../context/encodable.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/unexpanded.h"
 #include "../class/special-members.h"
@@ -227,15 +226,6 @@ Checked LambdaRules::operator_constraints(
             !checked)
             return checked.failure();
     }
-    if (!constraints.joined)
-        return done;
-    Location at = lambda.introducer;
-    for (Optional<Expression> one :
-         {constraints.requires_clause, constraints.trailing})
-        if (one && !encodable(context, *one))
-            return context.not_yet(at, "abi:mangle.template-arg",
-                                   "a generic lambda whose constraint has this "
-                                   "expression");
     return done;
 }
 

@@ -127,7 +127,21 @@ void BuiltInCandidates::add_types(Expression value, Operand &types)
         return;
     }
     Type type = value.type().unqualified();
-    bool object = type.is_arithmetic() || type.as_pointer();
+    bool object = type.is_arithmetic() || type.as_pointer() || type.as_vector();
+    /* [ext:c11_atomic]: an atomic object is assigned to as it is, and is
+       read as a value of its value type */
+    if (auto atomic = type.as_atomic()) {
+        if (value.is_lvalue())
+            add_once(types.objects, context.reference_to(value.type(), true));
+        type = atomic->value().unqualified();
+        object = false;
+        if (type.is_integral()) {
+            add_once(types.arithmetic, type);
+            return;
+        }
+    }
+    if (type.as_vector())
+        add_once(types.vectors, type);
     /* [impl.clang]: _Float16 and __bf16 are no candidate's types; an operand
        of one takes the promoted types */
     if (is_half(type.fundamental_type()))
@@ -379,8 +393,21 @@ void BuiltInCandidates::binary(const Operand &l, const Operand &r)
         conditional(l, r);
         return;
     }
+    /* ([impl.clang]: for every pair of the operands' vector types, of an
+       operator that floating-point operands have too) */
     bool subscript = applied.op == PreprocessingOpOrPunc::LeftBracket;
     bool integral = integral_only(applied.op);
+    if (applied.op != PreprocessingOpOrPunc::Equal && !integral && !subscript &&
+        applied.op != PreprocessingOpOrPunc::Spaceship)
+        for (Type from : r.vectors) {
+            if (!applied.assigns)
+                for (Type to : l.vectors)
+                    add(to, from);
+            else
+                for (Type to : l.objects)
+                    if (referred_type(to).as_vector())
+                        add(to, from);
+        }
     /* the left parameter: a reference to an object it designates (/18-/22),
        or a type it converts to */
     const OwnedArray<Type> *assigned = &l.arithmetic;
@@ -390,7 +417,7 @@ void BuiltInCandidates::binary(const Operand &l, const Operand &r)
         for (Type to : *assigned)
             for (Type from : r.arithmetic) {
                 Type object = referred_type(to);
-                if (!object.as_pointer() &&
+                if (!object.as_pointer() && !object.as_vector() &&
                     (!integral || (!object.is_floating_point() &&
                                    !from.is_floating_point())))
                     add(to, from);

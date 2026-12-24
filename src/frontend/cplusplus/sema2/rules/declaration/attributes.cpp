@@ -308,6 +308,12 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("musttail", AttributeMeaning::Musttail, vendor,
          subject_bit(AttributeSubject::Statement), "return statements",
          "ext:clang_musttail"),
+    /* [impl.clang]: known from Visual Studio 2022 17.3 on, whose version only
+       Windows' target has; ignored on another */
+    rule("constexpr", AttributeMeaning::MsConstexpr,
+         scope_bit(Namespace::Other),
+         function | subject_bit(AttributeSubject::Statement),
+         "functions and return statements", "dcl.attr.grammar"),
     /* What the code generator or a call's rules do */
     request("noinline", SymbolRequest::Noinline),
     request("noipa", SymbolRequest::Noinline),
@@ -1105,6 +1111,17 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (subject == AttributeSubject::Statement)
             return done;
         return misplaced(context, a, r, named.text(), subject);
+    case AttributeMeaning::MsConstexpr:
+        if (subject != AttributeSubject::Function &&
+            subject != AttributeSubject::Declared &&
+            subject != AttributeSubject::Statement)
+            return context.ill_formed(a.name, r.subclause,
+                                      "'msvc::constexpr' attribute only "
+                                      "applies to {}",
+                                      r.applies_to);
+        if (!context.is_windows())
+            return done;
+        break;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
     case AttributeMeaning::Annotate:
@@ -1464,9 +1481,14 @@ Checked attributes(Context &context, SyntaxElement seq,
                        .effects = effects,
                        .failed = {}};
     syntax::each_attribute(seq, each);
-    if (each.failed)
-        return each.failed.failed();
-    return done;
+    if (!each.failed)
+        return done;
+    /* (an attribute reported is no attribute: what it is written on is
+       analysed without it) */
+    Failed failed = each.failed.failed();
+    if (failed.why == Failure::Diagnosed && !context.is_trapping())
+        return done;
+    return failed;
 }
 
 Checked same_abi_tag(Context &context, Declaration declared,

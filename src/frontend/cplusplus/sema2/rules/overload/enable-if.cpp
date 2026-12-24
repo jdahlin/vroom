@@ -271,7 +271,7 @@ EnableIfRules::unsatisfied(Location at, Function f,
             argument = arguments[i];
         } else {
             auto by_default =
-                ExpressionRules(context).default_argument_of(f, i);
+                ExpressionRules(context).default_argument_of(f, i, f.where());
             if (!by_default)
                 return by_default.failure();
             argument = *by_default;

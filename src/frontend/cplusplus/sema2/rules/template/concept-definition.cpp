@@ -21,7 +21,6 @@
 #include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
-#include "../../context/encodable.h"
 
 namespace cplusplus::sema2
 {
@@ -162,6 +161,9 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
     if (!syntax::constraint_operands(written, &and_, &operands) &&
         !syntax::expression_operands(written, &and_, &operands)) {
         ImpliedChecks implied(context, context.obligations);
+        /* [temp.pre]/9, [temp.concept]/6: "an unevaluated operand" */
+        Restore<uint32_t> operand_of(context.within.unevaluated,
+                                     context.within.unevaluated + 1);
         auto atom = ExpressionRules(context, true).expression(written);
         if (!atom)
             return atom;
@@ -230,9 +232,6 @@ Checked DeclarationRules::parameter_constraint(
     auto constraint = type_constraint(written, constrained);
     if (!constraint)
         return constraint.failure();
-    if (!encodable(context, *constraint))
-        return context.not_yet(written, "abi:mangle.template-arg",
-                               "a type-constraint with this argument");
     /* (the concept-id as written, which symbols name; what it implies is a
        part of the constraint only) */
     parameter.type_constraint = constraint->index();

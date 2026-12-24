@@ -50,6 +50,8 @@ class BuiltInCandidates
         OwnedArray<Type> arithmetic;
         OwnedArray<Type> pointers;
         OwnedArray<Type> member_pointers;
+        /* [ext:gnu_vector_size] */
+        OwnedArray<Type> vectors;
         OwnedArray<Type> enumerations;
         /* references to the arithmetic and pointer objects it designates */
         OwnedArray<Type> objects;

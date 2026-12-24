@@ -105,6 +105,8 @@ enum class AttributeMeaning : uint8_t {
     Convention,
     /* clang's musttail, of a return statement (statements.h) */
     Musttail,
+    /* Microsoft's constexpr, of a function or a return statement */
+    MsConstexpr,
     /* what it changes sema2 does not do yet */
     NotAnalysed,
 };

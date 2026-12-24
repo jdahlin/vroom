@@ -357,8 +357,8 @@ Analysed<Expression> InitializationRules::constructor_call(
         if (given)
             value = arguments[i];
         else
-            value =
-                ExpressionRules(context).default_argument_of(constructor, i);
+            value = ExpressionRules(context).default_argument_of(constructor, i,
+                                                                 at);
         if (!value) {
             failures.add(value);
             if (context.is_trapping() || value.diagnosed())

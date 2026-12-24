@@ -173,6 +173,10 @@ Checked TemplateRules::use(Function used, Location at)
        instantiation of it does; a return type to deduce is needed in it) */
     if (context.scope().is_templated() && !used.has_undeduced_return())
         return done;
+    /* ([impl.clang]: an object's call is at its parenthesis) */
+    if (used.name() ==
+        Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis))
+        at = context.within.callee_start.value_or(at);
     LinkageRules(context).use(used, at);
     LinkageRules(context).computed(used);
     Context::UsedInstantiation use{.function = used.index(),
@@ -272,8 +276,13 @@ Checked TemplateRules::define_at(Function used, Location at)
 {
     /* (reported once, with the use that instantiated it) */
     Instantiation before = used.instantiation();
+    uint32_t errors = context.errors();
     Checked defined = define(used);
-    if (defined || defined.failure().why != Failure::Diagnosed ||
+    /* (a body goes on after some errors) */
+    bool diagnosed = context.errors() != errors;
+    if (!defined)
+        diagnosed = defined.failure().why == Failure::Diagnosed;
+    if (!diagnosed ||
         (before != Instantiation::NotBegun && before != Instantiation::Used))
         return defined;
     note_requested(Declaration(used), at);
@@ -303,9 +312,10 @@ void TemplateRules::define_used()
                                              entity);
                 continue;
             }
+            uint32_t errors = context.errors();
             Checked defined = define_at(*entity.as_function(), used.at);
             /* each use that led to what failed is where it was requested */
-            if (!defined && defined.failure().why == Failure::Diagnosed)
+            if (context.errors() != errors)
                 for (uint32_t outer = used.within; outer;) {
                     Context::UsedInstantiation by =
                         context.used_instantiations[outer - 1];

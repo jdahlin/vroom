@@ -532,17 +532,6 @@ Checked DeclarationRules::explicit_function_specialization(
         if (auto made = chosen->specialization())
             for (TemplateArgument argument : made->arguments())
                 dependent = dependent || context.is_dependent(argument);
-        /* (their instantiations take the template's) */
-        if (auto made = chosen->specialization()) {
-            auto pattern = made->of().pattern();
-            if (pattern && pattern->as_function() &&
-                pattern->as_function()->constexpr_kind() !=
-                    chosen->constexpr_kind())
-                return context.not_yet(meaning->id, "temp.expl.spec",
-                                       "an explicit specialization in a class "
-                                       "template that is constexpr where its "
-                                       "template is not");
-        }
         if (dependent)
             return context.not_yet(meaning->id, "temp.expl.spec",
                                    "an explicit specialization in a class "

@@ -264,6 +264,10 @@ class TemplateRules
     Checked may_nest(Location at);
     /* "in instantiation of ... requested here", of a function `used` */
     void note_requested(Declaration used, Location at);
+    /* ... that substituting the arguments `deduced` for a call gave errors
+       since there were `errors` */
+    void note_substituting(Template of, const ScratchFrame<Deduced> &deduced,
+                           uint32_t errors);
     void define_used();
     /* [temp.inst]/11: the destructors and virtual functions of the class template
        specializations the program makes objects of */

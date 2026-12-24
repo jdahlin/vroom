@@ -26,6 +26,7 @@ struct StatementAttributes {
     SyntaxElement fallthrough;
     SyntaxElement other;
     SyntaxElement musttail;
+    SyntaxElement ms_constexpr;
     syntax::SyntaxAttribute assume{};
     bool several_assumptions = false;
 
@@ -46,6 +47,9 @@ struct StatementAttributes {
             assume = a;
             return;
         }
+        if (found && found->meaning == AttributeMeaning::MsConstexpr &&
+            !ms_constexpr)
+            ms_constexpr = a.name;
         if (!other && a.other)
             other = a.other;
         if (!other)
@@ -105,6 +109,11 @@ StatementRules::attributed_statement(AttributedStatement written)
                                          AttributeSubject::Statement);
             !checked)
             return checked.failure();
+    /* (the statement is analysed all the same) */
+    if (seen.ms_constexpr && !syntax::is_return(parts.statement))
+        context.ill_formed(seen.ms_constexpr, "dcl.attr.grammar",
+                           "'msvc::constexpr' attribute only applies to "
+                           "functions and return statements");
     /* ([dcl.attr.likelihood]/1's likely with unlikely in one
        attribute-specifier-seq is the parser's to reject: they change
        nothing generated here) */

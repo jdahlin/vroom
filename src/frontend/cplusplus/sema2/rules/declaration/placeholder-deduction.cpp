@@ -11,7 +11,6 @@
  * that depends on a template parameter is checked by each instantiation.
  */
 #include "declarations.h"
-#include "../../context/encodable.h"
 #include "../../context/specializations.h"
 #include "../overload/overloaded-address.h"
 #include "../expression/decltype-type.h"
@@ -573,9 +572,6 @@ Analysed<Type> DeclarationRules::constrained_auto(SyntaxElement written,
         type_constraint(TypeConstraint(written), Type::placeholder());
     if (!constraint)
         return constraint.failure();
-    if (!encodable(context, *constraint))
-        return context.not_yet(written, "abi:mangle.template-arg",
-                               "a type-constraint with this argument");
     return context.constrained_placeholder(base,
                                            constraint->written_variable());
 }

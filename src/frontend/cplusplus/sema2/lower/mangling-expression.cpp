@@ -9,6 +9,8 @@
  */
 #include "common/softfloat.h"
 #include "mangling.h"
+#include "../context/encodable.h"
+#include "../context/restore.h"
 #include "../model/type-trait.h"
 
 #include "common/fail.h"
@@ -767,6 +769,12 @@ void Mangler::measured(Expression e)
 
 void Mangler::expression(Expression e)
 {
+    if (!is_encodable && !encodable(context, e)) {
+        context.not_yet(e.where(), "abi:expressions",
+                        "this expression in a mangled name");
+        return;
+    }
+    Restore<bool> parts(is_encodable, true);
     switch (e.kind()) {
     case ExpressionKind::Literal:
         literal(e);

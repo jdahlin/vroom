@@ -2622,6 +2622,7 @@ sema2-key-function-inline-later	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-target-pragma	compiles
 sema2-list-initialization	compiles
+sema2-list-of-two-pointers	compiles
 sema2-literal-by-inherited-constructor	compiles
 sema2-literal-suffix-macro	compiles
 sema2-literal-type-copy-constructors	compiles

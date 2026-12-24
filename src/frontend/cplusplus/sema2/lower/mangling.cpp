@@ -218,6 +218,7 @@ void Mangler::type_name(Type of)
 
 void Mangler::symbol(Declaration entity)
 {
+    named_at = entity.where();
     if (auto variable = entity.as_variable();
         variable && variable->parameter_object()) {
         parameter_object_symbol(*variable);
@@ -2144,6 +2145,12 @@ static itanium::Builtin builtin(FundamentalType which)
  */
 void Mangler::type(Type written)
 {
+    if (named_at && !is_encodable && !encodable(context, written)) {
+        context.not_yet(*named_at, "abi:mangling-type",
+                        "this type in a mangled name");
+        return;
+    }
+    Restore<bool> parts(is_encodable, true);
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
     /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */

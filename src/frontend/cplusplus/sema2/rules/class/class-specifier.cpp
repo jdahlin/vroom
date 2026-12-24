@@ -2749,6 +2749,9 @@ uint32_t DeclarationRules::function_default_arguments(
             !(pending[next].function == Optional<Function>(function)))
             continue;
         ClosureIndex closures = context.next_closure();
+        Restore<Optional<Context::DefaultArgumentOf>> analysed(
+            context.argument_of,
+            Context::DefaultArgumentOf{.function = function, .parameter = i});
         /* (a recovery point) */
         if (auto value =
                 default_argument(pending[next].initializer, parameter.type))

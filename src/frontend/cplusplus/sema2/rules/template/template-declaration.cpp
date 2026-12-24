@@ -26,7 +26,6 @@
 #include "../../context/unexpanded.h"
 #include "class-deduction.h"
 #include "../class/access.h"
-#include "../../context/encodable.h"
 #include "../../context/specializations.h"
 #include <algorithm>
 #include <ranges>
@@ -81,9 +80,6 @@ static Checked explicitly_instantiated_class(Context &context, Class c,
                                              SyntaxElement at, bool definition);
 static Checked explicitly_instantiated_member(Context &context, Variable v,
                                               bool definition);
-static Checked function_template_alone(Context &context,
-                                       const DeclaratorMeaning &meaning,
-                                       const TemplateConstraints &constraints);
 static Checked static_outside_class(Context &context,
                                     const DeclSpecifiers &specifiers);
 static Checked template_default_arguments(Context &context,
@@ -555,8 +551,7 @@ DeclarationRules::member_function_template_declared(
     /* [class.static.mfct]: static, of its specializations */
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (specifiers.friend_ && !specifiers.typedef_ &&
-        specifiers.storage.kind == StorageClass::None && meaning->function &&
-        function_template_alone(context, *meaning, constraints))
+        specifiers.storage.kind == StorageClass::None && meaning->function)
         return friend_function_template(*meaning, region, parameters,
                                         constraints, specifiers, definition);
     if (specifiers.typedef_ || specifiers.friend_ ||
@@ -577,8 +572,6 @@ DeclarationRules::member_function_template_declared(
         return none_value;
     }
     if (!explicit_object_member(*meaning, static_, false))
-        return none_value;
-    if (!function_template_alone(context, *meaning, constraints))
         return none_value;
     if (!static_overload_allowed(*meaning, parameters, static_))
         return none_value;
@@ -1515,8 +1508,7 @@ void DeclarationRules::templated_simple_declaration(
                             "an initializer of a function declarator");
             return;
         }
-        if (!function_template_storage(specifiers) ||
-            !function_template_alone(context, *meaning, constraints))
+        if (!function_template_storage(specifiers))
             return;
         /* (the templated declarations are recovery points, as
            declaration()'s: a failure is reported, the next one analysed) */
@@ -2091,8 +2083,6 @@ void DeclarationRules::function_template_definition(
                         "no function");
         return;
     }
-    if (!function_template_alone(context, *meaning, constraints))
-        return;
     auto declared =
         function_template_named(*meaning, parameters, constraints, true);
     if (!declared && qualified_declarator &&
@@ -2176,44 +2166,6 @@ static bool same_parameter_types(ParameterList here, ParameterList there)
    that two different function template specializations have the same
    type": until their signatures are compared, a function template with
    parameters is analysed only as the first declaration of its name */
-/* [abi:expressions]: a dependent template argument of `type`
-   (through its compound types) that the mangler has no production for is
-   refused here, where the function template is declared, not met while
-   lowering (context/encodable.h) */
-static Checked signature_encodable(Context &context, Type type,
-                                   SyntaxElement at)
-{
-    if (encodable(context, type))
-        return done;
-    return context.not_yet(at, "abi:expressions",
-                           "a function template whose signature has this "
-                           "dependent expression");
-}
-
-static Checked function_template_alone(Context &context,
-                                       const DeclaratorMeaning &meaning,
-                                       const TemplateConstraints &constraints)
-{
-    if (Checked checked =
-            signature_encodable(context, meaning.type, meaning.id);
-        !checked)
-        return checked;
-    for (Parameter parameter : context.parameter_list(meaning.parameters))
-        if (Checked checked =
-                signature_encodable(context, parameter.type, meaning.id);
-            !checked)
-            return checked;
-    /* [abi:mangle.template-arg]: its constraints are part of its
-       specializations' names (Mangler::constraint) */
-    for (Optional<Expression> written :
-         {constraints.requires_clause, constraints.trailing})
-        if (written && !encodable(context, *written))
-            return context.not_yet(meaning.id, "abi:mangle.template-arg",
-                                   "a function template whose constraint has "
-                                   "this expression");
-    return done;
-}
-
 /* [temp.param]/15: "A template-parameter shall not be given default
    arguments by two different declarations in the same scope." */
 static Checked one_default_each(Context &context,

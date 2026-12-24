@@ -1502,6 +1502,16 @@ class Context : public Diagnostics
             return none_value;
         return lambda_closure;
     }
+    /* what follows the parameters in a member function's declarator (static
+       or not) is being analysed */
+    bool in_member_declarator = false;
+    /* [dcl.fct.default]/5: the parameter whose default argument is being
+       analysed at the end of its class */
+    struct DefaultArgumentOf {
+        Function function;
+        uint32_t parameter = 0;
+    };
+    Optional<DefaultArgumentOf> argument_of;
     /* [temp.variadic]/7: whether a pack was named since the last statement
        that names none unexpanded (what asks for the walk) */
     bool pack_named = false;
@@ -1920,8 +1930,13 @@ class DeclaratorScope
         : current(context.current, parameters),
           function_(context.function_, none_value),
           class_(context.within.initializer_class, none_value),
-          object(context.object, object)
+          object(context.object, object),
+          member(context.in_member_declarator, false)
     {
+        auto owner = parameters.outside_template_parameters().owner();
+        if (auto around = parameters.enclosing(); around && !owner)
+            owner = around->outside_template_parameters().owner();
+        context.in_member_declarator = owner && owner->as_class();
     }
 
   private:
@@ -1929,6 +1944,7 @@ class DeclaratorScope
     Restore<Optional<Function>> function_;
     Restore<Optional<Class>> class_;
     Restore<Optional<Type>> object;
+    Restore<bool> member;
 };
 
 /* [ext:clang_vla] while it lives, variable length arrays may be written:

@@ -205,7 +205,25 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
     extend = extend && !init.from_parentheses();
     AggregateElements elements(c, init);
     bool whole = true;
+    bool pointers = init.lists_two_pointers();
+    ConstantAddress first;
     while (auto element = elements.next()) {
+        /* [dcl.init.list]/5: the array's end */
+        if (pointers && element->initializer == init.argument(1)) {
+            Type type = element->member->type();
+            uint64_t bytes = init.argument(1).value().low *
+                             context.layout(type.as_pointer()->pointee())->size;
+            uint64_t begin = 0;
+            memcpy(&begin, view(first)->bytes, sizeof begin);
+            ConstantAddress end = ConstantAddress::from_value(begin);
+            if (bytes)
+                end = end.at_offset(static_cast<uint32_t>(end.offset() + bytes),
+                                    true);
+            return store(init, member_place(place, *element->member), type,
+                         value(end).constant());
+        }
+        if (pointers)
+            first = member_place(place, *element->member);
         if (!element->member) {
             ConstantAddress at =
                 place.moved(static_cast<uint32_t>(element->offset));

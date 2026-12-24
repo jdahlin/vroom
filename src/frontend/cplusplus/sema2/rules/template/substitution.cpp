@@ -454,6 +454,18 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
             return Optional<Expression>(new (context) VariableName(at, *made));
+    /* (one the pattern failed to capture, which its instantiations report
+       again as clang's do) */
+    if (auto local = from.as_variable();
+        local && context.errors() != 0 && context.active_lambda() &&
+        context.within.unevaluated == 0 && from.scope().is_block() &&
+        local->storage_duration() == StorageDuration::Automatic &&
+        !local->is_potentially_constant()) {
+        auto captured = LambdaRules(context).named(at, from);
+        if (!captured)
+            return captured.failure();
+        return Optional<Expression>(*captured);
+    }
     /* (a default argument's of a local class, used after the body that
        has the variable was made) */
     if (from.scope().is_block() && from.scope().function() && from.is_pattern())

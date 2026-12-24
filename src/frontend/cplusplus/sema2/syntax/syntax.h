@@ -542,6 +542,12 @@ inline SyntaxElement deleted_message(FunctionBody body)
         return body[3];
     return {};
 }
+/* a return statement */
+inline bool is_return(SyntaxElement statement)
+{
+    return !statement.is_token() && Jump::accepts(statement.kind()) &&
+           jump_keyword(Jump(statement)) == StandardKeyword::Return;
+}
 /* [stmt.goto]/1: the identifier of goto identifier ; */
 inline SyntaxElement goto_label(Jump jump)
 {
