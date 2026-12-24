@@ -8040,6 +8040,8 @@ class SemanticAnalysis
     Constness member_class_place(const ConstantEvaluation &state,
                                  uint32_t place, sema::FieldOrFunction member,
                                  uint32_t &out) const;
+    bool object_of_variable(const ConstantEvaluation &state,
+                            EntityIndex variable, uint32_t &object) const;
     Constness evaluate_object(ConstantEvaluation &state, SemanticIndex node,
                               uint32_t &object);
     Constness evaluate_read(ConstantEvaluation &state, SemanticIndex node,

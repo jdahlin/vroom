@@ -3075,6 +3075,21 @@ bool SemanticAnalysis::discarded_indirection(ConstantEvaluation &state,
     return true;
 }
 
+/* the object the evaluation has for the variable or function, one whose
+   lifetime did not begin within it */
+bool SemanticAnalysis::object_of_variable(const ConstantEvaluation &state,
+                                          EntityIndex variable,
+                                          uint32_t &object) const
+{
+    for (uint32_t i = 0; i < state.objects.size(); i++)
+        if (index_of(state.objects[i].entity) == variable &&
+            !state.objects[i].frame) {
+            object = i;
+            return true;
+        }
+    return false;
+}
+
 Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                                             SemanticIndex node,
                                             uint32_t &object)
@@ -3237,12 +3252,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                             return CONST_UNKNOWN;
                 }
             }
-            for (size_t i = 0; i < state.objects.size(); i++)
-                if (index_of(state.objects[i].entity) == entity_node.entity() &&
-                    !state.objects[i].frame) {
-                    object = static_cast<uint32_t>(i);
-                    return Constness::Constant;
-                }
+            if (object_of_variable(state, entity_node.entity(), object))
+                return Constness::Constant;
             ConstantEvaluation::Object o;
             o.entity = declared_or_none(entity_node.entity());
             o.opaque = true;
@@ -3264,12 +3275,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         if (x.as<SemanticNode::Kind::Entity>().entity() &&
             e.kind == Entity::Kind::Variable && e.name && !e.automatic &&
             scalar_variable && !(e.constexpr_ && e.definition && !weak)) {
-            for (size_t i = 0; i < state.objects.size(); i++)
-                if (index_of(state.objects[i].entity) == entity_node.entity() &&
-                    !state.objects[i].frame) {
-                    object = static_cast<uint32_t>(i);
-                    return Constness::Constant;
-                }
+            if (object_of_variable(state, entity_node.entity(), object))
+                return Constness::Constant;
             ConstantEvaluation::Object o;
             o.entity = declared_or_none(entity_node.entity());
             o.read_only = true;
@@ -3452,12 +3459,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 object = 0;
                 return Constness::Constant;
             }
-            for (size_t i = 0; i < state.objects.size(); i++)
-                if (index_of(state.objects[i].entity) == entity_node.entity() &&
-                    !state.objects[i].frame) {
-                    object = static_cast<uint32_t>(i);
-                    return Constness::Constant;
-                }
+            if (object_of_variable(state, entity_node.entity(), object))
+                return Constness::Constant;
             ConstantEvaluation::Object o;
             o.entity = declared_or_none(entity_node.entity());
             o.read_only = true;
@@ -3554,6 +3557,9 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             /* (an empty class's too: bound to a reference parameter or
                copied, which reads no value ([class.copy.ctor]/14), a
                lambda passed to a constexpr function template) */
+            /* [expr.eq]/3.2: named twice, one object */
+            if (object_of_variable(state, entity_node.entity(), object))
+                return Constness::Constant;
             ConstantEvaluation::Object o;
             o.entity = declared_or_none(entity_node.entity());
             o.opaque = true;
@@ -3571,6 +3577,9 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             e.automatic_variable() && scalar_variable &&
             ((!e.constexpr_ && e.usable == Constness::NotConstant) ||
              !state.reading)) {
+            /* [expr.eq]/3.2: named twice, one object */
+            if (object_of_variable(state, entity_node.entity(), object))
+                return Constness::Constant;
             ConstantEvaluation::Object o;
             o.entity = declared_or_none(entity_node.entity());
             o.opaque = true;
