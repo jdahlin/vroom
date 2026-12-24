@@ -1138,6 +1138,7 @@ class Emitter
     SemanticIndex static_root;
     OwnedArray<SemanticIndex> static_bindings;
     void static_extensions(SemanticIndex index);
+    bool take_static(SemanticIndex index);
     SemanticIndex static_backing_literal(SemanticIndex init) const;
     void collect_static_literals(SemanticIndex init);
     Value next_static_temporary(uint32_t &destroyer, SemanticIndex n,

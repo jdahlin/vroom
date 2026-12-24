@@ -1018,11 +1018,21 @@ static bool names_own_parameter(SemanticAnalysis &a, SyntaxElement p,
         const uint32_t name = a.token_identifier(t);
         if (!name || !pattern)
             continue;
-        for (uint32_t i = 0; i < a.specialization_argument_count(f); i++)
+        /* (a pack without elements has no argument) */
+        for (uint32_t i = 0; i < a.template_parameter_count(pattern.value());
+             i++)
             if (a.template_parameter_name(pattern.value(), i) == name)
                 return true;
     }
     return false;
+}
+
+/* whether the ellipsis of parameter-declaration p follows it, outside its
+   syntax: (T...) reads as (T, ...) until T is known to be a pack
+   ([dcl.fct]/17) */
+static bool ellipsis_after(SemanticAnalysis &a, SyntaxElement p)
+{
+    return spelled_token(a, p.end_token(), "...");
 }
 
 /* [impl.clang] the function around the lambda with call operator f, when
@@ -1084,7 +1094,10 @@ static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
          a.type_table.parameters(a.entity_table[f].type.unqualified()))
         types.append(t);
     const bool variadic = type.variadic;
-    if (types.empty() && !variadic)
+    /* (no parameters, or (void); else a pack without elements) */
+    if (types.empty() && !variadic &&
+        (!around || declared.empty() ||
+         !names_own_parameter(a, declared.back(), f)))
         return true;
     ScopedValue<Optional<sema::Function>> substituted(
         a.pretty_substituted, Optional<sema::Function>(f));
@@ -1097,7 +1110,8 @@ static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
                 seq = part;
         if (!seq)
             return false;
-        bool pack = false, bare = true;
+        const bool after = !variadic && ellipsis_after(a, p);
+        bool pack = after, bare = true;
         for (TokenIndex t = specifiers_end(seq);
              t < p.end_token() && !spelled_token(a, t, "="); t++) {
             pack = pack || spelled_token(a, t, "...");
@@ -1142,6 +1156,8 @@ static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
                                                         around);
             if (!written_parameter(a, p, f, out))
                 return false;
+            if (after)
+                append(out, "...");
             next += count;
             continue;
         }

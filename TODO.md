@@ -1816,8 +1816,17 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   ([class.base.init]/8; not `a{A{1}}`, which clang accepts).
 - Accepted, clang and gcc refuse: a capture-default in a lambda of a template's
   requires-clause, concept, variable template initializer or trailing return
-  type at namespace or class scope ([expr.prim.lambda.capture]/3).  Validated
-  by `SemaCXX/lambda-unevaluated.cpp:230,235,259` leaving clang-accepted.txt.
+  type at namespace scope ([expr.prim.lambda.capture]/3; clang accepts it in
+  a class member's).  Validated by `SemaCXX/lambda-unevaluated.cpp:230`
+  leaving clang-accepted.txt.
+- Accepted, clang refuses: `return "a"` in a function whose trailing return
+  type is a lambda's call, `decltype([&] { return value; }())`, instantiated
+  as double.  Validated by `SemaCXX/lambda-unevaluated.cpp:259` leaving
+  clang-accepted.txt.
+- Refused, clang accepts: `d.B::f(1)` where the class of `d` itself has a
+  private `using B::f` ([class.access.base]/5: named in B, it is public).
+- An element of an array temporary, `I3{1, 2, 3}[0]`, is refused by code
+  generation ("initializer_list").
 - `A b{}` with a defaulted default constructor and an initializer_list one calls
   the latter ([dcl.init.list]/3.5), silently.
 - A static inline data member of an explicit specialization that nothing names

@@ -152,6 +152,18 @@ void Emitter::extend_members(SemanticIndex list)
     }
 }
 
+/* whether index is a temporary that lives as the static initialized does,
+   made once: its own initialization is of the object made */
+bool Emitter::take_static(SemanticIndex index)
+{
+    for (SemanticIndex &i : static_bindings)
+        if (i == index) {
+            i = {};
+            return true;
+        }
+    return false;
+}
+
 bool Emitter::take_extended(SemanticIndex index)
 {
     if (index == extending) {
@@ -282,6 +294,14 @@ void Emitter::static_extensions(SemanticIndex index)
     const SemanticNode &n = node(index);
     if (n.kind == SemanticNode::Kind::BindReference) {
         static_bindings.append(index);
+        /* (a subobject bound: the whole temporary) */
+        const SemanticIndex bound =
+            n.as<SemanticNode::Kind::BindReference>().operand();
+        const SemanticIndex whole = bound_temporary(bound);
+        if (whole != bound && node(whole).category == ValueCategory::Prvalue)
+            static_bindings.append(whole);
+        /* (the reference members of the temporary, too) */
+        static_extensions(whole);
         return;
     }
     /* (op 1: from parentheses, which extend nothing) */
@@ -384,48 +404,6 @@ bool Emitter::static_reference(SemanticIndex init, Value object)
         bound = node(bound).as<SemanticNode::Kind::BindReference>().operand();
     Value address;
     if (node(bound).category != ValueCategory::Prvalue) {
-        /* [class.temporary]/6: a temporary extended through a member lives
-           as the static does, which a frame slot would not */
-        SemanticIndex root = bound;
-        bool member = false;
-        for (;;) {
-            SemanticNode::Kind k = node(root).kind;
-            if (k == SemanticNode::Kind::Member ||
-                k == SemanticNode::Kind::Conversion) {
-                member = member || k == SemanticNode::Kind::Member;
-                if (k == SemanticNode::Kind::Member)
-                    root = node(root).as<SemanticNode::Kind::Member>().object();
-                else
-                    root = node(root)
-                               .as<SemanticNode::Kind::Conversion>()
-                               .operand();
-                continue;
-            }
-            /* a cast of the temporary to a reference: *(T *)&prvalue */
-            if (k == SemanticNode::Kind::Indirection) {
-                SemanticIndex p =
-                    node(root).as<SemanticNode::Kind::Indirection>().operand();
-                while (node(p).kind == SemanticNode::Kind::Conversion) {
-                    SemanticIndex of =
-                        node(p).as<SemanticNode::Kind::Conversion>().operand();
-                    if (!of)
-                        break;
-                    p = of;
-                }
-                SemanticIndex taken = {};
-                if (node(p).kind == SemanticNode::Kind::Address)
-                    taken = node(p).as<SemanticNode::Kind::Address>().operand();
-                if (taken) {
-                    root = taken;
-                    continue;
-                }
-            }
-            break;
-        }
-        if (member && node(root).category == ValueCategory::Prvalue &&
-            record(node(root).type).kind == Type::Kind::ClassType)
-            return refuse(
-                "a temporary extended through a member at static storage");
         address = reference(init);
     } else {
         address = static_bound(bound);
@@ -589,10 +567,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     SymbolIndex object_symbol = r.unit.symbol_of(n.declared_a());
     if (!object_symbol)
         return refuse("a static local without a symbol");
-    /* (a local static's reference members extend nothing) */
-    static_root = {};
-    if (reference)
-        static_root = declared.initializer();
+    static_root = declared.initializer();
     if (per_thread)
         return thread_static(n, g, object_symbol.index, constant, destructor,
                              s);

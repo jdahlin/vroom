@@ -714,6 +714,23 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                of *this) */
             written_class =
                 class_or_none(type_table[object.type.unqualified()].entity);
+            /* [class.access.base]/6: "the reference is ill-formed if the left
+               operand ... cannot be implicitly converted to the naming class
+               of the right operand": to a base inaccessible here.  (A set
+               with a static function may choose that one.) */
+            bool any_static = !entity_table[e].nonstatic_member;
+            if (entity_table[e].kind == Entity::Kind::Function)
+                for (sema::Declared o : overloads_of(e))
+                    any_static =
+                        any_static || !entity_table[o].nonstatic_member;
+            if (!any_static &&
+                !accessible_named_in(written_class.value(), naming->to_class(),
+                                     Access::Public, 0))
+                return ill_formed_at_token(
+                    at,
+                    "the object cannot be converted to the class the member "
+                    "is named in, an inaccessible base class",
+                    "class.access.base");
             ScopedValue<bool> to_naming(implicit_member_object, true);
             VTRY_SET(r, to_base(at, naming->to_class(), object, false, true));
         }

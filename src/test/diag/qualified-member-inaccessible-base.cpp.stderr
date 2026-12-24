@@ -1,0 +1,19 @@
+qualified-member-inaccessible-base.cpp:7:33: error: the object cannot be converted to the class the member is named in, an inaccessible base class ([class.access.base])
+    7 | struct Q:P{int g(){return z::A::f();} // bad
+      |                                 ^
+qualified-member-inaccessible-base.cpp:8:25: error: the object cannot be converted to the class the member is named in, an inaccessible base class ([class.access.base])
+    8 |  int h(){return ::z::A::x;} // bad
+      |                         ^
+qualified-member-inaccessible-base.cpp:11:12: error: the object cannot be converted to the class the member is named in, an inaccessible base class ([class.access.base])
+   11 |  void k2(){::z::A::m(1);} // bad
+      |            ^
+qualified-member-inaccessible-base.cpp:12:33: error: the object cannot be converted to the class the member is named in, an inaccessible base class ([class.access.base])
+   12 |  int sz(){return sizeof(::z::A::x);} 
+      |                                 ^
+qualified-member-inaccessible-base.cpp:17:76: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   17 | struct G1{int q;}; struct H1:private G1{}; struct I1:H1{int g(){return H1::q;}}; // bad
+      |                                                                            ^
+qualified-member-inaccessible-base.cpp:18:95: error: the object cannot be converted to the class the member is named in, an inaccessible base class ([class.access.base])
+   18 | struct H2:private G1{using G1::q;}; struct I2:H2{int g(){return H2::q+q;}int h(){return ::G1::q;}}; // h bad
+      |                                                                                               ^
+6 errors generated.

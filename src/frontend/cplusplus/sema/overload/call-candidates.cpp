@@ -294,6 +294,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* [class.access.base]/5: the class a qualified name gives, which the
        object was converted to */
     Optional<sema::Class> named_in;
+    bool ambiguous_base = false;
     if (callee_at.index() &&
         is_operator(tokens[callee_at - 1], PreprocessingOpOrPunc::ColonColon))
         named_in = object_class;
@@ -326,6 +327,16 @@ AnalysisResult SemanticAnalysis::resolve_call(
             entity_index_in(semantics[f.node]
                                 .as<SemanticNode::Kind::BoundMemberFunction>()
                                 .accessed_through()));
+    /* [class.access.base]/6: the object converts to the class the function is
+       named in, a base accessible here */
+    if (x.nonstatic_member && named_in && object_class &&
+        object_class != named_in &&
+        base_step(object_class, *named_in, ambiguous_base) &&
+        !accessible_named_in(*object_class, *named_in, Access::Public, 0))
+        return ill_formed(n,
+                          "the object cannot be converted to the class the "
+                          "member is named in, an inaccessible base class",
+                          "class.access.base");
     Optional<sema::Scope> access_class_of;
     if (object_class)
         access_class_of = object_class.value().scope();
