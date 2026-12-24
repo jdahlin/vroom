@@ -1095,6 +1095,8 @@ class Substitution
     Optional<Outside> outside_of;
     bool within_outside(Declaration named) const;
     void instantiate_outside();
+    /* ... when `named` is that class or in it, and it is not done yet */
+    void map_outside(Declaration named);
     Substituted<Type> type_outside(Declaration named);
     /* the instance of the class or enumeration `pattern`: of a current
        instantiation, of its member at any depth ([temp.dep.type]/9.2), or
