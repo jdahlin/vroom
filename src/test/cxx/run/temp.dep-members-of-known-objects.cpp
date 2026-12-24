@@ -14,6 +14,22 @@ struct Base {
 };
 template <class T> struct Derived : Base {
 };
+/* (one of the overloads found is a template) */
+struct Overloaded {
+    int get()
+    {
+        return 1;
+    }
+    template <class T> T get()
+    {
+        return 2;
+    }
+};
+template <class X> int overloads(X &x)
+{
+    return static_cast<Overloaded &>(x).get<int>() * 10 +
+           static_cast<Overloaded &>(x).get();
+}
 template <class T> int casts(const Derived<T> &d)
 {
     int sum = reinterpret_cast<const Base &>(d).get<int>(1);
@@ -107,6 +123,9 @@ template <class I> struct Later {
 
 int main()
 {
+    Overloaded overloaded;
+    if (overloads(overloaded) != 21)
+        return 7;
     if (Later<int>().uses(1) != 4 + 50)
         return 5;
     if (Later<int>().declares(1) != 11 + 61)

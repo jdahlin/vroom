@@ -23,3 +23,5 @@ struct Fwd;
 template <class T> int fw(T &t) { return static_cast<Fwd &>(t).get<int>(1); }
 template <class T> struct Outer { struct In { template <class U> int get(int); }; template <class U> int m(U &u) { return static_cast<In &>(u).get<int>(1); } };
 int main() { return D<int>().a(); }
+struct Functions { int only(); int only(int); };
+template <class X> int functions(X &x) { return static_cast<Functions &>(x).only<int>(); }

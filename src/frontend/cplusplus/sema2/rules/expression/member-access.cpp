@@ -139,7 +139,11 @@ Checked ExpressionRules::names_member_template(SyntaxElement id, Class c)
                                   "no member named '{}' in '{}'", name,
                                   Type::of_class(c));
     }
-    if (!member->found.first()->as_template())
+    /* (one of an overload set will do) */
+    bool names_template = false;
+    for (Declaration d : member->found)
+        names_template = names_template || d.as_template();
+    if (!names_template)
         return context.ill_formed(id, "temp.names",
                                   "'{}' does not name a template but is "
                                   "followed by template arguments",

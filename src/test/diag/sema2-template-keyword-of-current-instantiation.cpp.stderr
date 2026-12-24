@@ -8,3 +8,4 @@ sema2-template-keyword-of-current-instantiation.cpp:19:69: error: 'get' does not
 sema2-template-keyword-of-current-instantiation.cpp:20:72: error: no member named 'get' in 'Nothing' [expr.ref]
 sema2-template-keyword-of-current-instantiation.cpp:23:64: error: member access into incomplete type 'Fwd' [expr.ref]
 sema2-template-keyword-of-current-instantiation.cpp:24:144: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+sema2-template-keyword-of-current-instantiation.cpp:27:77: error: 'only' does not name a template but is followed by template arguments [temp.names]

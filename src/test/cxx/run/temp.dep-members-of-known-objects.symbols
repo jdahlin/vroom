@@ -1,5 +1,8 @@
 _Z5castsIcEiRK7DerivedIT_E weak comdat
 _Z5scopei global
+_Z9overloadsI10OverloadedEiRT_ weak comdat
+_ZN10Overloaded3getEv weak comdat
+_ZN10Overloaded3getIiEET_v weak comdat
 _ZN4BaseC2Ev weak comdat
 _ZN5other4kindEl global
 _ZN6LimitsIiE3minEv weak comdat
