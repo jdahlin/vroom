@@ -436,8 +436,10 @@ void CSymbolTable::gnu_attributes(sema::Declared e, uint32_t s)
     uint32_t flags = 0;
     if (a.noinline)
         flags |= cc::AstSymbolFlagNoinline;
-    if (a.always_inline)
+    if (a.always_inline) {
         flags |= cc::AstSymbolFlagAlwaysInline;
+        names_always_inline = true;
+    }
     if (a.nodebug)
         flags |= cc::AstSymbolFlagNodebug;
     if (a.noreturn)

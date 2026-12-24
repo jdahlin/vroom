@@ -88,6 +88,8 @@ class CSymbolTable : public CTypeTable
     bool typeinfo_in_runtime(TypeIndex t) const;
     void symbol_linkage(sema::Declared e, int &storage, uint32_t &flags) const;
     void gnu_attributes(sema::Declared e, uint32_t s);
+    /* one of the functions named so far is always_inline */
+    bool names_always_inline = false;
     void qualified_entity_name(EntityIndex e, common::Buffer *out) const;
     void describe_entity(sema::Declared e, const char *lead,
                          const OwnedBuffer &why);
