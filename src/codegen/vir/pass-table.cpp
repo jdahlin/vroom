@@ -368,8 +368,9 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "null-checks",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
-     .option = &cc::Optimizations::delete_null_pointer_checks,
-     .vir = vir::pass_find("null-checks", 11)}, /* vir/pass/null-checks.cpp */
+     .vir = vir::pass_find("null-checks", 11),
+     .option = &cc::Optimizations::
+                   delete_null_pointer_checks}, /* vir/pass/null-checks.cpp */
     /* a 64-bit parameter of which only the low half is read is a 32-bit one (a counter made
        wide and narrow again each round), then the simplifier on what that leaves */
     {.name = "narrow-parameters",
