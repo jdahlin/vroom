@@ -1,4 +1,4 @@
-cxx_class_template_enumerator_name.cpp:6:27: error: a class template shall not have the same name as an enumerator in the same scope ([temp.pre])
+cxx_class_template_enumerator_name.cpp:6:27: error: a class template shall not have the same name as an enumerator, a variable or a function in the same scope ([temp.pre])
     6 | template <class T> struct a {};
       |                           ^
 1 error generated.
