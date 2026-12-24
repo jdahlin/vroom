@@ -46,6 +46,8 @@ class ConstantExpressionRules
     void constant_evaluated(Expression e);
     /* the rest, of the function `in`: ill-formed */
     void check_addressed(Optional<Function> in);
+    /* ... those in `init`, the initializer of `variable`, when constant */
+    void initializes(Variable variable, Expression init);
     /* ... of a consteval constructor's call, which stays */
     Analysed<Expression>
     immediate_construction(Location place, Expression construction, Function f);
@@ -110,6 +112,7 @@ class ConstantExpressionRules
         EvaluationResult result;
     };
     Optional<ImmediateDefault> immediate_subobject(Location place, Class c);
+    void address_not_taken(Expression named);
     bool invokes_in_initializer(Class c) const;
     Failed default_not_constant(Location place, Class c,
                                 const EvaluationResult &result);

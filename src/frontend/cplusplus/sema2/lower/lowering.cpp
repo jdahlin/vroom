@@ -1104,8 +1104,10 @@ void Lowering::run_cleanup(const LiveObject &entry, FunctionBuilder &b)
 
 void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
 {
-    /* [dcl.constexpr]/10: the value its constant evaluation found */
-    if (v.is_constexpr() && v.constant_state() == ConstantState::Constant) {
+    /* [dcl.constexpr]/10: the value its constant evaluation found; a const
+       integer's too, whose initializer may name an immediate function */
+    if (v.constant_state() == ConstantState::Constant &&
+        (v.is_constexpr() || v.is_potentially_constant())) {
         constant_local(v, b);
         return;
     }
@@ -1205,13 +1207,19 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
 void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
                                   Optional<BaseSubobject> base)
 {
+    /* [expr.const]/13: of an immediate constructor, the value its immediate
+       invocation was evaluated to */
+    auto construction = c.default_construction();
+    if (construction && construction->kind() != ExpressionKind::Construct) {
+        initialize(Type::of_class(c), *construction, at, false, b);
+        return;
+    }
     if (c.default_constructor_is_implicit()) {
         if (!c.has_trivial_default_constructor())
             call_constructor(implicit_member(c, false, !base), at, b,
                              default_construction_throws(c), base);
         return;
     }
-    auto construction = c.default_construction();
     if (!construction) {
         refuse(c.where(), "class.default.ctor",
                "lowering this default-initialization");

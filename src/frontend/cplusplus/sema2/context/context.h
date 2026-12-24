@@ -1689,8 +1689,9 @@ class Context : public Diagnostics
     /* ... one written, analysed once the outermost class is complete */
     void await_member_initializer(DataMember member);
     /* [expr.const]/13: an immediate invocation without a value in a default
-       member initializer: ill-formed where the initializer is used outside
-       an immediate function */
+       member initializer, or the name of an immediate function there:
+       ill-formed where the initializer is used outside an immediate
+       function */
     struct PendingInvocation {
         ExpressionIndex call;
         /* (none until the initializer is `member`'s) */
@@ -1717,6 +1718,10 @@ class Context : public Diagnostics
     OwnedArray<AwaitedImmediate> addressed_immediates;
     /* those from `first` on are of the default argument `value` */
     void invocations_of_argument(uint32_t first, Expression value);
+    /* whether some are of the initializer or argument being analysed; `name`
+       is none of them, in a constant expression there */
+    bool invocations_in_progress() const;
+    void invocation_taken(Expression name);
 
     /* [impl.clang]: the names of the library's functions that are builtins
        (library-identity.cpp), made at the first question */

@@ -1861,8 +1861,11 @@ InitializationRules::converted_constant(Type destination, Expression value,
 Checked InitializationRules::check_constexpr(Location at, Variable variable,
                                              Expression initializer)
 {
-    if (!variable.is_constexpr() || variable.type().is_dependent() ||
-        initializer.is_type_dependent() || initializer.is_value_dependent())
+    if (variable.type().is_dependent() || initializer.is_type_dependent() ||
+        initializer.is_value_dependent())
+        return done;
+    constants.initializes(variable, initializer);
+    if (!variable.is_constexpr())
         return done;
     auto constant = constants.variable(variable, initializer);
     if (!constant)

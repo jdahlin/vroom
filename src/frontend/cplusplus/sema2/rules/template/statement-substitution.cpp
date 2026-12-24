@@ -443,9 +443,14 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             }
             handlers.append(*made);
         }
+        bool of_function =
+            context.scope().kind() == ScopeKind::FunctionParameters;
+        if (of_function)
+            ConstantExpressionRules(context).check_addressed(
+                context.enclosing_function());
         if (failed)
             return failed.failed();
-        if (context.scope().kind() == ScopeKind::FunctionParameters)
+        if (of_function)
             if (Checked checked = StatementRules(context).check_jumps(true);
                 !checked)
                 return checked.failure();

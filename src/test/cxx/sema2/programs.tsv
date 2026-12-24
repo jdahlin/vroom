@@ -1165,6 +1165,7 @@ expr.const-ellipsis-call	compiles
 expr.const-empty-local-object-in-constant-call	compiles
 expr.const-generic-lambda	compiles
 expr.const-immediate-constructor-nontrivial	compiles
+expr.const-immediate-default-construction	compiles
 expr.const-immediate-invocation-of-class-type	compiles
 expr.const-indirect-base-operator	compiles
 expr.const-inherited-constructor-member-of-template	compiles
