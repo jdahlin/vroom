@@ -41,14 +41,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 25 of 3,759** (symbols differ from clang's), and neither
   `sema2-run` nor `sema2-claims` is in CI.
 - [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
-- [ ] **R24-20 [P] `v++ -c a.c b.c` compiles only the last file, exit status 0**, also when the first
-  one has errors: `parse_input_file` in `driver/cmdline.cpp` overwrites `main_file`.
-- [ ] **R24-21 [P] Linking for a target without a link step writes preprocessed text to the output,
-  exit status 0** (`v++ --target=aarch64-linux-gnu a.c -o x`, MSVC too; by reading, macOS): `job_execute`.
-- [ ] **R24-22 [P] An unknown architecture gives an AArch64 object** (`riscv64-linux-gnu`): `handle_target`.
-- [ ] **R24-23 [P] Valid C++ is rejected: a digit separator after a raw string with an odd quote or `/*`**,
-  `R"(")"; int x=1'000;`.  `file_digit_separators_join` in `frontend/lex/lex.cpp` does not know raw
-  strings; `raw_string_next` does.
 - [ ] **R24-24 [P, reviewer] `#embed`: `prefix()`, `suffix()` and `if_empty()` are cut at 256 tokens** without a
   message, so the array is wrong; malformed parameters (`limit(`, `limit(-1)`) drop the directive.
 - [ ] **R24-26 [P, reviewer] `--fix` writes the lexer's copy of a file**: a byte order mark becomes spaces and, with
@@ -354,7 +346,7 @@ by its effect, whoever found it and however sure it is.
 - [ ] **T10 Random programs**: csmith and YARPGen programs with a checksum, clang's result recorded, as a vtest suite;
   failures reduced into T1 tests.  Acceptance: 24 h per generator without a mismatch on both targets.
 - [ ] **T11 Driver tests**: a table of command lines with exit status, output files and message, also for options that must
-  be refused.  R24-20 to R24-28 would each have been a row.
+  be refused.  R24-24 to R24-28 would each have been a row.
 - [ ] **CPython 3.13 on x86-64 Linux** (2026-11-12) [P]: refused the MMX and SSE packing and saturation builtins, and lacked
   three mimalloc helpers and `_mm_pause` at link time (inline functions' linkage).  Not tried since.
   *Validate:* a vcpkg port that runs `make test`.

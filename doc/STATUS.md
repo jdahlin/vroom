@@ -126,19 +126,15 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 ## What is most wrong
 
 All in [TODO.md](../TODO.md), "Review of 2026-12-24", with where and how each was
-confirmed.  First the ones that give a wrong result without a message
-(#1580 fixes 1 to 3):
+confirmed.  First the ones that give a wrong result without a message:
 
-1. `v++ -c a.c b.c` compiles only the last file and reports success.
-2. Linking for a target without a link step writes preprocessed text as the program.
-3. An unknown architecture gives an arm64 object.
-4. `#embed` with a long `prefix()` or `suffix()` gives a wrong array.
-5. The x86-64 assembler cuts immediates and displacements that do not fit; `vlink` makes a program that uses `ifunc`
+1. `#embed` with a long `prefix()` or `suffix()` gives a wrong array.
+2. The x86-64 assembler cuts immediates and displacements that do not fit; `vlink` makes a program that uses `ifunc`
    print garbage.
-6. C++ ignores `#pragma GCC visibility`, `#pragma weak` and `#pragma redefine_extname`.
-7. `sema2`: a valid program does not link when a template's operator is first used by a
+3. C++ ignores `#pragma GCC visibility`, `#pragma weak` and `#pragma redefine_extname`.
+4. `sema2`: a valid program does not link when a template's operator is first used by a
    defaulted comparison.
-8. Wrong values in the debugger at `-O2 -g` after one arithmetic rewrite.
+5. Wrong values in the debugger at `-O2 -g` after one arithmetic rewrite.
 
 Then valid programs that are refused, slow paths, and dead code.
 
