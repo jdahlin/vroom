@@ -24,6 +24,8 @@ struct LaneOperand {
     Value address;
     uint32_t align = 1;
     Value every; /* id 0: none, the object at address */
+    Value
+        register_value; /* id 0: none; a shift's count, as the instruction reads it */
 };
 
 /* where the constant vectors of an operation go: the unit's read-only data */

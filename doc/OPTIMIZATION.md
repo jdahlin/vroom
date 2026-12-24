@@ -170,7 +170,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    inlined function returning a reference to an argument) into a choice of
    the loaded values, so that the slots can be promoted;
    `overwritten-stores-early` (`vir/pass/overwritten-stores.cpp`) drops a constructor's stores
-   to a slot that the object assigned over it covers, and `pair-loads`
+   to a slot that the object assigned over it covers, by a store or a copy of a constant length,
+   and `pair-loads`
    (`vir/pass/pair-loads.cpp`) makes a load of bytes stored in pieces, or inside a wider store, of
    the values stored (two floats are one `unpcklps`, the two halves of an inlined call's
    16-byte result the vector they came from, not a load that waits for two stores), and

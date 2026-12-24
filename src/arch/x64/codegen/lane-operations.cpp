@@ -255,6 +255,8 @@ bool LaneOperations::apply(const LaneOperand &out, Scalar s, uint64_t count,
     if (plan.inverted)
         ones = pattern_lanes(~uint64_t{0}, bytes);
     for (size_t k = 0; k < 2; k++) {
+        if (from[k]->register_value)
+            v[k] = from[k]->register_value;
         if (!from[k]->every)
             continue;
         v[k] = every_lane(from[k]->every, s, bytes);
@@ -263,7 +265,7 @@ bool LaneOperations::apply(const LaneOperand &out, Scalar s, uint64_t count,
     }
     for (uint64_t at = 0; at < size; at += bytes) {
         for (size_t k = 0; k < 2; k++) {
-            if (from[k]->every)
+            if (from[k]->every || from[k]->register_value)
                 continue;
             if (k && !x.every && x.address.id == y.address.id) {
                 v[1] = v[0];
@@ -317,9 +319,7 @@ bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
             return false;
         uint32_t bytes = part_bytes(size, integer_bytes);
         uint64_t known = 0;
-        if (bytes && y.every && !x.every && b.constant_bits(y.every, known) &&
-            known < uint64_t{8} * scalar_size(s)) {
-            /* by one constant: in the instruction */
+        if (bytes && y.every) {
             static constexpr ByWidth left = {"", "psllw", "pslld", "psllq"};
             static constexpr ByWidth right = {"", "psrlw", "psrld", "psrlq"};
             static constexpr ByWidth signed_right = {"", "psraw", "psrad", ""};
@@ -328,8 +328,21 @@ bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
                 mnemonic = of_width(signed_right, s);
             else if (o == Binary::Shr)
                 mnemonic = of_width(right, s);
-            if (*mnemonic && x64_operator_named(
-                                 mnemonic, static_cast<int>(known), &plan.code))
+            if (*mnemonic && !b.constant_bits(y.every, known) &&
+                x64_operator_named(mnemonic, -1, &plan.code)) {
+                /* by one count, in the low half of a register: x86-operators has the
+                   instruction by a constant once inlining makes it one */
+                const Value zeros = pattern_lanes(0, 16);
+                const Value low = b.convert(y.every, s, Scalar::U64);
+                const LaneOperand by = {.register_value = b.insert_lane(
+                                            vir::Type::I64x2, zeros, low, 0)};
+                return apply(out, s, count, x, by, bytes, plan);
+            }
+            /* by one constant: in the instruction */
+            if (*mnemonic && !x.every && b.constant_bits(y.every, known) &&
+                known < uint64_t{8} * scalar_size(s) &&
+                x64_operator_named(mnemonic, static_cast<int>(known),
+                                   &plan.code))
                 return apply(out, s, count, x, x, bytes, plan);
         }
         return bytes && plan_shift(o, s, bytes, plan) &&

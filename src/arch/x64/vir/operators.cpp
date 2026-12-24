@@ -191,8 +191,30 @@ bool add_reassociate(Operators &operators, uint32_t q)
     return false;
 }
 
-/* pand with all ones: the other operand (a shift by a constant ANDs its mask of the counts in
-   range) */
+/* v's lanes are shifted down by a constant, zeros above: no bit out of `mask`, which every 8
+   bytes of a vector hold, is set */
+bool within_mask(const vir::Function *f, uint32_t v, uint64_t mask)
+{
+    const vir::Insn &in = f->insns[v];
+    const uint32_t count = in.c >> 16 & 0xff;
+    uint64_t left = 0;
+
+    if (in.op != vir::Op::X86 || !(in.c & X64X86Shift))
+        return false;
+    const uint32_t name = in.c & 0xfffu;
+    if (x64_x86_operator_is(name, "psrlw") && count < 16)
+        left = (uint64_t{0xffff} >> count) * 0x0001000100010001;
+    else if (x64_x86_operator_is(name, "psrld") && count < 32)
+        left = (uint64_t{0xffffffff} >> count) * 0x0000000100000001;
+    else if (x64_x86_operator_is(name, "psrlq") && count < 64)
+        left = ~uint64_t{0} >> count;
+    else
+        return false;
+    return !(left & ~mask);
+}
+
+/* pand with all ones, or with all that a shift leaves: the other operand (a shift by a constant
+   ANDs its mask of the counts in range) */
 bool all_ones_and(Operators &operators, uint32_t q)
 {
     const vir::Function *f = operators.f;
@@ -209,7 +231,8 @@ bool all_ones_and(Operators &operators, uint32_t q)
         const vir::Insn &ones = f->insns[mask];
 
         if (ones.op == vir::Op::Vsplat && integer_constant(f, ones.a, &k) &&
-            k == -1 && f->insns[kept].type == in.type) {
+            f->insns[kept].type == in.type &&
+            (k == -1 || within_mask(f, kept, static_cast<uint64_t>(k)))) {
             operators.replaced[operators.replaced_count++] = {q, kept};
             return true;
         }
@@ -226,15 +249,23 @@ bool shift_immediate(Operators &operators, uint32_t q)
     int64_t k = 0, k2 = 0;
     uint32_t code = 0;
 
-    if (count.op != vir::Op::Vinsert || count.c ||
-        !integer_constant(f, count.b, &k))
+    vir::Insn rest = {};
+    if (count.op == vir::Op::Vconst) {
+        /* (vector-constants made one of it) */
+        const uint32_t *words = &f->extra[count.a];
+        k = static_cast<int64_t>(words[0] | uint64_t{words[1]} << 32);
+    } else if (count.op == vir::Op::Vinsert && !count.c &&
+               integer_constant(f, count.b, &k))
+        rest = f->insns[count.a];
+    else
         return false;
-    const vir::Insn &rest = f->insns[count.a];
     /* (a count past every lane's width is 255 for the immediate: 0x100000001 is no shift by 1) */
     uint32_t immediate = 255;
     if (k >= 0 && k <= 255)
         immediate = static_cast<uint32_t>(k);
-    if (rest.op != vir::Op::Vsplat || !integer_constant(f, rest.a, &k2) || k2 ||
+    if ((count.op == vir::Op::Vinsert &&
+         (rest.op != vir::Op::Vsplat || !integer_constant(f, rest.a, &k2) ||
+          k2)) ||
         !x64_x86_shift_immediate_code(in.c, immediate, &code))
         return false;
     use_moved(operators, in.b, in.a);

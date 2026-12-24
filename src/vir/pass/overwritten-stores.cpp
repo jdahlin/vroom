@@ -20,7 +20,7 @@
  *     store.8 $s, v
  *
  * (a class's constructor, then the copy assigned over it: the slot then has one width, and is
- * promoted).
+ * promoted).  A copy of a constant length reads one place and overwrites another.
  *
  * An instruction ends the pending stores when it reads memory, calls, is atomic, traps, or is
  * a target instruction; pure ones and other stores do not.  A volatile store is never dropped.
@@ -28,6 +28,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "port/reserve.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
 
@@ -58,13 +59,49 @@ vir::alias::SlotRange private_range(const vir::Function *f, const vir::Insn &in,
     return range;
 }
 
+/* the stores to slots, and those to other addresses, that something may read: of the bytes in
+   range of a private slot, or of anything else when that is empty */
+uint32_t read(std::array<Pending, OVERWRITTEN_MAX> &pending, uint32_t count,
+              const vir::alias::SlotRange &range)
+{
+    for (uint32_t j = 0; j < count; j++) {
+        const vir::alias::SlotRange &held = pending[j].range;
+
+        if (held.size && (!range.size || !vir::alias::overlap(held, range)))
+            continue;
+        if (!held.size && range.size)
+            continue; /* (and no other address reaches it) */
+        pending[j] = pending[--count];
+        j--;
+    }
+    return count;
+}
+
+/* the bytes of a private slot at address v, which a copy of a constant length reads or writes */
+vir::alias::SlotRange copied_range(const vir::Function *f, uint32_t v,
+                                   int64_t length, const uint8_t *escaped)
+{
+    vir::alias::SlotRange range = {};
+
+    if (!vir::alias::slot_address(f, v, &range.slot, &range.offset) ||
+        range.slot >= f->slot_count || escaped[range.slot] ||
+        f->slot[range.slot].flags & vir::VirSlotFlagPinned)
+        return {};
+    range.size = static_cast<uint64_t>(length);
+    return range;
+}
+
 } // namespace
 
 bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
 {
     uint32_t removed = 0;
-    const uint8_t *escaped = vir::alias::slots_escaping(f);
+    thread_local uint8_t *escaped;
 
+    if (!escaped)
+        escaped = static_cast<uint8_t *>(
+            port::vreserve(VIR_MAX_SLOT, "vir: overwritten-stores' slots"));
+    vir::alias::slots_escaping(f, escaped, true);
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
         std::array<Pending, OVERWRITTEN_MAX> pending = {};
@@ -111,18 +148,25 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
             }
             if (in.op == vir::Op::Load) {
                 /* a private slot is read by a load of its bytes alone */
+                if (in.flags & vir::VirInsnFlagVol)
+                    count = 0;
+                count = read(pending, count, private_range(f, in, escaped));
+                continue;
+            }
+            int64_t length = 0;
+            if (vir::alias::memcpy_length(f, &in, &length)) {
+                /* a load of what it copies and a store over the rest */
+                count = read(pending, count,
+                             copied_range(f, in.b, length, escaped));
                 const vir::alias::SlotRange range =
-                    private_range(f, in, escaped);
-                const bool ends = in.flags & vir::VirInsnFlagVol;
-
+                    copied_range(f, in.a, length, escaped);
                 for (uint32_t j = 0; j < count; j++) {
-                    const vir::alias::SlotRange &held = pending[j].range;
-
-                    if (!ends && held.size &&
-                        (!range.size || !vir::alias::overlap(held, range)))
+                    if (!range.size || !pending[j].range.size ||
+                        !vir::alias::covers(range, pending[j].range))
                         continue;
-                    if (!ends && !held.size && range.size)
-                        continue; /* (and no other address reaches it) */
+                    f->insns[pending[j].insn] =
+                        vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+                    removed++;
                     pending[j] = pending[--count];
                     j--;
                 }
