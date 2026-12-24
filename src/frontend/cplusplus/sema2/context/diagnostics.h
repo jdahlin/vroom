@@ -74,6 +74,8 @@ class TypeNaming
 {
   public:
     virtual void append(DiagnosticText &out, Declaration named) const = 0;
+    /* ... before a :: */
+    virtual void append_scope(DiagnosticText &out, Declaration scope) const = 0;
 
   protected:
     ~TypeNaming() = default;
@@ -203,6 +205,8 @@ class Diagnostics : public SourceReader
                             const DiagnosticText &declarator) const;
     /* [impl.clang] a declaration's name as clang prints it, qualified by
        the namespaces and classes it is a member of: `N::J`, `N::S` */
+    /* "(unnamed struct at FILE:LINE:COL)", "(lambda at ...)" */
+    void append_unnamed(DiagnosticText &out, Declaration d) const;
     void append_qualified_name(DiagnosticText &out, Declaration d) const;
     /* how many errors were reported */
     uint32_t errors() const

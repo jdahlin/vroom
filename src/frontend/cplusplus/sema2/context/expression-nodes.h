@@ -338,9 +338,7 @@ struct EnumeratorName : ExpressionNode {
    "If an expression initially has the type 'reference to T', the type is
    adjusted to T prior to any further analysis" (a reference names its
    object) */
-class VariableName : public ExpressionNode
-{
-  public:
+struct VariableName : ExpressionNode {
     template <class At>
     VariableName(At at, Variable variable)
         : ExpressionNode(at, referred(variable.type()), ValueCategory::Lvalue,
@@ -348,8 +346,13 @@ class VariableName : public ExpressionNode
                          {.name = {.declaration = variable.index()}})
     {
     }
-
-  private:
+    /* ... which is of the type `as` where it is named */
+    template <class At>
+    VariableName(At at, Variable variable, Type as)
+        : ExpressionNode(at, as, ValueCategory::Lvalue, ExpressionKind::Name,
+                         {.name = {.declaration = variable.index()}})
+    {
+    }
     static Type referred(Type type)
     {
         /* ([temp.variadic]/5: a function parameter pack's name is of its

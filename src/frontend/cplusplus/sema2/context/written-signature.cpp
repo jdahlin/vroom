@@ -4,8 +4,8 @@
  * __PRETTY_FUNCTION__ and the model does not keep: typedef-names, a class
  * template's injected-class-name as "C<T>", const and volatile first, an
  * array parameter as a pointer, no parameter name or default argument.
- * Read from the declaration's syntax.  A parameter of function type and an
- * unusual declarator are not followed.
+ * Read from the declaration's syntax.  An unusual declarator is not
+ * followed.
  */
 #include "written-signature.h"
 #include "frontend/cplusplus/syntax-parts.h"
@@ -178,15 +178,24 @@ static bool written_parameters(Context &context, SyntaxElement list,
 
 /* what a parameter's declarator has besides the text written of it */
 struct WrittenShape {
-    /* its outermost part is an array (adjusted to a pointer) */
-    bool array = false;
+    /* more of the declarator follows its outermost part */
+    bool followed = false;
     /* the ellipsis of a function parameter pack, which clang prints after
        the whole type: T (&)[3]... */
     bool pack = false;
 };
 
+/* a noptr-declarator or a noptr-abstract-declarator */
+static bool is_noptr(SyntaxElement d)
+{
+    return d.is(SyntaxKind::NoptrDeclarator) ||
+           d.is(SyntaxKind::NoptrAbstractDeclarator);
+}
+
 /* the declarator of a parameter (or a return type's ptr-operators), its
-   name left out */
+   name left out.  `top`: `d` holds the declarator's outermost part, the
+   one next to its name, an array or a function of which is adjusted to a
+   pointer ([dcl.fct]/5) */
 static bool written_declarator(Context &context, SyntaxElement d,
                                Optional<Class> injected, DiagnosticText &out,
                                bool top, WrittenShape &shape)
@@ -205,10 +214,8 @@ static bool written_declarator(Context &context, SyntaxElement d,
         return true;
     }
     if (d.is(SyntaxKind::ParametersAndQualifiers)) {
-        /* a function type's parameters ((*)(int)); a parameter of function
-           type, adjusted to a pointer, is not followed */
         if (top)
-            return false;
+            out.append("(*)");
         DiagnosticText list;
         if (!written_parameters(context, d, injected, list))
             return false;
@@ -228,19 +235,25 @@ static bool written_declarator(Context &context, SyntaxElement d,
             grouped = true;
     OwnedArray<SyntaxElement> parts;
     listed_elements(d, parts);
+    /* (the next part of this noptr-declarator is next to the name) */
+    bool outermost = top && is_noptr(d) && !grouped;
     for (uint32_t i = 0; i < parts.size(); i++) {
         SyntaxElement c = parts[i];
         if (c.is_token() && token_is(context, c.token(), "[")) {
-            brackets = true;
-            if (top && d.is(SyntaxKind::NoptrDeclarator) && !grouped) {
-                shape.array = true;
+            if (outermost) {
+                outermost = false;
                 /* the bound is dropped with the adjustment */
                 while (i < parts.size() &&
                        !(parts[i].is_token() &&
                          token_is(context, parts[i].token(), "]")))
                     i++;
+                if (shape.followed || i + 1 < parts.size())
+                    out.append("(*)");
+                else
+                    join(out, "*", 1);
                 continue;
             }
+            brackets = true;
             join(out, "[", 1);
             continue;
         }
@@ -261,14 +274,18 @@ static bool written_declarator(Context &context, SyntaxElement d,
             out.append(")");
             continue;
         }
-        /* (the outermost part is the noptr-declarator of the name, under
-           ptr-operators: a group's inner declarator, or the function type
-           after it, is not) */
-        bool inner_top = top && !c.is(SyntaxKind::PtrOperator) &&
-                         (d.is(SyntaxKind::PtrDeclarator) ||
-                          (d.is(SyntaxKind::NoptrDeclarator) && !grouped));
+        /* (what follows a group, or an inner noptr-declarator, is not the
+           outermost part) */
+        bool inner_top = top && !c.is(SyntaxKind::PtrOperator);
+        if (c.is(SyntaxKind::ParametersAndQualifiers))
+            inner_top = outermost;
+        if (is_noptr(c)) {
+            outermost = false;
+            shape.followed = !grouped && i + 1 < parts.size();
+        }
         if (!written_declarator(context, c, injected, out, inner_top, shape))
             return false;
+        shape.followed = false;
     }
     return true;
 }
@@ -299,8 +316,6 @@ static bool written_parameter(Context &context, SyntaxElement p,
     if (declarator &&
         !written_declarator(context, declarator, injected, d, true, shape))
         return false;
-    if (shape.array)
-        join(d, "*", 1);
     out.append(base);
     if (!d.empty()) {
         out.append(" ");

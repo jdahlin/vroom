@@ -572,6 +572,25 @@ Declaration Context::declare_in_block(Location at, Declaration target)
     return made;
 }
 
+bool Context::declared_unbounded(Variable variable) const
+{
+    if (block_arrays.empty())
+        return false;
+    for (Optional<Scope> in = scope(); in && in->kind() != ScopeKind::Namespace;
+         in = in->enclosing()) {
+        bool declared = false;
+        bool bounded = false;
+        for (const BlockArray &array : block_arrays)
+            if (array.variable == variable && array.scope == *in) {
+                declared = true;
+                bounded = bounded || array.bounded;
+            }
+        if (declared)
+            return !bounded;
+    }
+    return false;
+}
+
 void Context::nominate(Namespace nominated)
 {
     Storage::ScopeRecord &here = storage.scopes[current.index()];

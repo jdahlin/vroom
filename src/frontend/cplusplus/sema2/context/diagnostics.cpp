@@ -351,7 +351,10 @@ void Diagnostics::append_integral_argument(DiagnosticText &out,
         for (Enumerator e : enumeration->enumerators())
             if (e.value() == value) {
                 if (enumeration->is_scoped()) {
-                    append_type(out, type.unqualified());
+                    if (naming)
+                        naming->append_scope(out, *enumeration);
+                    else
+                        append_type(out, type.unqualified());
                     out.append("::");
                     append_name(out, e.name());
                 } else if (naming) {
@@ -516,7 +519,11 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     DiagnosticText pointer_mark;
     if (auto member = type.as_member_pointer()) {
         inner = member->member_type();
-        spell(d, pointer_mark, member->class_type(), DiagnosticText());
+        Type of = member->class_type();
+        if (auto class_ = of.as_class(); class_ && d.naming)
+            d.naming->append_scope(pointer_mark, *class_);
+        else
+            spell(d, pointer_mark, of, DiagnosticText());
         pointer_mark.append("::*");
     }
     const char *mark = "*";
@@ -715,46 +722,51 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
         return;
     }
     if (d.name() == Name(0)) {
-        const char *kind = "enum";
-        if (auto class_ = d.as_class()) {
-            switch (class_->key()) {
-            case ClassKey::Class:
-                kind = "class";
-                break;
-            case ClassKey::Struct:
-                kind = "struct";
-                break;
-            case ClassKey::Union:
-                kind = "union";
-                break;
-            }
-        }
-        SourcePosition p = position(d.where());
-        /* (a closure type "(lambda at ...)") */
-        const char *how = "(unnamed ";
-        const char *what = kind;
-        if (auto class_ = d.as_class()) {
-            if (auto object = class_->anonymous_object();
-                object && object->as_data_member())
-                how = "(anonymous ";
-            if (class_->is_closure()) {
-                how = "(";
-                what = "lambda";
-            }
-        }
-        out.append(how);
-        out.append(what);
-        out.append(" at ");
-        out.append(p.file_name);
-        out.append(":");
-        out.append_integer(p.line, false);
-        out.append(":");
-        out.append_integer(p.column, false);
-        out.append(")");
+        append_unnamed(out, d);
         return;
     }
     append_name(out, d.name());
     append_conversion_type(out, d);
+}
+
+void Diagnostics::append_unnamed(DiagnosticText &out, Declaration d) const
+{
+    const char *kind = "enum";
+    if (auto class_ = d.as_class()) {
+        switch (class_->key()) {
+        case ClassKey::Class:
+            kind = "class";
+            break;
+        case ClassKey::Struct:
+            kind = "struct";
+            break;
+        case ClassKey::Union:
+            kind = "union";
+            break;
+        }
+    }
+    SourcePosition p = position(d.where());
+    /* (a closure type "(lambda at ...)") */
+    const char *how = "(unnamed ";
+    const char *what = kind;
+    if (auto class_ = d.as_class()) {
+        if (auto object = class_->anonymous_object();
+            object && object->as_data_member())
+            how = "(anonymous ";
+        if (class_->is_closure()) {
+            how = "(";
+            what = "lambda";
+        }
+    }
+    out.append(how);
+    out.append(what);
+    out.append(" at ");
+    out.append(p.file_name);
+    out.append(":");
+    out.append_integer(p.line, false);
+    out.append(":");
+    out.append_integer(p.column, false);
+    out.append(")");
 }
 
 void Diagnostics::append_conversion_type(DiagnosticText &out,

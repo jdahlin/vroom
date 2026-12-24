@@ -246,6 +246,10 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
              .defined = false,
              .inline_ = false});
     }
+    if (auto array = type.as_array(); array && !array->is_variable())
+        context.block_arrays.append({.scope = context.scope(),
+                                     .variable = *earlier,
+                                     .bounded = array->has_bound()});
     if (Checked introduced =
             block_name(context, context.location(id), *earlier);
         !introduced)

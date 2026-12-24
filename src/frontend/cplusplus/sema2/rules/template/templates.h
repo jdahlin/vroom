@@ -760,6 +760,7 @@ class TemplateRules
                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
+    bool ends_beyond(Specialization a, Specialization b);
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */
     void partial_specializations(Template of, ScratchFrame<Template> &found);

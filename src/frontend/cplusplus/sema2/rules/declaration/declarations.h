@@ -739,7 +739,18 @@ class DeclarationRules
                            const ScratchFrame<SyntaxElement> &declarators);
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
-    static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);
+    /* [dcl.type]/1, [stmt.pre]/4: `written` defines no type in `where`, "a
+       condition" */
+    Checked defines_no_type(SyntaxElement written, const char *where);
+    /* ... in a function's prototype */
+    bool prototype_scope = false;
+    /* the decl-specifier-seq analysed last, and its type: that of the
+       declarators whose types are made of it */
+    SyntaxElement specifiers_written;
+    Optional<Type> specifiers_type;
+    /* [dcl.fct]/13: "Types shall not be defined in return or parameter
+       types." */
+    Checked result_defines_no_type(Type returned);
     /* P0847R7 (C++23): the `this` at `at` of a parameter `written` after
        those of `before`; ... the member function it declares */
     Checked explicit_object_parameter(SyntaxElement at,
@@ -1018,7 +1029,7 @@ class DeclarationRules
     Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
                                             ClassKey key,
                                             const AttributeEffects &effects);
-    void dynamic_exceptions(SyntaxElement written);
+    void dynamic_exceptions(SyntaxElement written, FunctionParameters &list);
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);

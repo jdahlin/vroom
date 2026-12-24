@@ -6,6 +6,6 @@ sema2-template-declarations.cpp:12:25: error: non-constexpr declaration of 'cons
 sema2-template-declarations.cpp:11:35: note: previous declaration is here
 sema2-template-declarations.cpp:15:20: error: a template parameter pack that is not the last template parameter [temp.param]
 sema2-template-declarations.cpp:16:11: error: a storage class, typedef, constexpr or inline on a template parameter [temp.param]
-sema2-template-declarations.cpp:17:11: error: a type cannot be defined in a template parameter [temp.param]
+sema2-template-declarations.cpp:17:18: error: 'A' cannot be defined in a type specifier [dcl.type]
 sema2-template-declarations.cpp:19:21: error: default template argument not permitted on a friend template [temp.param]
 sema2-template-declarations.cpp:21:24: error: 'main' declared as a template [basic.start.main]

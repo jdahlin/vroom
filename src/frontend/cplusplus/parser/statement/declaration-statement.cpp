@@ -52,6 +52,13 @@ NodeIndex Parser::block_declaration()
         return n;
     if (at(StandardKeyword::Asm))
         return asm_declaration();
+    /* [temp.explicit]/3: no explicit-instantiation in a block either
+       (C++26's `template for` is an expansion statement) */
+    if (at(StandardKeyword::Template) && !at(PreprocessingOpOrPunc::Less, 1) &&
+        !at(StandardKeyword::For, 1)) {
+        consume();
+        return expected("'<' after template", "temp.pre");
+    }
     if (at(StandardKeyword::Template) || at(StandardKeyword::Export))
         /* a template-declaration is no block-declaration ([temp.pre]/2:
            "A template-declaration can appear only as a namespace scope or

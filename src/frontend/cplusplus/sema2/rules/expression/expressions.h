@@ -799,7 +799,7 @@ class ExpressionRules
                                                         Expression operand,
                                                         WrittenCast kinds);
     Analysed<Expression> class_cast(Location at, Type to, Class c,
-                                    Expression operand);
+                                    Expression operand, WrittenCast kinds);
     Analysed<Expression> direct_bound(Location at, ReferenceType to,
                                       Expression operand);
     bool direct_binds(Location at, ReferenceType to, Expression operand);

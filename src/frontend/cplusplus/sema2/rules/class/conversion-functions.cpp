@@ -32,6 +32,9 @@ Analysed<Type> DeclarationRules::conversion_type(ConversionFunctionId written)
     ScratchFrame<SyntaxElement> operators(context.scratch);
     TypeSpecifierSeq specifiers =
         syntax::conversion_type_parts(written, &operators);
+    if (Checked checked = defines_no_type(specifiers, "a type specifier");
+        !checked)
+        return checked.failure();
     DeclSpecifiers allowed{.placeholder_allowed = true};
     auto type = decl_specifier_seq(specifiers, true, allowed);
     if (!type)

@@ -487,6 +487,8 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             if (specified.as_function_type())
                 return context.ill_formed(d1, "dcl.fct",
                                           "a function returning a function");
+            if (Checked checked = result_defines_no_type(specified); !checked)
+                return checked.failure();
             if (Checked checked =
                     no_deduced_class(d1, specified, "function returning");
                 !checked)
@@ -1603,7 +1605,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     list.object_ref = object_ref;
     if (SyntaxElement removed =
             syntax::dynamic_exception_specification(written))
-        dynamic_exceptions(removed);
+        dynamic_exceptions(removed, list);
     if (written.noexcept_specifier())
         if (Checked specified = noexcept_specifier(written.noexcept_specifier(),
                                                    list, declares);
@@ -1753,15 +1755,76 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     return value;
 }
 
-/* the class-specifier or enum-specifier among `written`'s specifiers
-   (none: it defines no type) */
-SyntaxElement DeclarationRules::defined_type(syntax::DeclSpecifierSeq written)
+Checked DeclarationRules::result_defines_no_type(Type returned)
 {
-    for (SyntaxElement specifier : syntax::decl_specifiers(written))
-        if (specifier.is_node() && (ClassSpecifier::accepts(specifier.kind()) ||
-                                    EnumSpecifier::accepts(specifier.kind())))
-            return specifier;
-    return {};
+    if (!specifiers_type)
+        return done;
+    for (;;) {
+        if (returned == *specifiers_type)
+            return defines_no_type(specifiers_written,
+                                   "the result type of a function");
+        if (auto pointer = returned.as_pointer())
+            returned = pointer->pointee();
+        else if (auto reference = returned.as_reference())
+            returned = reference->referred();
+        else if (auto array = returned.as_array())
+            returned = array->element();
+        else if (auto member = returned.as_member_pointer())
+            returned = member->member_type();
+        else if (auto function = returned.as_function_type())
+            returned = function->return_type();
+        else
+            return done;
+    }
+}
+
+/* the tokens of `written`, a name, as they are spelled */
+static void append_written(Context &context, DiagnosticText &out,
+                           SyntaxElement written)
+{
+    ScratchFrame<SyntaxElement> tokens(context.scratch);
+    syntax::tokens_of(written, &tokens);
+    for (SyntaxElement token : tokens) {
+        OwnedBuffer word;
+        context.spelling(token, word.get());
+        out.append(word.data(), word.size());
+    }
+}
+
+Checked DeclarationRules::defines_no_type(SyntaxElement written,
+                                          const char *where)
+{
+    SyntaxElement defined;
+    if (written)
+        defined = syntax::type_definition(written);
+    if (!defined)
+        return done;
+    /* (clang: a parameter's is of the function's prototype, a block's of no
+       named scope) */
+    DiagnosticText shown;
+    SyntaxElement name = syntax::defined_type_name(defined);
+    SourcePosition place = context.position(context.location(defined));
+    if (!name) {
+        shown.append("(unnamed ");
+        if (ClassSpecifier::accepts(defined.kind()))
+            append_written(
+                context, shown,
+                syntax::class_key(ClassSpecifier(defined).class_head()));
+        else
+            shown.append("enum");
+        context.format(shown, " at {}:{}:{})", place.file_name, place.line,
+                       place.column);
+        return context.ill_formed(defined, "dcl.type",
+                                  "'{}' cannot be defined in {}", shown.text(),
+                                  where);
+    }
+    auto owner = context.scope().outside_template_parameters().owner();
+    if (owner && !prototype_scope)
+        if (owner->as_class() || !(owner->name() == Name(0)))
+            context.format(shown, "{}::", *owner);
+    append_written(context, shown, name);
+    return context.ill_formed(name, "dcl.type", "'{}' cannot be defined in {}",
+                              shown.text(), where);
 }
 
 /* [dcl.fct]/3, [temp.param]/1: the declarator or abstract-declarator of a
@@ -1949,10 +2012,13 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (invented)
         generic = syntax::placeholder_parameter(written);
     /* [dcl.fct]/13 (clang's words) */
-    if (SyntaxElement defined = defined_type(written.decl_specifier_seq()))
-        return context.ill_formed(defined, "dcl.fct",
-                                  "a type cannot be defined in a parameter "
-                                  "type");
+    {
+        Restore<bool> prototype(prototype_scope, true);
+        if (Checked checked = defines_no_type(written.decl_specifier_seq(),
+                                              "a parameter type");
+            !checked)
+            return checked.failure();
+    }
     if (Checked named = names_parameter_type(written); !named)
         return named.failure();
     DeclSpecifiers specifiers{.placeholder_allowed = true};

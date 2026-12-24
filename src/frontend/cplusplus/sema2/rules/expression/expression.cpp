@@ -446,6 +446,12 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                 *variable, context.location(identifier));
             !defined)
             return defined.failure();
+        if (auto array = variable->type().as_array();
+            array && !array->is_variable() && array->has_bound() &&
+            context.declared_unbounded(*variable))
+            return new (context)
+                VariableName(identifier, *variable,
+                             context.array_of(array->element(), none_value));
         auto value =
             LambdaRules(context).named(context.location(identifier), *variable);
         if (!value || value->kind() != ExpressionKind::Name ||
@@ -1211,6 +1217,12 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 {
     if (token.is_identifier())
         return id_expression(token);
+    if (context.spells(token, "__FUNCSIG__"))
+        return SourceLocationRules(context).predefined(
+            SourceLocationKind::MicrosoftSignature, token);
+    if (context.spells(token, "__FUNCTION__") && context.microsoft_compatible())
+        return SourceLocationRules(context).predefined(
+            SourceLocationKind::MicrosoftFunction, token);
     if (context.spells(token, "__func__") ||
         context.spells(token, "__FUNCTION__"))
         return SourceLocationRules(context).predefined(SourceLocationKind::Func,

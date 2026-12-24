@@ -1082,10 +1082,6 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             if (!initialized.empty())
                 used.set_member_initializers(context, with_values,
                                              values.span());
-            if (Checked bound =
-                    SourceLocationRules(context).bind_constructor(used);
-                !bound)
-                return bound;
             /* /9: the other subobjects, default-initialized (a delegating
                constructor's by its target) */
             Class of = *used.object_class();
@@ -1104,6 +1100,11 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                                              of, with_values, used.where());
                     !called)
                     return called;
+            /* (the default member initializers are instantiated now) */
+            if (Checked bound =
+                    SourceLocationRules(context).bind_constructor(used);
+                !bound)
+                return bound;
         }
     }
     auto made = substitution.statement(*body);

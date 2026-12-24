@@ -1221,6 +1221,17 @@ class Context : public Diagnostics
     /* [basic.link]/6: `target`, a member of the innermost enclosing
        namespace, named by a block-scope declaration in the current scope */
     Declaration declare_in_block(Location at, Declaration target);
+    /* [dcl.array]/8: a block-scope extern declaration of an array: its bound
+       is what that scope's own declarations specify */
+    struct BlockArray {
+        Scope scope;
+        Variable variable;
+        bool bounded = false;
+    };
+    OwnedArray<BlockArray> block_arrays;
+    /* whether the declaration of the array `variable` that is in scope here
+       has no bound, though another one's has */
+    bool declared_unbounded(Variable variable) const;
     /* what a record of a constant of `type` keeps, and the value it stands
        for (storage/wide-constants.h) */
     uint64_t kept_constant(Type type, ConstantValue value)

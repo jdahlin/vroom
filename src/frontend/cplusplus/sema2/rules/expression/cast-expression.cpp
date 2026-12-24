@@ -285,7 +285,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (auto c = to.as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return class_cast(at, to, *c, operand);
+        return class_cast(at, to, *c, operand, kinds);
     }
     /* [impl.clang]: an _Atomic class is initialized from its value, which
        a C-style cast converts to as static_cast does */
@@ -450,7 +450,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
    object or reference of type T from E would find at least one viable
    function": T t(E); of the class `c` */
 Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
-                                                 Expression operand)
+                                                 Expression operand,
+                                                 WrittenCast kinds)
 {
     if (Checked made = TemplateRules(context).complete(to); !made)
         return made.failure();
@@ -462,9 +463,10 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
     }
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(operand);
-    return InitializationRules(
-               context,
-               {.kind = InitializedEntity::Kind::Temporary, .place = at})
+    return InitializationRules(context,
+                               {.kind = InitializedEntity::Kind::Temporary,
+                                .place = at,
+                                .cast = cast_spelling(kinds)})
         .construct({}, at, c, arguments);
 }
 
@@ -554,7 +556,8 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Temporary,
                       .written = at,
-                      .destination = destination_of(at)});
+                      .destination = destination_of(at),
+                      .cast = cast_spelling(WrittenCast::Functional)});
         return initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), none),
             *to);
@@ -761,7 +764,8 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Temporary,
                       .written = at,
-                      .destination = destination_of(at)});
+                      .destination = destination_of(at),
+                      .cast = cast_spelling(WrittenCast::Functional)});
         return initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), values),
             *to);

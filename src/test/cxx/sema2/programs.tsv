@@ -2628,6 +2628,7 @@ sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
 sema2-key-function-inline-later	compiles
 sema2-kept-specializations	compiles
+sema2-lambda-copies	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-target-pragma	compiles
 sema2-late-immediate	compiles
@@ -2682,6 +2683,7 @@ sema2-member-templates-defined-outside	compiles
 sema2-member-templates	compiles
 sema2-member-type-of-base-argument	compiles
 sema2-member-variable-template-ids	compiles
+sema2-microsoft-names	compiles
 sema2-names	compiles
 sema2-namespace-scope	compiles
 sema2-namespace-symbols	compiles
@@ -2722,6 +2724,7 @@ sema2-packed-bit-fields	compiles
 sema2-packed-enum	compiles
 sema2-packs-in-lambda-heads	compiles
 sema2-parameter-cv	compiles
+sema2-parameter-names	compiles
 sema2-parameter-symbols	compiles
 sema2-parameters-named-in-signature	compiles
 sema2-parser-batch	compiles

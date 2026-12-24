@@ -60,6 +60,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         return type;
     if (Checked qualified = nullability.qualifies(*type); !qualified)
         return qualified.failure();
+    specifiers_written = SyntaxElement(written);
+    specifiers_type = *type;
     auto made = vector_type(context, vector, *type);
     /* (a vector made of the type is another one) */
     if (made && !(*made == *type) && alias)
@@ -265,7 +267,8 @@ Analysed<Type> DeclarationRules::specified_type(
                     return Type::of_class(*c);
                 },
                 [&](ElaboratedClassSpecifier s) -> Analysed<Type> {
-                    if (befriends) {
+                    /* (friend class X *f(); befriends f alone) */
+                    if (befriends && !declarators) {
                         auto befriended = friend_class(s);
                         if (!befriended)
                             return befriended.failure();

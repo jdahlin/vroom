@@ -252,8 +252,32 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         return parenthesized_union(c, at, elements, values);
     if (values.size() > elements.size() && c.lacks_subobject())
         return Failed{Failure::Diagnosed};
+    /* (the cast's error, of what does not convert to the first element) */
+    if (*entity.cast && values.size() == 1) {
+        /* [impl.clang]: void of a call that names the place it is written at
+           in a template waits for the instantiation */
+        if (values[0].type().is_void() && values[0].is_value_dependent())
+            return ExpressionRules(context).made_dependent(
+                at, DependentForm::Construct,
+                static_cast<uint8_t>(DependentConstruct::Parenthesized),
+                values.span(), Type::of_class(c));
+        bool converts = !elements.empty();
+        if (converts) {
+            auto sequence = ConversionSequenceRules(context).implicit(
+                values[0], element_type(elements[0]));
+            if (!sequence)
+                return sequence.failure();
+            converts = sequence->form != ConversionSequence::Form::Bad;
+        }
+        if (!converts)
+            return context.ill_formed(at, "expr.static.cast",
+                                      "no matching conversion for {} from "
+                                      "'{}' to '{}'",
+                                      entity.cast, values[0].type(),
+                                      Type::of_class(c));
+    }
     if (values.size() > elements.size())
-        return context.ill_formed(values[elements.size()].where(), "dcl.init",
+        return context.ill_formed(at, "dcl.init",
                                   "excess elements in struct initializer");
     ScratchFrame<Expression> listed(context.scratch);
     Failures failures;
@@ -263,6 +287,10 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         if (i < values.size()) {
             /* (a temporary bound to a member here lives to the end of the
                full-expression only: from_parentheses()) */
+            Restore<InitializedEntity> element(
+                entity, {.kind = InitializedEntity::Kind::Variable,
+                         .place = values[i].where(),
+                         .subobject = true});
             value = copy_initialize(type, values[i]);
         } else if (auto member = elements[i].as_data_member();
                    type.as_class() &&
@@ -938,6 +966,8 @@ Failed InitializationRules::no_conversion(Type destination,
     }
     if (entity.kind == InitializedEntity::Kind::Parameter)
         object = "a parameter";
+    if (entity.subobject)
+        object = "a member subobject";
     if (destination.as_class())
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from '{}' to '{}'",

@@ -222,6 +222,8 @@ void DeclarationRules::alias_template(
     context.obligations.clear();
     for (const Context::Obliged &o : of_defaults)
         context.obligations.append(o);
+    if (!defines_no_type(written.defining_type_id(), "a type alias template"))
+        return;
     AliasAlignment alias;
     context.alias_named = none_value;
     auto aliased = alias_type(written, alias);
@@ -1401,10 +1403,10 @@ Checked DeclarationRules::non_type_parameter(
     Restore<bool> trailing(trailing_placeholder, true);
     /* /8: "Types shall not be defined in a template-parameter
        declaration." */
-    if (SyntaxElement defined = defined_type(written.decl_specifier_seq()))
-        return context.ill_formed(defined, "temp.param",
-                                  "a type cannot be defined in a template "
-                                  "parameter");
+    if (Checked checked =
+            defines_no_type(written.decl_specifier_seq(), "a type specifier");
+        !checked)
+        return checked.failure();
     {
         EnteredScope earlier(context, region);
         /* (/6.4: "a type that contains a placeholder type") */

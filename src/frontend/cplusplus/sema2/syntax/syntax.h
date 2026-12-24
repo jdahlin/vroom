@@ -3440,6 +3440,49 @@ inline void enum_head_part(SyntaxElement e, EnumHeadParts *parts)
         return;
     }
 }
+inline EnumHeadParts enum_head_parts(SyntaxRef written);
+/* the tokens `written` is made of, in order */
+inline void tokens_of(SyntaxElement written, ScratchFrame<SyntaxElement> *out)
+{
+    if (written.is_token()) {
+        out->append(written);
+        return;
+    }
+    for (TokenIndex t = written.first_token(); t < written.end_token(); t++)
+        out->append(SyntaxElement::from_token(t));
+}
+/* the class-specifier or enum-specifier among the specifiers `written`, or
+   of the type-id it is (none: it defines no type) */
+inline SyntaxElement type_definition(SyntaxElement written)
+{
+    for (SyntaxElement specifier : written.elements()) {
+        if (!specifier.is_node())
+            continue;
+        if (ClassSpecifier::accepts(specifier.kind()) ||
+            EnumSpecifier::accepts(specifier.kind()))
+            return specifier;
+        if (specifier.is(SyntaxKind::TypeSpecifierSeq,
+                         SyntaxKind::DefiningTypeSpecifierSeq))
+            return type_definition(specifier);
+    }
+    return {};
+}
+/* ... its name, an identifier, a template-id or a qualified name (none: it
+   is unnamed) */
+inline SyntaxElement defined_type_name(SyntaxElement definition)
+{
+    if (ClassSpecifier::accepts(definition.kind())) {
+        ClassHead head = ClassSpecifier(definition).class_head();
+        if (SyntaxElement qualified = head.class_head_name())
+            return qualified;
+        SyntaxElement name;
+        for (SyntaxElement word : SyntaxRef(head).elements())
+            if (!name && word.is_identifier())
+                name = word;
+        return name;
+    }
+    return enum_head_parts(SyntaxRef(definition)).name;
+}
 inline EnumHeadParts enum_head_parts(SyntaxRef written)
 {
     EnumHeadParts parts;

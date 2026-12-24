@@ -261,6 +261,26 @@ bool LambdaRules::usable_in_constants(Variable variable, Location at)
     return value && *value;
 }
 
+/* [expr.prim.id.unqual]/2: whether "the type of a class member access
+   expression naming the non-static data member that would be declared for
+   such a capture in the closure object of the innermost such intervening
+   lambda-expression", one that captures `entity` by copy, is const */
+bool LambdaRules::const_copy(Declaration entity, LambdaBody &innermost)
+{
+    for (Optional<LambdaBody &> lambda = innermost; lambda;
+         lambda = lambda->outer) {
+        Declaration closure = lambda->closure;
+        if (closure.index().precedes(entity.index()) || !lambda->call)
+            return false;
+        bool copied = lambda->capture_default == CaptureDefault::Copy;
+        if (auto earlier = find(*lambda->closure.closure(), entity))
+            copied = earlier->kind.by_copy;
+        if (copied)
+            return lambda->call->object_qualifiers().const_;
+    }
+    return false;
+}
+
 Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
 {
     auto variable = entity.as_variable();
@@ -278,6 +298,12 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
           Declaration(lambda->closure).index().precedes(entity.index())));
     /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
        operand" alone captures the entity */
+    if (variable && !own && context.within.unevaluated > 0 &&
+        const_copy(entity, *lambda))
+        return new (context)
+            VariableName(at, *variable,
+                         VariableName::referred(variable->type())
+                             .qualified(CvQualifiers{.const_ = true}));
     if (variable && (own || context.within.unevaluated > 0))
         return new (context) VariableName(at, *variable);
     /* (an init-capture outside its lambda-expression's body: in its

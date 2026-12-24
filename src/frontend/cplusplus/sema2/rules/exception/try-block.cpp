@@ -105,6 +105,10 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
+    if (Checked checked =
+            defines_no_type(written.type_specifier_seq(), "a type specifier");
+        !checked)
+        return checked.failure();
     auto type = decl_specifier_seq(written.type_specifier_seq());
     if (!type)
         return type.failure();

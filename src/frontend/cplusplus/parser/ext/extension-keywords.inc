@@ -138,11 +138,13 @@ EXTENSION_KEYWORD(SourceLocation, "__builtin_source_location", ClangSourceLocati
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FILE", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FILE_NAME", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FUNCTION", ClangSourceLocation)
+EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FUNCSIG", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_LINE", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_COLUMN", ClangSourceLocation)
 EXTENSION_KEYWORD(PredefinedName, "__func__", ClangPredefinedNames)
 EXTENSION_KEYWORD(PredefinedName, "__FUNCTION__", ClangPredefinedNames)
 EXTENSION_KEYWORD(PredefinedName, "__PRETTY_FUNCTION__", ClangPredefinedNames)
+EXTENSION_KEYWORD(PredefinedName, "__FUNCSIG__", ClangPredefinedNames)
 
 /* [ext:clang_type_traits] (clang Language Extensions, Type Trait
  * Primitives): an expression trait ( type-id, ... ) and a type

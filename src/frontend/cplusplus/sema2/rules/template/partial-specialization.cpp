@@ -735,6 +735,21 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
     return Optional<Template>(chosen);
 }
 
+/* whether `a` is as long as `b`, which has no pack expansion, but for a
+   last argument that is one */
+bool TemplateRules::ends_beyond(Specialization a, Specialization b)
+{
+    OwnedArray<TemplateArgument> longer;
+    OwnedArray<TemplateArgument> shorter;
+    flatten(a, longer);
+    flatten(b, shorter);
+    bool expands = false;
+    for (TemplateArgument argument : shorter)
+        expands = expands || argument.expansion;
+    return !expands && longer.size() == shorter.size() + 1 &&
+           longer[longer.size() - 1].expansion;
+}
+
 /*
  * [temp.class.order]/1: `a` is more specialized than `b` when `b` matches
  * `a`'s template-id ([temp.func.order]: deduction from a's arguments,
@@ -748,6 +763,23 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
     OwnedArray<TemplateArgument> mine;
     for (TemplateArgument argument : arguments.arguments())
         mine.append(argument);
+    /* [temp.deduct.type]/9: "During partial ordering, if Ai was originally a
+       pack expansion: if P does not contain a template argument corresponding
+       to Ai then Ai is ignored" */
+    if (ends_beyond(arguments,
+                    context.specialization(
+                        *b.partial_of()->as_dependent_specialization()))) {
+        ignored_expansion = true;
+        TemplateArgument last = mine[mine.size() - 1];
+        mine.truncate(mine.size() - 1);
+        if (last.kind == TemplateArgumentKind::Pack) {
+            Specialization elements = context.elements(last);
+            OwnedArray<TemplateArgument> kept;
+            for (uint32_t i = 0; i + 1 < elements.argument_count(); i++)
+                kept.append(elements.argument(i));
+            mine.append(Specializations(context).pack(arguments_of(kept)));
+        }
+    }
     OwnedArray<TemplateArgument> deduced;
     Restore<bool> partial(ordering, true);
     return partial_matches(b, b, arguments_of(mine), deduced);

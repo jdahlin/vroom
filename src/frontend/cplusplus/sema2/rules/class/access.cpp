@@ -9,6 +9,8 @@
 
 #include "../template/templates.h"
 
+#include <ranges>
+
 #include <algorithm>
 
 namespace cplusplus::sema2
@@ -411,6 +413,24 @@ Declaration AccessRules::named_by(Class naming, Declaration member,
     return introduced(naming, member);
 }
 
+/* [impl.clang]: whether an instantiation of the pattern `f` could be the
+   function `befriended`, by their names, scopes and types: the access is
+   then the instantiation's to check */
+static bool might_instantiate_to(Function f, Function befriended)
+{
+    if (!(f.name() == befriended.name()) ||
+        !(f.scope().outside_template_parameters() == befriended.scope()) ||
+        f.parameters().size() != befriended.parameters().size() ||
+        !Declaration(f).is_pattern())
+        return false;
+    bool same = f.return_type().is_dependent() ||
+                f.return_type() == befriended.return_type();
+    for (auto [mine, theirs] :
+         std::views::zip(f.parameters(), befriended.parameters()))
+        same = same && (mine.type.is_dependent() || mine.type == theirs.type);
+    return same;
+}
+
 /* [temp.friend]/1: `n` befriends a specialization of the function template
    `f` is the pattern of */
 static bool specialization_befriended(const Context &context, Class n,
@@ -418,10 +438,12 @@ static bool specialization_befriended(const Context &context, Class n,
 {
     bool found = false;
     for (Optional<FriendIndex> next = n.first_friend(); next;)
-        if (auto function = context.next_friend(next).as_function())
+        if (auto function = context.next_friend(next).as_function()) {
+            found = found || might_instantiate_to(f, *function);
             if (auto made = function->specialization())
                 if (auto pattern = made->of().pattern())
                     found = found || *pattern == Declaration(f);
+        }
     return found;
 }
 

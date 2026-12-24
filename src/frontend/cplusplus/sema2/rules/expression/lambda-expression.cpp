@@ -316,8 +316,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
             lambda.constexpr_ = true;
             context.closure_written_constexpr(closure);
         }
-        if (specifiers.throws)
-            declarations.dynamic_exceptions(specifiers.throws);
+        if (specifiers.throws) {
+            FunctionParameters unused;
+            declarations.dynamic_exceptions(specifiers.throws, unused);
+        }
         if (specifiers.static_)
             if (Checked checked =
                     static_lambda(specifiers, closure.has_lambda_capture());

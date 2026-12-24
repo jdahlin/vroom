@@ -59,10 +59,15 @@ static Optional<Specialization> instantiated_arguments(Class c)
 class PrettyNames final : public TypeNaming
 {
   public:
-    explicit PrettyNames(Context &context) : context(context)
+    /* (`keyed`: a class or enumeration after its key, "struct S") */
+    PrettyNames(Context &context, bool keyed) : context(context), keyed(keyed)
     {
     }
     void append(DiagnosticText &out, Declaration named) const override;
+    void append_scope(DiagnosticText &out, Declaration scope) const override
+    {
+        append_named(out, scope);
+    }
     /* "name" or "name<args>" of a class, with no scope */
     void append_class(DiagnosticText &out, Class c) const;
     /* the scopes `d` is a member of as the arguments' types name them */
@@ -75,6 +80,8 @@ class PrettyNames final : public TypeNaming
 
   private:
     Context &context;
+    bool keyed;
+    void append_named(DiagnosticText &out, Declaration named) const;
     uint32_t shown_arguments(Class c, Specialization s) const;
     bool preferred_name(DiagnosticText &out, Class c) const;
 };
@@ -252,20 +259,46 @@ bool PrettyNames::preferred_name(DiagnosticText &out, Class c) const
     return true;
 }
 
+static const char *class_key(ClassKey key)
+{
+    switch (key) {
+    case ClassKey::Class:
+        return "class ";
+    case ClassKey::Struct:
+        return "struct ";
+    case ClassKey::Union:
+        return "union ";
+    }
+}
+
 void PrettyNames::append(DiagnosticText &out, Declaration named) const
+{
+    if (keyed) {
+        if (auto c = named.as_class())
+            out.append(class_key(c->key()));
+        else if (named.as_enumeration())
+            out.append("enum ");
+    }
+    append_named(out, named);
+}
+
+void PrettyNames::append_named(DiagnosticText &out, Declaration named) const
 {
     if (auto c = named.as_class()) {
         if (preferred_name(out, *c))
             return;
         append_scopes(out, named);
-        append_class(out, *c);
+        if (named.name() == Name(0) && !c->specialization())
+            context.append_unnamed(out, named);
+        else
+            append_class(out, *c);
         return;
     }
     append_scopes(out, named);
     if (named.name() != Name(0))
         context.append_name(out, named.name());
     else
-        out.append("(unnamed enum)");
+        context.append_unnamed(out, named);
 }
 
 /* what `d` is declared in: a class, a namespace or a function (of a
@@ -469,9 +502,10 @@ static void append_parameter_types(Context &context, Function of,
 }
 
 bool append_pretty_function_name(Context &context, DiagnosticText &out,
-                                 Declaration in)
+                                 Declaration in, FunctionSpelling spelling)
 {
-    PrettyNames names(context);
+    bool qualified = spelling == FunctionSpelling::MicrosoftQualified;
+    PrettyNames names(context, qualified);
     Restore<Optional<const TypeNaming &>> naming(context.naming, names);
     if (auto c = in.as_class()) {
         /* (an implicit default constructor) */
@@ -484,6 +518,13 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
         return true;
     }
     Function f = *in.as_function();
+    if (qualified) {
+        if (!function_prefix(context, names, out, f))
+            return false;
+        append_function_name(context, out, f);
+        return !out.truncated();
+    }
+    bool signature = spelling == FunctionSpelling::MicrosoftSignature;
     bool implicit_default =
         f.is_implicit() && f.is_constructor() && f.parameters().empty();
     Optional<Class> injected = enclosing_specialization(f);
@@ -494,10 +535,14 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
              !written_signature(context, f, injected, written))
         return false;
     DiagnosticText declarator;
+    if (signature)
+        declarator.append("__cdecl ");
     if (!function_prefix(context, names, declarator, f))
         return false;
     append_function_name(context, declarator, f);
     declarator.append("(");
+    if (signature && written.parameters.empty())
+        declarator.append("void");
     declarator.append(written.parameters);
     declarator.append(")");
     append_member_qualifiers(declarator, f.parameters().object_qualifiers());

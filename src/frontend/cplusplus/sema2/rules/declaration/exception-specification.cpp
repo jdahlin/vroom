@@ -21,17 +21,39 @@ namespace cplusplus::sema2
 {
 
 /* [diff.cpp14.except]/1: a dynamic-exception-specification, which C++17
-   removed; its types are analysed all the same ([impl.clang]) */
-void DeclarationRules::dynamic_exceptions(SyntaxElement written)
+   removed; its types are analysed all the same, the dependent ones again
+   where the exception specification is instantiated ([impl.clang]) */
+void DeclarationRules::dynamic_exceptions(SyntaxElement written,
+                                          FunctionParameters &list)
 {
+    Type truth = Type::fundamental(FundamentalType::Bool);
+    Optional<Expression> thrown;
     ScratchFrame<syntax::ExceptionType> types(context.scratch);
     syntax::exception_types(written, &types);
     for (syntax::ExceptionType one : types) {
         auto type = type_id(one.type);
-        if (type && !one.pack)
-            (void)expanded(context, *type, context.location(one.type),
-                           "exception type");
+        if (!type || one.pack)
+            continue;
+        if (!expanded(context, *type, context.location(one.type),
+                      "exception type") ||
+            !type->is_dependent())
+            continue;
+        /* (what is false once its type is instantiated) */
+        std::array both{*type, *type};
+        Expression same = new (context)
+            TypeTraitExpression(one.type, truth, 0, TypeTraitKind::IsSame,
+                                {both.data(), both.size()});
+        Expression potentially = new (context)
+            UnaryExpression(one.type, UnaryOperator::Not, same, truth);
+        if (thrown)
+            potentially = new (context)
+                LogicalExpression(one.type, true, *thrown, potentially);
+        thrown = potentially;
     }
+    if (thrown)
+        list.exception =
+            context.exception_specification({.state = ExceptionState::Dependent,
+                                             .expression = thrown->index()});
     context.ill_formed(written, "diff.cpp14.except",
                        "ISO C++17 does not allow dynamic exception "
                        "specifications");
@@ -45,7 +67,6 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
                                              FunctionParameters &list,
                                              bool declares)
 {
-    list.noexcept_written = true;
     list.noexcept_written = true;
     /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
        takes as noexcept(true) [impl.clang]) */

@@ -1343,7 +1343,10 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         names.declare_in(names.nearest_namespace_or_block(), name,
                          NameKind::TypeName, region);
     }
-    if (!qualifier && !template_id && !facts.friend_ &&
+    /* (`friend class X;` declares no X; friend class X *f(); names X as any
+       other function's declaration does) */
+    bool befriended = facts.friend_ && at(PreprocessingOpOrPunc::Semicolon);
+    if (!qualifier && !template_id && !befriended &&
         ((found != NameKind::TypeName && found != NameKind::TemplateName) ||
          hides)) {
         /* the class's region, empty until a class-specifier defines it

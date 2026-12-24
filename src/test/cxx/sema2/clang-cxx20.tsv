@@ -53,7 +53,7 @@ CXX/drs/cwg118.cpp	agree
 CXX/drs/cwg11xx.cpp	agree
 CXX/drs/cwg124.cpp	agree
 CXX/drs/cwg12xx.cpp	agree
-CXX/drs/cwg13xx.cpp	wrong
+CXX/drs/cwg13xx.cpp	agree
 CXX/drs/cwg14xx.cpp	agree
 CXX/drs/cwg158.cpp	agree
 CXX/drs/cwg15xx.cpp	not-yet	class.inhctor.init
@@ -119,7 +119,7 @@ CXX/drs/cwg653.cpp	agree
 CXX/drs/cwg658.cpp	agree
 CXX/drs/cwg661.cpp	agree
 CXX/drs/cwg672.cpp	agree
-CXX/drs/cwg6xx.cpp	not-parsed
+CXX/drs/cwg6xx.cpp	agree
 CXX/drs/cwg722.cpp	agree
 CXX/drs/cwg787.cpp	agree
 CXX/drs/cwg7xx.cpp	agree
@@ -409,7 +409,7 @@ SemaCXX/deprecated.cpp#2	agree
 SemaCXX/derived-to-base-propagate-qualifiers.cpp	not-yet	dcl.attr.grammar
 SemaCXX/diagnose_if.cpp	not-yet	ext:clang_diagnose_if
 SemaCXX/disallow_void_deref.cpp	agree
-SemaCXX/dllexport-constrained-inherited-ctor.cpp	not-parsed
+SemaCXX/dllexport-constrained-inherited-ctor.cpp	agree
 SemaCXX/enable_if.cpp	not-yet	ext:gnu_attributes
 SemaCXX/enum-scoped.cpp	not-parsed
 SemaCXX/explicit.cpp	agree
@@ -451,7 +451,7 @@ SemaCXX/lookup-template-name-extern-CXX.cpp	agree
 SemaCXX/lookup-through-export.cpp	agree
 SemaCXX/member-class-11.cpp	agree
 SemaCXX/member-enum-declarations.cpp	agree
-SemaCXX/microsoft-constexpr.cpp	not-parsed
+SemaCXX/microsoft-constexpr.cpp	agree
 SemaCXX/microsoft-constexpr3.cpp	agree
 SemaCXX/ms-constexpr-invalid.cpp	agree
 SemaCXX/ms-constexpr-new.cpp	agree
@@ -483,7 +483,7 @@ SemaCXX/self-comparison.cpp	agree
 SemaCXX/shift.cpp	agree
 SemaCXX/size_t-literal.cpp	agree
 SemaCXX/source_location.cpp	agree
-SemaCXX/source_location.cpp#2	wrong
+SemaCXX/source_location.cpp#2	agree
 SemaCXX/std-compare-cxx2a.cpp	agree
 SemaCXX/std-compare-cxx2a.cpp#2	agree
 SemaCXX/thread-safety-coro.cpp	agree
@@ -894,7 +894,7 @@ src/test/cxx/sema/gram/ext.gnu-typeof.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-unavailable.ill-formed.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	agree
 src/test/cxx/sema/gram/ext.gnu.constexpr-vector.cpp	agree
-src/test/cxx/sema/gram/ext.microsoft-declspec.cpp	not-parsed
+src/test/cxx/sema/gram/ext.microsoft-declspec.cpp	agree
 src/test/cxx/sema/gram/friend-defined-in-namespace.cpp	agree
 src/test/cxx/sema/gram/friend-placeholder.cpp	agree
 src/test/cxx/sema/gram/friend-template-hidden.cpp	agree

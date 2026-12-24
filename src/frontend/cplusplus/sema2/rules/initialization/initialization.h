@@ -57,6 +57,10 @@ struct InitializedEntity {
        a default member initializer, the member's type: a T() of that class
        makes the member itself */
     Optional<Type> destination;
+    /* of a Temporary a cast makes: the cast, as clang's errors name it */
+    const char *cast = "";
+    /* an aggregate's element made from a parenthesized list's */
+    bool subobject = false;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's

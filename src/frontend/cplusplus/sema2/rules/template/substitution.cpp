@@ -138,9 +138,9 @@ Analysed<Expression> Substitution::type_trait(Expression pattern)
         if (!made)
             return made.failure();
         if (!*made)
-            return context.not_yet(at, "temp.inst",
-                                   "a type trait of a type invalid with "
-                                   "the template's arguments");
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
     }
     if (auto written = pattern.trait_operand()) {
         Restore<uint32_t> unevaluated(context.within.unevaluated,

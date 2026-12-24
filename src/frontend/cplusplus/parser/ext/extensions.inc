@@ -208,11 +208,13 @@ EXTENSION(ClangBlocks, "clang_blocks", Clang,
 EXTENSION(ClangSourceLocation, "clang_source_location", Clang,
           "clang Language Extensions, Source location builtins: __builtin_source_location(), "
           "std::source_location::current's primitive, and __builtin_FILE(), __builtin_FILE_NAME(), "
-          "__builtin_FUNCTION(), __builtin_LINE() and __builtin_COLUMN(), which in a default "
+          "__builtin_FUNCTION(), __builtin_FUNCSIG() (with -fms-extensions), "
+          "__builtin_LINE() and __builtin_COLUMN(), which in a default "
           "argument are the call's")
 EXTENSION(ClangPredefinedNames, "clang_predefined_names", Clang,
           "[dcl.fct.def.general]/8's __func__ (a keyword here, as clang lexes it) and "
-          "clang's __FUNCTION__ and __PRETTY_FUNCTION__: the function's name as a "
+          "clang's __FUNCTION__, __PRETTY_FUNCTION__ and, with -fms-extensions, "
+          "__FUNCSIG__: the function's name as a "
           "static const char array")
 EXTENSION(ClangBitCast, "clang_bit_cast", Clang,
           "clang Language Extensions: __builtin_bit_cast (type, expression), "
