@@ -2654,7 +2654,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
              !Target::op_i128mem()))
             codegen_fatal_report(e, y->loc,
                                  "x86-64: this return type is not supported "
-                                 "yet (PLAN-x86.md X3)");
+                                 "yet");
     }
     state->return_label = walk_label_new_t<Target>(e);
     Target::op_locals_begin(e, s);
@@ -2675,7 +2675,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
              !Target::op_i128mem()))
             codegen_fatal_report(e, c->syms[p].loc,
                                  "x86-64: this parameter type is not supported "
-                                 "yet (PLAN-x86.md X3)");
+                                 "yet");
         if ((ft->flags & cc::AstTypeFlagNoPrototype) && k == cc::AstTypeFloat)
             pt = codegen_type_primitive(
                 cc::AstTypeDouble); /* K&R: received as the caller promoted it */
