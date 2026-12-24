@@ -1,0 +1,31 @@
+; FORMAT: diff
+-; CHANGES: yes
+-; EQUIV: @f 3 ; @f 40
+-; a copy reads one object and writes the other
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  memcpy v1, v0, 16:i64
+-  v2:i32 = icmp.ne v0, 0
+-  v3:i32 = icmp.eq v1, 0
+-  v9:i32 = xor v2, v3
+-  brif v9, b8, b9
+-b8:
++  memcpy v1, v0, 16
++  v2:i32 = icmp.ne v0, 0x0
++  v3:i32 = icmp.eq v1, 0x0
++  v4:i32 = xor v2, v3
++  brif v4, b1, b2
++b1:
+  ret 7:i64
+-b9:
++b2:
+  ret 9:i64
+}

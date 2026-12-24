@@ -364,6 +364,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
+    /* a compare with null of a pointer that was accessed, now that the pointers are values */
+    {.name = "null-checks",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .option = &cc::Optimizations::delete_null_pointer_checks,
+     .vir = vir::pass_find("null-checks", 11)}, /* vir/pass/null-checks.cpp */
     /* a 64-bit parameter of which only the low half is read is a 32-bit one (a counter made
        wide and narrow again each round), then the simplifier on what that leaves */
     {.name = "narrow-parameters",
