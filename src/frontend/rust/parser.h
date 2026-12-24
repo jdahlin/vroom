@@ -124,6 +124,7 @@ class Parser
     /* to the End, as after an error */
     void stop();
     void unsupported(const char *what);
+    Name field_name();
     Name identifier();
     bool at_word(const char *word) const;
     bool at_box() const;

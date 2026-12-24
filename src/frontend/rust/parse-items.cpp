@@ -2,6 +2,7 @@
  * parse-items.cpp: the parser's items, their attributes and generics
  * (reference.items, .attributes).
  */
+#include <stdio.h>
 #include <string.h>
 
 #include <array>
@@ -1023,6 +1024,11 @@ void Parser::variant_fields(Variant &v)
         if (v.shape == Variant::Shape::Named) {
             f.name = identifier();
             expect(TokenKind::Colon);
+        } else {
+            std::array<char, 16> number{};
+            snprintf(number.data(), number.size(), "%u", fields.size());
+            f.name = unit.intern(unit.pool.text(
+                number.data(), strlen(number.data()), "", 0, ""));
         }
         for (const FieldSyntax &other : fields)
             if (f.name && !is_left_out && other.name == f.name)

@@ -24,9 +24,16 @@ hobby project in the spirit of gccrs, not part of any release gate.
   out without an error (`Parser::begin_item`, `Impl::names_missing`).
 - **Edition 2024 for a program**, as `cargo new` has it; `--edition=2015`,
   `2018` or `2021` chooses another.  It decides how long the temporaries of a
-  block's tail and of an `if let` live, and for 2015 where paths begin; the
-  rest of the language is accepted in every edition.  The library's own crates
-  are always of theirs: 2018, `libc` 2015.
+  block's tail and of an `if let` live, and for 2015 where paths begin.
+  Nothing else follows it: a program is read as one of 2024 in all other
+  respects.  Without a word that changes what a program of 2015 or 2018 does:
+  a closure captures places, not whole variables, so its size and the order of
+  destructors may differ, and `[a, b].into_iter()` gives values, not
+  references.  The rest shows as an error, or as one that is missing: `$p:pat`
+  matches `a | b`, `TryFrom`, `TryInto` and `FromIterator` are in scope,
+  `panic!("{}")` is a format string, `async` is no name, trait objects need
+  `dyn`, a trait's parameters need names.  The library's own crates are always
+  of theirs, 2018, and `libc` of 2015, under the same rules.
 - **Library version 1.49**, the one gccrs works against: later ones use more
   unstable language (const traits, `rustc_intrinsic`, more specialization).
   `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256

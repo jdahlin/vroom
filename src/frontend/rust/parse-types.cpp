@@ -96,6 +96,16 @@ bool Parser::take_greater()
     return take(TokenKind::Greater);
 }
 
+/* a field's name, a number in a tuple struct */
+Name Parser::field_name()
+{
+    if (!at(TokenKind::Integer))
+        return identifier();
+    const Name name = unit.intern(unit.text_at(current));
+    advance();
+    return name;
+}
+
 Name Parser::identifier()
 {
     Name name = current.name;
@@ -527,9 +537,9 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             before_rest = fields.size();
             continue;
         }
-        if (named && at(TokenKind::Identifier) &&
+        if (named && (at(TokenKind::Identifier) || at(TokenKind::Integer)) &&
             ahead(1).kind == TokenKind::Colon) {
-            f.name = identifier();
+            f.name = field_name();
             advance();
             f.pattern = pattern();
         } else if (named) {

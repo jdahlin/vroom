@@ -43,6 +43,8 @@ void FunctionLowering::lower_let(const Statement &s)
             evaluate_block(s.otherwise, {});
             if (!b.is_terminated())
                 b.trap();
+            /* (its tail's temporaries are not there where p matches) */
+            scheduled.resize(first);
             for (const Scheduled &one : temporaries)
                 scheduled.append(one);
             b.place(yes);
@@ -531,18 +533,23 @@ void FunctionLowering::lower_for_iterator(Expression *e)
 
 void FunctionLowering::lower_for(Expression *e)
 {
+    /* (the head's temporaries end with the loop) */
+    const size_t first = scheduled.size();
+    const uint32_t outer = open_scope();
     switch (e->source) {
     case LoopSource::Range:
         lower_for_range(e);
-        return;
+        break;
     case LoopSource::Elements:
     case LoopSource::References:
         lower_for_elements(e);
-        return;
+        break;
     case LoopSource::Iterator:
         lower_for_iterator(e);
-        return;
+        break;
     }
+    end_scope(first);
+    scope = outer;
 }
 
 /* ---- jumps ---- */

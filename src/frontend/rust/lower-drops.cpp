@@ -376,7 +376,10 @@ void FunctionLowering::hold(Type *t, Value v)
     if (b.is_terminated() || !program.needs_drop(t) || program.unsized_tail(t))
         return;
     own(t, spill(t, v));
-    scheduled[scheduled.size() - 1].is_operand = true;
+    Scheduled &operand = scheduled[scheduled.size() - 1];
+    operand.is_operand = true;
+    /* (one goes before the temporaries around it) */
+    operand.scope = ++scope_count;
 }
 
 /* ... which it has now: those since `first` are its own */
@@ -444,7 +447,14 @@ bool FunctionLowering::has_scheduled(size_t first) const
 void FunctionLowering::drop_scheduled(size_t first, size_t last)
 {
     uint32_t dropped = UINT32_MAX;
-    bool is_left = first < last;
+    bool is_left = first < last, is_in_order = true;
+    for (size_t i = first + 1; i < last; i++)
+        is_in_order =
+            is_in_order && scheduled[i - 1].scope <= scheduled[i].scope;
+    for (size_t i = last; is_in_order && i-- > first && !b.is_terminated();)
+        if (scheduled[i].value)
+            drop_owned(*scheduled[i].value);
+    is_left = is_left && !is_in_order;
     while (is_left) {
         uint32_t innermost = 0;
         for (size_t i = first; i < last; i++)

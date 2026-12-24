@@ -444,7 +444,7 @@ Expression *Parser::struct_literal(Path *of)
         const bool is_left_out = attributes().is_left_out;
         FieldValue f;
         f.at = current.at;
-        f.name = identifier();
+        f.name = field_name();
         if (take(TokenKind::Colon)) {
             f.value = expression();
         } else {
