@@ -56,6 +56,11 @@ bool SourceReader::in_system_header(Location at) const
                                                severities->location_base);
 }
 
+bool SourceReader::in_system_macro(Location at) const
+{
+    return tokens.spelled_in_system_header(at.token);
+}
+
 SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
 {
     if (!tokens.files.floating_point_pragma_seen)
@@ -288,28 +293,12 @@ const char *SourceReader::annotation_name(SyntaxElement name)
     return "clang::annotate";
 }
 
-Optional<SourceReader::AttributeToken>
-SourceReader::dropped_attribute_after(SyntaxRef written)
+bool SourceReader::names_register(Name name) const
 {
-    /* (such an attribute may be among the node's tokens, after its last
-       child) */
-    SyntaxElement last = written;
-    while (!last.is_token()) {
-        SyntaxElement within = last;
-        for (SyntaxElement child : within.elements())
-            last = child;
-        if (last == within)
-            return none_value;
-    }
-    TokenIndex after = last.token() + 1;
-    if (SyntaxElement::from_token(after).extension_keyword() !=
-        ExtensionKeyword::Attribute)
-        return none_value;
-    /* __attribute__ ( ( NAME */
-    AttributeToken made;
-    made.length = unreserved_spelling(tokens, after + 3, made.identifier);
-    made.scope = AttributeNamespace::Gnu;
-    return made;
+    size_t length = 0;
+    const char *given = spelling(name, &length);
+    int number = gnu_register_variable_number(is_x86_64(), given, length);
+    return number != gnu_register_unknown && number != gnu_register_foreign;
 }
 
 Name SourceReader::name(SyntaxElement identifier)

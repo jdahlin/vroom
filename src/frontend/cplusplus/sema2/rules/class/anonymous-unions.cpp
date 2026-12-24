@@ -284,6 +284,8 @@ Checked DeclarationRules::one_variant_initializer(
         return done;
     Optional<Declaration> first;
     for (const DeferredInitializer &deferred : initializers) {
+        if (deferred.locks)
+            continue;
         Declaration variant = deferred.member;
         while (!(variant.scope().owner() == Optional<Declaration>(defined)))
             variant = *variant.scope().owner()->as_class()->anonymous_object();

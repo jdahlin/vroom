@@ -940,6 +940,11 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
        it of f, as clang */
     if (declared && of_pointer.symbol.target)
         declared->symbol.target = of_pointer.symbol.target;
+    /* (`T *__attribute__((cleanup(f))) v`: of v) */
+    if (declared && of_pointer.cleanup) {
+        declared->cleanup = of_pointer.cleanup;
+        declared->at = of_pointer.at;
+    }
     bool block =
         syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Caret);
     if (block) {
@@ -1980,13 +1985,17 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         }();
         if (!meaning)
             return meaning.failure();
-        if (Checked checked = dropped_attribute(context, parts.declarator);
-            !checked)
-            return checked.failure();
         if (Checked checked = attributes(context, meaning->attributes,
                                          AttributeSubject::Parameter, taken);
             !checked)
             return checked.failure();
+        ScratchFrame<SyntaxElement> after(context.scratch);
+        syntax::trailing_gnu_attributes(parts.declarator, &after);
+        for (SyntaxElement e : after)
+            if (Checked checked =
+                    attributes(context, e, AttributeSubject::Parameter, taken);
+                !checked)
+                return checked.failure();
         /* a function declarator: the parameter's type is the function
            type, its parameters' names gone with it ([basic.scope.param]:
            their region is the declarator's) */

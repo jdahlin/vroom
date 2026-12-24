@@ -277,8 +277,10 @@ void LambdaRules::implicit_packs(Closure closure, Function call,
 Analysed<Expression> LambdaRules::expression(LambdaExpression written)
 {
     Location at = context.location(written);
+    AttributeEffects effects;
+    effects.sizes_only = true;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Function);
+                                     AttributeSubject::Function, effects);
         !checked)
         return checked.failure();
     Optional<LambdaBody &> outer = context.active_lambda();
@@ -326,6 +328,13 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
                            AttributeSubject::Type);
             !checked)
             return checked.failure();
+        ScratchFrame<SyntaxElement> gnu(context.scratch);
+        syntax::gnu_attribute_specifiers(SyntaxRef(declared), &gnu);
+        for (SyntaxElement e : gnu)
+            if (Checked checked =
+                    attributes(context, e, AttributeSubject::Function, effects);
+                !checked)
+                return checked.failure();
     }
     /* [expr.prim.lambda.closure]/3: "a generic lambda ... is a member
        function template ... whose template-parameter-list consists of the
@@ -420,6 +429,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     SymbolAttributes by_pragma;
     by_pragma.target =
         context.target_features(written, call.symbol_attributes().target);
+    by_pragma.coroutine_wrapper = effects.symbol.coroutine_wrapper;
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)
         call.mark_static_member(context);

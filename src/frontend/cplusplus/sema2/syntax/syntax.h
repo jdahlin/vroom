@@ -800,6 +800,24 @@ void gnu_attribute_specifiers(SyntaxElement gnu, Out *out)
         if (!e.is_token() && e.is(SyntaxKind::GnuAttributeSpecifier))
             out->append(e);
 }
+/* [ext:gnu_attributes]: the __attribute__s after a parameter's declarator;
+   after a function declarator the parse keeps them with its parameters */
+template <typename Out>
+void trailing_gnu_attributes(SyntaxElement declarator, Out *out)
+{
+    if (declarator.is_token())
+        return;
+    gnu_attribute_specifiers(declarator, out);
+    for (SyntaxElement e : SyntaxRef(declarator).elements()) {
+        if (e.is_token())
+            continue;
+        if (ParametersAndQualifiers::accepts(e.kind()))
+            gnu_attribute_specifiers(e, out);
+        else if (Declarator::accepts(e.kind()) ||
+                 PtrAbstractDeclarator::accepts(e.kind()))
+            trailing_gnu_attributes(e, out);
+    }
+}
 /* the one gnu-declarator of a declaration, {} without one (the parse keeps
    a list's in the list) */
 inline SyntaxElement declared_gnu_declarator(SyntaxRef declaration)

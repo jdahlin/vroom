@@ -36,6 +36,8 @@ class CoroutineRules
     Analysed<Expression> await_value(Expression operand);
     /* what no coroutine's body has, once it is analysed */
     static Checked finish(Context &context, Function function);
+    /* ... and once a specialization's is */
+    static Checked wrapper(Context &context, Function function);
 
   private:
     /* the keyword at `written`, as clang's messages quote it */

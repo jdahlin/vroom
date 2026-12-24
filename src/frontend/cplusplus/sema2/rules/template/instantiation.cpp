@@ -23,6 +23,7 @@
 #include "../class/local-class.h"
 #include "../class/access.h"
 #include "../declaration/attributes.h"
+#include "../declaration/coroutine-definition.h"
 #include "../declaration/declarations.h"
 #include "port/stack-guard.h"
 #include "templates.h"
@@ -1095,6 +1096,9 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             return completed;
     /* (its parameters as the definition names them, the variables of
        `parameter_scope`, which lowering reads by name) */
+    if (!used.is_coroutine())
+        if (Checked checked = CoroutineRules::wrapper(context, used); !checked)
+            return checked;
     SpecialMemberRules(context).prepare_calls(used);
     if (Checked checked =
             SpecialMemberRules(context).parameters_destroyed(used);

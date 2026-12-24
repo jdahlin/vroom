@@ -2396,6 +2396,7 @@ sema2-class-specialization-completion	compiles
 sema2-class-template-deduction	compiles
 sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
+sema2-cleanup-pointer	compiles
 sema2-comma-temporary	compiles
 sema2-comparison-returns	compiles
 sema2-complete-constructor-elsewhere	compiles

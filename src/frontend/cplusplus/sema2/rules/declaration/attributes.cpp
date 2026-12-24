@@ -263,6 +263,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     names_lock("assert_capability"),
     names_lock("assert_shared_capability"),
     names_lock("return_capability"),
+    names_lock("lock_returned"),
     hint("no_thread_safety_analysis"),
     hint("guarded_var"),
     hint("pt_guarded_var"),
@@ -335,6 +336,14 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("no_specializations", AttributeMeaning::NoSpecializations, vendor,
          anything, "", "temp.expl.spec", true),
+    rule("coro_return_type", AttributeMeaning::CoroutineReturnType, vendor,
+         subject_bit(AttributeSubject::Class), "classes", "dcl.attr.grammar",
+         true),
+    rule("coro_wrapper", AttributeMeaning::CoroutineWrapper, vendor, function,
+         "functions", "dcl.attr.grammar", true),
+    hint("coro_lifetimebound"),
+    hint("coro_disable_lifetimebound"),
+    hint("coro_only_destroy_when_complete"),
     rule("trivial_abi", AttributeMeaning::TrivialAbi, vendor,
          subject_bit(AttributeSubject::Class), "classes", "ext:gnu_attributes",
          true),
@@ -1137,6 +1146,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         effects &&
         (!effects->sizes_only ||
          r.meaning == AttributeMeaning::PassObjectSize ||
+         r.meaning == AttributeMeaning::Cleanup ||
          (r.meaning == AttributeMeaning::Target && effects->passes_target));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
@@ -1160,13 +1170,26 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (effects)
             effects->add_preferred(a.arguments);
         return done;
-    /* (a parameter's may name another of the prototype's parameters,
-       [basic.scope.param]) */
+    /* (a parameter's may name those before it, [basic.scope.param]) */
     case AttributeMeaning::NamesLock:
-        if (subject != AttributeSubject::Parameter || !a.arguments)
-            return done;
-        return context.not_yet(a.name, "basic.scope.param",
-                               "the lock a parameter's attribute names");
+        if (subject == AttributeSubject::Parameter && a.arguments)
+            return lock_names(context, a.arguments);
+        /* ([impl.clang]: the others of a pointer to function may name its
+           parameters, which no scope has here: not looked up) */
+        if (effects && a.arguments) {
+            effects->locks = a.arguments;
+            effects->returns_lock = token.names("lock_returned") ||
+                                    token.names("return_capability");
+        }
+        return done;
+    case AttributeMeaning::CoroutineReturnType:
+        if (effects)
+            effects->symbol.coroutine_return_type = true;
+        return done;
+    case AttributeMeaning::CoroutineWrapper:
+        if (effects)
+            effects->symbol.coroutine_wrapper = true;
+        return done;
     /* (a statement's: attributed-statement.cpp) */
     case AttributeMeaning::Musttail:
     case AttributeMeaning::Assume:
@@ -1385,16 +1408,17 @@ Checked instantiated_annotation(Context &context, SyntaxElement written,
     return done;
 }
 
-Checked dropped_attribute(Context &context, SyntaxElement declarator)
+Checked lock_names(Context &context, SyntaxElement arguments)
 {
-    auto token = context.dropped_attribute_after(SyntaxRef(declarator));
-    if (!token)
-        return done;
-    for (const AttributeRule &r : rules)
-        if (r.meaning == AttributeMeaning::NamesLock &&
-            token->names(r.identifier))
-            return context.not_yet(declarator, "basic.scope.param",
-                                   "the lock a parameter's attribute names");
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(arguments, &items);
+    Failures failures;
+    for (SyntaxElement item : items)
+        failures.add(ExpressionRules(context).expression(item));
+    if (failures)
+        return failures.failed();
     return done;
 }
 

@@ -104,6 +104,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     SymbolAttributes rest =
         effects.symbol.without_alignment().without_visibility();
     rest.trivial_abi = false;
+    rest.coroutine_return_type = false;
     rest.nullable = false;
     rest.abi_tag = none_value;
     rest.take_back(SymbolRequest::Excluded);
@@ -1730,6 +1731,11 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     }
     if (member_declared && overlapping)
         member_declared->mark_overlapping(context);
+    /* (clang's thread-safety attributes: the locks are members too) */
+    if (member_declared && meaning->effects.locks)
+        deferred_initializers->append({.member = *member_declared,
+                                       .initializer = {},
+                                       .locks = meaning->effects.locks});
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */
@@ -2004,6 +2010,10 @@ static Checked default_member_initializer(Context &context,
         of = *holder->scope().owner()->as_class();
     }
     EnteredScope in(context, of.members());
+    if (deferred.locks) {
+        MemberInitializerScope scope(context, declaring);
+        return lock_names(context, deferred.locks);
+    }
     if (deferred.member.type().is_array_of_unknown_bound())
         return context.ill_formed(deferred.initializer, "dcl.array",
                                   "array bound cannot be deduced from a "

@@ -188,10 +188,11 @@ class SourceReader
     /* the attribute annotate, whose name is the token `name`, as clang
        names it: with its attribute-namespace */
     const char *annotation_name(SyntaxElement name);
-    /* [ext:gnu_attributes]: the first attribute of a __attribute__ after a
-       node which the parser left out of the tree (it changes nothing vcc
-       generates) */
-    Optional<AttributeToken> dropped_attribute_after(SyntaxRef written);
+    /* [impl.clang]: whether a macro of a system header has the token (a left
+       parenthesis or `register`) */
+    bool in_system_macro(Location at) const;
+    /* [ext:gnu_asm_labels]: whether `name` is a register of the target */
+    bool names_register(Name name) const;
     /* [ext:clang_predefined_names]: the names the preferred_name attributes
        of the translation unit give */
     CheckedSpan<const Name> preferred_names();

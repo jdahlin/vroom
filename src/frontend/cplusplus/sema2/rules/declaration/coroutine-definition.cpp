@@ -603,12 +603,41 @@ Checked CoroutineRules::make(Function function)
     return done;
 }
 
+/* [impl.clang]: what returns a class of coro_return_type is a coroutine, a
+   coro_wrapper or the promise's get_return_object() */
+Checked CoroutineRules::wrapper(Context &context, Function function)
+{
+    auto returned = function.return_type().as_class();
+    if (!returned || function.scope().is_templated() ||
+        function.symbol_attributes().coroutine_wrapper)
+        return done;
+    bool marked =
+        Declaration(*returned).symbol_attributes().coroutine_return_type;
+    if (auto of = returned->specialization())
+        if (auto pattern = of->of().pattern())
+            marked =
+                marked || pattern->symbol_attributes().coroutine_return_type;
+    if (!marked ||
+        (function.member_of() && function.parameters().empty() &&
+         (function.name() == context.name_of("get_return_object") ||
+          function.name() ==
+              context.name_of("get_return_object_on_allocation_failure"))))
+        return done;
+    return context.ill_formed(
+        function.where(), "impl.clang",
+        "function returns a type '{}' marked with [[clang::coro_return_type]] "
+        "but is neither a coroutine nor a coroutine wrapper; non-coroutines "
+        "should be marked with [[clang::coro_wrapper]] to allow returning "
+        "coroutine return type",
+        function.return_type());
+}
+
 /* [impl.clang]: neither the address of a label nor a variable length array
    is supported in a coroutine */
 Checked CoroutineRules::finish(Context &context, Function function)
 {
     if (!function.is_coroutine())
-        return done;
+        return wrapper(context, function);
     Checked labels = done;
     for (uint32_t i = context.coroutine.first_label_address;
          i < context.label_addresses.size(); i++)

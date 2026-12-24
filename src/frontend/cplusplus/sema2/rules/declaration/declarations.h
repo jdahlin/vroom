@@ -70,6 +70,8 @@ struct MemberFunctionBody {
 struct DeferredInitializer {
     DataMember member;
     syntax::BraceOrEqualInitializer initializer;
+    /* ... or the locks a thread-safety attribute of the member names */
+    SyntaxElement locks;
 };
 
 /* [class.mem]/6: a member's or a friend's noexcept-specifier, analysed once

@@ -609,6 +609,11 @@ Checked DeclarationRules::variable_effects(Variable variable,
                                            const AttributeEffects &effects)
 {
     const SymbolAttributes &asked = effects.symbol;
+    if (effects.locks && effects.returns_lock &&
+        !variable.scope().is_templated() &&
+        variable.scope().kind() != ScopeKind::Class)
+        if (Checked checked = lock_names(context, effects.locks); !checked)
+            return checked;
     if (asked.before_main || asked.after_main || asked.target ||
         asked.gnu_inline || asked.nothrow || asked.no_specializations ||
         (asked.requests & function_requests))
@@ -679,6 +684,11 @@ Checked DeclarationRules::variable_effects(Variable variable,
         context.warning(context.location(effects.at), "ignored-attributes",
                         "'uninitialized' attribute only applies to local "
                         "variables");
+    if (automatic && asked.asm_label &&
+        !context.names_register(*asked.asm_label))
+        return context.ill_formed(effects.at, "ext:gnu_asm_labels",
+                                  "unknown register name '{}' in asm",
+                                  *asked.asm_label);
     if (automatic && !(of_symbol == SymbolAttributes()))
         return no_effects(context, effects);
     if (asked.asks_alignment()) {

@@ -104,7 +104,7 @@ class TokenStream
     SourceLocation expansion(TokenIndex i);
     /* whether the token is spelled in a system header: written there, or in
        a macro defined there (clang issues no -Wold-style-cast for MAP_FAILED);
-       answered for a left parenthesis only, when the C preprocessor reads */
+       answered for a left parenthesis and `register` only, when the C preprocessor reads */
     bool spelled_in_system_header(TokenIndex i);
 
     Preprocessor &pp;
@@ -141,9 +141,9 @@ class TokenStream
 
   private:
     StableArray<Token, TokenIndex> tokens;
-    /* the left parentheses the C preprocessor read from a system header's
+    /* the left parentheses and `register`s the C preprocessor read from a system header's
        macro, in token order */
-    OwnedArray<TokenIndex> system_spelled_parentheses;
+    OwnedArray<TokenIndex> system_spelled;
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
     OwnedArray<TokenIndex> layout_change_at;
@@ -1568,6 +1568,7 @@ class Parser
     bool at_ignored_attribute_specifier();
     bool at_ignored_gnu_attribute_specifier();
     bool at_annotation(unsigned ahead);
+    bool at_named_lock(unsigned ahead);
     NodeIndex gnu_attribute();
     bool is_gnu_namespace(unsigned ahead);
     bool has_gnu_meaning(unsigned scope, unsigned name);

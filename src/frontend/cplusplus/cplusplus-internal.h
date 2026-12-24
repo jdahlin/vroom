@@ -139,7 +139,7 @@ VPRIV size_t format_code_point(uint32_t code_point, char out[12]);
 /* clang's extension: white space other than [lex.charset]/1's (U+00A0 ...) */
 VPRIV bool is_unicode_white_space(uint32_t code_point);
 /* [ext:gnu_asm_labels] the general register a local register variable's
-   asm label names (sema/ext/gnu/asm-statement.cpp): its number, or one of
+   asm label names (ext/gnu/register-names.cpp): its number, or one of
    these */
 constexpr int gnu_register_unknown = -1;
 constexpr int gnu_register_other = -2;

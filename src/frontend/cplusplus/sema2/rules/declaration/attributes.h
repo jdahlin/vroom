@@ -47,6 +47,9 @@ enum class AttributeMeaning : uint8_t {
     NamesLock,
     /* clang's trivial_abi, of a class */
     TrivialAbi,
+    /* clang's coro_return_type, of a class, and coro_wrapper, of a function */
+    CoroutineReturnType,
+    CoroutineWrapper,
     /* [dcl.attr.nouniqueaddr] */
     NoUniqueAddress,
     /* GNU's packed: a data member or a class's members without padding */
@@ -130,6 +133,9 @@ struct AttributeEffects {
     VectorSize vector;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
+    /* a thread-safety attribute's arguments, where it is a variable's */
+    SyntaxElement locks;
+    bool returns_lock = false;
     /* [ext:microsoft_declspec]: property(get = g, put = p): the accessors'
        identifiers ({}: not given), and __declspec(thread)'s name */
     struct PropertyAccessors {
@@ -198,6 +204,9 @@ struct AttributeEffects {
             vector = other.vector;
         if (other.cleanup)
             cleanup = other.cleanup;
+        if (other.locks)
+            locks = other.locks;
+        returns_lock = returns_lock || other.returns_lock;
         if (other.property.at)
             property = other.property;
         if (other.thread)
@@ -292,9 +301,9 @@ attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
 Checked instantiated_annotation(Context &context, SyntaxElement written,
                                 Expression argument, Location at);
 
-/* an attribute after a parameter's declarator that the parser left out of
-   the tree */
-Checked dropped_attribute(Context &context, SyntaxElement declarator);
+/* [impl.clang]: the expressions a thread-safety attribute names its locks by,
+   unevaluated; `arguments` is what the attribute has in parentheses */
+Checked lock_names(Context &context, SyntaxElement arguments);
 
 /* [dcl.attr.grammar]/5: each attribute of `seq` appertains to `subject`:
    what it may appertain to checked (its arguments the parser's), what it

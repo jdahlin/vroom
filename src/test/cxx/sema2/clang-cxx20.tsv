@@ -307,8 +307,8 @@ SemaCXX/conversion-function.cpp	not-yet	class.conv.fct
 SemaCXX/copy-initialization.cpp	agree
 SemaCXX/coreturn-eh.cpp	agree
 SemaCXX/coreturn.cpp	agree
-SemaCXX/coro-lifetimebound.cpp	not-yet	dcl.attr.grammar
-SemaCXX/coro-return-type-and-wrapper.cpp	not-yet	dcl.attr.grammar
+SemaCXX/coro-lifetimebound.cpp	agree
+SemaCXX/coro-return-type-and-wrapper.cpp	agree
 SemaCXX/coroutine-alloc-2.cpp	agree
 SemaCXX/coroutine-alloc-3.cpp	agree
 SemaCXX/coroutine-alloc-4.cpp	agree
@@ -404,8 +404,8 @@ SemaCXX/deduced-return-type-cxx14.cpp	agree
 SemaCXX/deduced-return-type-cxx14.cpp#2	agree
 SemaCXX/deduced-return-void.cpp	agree
 SemaCXX/dependent-switch-case.cpp	agree
-SemaCXX/deprecated.cpp	not-yet	ext:gnu_attributes
-SemaCXX/deprecated.cpp#2	not-yet	ext:gnu_attributes
+SemaCXX/deprecated.cpp	agree
+SemaCXX/deprecated.cpp#2	agree
 SemaCXX/derived-to-base-propagate-qualifiers.cpp	not-yet	dcl.attr.grammar
 SemaCXX/diagnose_if.cpp	not-yet	ext:clang_diagnose_if
 SemaCXX/disallow_void_deref.cpp	agree
@@ -516,10 +516,10 @@ SemaCXX/warn-implicit-unicode-conversions.cpp	agree
 SemaCXX/warn-maybe-unused-private-field.cpp	agree
 SemaCXX/warn-self-comparisons.cpp	agree
 SemaCXX/warn-shadow-in-lambdas.cpp	agree
-SemaCXX/warn-thread-safety-analysis.cpp	not-yet	basic.scope.param
-SemaCXX/warn-thread-safety-analysis.cpp#2	not-yet	basic.scope.param
-SemaCXX/warn-thread-safety-late-parsing-instantiation.cpp	not-yet	basic.scope.param
-SemaCXX/warn-thread-safety-late-parsing.cpp	not-yet	basic.scope.param
+SemaCXX/warn-thread-safety-analysis.cpp	agree
+SemaCXX/warn-thread-safety-analysis.cpp#2	agree
+SemaCXX/warn-thread-safety-late-parsing-instantiation.cpp	agree
+SemaCXX/warn-thread-safety-late-parsing.cpp	agree
 SemaCXX/warn-throw-out-noexcept-coro.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-array.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-c-linkage.cpp	agree

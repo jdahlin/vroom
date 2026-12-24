@@ -257,6 +257,10 @@ struct SymbolAttributes {
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
        whatever its copies and destructor do */
     bool trivial_abi = false;
+    /* [impl.clang] coro_return_type: a class's, that a function returning it
+       is a coroutine or has coro_wrapper */
+    bool coroutine_return_type = false;
+    bool coroutine_wrapper = false;
     /* [ext:clang_nullability] _Nullable after a class-key: the class takes
        a nullability as a pointer does */
     bool nullable = false;
@@ -358,6 +362,9 @@ struct SymbolAttributes {
             alignment_limit = other.alignment_limit;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
+        coroutine_return_type =
+            coroutine_return_type || other.coroutine_return_type;
+        coroutine_wrapper = coroutine_wrapper || other.coroutine_wrapper;
         nullable = nullable || other.nullable;
         if (other.alias_alignment)
             alias_alignment = other.alias_alignment;

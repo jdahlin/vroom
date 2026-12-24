@@ -80,6 +80,24 @@ bool Parser::at_annotation(unsigned ahead)
     return !literals;
 }
 
+/* [impl.clang] a thread-safety attribute of __attribute__ with arguments,
+   which name declarations */
+bool Parser::at_named_lock(unsigned ahead)
+{
+    if (!tokens.files.behavior.sema2 ||
+        !at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
+        at(PreprocessingOpOrPunc::RightParenthesis, ahead + 2))
+        return false;
+    OwnedBuffer spelling;
+    tokens.spelling(position + ahead, spelling.get());
+    const char *name = {};
+    size_t length = 0;
+    attribute_name(spelling, &name, &length);
+    return one_of(name, length, thread_safety) &&
+           !name_is(name, length, "capability") &&
+           !name_is(name, length, "lockable");
+}
+
 /*
  * [impl.clang] Whether the standard-syntax attribute-specifier at the
  * position is of
@@ -188,7 +206,7 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         const char *name = {};
         size_t length = 0;
         attribute_name(spelling, &name, &length);
-        if (at_annotation(i) ||
+        if (at_annotation(i) || at_named_lock(i) ||
             (!parser_ignores(name, length) &&
              gnu_attribute_of_any_target(tokens.files.behavior, name, length)))
             return false;
