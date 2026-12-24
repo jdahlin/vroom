@@ -72,7 +72,7 @@ b7:
   br b8                                 ;
 b8:
   v11:i64 = add v3, v4                  ; r0, r1 -> r0
-  ; reload r5 <- v2 (ss0)
+  ; reload r5 <- v2 (ss0), dies
   v12:i64 = sub v2, 1                   ; r5, - -> r5
   v13:i32 = icmp.sgt v12, 0             ; r5, - -> r1
   brif v13, b9, b10                     ; r1

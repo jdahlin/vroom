@@ -1417,8 +1417,14 @@ spills a wider one.
 15.13 **Copies the target does not make.**  Before allocation a lowering may let the readers of
 a value that is another one's register read that one: arm64 for `i2p` and `p2i`, x86-64 from
 `-O1` for a `bitcast` between vectors and for lane 0 of a vector that `fadd`, `fsub`, `fmul` or
-`fdiv` reads.  The types no longer fit then, so an instruction whose lowering takes its width
-from an operand's type (a store, a compare) has to keep a scalar one.
+`fdiv` reads, and for the low half of an `i64` that 32-bit arithmetic or a compare reads.  The
+types no longer fit then, so an instruction whose lowering takes its width from an operand's type
+(a store) has to keep a scalar one, and such an `icmp` is marked `VirInsnFlagLowHalf`.
+
+15.14 **Reloads that die.**  The allocator leaves a reloaded value in its register as long as
+nothing else wants that, mostly for no reader.  `vir::dying_reloads_mark(f, out)` sets `dies` on
+each reload whose register nothing reads after the instruction it stands before, in the block or
+over an edge; x86-64 then reads the slot in that instruction (`cmp 8(%rsp), %eax`).
 
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and

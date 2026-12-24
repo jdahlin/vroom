@@ -877,6 +877,16 @@ VPRIV void x64_vir_slot_access(X64VirContext *context, bool load, uint8_t reg,
         r->shift = codegen::X64LoadReloads;
 }
 
+/* the reload that was emitted last dies at its one reader */
+static void reload_dies(X64VirContext *context)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    Record *reload = &x->records[x->record_count - 1];
+
+    if (reload->opcode == X64OpLd)
+        reload->shift = codegen::X64LoadReloadDies;
+}
+
 /* a register copy at the width of value v: x64_mov copies 16 bytes of an xmm
    register, and a wide value has 32 or 64 */
 static void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v)
@@ -941,6 +951,8 @@ VPRIV void vx_edit(X64VirContext *context, const vir::Edit *x)
     case vir::VirEditReload:
         x64_vir_slot_access(context, true, x->dst,
                             context->allocation->slot[x->value]);
+        if (x->dies)
+            reload_dies(context);
         break;
     case vir::VirEditStore:
         x64_vir_slot_access(context, false, x->src,

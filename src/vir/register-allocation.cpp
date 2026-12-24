@@ -1094,7 +1094,7 @@ static void alloc_edit_add(vir::Allocator *a, uint32_t pos, uint32_t kind,
     e->kind = static_cast<uint8_t>(kind);
     e->dst = static_cast<uint8_t>(dst);
     e->src = static_cast<uint8_t>(src);
-    e->pad = 0;
+    e->dies = false;
     e->value = v;
     if (kind != vir::VirEditSwap && kind != vir::VirEditStore && dst < 128 &&
         (a->registers->callee[VIR_REGISTER_CLASS(dst)] >>

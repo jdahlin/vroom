@@ -654,6 +654,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         allocated =
             vir::alloc(f, &context->loops, &regs, dopt, &context->allocation);
     }
+    if (allocated && e->unit->options->opt)
+        vir::dying_reloads_mark(f, &context->allocation);
     if (x64_vir_context.map && allocated) {
         const vir::AllocStatistics *s = &context->allocation.statistics;
         fprintf(stderr,

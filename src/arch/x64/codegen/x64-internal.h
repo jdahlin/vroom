@@ -386,6 +386,8 @@ inline constexpr uint8_t X64LoadDiesAtReader = 1;
 /* ... and that of a spilled value's reload: its register may be read again, so that it is folded
    only where the records show it written first */
 inline constexpr uint8_t X64LoadReloads = 2;
+/* X64_OP_LD.sh: such a reload that dies at its one reader */
+inline constexpr uint8_t X64LoadReloadDies = 3;
 /* the same mark on an indexed load (X64OpLdx), in its unused second register field */
 inline constexpr uint8_t X64IndexedLoadDiesAtReader = 0xfe;
 /* ... and once its reader reads the memory itself: the record stays, printed as nothing */
