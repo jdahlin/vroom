@@ -55,6 +55,7 @@ struct X64VirContext {
     /* a 256- or 512-bit load the next instruction takes as its memory
      * operand: the value, and its address in AT&T form */
     uint32_t vector_load;
+    uint32_t vector_skip; /* the broadcast between, part of that operand */
     char vector_address[64];
     int memory_base, memory_index, scaled_index;
     uint8_t memory_shift, scaled_shift;
@@ -190,6 +191,14 @@ VPRIV uint32_t x64_vir_float_extremum(X64VirContext *context13, uint32_t b,
                                       uint32_t *dst, uint32_t *src);
 VPRIV bool x64_vir_vector_load_fold(X64VirContext *context14, uint32_t b,
                                     uint32_t v, int base, int index);
+VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
+                              int a, int b, int c);
+VPRIV uint32_t x64_vir_splat_fold(X64VirContext *context, uint32_t b,
+                                  uint32_t v, uint64_t pattern);
+VPRIV uint32_t x64_vir_broadcast_embeds(X64VirContext *context, uint32_t b,
+                                        uint32_t v, int base, int index);
+VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
+                                       uint32_t v);
 VPRIV bool x64_vir_memory_next_fold(X64VirContext *context15, uint32_t b,
                                     uint32_t v);
 VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,

@@ -522,6 +522,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         context->memory_skip = 0;
         return;
     }
+    if (context->vector_skip == v) {
+        context->vector_skip = 0;
+        return;
+    }
     if (context->scaled_skip == v) {
         context->scaled_skip = 0;
         return;
@@ -1861,6 +1865,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                              static_cast<size_t>(length),
                          ")");
                 context->vector_load = v;
+                const uint32_t lane = x64_vir_broadcast_embeds(
+                    context, b, v, at.register_number, index);
+                if (lane) {
+                    /* (vector_address holds the longest operand and this) */
+                    length = static_cast<int>(strlen(context->vector_address));
+                    snprintf(context->vector_address + length,
+                             sizeof context->vector_address -
+                                 static_cast<size_t>(length),
+                             "{1to%u}", 64 / lane);
+                    context->vector_load = context->vector_skip = v + 1;
+                }
                 return;
             }
         }
@@ -2445,33 +2460,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             return;
         }
-        if ((i->flags & vir::VirInsnFlagDotFma) &&
-            i->type == vir::Type::I64x4) {
-            copy = "vmovaps";
-            letter = 'y';
-        }
-
-        if ((i->flags & vir::VirInsnFlagDotFma) && d != a &&
-            (d == c || (!memory && d == third))) {
-            /* the result where a factor was: the forms that write one */
-            char width = 'z';
-            if (i->type == vir::Type::I64x4)
-                width = 'y';
-            int other = c;
-            if (d == c)
-                other = third;
-            if (memory)
-                snprintf(text.data(), sizeof text,
-                         "\tvfmadd132ps\t%s, %%%cmm%d, %%%cmm%d\n",
-                         context->vector_address, width, x64_vector_index(a),
-                         width, x64_vector_index(d));
-            else
-                snprintf(text.data(), sizeof text,
-                         "\tvfmadd213ps\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", width,
-                         x64_vector_index(a), width, x64_vector_index(other),
-                         width, x64_vector_index(d));
-            context->vector_load = 0;
-            x64_vir_text_append(context, text.data());
+        if (i->flags & vir::VirInsnFlagDotFma) {
+            x64_vir_fused_emit(context, i, d, a, c, third);
             return;
         }
         if (d != a && (d == c || (!memory && d == third)))
@@ -2483,17 +2473,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
         }
         const char *accumulate = "vpdpbusd";
-        /* (the fused multiply-add of a ymm value is the VEX instruction;
-           a 256-bit vpdpbusd is computed on zmm) */
+        /* (a 256-bit vpdpbusd is computed on zmm) */
         char reg = 'z';
         if (i->flags & vir::VirInsnFlagDotPermi2pd) {
             accumulate = "vpermi2pd";
         } else if (i->flags & vir::VirInsnFlagDotPermi2d) {
             accumulate = "vpermi2d";
-        } else if (i->flags & vir::VirInsnFlagDotFma) {
-            accumulate = "vfmadd231ps";
-            if (i->type == vir::Type::I64x4)
-                reg = 'y';
         }
         if (memory)
             snprintf(text.data(), sizeof text, "\t%s\t%s, %%%cmm%d, %%%cmm%d\n",
@@ -2664,6 +2649,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         int lane = x64_vir_type_size(vir::type_element(i->type));
 
         if (x64_vir_is_constant_splat(context->function, i)) {
+            if (x64_vir_constant_splat_fold(context, b, v))
+                return;
             x64_vir_constant_splat_lower(context, i, d);
             return;
         }

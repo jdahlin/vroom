@@ -229,14 +229,105 @@ static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
 static bool x64_vir_vector_commutes(const char *mnemonic)
 {
     static const auto commutative = std::to_array<const char *const>(
-        {"paddb", "paddw", "paddd", "paddq", "pand", "por", "pxor", "pmullw",
-         "pminsw", "pmaxsw", "pmulhw", "pmulhuw", "pmaddwd", "addps", "addpd",
-         "mulps", "mulpd"});
+        {"paddb",   "paddw",  "paddd",  "paddq",  "pand",   "por",
+         "pxor",    "pmullw", "pminsw", "pmaxsw", "pmulhw", "pmulhuw",
+         "pmaddwd", "addps",  "addpd",  "mulps",  "mulpd",  "pmulld",
+         "pminsd",  "pmaxsd", "pminud", "pmaxud"});
 
     for (const char *name : commutative)
         if (!strcmp(mnemonic, name))
             return true;
     return false;
+}
+
+/* the EVEX form of mnemonic reads one element of lane bytes and copies it to every lane
+   ({1to16}, {1to8}).  The bitwise ones are the quadword ones (x64_vir_x86_wide_emit) */
+static bool x64_vir_vector_broadcasts(const char *mnemonic, uint32_t lane)
+{
+    static const auto dwords = std::to_array<const char *const>(
+        {"addps", "subps", "mulps", "divps", "minps", "maxps", "paddd", "psubd",
+         "pmulld", "pminsd", "pmaxsd", "pminud", "pmaxud"});
+    static const auto quadwords = std::to_array<const char *const>(
+        {"addpd", "subpd", "mulpd", "divpd", "minpd", "maxpd", "paddq", "psubq",
+         "pand", "por", "pxor"});
+    bool found = false;
+
+    if (lane == 4)
+        for (const char *name : dwords)
+            found = found || !strcmp(mnemonic, name);
+    if (lane == 8)
+        for (const char *name : quadwords)
+            found = found || !strcmp(mnemonic, name);
+    return found;
+}
+
+/* Whether the vector v can be a memory operand of the instruction after it, its one reader: as
+ * its second source, or either when they trade places; any of a fused multiply-add's three; the
+ * last of the other operations of three.  lane: 0 for the whole vector in memory, else the bytes
+ * of the element that is copied to every lane. */
+static bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
+                                      uint32_t v, uint32_t lane)
+{
+    const vir::Function *f = context->function;
+
+    if (v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
+        context->uses[v] != 1 || context->allocation->slot[v] != VIR_BLOCK_NONE)
+        return false;
+    const vir::Insn &next = f->insns[v + 1];
+    const uint32_t size = vir::type_size(f->insns[v].type);
+
+    if (lane && size != 64)
+        return false;
+    if (next.op == vir::Op::X86Dot) {
+        if (next.flags & vir::VirInsnFlagDotFma)
+            return lane != 8;
+        /* (a 256-bit vpdpbusd is the zmm instruction, which would read 64) */
+        return size == 64 && !lane && next.c == v &&
+               !(next.flags & (vir::VirInsnFlagDotMaskBlendPs |
+                               vir::VirInsnFlagDotMaskBlendD));
+    }
+    if (next.op != vir::Op::X86 || next.type != f->insns[v].type ||
+        (next.c & (X64X86Shift | X64X86Unary | X64X86Immediate | X64X86Table)))
+        return false;
+    const char *mnemonic = x64_x86_code_mnemonic(next.c);
+    uint32_t count = 0;
+
+    /* (a compare on zmm goes through a mask; a shift's count is in xmm) */
+    if (!strncmp(mnemonic, "pcmp", 4) ||
+        x64_x86_shift_immediate_code(next.c, 0, &count))
+        return false;
+    if (lane && !x64_vir_vector_broadcasts(mnemonic, lane))
+        return false;
+    return next.b == v || (next.a == v && x64_vir_vector_commutes(mnemonic));
+}
+
+/* Constant splat v is read from the pool by its reader: the bytes of the element, else 0 */
+VPRIV uint32_t x64_vir_splat_fold(X64VirContext *context, uint32_t b,
+                                  uint32_t v, uint64_t pattern)
+{
+    if (!context->context->unit->options->opt)
+        return 0;
+    if (static_cast<uint32_t>(pattern) == pattern >> 32 &&
+        x64_vir_next_reads_memory(context, b, v, 4))
+        return 4;
+    if (x64_vir_next_reads_memory(context, b, v, 8))
+        return 8;
+    return 0;
+}
+
+/* The broadcast after load v, its memory operand, is itself one of the instruction after that:
+   the bytes of the element, else 0 */
+VPRIV uint32_t x64_vir_broadcast_embeds(X64VirContext *context, uint32_t b,
+                                        uint32_t v, int base, int index)
+{
+    const vir::Insn &load = context->function->insns[v];
+    const uint32_t lane = 1U << VIR_INSN_FLAG_WIDTH_LOG2(load.flags);
+
+    if (vir::type_is_vector(load.type) ||
+        !x64_vir_next_reads_memory(context, b, v + 1, lane) ||
+        !x64_vir_edits_spare(context, b, v + 2, base, index))
+        return 0;
+    return lane;
 }
 
 /* A pointer addition with one use, the next instruction's load or store address: it becomes
@@ -328,9 +419,8 @@ static bool vir_broadcast_load_fold(X64VirContext *context, uint32_t b,
 } // namespace x64
 
 /* Whether load v, of 32 or 64 bytes, can be the next instruction's memory
- * operand (VEX and EVEX ones need no alignment): its only use, as the second
- * source of a vector operation, or either when they trade places; or as
- * vpdpbusd's last.  Nothing between may move the address registers. */
+ * operand (VEX and EVEX ones need no alignment; x64_vir_next_reads_memory).
+ * Nothing between may move the address registers. */
 VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
                                     uint32_t v, int base, int index)
 {
@@ -363,32 +453,10 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
     }
     if (!vir::type_is_vector(load->type))
         return x64::vir_broadcast_load_fold(context, b, v, base, index);
-    if (vir::type_size(load->type) <= 16 ||
-        (load->flags & vir::VirInsnFlagVol) ||
-        v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
-        context->uses[v] != 1 ||
-        context->allocation->slot[v] != VIR_BLOCK_NONE ||
-        !x64_vir_edits_spare(context, b, v + 1, base, index))
-        return false;
-    const vir::Insn *next = &f->insns[v + 1];
-
-    /* (a 256-bit vpdpbusd is the zmm instruction, which would read 64) */
-    if (next->op == vir::Op::X86Dot)
-        return vir::type_size(load->type) == 64 && next->c == v &&
-               next->a != v && next->b != v;
-    if (next->op != vir::Op::X86 || next->type != load->type ||
-        (next->c & (X64X86Shift | X64X86Unary | X64X86Immediate | X64X86Table)))
-        return false;
-    const char *mnemonic = x64_x86_code_mnemonic(next->c);
-    uint32_t count = 0;
-
-    /* (a compare on zmm goes through a mask; a shift's count is in xmm) */
-    if (!strncmp(mnemonic, "pcmp", 4) ||
-        x64_x86_shift_immediate_code(next->c, 0, &count) || next->a == next->b)
-        return false;
-    if (next->b == v)
-        return true;
-    return next->a == v && x64_vir_vector_commutes(mnemonic);
+    return vir::type_size(load->type) > 16 &&
+           !(load->flags & vir::VirInsnFlagVol) &&
+           x64_vir_next_reads_memory(context, b, v, 0) &&
+           x64_vir_edits_spare(context, b, v + 1, base, index);
 }
 
 /* The folds' contract: v is read once, by the next instruction of its block, as its first

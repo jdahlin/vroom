@@ -212,6 +212,13 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    a compare's lanes as a choice by their bits (`vbitsel`, one `vpternlogd`; the lanes
    may be tested by their sign alone, `vpmovd2m`'s bits), a broadcast of a constant as
    a constant vector.
+8c. **Load sinking** (`load-sink`, `vir/pass/load-sink.cpp`, on VIR, x86-64, after the passes
+   that move addresses): a load that one instruction reads moves to right in front of it, with
+   the address and the broadcast between that only it needs, past nothing that may write its
+   bytes.  The lowering then makes it the reader's memory operand: a scalar float's, a 256-
+   or 512-bit vector's, any of a fused multiply-add's three, and with AVX-512 a broadcast load
+   or a constant vector as `{1to16}` (`arch/x64/vir/folds.cpp`).  An integer's is a todo
+   (`src/test/vir/pass/load-sink/keep-todo-*`).
 8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.

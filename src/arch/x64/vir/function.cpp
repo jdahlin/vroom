@@ -27,7 +27,8 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
     l->fsetcc_value = 0;
     l->memory_value = l->memory_skip = l->scaled_value = l->scaled_skip =
         l->big_endian_value = l->test_value = l->compare_memory_value =
-            l->vector_load = l->rmw_value = l->rmw_skip = l->rmw_skip_store = 0;
+            l->vector_load = l->vector_skip = l->rmw_value = l->rmw_skip =
+                l->rmw_skip_store = 0;
     l->carry_value = 0;
     if (l->function->blocks[b].flags & vir::VirBlockFlagLpad)
         x64_vir_landing_pad_enter(l, b);
@@ -128,8 +129,9 @@ static void vx_entry(void *ctx, uint32_t b, uint32_t pred, uint32_t v,
 }
 
 /* Whether every instruction that reads or writes a 512-bit value is one whose
- * x86-64 emission names zmm16-zmm31: loads, stores, splats, vpdpbusd and the
- * x86 operations on zmm (to a zmm, or a compare to a general register). */
+ * x86-64 emission names zmm16-zmm31: loads, stores, splats, choices by bits,
+ * gathers and the x86 operations on zmm, a narrower half of one included; and
+ * what has its registers from the convention, where the allocator moves it. */
 static bool x64_vir_high_vectors_fit(vir::Function *f)
 {
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
@@ -151,10 +153,12 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         case vir::Op::X86Dot:
         case vir::Op::Vsplat:
         case vir::Op::Vconst:
-            break;
+        case vir::Op::Vbitsel:
+        case vir::Op::X86Gather:
         case vir::Op::X86:
-            if (!result && vir::type_is_vector(in.type))
-                return false; /* a narrower vector from a zmm one */
+        case vir::Op::Param:
+        case vir::Op::Call:
+        case vir::Op::Ret:
             break;
         default:
             return false;

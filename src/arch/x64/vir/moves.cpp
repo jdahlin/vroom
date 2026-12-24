@@ -280,6 +280,99 @@ static uint64_t splat_pattern(const vir::Function *f, const vir::Insn *i)
     return bits;
 }
 
+/* constant splat v as the memory operand of its reader (x64_vir_splat_fold) */
+VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
+                                       uint32_t v)
+{
+    X64LoweringContext *x64 = context->context->x64_context;
+    const uint64_t pattern =
+        splat_pattern(context->function, &context->function->insns[v]);
+
+    if (!pattern || pattern == ~uint64_t{0} || x64->winframe)
+        return false;
+    const uint32_t lane = x64_vir_splat_fold(context, b, v, pattern);
+    if (!lane)
+        return false;
+    const uint32_t entry =
+        codegen::x64_float_pool_index(x64, static_cast<int64_t>(pattern));
+    if (entry >= x64->float_pool.size())
+        return false;
+    snprintf(context->vector_address, sizeof context->vector_address,
+             ".LCPI%u_%u(%%rip){1to%u}",
+             context->context->walk_state->function_symbol, entry, 64 / lane);
+    context->vector_load = v;
+    return true;
+}
+
+/* d = b * c + a, fused: the form that writes the register d is, and reads the operand that is in
+   memory last (231: d += x * y; 213: d = d * x + y; 132: d = d * y + x) */
+VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
+                              int a, int b, int c)
+{
+    std::array<char, 128> text = {};
+    const char *memory = nullptr;
+    char r = 'z';
+
+    if (i->type == vir::Type::I64x4)
+        r = 'y';
+    if (context->vector_load) {
+        if (i->a == context->vector_load) {
+            /* the addend in memory: a factor becomes the result */
+            if (d == c)
+                std::swap(b, c);
+            if (d != b) {
+                snprintf(text.data(), sizeof text,
+                         "\tvmovaps\t%%%cmm%d, %%%cmm%d\n", r,
+                         x64_vector_index(b), r, x64_vector_index(d));
+                x64_vir_text_append(context, text.data());
+            }
+            snprintf(text.data(), sizeof text,
+                     "\tvfmadd213ps\t%s, %%%cmm%d, %%%cmm%d\n",
+                     context->vector_address, r, x64_vector_index(c), r,
+                     x64_vector_index(d));
+            x64_vir_text_append(context, text.data());
+            context->vector_load = 0;
+            return;
+        }
+        if (i->b == context->vector_load)
+            b = c;
+        memory = context->vector_address;
+        context->vector_load = 0;
+        if (d == b && d != a) {
+            snprintf(text.data(), sizeof text,
+                     "\tvfmadd132ps\t%s, %%%cmm%d, %%%cmm%d\n", memory, r,
+                     x64_vector_index(a), r, x64_vector_index(d));
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+    } else if (d != a && (d == b || d == c)) {
+        int other = b;
+        if (d == b)
+            other = c;
+        snprintf(text.data(), sizeof text,
+                 "\tvfmadd213ps\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", r,
+                 x64_vector_index(a), r, x64_vector_index(other), r,
+                 x64_vector_index(d));
+        x64_vir_text_append(context, text.data());
+        return;
+    }
+    if (d != a) {
+        snprintf(text.data(), sizeof text, "\tvmovaps\t%%%cmm%d, %%%cmm%d\n", r,
+                 x64_vector_index(a), r, x64_vector_index(d));
+        x64_vir_text_append(context, text.data());
+    }
+    if (memory)
+        snprintf(text.data(), sizeof text,
+                 "\tvfmadd231ps\t%s, %%%cmm%d, %%%cmm%d\n", memory, r,
+                 x64_vector_index(b), r, x64_vector_index(d));
+    else
+        snprintf(text.data(), sizeof text,
+                 "\tvfmadd231ps\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", r,
+                 x64_vector_index(c), r, x64_vector_index(b), r,
+                 x64_vector_index(d));
+    x64_vir_text_append(context, text.data());
+}
+
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
                                         const vir::Insn *i, int d)
 {

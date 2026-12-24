@@ -19,7 +19,7 @@
  *     all-zero lanes with zero (_mm512_test_epi32_mask of a compare's result, then a masked
  *     blend: how Skia's stages choose): by that vector's bits, one vpternlogd; and such a
  *     compare whose result is lanes again: the vector it compares;
- *   - a broadcast of a constant: a constant vector.
+ *   - a broadcast of a constant: a constant vector; of a float's bits: of the float.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
@@ -239,6 +239,32 @@ bool shift_immediate(Operators &operators, uint32_t q)
     use_moved(operators, in.b, in.a);
     f->insns[q].b = in.a;
     f->insns[q].c = code;
+    return true;
+}
+
+/* a broadcast of a float's bits as an integer (_mm512_set1_ps): of the float, which is in a
+   vector register or in memory already */
+bool float_broadcast(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    vir::Insn &in = f->insns[q];
+    const vir::Insn &bits = f->insns[in.a];
+    const char *mnemonic = nullptr;
+
+    if (bits.op != vir::Op::Bitcast || in.a != in.b)
+        return false;
+    const vir::Type from = f->insns[bits.a].type;
+    if (from == vir::Type::F32 && x64_x86_operator_is(in.c, "pbroadcastd"))
+        mnemonic = "broadcastss";
+    else if (from == vir::Type::F64 && x64_x86_operator_is(in.c, "pbroadcastq"))
+        mnemonic = "broadcastsd";
+    if (!mnemonic)
+        return false;
+    const uint32_t value = bits.a;
+    use_moved(operators, in.a, value);
+    use_moved(operators, in.b, value);
+    in.a = in.b = value;
+    in.c = x64_x86_operator_code(mnemonic);
     return true;
 }
 
@@ -619,7 +645,8 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
         if (f->insns[q].op == vir::Op::X86 &&
             (minmax_combine(operators, q) || add_reassociate(operators, q) ||
              all_ones_and(operators, q) || shift_immediate(operators, q) ||
-             low_lane_reenter(operators, q) || lanes_again(operators, q)))
+             low_lane_reenter(operators, q) || lanes_again(operators, q) ||
+             float_broadcast(operators, q)))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (commutative_swap(operators, q))
