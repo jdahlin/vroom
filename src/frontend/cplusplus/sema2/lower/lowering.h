@@ -173,6 +173,7 @@ class Lowering
     friend class AssemblyLowering;
     /* [ext:gnu_vector_size] (vectors.cpp) */
     friend class VectorLowering;
+    friend class TwoWordBuiltin;
     friend class ComplexLowering;
     friend class X86Builtins;
     /* the function whose code is made */
@@ -562,6 +563,11 @@ class Lowering
                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unextended(Expression e,
                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value loaded(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value converted(Expression e,
+                                  codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value not_lowered(Expression e,
+                                    codegen::gen::FunctionBuilder &b);
     void initialize_unextended(Expression initializer, codegen::gen::Value at,
                                bool extended, codegen::gen::FunctionBuilder &b,
                                Optional<BaseSubobject> base, bool overlapping);
@@ -848,6 +854,10 @@ class Lowering
     coroutine_builtin(Expression e, BuiltinId which,
                       const ScratchFrame<codegen::gen::Value> &arguments,
                       codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value callee_of(Expression e, Optional<Function> named,
+                                  bool complete,
+                                  Optional<codegen::gen::Value> &object_pointer,
+                                  codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value,
                              Optional<BaseSubobject> base = none_value);
