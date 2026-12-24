@@ -1,5 +1,5 @@
 /*
- * Semantic analysis's diagnostics (doc/PLAN-cxx-sema.md): our own, not
+ * Semantic analysis's diagnostics: our own, not
  * clang's.  [intro.compliance]/2.2 asks for "at least one diagnostic
  * message" for an ill-formed program; each message says the rule that was
  * not met and names its subclause.

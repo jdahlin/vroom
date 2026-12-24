@@ -1,0 +1,7 @@
+_ZN5PlainC2Ev weak comdat
+_ZN5ValueC2Ev weak comdat
+_ZN7DeducedC2Ev weak comdat
+_ZNH5PlainaSERS_i weak comdat
+_ZNH5ValueaSIiEERS_S1_T_ weak comdat
+_ZNH7DeducedaSIS_EERT_S2_l weak comdat
+main global

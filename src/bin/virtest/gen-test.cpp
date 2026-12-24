@@ -1,6 +1,5 @@
 /*
- * virtest --selftest's tests of codegen/gen (include/codegen/gen.h,
- * doc/PLAN-cxx-vir.md CV1): functions built through the library, verified,
+ * virtest --selftest's tests of codegen/gen (include/codegen/gen.h): functions built through the library, verified,
  * and run by VIR's interpreter against the values C computes.
  */
 #include <array>

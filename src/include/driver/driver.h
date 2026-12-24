@@ -50,7 +50,7 @@ struct Environment {
 };
 
 /* a C++ unit with -include-pch RECIPE as the prefix path runs it (pch.cpp,
-   doc/PLAN-pch.md P2): the command line the prefix is analysed with (the
+   doc/PLAN-pch.md): the command line the prefix is analysed with (the
    recipe's options and includes, the unit's other options, -fcxx-prefix= the
    recipe's header) and the recipe's hash.  false: not eligible (not a vcc
    recipe, C, an -include the recipe does not have, ...) */

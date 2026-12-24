@@ -3,7 +3,7 @@
 
 /*
  * [abi:calls] How a class is passed, returned and built, from the analysis
- * alone (doc/PLAN-cxx-emit.md U2c): the rules the lowering and the direct
+ * alone: the rules the lowering and the direct
  * builder both ask.
  */
 

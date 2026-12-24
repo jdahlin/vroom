@@ -1,5 +1,5 @@
 /*
- * friend.cpp: [class.friend] friends (doc/PLAN-cxx-sema.md R10).
+ * friend.cpp: [class.friend] friends.
  *
  * [class.friend]/1: "A friend of a class is a function or class that is
  * given permission to use the private and protected member names from the

@@ -1,6 +1,5 @@
 /*
- * lambda-escape.cpp: [impl.vcc] vcc's own style rule 15
- * (doc/RESEARCH-cxx-style.md): a lambda that captures by reference does not
+ * lambda-escape.cpp: [impl.vcc] vcc's own style rule 15: a lambda that captures by reference does not
  * outlive its scope.  -Wlambda-escape (off by default).
  *
  * A closure type has no name and no assignment, and a captureless lambda alone

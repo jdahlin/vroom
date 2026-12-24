@@ -11,8 +11,7 @@ namespace pp
 {
 
 /*
- * vcc preprocessor: diagnostic records as JSON lines and SARIF 2.1
- * (PLAN-diag.md D3.1, D3.2).
+ * vcc preprocessor: diagnostic records as JSON lines.
  *
  * -fdiagnostics-format=json writes one record per line on stderr when it is
  * complete (its notes are children): id, level, flag, message, location,
@@ -20,8 +19,8 @@ namespace pp
  * "rendered", the record's text exactly as the text output would print it
  * (with its include stack), so a tool never renders.  A location carries the
  * presumed file, line and byte column as the text shows them, and the
- * physical path and byte offset, so src/scripts/diag-render.py rebuilds the text
- * from the record and the source alone (test layer 5a).
+ * physical path and byte offset: the text can be rebuilt
+ * from the record and the source alone.
  *
  * -fdiagnostics-format=sarif writes the TU's SARIF log on stderr at the end
  * instead of text; -fdiagnostics-add-output=sarif:file=F writes it to F as
@@ -29,7 +28,7 @@ namespace pp
  * end exclusive, notes and secondary spans are relatedLocations, the include
  * chain is relatedLocations with an "isIncludedBy" relationship, fix-its are
  * fixes.  -fdiagnostics-add-output=html:file=F writes a standalone page of the
- * records as the vcc style shows them, in colour (PLAN-diag.md D8.4).  Only the
+ * records as the vcc style shows them, in colour.  Only the
  * error path runs any of this.
  */
 

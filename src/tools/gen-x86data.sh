@@ -1,7 +1,7 @@
 #!/bin/sh
 # gen-x86data.sh   (writes frontend/pp/ppdata-x86.inc and frontend/c/attrnames-x86.inc)
 #
-# What clang answers for x86_64-linux-gnu (PLAN-x86.md X1), in files of
+# What clang answers for x86_64-linux-gnu, in files of
 # their own: the predefined macros and their -dD order, the feature-test
 # queries (__has_builtin(x), ...) and the attribute names clang knows.  The
 # tables for the other targets (gen-ppdata.sh, gen-attrnames.sh) are not

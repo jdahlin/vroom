@@ -1388,7 +1388,8 @@ static Failed exception_specification_mismatch(Context &context,
 /* [dcl.init]/7: "If a program calls for the default-initialization
    of an object of a const-qualified type T, T shall be a const-default-
    constructible class type or array thereof" */
-Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
+Checked DeclarationRules::const_initialized(Context &context, Location at,
+                                            Type type,
                                             ConstexprKind constexpr_kind)
 {
     if (!type.is_const() || type.is_dependent())
@@ -1403,14 +1404,14 @@ Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
         return done;
     if (class_ && type.as_class() && !class_->is_const_default_constructible())
         return context.ill_formed(
-            id, "dcl.init",
+            at, "dcl.init",
             "default initialization of an object of const type '{}' "
             "without a user-provided default constructor",
             type);
     /* ([dcl.constexpr]/10 has a constexpr one) */
     if ((!class_ && constexpr_kind != ConstexprKind::Constexpr) ||
         (class_ && !class_->is_const_default_constructible()))
-        return context.ill_formed(id, "dcl.init",
+        return context.ill_formed(at, "dcl.init",
                                   "default initialization of an object of "
                                   "const type '{}'",
                                   type);
@@ -1749,7 +1750,9 @@ Analysed<Type> DeclarationRules::variable_bound(const ObjectDeclaration &object,
     return type;
 }
 
-/* whether the declaration may be of an object or reference of `type` */
+/* whether the declaration may be of an object or reference of `type`: what
+   its storage class does not allow is reported, and a class `type` is
+   instantiated, whose object this defines */
 Checked DeclarationRules::object_type(const ObjectDeclaration &object,
                                       Type type)
 {
@@ -1800,7 +1803,8 @@ Checked DeclarationRules::object_type(const ObjectDeclaration &object,
 /* [depr.static.constexpr]/1: "For compatibility with prior C++
    International Standards, a constexpr static data member may be
    redundantly redeclared outside the class with no initializer": the
-   member, when the declaration is one */
+   member, when the declaration is one, defined outside its class from here on
+   (unless `inline`) */
 Analysed<Optional<Variable>>
 DeclarationRules::redundant_redeclaration(const ObjectDeclaration &object,
                                           Type type)
@@ -1850,14 +1854,16 @@ Checked DeclarationRules::initializer_required(const ObjectDeclaration &object,
     ConstexprSpecifier constexpr_ = object.specifiers.constexpr_;
     bool initialized = object.initializer || object.in_class;
     if (object.defines && !initialized)
-        if (Checked checked = const_initialized(id, type, constexpr_.kind);
+        if (Checked checked = const_initialized(context, context.location(id),
+                                                type, constexpr_.kind);
             !checked)
             return checked;
     return constexpr_variable(id, type, constexpr_, initialized);
 }
 
 /* [basic.link], [basic.scope.declarative]/4: the variable the declaration
-   declares again, or none when it introduces its name */
+   declares again, made visible here when only a block-scope declaration has
+   named it, or none when it introduces its name */
 Analysed<Optional<Variable>>
 DeclarationRules::earlier_variable(const ObjectDeclaration &object)
 {
@@ -1966,8 +1972,9 @@ DeclarationRules::first_declared(const ObjectDeclaration &object, Type type)
         duration = StorageDuration::Automatic;
     /* [basic.link]/3.2: "a non-template variable of non-volatile
        const-qualified type" has internal linkage, unless declared extern,
-       inline or in a module interface unit; a static data member is of its class's linkage, not of
-       static's: [basic.link]/5, in its class or defined out of it */
+       inline or in a module interface unit; a static data member is of its
+       class's linkage, not of static's: [basic.link]/5, in its class or
+       defined out of it */
     bool const_internal = type.is_const() && !type.is_volatile() &&
                           !object.extern_ && !object.inline_ &&
                           context.const_is_internal();

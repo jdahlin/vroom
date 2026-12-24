@@ -5,7 +5,7 @@
  * [abi:vtable-components], [abi:vtable-ctor], [abi:vtable-ctor-vtt]: where
  * everything is in a class's virtual tables and VTT, computed from the
  * analysis alone (no C AST), so both lowerings and later the direct
- * emission of the tables use it (doc/PLAN-cxx-emit.md U3).
+ * emission of the tables use it.
  */
 
 #include "frontend/cplusplus/sema.h"

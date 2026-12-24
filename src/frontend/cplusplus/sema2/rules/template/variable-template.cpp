@@ -129,7 +129,8 @@ Checked DeclarationRules::variable_template(
             !checked)
             return checked;
         if (Checked checked =
-                const_initialized(meaning.id, type, specifiers.constexpr_.kind);
+                const_initialized(context, context.location(meaning.id), type,
+                                  specifiers.constexpr_.kind);
             !checked)
             return checked;
     }

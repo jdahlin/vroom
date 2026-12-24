@@ -1,7 +1,6 @@
 /*
  * semantic-analysis.cpp: the analysis of a translation unit, declaration
- * by declaration, and the result for what has no rules yet
- * (doc/PLAN-cxx-sema.md).
+ * by declaration, and the result for what has no rules yet.
  *
  * The rules themselves are in the file of their subclause, beside the
  * grammar: a function of semantic_analysis named as the nonterminal.

@@ -1,6 +1,6 @@
 /*
  * The operations of constant folding on values, shared by the C and C++
- * evaluators and the code generator (doc/RESEARCH-frontend-folding.md).  No
+ * evaluators and the code generator.  No
  * types of any front end, and no policy: an operation answers its value and
  * what happened, and the caller decides what a flag means (C++: an overflow
  * is not a constant expression; C: wrap; the walker: leave a trap to run

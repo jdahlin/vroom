@@ -1,5 +1,5 @@
 /*
- * vcc code generator: the AST walker (PLAN-x86.md, layer 1) and the
+ * vcc code generator: the AST walker (layer 1) and the
  * lowering interface it calls (layer 2).
  *
  * The walker makes the decisions at C level, once for every target that uses

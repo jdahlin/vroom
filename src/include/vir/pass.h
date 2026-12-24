@@ -1,5 +1,5 @@
 /*
- * VIR's passes (doc/quality/DESIGN-vir-optimizer.md, SPEC-vir.md 14): the
+ * VIR's passes (SPEC-vir.md 14): the
  * interface of a pass that works on the documented format, and the registry
  * that virtest and the compiler's pass table look passes up in.
  *
@@ -175,7 +175,7 @@ bool value_removable(const vir::Function *f, uint32_t v);
  * number of instructions dropped (0 also when canon failed). */
 uint32_t dead_values_remove(vir::Function *f);
 
-/* Known bits (known-bits.cpp, DESIGN-vir-optimizer.md 6): out[v] = z | s << 8 for every value of f,
+/* Known bits (known-bits.cpp): out[v] = z | s << 8 for every value of f,
  * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits
  * (z = s = w: nothing known; other types: 64).  It builds the CFG; false if that fails. */
 bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);

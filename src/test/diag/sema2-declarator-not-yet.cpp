@@ -1,6 +1,6 @@
 /* diag-vxx-flags: -std=c++20 -fsema2 */
-/* declarators sema2 refuses until the step that analyses them
-   (doc/PLAN-sema2.md, T4-T9) */
+/* declarators sema2 does not analyse yet
+   (doc/PLAN-sema2-migration.md) */
 int x;
 struct S {
 };
