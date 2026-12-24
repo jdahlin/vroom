@@ -6,6 +6,7 @@
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 
+#include <algorithm>
 #include <bit>
 
 namespace cplusplus::sema2
@@ -522,7 +523,8 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
             continue;
         if (in && in->constexpr_kind() == ConstexprKind::Consteval)
             continue;
-        if (escalates(in))
+        /* ([impl.clang]: an error in a mem-initializer too) */
+        if (escalates(in) && !context.within.in_mem_initializer)
             continue;
         pending.reported = true;
         Expression call = context.expression(pending.call);
@@ -553,6 +555,11 @@ Analysed<Expression> ConstantExpressionRules::used_again(Expression e,
         if (Checked checked = addressed(e.operand().where(), e.operand());
             !checked)
             return checked.failure();
+        return e;
+    case ExpressionKind::ValueInitialize:
+        if (auto c = e.type().as_class())
+            if (Checked checked = immediate_default(e.where(), *c); !checked)
+                return checked.failure();
         return e;
     default:
         return e;
@@ -675,8 +682,47 @@ Analysed<Expression> ConstantExpressionRules::immediate_construction(
     return immediate(place, construction, f);
 }
 
+/* whether the default constructor of `c`, if it is the implementation's, has
+   an immediate invocation without a value: one of a default member
+   initializer, or of a subobject's such constructor */
+bool ConstantExpressionRules::default_invokes(Class c) const
+{
+    /* (each class once, whatever number of subobjects it has) */
+    ScratchFrame<Class> classes(context.scratch);
+    classes.append(c);
+    for (uint32_t next = 0; next < classes.size(); next++) {
+        Class of = classes[next];
+        if (!of.default_constructor_is_implicit()) {
+            auto written = of.default_constructor();
+            if (!written || !written->is_defaulted())
+                continue;
+        }
+        for (const Context::PendingInvocation &pending :
+             context.pending_invocations)
+            if (pending.member &&
+                context.declaration(*pending.member).scope().owner() ==
+                    Declaration(of))
+                return true;
+        for (BaseClass base : of.bases())
+            if (!std::ranges::contains(classes, base.base))
+                classes.append(base.base);
+        for (Declaration d : of.members()) {
+            auto member = d.as_data_member();
+            if (!member || member->has_default_initializer())
+                continue;
+            auto type = member->type().element_type().as_class();
+            if (type && !std::ranges::contains(classes, *type))
+                classes.append(*type);
+        }
+    }
+    return false;
+}
+
 Checked ConstantExpressionRules::immediate_default(Location place, Class c)
 {
+    if (context.pending_invocations.empty() ||
+        Type::of_class(c).is_dependent() || !default_invokes(c))
+        return done;
     auto enclosing = context.enclosing_function();
     if (context.nesting.immediate || context.within.unevaluated ||
         (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
@@ -696,7 +742,7 @@ Checked ConstantExpressionRules::immediate_default(Location place, Class c)
     Failed never = context.ill_formed(
         place, "expr.const",
         "call to immediate function '{}::{}' is not a constant expression",
-        Declaration(c), Declaration(c).name());
+        Type::of_class(c), Declaration(c).name());
     note(result, none_value);
     return never;
 }

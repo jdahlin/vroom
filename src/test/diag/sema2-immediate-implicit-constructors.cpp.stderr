@@ -1,0 +1,48 @@
+sema2-immediate-implicit-constructors.cpp:10:15: error: call to immediate function 'D::D' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:11:15: error: call to immediate function 'M::M' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:12:23: error: call to immediate function 'Base::Base' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:13:22: error: call to immediate function 'Base::Base' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:14:19: error: call to immediate function 'M::M' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:15:21: error: call to immediate function 'TB<int>::TB' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:9:40: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:17:16: error: call to immediate function 'TD::TD' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:9:40: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:18:17: error: call to immediate function 'M::M' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:19:25: error: call to immediate function 'M::M' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:21:8: error: call to consteval function 'V' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:23:15: error: call to immediate function 'Q::Q' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:24:18: error: call to immediate function 'Base::Base' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:6:23: error: call to consteval function 'allocate' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:29:12: error: call to consteval function 'List' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:31:19: error: call to consteval function 'Parentheses' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:33:12: error: call to consteval function 'None' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here

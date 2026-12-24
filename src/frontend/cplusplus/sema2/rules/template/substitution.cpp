@@ -580,6 +580,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         (made->kind() == ExpressionKind::Call ||
          made->kind() == ExpressionKind::MemberCall ||
          made->kind() == ExpressionKind::Construct ||
+         made->kind() == ExpressionKind::ValueInitialize ||
          made->kind() == ExpressionKind::AddressOf)) {
         made = used_again(context, *made, *made == pattern);
         if (!made)

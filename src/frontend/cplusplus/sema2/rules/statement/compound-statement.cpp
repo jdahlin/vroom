@@ -71,6 +71,13 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             Expression held = checks.requires_expression(at);
             statements.append(new (context) StaticAssertNode(at, held, 0));
         }
+        /* (a static_assert that failed changes nothing of what the function
+           computes: it is defined for the constant expressions that call
+           it) */
+        if (!analysed && analysed.failure().why == Failure::Diagnosed &&
+            !context.is_trapping() &&
+            StaticAssertDeclaration::accepts(s.kind()))
+            continue;
         /* [impl.clang]: a template's definition is without its ill-formed
            expression statements, and instantiated so (a constexpr
            function's is in no constant expression) */

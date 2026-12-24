@@ -233,10 +233,14 @@ class InitializationRules
                                CheckedSpan<const Declaration> initialized,
                                CheckedSpan<const Expression> values,
                                Location at);
+    /* whose subobjects are default-initialized: an implicit constructor's
+       immediate invocations are its own caller's to answer for */
+    enum class SubobjectsOf : uint8_t { Written, Implicit };
     /* the default constructors a constructor of `of` calls for its
        subobjects, but those `initialized` names, used at `at` */
     Checked default_initialize_subobjects(
-        Class of, CheckedSpan<const Declaration> initialized, Location at);
+        Class of, CheckedSpan<const Declaration> initialized, Location at,
+        SubobjectsOf constructor = SubobjectsOf::Written);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -339,6 +343,7 @@ class InitializationRules
         const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
 
     Checked use_default_constructor(Class c, Location at);
+    Checked define_default_constructor(Class c, Location at);
     Checked implicit_exception_known(Class c, Location at);
 
   private:

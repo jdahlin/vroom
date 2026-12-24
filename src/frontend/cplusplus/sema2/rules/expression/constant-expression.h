@@ -98,6 +98,7 @@ class ConstantExpressionRules
     /* the function `enclosing` takes an immediate-escalating expression,
        and is an immediate one then */
     bool escalates(Optional<Function> enclosing);
+    bool default_invokes(Class c) const;
     Analysed<Expression> invoked(Location place, Expression call, Function f);
     [[gnu::cold, gnu::noinline]] void note(const EvaluationResult &result,
                                            Optional<Type> declared);

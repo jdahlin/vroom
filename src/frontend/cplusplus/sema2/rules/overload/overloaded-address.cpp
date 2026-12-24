@@ -48,6 +48,17 @@ void OverloadedAddress::explicit_arguments(Expression set,
 
 Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
 {
+    /* [namespace.std]/6: "the behavior of a C++ program is unspecified
+       (possibly ill-formed) if it explicitly or implicitly attempts to form a
+       pointer to F"; [impl.clang]: ill-formed for those whose calls are no
+       calls, after which it goes on with the function */
+    if (ExpressionRules::is_library_identity(context, f)) {
+        Failed failed = context.ill_formed(
+            set.where(), "namespace.std",
+            "taking address of non-addressable standard library function");
+        if (context.is_trapping())
+            return failed;
+    }
     if (f.is_deleted()) {
         Failed failed = context.ill_formed(
             set.where(), "dcl.fct.def.delete",

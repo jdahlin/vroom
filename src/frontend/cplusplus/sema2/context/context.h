@@ -119,6 +119,8 @@ struct OperandState {
     bool constant_condition = false;
     /* [dcl.fct.default]: a default argument is being analysed */
     bool in_default_argument = false;
+    /* [class.base.init]: a mem-initializer is being analysed */
+    bool in_mem_initializer = false;
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;

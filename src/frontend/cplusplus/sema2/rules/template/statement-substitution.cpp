@@ -256,6 +256,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             only_initializers = false;
             auto one = statement(s);
             if (!one) {
+                /* (as in the template's own body: compound_statement()) */
+                if (s.kind() == StatementKind::StaticAssert &&
+                    s.assertion_written() && !context.is_trapping() &&
+                    one.failure().why == Failure::Diagnosed)
+                    continue;
                 failed.add(one.failure());
                 /* (what a declaration's implied check found invalid is
                    used below it: nothing more is reported) */
