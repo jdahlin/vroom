@@ -1193,10 +1193,16 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
 }
 
 /*
- * Whether the last record is an `and` into reg: its flags are those `test reg, reg` (and a
- * comparison with 0) would set.  A label or an allocator's move would be the last record.
+ * Whether the last record computed reg and its flags answer `reg CONDITION constant`: *condition
+ * is then the condition to ask them for.  A label or an allocator's move would be the last record.
+ *   - a bitwise operation leaves what `test reg, reg` does;
+ *   - an addition or subtraction, compared with 0: equal and unequal, and an order by the sign
+ *     alone (the overflow flag is the addition's);
+ *   - a step of -1, compared with -1: the borrow, or the missing carry, of a counter that was 0.
  */
-VPRIV bool x64_vir_flags_are_of_and(X64VirContext *context, int reg, int size)
+VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, int reg,
+                                       int size, int64_t constant,
+                                       uint8_t *condition)
 {
     const CodegenContext *e = context->context;
 
@@ -1204,8 +1210,48 @@ VPRIV bool x64_vir_flags_are_of_and(X64VirContext *context, int reg, int size)
         return false;
     const Record *last =
         &e->x64_context->records[e->x64_context->record_count - 1];
-    return (last->opcode == X64OpAnd || last->opcode == X64OpAndi) &&
-           last->registers[0] == reg && last->size == size;
+    if (last->registers[0] != reg || last->size != size)
+        return false;
+    const uint8_t asked = *condition;
+    const bool equality = asked == X64ConditionE || asked == X64ConditionNe;
+    switch (last->opcode) {
+    case X64OpAnd:
+    case X64OpAndi:
+        return !constant;
+    case X64OpAddi:
+    case X64OpSubi: {
+        /* (into another register it becomes a lea) */
+        if (last->registers[1] != reg || !last->immediate)
+            return false;
+        const bool subtracts = last->opcode == X64OpSubi;
+        if (constant == -1 && equality &&
+            ((subtracts && last->immediate == 1) ||
+             (!subtracts && last->immediate == -1))) {
+            if ((asked == X64ConditionE) == subtracts)
+                *condition = X64ConditionB;
+            else
+                *condition = X64ConditionAe;
+            return true;
+        }
+        break;
+    }
+    case X64OpAdd:
+    case X64OpSub:
+        if (last->registers[1] != reg)
+            return false;
+        break;
+    default:
+        return false;
+    }
+    if (constant)
+        return false;
+    if (asked == X64ConditionL)
+        *condition = X64ConditionS;
+    else if (asked == X64ConditionGe)
+        *condition = X64ConditionNs;
+    else
+        return equality;
+    return true;
 }
 
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
@@ -1247,7 +1293,7 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
     } else {
         int size = x64_vir_type_size(context->function->insns[value].type);
 
-        if (!codegen::x64_vir_flags_are_of_and(context, reg, size))
+        if (!codegen::x64_vir_flags_are_of_result(context, reg, size, 0, &cc))
             x64_record_emit_three_registers(e, X64OpTest, size, X64RegisterNone,
                                             reg, reg);
     }

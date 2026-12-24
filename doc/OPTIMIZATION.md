@@ -251,6 +251,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    a compare's lanes as a choice by their bits (`vbitsel`, one `vpternlogd`; the lanes
    may be tested by their sign alone, `vpmovd2m`'s bits), a broadcast of a constant as
    a constant vector.
+8a2. **Stepped counters** (`step-compare`, `vir/pass/step-compare.cpp`, on VIR, from `-O1`): a
+   compare of a counter with a constant, or a branch on it, beside the counter's step and its
+   last use, asks the stepped value: `n-- > 0` is `n1 >= 0`, `n--` is `n1 != -1`.  An order needs
+   a step that does not wrap.  x86-64 reads the flags an addition or subtraction leaves for a
+   compare of its result with zero, and the borrow for one with -1
+   (`x64_vir_flags_are_of_result`).
 8b2. **Float extremes** (`float-extremes`, `vir/pass/float-extremes.cpp`, on VIR, x86-64, every
    level): the select between two floats by a strict compare of the two is `fmin` or `fmax`,
    minss and maxss, which give the second operand where the two are equal or unordered.  One

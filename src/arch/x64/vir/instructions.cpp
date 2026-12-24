@@ -68,6 +68,21 @@ static bool x64_vir_carry_follows(X64VirContext *context, uint32_t b,
     return true;
 }
 
+/* the instruction behind v compares it with 0 or -1: v is an add, whose flags the compare may
+   read (x64_vir_flags_are_of_result), not a lea */
+static bool x64_vir_compared_next(X64VirContext *context, uint32_t b,
+                                  uint32_t v)
+{
+    const vir::Function *f = context->function;
+    int64_t k = 0;
+
+    if (v + 1 >= f->blocks[b].first + f->blocks[b].insn_count)
+        return false;
+    const vir::Insn &next = f->insns[v + 1];
+    return next.op == vir::Op::Icmp && next.a == v &&
+           x64_vir_value_immediate(f, next.b, &k) && (k == 0 || k == -1);
+}
+
 /* the carry compare v finds the flags of its add or sub: nothing emitted since wrote them */
 static bool x64_vir_carry_flags_hold(X64VirContext *context, uint32_t v)
 {
@@ -1045,6 +1060,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                    none when the register is the same) */
                 if (d != a)
                     x64_mov(e, d, a);
+            } else if (i->op == vir::Op::Add && d == a &&
+                       x64_vir_compared_next(context, b, v)) {
+                x64_record_emit_three_registers(e, X64OpAddi, sz, d, a,
+                                                X64RegisterNone)
+                    ->immediate = k;
             } else if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add ||
                        (i->op == vir::Op::Sub && d != a && k > INT32_MIN &&
                         (sz == 4 || sz == 8))) {
@@ -2090,6 +2110,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
              X64ConditionG, X64ConditionGe, X64ConditionB, X64ConditionBe,
              X64ConditionA, X64ConditionAe});
         bool narrow_unsigned = false;
+        uint8_t selected_condition = cc[i->flags & 15];
         if (x64_vir_carry_flags_hold(context, v)) {
             uint8_t carry = X64ConditionAe;
 
@@ -2136,7 +2157,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_value_immediate(context->function, i->b, &k);
             int size = x64_vir_type_size(context->function->insns[i->a].type);
 
-            if (k || !codegen::x64_vir_flags_are_of_and(context, a, size))
+            if (!codegen::x64_vir_flags_are_of_result(context, a, size, k,
+                                                      &selected_condition))
                 x64_vir_constant_compare_emit(context, a, size,
                                               static_cast<uint64_t>(k));
         } else
@@ -2147,12 +2169,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         context->compare_condition = v;
         context->compare_block = b;
         context->setcc_record = e->x64_context->record_count;
-        unsigned condition = i->flags & 15;
+        const unsigned condition = i->flags & 15;
         if (narrow_unsigned && condition >= 2 && condition <= 5)
-            condition += 4; /* slt, sle, sgt, sge -> ult, ule, ugt, uge */
+            /* slt, sle, sgt, sge -> ult, ule, ugt, uge */
+            selected_condition = cc[condition + 4];
         x64_record_emit_three_registers(e, X64OpSetcc, 4, d, X64RegisterNone,
                                         X64RegisterNone)
-            ->condition = cc[condition];
+            ->condition = selected_condition;
         return;
     }
     case vir::Op::Fcmp: {

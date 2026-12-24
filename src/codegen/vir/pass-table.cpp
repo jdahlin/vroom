@@ -556,6 +556,11 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagBelowO2 |
               VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("address-sink", 12)}, /* vir/pass/address-sink.cpp */
+    /* `n-- > 0`: the compare behind the step, of the stepped value */
+    {.name = "step-compare",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("step-compare", 12)}, /* vir/pass/step-compare.cpp */
     {.name = "increment-sink",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
