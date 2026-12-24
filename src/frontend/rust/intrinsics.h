@@ -1,6 +1,6 @@
 /*
  * intrinsics.h: the functions the prelude declares in
- * extern "intrinsic" { } and the lowering writes in place (lower-calls.cpp).
+ * extern "intrinsic" { }, and core in extern "rust-intrinsic" { }, which the lowering writes in place (lower-calls.cpp).
  */
 #ifndef VCC_FRONTEND_RUST_INTRINSICS_H
 #define VCC_FRONTEND_RUST_INTRINSICS_H
@@ -10,7 +10,7 @@
 namespace rust
 {
 
-/* in the order of parse-items.cpp's names */
+/* their names: parse-items.cpp */
 enum class Intrinsic : uint8_t {
     None,
     WrappingAdd,
@@ -30,11 +30,28 @@ enum class Intrinsic : uint8_t {
     MakeSlice, /* one from the two */
     Transmute, /* a value's bytes as another type of the size */
     Offset,    /* a pointer some elements on */
+    /* core's */
+    SizeOfValue,
+    AlignOfValue,
+    NeedsDrop,
+    Distance, /* between two pointers, in elements */
+    PointersEqual,
+    PointersDiffer,
+    Move, /* elements that may overlap */
+    Fill, /* bytes */
+    Load,
+    Store,
+    FirstOne, /* its bit's number */
+    Discriminant,
+    Nothing,
+    Same, /* its argument */
+    Trap,
     /* the bodies of derives, which go through a type's fields */
     EqualParts,
+    CompareParts, /* PartialOrd */
+    OrderParts,   /* Ord */
     CloneParts,
     FormatParts,
-    Count,
 };
 
 } // namespace rust

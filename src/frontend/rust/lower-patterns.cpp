@@ -29,6 +29,19 @@ Value FunctionLowering::load_tag(Type *t, Value address)
     return load_scalar(t->adt->tag, address);
 }
 
+/* its variant's discriminant, as an isize */
+Value FunctionLowering::discriminant(Type *t, Value address)
+{
+    if (!t->is(Type::Kind::Adt) || !t->adt->is_enum || t->adt->variants.empty())
+        return size_constant(0);
+    if (!program.layout_of(t).size)
+        return size_constant(static_cast<uint64_t>(t->adt->variants[0].value));
+    Scalar tag = t->adt->tag;
+    if (program.layout_of(t).is_tagless)
+        tag = Scalar::I32;
+    return b.convert(load_tag(t, address), tag, Scalar::I64);
+}
+
 Value FunctionLowering::local_slot(Local *local)
 {
     if (local->slot_of != self) {

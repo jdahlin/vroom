@@ -204,7 +204,8 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
     case Evaluation::NotConstant:
         break;
     }
-    for (const Type *asker = instance; asker && asker->function->constant;
+    for (const Type *asker = instance;
+         asker && asker->function && asker->function->constant;
          asker = asker->asked_by)
         if (asker == own) {
             unit.error(own->function->at, "E0391",

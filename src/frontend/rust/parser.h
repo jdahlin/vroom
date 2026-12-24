@@ -29,8 +29,8 @@ struct Attributes {
     bool is_c = false; /* repr(C) */
     /* #[lang = "..."] or #[rustc_diagnostic_item = "..."] of core */
     Name lang;
-    /* #[rustc_builtin_macro]: the parser knows it */
-    bool is_built_in = false;
+    /* #[rustc_layout_scalar_valid_range_start(1)] */
+    bool is_never_null = false;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
@@ -81,6 +81,16 @@ class Parser
         Stream outside;
         bool needs_semicolon = false;
     };
+    /* where an item of core begins, and what had been made before it */
+    struct ItemStart {
+        Stream at;
+        uint32_t depth = 0, inner_depth = 0;
+        Module *scope = nullptr;
+        size_t functions = 0, adts = 0, traits = 0, impls = 0, constants = 0,
+               aliases = 0, lang_items = 0;
+        /* of the item around it */
+        bool may_be_refused = false;
+    };
 
     /* ---- tokens ---- */
     bool at(TokenKind kind) const
@@ -109,6 +119,9 @@ class Parser
     bool configuration();
     void skip_attribute_arguments();
     void item(const Attributes &given);
+    void known_item(const Attributes &given);
+    bool at_union() const;
+    TypeSyntax *named_type(Name name, Location at);
     void skip_item();
     bool at_item() const;
     Visibility visibility();
@@ -119,7 +132,7 @@ class Parser
     Function *function(bool in_block);
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);
-    void structure(Visibility visible, const Attributes &given);
+    void structure(Visibility visible, const Attributes &given, bool is_union);
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
     void constant(Visibility visible, const Attributes &given);
@@ -142,6 +155,12 @@ class Parser
     void external_block();
     Generics generics();
     /* may_be_unsized: a ?Sized among them */
+    ItemStart begin_item();
+    /* true: it is left out, and what follows it is next */
+    bool end_item(const ItemStart &start);
+    void bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
+                   OwnedArray<Predicate> &predicates);
+    void associated_bounds(PathSegment &s);
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
     void higher_ranked();
@@ -171,6 +190,7 @@ class Parser
     Expression *postfix(Expression *e);
     Expression *primary();
     Expression *path_expression();
+    Expression *try_block();
     Expression *struct_literal(Path *of);
     Expression *parenthesized();
     Expression *array();
@@ -254,6 +274,13 @@ class Parser
     uint32_t expansions = 0;
     /* the body being read is a function's of core: Block::refused */
     Block *lenient = nullptr;
+    /* an item of core is being read: one that uses what is not supported yet
+       is left out */
+    bool may_be_refused = false, is_refused = false;
+    /* <T as Trait>::Name: A, of each Trait<Name: A> in the bounds of a T that
+       are being read */
+    OwnedArray<Predicate> *of_associated = nullptr;
+    TypeSyntax *bounded_type = nullptr;
     /* the function whose parameters or result is being read: what an `impl A`
        there is */
     Function *impl_of = nullptr;

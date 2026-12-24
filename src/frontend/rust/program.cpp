@@ -21,6 +21,7 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "send_trait", .marker = Marker::Always},
     {.name = "sync", .marker = Marker::Always},
     {.name = "copy", .marker = Marker::Copy},
+    {.name = "discriminant_kind", .marker = Marker::Always},
     {.name = "fn", .marker = Marker::Callable},
     {.name = "fn_mut", .marker = Marker::Callable},
     {.name = "fn_once", .marker = Marker::Callable},
@@ -34,6 +35,8 @@ static constexpr auto markers = std::to_array<MarkerRow>({
     {.name = "__Primitive", .marker = Marker::Primitive},
     {.name = "__EqualParts", .marker = Marker::EqualParts},
     {.name = "__TotalParts", .marker = Marker::TotalParts},
+    {.name = "__CompareParts", .marker = Marker::CompareParts},
+    {.name = "__OrderParts", .marker = Marker::OrderParts},
     {.name = "__CloneParts", .marker = Marker::CloneParts},
     {.name = "__DebugParts", .marker = Marker::DebugParts},
 });
@@ -71,6 +74,15 @@ Trait *Program::lang_trait(const char *name) const
     return found;
 }
 
+Trait *Program::core_trait(const char *name) const
+{
+    for (Trait *t : unit.traits)
+        if (t->module->in_core && t->module != unit.library &&
+            unit.is_named(t->name, name))
+            return t;
+    return nullptr;
+}
+
 Adt *Program::lang_adt(const char *name) const
 {
     Adt *found = nullptr;
@@ -93,6 +105,10 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     call_trait = lang_trait("fn_once");
     call_mutable_trait = lang_trait("fn_mut");
     call_shared_trait = lang_trait("fn");
+    try_trait = lang_trait("try");
+    discriminant_trait = lang_trait("discriminant_kind");
+    into_iterator_trait = core_trait("IntoIterator");
+    from_trait = core_trait("From");
     equal_trait = lang_trait("eq");
     compare_trait = lang_trait("partial_ord");
     clone_trait = lang_trait("clone");
@@ -107,6 +123,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     not_trait = lang_trait("not");
     /* (1.49 has no such name for these) */
     total_trait = library_item("Eq").trait;
+    order_trait = library_item("Ord").trait;
     display_trait = library_item("Display").trait;
     iterator_trait = library_item("Iterator").trait;
     VCHECK(copy_trait && sized_trait && call_trait && equal_trait &&
@@ -300,6 +317,11 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             of = type_of_path(path, path.segments.count - 1, in);
         if (of && TypeTable::known(of)->is(Type::Kind::Unknown))
             return types.unknown();
+        /* (an impl of core's for a type of a file that is not there yet) */
+        if (matching && path.scope->in_core) {
+            names_missing = true;
+            return types.unknown();
+        }
         if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
@@ -384,6 +406,21 @@ void Program::open_scope(const Environment &in)
     scope->subjects = unit.pool.list(subjects);
 }
 
+/* `where T: Sized` of a method, whose impl is for T: ?Sized */
+bool Program::asks_size(const Generics &of, Name name) const
+{
+    bool found = false;
+    for (const Predicate &p : of.predicates) {
+        const Path *path = p.type->path;
+        if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
+            path->segments.count != 1 || path->segments[0].name != name)
+            continue;
+        for (const Path *bound : p.bounds)
+            found = found || unit.trait_of_path(*bound) == sized_trait;
+    }
+    return found;
+}
+
 Type *Program::with_parameters(Type *definition)
 {
     scope = nullptr;
@@ -417,7 +454,8 @@ Type *Program::with_parameters(Type *definition)
         if (g)
             made = {.name = g->name,
                     .stands_for = argument,
-                    .may_be_unsized = g->may_be_unsized,
+                    .may_be_unsized =
+                        g->may_be_unsized && !asks_size(f.generics, g->name),
                     .bounds = g->bounds};
         arguments.append(types.parameter(made));
     }
@@ -525,6 +563,12 @@ Type *Program::implementation_of(Type *definition)
             if (other->name == f.name)
                 own = other;
     }
+    if (!own && found.general)
+        for (Function *other : found.general->functions)
+            if (other->name == f.name) {
+                own = other;
+                found.arguments = found.general_arguments;
+            }
     if (!own)
         return definition;
     OwnedArray<Type *> arguments;

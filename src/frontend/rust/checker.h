@@ -124,6 +124,7 @@ class Checker
     Type *check_array(Expression *e, Type *expected);
     Type *check_struct(Expression *e, Type *expected);
     Type *check_try(Expression *e);
+    void convert_error(Expression *e, Type *error, Type *to);
     Type *check_macro(Expression *e);
     bool is_place(const Expression *e) const;
     void require_mutable(const Expression *e, Location at);

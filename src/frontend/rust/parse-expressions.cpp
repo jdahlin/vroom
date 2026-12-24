@@ -417,8 +417,34 @@ Expression *Parser::struct_literal(Path *of)
     return e;
 }
 
+/* try { e } of core's files: crate::ops::Try::from_ok({ e }) */
+Expression *Parser::try_block()
+{
+    Expression *e = make(Expression::Kind::Call, current.at);
+    advance();
+    Expression *f = make(Expression::Kind::Path, e->at);
+    f->path = unit.pool.make<Path>();
+    f->path->at = e->at;
+    f->path->scope = scope;
+    OwnedArray<PathSegment> segments;
+    for (const char *name : {"crate", "ops", "Try", "from_ok"}) {
+        PathSegment s;
+        s.name = unit.intern(name);
+        s.at = e->at;
+        segments.append(s);
+    }
+    f->path->segments = unit.pool.list(segments);
+    e->left = f;
+    Expression *value = block_expression();
+    e->items = unit.pool.list(&value, 1);
+    return e;
+}
+
 Expression *Parser::path_expression()
 {
+    if (scope->in_core && at_word("try") &&
+        ahead(1).kind == TokenKind::LeftBrace)
+        return try_block();
     /* (`$p { x: 1 }` of a $p:path is no expression) */
     bool is_group = at(TokenKind::OpenGroup);
     Path *p = path(true);

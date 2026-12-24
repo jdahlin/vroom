@@ -382,8 +382,13 @@ void FunctionLowering::lower_for_elements(Expression *e)
 void FunctionLowering::lower_for_iterator(Expression *e)
 {
     Type *t = used_type(e->left);
+    Value first = evaluate(e->left);
+    if (e->helpers[0]) {
+        t = program.lowered_signature(e->helpers[0]).result;
+        first = call_function(e->helpers[0], &first, {});
+    }
     Value iterator = slot_of(t);
-    store(t, iterator, evaluate(e->left));
+    store(t, iterator, first);
     LoopTarget target;
     open_loop(target, e);
     Label again = b.label(), enters = b.label();
@@ -478,7 +483,14 @@ Value FunctionLowering::evaluate_jump(Expression *e)
 Value FunctionLowering::evaluate_try(Expression *e, Value into)
 {
     Type *t = used_type(e->left);
-    Value from = reach(e->left).address;
+    Value from;
+    if (e->callee) {
+        Value v = evaluate(e->left);
+        t = program.lowered_signature(e->callee).result;
+        from = spill(t, call_function(e->callee, &v, {}));
+    } else {
+        from = reach(e->left).address;
+    }
     bool is_option = t->arguments.count == 1;
     /* enum Option { None, Some(T) }, enum Result { Ok(T), Err(E) } */
     uint32_t good_at = 0, bad_at = 1;
@@ -493,16 +505,27 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
     else
         b.branch_if(tag, bad, good);
     b.place(bad);
-    Value returned = slot_of(result);
-    set_tag(result, result->adt->variants[bad_at], returned);
+    Value error;
     if (!is_option) {
-        const FieldLayout &error = program.layout_of(t).variants[bad_at][0];
-        const FieldLayout &to = program.layout_of(result).variants[bad_at][0];
-        store(error.type, b.offset(returned, static_cast<int64_t>(to.offset)),
-              load(error.type,
-                   b.offset(from, static_cast<int64_t>(error.offset))));
+        const FieldLayout &field = program.layout_of(t).variants[bad_at][0];
+        error = load(field.type,
+                     b.offset(from, static_cast<int64_t>(field.offset)));
+        if (e->helpers[0])
+            error = call_function(e->helpers[0], &error, {});
     }
-    return_value(load(result, returned));
+    if (e->helpers[1]) {
+        return_value(call_function(e->helpers[1], &error, {}));
+    } else {
+        Value returned = slot_of(result);
+        set_tag(result, result->adt->variants[bad_at], returned);
+        if (!is_option) {
+            const FieldLayout &to =
+                program.layout_of(result).variants[bad_at][0];
+            store(to.type, b.offset(returned, static_cast<int64_t>(to.offset)),
+                  error);
+        }
+        return_value(load(result, returned));
+    }
     b.place(good);
     const FieldLayout &field = program.layout_of(t).variants[good_at][0];
     Value v =

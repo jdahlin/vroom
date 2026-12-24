@@ -38,6 +38,9 @@ struct SignatureTypes {
 
 /* an impl and the arguments of its generics */
 struct FoundImpl {
+    /* the one it is more special than, which has the items it does not */
+    const Impl *general = nullptr;
+    List<Type *> general_arguments;
     Impl *impl = nullptr;
     List<Type *> arguments;
 };
@@ -130,6 +133,8 @@ class Program
     const Definitions &library_item(const char *name) const;
     /* core's item by its #[lang] or #[rustc_diagnostic_item], or null */
     Trait *lang_trait(const char *name) const;
+    /* one of core's own files, or null */
+    Trait *core_trait(const char *name) const;
     /* ... which it has */
     Adt *lang_adt(const char *name) const;
     /* t or one of its supertraits is `wanted` */
@@ -160,6 +165,7 @@ class Program
     /* the instance with parameters as its generic arguments, whose bounds the
        scope is */
     Type *with_parameters(Type *definition);
+    bool asks_size(const Generics &of, Name name) const;
     /* ... or the one of what is not generic */
     void open_scope(const Environment &in);
     /* of the function being checked; null: nothing generic is */
@@ -197,6 +203,8 @@ class Program
     /* the type an impl is for, its arguments in `in` */
     Type *self_of(Impl &i, const Environment &in);
     /* the function of t for self */
+    /* t's function of the name, as self's */
+    Type *method_named(const Trait &t, const char *name, Type *self);
     Type *method_of(const Trait &t, uint32_t at, Type *self);
 
     /* commits: what the only match finds of unknown parts stays found */
@@ -251,11 +259,14 @@ class Program
                       double &floating);
 
     Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,
-          *compare_trait = nullptr, *clone_trait = nullptr,
-          *debug_trait = nullptr, *display_trait = nullptr,
-          *iterator_trait = nullptr, *sized_trait = nullptr,
-          *call_trait = nullptr, *call_mutable_trait = nullptr,
-          *call_shared_trait = nullptr;
+          *order_trait = nullptr, *compare_trait = nullptr,
+          *clone_trait = nullptr, *debug_trait = nullptr,
+          *display_trait = nullptr, *iterator_trait = nullptr,
+          *sized_trait = nullptr, *call_trait = nullptr,
+          *call_mutable_trait = nullptr, *call_shared_trait = nullptr;
+    /* with core's own files, or null */
+    Trait *into_iterator_trait = nullptr, *try_trait = nullptr,
+          *from_trait = nullptr, *discriminant_trait = nullptr;
     /* the trait of an operator, by Operator, and of the one that assigns */
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};
@@ -308,6 +319,8 @@ class Program
     Type *stated_by_kind(const Expression &e, const Environment &in);
     Evaluation evaluate_binary(const Expression &e, Type *type,
                                const Environment &in, uint64_t &bits);
+    /* the impl being matched names a type that is not there */
+    bool names_missing = false;
     uint32_t matching = 0, matches_made = 0; /* match_impl's */
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0;

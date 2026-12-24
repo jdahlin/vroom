@@ -212,7 +212,9 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                   Value into)
 {
-    Type *t = definition->arguments[0];
+    Type *t = types.unit_type;
+    if (!definition->arguments.empty())
+        t = definition->arguments[0];
     const Layout &layout = program.layout_of(t);
     Value overflows;
     switch (definition->function->intrinsic) {
@@ -275,6 +277,12 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     }
     case Intrinsic::EqualParts:
         return equal_parts(t, arguments[0], arguments[1]);
+    case Intrinsic::CompareParts:
+        return order_parts(*program.compare_trait, definition->arguments[1], t,
+                           arguments, into);
+    case Intrinsic::OrderParts:
+        return order_parts(*program.order_trait, definition->arguments[1], t,
+                           arguments, into);
     case Intrinsic::CloneParts:
         if (!into.id)
             into = slot_of(t);
@@ -282,8 +290,80 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return load(t, into);
     case Intrinsic::FormatParts:
         return format_parts(t, arguments[0], arguments[1]);
+    case Intrinsic::SizeOfValue:
+    case Intrinsic::AlignOfValue: {
+        const bool wants_size =
+            definition->function->intrinsic == Intrinsic::SizeOfValue;
+        if (t->is(Type::Kind::Slice)) {
+            const Layout &element = program.layout_of(t->element);
+            if (!wants_size)
+                return size_constant(element.align);
+            return b.binary(Binary::Mul, open_fat(arguments[0]).length,
+                            size_constant(element.size), false, false);
+        }
+        if (t->is(Type::Kind::Str) && wants_size)
+            return open_fat(arguments[0]).length;
+        if (wants_size)
+            return size_constant(layout.size);
+        return size_constant(std::max(layout.align, 1u));
+    }
+    /* (nothing has a destructor yet) */
+    case Intrinsic::NeedsDrop:
+        return b.integer(vir::Type::I32, 0);
+    case Intrinsic::Distance:
+        return b.binary(Binary::Div, b.difference(arguments[0], arguments[1]),
+                        size_constant(std::max<uint64_t>(layout.size, 1)), true,
+                        false);
+    case Intrinsic::PointersEqual:
+        return b.compare(Compare::Eq, arguments[0], arguments[1], false);
+    case Intrinsic::PointersDiffer:
+        return b.compare(Compare::Ne, arguments[0], arguments[1], false);
+    case Intrinsic::Move:
+    case Intrinsic::Fill: {
+        const char *name = "memmove";
+        std::array<Value, 3> pieces = {arguments[1], arguments[0], {}};
+        Scalar second = Scalar::Ptr;
+        if (definition->function->intrinsic == Intrinsic::Fill) {
+            name = "memset";
+            second = Scalar::I32;
+            pieces = {arguments[0],
+                      b.convert(arguments[1], Scalar::U8, Scalar::I32),
+                      {}};
+        }
+        pieces[2] = b.binary(Binary::Mul, arguments[2],
+                             size_constant(layout.size), false, false);
+        Signature signature;
+        signature.result(Scalar::Ptr);
+        signature.parameter(Scalar::Ptr);
+        signature.parameter(second);
+        signature.parameter(Scalar::U64);
+        if (crate.object.is_windows())
+            signature.microsoft();
+        b.call(b.symbol_address(crate.c_function(name)), signature,
+               pieces.data(), 3, Scalar::Ptr, true);
+        return {};
+    }
+    case Intrinsic::Load:
+        return load(t, arguments[0]);
+    case Intrinsic::Store:
+        store(t, arguments[0], arguments[1]);
+        return {};
+    case Intrinsic::FirstOne: {
+        Scalar s = scalar_of(*t);
+        return b.convert(b.bits(vir::Op::Ctz,
+                                b.convert(arguments[0], s, Scalar::U64),
+                                vir::VirInsnFlagNz),
+                         Scalar::U64, s);
+    }
+    case Intrinsic::Same:
+        return arguments[0];
+    case Intrinsic::Trap:
+        b.trap();
+        return {};
+    case Intrinsic::Discriminant:
+        return discriminant(t, arguments[0]);
+    case Intrinsic::Nothing:
     case Intrinsic::None:
-    case Intrinsic::Count:
         break;
     }
     return {};
@@ -340,6 +420,56 @@ Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
     b.place(differs);
     b.place(end);
     return load_scalar(Scalar::Bool, made);
+}
+
+/* partial_cmp or cmp, whose result is a `made`: the first field's that is not
+   arguments[3], Equal.  arguments[2] is the variants' */
+Value FunctionLowering::order_parts(const Trait &trait, Type *made, Type *t,
+                                    const Value *arguments, Value into)
+{
+    const Value x = arguments[0], y = arguments[1];
+    if (t->is(Type::Kind::Array)) {
+        std::array<Value, 2> slices = {
+            make_fat(x, size_constant(t->length), {}),
+            make_fat(y, size_constant(t->length), {})};
+        return call_function(
+            program.method_of(trait, 0, types.slice(t->element)), slices.data(),
+            into);
+    }
+    Value found = slot_of(made);
+    store(made, found, arguments[2]);
+    const Value equal = arguments[3];
+    Label end = b.label();
+    test(equals(made, load(made, found), equal), end);
+    const Layout &layout = program.layout_of(t);
+    Value tag;
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size)
+        tag = load_tag(t, x);
+    for (uint32_t n = 0; n < layout.variants.count; n++) {
+        const List<FieldLayout> &fields = layout.variants[n];
+        if (tag.id && fields.empty())
+            continue;
+        Label next = b.label();
+        if (tag.id)
+            test(b.compare(Compare::Eq, tag,
+                           b.integer(tag.type, t->adt->variants[n].value),
+                           false),
+                 next);
+        for (const FieldLayout &field : fields) {
+            auto offset = static_cast<int64_t>(field.offset);
+            std::array<Value, 2> parts = {b.offset(x, offset),
+                                          b.offset(y, offset)};
+            store(made, found,
+                  call_function(program.method_of(trait, 0, field.type),
+                                parts.data(), {}));
+            test(equals(made, load(made, found), equal), end);
+        }
+        b.branch(end);
+        b.place(next);
+    }
+    b.branch(end);
+    b.place(end);
+    return load(made, found);
 }
 
 /* the value at from cloned to into, field by field */

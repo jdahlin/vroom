@@ -56,6 +56,8 @@ class CrateLowering
     Symbol closure_symbol(Type *closure);
     /* the symbol of an instance, which is made if it is not yet */
     Symbol function_symbol(Type *definition);
+    /* of the C library */
+    Symbol c_function(const char *name);
     Symbol static_symbol(Constant &c);
     /* a promoted constant's memory (reference.destructors.scope.const-
        promotion), or 0: e is none */
@@ -228,6 +230,7 @@ class FunctionLowering
     Value local_slot(Local *local);
     void test(Value condition, Label no);
     /* the variant of the enum at address */
+    Value discriminant(Type *t, Value address);
     Value load_tag(Type *t, Value address);
 
     /* ---- calls (lower-calls.cpp) ---- */
@@ -244,6 +247,8 @@ class FunctionLowering
     Value evaluate_method_call(Expression *e, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
     Value equal_parts(Type *t, Value x, Value y);
+    Value order_parts(const Trait &trait, Type *made, Type *t,
+                      const Value *arguments, Value into);
     void clone_parts(Type *t, Value from, Value into);
     /* whether every part was written */
     Value format_parts(Type *t, Value x, Value formatter);

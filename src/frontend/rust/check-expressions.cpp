@@ -417,6 +417,8 @@ Type *Checker::check_field(Expression *e)
             e->field = i;
             require_visible(e->at, "E0616", "field", v.fields[i].name,
                             v.fields[i].visibility);
+            if (t->adt->is_union && !e->is_assigned)
+                require_unsafe(e->at, "access to union field");
             return program.field_type(t, v, i);
         }
     } else if (t->is_open()) {
@@ -557,6 +559,9 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             types.undo(mark);
     }
     const Variant &v = *e->variant;
+    if (v.adt->is_union && (e->fields.count != 1 || e->left))
+        unit.error(e->at, "E0784",
+                   "union expressions should have exactly one field");
     OwnedArray<bool> given;
     given.resize(v.fields.count);
     for (bool &g : given)
@@ -584,7 +589,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
         demand(e->left, t);
         return t;
     }
-    for (uint32_t i = 0; i < v.fields.count; i++)
+    for (uint32_t i = 0; i < v.fields.count && !v.adt->is_union; i++)
         if (!given[i]) {
             unit.error(e->at, "E0063",
                        "missing field `%.*s` in initializer of `%.*s`",
@@ -600,9 +605,14 @@ Type *Checker::check_struct(Expression *e, Type *expected)
 Type *Checker::check_try(Expression *e)
 {
     Type *t = settled(check(e->left, nullptr));
-    Adt *option = program.lang_adt("option_type");
-    Adt *of_result = program.lang_adt("result_type");
-    if (!t->is(Type::Kind::Adt) || (t->adt != option && t->adt != of_result)) {
+    const Adt *option = program.lang_adt("option_type");
+    const Adt *of_result = program.lang_adt("result_type");
+    const bool is_known =
+        t->is(Type::Kind::Adt) && (t->adt == option || t->adt == of_result);
+    if (!is_known &&
+        (!program.try_trait || t->is(Type::Kind::Unknown) ||
+         program.satisfies(program.standard_ref(*program.try_trait, t),
+                           false) == Match::None)) {
         unit.error(e->at, "E0277",
                    "the `?` operator can only be applied to values of type "
                    "`Option` or `Result`");
@@ -610,29 +620,64 @@ Type *Checker::check_try(Expression *e)
     }
     Type *returned = types.unit_type;
     if (result)
-        returned = TypeTable::known(result);
-    if (returned->is_open()) {
+        returned = settled(result);
+    if (is_known && returned->is_open()) {
         /* (a closure's: what `?` returns says it) */
         std::array<Type *, 2> arguments = {types.unknown(), types.unknown()};
         types.unify(returned, types.adt(t->adt, {.items = arguments.data(),
                                                  .count = t->arguments.count}));
         returned = TypeTable::known(result);
     }
-    if (!returned->is(Type::Kind::Adt) || returned->adt != t->adt) {
+    if (is_known && returned->is(Type::Kind::Adt) && returned->adt == t->adt) {
+        if (t->adt == of_result)
+            convert_error(e, t->arguments[1], returned->arguments[1]);
+        return t->arguments[0];
+    }
+    if (!program.try_trait || returned->is(Type::Kind::Unknown) ||
+        program.satisfies(program.standard_ref(*program.try_trait, returned),
+                          false) == Match::None) {
         unit.error(e->at, "E0277",
                    "the `?` operator can only be used in a function that "
                    "returns the same `Option` or `Result`");
-        return t->arguments[0];
+        if (is_known)
+            return t->arguments[0];
+        return types.unknown();
     }
-    if (t->adt == of_result &&
-        !types.unify(t->arguments[1], returned->arguments[1])) {
-        Spelled from(types, t->arguments[1]), to(types, returned->arguments[1]);
-        unit.error(e->at, "E0277",
-                   "`?` couldn't convert the error `%s` to `%s` (`From` is not "
-                   "supported yet)",
-                   from.c_str(), to.c_str());
+    /* match e.into_result() { Ok(v) => v,
+                               Err(e) => return from_error(from(e)) } */
+    e->callee =
+        instance(program.method_named(*program.try_trait, "into_result", t));
+    e->helpers[1] = instance(
+        program.method_named(*program.try_trait, "from_error", returned));
+    Type *parts = settled(program.signature_of(e->callee).result);
+    convert_error(e, parts->arguments[1],
+                  program.signature_of(e->helpers[1]).parameters[0]);
+    return parts->arguments[0];
+}
+
+/* the error of e? is returned as a `to` */
+void Checker::convert_error(Expression *e, Type *error, Type *to)
+{
+    size_t mark = types.mark();
+    if (types.unify(error, to))
+        return;
+    types.undo(mark);
+    if (program.from_trait) {
+        std::array<Type *, 2> arguments = {to, error};
+        const TraitRef wanted{.trait = program.from_trait,
+                              .arguments = unit.pool.list(arguments.data(), 2)};
+        if (program.satisfies(wanted, false) != Match::None) {
+            e->helpers[0] = instance(types.definition(
+                program.from_trait->functions[0], wanted.arguments));
+            return;
+        }
     }
-    return t->arguments[0];
+    Spelled from(types, error), into(types, to);
+    const char *why = "";
+    if (!program.from_trait)
+        why = " (`From` is not supported yet)";
+    unit.error(e->at, "E0277", "`?` couldn't convert the error `%s` to `%s`%s",
+               from.c_str(), into.c_str(), why);
 }
 
 Type *Checker::check_macro(Expression *e)
@@ -705,6 +750,7 @@ Type *Checker::check(Expression *e, Type *expected)
     e->adjusted = nullptr;
     e->adjusted_count = 0;
     e->callee = nullptr;
+    e->helpers = {};
     e->local = nullptr;
     e->constant = nullptr;
     e->variant = nullptr;
@@ -812,6 +858,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             return types.unit_type;
         }
         e->field = 0;
+        e->left->is_assigned = true;
         check(e->left, nullptr);
         if (!is_place(e->left)) {
             unit.error(e->at, "E0070", "invalid left-hand side of assignment");

@@ -153,6 +153,10 @@ static constexpr auto missing_macros = std::to_array<const char *>(
 
 void Parser::unknown_macro(const Path &name)
 {
+    if (lenient || may_be_refused) {
+        unsupported("a macro used here");
+        return;
+    }
     const Name macro = name.last().name;
     bool is_known = false;
     for (const char *missing : missing_macros)

@@ -22,6 +22,7 @@ static constexpr std::string_view numbers = R"rust(
 mod __library {
 pub trait __Integer {} pub trait __Signed {} pub trait __Unsigned {} pub trait __Float {}
 pub trait __Primitive {} pub trait __EqualParts {} pub trait __TotalParts {}
+pub trait __CompareParts {} pub trait __OrderParts {}
 pub trait __CloneParts {}
 pub trait __DebugParts {}
 
@@ -44,6 +45,9 @@ extern "intrinsic" {
     safe fn __transmute<A, B>(a: A) -> B;
     safe fn __offset<T>(a: *const T, count: usize) -> *const T;
     safe fn __equal_parts<T>(a: &T, b: &T) -> bool;
+    safe fn __variant<T>(a: &T) -> isize;
+    safe fn __compare_parts<T, R>(a: &T, b: &T, variants: R, equal: R) -> R;
+    safe fn __order_parts<T, R>(a: &T, b: &T, variants: R, equal: R) -> R;
     safe fn __clone_parts<T>(a: &T) -> T;
     safe fn __format_parts<T>(a: &T, f: &mut Formatter) -> bool;
 }
@@ -67,6 +71,9 @@ impl<T: __Integer> T {
     pub fn wrapping_add(self, b: T) -> T { __wrapping_add(self, b) }
     pub fn wrapping_sub(self, b: T) -> T { __wrapping_sub(self, b) }
     pub fn wrapping_mul(self, b: T) -> T { __wrapping_mul(self, b) }
+    /* (iter/range.rs) */
+    pub unsafe fn unchecked_add(self, b: T) -> T { __wrapping_add(self, b) }
+    pub unsafe fn unchecked_sub(self, b: T) -> T { __wrapping_sub(self, b) }
     pub fn wrapping_neg(self) -> T { __wrapping_sub(0, self) }
     pub fn wrapping_shl(self, n: u32) -> T { self << (n & T::BITS - 1) }
     pub fn wrapping_shr(self, n: u32) -> T { self >> (n & T::BITS - 1) }
@@ -327,6 +334,7 @@ impl char {
     pub fn from_u32(c: u32) -> Option<char> {
         if c > 0x10ffff || (c >= 0xd800 && c < 0xe000) { None } else { Some(__transmute(c)) }
     }
+    pub unsafe fn from_u32_unchecked(c: u32) -> char { __transmute(c) }
     pub fn from_digit(digit: u32, radix: u32) -> Option<char> {
         if digit >= radix { None }
         else if digit < 10 { Some((b'0' + digit as u8) as char) }
@@ -517,47 +525,8 @@ impl Ordering {
 }
 )rust";
 
-static constexpr std::string_view traits = R"rust(
-/* ---- what core's other files have of these traits ---- */
-
-impl<T: __CloneParts> Clone for T { fn clone(&self) -> T { __clone_parts(self) } }
-impl Default for &str { fn default() -> &str { "" } }
-impl<T> Default for Option<T> { fn default() -> Option<T> { None } }
-impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
-impl<T: __TotalParts> Eq for T {}
-impl PartialEq for str {
-    fn eq(&self, other: &str) -> bool { self.as_bytes() == other.as_bytes() }
-}
-impl Eq for str {}
-impl<T: PartialEq> PartialEq for [T] {
-    fn eq(&self, other: &[T]) -> bool {
-        if self.len() != other.len() { return false; }
-        for i in 0..self.len() { if self[i] != other[i] { return false; } }
-        true
-    }
-}
-impl<T: Eq> Eq for [T] {}
-impl PartialOrd for str {
-    fn partial_cmp(&self, other: &str) -> Option<Ordering> {
-        self.as_bytes().partial_cmp(other.as_bytes())
-    }
-}
-impl<T: PartialOrd> PartialOrd for [T] {
-    fn partial_cmp(&self, other: &[T]) -> Option<Ordering> {
-        for i in 0..min(self.len(), other.len()) {
-            match self[i].partial_cmp(&other[i]) {
-                Some(Ordering::Equal) => {}
-                different => return different,
-            }
-        }
-        self.len().partial_cmp(&other.len())
-    }
-}
-pub fn __total<T: ?Sized + PartialOrd>(a: &T, b: &T) -> Ordering {
-    match a.partial_cmp(b) { Some(order) => order, None => Ordering::Equal }
-}
-impl Ord for str { fn cmp(&self, other: &str) -> Ordering { __total(self, other) } }
-
+/* what core's own option.rs, result.rs, mem, ptr, iter and ranges replace */
+static constexpr std::string_view values = R"rust(
 /* ---- Option, Result ---- */
 
 /* (the lowering of ? and for knows their variants' order) */
@@ -664,14 +633,14 @@ impl<T> *mut T {
     pub unsafe fn read(self) -> T { *self }
     pub unsafe fn write(self, value: T) { *self = value; }
 }
-)rust";
+impl<T> Default for Option<T> { fn default() -> Option<T> { None } }
 
-static constexpr std::string_view sequences = R"rust(
 /* ---- iterators ---- */
 
 pub trait Iterator {
     type Item;
     fn next(&mut self) -> Option<Self::Item>;
+    fn size_hint(&self) -> (usize, Option<usize>) { (0, None) }
     fn count(mut self) -> usize {
         let mut n = 0;
         while let Some(_) = self.next() { n += 1; }
@@ -838,12 +807,73 @@ impl<T: __Integer> Iterator for RangeFrom<T> {
         Some(x)
     }
 }
+)rust";
 
+static constexpr std::string_view traits = R"rust(
+/* ---- what core's other files have of these traits ---- */
+
+impl<T: __CloneParts> Clone for T { fn clone(&self) -> T { __clone_parts(self) } }
+impl Default for &str { fn default() -> &str { "" } }
+impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
+impl<T: __TotalParts> Eq for T {}
+impl<T: __CompareParts> PartialOrd for T {
+    fn partial_cmp(&self, other: &T) -> Option<Ordering> {
+        let variants = Ord::cmp(&__variant(self), &__variant(other));
+        __compare_parts(self, other, Some(variants), Some(Ordering::Equal))
+    }
+}
+impl<T: __OrderParts> Ord for T {
+    fn cmp(&self, other: &T) -> Ordering {
+        let variants = Ord::cmp(&__variant(self), &__variant(other));
+        __order_parts(self, other, variants, Ordering::Equal)
+    }
+}
+impl PartialEq for str {
+    fn eq(&self, other: &str) -> bool { self.as_bytes() == other.as_bytes() }
+}
+impl Eq for str {}
+impl<T: PartialEq> PartialEq for [T] {
+    fn eq(&self, other: &[T]) -> bool {
+        if self.len() != other.len() { return false; }
+        for i in 0..self.len() { if self[i] != other[i] { return false; } }
+        true
+    }
+}
+impl<T: Eq> Eq for [T] {}
+impl PartialOrd for str {
+    fn partial_cmp(&self, other: &str) -> Option<Ordering> {
+        self.as_bytes().partial_cmp(other.as_bytes())
+    }
+}
+impl<T: PartialOrd> PartialOrd for [T] {
+    fn partial_cmp(&self, other: &[T]) -> Option<Ordering> {
+        for i in 0..min(self.len(), other.len()) {
+            match self[i].partial_cmp(&other[i]) {
+                Some(Ordering::Equal) => {}
+                different => return different,
+            }
+        }
+        self.len().partial_cmp(&other.len())
+    }
+}
+impl<T: Ord> Ord for [T] { fn cmp(&self, other: &[T]) -> Ordering { __total(self, other) } }
+pub fn __total<T: ?Sized + PartialOrd>(a: &T, b: &T) -> Ordering {
+    match a.partial_cmp(b) { Some(order) => order, None => Ordering::Equal }
+}
+impl Ord for str { fn cmp(&self, other: &str) -> Ordering { __total(self, other) } }
+
+)rust";
+
+static constexpr std::string_view sequences = R"rust(
 /* ---- slices ---- */
 
 pub struct Iter<T> { pub data: *const T, pub left: usize }
+impl<T> Clone for Iter<T> {
+    fn clone(&self) -> Iter<T> { Iter { data: self.data, left: self.left } }
+}
 impl<T> Iterator for Iter<T> {
     type Item = &T;
+    fn size_hint(&self) -> (usize, Option<usize>) { (self.left, Some(self.left)) }
     fn next(&mut self) -> Option<&T> {
         if self.left == 0 { return None; }
         let x = self.data;
@@ -862,6 +892,7 @@ impl<T> DoubleEndedIterator for Iter<T> {
 pub struct IterMut<T> { pub data: *mut T, pub left: usize }
 impl<T> Iterator for IterMut<T> {
     type Item = &mut T;
+    fn size_hint(&self) -> (usize, Option<usize>) { (self.left, Some(self.left)) }
     fn next(&mut self) -> Option<&mut T> {
         if self.left == 0 { return None; }
         let x = self.data;
@@ -881,6 +912,10 @@ impl<T> DoubleEndedIterator for IterMut<T> {
 pub struct Windows<T> { pub of: &[T], pub size: usize }
 impl<T> Iterator for Windows<T> {
     type Item = &[T];
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = (self.of.len() + 1).saturating_sub(self.size);
+        (n, Some(n))
+    }
     fn next(&mut self) -> Option<&[T]> {
         if self.size > self.of.len() { return None; }
         let x = &self.of[..self.size];
@@ -891,6 +926,10 @@ impl<T> Iterator for Windows<T> {
 pub struct Chunks<T> { pub of: &[T], pub size: usize }
 impl<T> Iterator for Chunks<T> {
     type Item = &[T];
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.of.len() / self.size + (self.of.len() % self.size != 0) as usize;
+        (n, Some(n))
+    }
     fn next(&mut self) -> Option<&[T]> {
         if self.of.is_empty() { return None; }
         let size = min(self.size, self.of.len());
@@ -1001,6 +1040,7 @@ impl<T> [T] {
 
 /* ---- str ---- */
 
+#[derive(Clone)]
 pub struct Chars { pub of: &[u8] }
 impl Iterator for Chars {
     type Item = char;
@@ -1024,6 +1064,7 @@ impl DoubleEndedIterator for Chars {
         one.next()
     }
 }
+#[derive(Clone)]
 pub struct CharIndices { pub of: Chars, pub at: usize }
 impl Iterator for CharIndices {
     type Item = (usize, char);
@@ -1034,9 +1075,14 @@ impl Iterator for CharIndices {
         Some((at, c))
     }
 }
+#[derive(Clone)]
 pub struct Bytes { pub of: &[u8] }
 impl Iterator for Bytes {
     type Item = u8;
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.of.len();
+        (n, Some(n))
+    }
     fn next(&mut self) -> Option<u8> {
         if self.of.is_empty() { return None; }
         let x = self.of[0];
@@ -1320,6 +1366,7 @@ impl Debug for str {
         f.write_str("\"")
     }
 }
+impl Debug for ! { fn fmt(&self, _: &mut Formatter) -> __FormatResult { *self } }
 impl Debug for () { fn fmt(&self, f: &mut Formatter) -> __FormatResult { f.pad("()") } }
 impl<T: Debug> Debug for [T] {
     fn fmt(&self, f: &mut Formatter) -> __FormatResult {
@@ -1402,37 +1449,6 @@ pub mod ops {
         RemAssign, BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign,
         ShrAssign, Fn, FnMut, FnOnce, Range, RangeInclusive, RangeFrom};
 }
-)rust";
-
-/* the same with core's own files: what of them the rest here uses, and them */
-static constexpr std::string_view core_modules = R"rust(
-pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
-pub use crate::clone::Clone;
-pub use crate::default::Default;
-pub use crate::cmp::{PartialEq, Eq, PartialOrd, Ord, Ordering, Reverse, min, max};
-pub use crate::ops::*;
-}
-#[macro_use]
-mod internal_macros;
-pub mod marker;
-pub mod clone;
-pub mod default;
-pub mod cmp;
-pub mod ops {
-    mod arith;
-    mod bit;
-    mod function;
-    pub use self::arith::{Add, Sub, Mul, Div, Rem, Neg, AddAssign, SubAssign,
-        MulAssign, DivAssign, RemAssign};
-    pub use self::bit::{BitAnd, BitOr, BitXor, Shl, Shr, Not, BitAndAssign,
-        BitOrAssign, BitXorAssign, ShlAssign, ShrAssign};
-    pub use self::function::{Fn, FnMut, FnOnce};
-    pub use crate::__library::{Range, RangeInclusive, RangeFrom};
-}
-)rust";
-
-static constexpr std::string_view facade = R"rust(
-
 pub mod prelude {
     pub use crate::__library::{Sized, Send, Sync, Copy, Eq, Clone, Default, Fn,
         FnMut, FnOnce,
@@ -1450,6 +1466,64 @@ pub mod iter {
     pub use crate::__library::{Iterator, DoubleEndedIterator, Enumerate, Rev,
         Zip, Chain, Take, Skip, StepBy};
 }
+)rust";
+
+/* the same with core's own files: what of them the rest here uses, and them */
+static constexpr std::string_view core_modules = R"rust(
+pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
+pub use crate::clone::Clone;
+pub use crate::default::Default;
+pub use crate::cmp::{PartialEq, Eq, PartialOrd, Ord, Ordering, Reverse, min, max};
+pub use crate::ops::*;
+pub use crate::option::Option::{self, Some, None};
+pub use crate::result::Result::{self, Ok, Err};
+pub use crate::iter::{Iterator, DoubleEndedIterator, ExactSizeIterator, IntoIterator};
+pub use crate::mem::drop;
+impl<T> ExactSizeIterator for Iter<T> {}
+impl<T> ExactSizeIterator for IterMut<T> {}
+impl<T> ExactSizeIterator for Windows<T> {}
+impl<T> ExactSizeIterator for Chunks<T> {}
+impl ExactSizeIterator for Bytes {}
+impl<T> IntoIterator for &[T] {
+    type Item = &T;
+    type IntoIter = Iter<T>;
+    fn into_iter(self) -> Iter<T> { self.iter() }
+}
+impl<T> IntoIterator for &mut [T] {
+    type Item = &mut T;
+    type IntoIter = IterMut<T>;
+    fn into_iter(self) -> IterMut<T> { self.iter_mut() }
+}
+}
+pub mod prelude {
+    pub mod v1;
+    pub use self::v1::*;
+    pub use crate::convert::{TryFrom, TryInto};
+    pub use crate::iter::FromIterator;
+}
+#[macro_use]
+mod internal_macros;
+pub mod marker;
+pub mod clone;
+pub mod default;
+pub mod cmp;
+pub mod ops;
+pub mod intrinsics;
+pub mod hint;
+pub mod mem;
+pub mod ptr;
+pub mod num {
+    mod error;
+    pub use self::error::{TryFromIntError, ParseIntError, IntErrorKind};
+}
+pub mod convert;
+pub mod option;
+pub mod result;
+pub mod iter;
+)rust";
+
+static constexpr std::string_view facade = R"rust(
+
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
 pub mod str { pub use crate::__library::{Chars, CharIndices, Bytes}; }
 pub mod fmt {
@@ -1472,7 +1546,7 @@ pub mod f32 {
 )rust";
 
 /* (a string literal has a limit of its own) */
-using Parts = std::array<std::string_view, 7>;
+using Parts = std::array<std::string_view, 8>;
 
 template <size_t Size>
 static consteval std::array<char, Size> joined(const Parts &parts)
@@ -1493,10 +1567,10 @@ static consteval size_t size_of(const Parts &parts)
     return size;
 }
 
-static constexpr Parts own_parts = {numbers, replaced,    traits, sequences,
-                                    writing, own_modules, facade};
-static constexpr Parts core_parts = {numbers, {},           traits, sequences,
-                                     writing, core_modules, facade};
+static constexpr Parts own_parts = {numbers,   replaced, values,      traits,
+                                    sequences, writing,  own_modules, facade};
+static constexpr Parts core_parts = {numbers,   {},      {},           traits,
+                                     sequences, writing, core_modules, facade};
 static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
 static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
 

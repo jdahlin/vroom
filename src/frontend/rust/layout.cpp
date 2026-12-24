@@ -128,9 +128,13 @@ bool Program::is_nullable(Type *t, Layout &made)
     if (a.variants[with].fields.count != 1 ||
         !a.variants[1 - with].fields.empty())
         return false;
-    const Type *field = field_type(t, a.variants[with], 0);
+    Type *field = types.known(field_type(t, a.variants[with], 0));
     made.is_tagless =
         field->is(Type::Kind::Reference) || field->is(Type::Kind::Function);
+    /* (core's NonNull) */
+    if (field->is(Type::Kind::Adt) && field->adt->is_never_null)
+        made.is_tagless = field_type(field, field->adt->variants[0], 0)
+                              ->is(Type::Kind::Pointer);
     made.pointer_variant = with;
     return made.is_tagless;
 }
@@ -226,7 +230,15 @@ Layout *Program::laid_out(Type *t)
             fields.resize(0);
             for (uint32_t i = 0; i < v.fields.count; i++)
                 fields.append({.type = field_type(t, v, i)});
-            place_fields(fields, tag_size, *made);
+            if (t->adt->is_union) {
+                for (FieldLayout &field : fields) {
+                    const Layout &own = layout_of(field.type);
+                    made->size = std::max(made->size, own.size);
+                    made->align = std::max(made->align, own.align);
+                }
+            } else {
+                place_fields(fields, tag_size, *made);
+            }
             variants.append(unit.pool.list(fields));
         }
         break;

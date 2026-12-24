@@ -607,6 +607,10 @@ struct Expression {
     Variant *variant = nullptr;
     /* the function a call calls, a Type of kind Definition */
     Type *callee = nullptr;
+    /* the others that `for` and `?` call: into_iter; from and from_error */
+    std::array<Type *, 2> helpers{};
+    /* the place that `=` gives a value */
+    bool is_assigned = false;
     /* a field's index, and the references read through to reach it (a
        method's receiver, an indexed value too) */
     uint32_t field = 0;
@@ -703,7 +707,7 @@ struct Variant {
 namespace derive
 {
 inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8,
-                          Eq = 16;
+                          Eq = 16, PartialOrd = 32, Ord = 64;
 } // namespace derive
 
 struct Adt {
@@ -713,6 +717,9 @@ struct Adt {
     Visibility visibility;
     bool is_enum = false;
     bool is_c = false; /* #[repr(C)] */
+    bool is_union = false;
+    /* core's NonNull: Option<it> needs no tag */
+    bool is_never_null = false;
     uint32_t derives = 0;
     Generics generics;
     List<Variant> variants; /* a struct has one, of its own name */
@@ -770,6 +777,8 @@ enum class Marker : uint8_t {
     /* whose impl is made from its parts: a tuple, an array, a derive */
     EqualParts,
     TotalParts, /* Eq */
+    CompareParts,
+    OrderParts,
     CloneParts,
     DebugParts,
 };
@@ -785,6 +794,8 @@ struct Trait {
     List<Alias *> types;
     List<Constant *> constants;
     Impl *first_impl = nullptr;
+    /* one of its impls is general (Impl::is_default) */
+    bool is_specialized = false;
     Marker marker = Marker::None;
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked; /* no supertrait of itself */
@@ -801,6 +812,10 @@ struct Impl {
     List<Constant *> constants;
     Module *module = nullptr;
     Impl *next_of_trait = nullptr;
+    /* another impl may be for some of the types that this one is for */
+    bool is_default = false;
+    /* it names a type of a file of core that is not there yet */
+    bool names_missing = false;
     /* the type and the trait's arguments, once converted, if there are no
        generics (TraitRef) */
     Type *type = nullptr;

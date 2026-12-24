@@ -17,7 +17,8 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
 
 void Checker::require_unsafe(Location at, const char *what)
 {
-    if (!in_unsafe)
+    /* (core has been compiled by rustc) */
+    if (!in_unsafe && !environment.module->in_core)
         unit.error(at, "E0133", "%s is unsafe and requires unsafe block", what);
 }
 
@@ -385,6 +386,12 @@ void Checker::finish_call(Expression *e)
     case Intrinsic::EqualParts:
         check_parts(e, e->callee->arguments[0], *program.equal_trait);
         break;
+    case Intrinsic::CompareParts:
+        check_parts(e, e->callee->arguments[0], *program.compare_trait);
+        break;
+    case Intrinsic::OrderParts:
+        check_parts(e, e->callee->arguments[0], *program.order_trait);
+        break;
     case Intrinsic::CloneParts:
         check_parts(e, e->callee->arguments[0], *program.clone_trait);
         break;
@@ -442,6 +449,8 @@ void Checker::finish_cast(Expression *e)
     else if (to.is(Type::Kind::Pointer) && is_thin_pointer(to))
         good = from_integer || is_thin_pointer(from) ||
                from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function);
+    else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
+        good = to.element == from.element;
     /* (a reference's coercion to the pointer has been tried) */
     if (from.is(Type::Kind::Reference))
         good = false;
@@ -747,6 +756,9 @@ void Checker::erase()
             e->adjusted = types.erase(e->adjusted);
         if (e->callee)
             e->callee = types.erase(e->callee);
+        for (Type *&helper : e->helpers)
+            if (helper)
+                helper = types.erase(helper);
     }
     for (Pattern *p : patterns)
         p->type = types.erase(p->type);
@@ -800,6 +812,9 @@ bool Checker::finish(uint32_t errors_before)
             e->adjusted = types.resolve(e->adjusted, true);
         if (e->callee)
             e->callee = types.resolve(e->callee, true);
+        for (Type *&helper : e->helpers)
+            if (helper)
+                helper = types.resolve(helper, true);
         bool is_open = e->type->has_unknown ||
                        (e->adjusted && e->adjusted->has_unknown) ||
                        (e->callee && e->callee->has_unknown);

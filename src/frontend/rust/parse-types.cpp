@@ -65,6 +65,8 @@ void Parser::unsupported(const char *what)
 {
     if (!failed && lenient)
         lenient->refused = what;
+    else if (!failed && may_be_refused)
+        is_refused = true;
     else if (!failed)
         unit.unsupported(current.at, what);
     stop();
@@ -188,7 +190,15 @@ TypeSyntax *Parser::type()
     } else if (at(TokenKind::Impl)) {
         t = implemented_type(t);
     } else if (at(TokenKind::Dyn)) {
-        unsupported("a trait object");
+        /* (core's `&dyn Debug` parameters are only used by their methods:
+           until there are trait objects, a function for each type does) */
+        if (!impl_of || opaques || !scope->in_core) {
+            unsupported("a trait object");
+            return t;
+        }
+        t = implemented_type(t);
+        const Generics &own = impl_of->generics;
+        own[own.count - 1].may_be_unsized = true;
     } else if (at_word("_")) {
         advance();
     } else {
@@ -198,6 +208,19 @@ TypeSyntax *Parser::type()
             t = macro_type(t->path);
     }
     inner_depth--;
+    return t;
+}
+
+TypeSyntax *Parser::named_type(Name name, Location at)
+{
+    auto *t = unit.pool.make<TypeSyntax>();
+    t->kind = TypeSyntax::Kind::Path;
+    t->at = at;
+    t->path = unit.pool.make<Path>();
+    t->path->at = at;
+    t->path->scope = scope;
+    PathSegment s{.name = name, .at = at};
+    t->path->segments = unit.pool.list(&s, 1);
     return t;
 }
 
@@ -225,18 +248,17 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
     Generic made{
         .name = unit.intern(kept.items), .at = t->at, .is_implicit = true};
-    bounds(made.bounds, made.may_be_unsized);
+    t = named_type(made.name, t->at);
+    OwnedArray<Predicate> predicates;
+    for (const Predicate &p : f.generics.predicates)
+        predicates.append(p);
+    bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;
     for (const Generic &g : f.generics)
         all.append(g);
     all.append(made);
     static_cast<List<Generic> &>(f.generics) = unit.pool.list(all);
-    t->kind = TypeSyntax::Kind::Path;
-    t->path = unit.pool.make<Path>();
-    t->path->at = t->at;
-    t->path->scope = scope;
-    PathSegment s{.name = made.name, .at = t->at};
-    t->path->segments = unit.pool.list(&s, 1);
     return t;
 }
 
@@ -287,6 +309,9 @@ void Parser::generic_arguments(PathSegment &s)
             advance();
             binding.type = type();
             bindings.append(binding);
+        } else if (at(TokenKind::Identifier) &&
+                   ahead(1).kind == TokenKind::Colon) {
+            associated_bounds(s);
         } else if (!take(TokenKind::Lifetime)) {
             arguments.append(type());
         }
@@ -297,6 +322,38 @@ void Parser::generic_arguments(PathSegment &s)
         fail(">");
     s.arguments = unit.pool.list(arguments);
     s.bindings = unit.pool.list(bindings);
+}
+
+/* Iterator<Item: A>, in a bound of T: <T as Iterator>::Item: A
+   (reference.paths.generic.assoc-bounds) */
+void Parser::associated_bounds(PathSegment &s)
+{
+    if (!of_associated) {
+        unsupported("a bound on an associated type here");
+        return;
+    }
+    auto *named = unit.pool.make<TypeSyntax>();
+    auto *of_trait = unit.pool.make<Path>();
+    named->kind = TypeSyntax::Kind::Path;
+    named->at = of_trait->at = current.at;
+    of_trait->scope = scope;
+    of_trait->segments = unit.pool.list(&s, 1);
+    of_trait->segments[0].bindings = {};
+    named->path = unit.pool.make<Path>();
+    named->path->at = current.at;
+    named->path->scope = scope;
+    named->path->of = bounded_type;
+    named->path->as_trait = of_trait;
+    PathSegment name{.name = current.name, .at = current.at};
+    named->path->segments = unit.pool.list(&name, 1);
+    advance();
+    advance();
+    Predicate p;
+    p.type = named;
+    OwnedArray<Predicate> &out = *of_associated;
+    bool unused = false;
+    bounds_of(named, p.bounds, unused, out);
+    out.append(p);
 }
 
 PathSegment Parser::segment(bool in_expression)

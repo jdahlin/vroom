@@ -119,6 +119,14 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
     return {.trait = t, .arguments = complete(*t, arguments, !are_left_out)};
 }
 
+Type *Program::method_named(const Trait &t, const char *name, Type *self)
+{
+    uint32_t at = 0;
+    while (!unit.is_named(t.functions[at]->name, name))
+        at++;
+    return method_of(t, at, self);
+}
+
 Type *Program::method_of(const Trait &t, uint32_t at, Type *self)
 {
     return types.definition(t.functions[at], standard_ref(t, self).arguments);
@@ -469,13 +477,23 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         if (result)
             return Match::One;
     }
+    /* (repr(isize), as an enum without a representation says) */
+    if (from.trait == discriminant_trait) {
+        result = types.isize;
+        return Match::One;
+    }
     FoundImpl found;
     Match match = find_impl(from, true, found);
     if (match != Match::One)
         return match;
-    for (const Alias *a : found.impl->types)
+    const Impl *own = found.impl;
+    if (found.general && own->types.empty()) {
+        own = found.general;
+        found.arguments = found.general_arguments;
+    }
+    for (const Alias *a : own->types)
         if (a->name == name) {
-            Environment in{.outer = found.impl->generics,
+            Environment in{.outer = own->generics,
                            .arguments = found.arguments,
                            .self = from.self(),
                            .trait = from};
@@ -553,7 +571,7 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
 {
     /* an impl of bounds on itself would be asked without end */
     constexpr uint32_t deepest = 100, most = 1u << 16;
-    if (depth > deepest || has_overflowed ||
+    if (depth > deepest || has_overflowed || i.names_missing ||
         !may_be_for(*i.self_type, *TypeTable::known(wanted.self())))
         return false;
     /* (nor may two bounds each ask for two more, and so on) */
@@ -574,6 +592,8 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
         .arguments = {.items = unknown.data(), .count = i.generics.count}};
     depth++;
     size_t mark = types.mark(), projected = projections.size();
+    const bool missed = names_missing;
+    names_missing = false;
     in.self = self_of(i, in);
     bool matches = types.unify(in.self, wanted.self());
     if (matches && wanted.arguments.count > 1) {
@@ -587,7 +607,9 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
                       types.unify(in.trait.arguments[n], wanted.arguments[n]);
     }
     Unmet missing;
-    matches = matches && !fails(i.generics, 0, in, missing);
+    matches = matches && !fails(i.generics, 0, in, missing) && !names_missing;
+    i.names_missing = names_missing;
+    names_missing = missed;
     if (matches) {
         for (Type *&argument : unknown)
             argument = types.resolve(argument, false);
@@ -643,14 +665,21 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
         List<Type *> arguments;
         if (!match_impl(*i, wanted, arguments))
             continue;
-        if (!only && commits)
+        if (commits)
             found = types.found_since(mark);
         types.undo(mark);
-        if (only)
+        if (i->is_default) {
+            out.general = i;
+            out.general_arguments = arguments;
+            if (only)
+                continue;
+        }
+        if (only && !only->is_default)
             return Match::Several;
         only = i;
-        out = {.impl = i, .arguments = arguments};
-        if (!is_open)
+        out.impl = i;
+        out.arguments = arguments;
+        if (!is_open && !wanted.trait->is_specialized)
             return Match::One;
     }
     if (!only)
@@ -789,6 +818,10 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
         return match_if(parts_satisfy(t, *equal_trait, derive::PartialEq));
     case Marker::TotalParts:
         return match_if(parts_satisfy(t, *total_trait, derive::Eq));
+    case Marker::CompareParts:
+        return match_if(parts_satisfy(t, *compare_trait, derive::PartialOrd));
+    case Marker::OrderParts:
+        return match_if(parts_satisfy(t, *order_trait, derive::Ord));
     case Marker::CloneParts:
         return match_if(parts_satisfy(t, *clone_trait, derive::Clone));
     case Marker::DebugParts:

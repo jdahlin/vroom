@@ -155,6 +155,14 @@ void CrateLowering::add_result(Signature &signature, Type *t)
 
 /* ---- the crate ---- */
 
+Symbol CrateLowering::c_function(const char *name)
+{
+    OwnedArray<char> text;
+    for (const char *c = name; *c; c++)
+        text.append(*c);
+    return object.declare_function(text);
+}
+
 Symbol CrateLowering::function_symbol(Type *definition)
 {
     if (Type *own = program.implementation_of(definition))

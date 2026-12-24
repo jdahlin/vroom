@@ -275,6 +275,13 @@ Type *Checker::for_element(Expression *e)
         }
     }
     e->source = LoopSource::Iterator;
+    if (program.into_iterator_trait && !t->is(Type::Kind::Unknown) &&
+        !program.satisfies(t, *program.iterator_trait) &&
+        program.satisfies(t, *program.into_iterator_trait)) {
+        e->helpers[0] =
+            instance(program.method_of(*program.into_iterator_trait, 0, t));
+        t = settled(program.signature_of(e->helpers[0]).result);
+    }
     const Trait &iterator = *program.iterator_trait;
     if (t->is(Type::Kind::Unknown) || !program.satisfies(t, iterator)) {
         Spelled spelled(types, t);
@@ -284,7 +291,7 @@ Type *Checker::for_element(Expression *e)
     }
     e->callee = instance(program.method_of(iterator, 0, t));
     /* (next's result is an Option of the element) */
-    Type *option = TypeTable::known(program.signature_of(e->callee).result);
+    Type *option = settled(program.signature_of(e->callee).result);
     return option->arguments[0];
 }
 
