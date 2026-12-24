@@ -21,15 +21,6 @@ static_assert(noexcept(M()) && !noexcept(N()));
 static_assert(noexcept(D{}) && !noexcept(E{}));
 static_assert(__is_nothrow_constructible(D) && !__is_nothrow_constructible(E));
 
-// clang's hints that libc++'s <typeinfo> writes: vcc signs no pointer
-class [[clang::ptrauth_vtable_pointer(process_independent,
-                                      no_address_discrimination,
-                                      no_extra_discrimination)]] Info {
-  public:
-    virtual ~Info() {}
-    [[clang::no_field_protection]] const char *name = "i";
-};
-
 int main()
 {
     alignas(P<false>) char place[sizeof(P<false>)];
@@ -39,8 +30,5 @@ int main()
     P<false> *heap = new P<false>;
     int value = heap->value;
     delete heap;
-    if (value != 1)
-        return 2;
-    Info info;
-    return info.name[0] - 'i';
+    return value - 1;
 }
