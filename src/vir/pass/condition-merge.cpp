@@ -12,7 +12,8 @@
  * `none` none.
  *
  * Before the joins, as the pre-IR did: a brif on a constant (or a slot's address) becomes a br,
- * and a jump is threaded where a block M only tests its parameter p (p, p == K, p != K, p ^ K)
+ * and a jump is threaded where a block M only tests its parameter p (p, p == K, p != K, p ^ K, or p's
+ * low bytes: a bool that a call returned)
  * and a predecessor passes a constant for it: that predecessor goes to M's target directly.
  * The predecessor may be in front of a relay: a block that only hands its parameters on to M, as
  * the returns of functions inlined into each other are (`a.x == b.x && equal(a.y, b.y)`).
@@ -432,7 +433,7 @@ bool Pass::fold_and_thread()
             continue;
         /* the condition: p, icmp.eq/ne p, K or xor p, K (a negated flag) */
         uint32_t p = f->insns[tm].a, cmp = 0;
-        int test = 0; /* 0 p, 1 p == K, 2 p != K, 3 p ^ K */
+        int test = 0; /* 0 p, 1 p == K, 2 p != K, 3 p ^ K, 4 p & K */
         int64_t key = 0;
         if (block_of[p] == m && (f->insns[p].op == vir::Op::Icmp ||
                                  f->insns[p].op == vir::Op::Xor)) {
@@ -451,6 +452,14 @@ bool Pass::fold_and_thread()
                 test = kind;
                 p = f->insns[p].a;
             }
+        }
+        const uint32_t bits = 8U << VIR_INSN_FLAG_WIDTH_LOG2(f->insns[p].flags);
+        if (!cmp && block_of[p] == m && f->insns[p].op == vir::Op::Ext &&
+            bits < 64) {
+            cmp = p;
+            test = 4;
+            key = static_cast<int64_t>((UINT64_C(1) << bits) - 1);
+            p = f->insns[p].a;
         }
         if (f->insns[p].op != vir::Op::Bparam || block_of[p] != m)
             continue;
@@ -483,6 +492,8 @@ bool Pass::fold_and_thread()
                 taken = c != kk;
             else if (test == 3)
                 taken = (c ^ kk) != 0;
+            else if (test == 4)
+                taken = (c & kk) != 0;
             uint32_t target = f_value;
             uint8_t side = SideFalse;
             if (taken)
