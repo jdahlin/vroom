@@ -14,7 +14,6 @@
  *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
  * code where clang has constant data): the symbols the main object defines.
- * NAME.clang.symbols: clang's, where NAME.symbols are those of the old analysis: sema2-run takes them.
  */
 #include "collect.h"
 #include "collector.h"
@@ -293,12 +292,6 @@ void run_declare(Test &test, const RunContext *ctx)
                 text_format("%.*s.%s.symbols", stem, path, expect_arch);
             if (file_exists(arch_symbols))
                 symbols = arch_symbols;
-        }
-        /* (where the old analysis's object is not as clang's) */
-        if (sema2) {
-            char *clangs = text_format("%.*s.clang.symbols", stem, path);
-            if (file_exists(clangs))
-                symbols = clangs;
         }
         if (o.bless || file_exists(symbols))
             test.symbols(symbols);

@@ -1,9 +1,9 @@
 _ZNK7PointercvPiEv weak comdat
-_ZZ4mainEN3$_08__invokeEi local
-_ZZ4mainEN3$_18__invokeIiEEDaT_ local
-_ZZ4mainENK3$_0clEi local
-_ZZ4mainENK3$_0cvPFiiEEv local
-_ZZ4mainENK3$_1clIiEEDaT_ local
-_ZZ4mainENK3$_1cvPFDaT_EIiEEv local
+_ZZ4mainEN3$_08__invokeIiEEDaT_ local
+_ZZ4mainEN3$_18__invokeEi local
+_ZZ4mainENK3$_0clIiEEDaT_ local
+_ZZ4mainENK3$_0cvPFDaT_EIiEEv local
+_ZZ4mainENK3$_1clEi local
+_ZZ4mainENK3$_1cvPFiiEEv local
 global global
 main global
