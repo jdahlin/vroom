@@ -543,6 +543,12 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("address-clone", 13),
      .option =
          &cc::Optimizations::address_clone}, /* vir/pass/address-clone.cpp */
+    /* ... and the constant of a row, an array inside an object (vir/pass/row-offsets.cpp) */
+    {.name = "row-offsets",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("row-offsets", 11),
+     .option = &cc::Optimizations::address_clone},
     /* the constant of an index is the displacement (vir/pass/address-offsets.cpp) */
     {.name = "address-offsets",
      .run = nullptr,

@@ -170,7 +170,7 @@ last unmarked one changed the function.
 | `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
 | `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
-| `address-clone`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement |
+| `address-clone`, `row-offsets`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement, and the constant in front of or in an index |
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
 | `wide-stores` | `-O1` | x86-64 with AVX, behind `hoist-loop-values`: a loop that stores one 16-byte vector twice side by side stores 32 bytes |
 | `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |

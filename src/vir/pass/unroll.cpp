@@ -454,36 +454,6 @@ bool constant_of(const vir::Function *f, uint32_t v, int64_t *k, int depth = 4)
     return true;
 }
 
-bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
-{
-    auto x = static_cast<uint64_t>(a), y = static_cast<uint64_t>(b);
-
-    if (ty == vir::Type::I32)
-        x = static_cast<uint32_t>(x), y = static_cast<uint32_t>(y);
-    switch (cc) {
-    case 0:
-        return x == y;
-    case 1:
-        return x != y;
-    case 2:
-        return a < b;
-    case 3:
-        return a <= b;
-    case 4:
-        return a > b;
-    case 5:
-        return a >= b;
-    case 6:
-        return x < y;
-    case 7:
-        return x <= y;
-    case 8:
-        return x > y;
-    default:
-        return x >= y;
-    }
-}
-
 /* v behind the pairs that give a value back, trunc(ext(x)) of x's type: a
    counter that was a slot (promote's values, before the simplifier) */
 uint32_t same_value(const vir::Function *f, uint32_t v)

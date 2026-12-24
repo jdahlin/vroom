@@ -964,6 +964,8 @@ uint32_t value_possible_bits(
 unsigned value_leading_zero_bits(
     const vir::Function *f, uint32_t v,
     unsigned depth); /* i64 v: high bits known to be zero; 0 when unknown */
+/* icmp's condition cc of two constants of type ty */
+bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b);
 /* Read exactly 2/4/8 big-endian bytes; private consecutive expression in [first, limit). */
 unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
                                uint32_t first, uint32_t limit, uint32_t *last);

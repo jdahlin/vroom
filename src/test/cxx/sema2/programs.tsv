@@ -143,6 +143,7 @@ arm-rbit-cls	compiles
 array-bound-class-conversion	compiles
 array-bound-pack-expansion	compiles
 array-cookies-sized	compiles
+array-in-object-loops	compiles
 array-list-temporary	compiles
 array-member-special-members	compiles
 array-temporary-destructors	compiles
