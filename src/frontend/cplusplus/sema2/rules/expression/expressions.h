@@ -18,6 +18,7 @@ namespace cplusplus::sema2
 class ArgumentDependentLookup;
 class OverloadResolution;
 struct Candidate;
+class CandidateFunctions;
 struct ConversionSequence;
 class TemplateRules;
 struct ConversionSequence;
@@ -866,10 +867,10 @@ class ExpressionRules
        [temp.deduct]/2) */
     static constexpr uint32_t invalid_arguments = 1u << 31;
     /* a function template argument-dependent lookup finds, called by a
-       template-id or an instantiation's explicit arguments */
-    Analysed<Optional<Function>> argument_dependent_template(
-        Template t, const ScratchFrame<Expression> &arguments,
-        Optional<SyntaxElement> template_id, Location at);
+       template-id */
+    Analysed<Optional<Function>>
+    argument_dependent_template(Template t, CandidateFunctions &candidates,
+                                SyntaxElement template_id);
     /* [temp.arg.explicit]: the template-id's arguments `list` as written,
        for what converts them per template: a dependent call, an overload
        set; each read as the kind of `takes`'s parameter, if one took

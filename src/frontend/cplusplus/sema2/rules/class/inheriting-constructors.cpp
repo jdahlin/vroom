@@ -13,6 +13,7 @@
 #include "../../context/well-formed.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include "../template/templates.h"
 #include "special-members.h"
@@ -155,11 +156,9 @@ Checked SpecialMemberRules::inherited_specializations(
             return deeper;
         Name name = Name::constructor_of(Declaration(base).name());
         for (Declaration one : context.lookup_in(base.members(), name)) {
-            auto t = one.as_template();
-            if (!t)
+            if (!one.as_template())
                 continue;
-            auto candidate =
-                TemplateRules(context).call_candidate(*t, arguments);
+            auto candidate = CandidateFunctions(context, arguments).of(one);
             if (!candidate)
                 return candidate.failure();
             if (*candidate)

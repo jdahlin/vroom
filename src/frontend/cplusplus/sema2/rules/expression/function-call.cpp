@@ -25,6 +25,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/enable-if.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 #include "../class/member-lookup.h"
@@ -1348,15 +1349,14 @@ ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
 }
 
 Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
-    Template t, const ScratchFrame<Expression> &arguments,
-    Optional<SyntaxElement> template_id, Location at)
+    Template t, CandidateFunctions &candidates, SyntaxElement template_id)
 {
     /* (copied: the candidate's deduction may move the scratch frames) */
     OwnedArray<TemplateArgument> given;
-    if (template_id) {
+    {
         ScratchFrame<SyntaxElement> items(context.scratch);
         if (SyntaxElement list =
-                syntax::unqualified_name(*template_id).arguments)
+                syntax::unqualified_name(template_id).arguments)
             template_argument_items(list, &items);
         /* [temp.deduct]/2: arguments the template cannot take: it is no
            candidate */
@@ -1365,7 +1365,7 @@ Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
         ScratchFrame<TemplateArgument> read(context.scratch);
         Diagnostics::Trap trap(context);
         if (Checked checked = DeclarationRules(context).template_arguments(
-                t, items, *template_id, &read, true);
+                t, items, template_id, &read, true);
             !checked) {
             if (checked.failure().why == Failure::Unsupported)
                 return checked.failure();
@@ -1374,9 +1374,7 @@ Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
         for (TemplateArgument argument : read)
             given.append(argument);
     }
-    TemplateRules templates(context);
-    templates.called_at = at;
-    return templates.call_candidate(t, arguments, {given.data(), given.size()});
+    return candidates.of(t, {given.data(), given.size()});
 }
 
 Checked
@@ -1405,8 +1403,10 @@ Checked ExpressionRules::consider_found(
     Optional<ExplicitArguments> specified,
     Optional<CheckedSpan<const TemplateArgument>> substituted)
 {
-    TemplateRules templates(context);
-    uint32_t next_given = 0;
+    CandidateFunctions candidates(context, arguments, resolution.implied(),
+                                  resolution.where());
+    if (!specified && !substituted)
+        return candidates.consider(resolution, found);
     /* (the arguments may lie in a scratch frame below, which a candidate's
        deduction may move: copied before the first) */
     OwnedArray<TemplateArgument> written;
@@ -1416,55 +1416,25 @@ Checked ExpressionRules::consider_found(
     if (substituted)
         for (TemplateArgument argument : *substituted)
             written.append(argument);
-    if (!specified && !substituted)
-        for (Declaration d : found)
-            resolution.foresee(d);
+    CheckedSpan<const TemplateArgument> all(written.data(), written.size());
+    uint32_t next = 0;
     for (auto it = found.begin(); it != found.end(); ++it) {
-        Declaration d = *it;
-        Optional<Declaration> introduction = it.entry().using_introduction();
-        if (auto t = d.as_template()) {
-            if (!resolution.deduces_templates())
-                continue;
-            Analysed<Optional<Function>> candidate = Optional<Function>();
-            if (specified &&
-                (specified->ends[next_given] & invalid_arguments)) {
-                next_given++;
-                continue;
-            }
-            CheckedSpan<const TemplateArgument> mine;
-            if (specified && !substituted)
-                mine = explicit_of({written.data(), written.size()},
-                                   specified->ends, next_given++);
-            templates.called_at = resolution.where();
-            {
-                /* ([temp.deduct.call] of an explicit object parameter: the
-                   object is its argument) */
-                ScratchFrame<Expression> all(context.scratch);
-                const ScratchFrame<Expression> *given = &arguments;
-                auto pattern = t->pattern();
-                if (auto object = resolution.implied();
-                    object && pattern && pattern->as_function() &&
-                    pattern->as_function()->has_explicit_object()) {
-                    all.append(*object);
-                    for (Expression argument : arguments)
-                        all.append(argument);
-                    given = &all;
-                }
-                if (substituted)
-                    candidate = templates.written_candidate(
-                        *t, *given, {written.data(), written.size()},
-                        resolution.where());
-                else
-                    candidate = templates.call_candidate(*t, *given, mine);
-            }
-            if (!candidate)
-                return candidate.failure();
-            if (*candidate)
-                resolution.consider(**candidate, introduction);
+        auto t = (*it).as_template();
+        if (!t)
             continue;
+        Analysed<Optional<Function>> candidate = Optional<Function>();
+        if (substituted) {
+            candidate = candidates.of_written(*t, all, resolution.where());
+        } else {
+            uint32_t i = next++;
+            if (specified->ends[i] & invalid_arguments)
+                continue;
+            candidate = candidates.of(*t, explicit_of(all, specified->ends, i));
         }
-        if (!specified && !substituted)
-            resolution.consider(*d.as_function(), introduction);
+        if (!candidate)
+            return candidate.failure();
+        if (*candidate)
+            resolution.consider(**candidate, it.entry().using_introduction());
     }
     return done;
 }
@@ -1506,31 +1476,28 @@ Analysed<Expression> ExpressionRules::named_call(
                                             specified, substituted);
         !considered)
         return considered.failure();
+    CandidateFunctions candidates(context, arguments, none_value, place);
     for (Declaration d : associated) {
-        if (auto t = d.as_template()) {
-            if (!resolution.deduces_templates())
-                continue;
-            Optional<SyntaxElement> template_id;
-            if (specified)
-                template_id = specified->written;
-            auto candidate = Analysed<Optional<Function>>(Optional<Function>());
-            if (substituted) {
-                candidate = TemplateRules(context).written_candidate(
-                    *t, arguments, {explicit_.data(), explicit_.size()},
-                    resolution.where());
-            } else {
-                candidate = argument_dependent_template(
-                    *t, arguments, template_id, resolution.where());
-            }
-            if (!candidate)
-                return candidate.failure();
-            if (*candidate)
-                resolution.consider(**candidate);
+        if (!specified && !substituted) {
+            if (Checked considered = candidates.consider(resolution, d);
+                !considered)
+                return considered.failure();
             continue;
         }
-        if (specified || substituted)
+        auto t = d.as_template();
+        if (!t)
             continue;
-        resolution.consider(*d.as_function());
+        Analysed<Optional<Function>> candidate = Optional<Function>();
+        if (substituted)
+            candidate = candidates.of_written(
+                *t, {explicit_.data(), explicit_.size()}, place);
+        else
+            candidate =
+                argument_dependent_template(*t, candidates, specified->written);
+        if (!candidate)
+            return candidate.failure();
+        if (*candidate)
+            resolution.consider(**candidate);
     }
     return resolved_call(resolution, callee, place, arguments, written,
                          found.naming());
@@ -1552,6 +1519,7 @@ ExpressionRules::overload_set_call(SyntaxElement callee, Location place,
             specified.append(argument);
     OverloadResolution resolution(context, place, set.unresolved_name(),
                                   arguments);
+    CandidateFunctions candidates(context, arguments);
     for (uint32_t i = 0; i < set.overload_count(); i++) {
         Optional<Function> f = set.overload(i).as_function();
         auto t = set.overload(i).as_template();
@@ -1560,8 +1528,8 @@ ExpressionRules::overload_set_call(SyntaxElement callee, Location place,
         if (!f || f->is_called_on_object())
             continue;
         if (t) {
-            auto candidate = TemplateRules(context).written_candidate(
-                *t, arguments, {specified.data(), specified.size()}, place);
+            auto candidate = candidates.of_written(
+                *t, {specified.data(), specified.size()}, place);
             if (!candidate)
                 return candidate.failure();
             f = *candidate;
