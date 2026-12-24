@@ -1255,6 +1255,13 @@ clang reports again in each instantiation and its uses fail
 of failure made it and drop only syntax errors.  Validated: both tests'
 declarations as clang's, cxx-sema no worse.
 
+## C++ front end: a lambda in a static member's definition outside its class template (2026-12-24)
+`template <class T> Timer Q<T>::shared = {1, [](auto) { return 1; }};` with
+`shared` declared `static Timer shared;` is refused where it is instantiated
+([temp.inst], caused by [expr.prim.lambda]).  Validated by the form added to
+`src/test/cxx/mangle/closure-member-initializer.cpp`: clang's symbol is
+`_Z3useIN1QIiE6sharedMUlT_E_EEvS3_`.
+
 ## C++ front end: unexpanded packs in a template's lambda or block body (2026-12-12)
 `[](Args *...a) { return f(a); }` in a template's definition (the same
 with a block literal, `^(Args *...a) { ... }`): `a` is a pack that no
