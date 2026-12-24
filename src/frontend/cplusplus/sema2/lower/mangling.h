@@ -154,6 +154,9 @@ class Mangler
        its class's specialization has: its parameters are written with
        their levels ([abi:mangle.template-param]) */
     bool in_constraint = false;
+    /* [temp.expl.spec]/16: ... of an explicit specialization, under whose
+       `template<>`s its parameters are of level 0 ([impl.clang]) */
+    bool in_specialized_head = false;
     /* the constraint of the placeholder in the type written */
     Optional<Expression> placeholder_constraint;
     /* the depth of the function template whose signature is written */

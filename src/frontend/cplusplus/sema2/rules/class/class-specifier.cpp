@@ -1901,6 +1901,11 @@ DeclarationRules::unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
         return context.ill_formed(parts.width, "class.bit",
                                   "anonymous bit-field cannot have a "
                                   "default member initializer");
+    /* [impl.clang] */
+    if (type.is_const() || type.is_volatile())
+        return context.ill_formed(parts.width, "class.bit",
+                                  "anonymous bit-field cannot have "
+                                  "qualifiers");
     auto expression = bit_field_width(parts);
     if (!expression)
         return expression.failure();

@@ -437,8 +437,11 @@ Checked DeclarationRules::explicit_enumeration_specialization(
                                   "specialization of '{}' not in a namespace "
                                   "enclosing its class",
                                   name);
+    /* (Defined without enumerators: an explicit specialization already
+       declared it) */
     if (Declaration(e).is_defined() ||
-        e.instantiation() != Instantiation::NotBegun)
+        (e.instantiation() != Instantiation::NotBegun &&
+         e.instantiation() != Instantiation::Defined))
         return context.ill_formed(head.name, "temp.expl.spec",
                                   "explicit specialization of '{}' after "
                                   "instantiation",

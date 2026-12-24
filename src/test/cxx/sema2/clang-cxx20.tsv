@@ -57,7 +57,7 @@ CXX/drs/cwg13xx.cpp	wrong
 CXX/drs/cwg14xx.cpp	agree
 CXX/drs/cwg158.cpp	agree
 CXX/drs/cwg15xx.cpp	not-yet	class.inhctor.init
-CXX/drs/cwg16xx.cpp	not-yet	temp.explicit
+CXX/drs/cwg16xx.cpp	not-parsed
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
 CXX/drs/cwg177x.cpp	agree
@@ -72,7 +72,7 @@ CXX/drs/cwg19xx.cpp	agree
 CXX/drs/cwg1xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg201.cpp	agree
 CXX/drs/cwg2026.cpp	agree
-CXX/drs/cwg20xx.cpp	not-yet	class.local
+CXX/drs/cwg20xx.cpp	not-parsed
 CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
 CXX/drs/cwg21xx.cpp	agree
@@ -213,7 +213,7 @@ CXX/temp/temp.res/p4.cpp	agree
 CXX/temp/temp.res/temp.local/p8.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	not-yet	temp.expl.spec
-CXX/temp/temp.spec/temp.expl.spec/p7.cpp	not-yet	temp.expl.spec
+CXX/temp/temp.spec/temp.expl.spec/p7.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.expl.spec
 SemaCXX/GH156458.cpp	agree
 SemaCXX/GH161671.cpp	agree
@@ -343,7 +343,7 @@ SemaCXX/crash-GH78388.cpp	not-parsed
 SemaCXX/ctad-copy-init-list-narrowing.cpp	agree
 SemaCXX/ctad.cpp	agree
 SemaCXX/cxx-deprecated.cpp	agree
-SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	ext:clang_vla
+SemaCXX/cxx0x-noexcept-expression.cpp	agree
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	agree
 SemaCXX/cxx11-default-member-initializers.cpp	not-yet	class.mem
 SemaCXX/cxx17-compat.cpp	agree
@@ -494,7 +494,7 @@ SemaCXX/type-traits-nonobject.cpp	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	agree
-SemaCXX/type-traits-unsatisfied-diags.cpp	not-yet	ext:clang_vla
+SemaCXX/type-traits-unsatisfied-diags.cpp	not-parsed
 SemaCXX/type-traits.cpp	not-yet	dcl.attr.grammar
 SemaCXX/typeid-requires-typeinfo.cpp	agree
 SemaCXX/typo-correction.cpp	not-yet	dcl.meaning
@@ -615,7 +615,7 @@ SemaTemplate/concepts-friends.cpp	not-yet	temp.friend
 SemaTemplate/concepts-inherited-ctor.cpp	agree
 SemaTemplate/concepts-lambda.cpp	not-yet	temp.dep.constexpr
 SemaTemplate/concepts-no-early-substitution.cpp	not-yet	expr.prim.req
-SemaTemplate/concepts-out-of-line-def.cpp	not-yet	temp.expl.spec
+SemaTemplate/concepts-out-of-line-def.cpp	agree
 SemaTemplate/concepts-recovery-expr.cpp	agree
 SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.constr.atomic
 SemaTemplate/concepts-using-decl.cpp	agree
@@ -994,7 +994,7 @@ SemaCXX/builtin-operator-new-delete.cpp	agree
 SemaCXX/builtin-ptrtomember-ambig.cpp	agree
 SemaCXX/builtin-ptrtomember-overload-1.cpp	agree
 SemaCXX/builtin-ptrtomember-overload.cpp	agree
-SemaCXX/builtin-structured-binding-size.cpp	not-yet	ext:clang_vla
+SemaCXX/builtin-structured-binding-size.cpp	agree
 SemaCXX/builtin_objc_msgSend.cpp	agree
 SemaCXX/builtin_templates_invalid_parameters.cpp	agree
 SemaCXX/builtins-arm.cpp	agree

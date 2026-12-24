@@ -568,6 +568,9 @@ class Context : public Diagnostics
     /* [abi:mangle.template-param]: while the types of a mangled name are
        compared, whose template parameters are written by their index */
     bool equivalent_by_index = false;
+    /* ... one of the two compared was made by substitution, which keeps
+       neither redundant parentheses nor where an array bound is evaluated */
+    bool equivalent_to_substituted = false;
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;

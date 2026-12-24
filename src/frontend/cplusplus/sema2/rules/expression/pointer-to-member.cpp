@@ -176,7 +176,7 @@ ExpressionRules::member_address(Location at, Location name,
                                "a pointer to a consteval member function");
     if (Checked known = templates.exception_needed(*function); !known)
         return known.failure();
-    if (function->parameters().exception_state() != ExceptionState::Known)
+    if (!exception_state_usable(function->parameters().exception_state()))
         return exception_unknown(name, *function);
     ComparisonRules::needed(context, *function, at);
     if (Checked defined = templates.use(*function, at); !defined)

@@ -196,6 +196,11 @@ class Template : public Declaration
     /* [temp.inst]/3: the template declared: of a class template
        specialization's member template, the class template's */
     Template origin() const;
+    /* [temp.constr.decl]: the declaration whose template-head and trailing
+       requires-clause this one's constraints are written in: origin(), or
+       the explicit specialization of a member template
+       ([temp.expl.spec]/16) */
+    Template constraints_written() const;
     /* [temp.friend]/1: the template whose pattern has its definition: a
        friend declaration's in a class template, else itself */
     Template definition() const;
@@ -261,6 +266,7 @@ class Template : public Declaration
     void set_pattern(Context &context, Declaration pattern) const;
     /* [temp.friend]/1: `friend_` defines it */
     void define_by(Context &context, Template friend_) const;
+    void specialize_by(Context &context, Template head) const;
     /* [temp.concept]/1: it is a concept */
     void mark_concept(Context &context) const;
     /* [temp.constr.decl]/3: the constraints of its first declaration's

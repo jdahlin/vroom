@@ -52,3 +52,5 @@ SemaCXX/cxx2b-consteval-propagate.cpp:356 the default initializer b = allocate()
 SemaCXX/cxx2b-consteval-propagate.cpp:674 the test expects the error (GH183415); clang 23 gives none
 SemaCXX/cxx2b-consteval-propagate.cpp:690 as line 674
 SemaCXX/cxx2b-consteval-propagate.cpp:706 as line 674
+SemaTemplate/concepts-out-of-line-def.cpp:419 ill-formed, no diagnostic required: the concept takes one argument, A<T> auto gives it two; clang waits for an instantiation
+SemaTemplate/concepts-out-of-line-def.cpp:420 ill-formed, no diagnostic required: as at 419

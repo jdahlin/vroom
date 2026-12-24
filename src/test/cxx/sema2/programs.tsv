@@ -2437,6 +2437,7 @@ sema2-constrained-alias-signature	compiles
 sema2-constrained-converting-constructors	compiles
 sema2-constrained-friend-symbols	compiles
 sema2-constrained-member-template-call	compiles
+sema2-constrained-members	compiles
 sema2-constraint-access	compiles
 sema2-constraint-alias-symbol	compiles
 sema2-constraint-private-member	compiles

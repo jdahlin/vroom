@@ -372,8 +372,8 @@ bool Mangler::same_template_head(Closure a, Closure b) const
     auto y = b.call_operator()->as_template();
     if (!x || !y)
         return !x && !y;
-    Template first = x->origin();
-    Template second = y->origin();
+    Template first = x->constraints_written();
+    Template second = y->constraints_written();
     if (!same_constraint(first.requires_clause(), second.requires_clause()))
         return false;
     uint32_t i = 0;
@@ -442,12 +442,12 @@ void Mangler::closure_type_name(Closure closure)
             /* (an instantiation's parameters keep their pattern's
                type-constraints and requires-clause) */
             parameter.type_constraint =
-                generic->origin().parameter(i).type_constraint;
+                generic->constraints_written().parameter(i).type_constraint;
             template_param_decl(parameter);
         }
     /* [impl.clang]: its requires-clause after them */
     if (auto generic = closure.call_operator()->as_template())
-        if (auto clause = generic->origin().requires_clause()) {
+        if (auto clause = generic->constraints_written().requires_clause()) {
             Restore<bool> levels(in_constraint, true);
             writer.write(itanium::Terminal::QRequiresClause);
             expression(*clause);
@@ -632,7 +632,7 @@ void Mangler::specialization_encoding(Specialization specialization,
     Optional<Class> member_like;
     if (declared.friend_constraint_enclosing())
         member_like = declared.friend_of_instance();
-    if (of.origin().trailing_requires_clause() &&
+    if (of.constraints_written().trailing_requires_clause() &&
         (declared.friend_of_instance() || declared.is_befriended_pattern()))
         nested = true;
     if (nested) {
@@ -687,7 +687,10 @@ void Mangler::specialization_encoding(Specialization specialization,
     }
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */
-    requires_clause(of.origin().trailing_requires_clause(), pattern);
+    Restore<bool> specialized(in_specialized_head,
+                              !(of.constraints_written() == of.origin()));
+    requires_clause(of.constraints_written().trailing_requires_clause(),
+                    pattern);
 }
 
 void Mangler::requires_clause(Optional<Expression> trailing, Function of)
@@ -846,7 +849,7 @@ Mangler::encoded_position(TemplateParameterPosition position) const
     /* (a pack is another parameter than one that is none) */
     TemplateParameterPosition encoded{.index = position.index,
                                       .pack = position.pack};
-    if (in_constraint)
+    if (in_constraint && !in_specialized_head)
         encoded.depth = position.depth;
     return encoded;
 }
@@ -909,7 +912,7 @@ bool Mangler::takes_parameters_of(Template parameter,
         context.equivalent_depths =
             Context::Depths{.a = parameter.depth(), .b = given.depth()};
     if (!same_constraint(parameter.requires_clause(),
-                         given.origin().requires_clause()))
+                         given.constraints_written().requires_clause()))
         return false;
     for (uint32_t i = 0; i < parameter.parameter_count(); i++) {
         TemplateParameter a = parameter.parameter(i);
@@ -1048,8 +1051,11 @@ void Mangler::template_args(Specialization specialization,
     /* (a member template's constraints are its declaration's in the class
        template, [temp.constr.decl]) */
     Optional<Template> declared;
-    if (constrained)
-        declared = constrained->origin();
+    Restore<bool> specialized(in_specialized_head, false);
+    if (constrained) {
+        declared = constrained->constraints_written();
+        in_specialized_head = !(*declared == constrained->origin());
+    }
     writer.write(itanium::Terminal::ITemplateArgs);
     for (uint32_t i = from; i < specialization.argument_count(); i++) {
         /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of

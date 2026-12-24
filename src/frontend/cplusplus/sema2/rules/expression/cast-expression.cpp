@@ -655,9 +655,13 @@ Analysed<Expression>
 ExpressionRules::compound_literal(GnuCompoundLiteral written)
 {
     auto parts = syntax::compound_literal(written);
+    /* [ext:clang_vla]: the type-id's bounds are evaluated with it */
+    BoundsCollector bounds(context);
     auto to = DeclarationRules(context).type_id(parts.type);
     if (!to)
         return also(to.failure(), parts.list);
+    Optional<Expression> written_bounds =
+        bounds.take(context.location(parts.type));
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
     /* (an array's is an lvalue of static storage at namespace scope) */
@@ -669,9 +673,11 @@ ExpressionRules::compound_literal(GnuCompoundLiteral written)
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Temporary, .written = written});
-    return initialization.of_type(
-        initialization.list_initialize(*to, BracedInitList(parts.list), true),
-        *to);
+    return with_bounds(
+        written_bounds,
+        initialization.of_type(initialization.list_initialize(
+                                   *to, BracedInitList(parts.list), true),
+                               *to));
 }
 
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single

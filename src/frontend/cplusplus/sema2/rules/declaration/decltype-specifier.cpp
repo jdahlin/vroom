@@ -65,7 +65,12 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
        parameter's or variable's name elsewhere is of its own type */
     bool named = e->kind() == ExpressionKind::Name && e->parentheses() == 0 &&
                  !e->type().is_undeduced() && !e->type().as_deduced_class();
-    if ((e->is_type_dependent() && !named) ||
+    /* ([impl.clang]: `decltype(requires { ... })` is no bool until the
+       requirements are known, two of them different types) */
+    bool required = e->kind() == ExpressionKind::Requires &&
+                    e->is_value_dependent() &&
+                    context.scope().kind() != ScopeKind::Block;
+    if ((e->is_type_dependent() && !named) || required ||
         (context.collecting_obligations && e->involves_template_parameter()) ||
         (context.pack_named && has_unexpanded_pack(context, *e)))
         return context.dependent_decltype(*e);

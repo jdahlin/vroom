@@ -633,6 +633,11 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                                         "explicit template instantiation "
                                         "cannot have a definition");
         },
+        [&](OpaqueEnumDeclaration e) {
+            result = context.ill_formed(
+                e, "temp.explicit",
+                "enumerations cannot be explicitly instantiated");
+        },
         [&](syntax::Declaration other) {
             result = context.not_yet(other, "temp.explicit",
                                      "this explicit-instantiation");
@@ -1970,6 +1975,37 @@ void DeclarationRules::qualified_partial_declaration(
         (void)partial_specialization(*of, id, parameters, constraints);
 }
 
+/* whether the constraint names a non-type template parameter's value */
+static bool names_value_parameter(Context &context, Expression constraint);
+
+static bool names_value_parameter(Context &context, Specialization arguments)
+{
+    for (uint32_t i = 0; i < arguments.argument_count(); i++) {
+        TemplateArgument argument = arguments.argument(i);
+        if (argument.kind == TemplateArgumentKind::Expression &&
+            names_value_parameter(context,
+                                  context.expression(*argument.dependent)))
+            return true;
+        if (argument.kind == TemplateArgumentKind::Pack &&
+            names_value_parameter(context, context.elements(argument)))
+            return true;
+    }
+    return false;
+}
+
+static bool names_value_parameter(Context &context, Expression constraint)
+{
+    if (constraint.kind() == ExpressionKind::TemplateParameterValue)
+        return true;
+    if (constraint.kind() == ExpressionKind::VariableTemplateId)
+        return names_value_parameter(
+            context, context.specialization(constraint.written_variable()));
+    for (Expression operand : constraint.operands())
+        if (names_value_parameter(context, operand))
+            return true;
+    return false;
+}
+
 /* [temp.pre]/2: a function template's definition */
 void DeclarationRules::templated_function_definition(
     syntax::FunctionDefinition written,
@@ -1999,15 +2035,21 @@ void DeclarationRules::templated_function_definition(
             context.access_from = *nominated;
             access.collected();
             /* [temp.expl.spec]/16: a member template of an implicit
-               specialization, specialized ([impl.clang] rejects a
-               constrained one) */
+               specialization, specialized ([impl.clang]: one constrained by
+               the value of a template parameter matches no declaration) */
             if (auto owner = nominated->owner();
                 owner && owner->as_class() &&
                 owner->as_class()->specialization() &&
-                (constraints.requires_clause || constraints.trailing)) {
-                context.not_yet(qualified_id, "temp.expl.spec",
-                                "a constrained member template specialized "
-                                "for one specialization of its class");
+                constraints.requires_clause &&
+                names_value_parameter(context, *constraints.requires_clause)) {
+                SyntaxElement named = qualified_id.unqualified_id();
+                if (!named)
+                    named = qualified_id.identifier();
+                context.ill_formed(
+                    qualified_id, "temp.expl.spec",
+                    "out-of-line definition of '{}' does not match any "
+                    "declaration in '{}'",
+                    context.name(syntax::unqualified_name(named).name), *owner);
                 return;
             }
             Restore<bool> qualified(qualified_declarator, true);
@@ -2317,6 +2359,14 @@ Analysed<Template> DeclarationRules::template_named(
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
                                   "entity");
+    /* (a friend declaration in a class template declared it, its parameters
+       below that template's) */
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (was_hidden && !parameters.empty() &&
+        parameters[0].position.depth != earlier->depth())
+        context.equivalent_depths = Context::Depths{
+            .a = earlier->depth(), .b = parameters[0].position.depth};
     if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return other_template_head(id, *earlier, parameters);
     /* [temp.over.link]/6: its constraints too (the first declaration's
@@ -2355,8 +2405,10 @@ Analysed<Template> DeclarationRules::template_named(
     /* [temp.friend]/1: a friend declaration in a class template wrote its
        parameters at that template's depth: the ones written here are the
        template's */
-    if (was_hidden)
+    if (was_hidden) {
         context.replace_template_parameters(*earlier, parameters);
+        earlier->constrain(context, constraints);
+    }
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
@@ -2514,13 +2566,20 @@ Analysed<Template> DeclarationRules::function_template_named(
     /* (one a class template's friend declaration made for a specialization
        keeps that declaration's requires-clause, whose parameter depths the
        symbols would have) */
-    if (!befriended_in && earlier->instantiated_from() &&
-        !earlier->origin().is_defined() &&
+    if (!befriended_in && around.kind() != ScopeKind::Class &&
+        earlier->instantiated_from() && !earlier->origin().is_defined() &&
         (constraints.requires_clause || constraints.trailing))
         return context.not_yet(id, "temp.friend",
                                "a friend template with a requires-clause "
                                "declared by the namespace after a class "
                                "template's specialization");
+    if (specializing_member_template && earlier->instantiated_from()) {
+        Template head = context.declare_hidden_template(
+            around, context.location(id), name, DeclarationKind::Function,
+            parameters);
+        head.constrain(context, constraints);
+        earlier->specialize_by(context, head);
+    }
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
@@ -2620,21 +2679,24 @@ Equivalence DeclarationRules::equivalent_function_template(
     if (!parameters.empty() && parameters[0].position.depth != earlier.depth())
         context.equivalent_depths = Context::Depths{
             .a = earlier.depth(), .b = parameters[0].position.depth};
+    Restore<bool> substituted(context.equivalent_to_substituted,
+                              !(earlier.origin() == earlier));
     /* ([namespace.udecl]/14: a member hides a using-declaration's whatever
        it returns) */
     Type earlier_returns = f.declared_return_type();
     if (!returns && !Declaration(earlier).name().is_conversion())
         earlier_returns = meaning.type;
     return both(
-        same,
-        TemplateRules(context).equivalent(
-            FunctionSignature{.returns = earlier_returns,
-                              .parameters = f.parameters(),
-                              .constraints = earlier.origin().constraints()},
-            FunctionSignature{.returns = meaning.type,
-                              .parameters =
-                                  context.parameter_list(meaning.parameters),
-                              .constraints = constraints}));
+        same, TemplateRules(context).equivalent(
+                  FunctionSignature{
+                      .returns = earlier_returns,
+                      .parameters = f.parameters(),
+                      .constraints =
+                          TemplateRules(context).enclosed_constraints(earlier)},
+                  FunctionSignature{
+                      .returns = meaning.type,
+                      .parameters = context.parameter_list(meaning.parameters),
+                      .constraints = constraints}));
 }
 
 /* [temp.over.link]/6: "Two template-heads are equivalent if their

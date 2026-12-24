@@ -1381,6 +1381,12 @@ struct Storage {
     };
     OwnedArray<VariableBounds> variable_bounds;
     OwnedArray<ParameterBounds> parameter_bounds;
+    /* [temp.expl.spec]/16: a specialized member template and the explicit
+       specialization's own head, a template nothing finds */
+    struct SpecializedHead {
+        DeclarationIndex of, head;
+    };
+    OwnedArray<SpecializedHead> specialized_heads;
     TypeInterner compound_types;
     WideConstants wide_constants;
     /* what a record of a constant of `type` keeps in its 64 bits, and the

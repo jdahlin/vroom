@@ -132,6 +132,10 @@ Substituted<Type> Substitution::type(Type pattern)
                 auto held = variable_bound(written);
                 if (!held)
                     return held.failure();
+                /* ([impl.clang]: "variable length arrays cannot be formed
+                   during template argument deduction") */
+                if (held->run_time && context.is_trapping())
+                    return invalid();
                 if (held->run_time) {
                     if (context.vla.is_refused_bound(written))
                         return context.not_yet(

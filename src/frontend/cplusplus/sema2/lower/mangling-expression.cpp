@@ -845,6 +845,11 @@ void Mangler::expression(Expression e)
         operands(e);
         return;
     case ExpressionKind::Comma:
+        /* ([ext:clang_vla]: a type's bounds evaluated are not written) */
+        if (e.left().kind() == ExpressionKind::VariableBound) {
+            expression(e.right());
+            return;
+        }
         writer.write(itanium::OperatorName::CmComma);
         operands(e);
         return;

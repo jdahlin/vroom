@@ -193,13 +193,8 @@ static Analysed<LookupResult> object_class_name(Context &context, Type object,
    members are looked up */
 static Checked completed_qualifier(Context &context, Class c, SyntaxElement at)
 {
-    uint32_t errors = context.errors();
-    Checked made = TemplateRules(context).complete(c);
-    if (!made && context.errors() != errors)
-        context.note(context.location(at),
-                     "in instantiation of template class '{}' requested here",
-                     Declaration(c));
-    return made;
+    return TemplateRules(context).complete(Type::of_class(c),
+                                           context.location(at));
 }
 
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,

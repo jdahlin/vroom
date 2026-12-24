@@ -92,6 +92,13 @@ enum class ExceptionState : uint8_t {
     Unsupported,
 };
 
+/* [impl.clang]: a function whose noexcept-specifier waits for the end of its
+   class is named with the type it has without one; what calls it needs it */
+constexpr bool exception_state_usable(ExceptionState state)
+{
+    return state == ExceptionState::Known || state == ExceptionState::Unparsed;
+}
+
 struct ExceptionSpecification {
     ExceptionState state = ExceptionState::Unparsed;
     /* (Known) */

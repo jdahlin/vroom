@@ -4,6 +4,7 @@
  * have.
  */
 #include "local-class.h"
+#include "../../context/evaluation/subobject.h"
 #include "../../context/expression-nodes.h"
 #include "../../model/statement.h"
 #include "../expression/constant-expression.h"
@@ -81,24 +82,45 @@ Checked LocalClassRules::named(Location at, Variable variable)
     if (!outside_default_argument(variable) && !encloses(variable))
         return done;
     /* (`const T`: known of the instantiation) */
+    if (variable.is_constexpr() && has_mutable(variable.type())) {
+        (void)odr_used(at, variable);
+        return done;
+    }
     if (variable.is_potentially_constant() ||
         (variable.type().is_dependent() && variable.type().is_const()))
         return done;
     /* [expr.const]/4: a reference is usable in constant expressions when its
        initializer is a constant expression: not one to an automatic object */
-    auto initializer = variable.initializer();
-    if (variable.type().as_reference() && initializer) {
-        bool automatic = false;
-        if (initializer->kind() == ExpressionKind::Name)
-            if (auto object = initializer->named().as_variable())
-                automatic = is_automatic(*object);
-        if (!automatic)
-            return context.not_yet(at, "class.local",
-                                   "a reference of an enclosing function named "
-                                   "in a local class");
-    }
-    (void)odr_used(at, variable);
+    if (!constant_reference(variable))
+        (void)odr_used(at, variable);
     return done;
+}
+
+Optional<Expression> LocalClassRules::constant_reference(Variable variable)
+{
+    auto initializer = variable.initializer();
+    if (!variable.type().as_reference() || !initializer ||
+        !is_automatic(variable) || !encloses(variable))
+        return none_value;
+    Expression object = *initializer;
+    for (;;) {
+        if (object.kind() == ExpressionKind::Member)
+            object = object.object();
+        else if (object.kind() == ExpressionKind::Conversion)
+            object = object.operand();
+        else
+            break;
+    }
+    auto named = Optional<Variable>();
+    if (object.kind() == ExpressionKind::Name)
+        named = object.named().as_variable();
+    if (named && is_automatic(*named))
+        return none_value;
+    auto value = ConstantExpressionRules(context).evaluate(
+        *initializer, ConstantExpressionRules::Report::Nothing);
+    if (!value || !*value)
+        return none_value;
+    return initializer;
 }
 
 Checked LocalClassRules::static_data_member(Location at, Name name, Class of,
@@ -186,7 +208,7 @@ struct EnclosingUses {
             return;
         /* (a class's is its copy constructor's call) */
         case ExpressionKind::LvalueToRvalue:
-            read = !e.type().as_class();
+            read = !e.type().as_class() && !e.operand().type().is_volatile();
             break;
         case ExpressionKind::Indirection:
             read = read && e.is_array_element();

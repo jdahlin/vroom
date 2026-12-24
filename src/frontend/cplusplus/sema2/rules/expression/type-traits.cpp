@@ -377,11 +377,23 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                 argument[i], "ext:clang_type_traits", "expected a type"));
             continue;
         }
+        /* (an unevaluated operand: its bounds are not evaluated) */
+        BoundsCollector bounds(context);
         auto type = declarations.type_id(id);
         failures.add(type);
         if (!type)
             continue;
-        if (auto array = type->as_array(); array && array->is_variable()) {
+        (void)bounds.take(context.location(id));
+        if (auto array = type->as_array();
+            array && array->is_variable() &&
+            trait == TypeTraitKind::StructuredBindingSize) {
+            failures.add(context.ill_formed(
+                id, "dcl.struct.bind", "type '{}' cannot be bound", *type));
+            continue;
+        }
+        if (auto array = type->as_array();
+            array && array->is_variable() &&
+            trait != TypeTraitKind::IsCppTriviallyRelocatable) {
             failures.add(
                 context.not_yet(id, "ext:clang_vla",
                                 "a type trait of a variable length array"));

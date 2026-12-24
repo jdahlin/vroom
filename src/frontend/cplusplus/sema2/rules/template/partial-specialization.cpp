@@ -13,6 +13,7 @@
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "templates.h"
+#include "../../context/equivalence.h"
 #include "constraint-order.h"
 #include "../overload/best-choice.h"
 #include "../../context/specializations.h"
@@ -145,33 +146,6 @@ static void deducible(const Context &context, const TemplateArgument &argument,
             deducible(context, element, depth, used);
         return;
     }
-}
-
-/* the template parameter `argument` is by itself (`const T` is another
-   type), a pack's the expansion of its name; none: it is anything else */
-static Optional<TemplateParameterPosition>
-bare_parameter(const Context &context, TemplateArgument argument)
-{
-    if (argument.kind == TemplateArgumentKind::Pack) {
-        Specialization elements = context.elements(argument);
-        if (elements.argument_count() != 1 || !elements.argument(0).expansion)
-            return none_value;
-        argument = elements.argument(0);
-    }
-    if (argument.kind == TemplateArgumentKind::Template)
-        return context.named_template(argument).parameter_position();
-    if (argument.kind == TemplateArgumentKind::Type) {
-        Type type = context.bound_type(argument.type);
-        if (!(type.qualifiers() == CvQualifiers{}))
-            return none_value;
-        return type.as_template_parameter();
-    }
-    if (argument.kind != TemplateArgumentKind::Expression)
-        return none_value;
-    Expression e = context.expression(*argument.dependent);
-    if (e.kind() != ExpressionKind::TemplateParameterValue)
-        return none_value;
-    return e.template_parameter();
 }
 
 bool TemplateRules::own_arguments(

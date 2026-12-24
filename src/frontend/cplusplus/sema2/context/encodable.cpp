@@ -205,6 +205,8 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Member:
     case ExpressionKind::IndirectCall:
     case ExpressionKind::Logical:
+    /* ([ext:clang_vla]: a type's bounds, evaluated, are not written) */
+    case ExpressionKind::VariableBound:
     case ExpressionKind::Comma:
     case ExpressionKind::Conditional:
         return encodable_operands(context, e);

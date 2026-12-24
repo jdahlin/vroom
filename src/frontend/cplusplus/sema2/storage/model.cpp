@@ -701,6 +701,10 @@ bool Expression::is_value_dependent() const
     /* /2: or it calls a function whose exception specification is
        value-dependent */
     case ExpressionKind::Noexcept:
+        /* ([impl.clang]: typeid of a type never throws) */
+        if (operand().kind() == ExpressionKind::TypeId &&
+            !operand().identified_object())
+            return false;
         return operand().is_value_dependent() ||
                operand().has_dependent_exception();
     /* /5: "An expression of the form & cast-expression is also
@@ -1281,7 +1285,7 @@ bool ParameterList::non_throwing() const
         return list.non_throwing;
     const ExceptionSpecification &found =
         home->exception_specifications[*list.exception];
-    if (found.state != ExceptionState::Known)
+    if (!exception_state_usable(found.state))
         VBUG("an exception specification read before it is known");
     return found.non_throwing;
 }
@@ -3833,6 +3837,20 @@ Template Template::origin() const
     while (auto pattern = from.instantiated_from())
         from = *pattern->as_template();
     return from;
+}
+
+Template Template::constraints_written() const
+{
+    Template from = *this;
+    for (;;) {
+        for (Storage::SpecializedHead one : home->specialized_heads)
+            if (one.of == from.index())
+                return {*home, one.head};
+        auto pattern = from.instantiated_from();
+        if (!pattern)
+            return from;
+        from = *pattern->as_template();
+    }
 }
 
 Template Template::definition() const

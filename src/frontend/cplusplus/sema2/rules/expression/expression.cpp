@@ -434,6 +434,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                 context.location(identifier), *variable);
             !checked)
             return checked.failure();
+        if (!context.within.unevaluated)
+            if (auto object =
+                    LocalClassRules(context).constant_reference(*variable))
+                return *object;
         if (Checked defined = TemplateRules(context).variable_named(
                 *variable, context.location(identifier));
             !defined)
@@ -496,7 +500,7 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
     if (Checked known = TemplateRules(context).exception_needed(function);
         !known)
         return known.failure();
-    if (function.parameters().exception_state() != ExceptionState::Known)
+    if (!exception_state_usable(function.parameters().exception_state()))
         return exception_unknown(at, function);
     ComparisonRules::needed(context, function, at);
     /* [temp.dep.expr]/3: the name of a member function "of the current
@@ -1116,7 +1120,7 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
        bool." */
     if (op == UnaryOperator::Not) {
         Type boolean = Type::fundamental(FundamentalType::Bool);
-        auto converted = conversions.arithmetic(*value, boolean);
+        auto converted = contextually_converted(at, *value);
         if (!converted)
             return converted.failure();
         if (!*converted)

@@ -297,7 +297,7 @@ static bool holds_value(Type type)
 }
 
 /* [expr.const] */
-static bool has_mutable(Type type)
+bool has_mutable(Type type)
 {
     type = type.element_type();
     auto c = type.as_class();

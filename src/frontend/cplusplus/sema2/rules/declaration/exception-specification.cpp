@@ -188,6 +188,13 @@ ExpressionRules::exception_specification(Location at, Expression argument,
                                       .expression = argument.index()};
     InitializationRules initialization(context);
     auto prvalue = initialization.pointer_value(argument);
+    /* [expr.const]/10: no boolean conversion from std::nullptr_t */
+    if (prvalue &&
+        prvalue->type().fundamental_type() == FundamentalType::StdNullptrT)
+        return context.ill_formed(at, "expr.const",
+                                  "conversion from '{}' to 'bool' is not "
+                                  "allowed in a converted constant expression",
+                                  prvalue->type());
     if (prvalue && !prvalue->type().is_integral()) {
         auto converted = contextually_converted(at, argument);
         if (!converted)

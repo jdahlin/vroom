@@ -1,0 +1,13 @@
+_Z5localv global
+_ZN4PeerIJicEE4readEv weak comdat
+_ZN4SelfIiE4callIiQ3AnyIS_IT_EEEEiS2_ weak comdat
+_ZN5BoundILi4EE4pickIiEEivQeqstAT__iLi16E weak comdat
+_ZN5HeadsIiE4headIlQ4WithIT_iEEEiv weak comdat
+_ZN5HeadsIiE8trailingIiEEivQ4WithIT_iE weak comdat
+_ZN6HolderIcE5whichITk4WithIcEiEEiv weak comdat
+_ZN6HolderIiE5whichITk4WithIiEiEEiv weak comdat
+_ZN6HolderIsE5whichITk4WithIT_EiEEiv weak comdat
+_ZZ5localvEN6Reader4readEv local
+_ZZ5localvEN6Reader5whereEv local
+global global
+main global

@@ -352,6 +352,9 @@ class TemplateRules
                                    Function pattern);
     Checked destructor_selected(Substitution &substitution, Class pattern,
                                 Class made, Location at);
+    /* [temp.over.link]/6: a template's constraints, the arguments of the
+       class template specializations it is a member of in them */
+    TemplateConstraints enclosed_constraints(Template of);
     /* [temp.constr.constr]: whether `constraint`, of the template
        `of`, is satisfied by `arguments`; `within` the member template of a
        class specialization whose enclosing arguments its partial

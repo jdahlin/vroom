@@ -310,6 +310,34 @@ bool TemplateRules::explained_by_assignment(Expression failed)
 
 /* [temp.constr.constr]: whether `constraint`, of the template `of`, is
    satisfied by `arguments` */
+/* (one the arguments make invalid stays as written) */
+static void substitute_quietly(Context &context, Substitution &substitution,
+                               Optional<Expression> &constraint)
+{
+    if (!constraint)
+        return;
+    Diagnostics::Trap trap(context);
+    if (auto made = substitution.expression(*constraint))
+        constraint = *made;
+}
+
+/* [temp.over.link]/6: the constraints of a member template of a class
+   template's specialization, that class's arguments in them */
+TemplateConstraints TemplateRules::enclosed_constraints(Template of)
+{
+    TemplateConstraints found = origin(of).constraints();
+    if (origin(of) == of)
+        return found;
+    Substitution substitution(context, of.where(), of.depth(),
+                              CheckedSpan<const TemplateArgument>());
+    if (!enclose(of, substitution))
+        return found;
+    substitute_quietly(context, substitution, found.joined);
+    substitute_quietly(context, substitution, found.requires_clause);
+    substitute_quietly(context, substitution, found.trailing);
+    return found;
+}
+
 Analysed<Satisfaction> TemplateRules::constraint_satisfied(
     Expression constraint, Template of,
     CheckedSpan<const TemplateArgument> arguments, Location at,

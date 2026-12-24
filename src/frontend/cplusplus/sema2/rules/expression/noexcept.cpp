@@ -167,7 +167,7 @@ Analysed<Type> ExpressionRules::needed_type(Location at, Function named)
     if (Checked known = TemplateRules(context).exception_needed(named); !known)
         return known.failure();
     ExceptionState state = named.parameters().exception_state();
-    if (state != ExceptionState::Known && state != ExceptionState::Dependent)
+    if (!exception_state_usable(state) && state != ExceptionState::Dependent)
         return exception_unknown(at, named);
     return context.type_of(named);
 }
