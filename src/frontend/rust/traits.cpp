@@ -33,7 +33,8 @@ bool Program::parts_satisfy(Type *t, const Trait &trait, uint32_t derive)
     }
     bool all_do = true;
     for (Type *argument : t->arguments)
-        all_do = all_do && satisfies(argument, trait);
+        all_do =
+            all_do && (argument->is_constant() || satisfies(argument, trait));
     return all_do;
 }
 
@@ -72,7 +73,7 @@ List<Type *> Program::complete(const Trait &t, OwnedArray<Type *> &arguments,
         static_cast<List<Generic> &>(before.outer) = {.items = t.generics.items,
                                                       .count = i - 1};
         before.arguments = {.items = arguments.data() + 1, .count = i - 1};
-        arguments.append(convert(*g.standard, before));
+        arguments.append(convert_argument(*g.standard, g, before));
     }
     return unit.pool.list(arguments);
 }
@@ -115,7 +116,7 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
     OwnedArray<Type *> arguments;
     arguments.append(self);
     for (uint32_t i = 0; i < s.arguments.count && i < t->generics.count; i++)
-        arguments.append(convert(*s.arguments[i], in));
+        arguments.append(convert_argument(*s.arguments[i], t->generics[i], in));
     return {.trait = t, .arguments = complete(*t, arguments, !are_left_out)};
 }
 

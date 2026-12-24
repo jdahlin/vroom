@@ -536,8 +536,15 @@ Generics Parser::generics()
                 while (take(TokenKind::Lifetime))
                     take(TokenKind::Plus);
             }
-        } else if (at(TokenKind::Const)) {
-            unsupported("a const generic parameter");
+        } else if (take(TokenKind::Const)) {
+            Generic g;
+            g.at = current.at;
+            g.name = identifier();
+            expect(TokenKind::Colon);
+            g.constant = type();
+            if (take(TokenKind::Equal))
+                g.standard = generic_argument();
+            found.append(g);
         } else {
             Generic g;
             g.at = current.at;
@@ -554,6 +561,14 @@ Generics Parser::generics()
     }
     if (!take_greater())
         fail(">");
+    for (size_t i = 0; i < found.size(); i++)
+        for (size_t k = 0; k < i; k++)
+            if (found[i].name == found[k].name)
+                unit.error(found[i].at, "E0403",
+                           "the name `%.*s` is already used for a generic "
+                           "parameter",
+                           unit.length_of(found[i].name),
+                           unit.text_of(found[i].name));
     static_cast<List<Generic> &>(made) = unit.pool.list(found);
     made.predicates = unit.pool.list(predicates);
     return made;

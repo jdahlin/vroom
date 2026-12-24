@@ -67,6 +67,8 @@ class Checker
     void check_impl(Impl &i);
     void check_derives(Adt &a);
     void check_union(Adt &a);
+    void check_generics(const Generics &of);
+    void check_fields(Adt &a);
     bool may_be_in_union(Type *t) const;
 
   private:
@@ -85,6 +87,7 @@ class Checker
     void finish_call(Expression *e);
     void check_bounds(Location at, Type *definition);
     void unsatisfied(Location at, const Unmet &missing);
+    void check_parameters_used(Impl &i);
     void check_impl_function(const Impl &i, Function *own, Function *declared);
     /* the types that the traits of what was found so far decide, for those
        not known yet */

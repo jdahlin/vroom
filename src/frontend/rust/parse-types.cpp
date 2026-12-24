@@ -287,6 +287,19 @@ void Parser::function_arguments(PathSegment &s)
     s.bindings = unit.pool.list(&binding, 1);
 }
 
+/* a type, or a const parameter's value: a literal or a block
+   (reference.items.generics.const.argument) */
+TypeSyntax *Parser::generic_argument()
+{
+    if (!at_pattern_literal() && !at(TokenKind::LeftBrace))
+        return type();
+    auto *t = unit.pool.make<TypeSyntax>();
+    t->kind = TypeSyntax::Kind::Constant;
+    t->at = current.at;
+    t->length = unary();
+    return t;
+}
+
 void Parser::generic_arguments(PathSegment &s)
 {
     OwnedArray<TypeSyntax *> arguments;
@@ -298,10 +311,6 @@ void Parser::generic_arguments(PathSegment &s)
     s.has_arguments = true;
     while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
            !at(TokenKind::GreaterEqual) && !at(TokenKind::End)) {
-        if (at(TokenKind::Integer)) {
-            unsupported("a const generic argument");
-            return;
-        }
         /* Add<Output = T> */
         if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
             TypeBinding binding{.name = current.name, .at = current.at};
@@ -313,7 +322,7 @@ void Parser::generic_arguments(PathSegment &s)
                    ahead(1).kind == TokenKind::Colon) {
             associated_bounds(s);
         } else if (!take(TokenKind::Lifetime)) {
-            arguments.append(type());
+            arguments.append(generic_argument());
         }
         if (!take(TokenKind::Comma))
             break;

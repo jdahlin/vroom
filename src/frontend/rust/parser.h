@@ -170,6 +170,7 @@ class Parser
     TypeSyntax *implemented_type(TypeSyntax *t);
     Path *path(bool in_expression);
     PathSegment segment(bool in_expression);
+    TypeSyntax *generic_argument();
     void generic_arguments(PathSegment &s);
     void function_arguments(PathSegment &s);
     Pattern *pattern();

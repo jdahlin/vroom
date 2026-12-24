@@ -164,6 +164,12 @@ class Program
     /* the instance with parameters as its generic arguments, whose bounds the
        scope is */
     Type *with_parameters(Type *definition);
+    /* g's own type in what it is of, where `argument` is given for it */
+    Type *parameter_for(const Generic &g, Type *argument);
+    /* its parameters for of's, in a scope of their own: what in then has */
+    void open_generics(const Generics &of, Environment &in);
+    /* an argument a parameter could stand for */
+    Type *some_argument(const Generic &g);
     bool asks_size(const Generics &of, Name name) const;
     /* ... or the one of what is not generic */
     void open_scope(const Environment &in);
@@ -251,7 +257,18 @@ class Program
     /* where a constant's type and value are written */
     Environment environment_of(const Constant &c);
     /* an array's length */
-    uint64_t length_of(const Expression &e, const Environment &in);
+    Type *length_of(const Expression &e, const Environment &in)
+    {
+        return constant_of(e, types.usize, in);
+    }
+    /* e as a const parameter's argument, whose type is `of` */
+    Type *constant_of(const Expression &e, Type *of, const Environment &in);
+    Type *constant_type(Name name, const Environment &in);
+    /* what stands for the const parameter that path names, or null */
+    Type *constant_parameter(const Path &path, const Environment &in);
+    /* syntax as the argument for g */
+    Type *convert_argument(const TypeSyntax &syntax, const Generic &g,
+                           const Environment &in);
     Type *constant_type(Constant &c);
     /* u8::MAX: the number a type calls name, its bits or its value */
     bool known_number(Type *of, Name name, Type *&type, Bits &bits,
@@ -321,6 +338,8 @@ class Program
                                const Environment &in, Bits &bits);
     /* the impl being matched names a type that is not there */
     bool names_missing = false;
+    /* evaluate() met a const parameter */
+    bool uses_parameter = false;
     uint32_t matching = 0, matches_made = 0; /* match_impl's */
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;

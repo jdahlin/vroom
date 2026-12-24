@@ -87,6 +87,8 @@ struct TypeParameter {
     /* <T as from>::name; none: a parameter */
     TraitRef from;
     Type *stands_for = nullptr;
+    /* a const parameter's type */
+    Type *constant = nullptr;
     bool is_self = false;
     bool may_be_unsized = false;
     List<Path *> bounds;
@@ -103,7 +105,7 @@ struct Type {
         Str,
         Never,
         Tuple, /* arguments; none: () */
-        Array,
+        Array, /* of element, its length a Constant in arguments */
         Slice,
         Reference,
         Pointer,
@@ -114,7 +116,8 @@ struct Type {
                        function: Self, the trait's, then its own) */
         Parameter,
         Closure,
-        Opaque, /* a function's `impl A`, the length-th, for its arguments */
+        Opaque,   /* a function's `impl A`, the length-th, for its arguments */
+        Constant, /* a const parameter's value: length, of type element */
         Unknown,
     };
     enum class Unknown : uint8_t { Any, Integer, Float };
@@ -187,6 +190,12 @@ struct Type {
         return kind == Kind::Integer || kind == Kind::Float ||
                (kind == Kind::Unknown && unknown != Unknown::Any);
     }
+    /* what stands where a const parameter does, not a type */
+    bool is_constant() const
+    {
+        return kind == Kind::Constant ||
+               (kind == Kind::Parameter && parameter->constant);
+    }
     /* of 128 bits: two words in memory, not a scalar */
     bool is_wide() const
     {
@@ -215,11 +224,14 @@ class TypeTable
 
     Type *integer(uint8_t bits, bool is_signed, bool is_size = false);
     /* bool, u8, f64, str, ...; null: not a type's name */
-    /* the language's own type of the name, or null; one of 128 bits is not
-       supported yet outside core (Program::language_type) */
     Type *named(Name name);
     Type *tuple(List<Type *> elements);
-    Type *array(Type *element, uint64_t length);
+    Type *array(Type *element, Type *length);
+    Type *array(Type *element, uint64_t length)
+    {
+        return array(element, constant(usize, length));
+    }
+    Type *constant(Type *of, Bits value);
     Type *slice(Type *element);
     Type *reference(Type *element, bool is_mutable);
     Type *pointer(Type *element, bool is_mutable);
@@ -268,7 +280,7 @@ class TypeTable
     void spell(const TraitRef &t, OwnedArray<char> &out);
 
   private:
-    Type *make(const Type &from);
+    Type *make(const Type &given);
     void bind(Type *variable, Type *to);
     bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);

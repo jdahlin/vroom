@@ -115,8 +115,11 @@ static bool is_same(const Type &a, const Type &b)
     return true;
 }
 
-Type *TypeTable::make(const Type &from)
+Type *TypeTable::make(const Type &given)
 {
+    Type from = given;
+    if (from.is(Type::Kind::Array))
+        from.length = known(from.arguments[0])->length;
     bool has_unknown = from.element && from.element->has_unknown;
     bool has_parameter = from.is(Type::Kind::Opaque) ||
                          (from.element && from.element->has_parameter);
@@ -191,10 +194,18 @@ Type *TypeTable::tuple(List<Type *> elements)
     return make({.kind = Type::Kind::Tuple, .arguments = elements});
 }
 
-Type *TypeTable::array(Type *element, uint64_t length)
+Type *TypeTable::array(Type *element, Type *length)
 {
-    return make(
-        {.kind = Type::Kind::Array, .length = length, .element = element});
+    return make({.kind = Type::Kind::Array,
+                 .element = element,
+                 .arguments = {.items = &length, .count = 1}});
+}
+
+Type *TypeTable::constant(Type *of, Bits value)
+{
+    return make({.kind = Type::Kind::Constant,
+                 .length = static_cast<uint64_t>(value),
+                 .element = of});
 }
 
 Type *TypeTable::slice(Type *element)
@@ -426,8 +437,8 @@ bool TypeTable::unify(Type *a, Type *b)
     }
     if (!a->has_unknown && !b->has_unknown)
         return false;
-    if (a->kind != b->kind || a->length != b->length || a->adt != b->adt ||
-        a->function != b->function || a->is_mutable != b->is_mutable ||
+    if (a->kind != b->kind || a->adt != b->adt || a->function != b->function ||
+        a->is_mutable != b->is_mutable ||
         a->arguments.count != b->arguments.count)
         return false;
     if (a->element && !unify(a->element, b->element))
@@ -516,12 +527,32 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         out.append(')');
         return;
     case Type::Kind::Array: {
-        std::array<char, 32> length{};
-        snprintf(length.data(), length.size(), "; %llu]",
-                 static_cast<unsigned long long>(t->length));
         out.append('[');
         spell(t->element, out);
-        write(out, length.data());
+        write(out, "; ");
+        spell(t->arguments[0], out);
+        out.append(']');
+        return;
+    }
+    case Type::Kind::Constant: {
+        std::array<char, 32> value{};
+        if (t->element->is(Type::Kind::Bool)) {
+            if (t->length)
+                write(out, "true");
+            else
+                write(out, "false");
+            return;
+        }
+        if (t->element->is(Type::Kind::Character))
+            snprintf(value.data(), value.size(), "'\\u{%llx}'",
+                     static_cast<unsigned long long>(t->length));
+        else if (t->element->is_signed)
+            snprintf(value.data(), value.size(), "%lld",
+                     static_cast<long long>(t->length));
+        else
+            snprintf(value.data(), value.size(), "%llu",
+                     static_cast<unsigned long long>(t->length));
+        write(out, value.data());
         return;
     }
     case Type::Kind::Slice:

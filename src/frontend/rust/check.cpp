@@ -161,8 +161,10 @@ void Checker::check_impl_function(const Impl &i, Function *own,
     }
     /* (for any arguments: what the parameters stand for is not looked at) */
     OwnedArray<Type *> given;
-    for (uint32_t n = 0; n < Program::generic_count(*own); n++)
-        given.append(types.unit_type);
+    for (const Generic &g : i.generics)
+        given.append(program.some_argument(g));
+    for (const Generic &g : own->generics)
+        given.append(program.some_argument(g));
     Type *of_impl =
         program.with_parameters(types.definition(own, unit.pool.list(given)));
     const uint32_t errors = unit.errors;
@@ -329,6 +331,74 @@ bool Checker::may_be_in_union(Type *t) const
     return program.is_copy(t);
 }
 
+/* what may be the type of a const parameter (reference.items.generics.const) */
+void Checker::check_generics(const Generics &of)
+{
+    for (const Generic &g : of) {
+        if (!g.constant)
+            continue;
+        const Type *t = program.convert(*g.constant, {});
+        if (t->is_wide())
+            unit.unsupported(g.constant->at, "a const parameter of 128 bits");
+        else if (!t->is(Type::Kind::Integer) && !t->is(Type::Kind::Bool) &&
+                 !t->is(Type::Kind::Character) && !t->is(Type::Kind::Unknown))
+            unit.error(g.constant->at, nullptr,
+                       "this type is forbidden as the type of a const generic "
+                       "parameter");
+    }
+}
+
+/* the types of a generic struct's fields, whatever it is made of */
+void Checker::check_fields(Adt &a)
+{
+    check_generics(a.generics);
+    if (a.generics.empty())
+        return;
+    Environment in{.module = a.module};
+    program.open_generics(a.generics, in);
+    in.self = types.adt(&a, in.arguments);
+    for (const Variant &v : a.variants)
+        for (const FieldSyntax &field : v.fields)
+            program.convert(*field.type, in);
+    program.scope = nullptr;
+}
+
+/* each of i's parameters is in its type or trait, or found by a bound that
+   names a type (reference.items.impl.generics.usage) */
+void Checker::check_parameters_used(Impl &i)
+{
+    bool has_bindings = false;
+    for (const Generic &g : i.generics)
+        for (const Path *bound : g.bounds)
+            has_bindings = has_bindings || !bound->last().bindings.empty();
+    for (const Predicate &p : i.generics.predicates)
+        for (const Path *bound : p.bounds)
+            has_bindings = has_bindings || !bound->last().bindings.empty();
+    if (i.generics.empty() || has_bindings)
+        return;
+    Environment in{.module = i.module};
+    program.open_generics(i.generics, in);
+    OwnedArray<Type *> used;
+    in.self = program.self_of(i, in);
+    used.append(in.self);
+    if (i.trait)
+        for (Type *t :
+             program.convert_trait(*i.trait_path, in.self, in, false).arguments)
+            used.append(t);
+    program.scope = nullptr;
+    for (uint32_t n = 0; n < i.generics.count; n++) {
+        const Generic &g = i.generics[n];
+        bool is_used = g.is_implicit;
+        for (Type *t : used)
+            is_used =
+                is_used || types.replaced(t, in.arguments[n], types.never) != t;
+        if (!is_used)
+            unit.error(g.at, "E0207",
+                       "the parameter `%.*s` is not constrained by the impl",
+                       unit.length_of(g.name), unit.text_of(g.name));
+    }
+}
+
 void Checker::check_union(Adt &a)
 {
     if (a.variants[0].fields.empty())
@@ -353,6 +423,8 @@ void Checker::check_union(Adt &a)
 
 void Checker::check_impl(Impl &i)
 {
+    check_generics(i.generics);
+    check_parameters_used(i);
     if (!i.trait)
         return;
     uint32_t before = unit.errors;
@@ -673,8 +745,9 @@ void Checker::finish_expression(Expression *e)
         finish_macro(e);
         return;
     case Expression::Kind::Repeat:
-        if (e->type->length > 1 && !program.is_copy(e->type->element) &&
-            !e->left->constant) {
+        if ((e->type->length > 1 ||
+             !e->type->arguments[0]->is(Type::Kind::Constant)) &&
+            !program.is_copy(e->type->element) && !e->left->constant) {
             Spelled spelled(types, e->type->element);
             unit.error(e->left->at, "E0277",
                        "the trait bound `%s: Copy` is not satisfied",

@@ -121,6 +121,9 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
         return types.named(e.suffix);
     case Expression::Kind::Path: {
         const Path &path = *e.path;
+        if (path.segments.count == 1)
+            if (Type *of = constant_type(path.segments[0].name, in))
+                return of;
         if (Constant *c = constant_of_path(path))
             return constant_type(*c);
         AssociatedConstant found;
@@ -403,6 +406,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
+        if (constant_parameter(path, in))
+            uses_parameter = true;
         /* (what the checker found: a T of the function's is not in `in`) */
         if (!in.is_stale && e.is_known) {
             bits = e.value;
@@ -546,20 +551,41 @@ bool Program::associated_constant(const Path &path, const Environment &in,
     return out.definition != nullptr;
 }
 
-uint64_t Program::length_of(const Expression &e, const Environment &in)
+Type *Program::constant_of(const Expression &e, Type *of, const Environment &in)
 {
-    Bits length = 0;
-    switch (evaluate(e, types.usize, in, length)) {
+    const Expression *named = &e;
+    while (named->kind == Expression::Kind::Block &&
+           named->block->statements.empty() && named->block->tail)
+        named = named->block->tail;
+    Type *stated = stated_type(*named, in);
+    if (stated && stated != of) {
+        Spelled wanted(types, of), given(types, stated);
+        unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
+                   wanted.c_str(), given.c_str());
+        return types.unknown();
+    }
+    if (named->kind == Expression::Kind::Path)
+        if (Type *t = constant_parameter(*named->path, in))
+            return t;
+    uses_parameter = false;
+    Bits value = 0;
+    Evaluation done = evaluate(e, of, in, value);
+    if (uses_parameter) {
+        unit.error(e.at, nullptr,
+                   "generic parameters may not be used in const operations");
+        return types.unknown();
+    }
+    switch (done) {
     case Evaluation::Done:
-        return static_cast<uint64_t>(length);
+        return types.constant(of, value);
     case Evaluation::NotConstant:
-        unit.unsupported(e.at, "this expression as an array's length");
-        return 0;
+        unit.unsupported(e.at, "this expression as a type's constant");
+        break;
     case Evaluation::Overflow:
         unit.error(e.at, "E0080", "evaluation of constant value failed");
-        return 0;
+        break;
     }
-    return 0;
+    return types.unknown();
 }
 
 } // namespace rust

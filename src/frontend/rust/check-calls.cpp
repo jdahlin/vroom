@@ -37,7 +37,8 @@ Type *Checker::instance_of(Function *f, List<Type *> outer,
                    s.arguments.count);
     for (uint32_t i = 0; i < f->generics.count; i++) {
         if (i < s.arguments.count)
-            arguments.append(program.convert(*s.arguments[i], environment));
+            arguments.append(program.convert_argument(
+                *s.arguments[i], f->generics[i], environment));
         else
             arguments.append(types.unknown());
     }
@@ -289,6 +290,13 @@ Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
     if (local) {
         e->local = local;
         return local->type;
+    }
+    if (Type *known = program.constant_parameter(path, environment)) {
+        known = types.erase(known);
+        VCHECK(known->is(Type::Kind::Constant));
+        e->is_known = true;
+        e->value = integer_wrapped(known->length, *known->element);
+        return known->element;
     }
     Resolved r;
     if (!path.of)

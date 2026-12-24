@@ -171,8 +171,8 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                                    const Environment &in)
 {
     OwnedArray<Type *> arguments;
-    for (TypeSyntax *argument : s.arguments)
-        arguments.append(convert(*argument, in));
+    for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++)
+        arguments.append(convert_argument(*s.arguments[i], of[i], in));
     bool left_out = !s.has_arguments && in.allows_unknown;
     /* struct S<T = i32> */
     for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {
@@ -182,17 +182,69 @@ List<Type *> Program::arguments_of(const PathSegment &s,
         static_cast<List<Generic> &>(before.inner) = {.items = of.items,
                                                       .count = i};
         before.arguments = {.items = arguments.data(), .count = i};
-        arguments.append(convert(*of[i].standard, before));
+        arguments.append(convert_argument(*of[i].standard, of[i], before));
     }
-    if (arguments.size() != of.count && !left_out)
+    if ((arguments.size() != of.count && !left_out) ||
+        s.arguments.count > of.count)
         unit.error(s.at, "E0107",
-                   "`%.*s` takes %u generic arguments but %zu were supplied",
+                   "`%.*s` takes %u generic arguments but %u were supplied",
                    unit.length_of(s.name), unit.text_of(s.name), of.count,
-                   static_cast<size_t>(arguments.size()));
+                   std::max(arguments.size(), s.arguments.count));
     while (arguments.size() < of.count)
         arguments.append(types.unknown());
-    arguments.resize(of.count);
     return unit.pool.list(arguments);
+}
+
+Type *Program::constant_parameter(const Path &path, const Environment &in)
+{
+    if (path.of || path.is_global || path.segments.count != 1)
+        return nullptr;
+    Type *t = type_of_segment(path.segments[0], in);
+    if (t && !constant_type(path.segments[0].name, in))
+        return nullptr;
+    return t;
+}
+
+Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
+                                const Environment &in)
+{
+    if (!g.constant) {
+        if (syntax.kind != TypeSyntax::Kind::Constant)
+            return convert(syntax, in);
+        unit.error(syntax.at, "E0747",
+                   "constant provided when a type was expected");
+        return types.unknown();
+    }
+    Type *of = convert(*g.constant, {});
+    if (syntax.kind == TypeSyntax::Kind::Constant)
+        return constant_of(*syntax.length, of, in);
+    if (syntax.kind == TypeSyntax::Kind::Inferred)
+        return convert(syntax, in);
+    if (syntax.kind == TypeSyntax::Kind::Path) {
+        Expression named;
+        named.kind = Expression::Kind::Path;
+        named.at = syntax.at;
+        named.path = syntax.path;
+        if (constant_parameter(*syntax.path, in) ||
+            constant_of_path(*syntax.path))
+            return constant_of(named, of, in);
+    }
+    unit.error(syntax.at, "E0747",
+               "type provided when a constant was expected");
+    return types.unknown();
+}
+
+/* the const parameter's type; null: name is none, or a type's */
+Type *Program::constant_type(Name name, const Environment &in)
+{
+    for (const Generics *generics : {&in.inner, &in.outer})
+        for (const Generic &g : *generics)
+            if (g.name == name) {
+                if (!g.constant)
+                    return nullptr;
+                return convert(*g.constant, {});
+            }
+    return nullptr;
 }
 
 /* Self, or a generic parameter in scope; null: s names an item, if anything */
@@ -298,6 +350,13 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Path: {
         const Path &path = *syntax.path;
         Type *t = type_of_path(path, path.segments.count, in);
+        if (t && constant_parameter(path, in)) {
+            unit.error(syntax.at, "E0573",
+                       "expected type, found const parameter `%.*s`",
+                       unit.length_of(path.last().name),
+                       unit.text_of(path.last().name));
+            return types.unknown();
+        }
         if (t)
             return t;
         /* (an associated type of a type not found yet) */
@@ -346,6 +405,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     }
     case TypeSyntax::Kind::Opaque:
         return types.opaque(syntax.function, in.arguments, syntax.number);
+    case TypeSyntax::Kind::Constant:
+        break;
     case TypeSyntax::Kind::Inferred:
         if (!in.allows_unknown)
             unit.error(syntax.at, "E0121",
@@ -411,6 +472,36 @@ bool Program::asks_size(const Generics &of, Name name) const
     return found;
 }
 
+Type *Program::parameter_for(const Generic &g, Type *argument)
+{
+    TypeParameter made{.name = g.name,
+                       .stands_for = argument,
+                       .may_be_unsized = g.may_be_unsized,
+                       .bounds = g.bounds};
+    if (g.constant)
+        made.constant = convert(*g.constant, {});
+    return types.parameter(made);
+}
+
+Type *Program::some_argument(const Generic &g)
+{
+    if (g.constant)
+        return types.constant(convert(*g.constant, {}), 0);
+    return types.unit_type;
+}
+
+void Program::open_generics(const Generics &of, Environment &in)
+{
+    OwnedArray<Type *> arguments;
+    for (const Generic &g : of)
+        arguments.append(parameter_for(g, some_argument(g)));
+    in.outer = of;
+    in.arguments = unit.pool.list(arguments);
+    open_scope(in);
+    for (Type *argument : in.arguments)
+        argument->parameter->bounds_in = &scope->in;
+}
+
 Type *Program::with_parameters(Type *definition)
 {
     scope = nullptr;
@@ -438,16 +529,16 @@ Type *Program::with_parameters(Type *definition)
             arguments.append(argument);
             continue;
         }
-        TypeParameter made{.name = unit.intern("Self"),
-                           .stands_for = argument,
-                           .is_self = true};
-        if (g)
-            made = {.name = g->name,
-                    .stands_for = argument,
-                    .may_be_unsized =
-                        g->may_be_unsized && !asks_size(f.generics, g->name),
-                    .bounds = g->bounds};
-        arguments.append(types.parameter(made));
+        if (!g) {
+            arguments.append(types.parameter({.name = unit.intern("Self"),
+                                              .stands_for = argument,
+                                              .is_self = true}));
+            continue;
+        }
+        argument = parameter_for(*g, argument);
+        if (asks_size(f.generics, g->name))
+            argument->parameter->may_be_unsized = false;
+        arguments.append(argument);
     }
     Type *viewed =
         types.definition(definition->function, unit.pool.list(arguments));

@@ -30,6 +30,7 @@ class Mangler
             out.append(*c);
     }
     void base_62(uint32_t number);
+    void constant(const Type &t);
     void identifier(const char *text, uint32_t length);
     void crate(const Module &root);
     void module(const Module &m);
@@ -204,14 +205,15 @@ void Mangler::type(Type *t)
         out.append('E');
         return;
     case Type::Kind::Array: {
-        std::array<char, 32> length{};
-        snprintf(length.data(), length.size(), "j%llx_",
-                 static_cast<unsigned long long>(t->length));
         out.append('A');
         type(t->element);
-        write(length.data());
+        constant(*t->arguments[0]);
         return;
     }
+    case Type::Kind::Constant:
+        out.append('K');
+        constant(*t);
+        return;
     case Type::Kind::Slice:
         out.append('S');
         type(t->element);
@@ -247,6 +249,21 @@ void Mangler::type(Type *t)
         path(t->function->name, *t->function->module, {});
         return;
     }
+}
+
+/* its type, then n for a negative one, and its value */
+void Mangler::constant(const Type &t)
+{
+    uint64_t value = t.length;
+    type(t.element);
+    if (t.element->is_signed && static_cast<int64_t>(value) < 0) {
+        out.append('n');
+        value = uint64_t{0} - value;
+    }
+    std::array<char, 32> digits{};
+    snprintf(digits.data(), digits.size(), "%llx_",
+             static_cast<unsigned long long>(value));
+    write(digits.data());
 }
 
 void Mangler::trait(const TraitRef &t)

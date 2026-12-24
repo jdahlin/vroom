@@ -303,6 +303,7 @@ struct TypeSyntax {
         Function,
         Opaque, /* a function's result: impl A + B */
         Inferred,
+        Constant, /* a const generic's argument that is no path: length */
     };
     Kind kind = Kind::Inferred;
     bool is_mutable = false;
@@ -358,14 +359,15 @@ struct Path {
     }
 };
 
-/* T: A + B = Default */
+/* T: A + B = Default; const N: usize = 1 */
 struct Generic {
     Name name;
     Location at;
     List<Path *> bounds;
     TypeSyntax *standard = nullptr;
-    bool may_be_unsized = false; /* ?Sized */
-    bool is_implicit = false;    /* a parameter's `impl A` */
+    TypeSyntax *constant = nullptr; /* a const parameter's type */
+    bool may_be_unsized = false;    /* ?Sized */
+    bool is_implicit = false;       /* a parameter's `impl A` */
 };
 
 /* where Vec<T>: A + B; a parameter's own are in its Generic */
