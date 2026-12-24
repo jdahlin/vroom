@@ -880,6 +880,7 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::Ashr:
     case vir::Op::Neg:
     case vir::Op::Not:
+    case vir::Op::Select: /* (cmovl writes 32 bits either way) */
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
     case vir::Op::F2s:
