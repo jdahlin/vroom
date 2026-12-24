@@ -316,6 +316,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("merge-slot-stores", 17)},
+    /* ... and copied whole: the elements it was filled by were too many to copy one by one, the
+       vectors they are now are not (a pattern of sixteen 16-bit lanes stored in a loop) */
+    {.name = "slot-copies-merged",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("slot-copies", 11)},
     /* a vector put together of others' lanes is a shuffle of them (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves",
      .run = nullptr,

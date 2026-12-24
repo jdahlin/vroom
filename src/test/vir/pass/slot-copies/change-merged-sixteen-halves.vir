@@ -1,0 +1,52 @@
+; FORMAT: diff
+-; PASSES: canon,merge-slot-stores,slot-copies
+-; CHANGES: yes
+-; EQUIV: @f 3 7 ; @f -1 65535
+-; sixteen lanes of 2 bytes are too many fields; merged they are two vectors, and the copy is of those
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 32 align 32
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+-  store.2 $0+0, v1
+-  store.2 $0+2, v1
+-  store.2 $0+4, v1
+-  store.2 $0+6, v1
+-  store.2 $0+8, v1
+-  store.2 $0+10, v1
+-  store.2 $0+12, v1
+-  store.2 $0+14, v1
+-  store.2 $0+16, v1
+-  store.2 $0+18, v1
+-  store.2 $0+20, v1
+-  store.2 $0+22, v1
+-  store.2 $0+24, v1
+-  store.2 $0+26, v1
+-  store.2 $0+28, v1
+-  store.2 $0+30, v1
+-  memcpy v0, $0, 32
++  v2:i32 = trunc v1
++  v3:i32 = and v2, 65535
++  v4:i32 = mul v3, 65537
++  v5:i32x4 = vsplat v4
++  store.4 $0, v5
++  v6:i32 = trunc v1
++  v7:i32 = and v6, 65535
++  v8:i32 = mul v7, 65537
++  v9:i32x4 = vsplat v8
++  store.4 $0+16, v9
++  v10:i32x4 = load.4 $0
++  store.4 v0, v10
++  v11:i32x4 = load.4 $0+16
++  v12:ptr = ptradd v0, 16
++  store.4 v12, v11
+  ret
+}
++; pass merge-slot-stores @f: changed, 1 instructions
++; pass slot-copies @f: changed, 1 instructions
