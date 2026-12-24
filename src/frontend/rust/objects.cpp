@@ -45,27 +45,38 @@ void Program::object_supers(const Trait &of, OwnedArray<const Trait *> &out)
             out.append(t);
 }
 
-List<Name> Program::object_types(const Trait &of)
+List<ObjectType> Program::object_types(const Trait &of)
 {
     OwnedArray<const Trait *> all;
     collect_traits(unit, of, all);
-    OwnedArray<Name> names;
+    OwnedArray<ObjectType> found;
     for (const Trait *t : all)
-        for (const Alias *a : t->types) {
-            bool is_there = false;
-            for (Name name : names)
-                is_there = is_there || name == a->name;
-            if (!is_there)
-                names.append(a->name);
-        }
-    return unit.pool.list(names);
+        for (const Alias *a : t->types)
+            found.append({.trait = t, .name = a->name});
+    return unit.pool.list(found);
 }
 
-Type *Program::object_type(const Type &object, Name name)
+const Trait *Program::type_owner(const Trait &of, Name name)
 {
-    const List<Name> names = object_types(*object.trait);
-    for (uint32_t i = 0; i < names.count; i++)
-        if (names[i] == name)
+    const Trait *owner = nullptr;
+    for (const ObjectType &t : object_types(of)) {
+        if (t.name != name)
+            continue;
+        if (t.trait == &of)
+            return &of;
+        if (owner)
+            return nullptr;
+        owner = t.trait;
+    }
+    return owner;
+}
+
+Type *Program::object_type(const Type &object, const Trait &of, Name name)
+{
+    const Trait *owner = type_owner(of, name);
+    const List<ObjectType> all = object_types(*object.trait);
+    for (uint32_t i = 0; i < all.count; i++)
+        if (all[i].trait == owner && all[i].name == name)
             return object.arguments[object.trait->generics.count + i];
     return nullptr;
 }
@@ -110,8 +121,8 @@ Type *Program::object_of_super(Type *object, const Trait *super)
     OwnedArray<Type *> arguments;
     for (uint32_t i = 1; i < from.arguments.count; i++)
         arguments.append(from.arguments[i]);
-    for (Name name : object_types(*super))
-        arguments.append(object_type(*object, name));
+    for (const ObjectType &t : object_types(*super))
+        arguments.append(object_type(*object, *t.trait, t.name));
     return types.object(super, unit.pool.list(arguments));
 }
 
@@ -230,14 +241,15 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
     OwnedArray<Type *> arguments;
     for (uint32_t i = 1; i < from.arguments.count; i++)
         arguments.append(from.arguments[i]);
-    for (Name name : object_types(*trait)) {
+    const List<TypeBinding> &bindings = principal->last().bindings;
+    for (const ObjectType &t : object_types(*trait)) {
+        const Name name = t.name;
         Type *found = nullptr;
-        const List<TypeBinding> &bindings = principal->last().bindings;
         for (const TypeBinding &binding : bindings)
-            if (binding.name == name)
+            if (binding.name == name && type_owner(*trait, name) == t.trait)
                 found = convert(*binding.type, in);
         if (!found)
-            found = bound_by_super(from, name);
+            found = bound_by_super(from, t);
         if (!found) {
             unit.error(principal->last().at, "E0191",
                        "the value of the associated type `%.*s` in `%.*s` must "
@@ -252,7 +264,7 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
 }
 
 /* trait A: Iterator<Item = u8> */
-Type *Program::bound_by_super(const TraitRef &from, Name name)
+Type *Program::bound_by_super(const TraitRef &from, const ObjectType &which)
 {
     Type *found = nullptr;
     const Environment in{.outer = from.trait->generics,
@@ -260,11 +272,15 @@ Type *Program::bound_by_super(const TraitRef &from, Name name)
                                        .count = from.arguments.count - 1},
                          .self = from.self()};
     for (const Path *super : from.trait->supertraits) {
+        const Trait *t = unit.trait_of_path(*super);
+        if (!t)
+            continue;
         for (const TypeBinding &binding : super->last().bindings)
-            if (!found && binding.name == name)
+            if (!found && binding.name == which.name &&
+                type_owner(*t, binding.name) == which.trait)
                 found = convert(*binding.type, in);
-        if (!found && unit.trait_of_path(*super))
-            found = bound_by_super(super_ref(from, *super), name);
+        if (!found)
+            found = bound_by_super(super_ref(from, *super), which);
     }
     return found;
 }

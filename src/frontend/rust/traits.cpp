@@ -426,12 +426,13 @@ Type *Program::bounded_type(const Bound &by, Name name)
 {
     const Type *self = TypeTable::known(by.trait.self());
     if (self->is(Type::Kind::Object))
-        return object_type(*self, name);
+        return object_type(*self, *by.trait.trait, name);
     for (const Bound *same = &by; same; same = same->other)
         for (const Bound *b = same; b; b = b->by)
             if (b->path)
                 for (const TypeBinding &binding : b->path->last().bindings)
-                    if (binding.name == name)
+                    if (binding.name == name &&
+                        type_owner(*b->trait.trait, name) == by.trait.trait)
                         return convert(*binding.type, *b->in);
     OwnedArray<Type *> arguments;
     for (Type *argument : by.trait.arguments)

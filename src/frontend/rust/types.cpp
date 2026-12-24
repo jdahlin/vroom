@@ -632,14 +632,14 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             return;
         write(out, t->trait->name);
         const uint32_t given = t->trait->generics.count;
-        const List<Name> names = program.object_types(*t->trait);
+        const List<ObjectType> names = program.object_types(*t->trait);
         for (uint32_t i = 0; i < t->arguments.count; i++) {
             if (i)
                 write(out, ", ");
             else
                 out.append('<');
             if (i >= given) {
-                write(out, names[i - given]);
+                write(out, names[i - given].name);
                 write(out, " = ");
             }
             spell(t->arguments[i], out);

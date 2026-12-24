@@ -78,6 +78,13 @@ struct Projection {
     Type *result = nullptr;
 };
 
+/* an associated type that `dyn` names; two supertraits may each have one of
+   the same name */
+struct ObjectType {
+    const Trait *trait = nullptr;
+    Name name;
+};
+
 /* a bound that does not hold: the trait, or its type `binding`, which is not
    the wanted one */
 struct Unmet {
@@ -239,14 +246,20 @@ class Program
 
     /* ---- trait objects (objects.cpp) ---- */
     /* the types of the trait and its supertraits that `dyn` names */
-    List<Name> object_types(const Trait &of);
+    List<ObjectType> object_types(const Trait &of);
+    /* the trait whose type of::name is: of, or its one supertrait that has
+       one; null: none, or several */
+    const Trait *type_owner(const Trait &of, Name name);
     /* the trait `wanted` as the object's type has it; none: it has not */
     TraitRef object_ref(Type *object, const Trait &wanted);
-    Type *object_type(const Type &object, Name name);
+    /* what `of`::name is, of one of its supertraits */
+    Type *object_type(const Type &object, const Trait &of, Name name);
     /* the object's type as one of the supertrait; null: it is none */
     Type *object_of_super(Type *object, const Trait *super);
     /* its trait as the type `self` has it */
     TraitRef principal_of(const Type &object, Type *self);
+    /* from, or its supertrait `wanted` */
+    TraitRef super_named(const TraitRef &from, const Trait &wanted);
     /* the functions in its table, as those of self */
     void object_functions(const TraitRef &of, OwnedArray<Type *> &out);
     /* the supertraits, whose tables it has behind the functions */
@@ -333,9 +346,8 @@ class Program
     Type *converted(const TypeSyntax &syntax, const Environment &in);
     Type *converted_object(const TypeSyntax &syntax, const Environment &in);
     void require_dispatched(const Trait &of, Location at);
-    Type *bound_by_super(const TraitRef &from, Name name);
+    Type *bound_by_super(const TraitRef &from, const ObjectType &which);
     bool is_dispatched(const Function &f);
-    TraitRef super_named(const TraitRef &from, const Trait &wanted);
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);

@@ -25,21 +25,21 @@ static constexpr std::string_view macros = R"rust(
 macro_rules! __place { () => (concat!(file!(), ":", line!(), ":", column!())) }
 #[macro_export]
 macro_rules! print {
-    ($($arg:tt)*) => ($crate::__library::__print(1, $crate::format_args!($($arg)*), $crate::__place!()))
+    ($($arg:tt)*) => ({ $crate::__library::__print(1, $crate::format_args!($($arg)*), $crate::__place!()); })
 }
 #[macro_export]
 macro_rules! println {
     () => ($crate::print!("\n"));
-    ($($arg:tt)*) => ($crate::__library::__print(1, $crate::format_args_nl!($($arg)*), $crate::__place!()))
+    ($($arg:tt)*) => ({ $crate::__library::__print(1, $crate::format_args_nl!($($arg)*), $crate::__place!()); })
 }
 #[macro_export]
 macro_rules! eprint {
-    ($($arg:tt)*) => ($crate::__library::__print(2, $crate::format_args!($($arg)*), $crate::__place!()))
+    ($($arg:tt)*) => ({ $crate::__library::__print(2, $crate::format_args!($($arg)*), $crate::__place!()); })
 }
 #[macro_export]
 macro_rules! eprintln {
     () => ($crate::eprint!("\n"));
-    ($($arg:tt)*) => ($crate::__library::__print(2, $crate::format_args_nl!($($arg)*), $crate::__place!()))
+    ($($arg:tt)*) => ({ $crate::__library::__print(2, $crate::format_args_nl!($($arg)*), $crate::__place!()); })
 }
 #[macro_export]
 macro_rules! write {
@@ -1663,7 +1663,7 @@ pub fn __float(f: &mut Formatter, x: f64, is_single: bool, is_debug: bool) -> Re
     let is_negative = x.is_sign_negative() && !x.is_nan();
     let x = x.abs();
     if !x.is_finite() {
-        if x.is_nan() { return Formatter { flags: 0, buf: f.buf, ..*f }.pad_integral(true, "", "NaN"); }
+        if x.is_nan() { return Formatter { flags: f.flags & !1, buf: f.buf, ..*f }.pad_integral(true, "", "NaN"); }
         return f.pad_integral(!is_negative, "", "inf");
     }
     let mut out = [0u8; 1100];
@@ -1772,6 +1772,7 @@ impl Debug for str {
     }
 }
 impl Debug for ! { fn fmt(&self, _: &mut Formatter) -> Result { *self } }
+impl Display for ! { fn fmt(&self, _: &mut Formatter) -> Result { *self } }
 impl Debug for () { fn fmt(&self, f: &mut Formatter) -> Result { f.pad("()") } }
 macro_rules! tuple {
     () => ();

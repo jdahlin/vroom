@@ -214,7 +214,15 @@ Found by a review of the first version, not fixed yet:
   without bytes too).
 - Without `--sysroot`, `{:?}` does not escape characters such as `\u{200b}`.
   With it, numbers and text are written as 1.49 did: `{:?}` of a float has no
-  exponent, `-0.0` is `0`, `{:.0}` of 0.5 is `1`.
+  exponent, `-0.0` is `0`, `{:.0}` of 0.5 is `1`; `{:?}` of `"it's\0"` is
+  `"it\'s\u{0}"` (now `"it's\0"`), and of `'"'` it is `'\"'` (now `'"'`).
+- Without `--sysroot`, `{:?}` of a float such as 0.00001 is `0.00001`, rustc's
+  `1e-5`.
+- A panic in `unwrap`, `expect` and the like names the library's line, not the
+  caller's: there is no `#[track_caller]`.
+- Of a supertrait that a trait has twice (`trait X: C<u8> + C<u16>`), a trait
+  object has only the first: `<dyn X as C<u16>>::c(x)` and the upcast to
+  `&dyn C<u16>` are refused.
 - `vir::ContextScope` is not restored when `job_fail` leaves it by `longjmp`
   (found by reading; the compile ends there).
 - `x + 1` where `x` is a `!` is accepted (rustc: E0277).

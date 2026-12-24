@@ -47,11 +47,12 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
         const TraitRef wanted = program.principal_of(*to, from);
         missing.trait = wanted;
         holds = program.satisfies(wanted, true) != Match::None;
-        const List<Name> names = program.object_types(*to->trait);
+        const List<ObjectType> names = program.object_types(*to->trait);
         for (uint32_t i = 0; i < names.count && holds; i++) {
-            missing.binding = names[i];
+            missing.trait = program.super_named(wanted, *names[i].trait);
+            missing.binding = names[i].name;
             missing.wanted = to->arguments[to->trait->generics.count + i];
-            Type *got = program.associated_type(wanted, names[i]);
+            Type *got = program.associated_type(missing.trait, names[i].name);
             holds = got && types.unify(got, missing.wanted);
         }
     }
