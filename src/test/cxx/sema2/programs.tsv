@@ -2953,6 +2953,7 @@ shared-integer-builtins	compiles
 shufflevector-pack	compiles
 sibling-calls-references	compiles
 sibling-calls	compiles
+signed-sum-wraps	compiles
 sizeof-contexts	compiles
 sizeof-default-argument	compiles
 sizeof-expressions	compiles
@@ -3071,6 +3072,7 @@ subscript-class-index-member	compiles
 subscript-enum-index-conversion-function	compiles
 subscript-function-substitution-failure	compiles
 subscript-through-constrained-conversion-template	compiles
+sum-compared-signed	compiles
 surrogate-call-several-conversions	compiles
 switch-u64-cases	compiles
 switch-values	compiles

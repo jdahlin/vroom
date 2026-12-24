@@ -69,6 +69,11 @@ bool BackEnd::zeroes_variables() const
     return cc::ast_builder_options(&unit)->autozero != 0;
 }
 
+bool BackEnd::signed_wraps() const
+{
+    return cc::ast_builder_options(&unit)->wrapv != 0;
+}
+
 BackEnd::ExceptionSymbols BackEnd::exception_symbols()
 {
     cc::ast_builder_exceptions_ready(&unit, true);

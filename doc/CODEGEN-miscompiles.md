@@ -54,6 +54,23 @@ Template:
 
 ## Entries
 
+### 2026-12-24 `-fwrapv` is ignored by sema2's lowering
+- **Symptom**: with `-fsema2 -fwrapv` (or `-fno-strict-overflow`), `-O1` and up, a signed sum that
+  wraps is taken for one that cannot: `p[i + 1]` with `i` the greatest int reads four bytes past
+  2^31 elements up instead of as many down, and crashes.  On main; not in a project.
+- **Reduced**: `int indexed(const int *p, int i) { return p[i + 1]; }`
+- **Root cause**: `nsw` on an instruction is a promise that the front end makes.  The old
+  lowering asks the option each time it makes it, sema2's read the type alone ([expr.pre]/4) in
+  two places, and the builder that both go through wrote down what it was told.
+- **Why nothing caught it**: the one test of the option (`cxx/run/vir-direct-wrapv`) runs under
+  sema2 too, but compares `x + 1 > x`, which nothing folded.  It failed when the simplifier learnt
+  `x + 1 > y`.
+- **Fix and test**: the builder knows the option (`FunctionBuilder`, `signed_wraps`) and drops the
+  promise; `cxx/run/signed-sum-wraps.cpp` (without the fix: a crash at `-O1` and `-O2`).
+- **Class**: B (two lowerings, and an option that only one of them read).
+- **Structure**: what an option takes away is taken away in the builder, not where each front end
+  asks for an operation.
+
 ### 2026-12-24 A function returns instead of throwing behind a loop
 - **Symptom**: a loop followed by a block that does not return (`throw`, `abort()`): when the
   loop ends the function returns, with whatever is in the result register.  x86-64, `-O1` to
