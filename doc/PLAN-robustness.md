@@ -90,6 +90,9 @@ gives the message and a reproducer.
 
 ### R3 Recursion has a bound everywhere
 
+Open in sema2 (2026-12-24): 20,000 operators in one chain overflow the stack (TODO.md, R24-81); the
+first analysis handles them.
+
 - Every function that can call itself, directly or through others, on input
   of unbounded depth asks the stack guard first.  A lint finds them
   (clang-query for direct recursion; the call graph for cycles) and CI

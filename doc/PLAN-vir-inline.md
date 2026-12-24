@@ -13,17 +13,22 @@ rest of I5 are open.
 - Policy (`virbuild_inline_callee`, same file), from `-O1`: cost
   (`vir::inline_cost`: instructions less parameters, jumps and own-slot accesses)
   against a limit: 30, 80 for `inline` functions and templates, 2000 for a
-  static function called once.
+  static function called once.  Doubling or halving them moves Stockfish under 2%.
 - A function above those limits and up to 1000 is measured: compiled as far as
   `simplify-again` before the unit's code generation starts
   (`virbuild_inline_cost_measure`), and inlined when at most 45 instructions are
   left, 65 of an `inline` one (clang's 225 and 325, of 5 an instruction).  The
   measure (`vir::inline_optimized_cost`) counts as LLVM's: addresses' constants and
   bitcasts are free, the limit is half as much again for a callee of one block and
-  2.5 times for one mostly of vectors.  Skia at `-O1` (2026-12-24): cycles 1.123 to
-  1.083 times clang's, 3 to 7% more instructions to compile.  What a measured
+  2.5 times for one mostly of vectors.  Skia at `-O1` (2026-12-24), cycles
+  against clang's: the measure with `lane-division` 1.47 to 1.31, text +1.6%, 3 to 7% more
+  instructions to compile (doubling the first limits instead: 1.32, text +10%); the bonuses for
+  one block and for vectors, with `pmin`, 1.123 to 1.083 (the vector bonus is 0.3% of text;
+  `conic-eval-tan0` 1.83 without it, 1.17 with it).  What a measured
   function calls is inlined there by the first limits alone, so the measures need no
   order.
+- Open: using the measured function as the copy (I2's snapshot), which would pay the measure
+  back.
 - Exceptions: at an `invoke` a callee's calls become invokes of the same pad; a
   callee with pads of its own stays a call there.
 - Not inlined: variadic and noreturn callees, `asm goto`, labels' addresses,

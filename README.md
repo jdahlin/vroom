@@ -124,7 +124,7 @@ Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target; all its jobs are required checks on `main`.
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job but the macOS ones is a required check on `main`.
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
@@ -133,7 +133,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | [macos](.github/workflows/macos.yml) | macOS | Mach-O, arm64 macOS |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
-| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target |
+| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target; off today |
 | [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
 
 Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).

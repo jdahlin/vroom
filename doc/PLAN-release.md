@@ -6,9 +6,9 @@ faster compiler with modern error messages.  The kernel build is a reference
 user, not the product.
 
 **Scope update (2026-12-08):** 1.0 covers C and C++; the C++ front end is the
-primary focus.  WebAssembly is removed.  Windows x64 is back (2026-12-17): the MSVC
-host build and the x86_64-pc-windows-msvc target run in premerge; the
-MinGW-w64 jobs are manual-only.  There is no compile server (vccd is gone;
+primary focus.  WebAssembly is removed.  Windows x64 is back (2026-12-17): vcc's
+own build with MSVC runs in premerge (`windows.yml`); the jobs that cross-compile and run
+programs for x86_64-pc-windows-msvc (`msvc.yml`) and MinGW-w64 (`win64.yml`) are off.  There is no compile server (vccd is gone;
 one may come back on `vbuild`), so G8 is dropped.  The gate criteria for C++, and G5's metric now that every level goes
 through VIR, are to be defined.
 
@@ -18,9 +18,7 @@ per-project build scripts.
 
 **Decisions (2026-11-09, round of questions with Johan):**
 - Product: vcc as a C and C++ compiler (v++, vasm, vlink; vccd was dropped, see G8).
-- Quality bar: TODO.md tiers 1-3 empty (tier 4 may remain as known limitations).  The
-  items of "Review of 2026-12-24" outside the tiers count: wrong code and programs that do
-  not build as tier 1, what is under "Speed" as tier 4, the rest as tier 3.
+- Quality bar: TODO.md tiers 1-3 empty (tier 4 may remain as known limitations).
 - Language: C up to C23 with GNU extensions, and C++ (standard level to be defined).
 - Code: optimized code through VIR (target to be defined).
 - Diagnostics: better than clang; clang parity is the floor.
@@ -36,6 +34,10 @@ per-project build scripts.
 - Governance: the release is driven by criteria, not dates.  The agents work as
   now.  The gates below are the common goal.
 
+**Proposed 2026-12-24, not decided:** the items of TODO.md's "Review of 2026-12-24" count by
+their effect, as its headings say: wrong output, or a valid program or command that fails, as
+tier 1; missing features and diagnostics as tier 3; speed, clean-up and style as tier 4.
+
 ## Gates
 
 The release is done when all gates are green on all platforms the gate
@@ -48,7 +50,7 @@ applies to.  Each gate must have a script with a clear green/red result
 | G1 | Correctness | TODO.md tiers 1-3 empty, no `xfail` left that points there. Csmith and YARPGen differentially against clang: N CPU hours per target and optimization level without a diff |
 | G2 | Corpus | The Linux kernel boots Debian to `running`; PostgreSQL `meson test`, SQLite (the TCL tests) and vcc self-built (stage 2 = stage 3; needs vcc's C++ front end since vcc builds as C++ only, 2026-11-27) green; the Debian selection builds and passes its own tests with `CC=vcc` |
 | G3 | Drop-in | autoconf, meson and cmake configure with `CC=vcc` for the whole corpus without project patches. Unknown flags give a warning. Flag table against gcc and clang (a vtest suite, to be written; `vcc-driver.py` is gone) |
-| G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (x86_64-pc-windows-msvc under Wine in premerge; x86_64-w64-mingw32 manual-only). ABI tests (`vtest abi`, `vtest cxx-abi`) clang/vcc × caller/callee on every target |
+| G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (x86_64-pc-windows-msvc; x86_64-w64-mingw32; the CI jobs of both are off today). ABI tests (`vtest abi`, `vtest cxx-abi`) clang/vcc × caller/callee on every target |
 | G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (the suite to be defined; the bound set for SQLite's `speedtest1` is 1.05 times clang -O2) |
 | G6 | Diagnostics | `vtest diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `src/scripts/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), cold in its own process. The numbers are in the README |
@@ -98,11 +100,11 @@ Windows and the sanitizer builds were not run for this table.
 |---|---|---|
 | G0 | `vtest` suites, run by CI per target | the script and its table |
 | G1 | the C suites, `cxx-run`, `abi`, `eh`, `diag` and the VIR suites pass, with a few expected failures | the open defects in TODO.md, "Review of 2026-12-24"; no Csmith or YARPGen rig |
-| G2 | V8, all 2,079 C++ files by vcc, through `packages/` (2026-12-23) | the kernel, SQLite and a self-build have no recorded result on this commit; no Debian selection |
+| G2 | V8, all 2,079 C++ files by vcc, through `packages/` (2026-12-23) | the kernel (arm64 and x86-64 booted Debian in November 2026), SQLite and a self-build have no recorded result on this commit; no Debian selection |
 | G3 | the driver takes clang's command line | the flag table as a suite |
-| G4 | premerge covers x86-64 and arm64 Linux and the MSVC target | G1-G3 on every target |
+| G4 | premerge covers x86-64 and arm64 Linux, a musl host, arm64 macOS (not required) and a build with MSVC on Windows | G1-G3 on every target |
 | G5 | OPTIMIZATION.md: every level goes through VIR | the metric and the bound |
-| G6 | `vtest diag`: 753 pass | the suite of cases where vcc is better than clang |
+| G6 | `vtest diag`: 823 pass | the suite of cases where vcc is better than clang |
 | G7 | nothing published | the measurements, against tcc and clang |
 | G9 | - | packages, tarballs, the licence review of generated tables |
 

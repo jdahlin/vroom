@@ -1,9 +1,9 @@
 # Sharing a header prefix between C++ files
 
 Status (2026-12-24): works for the first analysis; `sema2` refuses it ("-fsema2 has
-no prefix yet").  This replaces `PLAN-cxx-snapshot.md`, whose steps CS1-CS8 are done
-or no longer apply (vccd, which ran the workers, is gone); git history has its
-measurements.
+no prefix yet").  This replaces `PLAN-cxx-snapshot.md`: of its steps
+CS1-CS8 the parts below are open, the rest is done or no longer applies (vccd, which ran
+the workers, is gone); git history has its measurements.
 
 ## What it is
 
@@ -43,6 +43,12 @@ uses them ([OPTIMIZATION.md](OPTIMIZATION.md)).
   headers, 25.8 G with the project's as well; 13 of 23 files got symbols they did not
   have, and the program's node count stayed clang's.  *Validate:* equal defined symbols
   with and without.
+- **CS3, the rest.**  With the prefix, two Stockfish files at `-O0` (`position.cpp`,
+  `uci.cpp`) did not define the symbols they define with their own includes (2026-11-27);
+  not looked into.
+- **CS5, the rest.**  A prefix that expands `__DATE__` or `__TIME__` must be refused, or its
+  files compiled without it: they get the prefix's time, not their own.  Nothing checks it
+  (found by reading; `v++ -fcxx-prefix=` accepts such a header).
 - **CS11. A registered test of `vbuild --shared-prefix`.**
 - **`sema2`** needs the same stop between the prefix and the file, or the feature goes
   when it becomes the default ([PLAN-sema2-migration.md](PLAN-sema2-migration.md)).

@@ -14,10 +14,14 @@ and need rechecking against VIR.
 
 ## Review of 2026-12-24
 
-From reading main at `20d057578a` module by module; checked again in part at `94116f7718`.  "Reviewer" marks what a
+From reading main at `20d057578a` module by module; checked again in part at `94116f7718`.  R24-63 to R24-91
+come from the documents deleted that day; those marked [P] were tried at that commit.  "Reviewer" marks what a
 reviewing agent reproduced and nobody repeated.
 
-**Wrong code or programs that do not build**
+The headings say what an item counts as for the release (proposed 2026-12-24, not decided: doc/PLAN-release.md, G1),
+by its effect, whoever found it and however sure it is.
+
+**Counts as tier 1: wrong output, or a valid program or command that fails**
 
 - [ ] **R24-1 [P] sema2: a definition made on demand by a defaulted comparison inherits its state.**  A body
   instantiated for its deduced type while `context.comparing` is set leaves its own uses to the comparison, so their
@@ -32,14 +36,11 @@ reviewing agent reproduced and nobody repeated.
 - [ ] **R24-4 [P, reviewer] `-O2 -g`: wrong values in the debugger** after `mul_add_distribute`
   (`vir/pass/simplify/rules.cpp`) changes what an instruction computes and keeps its variable.
   By reading, address-offsets and the retyping of `ext` do the same.
-- [ ] **R24-5 [P, reviewer] `-fno-optimize-sibling-calls` is ignored by `tail-recursion.cpp`**, as are
-  `disable_tail_calls` and `not_tail_called`: seen in `void` functions; a function returning a
-  value kept its call.
 - [ ] **R24-8 [R] Returns-twice functions are listed in four places** (`prepass.cpp` twice,
   `lowering-driver.cpp`, `opt/tail.cpp`); none has `vfork` or `getcontext`.
-
-**Driver, lexer, preprocessor and diagnostics**
-
+- [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 25 of 3,759** (symbols differ from clang's), and neither
+  `sema2-run` nor `sema2-claims` is in CI.
+- [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
 - [ ] **R24-20 [P] `v++ -c a.c b.c` compiles only the last file, exit status 0**, also when the first
   one has errors: `parse_input_file` in `driver/cmdline.cpp` overwrites `main_file`.
 - [ ] **R24-21 [P] Linking for a target without a link step writes preprocessed text to the output,
@@ -50,44 +51,22 @@ reviewing agent reproduced and nobody repeated.
   strings; `raw_string_next` does.
 - [ ] **R24-24 [P, reviewer] `#embed`: `prefix()`, `suffix()` and `if_empty()` are cut at 256 tokens** without a
   message, so the array is wrong; malformed parameters (`limit(`, `limit(-1)`) drop the directive.
-- [ ] **R24-25 [P] `-Wformat` never warns in C on x86-64**: `format-check.cpp` returns early unless the target is
-  Darwin or AArch64.
 - [ ] **R24-26 [P, reviewer] `--fix` writes the lexer's copy of a file**: a byte order mark becomes spaces and, with
   `-std=c11`, every trigraph is rewritten.  By reading, it overwrites a file changed since it was read.
 - [ ] **R24-27 [P] `v++ -MD a.c -o prog` writes `prog.vcc-0.d`** naming the temporary object, not `prog.d`.
 - [ ] **R24-28 [P, reviewer] `--sysroot` changes the libraries of a link on Linux but not the headers**; aarch64 Linux
   from x86-64 has no system include directories; `@file` works only on a link; `-fPIC -fno-pie` stays PIC.
-- [ ] **R24-29 [P, reviewer] JSON output is invalid when the source is not UTF-8** (SARIF shares the function);
-  `#pragma diagnostic` state is lost after 4,096 changes.
 - [ ] **R24-30 [R] `link-mingw.cpp`: many commas in `-Wl,` write past the argument array.**
 - [ ] **R24-31 [R] Limits passed without a message**: 65,536 line markers, 4,096 `push_macro`, `-MT` of 4,096 bytes,
   messages of 2,048 bytes.
-- [ ] **R24-32 Decide**: `frontend/c/replay.cpp` and `declaration-coverage.cpp` (4,500 lines, only with `VCC_DR=1`):
-  turn on for `vbuild` or delete.  PCH: a suite for `src/test/pch`, or delete (doc/PLAN-pch.md).
-
-**Speed**
 - [ ] **R24-33 [P] C++: symbol pragmas are ignored without a message**, in both analyses: `#pragma GCC visibility`,
   `#pragma weak` and `#pragma redefine_extname`; the symbols come out wrong.  `#pragma clang attribute push` drops
   everything but `target`.
-- [ ] **R24-34 C++ syntax errors reported as unsupported**: `int x = a<3> 4;` gives "does not handle a declaration the
-  parser kept as tokens yet" (`parser/declaration/simple-declaration.cpp`, left over from the first steps).
 - [ ] **R24-35 C++ headers of libstdc++ 15 that fail**: `<iostream>` and 8 others at `-std=c++98`, `<ranges>` and 5
   others at `-std=c++26` (with `-fsema2` also at C++23).  The default analysis cannot generate code for `std::println`;
   `-fsema2` can.
 - [ ] **R24-36 [P] MSVC target: a name the mangler refuses becomes its Itanium name** (templates, special members, vtables,
   RTTI) instead of an error, so it cannot link with cl's objects.  `[[msvc::no_unique_address]]` has no effect.
-- [ ] **R24-37 Modules, coroutine code generation, contracts and reflection** are missing.  sema2 parses and checks a
-  module unit but makes no code for it, and no compiled module interface is written or read, so every import fails.
-- [ ] **R24-38 The C++ prefix path** ignores `-fsema2` and `-fcxx-dump` and bypasses the normal diagnostics output
-  (`driver/compile.cpp`); found by reading.
-- [ ] **R24-39 Pragma lookups scan linearly** (`parser/token-stream.cpp`): many `#pragma pack` cost quadratic time; found by
-  reading.
-- [ ] **R24-40 Dead C++ code**: most of `PreprocessorOptions` (`cplusplus.h`) is filled in and never read since the C++
-  preprocessor went; its helpers in `driver/compile.cpp` too.
-- [ ] **R24-41 Before `sema/` is deleted**, seven of its files must move, because the lexer, parser, driver and
-  preprocessor call them: `intro/diagnostics`, `basic/fundamental-types`, `ext/clang/cpp-attribute`,
-  `ext/clang/feature-checks`, `ext/gnu/attribute`, `pragmas` and `pragma-diagnostic`.
-- [ ] **R24-42 Style**: `codegen/` and `arch/` have no namespace yet, and some of their enumerations are not `enum class`.
 - [ ] **R24-43 [P] x86-64 assembler: immediates and displacements that do not fit are cut silently**
   (`arch/x64/as/gpr.cpp`): `addq $0x7fffffff1,%rax` adds -15; also `cmpq $0x80000000,%rax`, `pushq`, `movq $imm,(mem)`,
   `shll $300`, `movl 0x123456789(%rax)`.  clang refuses them all.  `call 0x1234` jumps inside the section instead of
@@ -96,9 +75,6 @@ reviewing agent reproduced and nobody repeated.
   into a discarded COMDAT group becomes address 0 (arm64 has the check); TPOFF32, DTPOFF32 and 8- and 16-bit relocations
   have no overflow check, and GOTPCRELX is relaxed when the target is over 2 GB away (`arch/x64/ld/relocation.cpp`); a
   mergeable section with relocations loses them (`ld/input-sections.cpp`).
-- [ ] **R24-45 vlink options and hangs**: `-Map` and `--fatal-warnings` are accepted and do nothing (`ld/option-parse.cpp`);
-  `v++ -s` is refused; a linker script whose addresses never settle hangs the link (`ld/link-run.cpp`); an archive not named
-  `.a` is loaded whole.
 - [ ] **R24-46 [P] Objects with very many sections**: from 65,280 sections the ELF writer's count wraps and the object is
   wrong, exit status 0 (`platform/linux/elf.cpp`); the PE linker refuses our own objects above 32,767.  Group headers (ELF)
   and COMDAT lookup (PE) are quadratic: 40,000 groups take 1.78 s, clang 0.14 s.
@@ -106,20 +82,8 @@ reviewing agent reproduced and nobody repeated.
   definition elsewhere is ignored; absolute symbols are dropped (`platform/darwin/macho.cpp`).
 - [ ] **R24-48 vbuild: a command that fails after writing its output counts as done in the next build**
   (`bin/vbuild/build.cpp`); ninja runs it again.  vbuild has no registered test.
-- [ ] **R24-49 vtest: failures that count as passes**: with several suites in one run, a failing suite whose log says
-  "fetch-testsuites" becomes SKIPPED and the exit status is 0 (`suite.cpp`; `vtest --tests` is not affected); nine suites
-  return 0 instead of 77 on a host they cannot run on; tests with PASS_REGULAR_EXPRESSION ignore the exit status.
-- [ ] **R24-50 Tests that never run in CI**: gcc-dg and gcc-execute (no workflow fetches the gcc suite), sema2-run,
-  sema2-claims, vir-diff, the package tests, the runtime library, and the MSVC cross, run and judge jobs (`if: false`).
-  `win64.yml` is off and names a preset and scripts that do not exist.  From the second run a package test passes without
-  using the new v++, since vcpkg skips a port that is already installed.  External suites without a runner: libc-test,
-  csmith, yarpgen, kefir, clang's -verify tests.
 - [ ] **R24-51 port/**: `fault.cpp` replaces `reserve.cpp`'s SIGSEGV handler without calling it (`vtest --record`), so a crash can
   be reported where there is none; `task.cpp` waits forever if no thread can be created; found by reading.
-
-- [ ] **R24-9 [P, reviewer] C++ divides by constants with `div`/`idiv` at `-O2`**: the multiplication
-  recipe is only in the C walker.
-- [ ] **R24-10 [P, reviewer] `delete-loops` is superlinear**: 1,000 loops 0.17 s, 2,000 loops 0.81 s.
 - [ ] **R24-52 [P] Casts to a reference that the default analysis still refuses** and clang accepts: to a known bound from an
   array of unknown bound (`extern const int u[]; (const int (&)[5])u`), `(int (&&)[5])c5` of a const array,
   `(const int *&&)ip`, and `(const int (&)[5])cv5` of a const volatile array.
@@ -133,29 +97,129 @@ reviewing agent reproduced and nobody repeated.
 - [ ] **R24-54 [P] Explicit instantiation instantiates an unsatisfied member defined outside its class**
   (`template <class T> void A<T>::h() requires (sizeof(T) > 9) { T::q(); }  template struct A<int>;`), whose body may be
   invalid for `T`: refused, clang accepts ([temp.explicit]/10).
+- [ ] **R24-62 vlink: a linker script whose addresses never settle hangs the link** (`ld/link-run.cpp`), and an archive not
+  named `.a` is loaded whole.
+- [ ] **R24-68 [P] C on arm64 ignores `#pragma STDC FP_CONTRACT OFF`**: `a * b + c` is still one `fmadd`, so
+  `f(1 + 0x1p-30, 1 - 0x1p-30, -1)` gives `-0x1p-60`, clang 0; `-ffp-contract=off` works
+  (`codegen/vir/lower-value.cpp`; no code reads the pragma in C).  Before R24-71.
+- [ ] **R24-76 [P] The default C++ analysis leaves out the ABI tag of an inline namespace**: with libstdc++ `std::string f()`
+  is `_Z1fv`, clang's `_Z1fB5cxx11v`, so it does not link with clang's or GCC's objects.  sema2 is right.
+- [ ] **R24-77 [P] `__is_target_arch`, `__is_target_os`, `__is_target_vendor` and `__is_target_environment` answer 0** for
+  almost every target (`__is_target_os(linux)` on Linux), so `#if` takes the wrong branch.
+- [ ] **R24-78 [P] C: an initializer after a nested redefinition crashes**: `struct S { struct S { int a; } b; int c; };
+  struct S u = {1};`.  The redefinition is accepted, clang refuses it.
+- [ ] **R24-79 [P] C ignores `#pragma STDC FENV_ACCESS ON`**: `1.0 / 3.0` under it is folded in the default rounding mode.
+- [ ] **R24-80 [P] C: the size of an array type can overflow without an error**: `sizeof(int[1L << 40][1L << 40])` is 0.
+- [ ] **R24-81 [P] sema2: a chain of 20,000 operators (`a + a + ...`) overflows the stack**; 15,000 pass (reviewer).
+  doc/PLAN-robustness.md, R3.
+- [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
+  it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
+
+**Counts as tier 3: missing features and diagnostics**
+
+- [ ] **R24-5 [P, reviewer] `-fno-optimize-sibling-calls` is ignored by `tail-recursion.cpp`**, as are
+  `disable_tail_calls` and `not_tail_called`: seen in `void` functions; a function returning a
+  value kept its call.
+- [ ] **R24-25 [P] `-Wformat` never warns in C on x86-64**: `format-check.cpp` returns early unless the target is
+  Darwin or AArch64.
+- [ ] **R24-29 [P, reviewer] JSON output is invalid when the source is not UTF-8** (SARIF shares the function);
+  `#pragma diagnostic` state is lost after 4,096 changes.
+- [ ] **R24-34 C++ syntax errors reported as unsupported**: `int x = a<3> 4;` gives "does not handle a declaration the
+  parser kept as tokens yet" (`parser/declaration/simple-declaration.cpp`, left over from the first steps).
+- [ ] **R24-37 Modules, coroutine code generation, contracts and reflection** are missing.  sema2 parses and checks a
+  module unit but makes no code for it, and no compiled module interface is written or read, so every import fails.
+- [ ] **R24-38 The C++ prefix path** ignores `-fsema2` and `-fcxx-dump` and bypasses the normal diagnostics output
+  (`driver/compile.cpp`); found by reading.
+- [ ] **R24-45 vlink options**: `-Map` and `--fatal-warnings` are accepted and do nothing (`ld/option-parse.cpp`);
+  `v++ -s` is refused.
+- [ ] **R24-63 The x86-64 kernel with vcc alone.**  It booted Debian on 2026-11-11, linked by another linker and with 25
+  objects by clang: `.code16` and `.code32` (realmode, efi-mixed, the 32-bit vDSO, compat entry), AVX-512 in crypto,
+  `.org` targets.  Open: those objects, linking with vlink, objtool without warnings, and a run on today's commit.
+- [ ] **R24-69 [P, reviewer] Warnings of clang's `-Wall -Wextra` that vcc does not have in C**: `-Wstring-compare`,
+  `-Wsizeof-array-argument`, `-Wsizeof-pointer-div`, `-Wempty-body`, comparisons that are always true, `1 < i < 3`.  15
+  cases of `src/test/onboarding/` carry `known-gap` (the first was reproduced).
+- [ ] **R24-70 [P, reviewer] Matrix types**: no code in the default C++ analysis, refused by sema2; in C `a[1][2]` and the
+  `__builtin_matrix_*` functions are missing.  Also missing in C: `__scoped_atomic_*`, `__builtin_preserve_access_index`.
+- [ ] **R24-83 [P] sema2 accepts an ambiguous conversion that binds a reference**: `S` with `operator T()`, `T` with `T(S)`,
+  `const T &r = s;`.  By value it is refused (reviewer).
+- [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
+- [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
+  `int z = ({ die(); 1; });`.
+- [ ] **R24-86 [P, reviewer] What only the default analysis gets wrong; it goes with the switch to sema2.**  Refused though
+  valid: `B f(B *b) { return *b; }` with a private destructor; a constructor template's specialization before its own
+  definition; explicit instantiation of a member conversion function defined outside the class.  Accepted though invalid:
+  `throw B()` and `new B[3]` with a private destructor; `enable_if` that fails on a conversion function; a static member
+  called through private inheritance; undeclared names in templates never instantiated; `= delete`, `noexcept` or
+  `[[noreturn]]` added by a redeclaration; `static` on a member template outside its class; a friend defined in two
+  classes; a `&&` member called on an lvalue; `offsetof` of a private member.
+- [ ] **R24-87 [P, reviewer] Assembler errors have two level words** (`vcc: error: e.S:2: error: ...`), which editors cannot
+  parse; the VIR parser reads `nsw` on a `call` as `noreturn`, and the verifier accepts `ext.8u` from i64 to i32.
+- What `sema2` lacks before it can be the default: debug information, and the rest of
+  `doc/PLAN-sema2-migration.md`, "Switching".
+
+**Tests** (the gates rest on them: G0)
+
+- [ ] **R24-19 [P] vtest suites ignore `VROOM_WORK`**, while `fetch-testsuites.sh` writes to the main checkout's `work/`.
+- [ ] **R24-49 vtest: failures that count as passes**: with several suites in one run, a failing suite whose log says
+  "fetch-testsuites" becomes SKIPPED and the exit status is 0 (`suite.cpp`; `vtest --tests` is not affected); nine suites
+  return 0 instead of 77 on a host they cannot run on; tests with PASS_REGULAR_EXPRESSION ignore the exit status.
+- [ ] **R24-50 Tests that never run in CI**: gcc-dg and gcc-execute (no workflow fetches the gcc suite), sema2-run,
+  sema2-claims, vir-diff, the package tests, the runtime library, and the MSVC cross, run and judge jobs (`if: false`).
+  `win64.yml` is off and names a preset and scripts that do not exist.  From the second run a package test passes without
+  using the new v++, since vcpkg skips a port that is already installed.  External suites without a runner: libc-test,
+  csmith, yarpgen, kefir, clang's -verify tests.
+- [ ] **R24-75 [R] Checks that went without a replacement**: `ar` against llvm-ar on generated members, vlink's PE output
+  against lld's, no floating-point code under `-mgeneral-regs-only`, generated ABI cases for Windows, one injected error
+  per valid file.  A replacement runs no clang in CI (AGENTS.md).
+
+**Counts as tier 4: speed, clean-up and style**
+
+- [ ] **R24-9 [P, reviewer] C++ divides by constants with `div`/`idiv` at `-O2`**: the multiplication
+  recipe is only in the C walker.
+- [ ] **R24-10 [P, reviewer] `delete-loops` is superlinear**: 1,000 loops 0.17 s, 2,000 loops 0.81 s.
 - [ ] **R24-12 [R] sema2: `symbols_of` and `thunk_symbol`** (`lower/virtual-tables.cpp`) search all made so far.
 - [ ] **R24-13 [R] `slot-colouring.cpp` can take about 256 MB** (1M instructions, 1,024 slots).
-
-**Passes, by reading [R]**
-
 - [ ] **R24-14** `pass-table.cpp`: a stale `opt >= 2` turns zero-fill forwarding off at `-O1`;
   `dead-params-again` does not count what pointer-inductions changed; `factor-sums` may return false
   after a change; the verifier's F1 does not look at vectors in a function without FP registers.
 - [ ] **R24-15** Dead code: `opt/mulconst.cpp`, 15 unused reasons in `vir/failure.h`,
   `VirbuildPassFlagFixedPoint`, `VirPassTargetFacts`, sema2's `context.access_exempt`.
 - [ ] **R24-16** `codegen/gen` has several implementations of some features (atomics, aggregates): one each.
+- [ ] **R24-32 Decide**: `frontend/c/replay.cpp` and `declaration-coverage.cpp` (4,500 lines, only with `VCC_DR=1`):
+  turn on for `vbuild` or delete.  PCH: a suite for `src/test/pch`, or delete (doc/PLAN-pch.md).
+- [ ] **R24-39 Pragma lookups scan linearly** (`parser/token-stream.cpp`): many `#pragma pack` cost quadratic time; found by
+  reading.
+- [ ] **R24-40 Dead C++ code**: most of `PreprocessorOptions` (`cplusplus.h`) is filled in and never read since the C++
+  preprocessor went; its helpers in `driver/compile.cpp` too.
+- [ ] **R24-41 Before `sema/` is deleted**, seven of its files must move, because the lexer, parser, driver and
+  preprocessor call them: `intro/diagnostics`, `basic/fundamental-types`, `ext/clang/cpp-attribute`,
+  `ext/clang/feature-checks`, `ext/gnu/attribute`, `pragmas` and `pragma-diagnostic`.
+- [ ] **R24-42 Style**: `codegen/` and `arch/` have no namespace yet, and some of their enumerations are not `enum class`.
 
-**Missing in sema2 before it can be the default**: debug information, and the rest of
-`doc/PLAN-sema2-migration.md`, "Switching".
+- [ ] **R24-71 [P, reviewer] No fused multiply-add but in C on arm64**: C for x86-64 with FMA and C++ for arm64 emit two
+  operations where clang emits one.
+- [ ] **R24-72 [P, reviewer] arm64: a `double` that lives across a call is in a stack slot, not d8-d15, when unwind tables
+  are on**, as on Linux by default: the frame description of saved d registers is not written (`arch/a64/vir/function.cpp`).
+- [ ] **R24-73 [P, reviewer] Loops the vectorizer leaves scalar**: byte elements, `(double)i` of an `int`, conditional
+  stores, 16-bit multiplication.
+- [ ] **R24-74 arm64 speed, from November, not measured since**: shrink-wrapping when one path alone has a call (about 0.5%
+  of SQLite); FFmpeg took 1.70 times clang's time, worst in mpeg4 encoding and convolution.
+- [ ] **R24-88 [P, reviewer] C: a long constant expression takes about quadratic time**: `int x = 1 + 1 + ...` of 8,000 terms
+  takes seconds, most in `cc::constant_eval`; the C++ front end 0.03 s.
+- [ ] **R24-89 [R] One ELF link at a time in a process** (`link_lock`, `ld/link-entry.cpp`), so `vbuild`'s links wait for each
+  other.
+- [ ] **R24-90 [R] arm64 expands pseudo-instructions twice**, for `-S` (`arch/a64/codegen/print.cpp`) and for `-c` (`obj.cpp`),
+  against the decision on target tables (doc/DECISIONS.md).
+- [ ] **R24-91 No recorded speed of the C++ front end**: the script that measured it is gone.
+- [ ] **R24-64 `src/diag/` below the preprocessor**: a source-map interface in place of `frontend/pp/pp-internal.h`, and the
+  assembler, linker and driver reporting through it (doc/DECISIONS.md).
+- [ ] **R24-65 One registry for the test aids read from the environment** (doc/DECISIONS.md).
+- [ ] **R24-66 `v++ --lint` for C++**, rule by rule, each checked against clang-tidy on this tree; clang-tidy then keeps
+  what vcc cannot check.
+- [ ] **R24-67 sema2: `const T x{}` of nested aggregates** makes an initializer for each of its 2^N members, as clang does,
+  at a dozen times clang's cost.
 
-**Tests**
-
-- [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 25 of 3,759** (symbols differ from clang's), and neither
-  `sema2-run` nor `sema2-claims` is in CI.
-- [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
-- [ ] **R24-19 [P] vtest suites ignore `VROOM_WORK`**, while `fetch-testsuites.sh` writes to the main checkout's `work/`.
-
-**Code that can go** (measured 2026-12-16; line counts are source lines, checked 2026-12-24 to be still there)
+**Code that can go** (tier 4 too; measured 2026-12-16; line counts are source lines, checked 2026-12-24 to be still there)
 
 - [ ] **R24-55 C optimizations on the AST that change no object**, about 2,000 lines: `codegen/opt/sibling-values.cpp`
   with `flow/values`, `tail-borrow.cpp` and the sibling part of `tail.cpp` (keep `em_tail_caller_ok`,

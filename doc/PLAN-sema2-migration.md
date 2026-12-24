@@ -219,7 +219,7 @@ type, `clang::musttail`, `clang::code_align`, register variables.
     (`dcl.spec.auto.postponed-hidden-friend-multi`); a redeclaration whose
     return type is a dependent expression ([temp.over.link]); a signature
     with some dependent expressions ([abi:expressions], four programs).
-- **Wrong symbols** (compile, `sema2-run -O0`, 28 programs after R18): an
+- **Wrong symbols** (compile, `sema2-run -O 0`, 25 programs): an
   alias template written in a signature's expression or qualifier is
   expanded (the model keeps no template-id of an alias there); a constrained
   friend of a class template is written with other levels; closures of
@@ -233,8 +233,7 @@ type, `clang::musttail`, `clang::code_align`, register variables.
   - codegen: an explicit instantiation's constructors and destructors are
     not in clang's C5/D5 comdat groups.
   - declarations: `operator new` with a dependent first parameter is
-    accepted; a second declaration of an aligned typedef-name is refused
-    (`typedef-aligned-class-name`, the one file `sema2-claims` still fails).
+    accepted.
   - names: an `extern "C"` variable declared in two namespaces is two
     entities, [dcl.link]/7 says one (functions and a second definition
     likely too).
@@ -641,9 +640,7 @@ default.
 
 - A call that is a constant expression is folded where clang keeps it at `-O0`
   (`sema2-packed-bit-fields`): the function it calls is then not emitted.
-  30 programs' symbols differ from clang's at `-O0`, most in the mangling
-  of closures, member aliases and constraints; `vtest sema2-run -O 0`
-  lists them.
+  ("Wrong symbols" above counts the programs; `vtest sema2-run -O 0` lists them.)
 
 - An alias template's template-id as a qualifier in a signature
   (`requires(And<Ok<T>...>::value)`, libc++'s `tuple`): clang's symbol names
@@ -657,9 +654,6 @@ default.
   kept for the instantiation holds every argument, so a defaulted one is not
   told from an explicit one.  Also a class template default that only a
   later redeclaration adds is not checked.
-
-One program is rejected: `address_of_temporary` takes the address of an
-rvalue, an error clang lets a flag turn into a warning.
 
 Refused for the Microsoft ABI target, where sema1 has them: exceptions,
 dynamic thread_local variables, `__float128` and some vector and `__int128`

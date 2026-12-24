@@ -23,9 +23,11 @@ one table, `CC_OPTIMIZATIONS` in `src/include/frontend/c/cc.h`.
 | `-Oz` | 2 | as `-O2` without the loop vectorizer (`-fvectorize` turns it on) | yes |
 | `-O3`, `-O4` and up, `-Ofast` | 3 | as `-O2` (clang and GCC 12+ vectorize at `-O2` too) | yes |
 
-`-Os` and `-Oz` also define `__OPTIMIZE_SIZE__`.  The one size-specific choice
-is clang's: `-Oz` runs no loop vectorizer unless `-fvectorize` is given
-(`src/test/asm-shape/x64-vectorize-oz.c`); otherwise their code is `-O2`'s.  `-Ofast` sets the level only: as with
+`-Os` and `-Oz` also define `__OPTIMIZE_SIZE__`.  Two choices are
+size-specific, both clang's and both at `-Oz`: no loop vectorizer unless `-fvectorize` is given
+(`src/test/asm-shape/x64-vectorize-oz.c`), and on x86-64 no `xorps` before a conversion to a float
+or a square root, which keeps it from waiting for its register's old value from `-O1` on
+(`x64_vir_float_wait_break`).  Otherwise their code is `-O2`'s.  `-Ofast` sets the level only: as with
 clang, `-ffast-math` is its own option.  The last `-O` on the command line wins.
 
 ### -O0
@@ -168,7 +170,7 @@ last unmarked one changed the function.
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
 | `increment-sink` | `-O1` | see the options below |
 | `float-extremes` | `-O0` | x86-64: a strict float compare and the select of its operands are `minss` or `maxss` |
-| `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself |
+| `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): an integer's load, a compare's or conversion's, one from another block |
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
 | `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
