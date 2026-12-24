@@ -113,7 +113,7 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
             return found;
     Function *first = unit.entry(s.name).first_method;
     /* (a T has none, but the stand-in core calls a number's on its T) */
-    bool has_own = !parameter || unit.in_prelude(s.at);
+    bool has_own = !parameter || environment.module->in_core;
     for (Function *f = first; f && has_own; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;

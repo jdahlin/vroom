@@ -318,28 +318,11 @@ uint32_t Program::generic_count(const Function &f)
     return count;
 }
 
-bool Program::extends(const Trait &t, const Trait &wanted)
-{
-    if (&t == &wanted)
-        return true;
-    constexpr uint32_t deepest = 100;
-    if (depth > deepest)
-        return false;
-    depth++;
-    bool found = false;
-    for (const Path *super : t.supertraits) {
-        const Trait *of = trait_named(super->last().name);
-        found = found || (of && extends(*of, wanted));
-    }
-    depth--;
-    return found;
-}
-
 bool Program::is_bounded(const Type &parameter, const Trait &t)
 {
     bool found = parameter.self_trait && extends(*parameter.self_trait, t);
     for (const Path *bound : parameter.bounds) {
-        const Trait *of = trait_named(bound->last().name);
+        const Trait *of = unit.trait_of_path(*bound);
         found = found || (of && extends(*of, t));
     }
     return found;
