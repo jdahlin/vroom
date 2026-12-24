@@ -1,3 +1,4 @@
+/* cxx-run-requires: cpu=x86_64, os!=windows */
 /* __builtin_shufflevector in whole registers (codegen/lane-operations.h, LaneOperations::shuffle):
    loads of runs, shuffles inside 128-bit halves, tables; every shape against the lanes one by
    one.  What the CPU lacks is left out. */

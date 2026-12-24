@@ -150,7 +150,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
 | C++ | `cxx-run`, `cxx-sema`, `sema2`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-prefix`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-apple` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
-| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `asm-shape`, `asm-random`, `opt-debug` |
+| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-msvc-cmdline`, `pic` |
 | Debug info | `dwarf`, `cfi`, `debug-info`, `debug-values`, `debug-coverage` |

@@ -62,11 +62,14 @@ bool becomes(State *state, uint32_t q, uint32_t v, uint32_t *r)
     return true;
 }
 
-/* the vector whose lanes the insertions that end in q put back in their places, 0: none */
-uint32_t rebuilt_vector(const State *state, uint32_t q)
+/* the vector whose lanes the insertions that end in q put back in their places, 0: none; only the
+   `size` bytes at `offset` are looked at */
+uint32_t rebuilt_vector(const State *state, uint32_t q, uint32_t offset,
+                        uint32_t size)
 {
     const vir::Function *f = state->f;
-    const uint32_t bytes = lane_bytes(f, q), lanes = 16 / bytes;
+    const uint32_t bytes = lane_bytes(f, q), first = offset / bytes,
+                   end = (offset + size) / bytes;
     std::array<uint32_t, 4> lane = {};
     uint32_t v = q;
 
@@ -76,12 +79,14 @@ uint32_t rebuilt_vector(const State *state, uint32_t q)
             lane[insert.c] = insert.b;
         v = bits_of(state, insert.a);
     }
+    const bool splat =
+        f->insns[v].op == vir::Op::Vsplat && lane_bytes(f, v) == bytes;
     uint32_t whole = 0;
-    if (f->insns[v].op != vir::Op::Vsplat || lane_bytes(f, v) != bytes)
+    if (!splat)
         whole = whole_of(state, v); /* (it has the lanes not inserted) */
-    for (uint32_t i = 0; i < lanes; i++) {
+    for (uint32_t i = first; i < end; i++) {
         uint32_t scalar = lane[i];
-        if (!scalar && whole)
+        if (!scalar && !splat)
             continue;
         if (!scalar)
             scalar = f->insns[v].a;
@@ -95,6 +100,33 @@ uint32_t rebuilt_vector(const State *state, uint32_t q)
         whole = vector;
     }
     return whole;
+}
+
+/* q takes a lane out of a vector put together from narrower ones: where all of those that it reads
+   are one vector's own, in their places, it reads that vector (two floats of a point, joined) */
+bool wide_lane_simplify(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const uint32_t cast = state->resolve(in.a), size = vir::type_size(in.type);
+
+    if (f->insns[cast].op != vir::Op::Bitcast || state->use_counts[cast] != 1)
+        return false;
+    const uint32_t v = state->resolve(f->insns[cast].a);
+    if (f->insns[v].op != vir::Op::Vinsert || lane_bytes(f, v) >= size)
+        return false;
+    const uint32_t whole = rebuilt_vector(state, v, in.b * size, size);
+    if (!whole)
+        return false;
+    use_count_increment(state, whole);
+    if (f->insns[whole].type == f->insns[cast].type) {
+        use_count_decrement(state, cast);
+        f->insns[q].a = whole;
+        return true;
+    }
+    use_count_decrement(state, v);
+    f->insns[cast].a = whole;
+    return true;
 }
 
 /* the bitwise operation a vector instruction is, in x86's code or VIR's own */
@@ -221,9 +253,11 @@ bool lanes_simplify(State *state, uint32_t q, uint32_t *r)
         f->insns[in.a].type == vir::Type::I16x8)
         return false;
     if (in.op == vir::Op::Vinsert) {
-        const uint32_t whole = rebuilt_vector(state, q);
+        const uint32_t whole = rebuilt_vector(state, q, 0, 16);
         return whole && becomes(state, q, whole, r);
     }
+    if (wide_lane_simplify(state, q))
+        return true;
     const uint32_t v = bits_of(state, in.a);
     const vir::Insn from = f->insns[v];
     if (lane_bytes(f, v) != vir::type_size(in.type) ||

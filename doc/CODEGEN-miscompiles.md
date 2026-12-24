@@ -42,11 +42,27 @@ Template:
 |---|---|---|
 | Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
 | A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
-| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store) | open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane) | slots: `vtest vir-slots`; other shapes open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 A lane of a splat becomes a lane of another vector
+- **Symptom**: none in a project; the first full run of `vtest vir-slots`, before it reached main.
+- **Reduced**: `r = {b, b}; r[0] = a[0];` gave `a`, so `r[1]` was `a[1]`.
+- **Root cause**: `rebuilt_vector` (`vir/pass/simplify/lanes.cpp`) finds the vector whose lanes are
+  put back in their places.  One variable meant both "the vector that has the lanes not inserted"
+  and "the vector found so far".  When lane 0 came from `a`, lane 1, which was the splat's, was
+  taken for one `a` already had.
+- **Why nothing caught it**: the fixtures of the rule had splats whose lanes all come from one
+  vector, or an insert in the first lane checked.  No function of the suites has the pattern.
+- **Fix and test**: the commit that adds this entry;
+  `vir/pass/simplify/keep-never-splat-lane-of-another.vir` and `vtest vir-slots --full`, which
+  found it (unit 17), fail without the fix.  No C++ program is known to reach it:
+  `cxx/run/splat-lane.cpp` has the source forms and passed before as well.
+- **Class**: A (a fact the loop relied on, that the base was no splat, was not recorded).
+- **Structure**: random programs per pass (`vir-slots`); none known for the rule itself.
 
 ### 2026-12-24 A store is lost when two objects are filled in turn
 - **Symptom**: none in a project; found while extending the pass, before it reached main.
@@ -67,7 +83,7 @@ Template:
   `change-nested.vir`.
 - **Class**: B (which stores form a group was decided twice, by the search and by the rewrite).
 - **Structure**: one description of a group (`Filling`), made by the search and used by the
-  rewrite; and random slot programs, which find the old bug in 12 of 4,800 functions.
+  rewrite; and random slot programs (`vtest vir-slots`), which find the old bug.
 
 ### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
 - **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at
