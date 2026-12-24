@@ -850,6 +850,15 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
                                b->integer(vir::Type::I64, by), false, false));
             return true;
         }
+        case ConversionKind::BitCast: {
+            /* [bit.cast]/1: the bytes of the operand */
+            Address from;
+            if (!object_bytes(n.as<SemanticNode::Kind::Conversion>().operand(),
+                              from))
+                return false;
+            b->copy(x.at, x.align, from.at, from.align, a.size_of_type(n.type));
+            return true;
+        }
         case ConversionKind::LvalueToRvalue: {
             const SemanticNode &object =
                 node(n.as<SemanticNode::Kind::Conversion>().operand());

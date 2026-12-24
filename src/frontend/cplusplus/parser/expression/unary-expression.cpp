@@ -116,7 +116,7 @@ NodeIndex Parser::unary_expression()
         }
         bool type = false;
         if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
-            type = parenthesized_type_id(false);
+            type = parenthesized_type_id(false, true);
             if (failed())
                 return 0;
         }
@@ -136,7 +136,7 @@ NodeIndex Parser::unary_expression()
         add_token();
         if (!at(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' after alignof", "expr.alignof");
-        if (!parenthesized_type_id(false)) {
+        if (!parenthesized_type_id(false, true)) {
             if (failed())
                 return 0;
             /* [ext:gnu_alignof_expression] the alignment of the

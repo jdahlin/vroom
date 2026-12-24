@@ -246,6 +246,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         ScopedValue<uint32_t> position(
             default_argument_from_end,
             static_cast<uint32_t>(signature(f).parameter_count() - i));
+        ScopedValue around(default_argument_lambdas, lambdas.size());
         ScopedValue<unsigned> recording(default_argument_unevaluated,
                                         unevaluated);
         ScopedValue<unsigned> recording_substitution(

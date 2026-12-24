@@ -1238,7 +1238,7 @@ SemanticAnalysis::member_templates_of(Optional<sema::Declared> e) const
 }
 
 void SemanticAnalysis::function_template_overloads(
-    Optional<sema::Declared> held, OwnedArray<TemplateRef> &out) const
+    Optional<sema::Declared> held, OwnedArray<TemplateRef> &out)
 {
     out.clear();
     if (!held)
@@ -1258,10 +1258,35 @@ void SemanticAnalysis::function_template_overloads(
     /* the templates the held entity, or one it shadows, holds */
     const RecordChains &chains = held_templates();
     for (Optional<sema::Declared> h = held; h;
-         h = declared_or_none(entity_table[h].details().using_shadow_of))
-        for (uint32_t i = chains.first(index_of(h)); i; i = chains.after(i))
-            if (usable(i))
+         h = declared_or_none(entity_table[h].details().using_shadow_of)) {
+        const size_t own = out.size();
+        for (uint32_t i = chains.first(index_of(h)); i; i = chains.after(i)) {
+            if (!usable(i))
+                continue;
+            /* [namespace.udecl]/14: a member function template of the class
+               hides a base's a using-declaration before it introduced with
+               the same name, parameter-type-list, qualifiers and
+               template-head */
+            const FunctionTemplate introduced =
+                function_templates[TemplateRef::from_number(i)];
+            bool hidden = false;
+            for (size_t k = 0; k < own; k++) {
+                const FunctionTemplate &f = function_templates[out[k]];
+                hidden =
+                    hidden ||
+                    (entity_table[f.entity].enclosing !=
+                         entity_table[introduced.entity].enclosing &&
+                     entity_table[f.entity].same_qualifiers(
+                         entity_table[introduced.entity]) &&
+                     equivalent_template(f, introduced.declaration,
+                                         introduced.first_parameter,
+                                         introduced.parameter_count,
+                                         entity_table[introduced.entity].type));
+            }
+            if (!hidden)
                 out.append(TemplateRef::from_number(i));
+        }
+    }
     /* and the namespace's of that name, over its inline namespaces */
     if (in_ns) {
         templates_by_identifier.update(function_templates,

@@ -1635,9 +1635,9 @@ AnalysisResult SemanticAnalysis::deduced_class(
     /* a declarator's initializer, or a functional cast's T ( ... ) or
        T { ... } */
     InitializerParts parts;
-    if (!value)
+    if (n && !value)
         parts = InitializerParts(n);
-    if (!parts && !lone_argument && !value)
+    if (n && !parts && !lone_argument && !value)
         parts = InitializerParts::after(n, 1);
     if (lone_argument) {
         /* [temp.arg.nontype]/1: a template argument for a parameter of a
@@ -1719,46 +1719,30 @@ AnalysisResult SemanticAnalysis::deduced_class(
             type_table[arguments[0].type.unqualified()];
         if (argument.kind == Type::Kind::ClassType &&
             class_template_of(declared_or_none(argument.entity)) == ct) {
-            /* only a function parameter: another argument may be a
+            /* a function parameter, or in a function whatever is of a type
+               that depends on nothing: another argument may be a
                template's, whose explicit instantiation is analysed after
                its point of instantiation ([temp.point]) */
             Optional<sema::Declared> named = arguments[0].entity;
-            /* (or a prvalue, whose class is made where it is) */
-            /* (not in a function template or a specialization, whose
-               arguments may be dependent) */
-            bool made = !named && function_state.active &&
-                        !entity_table[function_state.function].instantiation &&
-                        arguments[0].category == ValueCategory::Prvalue;
-            /* (in a specialization's own body, an expression of a type
-               that depends on nothing is what it is) */
-            /* (a glvalue: a prvalue there may be a deduction of a
-               template's own definition, analysed with it) */
-            if (!named && function_state.active && instantiation_depth &&
-                arguments[0].category != ValueCategory::Prvalue &&
-                entity_table[function_state.function].instantiation &&
-                !depends_on_template_parameter(arguments[0].type))
+            const bool prvalue =
+                arguments[0].category == ValueCategory::Prvalue;
+            const bool specialization =
+                function_state.active &&
+                entity_table[function_state.function].instantiation;
+            /* (a prvalue there may be a deduction of a template's own
+               definition, analysed with it: its class is complete) */
+            bool made = function_state.active &&
+                        !depends_on_template_parameter(arguments[0].type) &&
+                        (!specialization || !prvalue ||
+                         entity_table[argument.entity].defined);
+            /* (a prvalue, whose class is made where it is) */
+            if (!named && function_state.active && !specialization && prvalue)
                 made = true;
             /* (a template argument of the template's own specialization,
                a template parameter object among them: Name in
                template <StringLiteral Name> ... W<Name>, deduced as
                StringLiteral x = Name;) */
             if (lone_argument)
-                made = true;
-            /* (a prvalue of a complete specialization in a specialization's
-               body, a call's result: ArrayRef x = f(); in a member of a
-               class template's specialization) */
-            if (!made && function_state.active && instantiation_depth &&
-                arguments[0].category == ValueCategory::Prvalue &&
-                entity_table[argument.entity].defined &&
-                !depends_on_template_parameter(arguments[0].type))
-                made = true;
-            /* (an object of a specialization, in a function that is no
-               template's: the class is the argument's whatever names it, a
-               variable, a member, a call's result) */
-            if (!made && function_state.active &&
-                !entity_table[function_state.function].instantiation &&
-                !instantiation_depth &&
-                !depends_on_template_parameter(arguments[0].type))
                 made = true;
             if (!made &&
                 (!named ||
@@ -1816,8 +1800,18 @@ AnalysisResult SemanticAnalysis::deduced_class(
                 }
             }
         }
+        /* [over.match.list]/1: nor for an empty list, where a guide takes no
+           argument */
+        bool takes_none = false;
+        for (TemplateRef guide : group) {
+            const FunctionTemplate &g = function_templates[guide];
+            const struct Type &of =
+                type_table[entity_table[g.entity].type.unqualified()];
+            takes_none =
+                takes_none || of.parameter_count == g.default_arguments;
+        }
         SyntaxElement list;
-        if (!copy_list)
+        if (!copy_list && !(arguments.empty() && takes_none))
             list = parts.braced_list();
         if (list) {
             ExpressionMeaning braced_arg;
@@ -1827,6 +1821,17 @@ AnalysisResult SemanticAnalysis::deduced_class(
                 VTRY(b_added,
                      template_candidates(n, group, {&braced_arg, 1}, candidates,
                                          first_arguments, all, none_value, {}));
+                /* /1.1: "the candidate functions are the initializer-list
+                   constructors ([dcl.init.list]) of the class T" */
+                uint32_t kept = 0;
+                for (size_t i = 0; i < candidates.size(); i++) {
+                    if (!takes_initializer_list(candidates[i].type))
+                        continue;
+                    candidates[kept] = candidates[i];
+                    first_arguments[kept++] = first_arguments[i];
+                }
+                candidates.resize(kept);
+                first_arguments.resize(kept);
                 if (!candidates.empty()) {
                     call_args.append(braced_arg);
                     used_braced = true;
@@ -2460,8 +2465,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 return not_supported_because(
                     n, "temp.mem",
                     "a call naming a member through an ambiguous base class");
+            /* ([expr.prim.lambda.capture]/7: static members alone name no
+               *this, which a generic lambda has not captured then) */
             ExpressionMeaning object;
-            bool has_object = related && has_this_object();
+            bool has_object = related && has_this_object() &&
+                              names_nonstatic_member(held.value());
             if (has_object)
                 VTRY_SET(r, this_object(n.first_token(), object));
             OwnedArray<ExpressionMeaning> early;

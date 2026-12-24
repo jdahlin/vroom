@@ -2025,6 +2025,15 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
             failed.value() = true;
             return AnalysisResult::WellFormed;
         }
+        /* ([temp.deduct.type]/5: a pattern that names the pack in non-deduced
+           contexts only, const type_identity_t<T> &...: the pack is empty
+           ([temp.arg.explicit]/4), so the function has no parameter for this
+           argument) */
+        if (!one_set[fpack] && failed && elements.empty() &&
+            !deduces_parameter_from(p, first_deducible)) {
+            failed.value() = true;
+            return AnalysisResult::WellFormed;
+        }
         if (!one_set[fpack])
             return not_supported_because(at, "temp.deduct.call",
                                          "a function parameter pack element "

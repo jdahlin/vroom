@@ -8138,7 +8138,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 fundamental_type_is_integral(from) &&
                 !enumeration->holds(integer_value(tokens.files.behavior, from,
                                                   kept_of(from, v))))
-                return CONST_NOT_CONSTANT;
+                return CONST_NOT_CONSTANT_RULE;
         }
         return evaluate_conversion(
             v, evaluated_type(semantics[conversion_node.operand()].type), to);

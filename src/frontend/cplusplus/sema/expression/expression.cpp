@@ -114,7 +114,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         m.evaluation = Constness::Unknown;
     if ((k == Type::Kind::Atomic &&
          (m.category == ValueCategory::Prvalue ||
-          (!atomic_value_type(m.type) && !atomic_class_value_type(m.type)))) ||
+          (!atomic_value_type(m.type) && !atomic_moved_value_type(m.type)))) ||
         (k == Type::Kind::BitInt &&
          type_table[m.type.unqualified()].bound > 64) ||
         (k == Type::Kind::ExtVector &&

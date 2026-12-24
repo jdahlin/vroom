@@ -1593,9 +1593,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         bool constant = false;
         VTRY_SET(r, constant_expression(at, m, constant));
         if (!constant)
-            return not_supported_because(
-                at, "temp.arg.nontype",
-                "an enumeration argument that is not a constant expression");
+            return not_a_constant_expression(at);
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
         out.value = m.value;

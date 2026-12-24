@@ -1243,6 +1243,10 @@ class Emitter
     Value atomic_operand(SemanticIndex item, Scalar to);
     Value atomic_extremum(const Place &p, Value operand, bool larger,
                           Scalar held, Value &stored);
+    Value atomic_library_call(const SemanticNode &n, Runtime helper,
+                              QualifiedType held, bool by_address,
+                              bool initialization,
+                              Optional<const Address &> into);
     Value atomic_builtin(const SemanticNode &n, Name name,
                          Optional<const Address &> into, bool &handled);
     bool va_list_record(QualifiedType t) const;

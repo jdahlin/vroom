@@ -1065,7 +1065,11 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
                 leave_instantiation(context);
             }
         }
-        return !contains_placeholder(signature(e).result());
+        const bool deduced = !contains_placeholder(signature(e).result());
+        /* (a definition outside the class may have been another overload's
+           of the name) */
+        if (deduced || !taken.member_definition)
+            return deduced;
     }
     return false;
 }

@@ -45,7 +45,7 @@ SyntaxElement without_parentheses(SyntaxElement e)
 
 } // namespace
 
-bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
+bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out)
 {
     /* (the name of N::f, the one qualified form named_function_set takes:
        an argument's overload set is kept as its name's token) */
@@ -126,8 +126,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
 
 /* [expr.prim.id.qual]: ::f or ::operator new[], the global namespace
    (entity 0) nominated by a nested-name-specifier of the one `::` */
-bool SemanticAnalysis::global_function_set(SyntaxElement id,
-                                           FunctionSet &out) const
+bool SemanticAnalysis::global_function_set(SyntaxElement id, FunctionSet &out)
 {
     if (id.is_identifier())
         return scoped_function_set({}, id.token(), out);
@@ -150,8 +149,7 @@ bool SemanticAnalysis::global_function_set(SyntaxElement id,
     return scoped_function_set({}, keyword, out);
 }
 
-bool SemanticAnalysis::named_function_set(SyntaxElement e,
-                                          FunctionSet &out) const
+bool SemanticAnalysis::named_function_set(SyntaxElement e, FunctionSet &out)
 {
     auto name = without_parentheses(e);
     if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
@@ -262,7 +260,7 @@ bool SemanticAnalysis::is_scope_operator_before(TokenIndex at) const
 
 bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
                                                     size_t count, TokenIndex at,
-                                                    FunctionSet &out) const
+                                                    FunctionSet &out)
 {
     sema::Scope scope = global_scope();
     for (size_t i = 0; i < count; i++) {
@@ -294,8 +292,7 @@ sema::Declared SemanticAnalysis::named_scope(sema::Declared e) const
 }
 
 bool SemanticAnalysis::qualified_function_set(TokenIndex qualifier,
-                                              TokenIndex at,
-                                              FunctionSet &out) const
+                                              TokenIndex at, FunctionSet &out)
 {
     LookupResult scope =
         lookup_unqualified(tokens.identifier(qualifier), LookupFilter::Any);
@@ -305,8 +302,7 @@ bool SemanticAnalysis::qualified_function_set(TokenIndex qualifier,
 }
 
 bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
-                                           TokenIndex at,
-                                           FunctionSet &out) const
+                                           TokenIndex at, FunctionSet &out)
 {
     if (!is_class_entity(index_of(c_declared)) && !is_namespace(c_declared))
         return false;
@@ -345,7 +341,7 @@ bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
 }
 
 bool SemanticAnalysis::overload_set_operand(SyntaxElement e,
-                                            ExpressionMeaning &m) const
+                                            ExpressionMeaning &m)
 {
     FunctionSet set;
     if (!named_function_set(e, set))
@@ -357,7 +353,7 @@ bool SemanticAnalysis::overload_set_operand(SyntaxElement e,
 
 bool SemanticAnalysis::function_target(
     QualifiedType target, QualifiedType &ft,
-    Optional<Optional<sema::Class> &> member_class) const
+    Optional<Optional<sema::Class> &> member_class)
 {
     if (member_class)
         member_class.value() = {};
@@ -744,21 +740,24 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
 /*
  * [over.ics.scs]: an overload set converts to a parameter of function
  * pointer or function reference type when [over.over] finds one function
- * for it, by an Exact Match; to a parameter of another type (a class's
- * constructors take it by a conversion not analysed), not at all.
+ * for it, by an Exact Match; to one of class type by a converting
+ * constructor that takes such a parameter ([over.ics.user]), where
+ * user_defined conversions are considered; to another, not at all.
  */
-SemanticAnalysis::ConversionSequence
-SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
-                                        QualifiedType parameter)
+SemanticAnalysis::ConversionSequence SemanticAnalysis::overload_set_sequence(
+    const ExpressionMeaning &a, QualifiedType parameter, bool user_defined)
 {
     ConversionSequence s;
     QualifiedType ft;
-    const struct Type &p = type_table[parameter.unqualified()];
-    if (p.kind == Type::Kind::ClassType ||
-        depends_on_template_parameter(parameter)) {
+    const struct Type p = type_table[parameter.unqualified()];
+    if (depends_on_template_parameter(parameter)) {
         s.kind = ConversionSequence::Form::Unknown;
-        if (p.kind == Type::Kind::ClassType)
-            s.user_defined_if_viable = true;
+        return s;
+    }
+    if (type_table[referenced_type(parameter).unqualified()].kind ==
+        Type::Kind::ClassType) {
+        if (user_defined)
+            return user_defined_conversion(a, parameter, false);
         return s;
     }
     Optional<sema::Class> member_class;
@@ -787,8 +786,6 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
             if (referred != Type::Kind::Fundamental &&
                 referred != Type::Kind::Enumeration)
                 s.kind = ConversionSequence::Form::Unknown;
-            if (referred == Type::Kind::ClassType)
-                s.user_defined_if_viable = true;
         }
         return s;
     }
@@ -868,9 +865,27 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
          tr.kind == Type::Kind::RvalueReference) &&
         (is_pointer(tr.operand) || is_member_pointer(tr.operand)))
         target = tr.operand;
-    if (!function_target(target, ft, member_class))
-        return expression(e, m);
     FunctionSet set;
+    if (!function_target(target, ft, member_class)) {
+        /* [over.match.copy]: an object of class type, by the converting
+           constructor that takes a function of the set */
+        if (type_table[referenced_type(target).unqualified()].kind ==
+                Type::Kind::ClassType &&
+            named_function_set(e, set)) {
+            ExpressionMeaning named;
+            named.overload_name = set.at;
+            const ConversionSequence s =
+                user_defined_conversion(named, target, false);
+            if (s.kind == ConversionSequence::Form::UserDefined &&
+                !s.ambiguous) {
+                const CheckedSpan<const QualifiedType> parameters =
+                    type_table.parameters(
+                        entity_table[s.function].type.unqualified());
+                return target_expression(e, parameters[0], m);
+            }
+        }
+        return expression(e, m);
+    }
     if (!named_function_set(e, set)) {
         if (!member_class) {
             bool handled = false;

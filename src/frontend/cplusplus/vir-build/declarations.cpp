@@ -211,7 +211,9 @@ bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
     uint32_t requested = 0;
     if (e)
         requested = a.entity_table[*e].details().alignment;
-    if (in_memory(t) || k == Type::Kind::Array) {
+    const bool atomic_object =
+        k == Type::Kind::Atomic && in_memory(record(t).operand);
+    if (in_memory(t) || atomic_object || k == Type::Kind::Array) {
         uint64_t size = a.size_of_type(t);
         /* [ext:gnu_zero_length_array] an object of no bytes */
         /* (also a class, complete here, of only such arrays) */
