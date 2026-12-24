@@ -55,7 +55,7 @@ bool becomes(State *state, uint32_t q, uint32_t v, uint32_t *r)
         return false;
     }
     use_count_decrement(state, in.a);
-    if (in.op == vir::Op::Vinsert)
+    if (in.op == vir::Op::Vinsert || in.op == vir::Op::Vjoin)
         use_count_decrement(state, in.b);
     use_count_increment(state, v);
     in = vir::Insn{.op = vir::Op::Bitcast, .type = in.type, .a = v};
@@ -98,6 +98,29 @@ uint32_t rebuilt_vector(const State *state, uint32_t q)
 }
 
 } // namespace
+
+/* a half of two joined halves is that half; the halves of one vector joined are the vector */
+bool halves_simplify(State *state, uint32_t q, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const vir::Insn first = f->insns[whole_of(state, in.a)];
+
+    if (in.op == vir::Op::Vhalf) {
+        if (first.op != vir::Op::Vjoin)
+            return false;
+        uint32_t half = first.a;
+        if (in.b)
+            half = first.b;
+        return becomes(state, q, state->resolve(half), r);
+    }
+    const vir::Insn second = f->insns[whole_of(state, in.b)];
+    if (first.op != vir::Op::Vhalf || second.op != vir::Op::Vhalf || first.b ||
+        !second.b)
+        return false;
+    const uint32_t whole = whole_of(state, first.a);
+    return whole == whole_of(state, second.a) && becomes(state, q, whole, r);
+}
 
 bool lanes_simplify(State *state, uint32_t q, uint32_t *r)
 {

@@ -257,6 +257,10 @@ enum class Op : uint8_t {
     Vshuffle =
         111, /* x86-64: 16 bytes of a and b; c is [the 16 choices, 4 to a word] in extra:
                 0-31 a byte of a then b, 32 zero (include/vir/byte-shuffle.h) */
+    Vjoin =
+        112, /* x86-64: a vector of 32 or 64 bytes: a its low half, b its high one */
+    Vhalf =
+        113, /* x86-64: the low (b 0) or high (b 1) half of the wider vector a */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -756,7 +760,9 @@ enum {                     /* operand kinds (a, b, c) */
        VirOperandKindElem, /* a value of the result's lane type (vsplat) */
        VirOperandKindVred, /* the integer vector whose lanes have the result's type (vreduce) */
        VirOperandKindVlanes, /* vector whose element type is the scalar result */
-       VirOperandKindMulti,  /* a value of type multi (proj) */
+       VirOperandKindVnarrow, /* a vector of half the result's bytes (vjoin) */
+       VirOperandKindVwide,   /* a vector of twice the result's bytes (vhalf) */
+       VirOperandKindMulti,   /* a value of type multi (proj) */
        VirOperandKindBitc, /* bitcast: i32 for f32, f32 for i32, i64 for f64, f64 for i64 */
        VirOperandKindImm, /* an immediate */
        VirOperandKindBlk, /* a block id */

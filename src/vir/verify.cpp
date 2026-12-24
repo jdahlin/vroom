@@ -114,6 +114,12 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
         return vir::type_is_vector(rty) && ty == vir::type_vector_float(rty);
     case vir::VirOperandKindVlanes:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty;
+    case vir::VirOperandKindVnarrow:
+        return vir::type_is_vector(ty) &&
+               2 * vir::type_size(ty) == vir::type_size(rty);
+    case vir::VirOperandKindVwide:
+        return vir::type_is_vector(ty) &&
+               vir::type_size(ty) == 2 * vir::type_size(rty);
     case vir::VirOperandKindVred:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty &&
                ty == vir::type_vector_integer(ty);
@@ -598,7 +604,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         (op == vir::Op::Vextract &&
          in->b >= (in->type == vir::Type::I32 || in->type == vir::Type::F32
                        ? 4u
-                       : 2u))) {
+                       : 2u)) ||
+        (op == vir::Op::Vhalf && in->b > 1)) {
         vir::verify_fail(v, "T2", b, i, "%s: lane index out of range",
                          oi->name);
         return;

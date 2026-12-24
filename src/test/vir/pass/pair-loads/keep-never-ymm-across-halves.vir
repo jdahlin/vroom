@@ -1,7 +1,7 @@
 ; FORMAT: diff
 -; PASSES: canon,pair-loads
 -; CHANGES: no
--; 32 bytes stored as two vectors of 16: no 32-byte insert in VIR
+-; 32 bytes in the middle of a zmm
 vir 1
 target x86_64-linux
 -sig %s = (int, int) -> none
@@ -9,14 +9,13 @@ target x86_64-linux
 +sig %s0 = (int, int) -> none
 +
 +func @f %s0 {
-  slot $0 size 32 align 16
+  slot $0 size 64 align 64
 b0:
   v0:ptr = param 0.0
   v1:ptr = param 1.0
-  v2:f32x4 = load.4 v0
-  store.4 $0, v2
-  store.4 $0+16, v2
-  v3:i64x4 = load.8 $0
+  v2:i64x8 = load.8 v0
+  store.8 $0, v2
+  v3:i64x4 = load.8 $0+16
   store.8 v1, v3
   ret
 }

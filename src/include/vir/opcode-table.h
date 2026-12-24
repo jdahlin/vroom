@@ -320,6 +320,13 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Vextract, "vextract", vir::VirFormStd,
                    vir::VirTypeMaskI | vir::VirTypeMaskF, Vlanes, Imm, None, 0,
                    vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::Vjoin, "vjoin", vir::VirFormStd,
+                   vir::VirTypeMaskWide, Vnarrow, Vnarrow, None, 0,
+                   vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::Vhalf, "vhalf", vir::VirFormStd,
+                   vir::VirTypeMaskVec | vir::VirTypeMaskI16x8 |
+                       vir::VirTypeMaskI64x4,
+                   Vwide, Imm, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::X86, "x86", vir::VirFormStd,
                    vir::VirTypeMaskVec | vir::VirTypeMaskI |
                        vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide,

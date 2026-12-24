@@ -1555,6 +1555,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Vinsert:
         rewritten = lanes_simplify(state, q, r);
         break;
+    case vir::Op::Vjoin:
+    case vir::Op::Vhalf:
+        rewritten = halves_simplify(state, q, r);
+        break;
     case vir::Op::
         Store: { /* only the low bytes go to memory: not their extension, nor a
                               truncation to more */

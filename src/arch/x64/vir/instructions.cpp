@@ -2829,6 +2829,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_text_append(context, text.data());
         return;
     }
+    case vir::Op::Vjoin:
+        x64_vir_join_lower(context, i, d, a, c);
+        return;
+    case vir::Op::Vhalf:
+        x64_vir_half_lower(context, i, d, a);
+        return;
     case vir::Op::Vextract: {
         std::array<char, 160> text;
         if (!i->b) { /* (the register's low lane is the scalar) */

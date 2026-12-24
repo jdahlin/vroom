@@ -554,6 +554,52 @@ static void vector_move(X64VirContext *context, int from, int to)
         vector_text(context, "movaps", from, to);
 }
 
+/* d = the vector whose low half is low and whose high one is high (vjoin).  The half's register is
+   named at its own width: what lies above it is not part of the value */
+VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int low, int high)
+{
+    std::array<char, 96> text = {};
+
+    if (i->type == vir::Type::I64x8)
+        snprintf(text.data(), sizeof text,
+                 "\tvinserti64x4\t$1, %%ymm%d, %%zmm%d, %%zmm%d\n",
+                 x64_vector_index(high), x64_vector_index(low),
+                 x64_vector_index(d));
+    else
+        snprintf(text.data(), sizeof text,
+                 "\tvinsertf128\t$1, %%xmm%d, %%ymm%d, %%ymm%d\n",
+                 x64_vector_index(high), x64_vector_index(low),
+                 x64_vector_index(d));
+    x64_vir_text_append(context, text.data());
+}
+
+/* d = the low or the high half of a (vhalf) */
+VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int a)
+{
+    std::array<char, 96> text = {};
+    const bool of_zmm = i->type == vir::Type::I64x4;
+
+    if (!i->b && d == a)
+        return; /* (the register's low half is the value) */
+    if (!i->b && of_zmm)
+        snprintf(text.data(), sizeof text, "\tvmovdqu64\t%%zmm%d, %%zmm%d\n",
+                 x64_vector_index(a), x64_vector_index(d));
+    else if (!i->b)
+        snprintf(text.data(), sizeof text, "\tvmovaps\t%%xmm%d, %%xmm%d\n",
+                 x64_vector_index(a), x64_vector_index(d));
+    else if (of_zmm)
+        snprintf(text.data(), sizeof text,
+                 "\tvextracti64x4\t$1, %%zmm%d, %%ymm%d\n", x64_vector_index(a),
+                 x64_vector_index(d));
+    else
+        snprintf(text.data(), sizeof text,
+                 "\tvextractf128\t$1, %%ymm%d, %%xmm%d\n", x64_vector_index(a),
+                 x64_vector_index(d));
+    x64_vir_text_append(context, text.data());
+}
+
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b)
 {

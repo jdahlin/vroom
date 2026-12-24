@@ -154,6 +154,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
         return true;
     case vir::Op::Vinsert:
     case vir::Op::Vextract:
+    case vir::Op::Vjoin:
+    case vir::Op::Vhalf:
     case vir::Op::Vshuffle:
     case vir::Op::Vconst:
     case vir::Op::Vsplat:

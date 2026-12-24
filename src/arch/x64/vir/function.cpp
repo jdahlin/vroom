@@ -153,6 +153,8 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         case vir::Op::X86Dot:
         case vir::Op::Vsplat:
         case vir::Op::Vconst:
+        case vir::Op::Vjoin:
+        case vir::Op::Vhalf:
         case vir::Op::Vbitsel:
         case vir::Op::X86Gather:
         case vir::Op::X86:

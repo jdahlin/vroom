@@ -116,6 +116,10 @@ VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
                                         const vir::Insn *i, int d);
 /* a vshuffle: the one or two instructions of its form (vir/byte-shuffle.h) */
+VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int low, int high);
+VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int a);
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b);
 /* a vconst: loaded from the function's vector constants */

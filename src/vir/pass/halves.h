@@ -101,6 +101,16 @@ struct HalfBuilder {
             v = insn(vir::Op::Vinsert, made, v, high, 1);
         return as(v, type);
     }
+    /* two halves of 16 or 32 bytes as one vector */
+    uint32_t vector_joined(uint32_t low, uint32_t high, vir::Type type) const
+    {
+        const vir::Insn x = ed->f->insns[low], y = ed->f->insns[high];
+
+        if (x.op == vir::Op::Vhalf && y.op == vir::Op::Vhalf && !x.b && y.b &&
+            ed->resolve(x.a) == ed->resolve(y.a))
+            return ed->resolve(x.a);
+        return insn(vir::Op::Vjoin, type, low, high, 0);
+    }
     /* `type`, narrower than the piece it is read from, at `offset` in it */
     uint32_t part(uint32_t v, vir::Type type, int64_t offset) const
     {
@@ -111,8 +121,19 @@ struct HalfBuilder {
             vector = vir::Type::F32x4;
         else if (type == vir::Type::I32)
             vector = vir::Type::I32x4;
+        /* (of a vector of more than 16 bytes, the half it is in first) */
+        for (uint32_t size = vir::type_size(ed->f->insns[v].type);
+             size > 16 && size > vir::type_size(type); size /= 2) {
+            vir::Type half = vir::Type::I64x4;
+            if (size == 32)
+                half = vir::Type::I64x2;
+            v = insn(vir::Op::Vhalf, half, v, offset >= size / 2, 0);
+            offset %= size / 2;
+        }
         const vir::Insn in = ed->f->insns[v];
         const vir::Type from = in.type;
+        if (vir::type_is_vector(type))
+            return as(v, type);
         uint32_t lane = 0;
         if (is_constant(in) && vir::type_size(from) == 8 &&
             vir::type_size(type) == 4) {

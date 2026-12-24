@@ -18,6 +18,9 @@
  * cache (some 12 cycles), and the slot is not promoted, having two widths.  Two integers are
  * shifted and or'ed; two constants are one; the two halves of one vector are the vector.
  *
+ * x86-64's vectors of 32 and 64 bytes the same way: one made of two stores is `vjoin`, a half
+ * read from one `vhalf` (Skia's raster pipeline, whose stages pass a zmm as two ymm).
+ *
  * Only a slot whose address goes nowhere (vir/alias.h: slots_escaping) is followed, so nothing
  * but a store to its bytes writes them.  It runs in front of `promote`, which then takes the
  * slot.
@@ -36,7 +39,7 @@ namespace vir
 namespace
 {
 
-/* the last stores of 4, 8 or 16 bytes to private slots that nothing has overwritten */
+/* the last stores of 4 to 64 bytes to private slots that nothing has overwritten */
 struct Pieces {
     struct Piece {
         vir::alias::SlotRange range;
@@ -116,7 +119,11 @@ struct PieceReader {
         }
         /* (a half in the type it was stored in: no move between register files) */
         vir::Type half = vir::Type::F32;
-        if (range.size == 16)
+        if (range.size == 64)
+            half = vir::Type::I64x4;
+        else if (range.size == 32)
+            half = vir::Type::I64x2;
+        else if (range.size == 16)
             half = vir::Type::F64;
         std::array<uint32_t, 2> halves = {};
         for (uint32_t h = 0; h < 2; h++) {
@@ -129,6 +136,8 @@ struct PieceReader {
                 t = vir::Type::I32;
             halves[h] = value(r, t);
         }
+        if (range.size > 16)
+            return make.vector_joined(halves[0], halves[1], type);
         if (range.size == 16)
             return make.vector_pair(halves[0], halves[1], type);
         return make.pair(halves[0], halves[1], type);
@@ -139,7 +148,7 @@ struct PieceReader {
 bool piece_type(vir::Type type, uint64_t size)
 {
     if (vir::type_is_vector(type))
-        return vir::type_size(type) == 16 && size == 16;
+        return vir::type_size(type) == size && size >= 16;
     return size == vir::type_size(type) &&
            (type == vir::Type::F32 || type == vir::Type::I32 ||
             type == vir::Type::F64 || type == vir::Type::I64);
