@@ -1245,6 +1245,7 @@ expr.type.conv-decltype-specifier	compiles
 expr.type.conv-incomplete-requirement	compiles
 expr.type.conv.parenthesized-aggregate	compiles
 expr.typeid-static-type-and-constant-address	compiles
+expr.unary-not-float-comparison	compiles
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
 ext-clang-builtin-thread-pointer	compiles

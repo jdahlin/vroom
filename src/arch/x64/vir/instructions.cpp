@@ -675,6 +675,36 @@ static bool x64_vir_select_by_equality(X64VirContext *context, uint32_t b,
     return true;
 }
 
+/* v is `x == 0`, x the comparison just made: the other condition of the same flags.  (Of two floats
+   there is no such comparison on VIR: `!(a > b)` holds for a NaN, `a <= b` does not.) */
+static bool negated_flags_set(X64VirContext *context, uint32_t b, uint32_t v,
+                              int result)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    const vir::Insn &in = context->function->insns[v];
+    int64_t zero = 0;
+
+    if ((in.flags & 15) /* eq */ || context->compare_condition != in.a ||
+        context->compare_block != b ||
+        context->setcc_record + 1 != x->record_count ||
+        !x64_vir_value_immediate(context->function, in.b, &zero) || zero)
+        return false;
+    const Record compared = x->records[context->setcc_record];
+    if (compared.opcode != X64OpSetcc)
+        return false;
+    if (context->uses[in.a] == 1 &&
+        context->allocation->slot[in.a] == VIR_BLOCK_NONE) {
+        x->record_count--;
+        codegen::debug_rows_record_delete(context->context, x->record_count);
+    }
+    context->compare_condition = v;
+    context->setcc_record = x->record_count;
+    x64_record_emit_three_registers(context->context, X64OpSetcc, 4, result,
+                                    X64RegisterNone, X64RegisterNone)
+        ->condition = compared.condition ^ 1;
+    return true;
+}
+
 /* The register that store `in` writes, `given` the stored value's: an xmm register's bits that were
    just moved to a general register for this store alone are stored from the xmm register. */
 static int stored_register(X64VirContext *context, const vir::Insn &in,
@@ -2356,6 +2386,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 ->condition = carry;
             return;
         }
+        if (negated_flags_set(context, b, v, d))
+            return;
         if (context->compare_memory_value == v) {
             int other = 0;
             if (context->compare_memory_side) {
