@@ -271,6 +271,10 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    at most 8 rounds and 480 instructions (a LEB128 decoder's byte loop); the
    values read after it go through slots that `promote-again` makes values
    again.
+   **Switches that choose values** (`vir/pass/switch-values.cpp`, on VIR, before condition merge): when
+   every case leads to one block with other arguments, or returns a value, the switch is a range check
+   and the arguments are computed: one value, two values and a compare, a product, a field of a packed
+   constant, or a bit that selects.  Constants that no register holds stay a jump table.
 6. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
    result is a value become one compare chain (arm64: `ccmp`).
 7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small

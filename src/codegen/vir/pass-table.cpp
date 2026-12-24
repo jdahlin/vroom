@@ -378,13 +378,20 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
+    /* a switch that only chooses values computes them, before condition-merge threads its cases' jumps
+       and if-conversion makes selects of the range check */
+    {.name = "switch-values",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir =
+         vir::pass_find("switch-values", 13)}, /* vir/pass/switch-values.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
     /* two branches to a common destination become one (and before that, brifs on constants and
        jumps through a block that only tests its parameter) */
     {.name = "condition-merge",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("condition-merge",
                            15)}, /* vir/pass/condition-merge.cpp */
     /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
