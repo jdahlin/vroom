@@ -111,9 +111,7 @@ Resetting only the two fields above leaves the next one to be forgotten.
 
 ## Exponential questions
 
-Fixed (2026-12-24), but for `__is_trivially_equality_comparable` and
-`__has_unique_object_representations`, where clang is exponential too.
-Each of them visited a member's class once per member, so
+Fixed (2026-12-24).  Each of them visited a member's class once per member, so
 `struct Ti { Tprev a, b; };` doubled the work at every level.  Now
 `is_empty`, `is_structural` and the implicit default constructor's use are
 recorded in the class; one question about exceptions (`Effects`,
@@ -130,6 +128,17 @@ default member initializer bound all of its class's again for every
 constructor once a source location builtin was used anywhere (cubic, and
 worse with several that name a place), and the parser passed over the whole
 tree for its unparsed nodes at a name declared nowhere.
+
+The review of those fixes listed more, fixed after them.  A deleted copy or
+move member chosen while errors are trapped looked for the reason, for notes
+nobody sees, at every level (three to five times the work a level); whether
+a subobject deletes the destructor is recorded in the class now; the traits
+that ask each subobject's class (unique representations, relocation, layout
+compatibility, equality), const-default-constructible, inherited conversion
+functions and the access to them ask each class once a question.  What is
+left is the size of the object itself: `const T x{}` of an aggregate makes
+an initializer for each of its 2^N members, as clang does at a dozen times
+the cost.
 
 ## Smaller
 

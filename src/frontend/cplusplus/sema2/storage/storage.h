@@ -13,7 +13,7 @@
 #include "../model/namespace.h"
 #include "../model/template.h"
 #include "../model/variable.h"
-#include "index-map.h"
+#include "../model/index-map.h"
 #include "name-index.h"
 #include "type-interner.h"
 #include "table.h"
@@ -947,6 +947,8 @@ struct Storage {
         /* [class.dtor]/7, /15: its destructor, or one that it calls, is
            deleted or not public: its uses are checked */
         bool restricted_destructor : 1 = false;
+        /* ... Class::has_undestroyable_subobject */
+        bool undestroyable_subobject : 1 = false;
         /* an object of it is made, or its virtual tables are emitted: its
            virtual functions are needed ([temp.inst]/11) */
         bool constructed : 1 = false;

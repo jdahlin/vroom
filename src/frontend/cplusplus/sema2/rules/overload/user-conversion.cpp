@@ -70,12 +70,12 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
 
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
 {
-    IndexSet<DeclarationIndex> without;
-    return visible(c, out, without);
+    BaseConversions known;
+    return visible(c, out, known);
 }
 
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
-                                     IndexSet<DeclarationIndex> &without)
+                                     BaseConversions &known)
 {
     if (c.is_closure()) {
         LambdaRules(context).declare_conversion(c);
@@ -89,15 +89,27 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
         out.append(d);
     uint32_t own = out.size();
     for (BaseClass base : c.bases()) {
-        OwnedArray<Declaration> inherited;
-        if (without.contains(base.base.index()))
+        DeclarationIndex index = base.base.index();
+        if (known.without.contains(index))
             continue;
-        if (Checked found = visible(base.base, inherited, without); !found)
-            return found;
-        if (inherited.empty())
-            without.insert(base.base.index());
-        for (Declaration d : inherited)
-            if (!is_known(out, own, d))
+        auto run = known.runs.find(index);
+        if (!run) {
+            OwnedArray<Declaration> inherited;
+            if (Checked found = visible(base.base, inherited, known); !found)
+                return found;
+            if (inherited.empty()) {
+                known.without.insert(index);
+                continue;
+            }
+            run = BaseConversions::Run{.first = known.declared.size(),
+                                       .count = inherited.size()};
+            for (Declaration d : inherited)
+                known.declared.append(d);
+            known.runs.replace(index, *run);
+        }
+        for (uint32_t i = 0; i < run->count; i++)
+            if (Declaration d = known.declared[run->first + i];
+                !is_known(out, own, d))
                 out.append(d);
     }
     return done;

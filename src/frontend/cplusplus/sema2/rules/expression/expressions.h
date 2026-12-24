@@ -5,6 +5,8 @@
 
 #include "../basic/qualified-lookup.h"
 #include "../../context/context.h"
+#include "../../model/index-set.h"
+#include "../../model/index-map.h"
 #include "../../syntax/syntax.h"
 #include <array>
 
@@ -92,7 +94,7 @@ struct Destruction {
         return !subobject_deleted && public_;
     }
 };
-Destruction destruction(Context &context, Class c);
+Destruction destruction(Class c);
 
 /* [expr.cast]/4: the casts a written one may perform the conversions of */
 bool cast_by_static(WrittenCast kinds);
@@ -855,18 +857,32 @@ class ExpressionRules
        (class-traits.cpp) */
     Analysed<bool> class_query(Location at, TypeTraitKind trait, Type type);
     Analysed<bool> gnu_member_trait(Location at, TypeTraitKind trait, Class c);
+    /* (the walks of these traits ask each class once, however many
+       subobjects are of it: one that fails ends the walk, and those that
+       passed are kept) */
+    using PassedClasses = IndexSet<DeclarationIndex>;
     Analysed<bool> relocatable(Location at, Type type, bool cpp26);
+    Analysed<bool> relocatable(Location at, Type type, bool cpp26,
+                               PassedClasses &passed);
+    /* the bits of the classes with unique representations */
+    using UniqueBits = IndexMap<uint64_t>;
     Analysed<bool> unique_representation(Location at, Type type,
                                          bool check_copyable);
+    Analysed<bool> unique_representation(Location at, Type type,
+                                         bool check_copyable,
+                                         UniqueBits &known);
     struct UniqueExtent {
         bool unique = false;
         uint64_t bits = 0;
     };
-    Analysed<UniqueExtent> unique_extent(Location at, Class c,
-                                         bool check_copyable);
+    Analysed<UniqueExtent>
+    unique_extent(Location at, Class c, bool check_copyable, UniqueBits &known);
+    Analysed<UniqueExtent>
+    unique_pieces(Location at, Class c, bool check_copyable, UniqueBits &known);
     /* (type-relations.cpp: by overload resolution) */
     Analysed<bool> equality_comparable(Location at, Type type);
-    Analysed<bool> equality_of_subobjects(Location at, Class c);
+    Analysed<bool> equality_of_subobjects(Location at, Class c,
+                                          PassedClasses &passed);
     Analysed<Optional<Expression>> unrelated_operator(Location at,
                                                       PreprocessingOpOrPunc op,
                                                       Expression first,
@@ -878,7 +894,11 @@ class ExpressionRules
                                                  Type from);
     Analysed<Optional<Expression>> conversion_of(Location at, Type from,
                                                  Type to);
+    /* a class, and the one it was compared with */
+    using ComparedClasses = IndexMap<DeclarationIndex>;
     Analysed<bool> layout_compatible(Location at, Type a, Type b);
+    Analysed<bool> layout_compatible(Location at, Type a, Type b,
+                                     ComparedClasses &compared);
     /* [impl.clang]: __builtin_constant_p(operand) */
     Analysed<Expression> constant_probe(Location place, Expression operand);
     /* __builtin_operator_new and __builtin_operator_delete */

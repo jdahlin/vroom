@@ -328,11 +328,11 @@ void AllocationRules::completed_class_deallocation(Class c)
     /* [class.virtual]/17: a deleted destructor overrides a base's virtual
        one, implicitly declared or not */
     if (!c.has_restricted_destructor() || Type::of_class(c).is_dependent() ||
-        !destruction(context, c).subobject_deleted)
+        !destruction(c).subobject_deleted)
         return;
     for (BaseClass base : c.bases()) {
         auto overridden = virtual_destructor(base.base);
-        if (!overridden || destruction(context, base.base).subobject_deleted)
+        if (!overridden || destruction(base.base).subobject_deleted)
             continue;
         Location at = Declaration(c).where();
         if (auto declared = c.destructor())

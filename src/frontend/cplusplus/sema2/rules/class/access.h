@@ -173,8 +173,10 @@ class AccessRules
     bool granted(const Site &r, MemberAccess access, Class n,
                  Optional<Class> object) const;
     /* [class.access.base]/5.4: `member`, an enumerator a base of `naming`
-       declares for itself, accessible through a base */
-    bool inherited_accessible(Declaration member, Class naming);
+       declares for itself, accessible through a base; `refused`: the bases
+       it is not accessible through, each asked once */
+    bool inherited_accessible(Declaration member, Class naming,
+                              IndexSet<DeclarationIndex> &refused);
 
     /* [class.access.base]/5: `member` named in `naming` is accessible */
     bool named_accessible(const Site &r, Declaration member, Class naming,

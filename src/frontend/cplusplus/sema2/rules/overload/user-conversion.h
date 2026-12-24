@@ -9,6 +9,7 @@
 
 #include "implicit-conversion-sequence.h"
 #include "../../model/index-set.h"
+#include "../../model/index-map.h"
 
 namespace cplusplus::sema2
 {
@@ -85,14 +86,24 @@ class UserConversionRules
     /* [class.conv.fct]/4: the conversion functions of `c`, and those of its
        base classes its own do not hide: functions and templates */
     Checked visible(Class c, OwnedArray<Declaration> &out);
-    /* `without`: the classes known to have none */
-    Checked visible(Class c, OwnedArray<Declaration> &out,
-                    IndexSet<DeclarationIndex> &without);
     /* [over.match.best]/3 of these */
     Analysed<UserConversion>
     best(const OwnedArray<ViableConversion> &candidates);
 
   private:
+    /* the base classes asked for theirs, each once however many paths lead
+       to it: those that have none, and the others' runs of `declared` */
+    struct BaseConversions {
+        struct Run {
+            uint32_t first = 0;
+            uint32_t count = 0;
+        };
+        IndexSet<DeclarationIndex> without;
+        IndexMap<Run> runs;
+        OwnedArray<Declaration> declared;
+    };
+    Checked visible(Class c, OwnedArray<Declaration> &out,
+                    BaseConversions &known);
     enum class Yields : uint8_t { Value, Lvalue, Rvalue };
     /* the conversion functions of `a`'s class that yield what a standard
        conversion sequence converts to `to`, appended to `candidates` */

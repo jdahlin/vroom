@@ -160,6 +160,14 @@ Analysed<bool> ExpressionRules::gnu_member_trait(Location at,
 Analysed<bool> ExpressionRules::unique_representation(Location at, Type type,
                                                       bool check_copyable)
 {
+    UniqueBits known;
+    return unique_representation(at, type, check_copyable, known);
+}
+
+Analysed<bool> ExpressionRules::unique_representation(Location at, Type type,
+                                                      bool check_copyable,
+                                                      UniqueBits &known)
+{
     type = type.element_type().unqualified();
     if (type.is_enumeration() || type.as_pointer() || type.as_member_pointer())
         return true;
@@ -184,7 +192,7 @@ Analysed<bool> ExpressionRules::unique_representation(Location at, Type type,
         }
         return true;
     }
-    auto whole = unique_extent(at, *c, check_copyable);
+    auto whole = unique_extent(at, *c, check_copyable, known);
     if (!whole)
         return whole.failure();
     auto layout = context.layout(type);
@@ -196,7 +204,20 @@ Analysed<bool> ExpressionRules::unique_representation(Location at, Type type,
    first with no gap, and the bits they cover (a base's or an overlapping
    member's tail padding is left to what follows it) */
 Analysed<ExpressionRules::UniqueExtent>
-ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
+ExpressionRules::unique_extent(Location at, Class c, bool check_copyable,
+                               UniqueBits &known)
+{
+    if (auto bits = known.find(c.index()))
+        return UniqueExtent{.unique = true, .bits = *bits};
+    auto found = unique_pieces(at, c, check_copyable, known);
+    if (found && found->unique)
+        known.replace(c.index(), found->bits);
+    return found;
+}
+
+Analysed<ExpressionRules::UniqueExtent>
+ExpressionRules::unique_pieces(Location at, Class c, bool check_copyable,
+                               UniqueBits &known)
 {
     if (Checked made = TemplateRules(context).complete(c); !made)
         return made.failure();
@@ -216,7 +237,7 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
         /* (an empty base has no bytes of its own) */
         if (base.base.is_empty())
             continue;
-        auto sub = unique_extent(at, base.base, check_copyable);
+        auto sub = unique_extent(at, base.base, check_copyable, known);
         if (!sub)
             return sub.failure();
         if (!sub->unique)
@@ -239,14 +260,14 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
             continue;
         uint64_t size = 0;
         if (member->is_overlapping() && of) {
-            auto sub = unique_extent(at, *of, check_copyable);
+            auto sub = unique_extent(at, *of, check_copyable, known);
             if (!sub)
                 return sub.failure();
             if (!sub->unique)
                 return none;
             size = sub->bits;
         } else {
-            auto sub = unique_representation(at, type, check_copyable);
+            auto sub = unique_representation(at, type, check_copyable, known);
             if (!sub)
                 return sub.failure();
             if (!*sub)
@@ -304,6 +325,13 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
    What clang answers by rules not followed here is refused */
 Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26)
 {
+    PassedClasses passed;
+    return relocatable(at, type, cpp26, passed);
+}
+
+Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26,
+                                            PassedClasses &passed)
+{
     type = type.element_type().unqualified();
     if (type.as_reference() || type.as_function_type() || type.is_void())
         return false;
@@ -339,6 +367,8 @@ Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26)
         special.prepare_calls(type);
         return !c->is_nontrivial_for_calls().value_or(true);
     }
+    if (!passed.insert(c->index()))
+        return true;
     /* what the class declares of each copy or move member */
     std::array<bool, 4> declares{};
     std::array<bool, 4> defaults{};
@@ -395,7 +425,7 @@ Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26)
     if (!defaulted_pair && has(declares, CopyMember::CopyAssignment))
         return false;
     for (BaseClass base : c->bases()) {
-        auto one = relocatable(at, Type::of_class(base.base), cpp26);
+        auto one = relocatable(at, Type::of_class(base.base), cpp26, passed);
         if (!one || !*one)
             return one;
     }
@@ -411,7 +441,7 @@ Analysed<bool> ExpressionRules::relocatable(Location at, Type type, bool cpp26)
         }
         if (field.as_reference() || constant)
             return false;
-        auto one = relocatable(at, field, cpp26);
+        auto one = relocatable(at, field, cpp26, passed);
         if (!one || !*one)
             return one;
     }
@@ -475,7 +505,7 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
         /* (a trivial destructor, not deleted: whoever may name it) */
         if (c->has_nontrivial_destructor() ||
             (c->destructor() && c->destructor()->is_deleted()) ||
-            destruction(context, *c).subobject_deleted)
+            destruction(*c).subobject_deleted)
             return false;
         /* an eligible constructor: not deleted */
         if (has_trivial_default(*c) && special.default_constructible(*c) &&

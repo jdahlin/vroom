@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
 #include "../../context/well-formed.h"
+#include "../class/class-completion.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -90,30 +91,17 @@ bool calls_only_trivial(Expression e)
 
 /* [class.dtor]/7: the declared destructor's access; an implicit one's is its
    subobjects' (a private one of theirs deletes it) */
-Destruction destruction(Context &context, Class c)
+Destruction destruction(Class c)
 {
     Destruction found;
     if (c.is_defined() && !c.has_restricted_destructor())
         return found;
-    auto subobject = [&](Class inner, bool base) {
-        Destruction of = destruction(context, inner);
-        auto declared = inner.destructor();
-        bool usable = of.public_ || inner.is_friend(c) ||
-                      (base && declared &&
-                       declared->member_access() == MemberAccess::Protected);
-        found.subobject_deleted =
-            found.subobject_deleted || of.subobject_deleted || !usable ||
-            (c.key() == ClassKey::Union && inner.has_nontrivial_destructor());
-    };
     /* (a provided one is not deleted by them) */
     if (!c.provided_destructor()) {
-        found.subobject_deleted = c.lacks_deallocation();
-        for (BaseClass base : c.bases())
-            subobject(base.base, true);
-        for (Declaration d : c.members())
-            if (auto member = d.as_data_member())
-                if (auto inner = member->element_type().as_class())
-                    subobject(*inner, false);
+        bool deleted = c.has_undestroyable_subobject();
+        if (!c.is_defined())
+            deleted = undestroyable_subobject(c);
+        found.subobject_deleted = deleted || c.lacks_deallocation();
     }
     if (auto declared = c.destructor()) {
         found.public_ = declared->member_access() == MemberAccess::Public;
@@ -234,6 +222,13 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
 /* [class.mem]/23, [dcl.enum]/9: layout-compatible types */
 Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
 {
+    ComparedClasses compared;
+    return layout_compatible(at, a, b, compared);
+}
+
+Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b,
+                                                  ComparedClasses &compared)
+{
     /* (arrays: the same bounds of the same type but for cv-qualifiers) */
     bool array = false;
     while (a.as_array() && b.as_array()) {
@@ -265,6 +260,10 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
         return context.not_yet(at, "class.mem",
                                "the layout compatibility of unions or of "
                                "classes with bases");
+    /* (found different, the walk has ended) */
+    if (compared.find(x->index()) == Optional<DeclarationIndex>(y->index()))
+        return true;
+    compared.replace(x->index(), y->index());
     ScratchFrame<DataMember> left(context.scratch);
     for (Declaration d : x->members())
         if (auto member = d.as_data_member())
@@ -284,7 +283,8 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
         if (one.no_unique_address != other.no_unique_address ||
             one.alignment != other.alignment)
             return false;
-        auto same = layout_compatible(at, left[i++].type(), member->type());
+        auto same =
+            layout_compatible(at, left[i++].type(), member->type(), compared);
         if (!same || !*same)
             return same;
     }
@@ -469,7 +469,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     auto c = object.as_class();
     if (!c)
         return true;
-    Destruction ended = destruction(context, *c);
+    Destruction ended = destruction(*c);
     if (!ended.accessible() || (trivially && c->has_nontrivial_destructor()))
         return false;
     if (!nothrow)
@@ -536,8 +536,11 @@ Analysed<bool> ExpressionRules::synthesizes_from_spaceship(Location at,
    copyable); each base passes, and each member (array element) is no
    reference, an enumeration that is trivially equality comparable, or a
    class that passes */
-Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
+Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c,
+                                                       PassedClasses &passed)
 {
+    if (!passed.insert(c.index()))
+        return true;
     if (Checked made = TemplateRules(context).complete(c); !made)
         return made.failure();
     if (c.key() == ClassKey::Union)
@@ -598,7 +601,7 @@ Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
         /* (a captureless lambda's closure compares as nothing) */
         if (inner->is_closure() && !inner->closure()->has_lambda_capture())
             continue;
-        auto passes = equality_of_subobjects(at, *inner);
+        auto passes = equality_of_subobjects(at, *inner, passed);
         if (!passes || !*passes)
             return passes;
     }
@@ -610,7 +613,8 @@ Analysed<bool> ExpressionRules::equality_of_subobjects(Location at, Class c)
 Analysed<bool> ExpressionRules::equality_comparable(Location at, Type type)
 {
     if (auto c = type.as_class()) {
-        auto compares = equality_of_subobjects(at, *c);
+        PassedClasses passed;
+        auto compares = equality_of_subobjects(at, *c, passed);
         if (!compares || !*compares)
             return compares;
         return unique_representation(at, type, false);

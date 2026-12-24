@@ -2993,24 +2993,33 @@ bool Class::has_several_default_constructors() const
    T (not inherited from a base class) or if" each direct non-variant
    non-static data member has a default member initializer or is of a
    const-default-constructible class type, and each direct base is
-   const-default-constructible (/7.4) */
-bool Class::is_const_default_constructible() const
+   const-default-constructible (/7.4).  `asked`: the classes that are, each
+   asked once (one that is not ends the walk) */
+static bool const_default_constructible(Class c,
+                                        IndexSet<DeclarationIndex> &asked)
 {
-    if (!default_constructor_is_implicit())
-        return default_constructor() || has_default_constructor_template();
-    uint32_t failing = 0;
-    for (BaseClass base : bases())
-        failing +=
-            static_cast<uint32_t>(!base.base.is_const_default_constructible());
-    for (Declaration d : members()) {
+    if (!c.default_constructor_is_implicit())
+        return c.default_constructor() || c.has_default_constructor_template();
+    if (!asked.insert(c.index()))
+        return true;
+    for (BaseClass base : c.bases())
+        if (!const_default_constructible(base.base, asked))
+            return false;
+    for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member || member->default_initializer())
             continue;
-        auto inner = member->type().element_type().as_class();
-        failing += static_cast<uint32_t>(
-            !inner || !inner->is_const_default_constructible());
+        auto inner = member->element_type().as_class();
+        if (!inner || !const_default_constructible(*inner, asked))
+            return false;
     }
-    return failing == 0;
+    return true;
+}
+
+bool Class::is_const_default_constructible() const
+{
+    IndexSet<DeclarationIndex> asked;
+    return const_default_constructible(*this, asked);
 }
 
 bool Class::declares_copy_constructor() const
@@ -3092,6 +3101,11 @@ Optional<bool> Class::is_default_constructible() const
 bool Class::has_restricted_destructor() const
 {
     return record().restricted_destructor;
+}
+
+bool Class::has_undestroyable_subobject() const
+{
+    return record().undestroyable_subobject;
 }
 
 bool Class::copies_declared() const

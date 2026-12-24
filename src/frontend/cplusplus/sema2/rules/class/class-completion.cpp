@@ -5,6 +5,7 @@
 #include "class-completion.h"
 #include "special-members.h"
 #include "../../context/overriders.h"
+#include "../expression/expressions.h"
 #include "../expression/literal-type.h"
 
 #include <algorithm>
@@ -357,6 +358,34 @@ static bool restricted_destructor(Class c)
     return found;
 }
 
+/* [class.dtor]/7: a destructor that is deleted, or not accessible from `c`;
+   a union's variant member's that is not trivial */
+bool undestroyable_subobject(Class c)
+{
+    for (BaseClass base : c.bases()) {
+        Destruction of = destruction(base.base);
+        auto declared = base.base.destructor();
+        bool usable =
+            of.public_ || base.base.is_friend(c) ||
+            (declared && declared->member_access() == MemberAccess::Protected);
+        if (of.subobject_deleted || !usable)
+            return true;
+    }
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        Optional<Class> inner;
+        if (member)
+            inner = member->element_type().as_class();
+        if (!inner)
+            continue;
+        Destruction of = destruction(*inner);
+        if (of.subobject_deleted || !(of.public_ || inner->is_friend(c)) ||
+            (c.key() == ClassKey::Union && inner->has_nontrivial_destructor()))
+            return true;
+    }
+    return false;
+}
+
 /* Class::has_nothrow_destruction */
 static bool nothrow_destruction(Class c)
 {
@@ -401,6 +430,8 @@ void ClassCompletion::complete(Class defined)
     };
     found.literal = literal_class(defined, found);
     found.structural = structural_class(defined, found);
+    found.undestroyable_subobject =
+        found.restricted_destructor && undestroyable_subobject(defined);
     defined.record_properties(context, found);
 }
 
