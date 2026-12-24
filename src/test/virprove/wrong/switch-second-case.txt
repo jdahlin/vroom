@@ -1,0 +1,33 @@
+; function f after canon
+; slots
+vir 1
+target x86_64-linux
+extern @ext
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  switch v0, b3 [1: b1, 2: b2]
+b1:
+  ret 10:i64
+b2:
+  ret 20:i64
+b3:
+  ret 30:i64
+}
+; function f after simplify
+; slots
+vir 1
+target x86_64-linux
+extern @ext
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  ret 10:i64
+}

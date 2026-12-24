@@ -191,8 +191,9 @@ class Translator
 {
   public:
     Translator(const vir::Function &function, const vir::Unit &unit,
+               const std::vector<uint32_t> &slot_ids,
                const Interface &interface)
-        : f_(function), u_(unit), interface_(interface),
+        : f_(function), u_(unit), interface_(interface), slot_ids_(slot_ids),
           values_(function.insn_count), slots_(function.slot_count)
     {
     }
@@ -203,6 +204,7 @@ class Translator
     const vir::Function &f_;
     const vir::Unit &u_;
     const Interface &interface_;
+    const std::vector<uint32_t> &slot_ids_;
     IR::Function out_;
     IR::BasicBlock *block_ = nullptr;
     std::vector<Value *> values_; /* per VIR value; null for a constant */
@@ -211,6 +213,7 @@ class Translator
     std::map<std::pair<uint32_t, uint32_t>, Value *> params_;
     std::map<std::pair<IR::Type *, std::string>, Value *> constants_;
     std::map<std::string, Value *> globals_;
+    std::map<uint32_t, Value *> shared_slots_; /* by the slot's id */
     std::string value_name_; /* of the VIR instruction being translated */
     unsigned temporary_ = 0;
 
@@ -276,6 +279,7 @@ class Translator
     Value *value_translate(const vir::Insn &in, uint32_t v);
     Value *vector_translate(const vir::Insn &in);
     Value &division(const vir::Insn &in, BinOp::Op op);
+    uint64_t aligned(uint32_t v, uint64_t claim);
     Value &load(const vir::Insn &in);
     void store(const vir::Insn &in);
     Value *atomic(const vir::Insn &in, uint32_t v);
@@ -568,8 +572,8 @@ FnAttrs pure_attributes()
 /* ... of an observable event on the memory its pointer argument points at (volatile, atomic) */
 FnAttrs event_attributes()
 {
+    /* (not WillReturn: such a call may be left out) */
     FnAttrs attributes;
-    attributes.set(FnAttrs::WillReturn);
     attributes.set(FnAttrs::NoThrow);
     attributes.set(FnAttrs::NoFree);
     attributes.mem.setCanOnlyAccess(IR::MemoryAccess::Args);
@@ -583,9 +587,18 @@ void Translator::interface_make()
 {
     for (const GlobalSymbol &global : interface_.globals) {
         auto made = std::make_unique<IR::GlobalVariable>(
-            pointer_type(), "@" + global.name, 0, interface_.global_align,
+            pointer_type(), "@" + global.name, 0, 1,
             global.is_function || global.is_literal, true, global.is_function);
         globals_[global.name] = made.get();
+        out_.addConstant(std::move(made));
+    }
+    for (const auto &[id, slot] : interface_.slots) {
+        if (!interface_.is_shared(id))
+            continue;
+        auto made = std::make_unique<IR::GlobalVariable>(
+            pointer_type(), "@slot." + std::to_string(id), slot.size,
+            slot.align, false, false);
+        shared_slots_[id] = made.get();
         out_.addConstant(std::move(made));
     }
     const uint32_t header = f_.extra[f_.signature];
@@ -639,6 +652,11 @@ void Translator::slots_make()
     value_name_ = "%slot";
     for (uint32_t s = 0; s < f_.slot_count; s++) {
         const vir::Slot &slot = f_.slot[s];
+        const auto shared = shared_slots_.find(interface_.id_of(slot_ids_, s));
+        if (shared != shared_slots_.end()) {
+            slots_[s] = shared->second;
+            continue;
+        }
         slots_[s] =
             &make<IR::Alloc>(pointer_type(), integer(int_type(64), slot.size),
                              nullptr, uint64_t{slot.align});
@@ -646,6 +664,29 @@ void Translator::slots_make()
 }
 
 /* ---- memory ---- */
+
+/* An access at v claims this alignment: a promise, undefined where it is false.  What Alive2 knows of a
+   slot settles it; anywhere else it is assumed of the address here, on this path, since the unit does not
+   say how a symbol is aligned.  Returns the claim to put on the access. */
+uint64_t Translator::aligned(uint32_t v, uint64_t claim)
+{
+    uint32_t root = v;
+    while (insn(root).op == vir::Op::Ptradd)
+        root = insn(root).a;
+    if (insn(root).op == vir::Op::Slotaddr &&
+        !dynamic_cast<IR::Constant *>(slots_[insn(root).a]) &&
+        !dynamic_cast<IR::GlobalVariable *>(slots_[insn(root).a]))
+        return claim;
+    if (claim > 1) {
+        IR::Type &word = int_type(64);
+        Value &address =
+            make<ConversionOp>(word, use(v), ConversionOp::Ptr2Addr);
+        Value &low = binary(BinOp::And, address, integer(word, claim - 1));
+        effect<IR::Assume>(compare(IR::ICmp::EQ, low, integer(word, 0)),
+                           IR::Assume::AndNonPoison);
+    }
+    return 1;
+}
 
 /* The bytes at an address as an integer of `bytes` bytes.  A byte nobody wrote is any value, but one
    value (6.1): each is frozen on its own, so that the written bytes beside it keep theirs.  Where every
@@ -659,7 +700,8 @@ void Translator::slots_make()
 Value &Translator::load(const vir::Insn &in)
 {
     const unsigned bytes = access_bytes(in.type, in.flags);
-    const uint64_t align = uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
+    const uint64_t align =
+        aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
     Value &pointer = use(in.a);
     vir::Type read_as = in.type;
     if (read_as == vir::Type::Ptr)
@@ -701,8 +743,9 @@ void Translator::store(const vir::Insn &in)
         value = &resize(*value, 8 * access_bytes(type, in.flags), false);
     if (type == vir::Type::Ptr && interface_.pointers_are_words)
         value = &convert(*value, int_type(64), ConversionOp::Ptr2Int);
-    effect<IR::Store>(use(in.a), *value,
-                      uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
+    const uint64_t align =
+        aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
+    effect<IR::Store>(use(in.a), *value, align);
 }
 
 /* A volatile or atomic access is an event: a call that both functions must make in the same order with
@@ -715,6 +758,8 @@ Value *Translator::atomic(const vir::Insn &in, uint32_t v)
     name += "." + std::to_string(in.flags & 15u);
     ParamAttrs address;
     address.set(ParamAttrs::NoCapture);
+    if (in.op != vir::Op::Afence)
+        aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
     std::vector<std::pair<Value *, ParamAttrs>> arguments;
     IR::Type *type = &type_of(in.type);
     const std::array operands{in.a, in.b, in.c};
@@ -838,10 +883,18 @@ void Translator::function_call(const vir::Insn &in, uint32_t v)
     for (uint32_t g = 0; g < VIR_SIGNATURE_GROUP_COUNT(header); g++) {
         const Group group = signature_group(f_, in.b, g);
         if (VIR_GROUP_KIND(group.word0) == vir::VirGroupMem) {
-            ParamAttrs attributes;
-            attributes.set(ParamAttrs::ByVal);
-            attributes.blockSize = VIR_GROUP_SIZE(group.word1);
-            arguments.emplace_back(&use(f_.extra[at++]), attributes);
+            /* the callee gets a copy: what it holds is the argument */
+            const uint32_t size = VIR_GROUP_SIZE(group.word1);
+            if (size > 128)
+                throw Unsupported("large argument in memory");
+            if (size) {
+                IR::Type &bytes = vector_type(size, int_type(8));
+                Value &read =
+                    make<IR::Load>(bytes, use(f_.extra[at]), uint64_t{1});
+                arguments.emplace_back(&make<IR::Freeze>(bytes, read),
+                                       ParamAttrs());
+            }
+            at++;
             continue;
         }
         for (uint32_t p = 0; p < VIR_GROUP_PIECE_COUNT(group.word0); p++)
@@ -1398,6 +1451,11 @@ void Translator::switch_translate(const vir::Insn &in, uint32_t from)
 
 void Translator::ret(const vir::Insn &in)
 {
+    /* nobody reads a slot after the return: whatever is left in one is the same */
+    for (const auto &[id, slot] : shared_slots_)
+        effect<IR::Memset>(*slot, integer(int_type(8), 0),
+                           integer(int_type(64), interface_.slots.at(id).size),
+                           uint64_t{1}, IR::TailCallInfo());
     const uint32_t count = f_.extra[in.c];
     if (!count) {
         effect<IR::Return>(IR::Type::voidTy, Value::voidVal);
@@ -1433,7 +1491,6 @@ void Translator::insn_translate(uint32_t v)
     case vir::Op::Barrier: {
         FnAttrs attributes;
         attributes.mem.setFullAccess();
-        attributes.set(FnAttrs::WillReturn);
         attributes.set(FnAttrs::NoThrow);
         attributes.set(FnAttrs::NoFree);
         call(IR::Type::voidTy, "@vir.barrier." + std::to_string(in.flags),
@@ -1441,16 +1498,18 @@ void Translator::insn_translate(uint32_t v)
         return;
     }
     case vir::Op::Memcpy:
-        effect<IR::Memcpy>(use(in.a), use(in.b), use(in.c),
-                           uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags),
-                           uint64_t{1}
-                               << VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(in.flags),
-                           false, IR::TailCallInfo());
+        effect<IR::Memcpy>(
+            use(in.a), use(in.b), use(in.c),
+            aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)),
+            aligned(in.b,
+                    uint64_t{1} << VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(in.flags)),
+            false, IR::TailCallInfo());
         return;
     case vir::Op::Memset:
-        effect<IR::Memset>(use(in.a), resize(use(in.b), 8, false), use(in.c),
-                           uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags),
-                           IR::TailCallInfo());
+        effect<IR::Memset>(
+            use(in.a), resize(use(in.b), 8, false), use(in.c),
+            aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)),
+            IR::TailCallInfo());
         return;
     case vir::Op::Call:
         function_call(in, v);
@@ -1539,8 +1598,141 @@ IR::Function Translator::run()
 
 /* ---- what the two functions of a pair have in common ---- */
 
-void Interface::add(const vir::Function &f, const vir::Unit &u, bool is_source)
+bool is_library_call(const vir::Function &f, const vir::Unit &u,
+                     const vir::Insn &in)
 {
+    const std::string_view name = callee_name(f, u, in);
+    return (f.extra[in.c] == 3 && (name == "memcpy" || name == "memmove" ||
+                                   name == "memset" || name == "memcmp")) ||
+           (f.extra[in.c] == 1 && name == "strlen");
+}
+
+/* Notes where the top bit of an address or of a 64-bit number can change more than the top bit. */
+void Interface::high_bits_add(const vir::Function &f, const vir::Insn &in)
+{
+    const auto is_wide = [&](uint32_t v) {
+        const vir::Insn &value = f.insns[v];
+        return v &&
+               (value.type == vir::Type::I64 || value.type == vir::Type::Ptr);
+    };
+    const auto is_constant = [&](uint32_t v) {
+        return f.insns[v].op == vir::Op::Iconst;
+    };
+    const auto is_huge = [&](uint32_t v) {
+        constexpr int64_t limit = int64_t{1} << 62;
+        const auto bits = static_cast<int64_t>(constant_bits(f.insns[v]));
+        return is_constant(v) && (bits >= limit || bits <= -limit);
+    };
+    switch (in.op) {
+    case vir::Op::Param:
+    case vir::Op::Proj:
+    case vir::Op::P2i:
+    case vir::Op::I2p:
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Trunc:
+    case vir::Op::Ext:
+    case vir::Op::Select:
+    case vir::Op::Br:
+    case vir::Op::Brif:
+    case vir::Op::Ret:
+    case vir::Op::Call:
+    case vir::Op::Memcpy:
+    case vir::Op::Memset:
+        return;
+    case vir::Op::Mul:
+    case vir::Op::Shl:
+        has_scaled = true;
+        [[fallthrough]];
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Ptradd:
+    case vir::Op::Psub:
+        /* (an overflow flag is a claim about the top bit) */
+        if (!in.flags && !is_huge(in.a) && !is_huge(in.b))
+            return;
+        break;
+    case vir::Op::Icmp:
+        if ((in.flags & 15u) < 2 && is_wide(in.a)) {
+            has_equality = true;
+            if ((!is_constant(in.a) && !is_constant(in.b)) ||
+                (is_constant(in.b) && !constant_bits(f.insns[in.b])))
+                return;
+        }
+        break;
+    default:
+        break;
+    }
+    vir::OperandIterator operands = {};
+    vir::Insn copy = in;
+    vir::operand_iterator_init(&operands, const_cast<vir::Function *>(&f),
+                               &copy, false);
+    while (const uint32_t *operand = vir::operand_iterator_next(&operands)) {
+        if (!is_wide(*operand) || is_constant(*operand))
+            continue;
+        has_high_bits_read = true;
+        if (f.insns[*operand].type == vir::Type::Ptr)
+            has_pointer_high_bits_read = true;
+    }
+}
+
+/* The slots, and which of them others can reach (6.4): used as more than the address of an access. */
+void Interface::slots_add(const vir::Function &f,
+                          const std::vector<uint32_t> &ids)
+{
+    for (uint32_t s = 0; s < f.slot_count; s++) {
+        const vir::Slot &slot = f.slot[s];
+        const auto [at, added] = slots.try_emplace(
+            id_of(ids, s), SharedSlot{.size = slot.size, .align = slot.align});
+        if (!added &&
+            (at->second.size != slot.size || at->second.align != slot.align))
+            at->second.differs = true;
+        for (uint32_t other = 0; other < s; other++) {
+            const vir::Slot &with = f.slot[other];
+            if (slot.hint == INT64_MIN || with.hint == INT64_MIN)
+                continue;
+            if (slot.hint < with.hint + static_cast<int64_t>(with.size) &&
+                with.hint < slot.hint + static_cast<int64_t>(slot.size))
+                has_overlaid_slots = true;
+        }
+    }
+    constexpr uint32_t none = UINT32_MAX;
+    std::vector<uint32_t> based(f.insn_count, none);
+    for (uint32_t v = 1; v < f.insn_count; v++) {
+        const vir::Insn &in = f.insns[v];
+        if (v < f.constant_count) {
+            if (in.op == vir::Op::Slotaddr)
+                based[v] = in.a;
+            continue;
+        }
+        if (in.op == vir::Op::Ptradd)
+            based[v] = based[in.a];
+        const bool is_volatile = in.flags & vir::VirInsnFlagVol;
+        vir::OperandIterator operands = {};
+        vir::operand_iterator_init(&operands, const_cast<vir::Function *>(&f),
+                                   const_cast<vir::Insn *>(&in), false);
+        while (const uint32_t *operand =
+                   vir::operand_iterator_next(&operands)) {
+            if (based[*operand] == none)
+                continue;
+            bool is_private =
+                in.op == vir::Op::Psub || in.op == vir::Op::Icmp ||
+                in.op == vir::Op::Memcpy || in.op == vir::Op::Memset;
+            if (operand == &in.a &&
+                (in.op == vir::Op::Ptradd ||
+                 ((in.op == vir::Op::Load || in.op == vir::Op::Store) &&
+                  !is_volatile)))
+                is_private = true;
+            if (!is_private)
+                slots.at(id_of(ids, based[*operand])).is_exposed = true;
+        }
+    }
+}
+
+void Interface::add(const vir::Function &f, const vir::Unit &u,
+                    const std::vector<uint32_t> &slot_ids, bool is_source)
+{
+    slots_add(f, slot_ids);
     std::vector<bool> is_callee(u.symbol_count, false);
     std::vector<bool> is_used(u.symbol_count, false);
     for (uint32_t v = f.constant_count; v < f.insn_count; v++) {
@@ -1562,6 +1754,30 @@ void Interface::add(const vir::Function &f, const vir::Unit &u, bool is_source)
         }
         if (in.op == vir::Op::I2p)
             has_i2p = true;
+        if (in.op == vir::Op::P2i)
+            has_p2i = true;
+        high_bits_add(f, in);
+        const bool is_access =
+            in.op == vir::Op::Load || in.op == vir::Op::Store;
+        if (in.op == vir::Op::Barrier || in.op == vir::Op::Aload ||
+            in.op == vir::Op::Astore || in.op == vir::Op::Axadd ||
+            in.op == vir::Op::Afence ||
+            (is_access && (in.flags & vir::VirInsnFlagVol)) ||
+            (in.op == vir::Op::Call && !is_library_call(f, u, in)))
+            has_events = true;
+        /* (whole words are read as one only where each is a word of its own) */
+        if (in.op == vir::Op::Call && is_library_call(f, u, in))
+            one_width = false;
+        if (is_access) {
+            uint32_t tag = in.b;
+            if (in.op == vir::Op::Store)
+                tag = in.c;
+            const std::tuple known{in.op, in.flags & 3u, tag};
+            if (is_source)
+                source_tags.insert(known);
+            else if (tag && !source_tags.contains(known))
+                has_new_tag = true;
+        }
         if (in.op == vir::Op::Call) {
             for (uint32_t k = 0; k < f.extra[in.c]; k++) {
                 const vir::Insn &value = f.insns[f.extra[in.c + 1 + k]];
@@ -1599,10 +1815,8 @@ void Interface::add(const vir::Function &f, const vir::Unit &u, bool is_source)
             if (in.op == vir::Op::Store)
                 type = f.insns[in.b].type;
             const unsigned bytes = access_bytes(type, in.flags);
-            const uint64_t align = uint64_t{1}
-                                   << VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
-            if (is_source && align > global_align)
-                global_align = align;
+            if (uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags) < bytes)
+                one_width = false;
             if (width && width != bytes)
                 one_width = false;
             width = bytes;
@@ -1635,10 +1849,57 @@ void Interface::add(const vir::Function &f, const vir::Unit &u, bool is_source)
     }
 }
 
+uint32_t Interface::id_of(const std::vector<uint32_t> &ids, uint32_t slot)
+{
+    if (slot >= ids.size())
+        throw Unsupported("slots without their ids");
+    return ids[slot];
+}
+
+/* An exposed slot is outside memory with a name where something happens that Alive2 does not let touch a
+   slot (a call, a barrier, an atomic or volatile access): the call may change it, and what it holds then
+   must be the same. */
+bool Interface::is_shared(uint32_t id) const
+{
+    const SharedSlot &slot = slots.at(id);
+    if (!has_events || !slot.is_exposed)
+        return false;
+    if (slot.differs)
+        throw Unsupported("exposed slot of two sizes");
+    return true;
+}
+
+bool Interface::has_shared_slots() const
+{
+    unsigned shared = 0;
+    for (const auto &[id, slot] : slots)
+        shared += is_shared(id);
+    return shared != 0;
+}
+
+std::string_view Interface::assumption() const
+{
+    if (has_overlaid_slots)
+        return "slots that share bytes are apart";
+    if (has_new_tag)
+        return "the alias tags the pass set are right";
+    /* (Alive2 puts slots above 2^63 and everything else below, once a function has a slot) */
+    const bool has_numbers =
+        has_p2i || has_i2p || (pointer_access && word_access);
+    if (!slots.empty() &&
+        (has_pointer_high_bits_read ||
+         (has_numbers && (has_high_bits_read || (has_scaled && has_equality)))))
+        return "outside memory is below 2^63";
+    if (pointer_access && stores_parts && !pointers_are_words)
+        return "no pointer is read where part of one was overwritten";
+    return "";
+}
+
 IR::Function translate(const vir::Function &f, const vir::Unit &u,
+                       const std::vector<uint32_t> &slot_ids,
                        const Interface &interface)
 {
-    return Translator(f, u, interface).run();
+    return Translator(f, u, slot_ids, interface).run();
 }
 
 } // namespace virprove

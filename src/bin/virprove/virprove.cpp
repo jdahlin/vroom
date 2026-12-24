@@ -60,15 +60,18 @@ struct Options {
     unsigned jobs = 1;
     unsigned unroll = 4;
     unsigned query_ms = 10000;
-    unsigned limit_s = 60; /* of a pair */
-    std::string pass;      /* only this one */
-    bool print = false;    /* the pairs as Alive2 sees them */
-    bool verbose = false;  /* a line per pair, not just the refuted ones */
+    unsigned limit_s = 60;   /* of a pair */
+    std::string pass;        /* only this one */
+    bool all_proved = false; /* exit 1 if a pair is not */
+    bool never_proved =
+        false;            /* the pairs are wrong: exit 1 if one is proved */
+    bool print = false;   /* the pairs as Alive2 sees them */
+    bool verbose = false; /* a line per pair, not just the refuted ones */
 };
 
 struct Pair {
     std::string_view function, pass;
-    std::string_view before, after; /* units */
+    std::string_view before, after; /* `; slots` and the unit */
 };
 
 struct Outcome {
@@ -79,15 +82,25 @@ struct Outcome {
 /* ---- one pair ---- */
 
 struct LoadedUnit {
+    std::vector<uint32_t> slot_ids; /* the functions' names for its slots */
     vir::Unit unit = {.version = 0};
     vir::Function function = {};
 
     explicit LoadedUnit(std::string_view text)
     {
+        constexpr std::string_view slots = "; slots";
+        if (text.starts_with(slots)) {
+            const std::string line(text.substr(0, text.find('\n')));
+            std::istringstream ids(line.substr(slots.size()));
+            uint32_t id = 0;
+            while (ids >> id)
+                slot_ids.push_back(id);
+            text.remove_prefix(std::min(line.size() + 1, text.size()));
+        }
         vir::ParseError error = {};
         vir::unit_init(&unit);
         if (!vir::parse(&unit, text.data(), text.size(), &error))
-            throw Unsupported("the unit does not parse");
+            throw std::runtime_error("the unit does not parse");
         if (unit.function_count != 1)
             throw Unsupported("not one function in the unit");
     }
@@ -125,24 +138,32 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
 {
     LoadedUnit before(pair.before), after(pair.after);
     Interface interface;
-    interface.add(before.load(), before.unit, true);
-    interface.add(after.load(), after.unit, false);
+    interface.add(before.load(), before.unit, before.slot_ids, true);
+    interface.add(after.load(), after.unit, after.slot_ids, false);
 
     util::config::disable_undef_input = true;
     util::config::disable_poison_input = true;
-    util::config::src_unroll_cnt = unroll;
-    util::config::tgt_unroll_cnt = unroll;
+    /* (unrolled below) */
+    util::config::src_unroll_cnt = 0;
+    util::config::tgt_unroll_cnt = 0;
     smt::set_query_timeout(std::to_string(options.query_ms));
     smt::smt_initializer solver;
 
     tools::Transform transform;
-    transform.src = translate(before.load(), before.unit, interface);
-    transform.tgt = translate(after.load(), after.unit, interface);
+    transform.src =
+        translate(before.load(), before.unit, before.slot_ids, interface);
+    transform.tgt =
+        translate(after.load(), after.unit, after.slot_ids, interface);
     std::map<const IR::BasicBlock *, bool> source_open, target_open;
     const bool loops = has_loop(transform.src.getBB("b0"), &source_open) ||
                        has_loop(transform.tgt.getBB("b0"), &target_open);
     if (options.print)
         transform.print(std::cout);
+    /* Alive2 runs the blocks in their order, and leaves out one that comes before all of its predecessors. */
+    for (IR::Function *function : {&transform.src, &transform.tgt}) {
+        function->unroll(unroll);
+        function->topSort();
+    }
     transform.preprocess();
     tools::TransformVerify verifier(transform, false);
     if (!verifier.getTypings())
@@ -162,6 +183,11 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
                             "reads a string literal the unit does not hold\n" +
                             text.str()};
         }
+        if (interface.has_shared_slots())
+            return {.verdict = Verdict::Unknown,
+                    .message = "a counterexample, where an exposed slot is "
+                               "anyone's memory\n" +
+                               text.str()};
         if (interface.stores_slot_address && interface.pointers_are_words)
             return {.verdict = Verdict::Unknown,
                     .message = "a counterexample, where a slot's address in "
@@ -171,11 +197,10 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
     }
     if (errors.hasWarnings())
         return {.verdict = Verdict::Vacuous, .message = text.str()};
+    if (const std::string_view rests = interface.assumption(); !rests.empty())
+        return {.verdict = Verdict::Assumed, .message = std::string(rests)};
     if (loops)
         return {.verdict = Verdict::Bounded, .message = ""};
-    if (interface.pointer_access && interface.stores_parts &&
-        !interface.pointers_are_words)
-        return {.verdict = Verdict::Assumed, .message = ""};
     return {.verdict = Verdict::Proved, .message = ""};
 }
 
@@ -264,7 +289,8 @@ void record(const Child &child, int status, const std::vector<Pair> &pairs,
     row[kind]++;
     summary->total[kind]++;
     const std::string reason = first_line(outcome.message);
-    if (outcome.verdict > Verdict::Refuted)
+    if (outcome.verdict > Verdict::Refuted ||
+        outcome.verdict == Verdict::Assumed)
         summary->reasons[std::string(verdict_names[kind]) + ": " + reason]++;
     if (options.verbose || outcome.verdict == Verdict::Refuted ||
         outcome.verdict == Verdict::Broken) {
@@ -344,8 +370,11 @@ void pairs_read(std::string_view text, const Options &options,
     constexpr std::string_view head = "; function ";
     std::map<std::string_view, std::string_view> last;
     std::set<std::pair<std::string_view, std::string_view>> seen;
+    /* (a warning of the compile may stand before the first) */
     size_t at = 0;
-    while (at < text.size() && text.substr(at).starts_with(head)) {
+    if (!text.starts_with(head))
+        at = std::min(text.find("\n; function "), text.size() - 1) + 1;
+    while (at < text.size()) {
         size_t next = text.find("\n; function ", at);
         if (next == std::string_view::npos)
             next = text.size();
@@ -355,14 +384,15 @@ void pairs_read(std::string_view text, const Options &options,
         at = next;
         const std::string_view line = section.substr(0, section.find('\n'));
         const size_t after = line.find(" after ");
-        if (after == std::string_view::npos || line.size() == section.size())
-            break;
+        if (after == std::string_view::npos || line.size() == section.size()) {
+            fprintf(stderr, "virprove: not a dump's section: %.*s\n",
+                    static_cast<int>(line.size()), line.data());
+            exit(2);
+        }
         const std::string_view name =
             line.substr(head.size(), after - head.size());
         const std::string_view pass = line.substr(after + 7);
         std::string_view unit = section.substr(line.size() + 1);
-        if (unit.starts_with("; slots"))
-            unit.remove_prefix(std::min(unit.find('\n') + 1, unit.size()));
         const auto [previous, is_new] = last.try_emplace(name, unit);
         if (is_new)
             ++*functions;
@@ -392,7 +422,8 @@ void row_print(const char *name, const std::array<unsigned, verdict_count> &row)
 {
     fprintf(stderr,
             "usage: virprove [-j N] [--unroll N] [--timeout MS] [--limit S] "
-            "[--pass NAME] [--print] [-v] DUMP...\n");
+            "[--pass NAME] [--all-proved | --never-proved] [--print] [-v] "
+            "DUMP...\n");
     exit(2);
 }
 
@@ -414,12 +445,16 @@ int run(int argc, char **argv)
         const bool has_value = i + 1 < argc;
         if (argument == "-v") {
             options.verbose = true;
+        } else if (argument == "--all-proved") {
+            options.all_proved = true;
+        } else if (argument == "--never-proved") {
+            options.never_proved = true;
         } else if (argument == "--print") {
             options.print = true;
         } else if (argument == "-j" && has_value) {
             options.jobs = std::max(1u, number_read(argv[++i]));
         } else if (argument == "--unroll" && has_value) {
-            options.unroll = number_read(argv[++i]);
+            options.unroll = std::max(1u, number_read(argv[++i]));
         } else if (argument == "--timeout" && has_value) {
             options.query_ms = number_read(argv[++i]);
         } else if (argument == "--limit" && has_value) {
@@ -444,11 +479,13 @@ int run(int argc, char **argv)
 
     std::vector<Pair> pairs;
     unsigned functions = 0;
-    for (const std::string &text : texts)
+    for (const std::string &text : texts) {
+        const unsigned known = functions;
         pairs_read(text, options, &pairs, &functions);
-    if (!functions) {
-        fprintf(stderr, "virprove: no function in the dump\n");
-        return 2;
+        if (functions == known) {
+            fprintf(stderr, "virprove: a dump without a function\n");
+            return 2;
+        }
     }
     const Summary summary = check_all(pairs, options);
 
@@ -467,7 +504,18 @@ int run(int argc, char **argv)
     for (const auto &[count, reason] : reasons)
         printf("%6u %s\n", count, reason.c_str());
     printf("%u functions, %zu changes\n", functions, pairs.size());
-    return summary.total[static_cast<size_t>(Verdict::Refuted)] != 0;
+    const auto count = [&](Verdict verdict) {
+        return summary.total[static_cast<size_t>(verdict)];
+    };
+    if (count(Verdict::Broken))
+        return 2;
+    const unsigned proved = count(Verdict::Proved) + count(Verdict::Bounded);
+    /* (a pair that is not tried, or that is undefined, shows nothing) */
+    if (options.never_proved)
+        return proved || count(Verdict::Unsupported) || count(Verdict::Vacuous);
+    if (options.all_proved)
+        return proved != pairs.size();
+    return count(Verdict::Refuted) != 0;
 }
 
 } // namespace

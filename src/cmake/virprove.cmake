@@ -9,7 +9,7 @@ endif()
 execute_process(COMMAND git -C "${VCC_ALIVE2}" rev-parse HEAD
   OUTPUT_VARIABLE alive2_head OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 if(NOT alive2_head STREQUAL alive2_commit)
-  message(WARNING "virprove is written for Alive2 ${alive2_commit}, ${VCC_ALIVE2} is at ${alive2_head}")
+  message(FATAL_ERROR "virprove's proofs rest on Alive2 ${alive2_commit}, ${VCC_ALIVE2} is at ${alive2_head}")
 endif()
 find_library(Z3_LIBRARY z3 REQUIRED)
 file(GLOB alive2_files "${VCC_ALIVE2}/ir/*.cpp" "${VCC_ALIVE2}/smt/*.cpp")
