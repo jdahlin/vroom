@@ -926,6 +926,7 @@ dcl.spec.auto.undeduced-use-member	compiles
 dcl.stmt-labelled-declaration-c-lowering	compiles
 dcl.struct.bind-get-by-type-overloads	compiles
 dcl.struct.bind-returned-not-moved	compiles
+dcl.struct.bind-static-array-and-friend-declarator	compiles
 dcl.type.auto.deduct-bit-field	compiles
 dcl.type.auto.deduct-braced-list-of-braced-elements	compiles
 dcl.type.auto.deduct-initializer-list-pack	compiles
