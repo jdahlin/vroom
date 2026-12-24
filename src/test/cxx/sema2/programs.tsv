@@ -1532,6 +1532,7 @@ int128-switch	compiles
 int128	compiles
 internal-const-pointer-folded	compiles
 internal-linkage-templates	compiles
+intro.memory-bit-field-and-neighbour	compiles
 intro.object-empty-base-this-in-static-constexpr	compiles
 intro.object.assign-empty-member	compiles
 invoke-two-register-result	compiles
@@ -3800,3 +3801,4 @@ over.call.object-static-operator-and-surrogate	compiles
 temp.arg.nontype-parameter-object-reference	compiles
 temp.inst-default-argument-lambda-once	compiles
 basic.def.odr-discarded-names	compiles
+ext.gnu_labels_as_values-goto-leaves-handler	compiles

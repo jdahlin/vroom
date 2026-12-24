@@ -482,3 +482,29 @@ Template:
 - **Fix and test**: ae7b7f245; PLAN-invariants.md, "The trigger", has the account.
 - **Class**: A and C.
 - **Structure**: PLAN-invariants.md rules 1 and 3.
+
+### 2026-12-24 A bit-field's store rewrote the member after it (sema2)
+- **Symptom**: `src/test/cxx/vir-direct/separator.cpp` in `vir-x86`, hidden until the check
+  before it was corrected: a volatile bit-field written with four bytes instead of one.
+- **Reduced**: `struct { int field : 8; unsigned char neighbour; }`, one thread storing to each:
+  the neighbour's stores were lost ([intro.memory]/3: two memory locations).
+- **Root cause**: sema2's lowering read and wrote a bit-field in the whole unit of its declared
+  type, plain ones too.  The old analysis used the bytes that hold the bits (`bit_field_place`).
+- **Why nothing caught it**: every program with bit-fields ran in one thread, where rewriting
+  the same bytes is invisible.  The one test of the width was behind an outdated refusal.
+- **Fix and test**: `Lowering::bit_field_place`; `cxx/thread/intro.memory-bit-field-and-neighbour.cpp`
+  (without the fix: fails within milliseconds), `vir-shape/o1-bit-field-bytes.cpp`.
+- **Class**: B (a rule the old lowering had was not carried over).
+- **Structure**: the access width is the shared builder's `Place` now, for both lowerings.
+
+### 2026-12-24 A surrogate call function called instead of a static operator() (sema2)
+- **Symptom**: clang's `over.best.ics/p6.cpp`: another symbol was emitted.
+- **Reduced**: a class with `static int operator()()` and a conversion to `int (*)()`: `u()`
+  called what the conversion returned.
+- **Root cause**: overload resolution gave a static operator() no implied object operand, so by
+  count of operands it was not viable.
+- **Why nothing caught it**: the tests of static operator() had no conversion function.
+- **Fix and test**: `OverloadResolution::object_operand`,
+  `cxx/run/over.call.object-static-operator-and-surrogate.cpp`.
+- **Class**: B.
+- **Structure**: none; a rule of [over.match.funcs]/4 missed.

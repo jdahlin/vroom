@@ -469,9 +469,7 @@ char *judge_cxx_direct(Context *c)
     };
     for (const Refusal &f :
          {Refusal{.file = "refused.cpp", .text = "a vector output of asm goto"},
-          Refusal{.file = "polymorphic.cpp", .text = "trivially-copyable"},
-          Refusal{.file = "handler-goto.cpp",
-                  .text = "shall not leave or enter"}}) {
+          Refusal{.file = "polymorphic.cpp", .text = "trivially-copyable"}}) {
         Array<char *> none;
         cxx_compile(c, &none, f.file, "-c",
                     text_format("%s/refusal.o", c->work), &status, &report);

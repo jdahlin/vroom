@@ -3813,72 +3813,152 @@ void Lowering::store_wide_bit_field(DataMember field, Value at, Value from_,
     }
 }
 
-/* [abi:class-types]: a bit-field's bits in the unit of its type, from
-   bit_shift(): the unit shifted left to put its last bit at the top, then
-   right (arithmetically when the type is signed) to put its first at the
-   bottom */
+/* consecutive bit-fields, one memory location ([intro.memory]/3): the bytes
+   of the run that holds `field` */
+struct BitFieldRun {
+    uint64_t field = 0; /* the bit it begins at */
+    uint64_t low = 0, high = 0;
+    bool found = false, ended = false;
+    void end()
+    {
+        ended = found;
+        if (!found)
+            high = 0;
+    }
+    void add(uint64_t bit, uint32_t width)
+    {
+        if (ended)
+            return;
+        if (!width) {
+            end();
+            return;
+        }
+        if (!high)
+            low = bit / 8;
+        high = (bit + width + 7) / 8;
+        found = found || bit == field;
+    }
+};
+
+/* [impl.clang]: the bytes a bit-field is accessed in, more than its own: a
+   volatile one's on AAPCS64 its declared type's aligned container, where no
+   other memory location lies in it; else the run of adjacent bit-fields if
+   that is an integer's size */
+Lowering::ByteRange Lowering::shared_unit(DataMember field, ByteRange own,
+                                          bool is_volatile) const
+{
+    Class c = *field.scope().owner()->as_class();
+    uint64_t at = field.offset() * 8 + field.bit_shift();
+    uint64_t class_size = context.layout(Type::of_class(c))->size;
+    uint64_t size = context.layout(field.type())->size;
+    uint64_t first = at / (size * 8) * size;
+    bool fits = is_volatile && context.unnamed_bit_fields_align() &&
+                !c.is_dynamic() &&
+                at + field.bit_width() <= (first + size) * 8 &&
+                first + size <= class_size;
+    BitFieldRun run{.field = at};
+    auto unnamed = c.first_unnamed_bit_field();
+    auto pass_unnamed = [&](Optional<DataMember> member) {
+        while (unnamed) {
+            auto next = unnamed;
+            UnnamedBitField one = c.next_unnamed_bit_field(next);
+            if (member && member->index().precedes(one.before))
+                break;
+            unnamed = next;
+            run.add(one.bit_offset, one.width);
+            /* [intro.memory]/3: one of width zero ends the location */
+            if (!one.width && one.bit_offset > first * 8 &&
+                one.bit_offset < (first + size) * 8)
+                fits = false;
+        }
+    };
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        pass_unnamed(*member);
+        if (member->bit_width()) {
+            run.add(member->offset() * 8 + member->bit_shift(),
+                    member->bit_width());
+            continue;
+        }
+        run.end();
+        auto layout = context.layout(member->type());
+        if (layout && member->offset() < first + size &&
+            member->offset() + layout->size > first)
+            fits = false;
+    }
+    pass_unnamed(none_value);
+    if (fits)
+        return {.start = first, .bytes = size};
+    /* (a union's members overlap: no run; the field's bytes rounded up to an
+       integer's size, where the union holds that) */
+    if (c.key() == ClassKey::Union) {
+        uint64_t whole = std::bit_ceil(own.bytes);
+        if (own.start + whole <= class_size)
+            own.bytes = whole;
+        return own;
+    }
+    uint64_t length = run.high - run.low;
+    if (run.found && std::has_single_bit(length) && length <= 8)
+        return {.start = run.low, .bytes = length};
+    return own;
+}
+
+/* [intro.memory]/3: a bit-field in the bytes its bits are in, and no others:
+   the ones after may be another memory location ("two or more threads of
+   execution can access separate memory locations without interfering with
+   each other"); `unit`: its address, offset() in the class */
+codegen::gen::Place Lowering::bit_field_place(DataMember field, Value unit,
+                                              bool is_volatile,
+                                              FunctionBuilder &b) const
+{
+    uint64_t at = field.offset() * 8 + field.bit_shift();
+    ByteRange range{.start = at / 8,
+                    .bytes = (at % 8 + field.bit_width() + 7) / 8};
+    uint32_t align = 1;
+    if (is_volatile || !std::has_single_bit(range.bytes))
+        range = shared_unit(field, range, is_volatile);
+    Type c = Type::of_class(*field.scope().owner()->as_class());
+    if (!field.is_packed_bit_field() && std::has_single_bit(range.bytes) &&
+        !(range.start % range.bytes) &&
+        context.layout(c)->alignment >= range.bytes)
+        align = static_cast<uint32_t>(range.bytes);
+    int64_t from = static_cast<int64_t>(range.start) -
+                   static_cast<int64_t>(field.offset());
+    if (from)
+        unit = b.offset(unit, from);
+    return {.address = unit,
+            .scalar = *scalar_of(field.type()),
+            .align = align,
+            .is_volatile = is_volatile,
+            .shift = static_cast<uint8_t>(at - range.start * 8),
+            .width = field.bit_width(),
+            .unit = static_cast<uint8_t>(range.bytes)};
+}
+
+/* (a packed one's bits may be in nine bytes) */
+static bool in_nine_bytes(DataMember field)
+{
+    return uint32_t{field.bit_shift()} % 8 + field.bit_width() > 64;
+}
+
 Value Lowering::bit_field_value(DataMember field, Value unit, bool is_volatile,
                                 FunctionBuilder &b)
 {
-    if (field.is_packed_bit_field())
+    if (in_nine_bytes(field))
         return packed_bit_field_value(field, unit, is_volatile, b);
-    Scalar scalar = *scalar_of(field.type());
-    vir::Type t = codegen::gen::scalar_type(scalar);
-    /* (the shifts are of the value's type: a unit narrower than int is
-       loaded extended to i32, its bits above the unit's not zero) */
-    uint32_t bits = 32;
-    if (t == vir::Type::I64)
-        bits = 64;
-    Value v = b.load({.address = unit,
-                      .scalar = scalar,
-                      .align = scalar_bytes(scalar),
-                      .is_volatile = is_volatile});
-    uint32_t above = bits - field.bit_shift() - field.bit_width();
-    if (above)
-        v = b.binary(codegen::gen::Binary::Shl, v, b.integer(t, above), false,
-                     false);
-    uint32_t below = bits - field.bit_width();
-    if (below)
-        v = b.binary(codegen::gen::Binary::Shr, v, b.integer(t, below),
-                     context.is_signed(field.type().representation()), false);
-    return v;
+    return b.load(bit_field_place(field, unit, is_volatile, b));
 }
 
-/* [expr.ass]/2, [conv.integral]/3: the value's low bit_width() bits put in
-   the unit's, the others kept */
 void Lowering::store_bit_field(DataMember field, Value unit, Value value,
                                bool is_volatile, FunctionBuilder &b)
 {
-    if (field.is_packed_bit_field()) {
+    if (in_nine_bytes(field)) {
         store_packed_bit_field(field, unit, value, is_volatile, b);
         return;
     }
-    Scalar scalar = *scalar_of(field.type());
-    vir::Type t = codegen::gen::scalar_type(scalar);
-    const codegen::gen::Place access = {.address = unit,
-                                        .scalar = scalar,
-                                        .align = scalar_bytes(scalar),
-                                        .is_volatile = is_volatile};
-    uint64_t ones = ~uint64_t{0};
-    if (field.bit_width() < 64)
-        ones = (uint64_t{1} << field.bit_width()) - 1;
-    uint64_t mask = ones << field.bit_shift();
-    /* (the unit's bits alone) */
-    uint64_t unit_bits = ~uint64_t{0};
-    if (scalar_bytes(scalar) < 8)
-        unit_bits = (uint64_t{1} << (scalar_bytes(scalar) * 8)) - 1;
-    Value placed = value;
-    if (field.bit_shift())
-        placed = b.binary(codegen::gen::Binary::Shl, placed,
-                          b.integer(t, field.bit_shift()), false, false);
-    placed = b.binary(codegen::gen::Binary::And, placed,
-                      b.integer(t, static_cast<int64_t>(mask)), false, false);
-    Value old = b.load(access);
-    Value kept = b.binary(codegen::gen::Binary::And, old,
-                          b.integer(t, static_cast<int64_t>(~mask & unit_bits)),
-                          false, false);
-    b.store(access,
-            b.binary(codegen::gen::Binary::Or, kept, placed, false, false));
+    b.store(bit_field_place(field, unit, is_volatile, b), value);
 }
 
 /* [conv.ptr]/3: "The null pointer value is converted to the null pointer

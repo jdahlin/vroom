@@ -800,6 +800,15 @@ class Lowering
     void store_packed_bit_field(DataMember field, codegen::gen::Value at,
                                 codegen::gen::Value value, bool is_volatile,
                                 codegen::gen::FunctionBuilder &b);
+    struct ByteRange {
+        uint64_t start = 0, bytes = 0;
+    };
+    ByteRange shared_unit(DataMember field, ByteRange own,
+                          bool is_volatile) const;
+    codegen::gen::Place bit_field_place(DataMember field,
+                                        codegen::gen::Value unit,
+                                        bool is_volatile,
+                                        codegen::gen::FunctionBuilder &b) const;
     codegen::gen::Value bit_field_value(DataMember field,
                                         codegen::gen::Value unit,
                                         bool is_volatile,
