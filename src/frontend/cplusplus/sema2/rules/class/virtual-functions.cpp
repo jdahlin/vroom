@@ -10,6 +10,7 @@
 #include "../../context/overriders.h"
 #include "../../model/index-set.h"
 #include "access.h"
+#include "special-members.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -305,10 +306,8 @@ static Checked unconstrained(Context &context, Function f)
    definition. Likewise, a function that does not have a deleted definition
    shall not override a function with a deleted definition."  (A destructor
    that is not user-provided is AllocationRules'.) */
-void DeclarationRules::overriders_deleted_alike(Context &context, Class of)
+static void overriders_deleted_alike(Context &context, Class of)
 {
-    if (!of.is_polymorphic() || of.bases().empty())
-        return;
     for (Declaration member : of.members()) {
         auto f = member.as_function();
         if (!f || !f->is_virtual() ||
@@ -329,6 +328,131 @@ void DeclarationRules::overriders_deleted_alike(Context &context, Class of)
             overridden_here(context, each);
         }
     }
+}
+
+/* [class.virtual]/4, /7: the implicitly-declared destructor of `of`
+   overrides a base's that is final */
+static void overrides_final_destructor(Context &context, Class of)
+{
+    if (of.destructor())
+        return;
+    bool first = true;
+    for (BaseClass base : of.bases()) {
+        auto destructor = base.base.destructor();
+        if (!destructor || !destructor->is_virtual() || !destructor->is_final())
+            continue;
+        (void)context.ill_formed(
+            of.where(), "class.virtual",
+            "declaration of '~{}' overrides a 'final' function",
+            Declaration(of).name());
+        if (first)
+            context.note(of.where(),
+                         "while declaring the implicit destructor for '{}'",
+                         Type::of_class(of));
+        first = false;
+        overridden_here(context, *destructor);
+    }
+}
+
+/* [class.virtual]/2: "if a virtual member function of a base class subobject
+   has more than one final overrider, the program is ill-formed": those of
+   the subobject `at` of `of` */
+static void one_final_overrider(Context &context, Class of,
+                                const SubobjectPlace &at)
+{
+    for (BaseClass base : at.of.bases())
+        if (!base.virtual_ && base.base.is_polymorphic())
+            one_final_overrider(context, of, base_place(at, base));
+    OwnedArray<VirtualMember> members;
+    virtual_members(at, members);
+    for (const VirtualMember &member : members) {
+        if (member.destructor)
+            continue;
+        OwnedArray<VirtualMember> overriders;
+        final_overriders(of, member, overriders);
+        if (overriders.size() < 2)
+            continue;
+        Declaration function(*member.function);
+        (void)context.ill_formed(of.where(), "class.virtual",
+                                 "virtual function '{}' has more than one "
+                                 "final overrider in '{}'",
+                                 function, Type::of_class(of));
+        overridden_here(context, *member.function);
+        for (const VirtualMember &each : overriders)
+            context.note(each.function->where(),
+                         "final overrider of '{}' in '{}'", function,
+                         Type::of_class(each.at.of));
+    }
+}
+
+/* [class.copy.assign]/2: the implicit assignment operator of `of` that
+   overrides a virtual one a class of `bases` declares, each class asked once:
+   its place in the virtual table is not laid out */
+static Checked no_implicit_overrider(Context &context, Class of, Class derived,
+                                     IndexSet<DeclarationIndex> &asked)
+{
+    Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    for (BaseClass base : derived.bases()) {
+        if (!base.base.is_polymorphic() || !asked.insert(base.base.index()))
+            continue;
+        for (Declaration d : LookupResult::in(base.base.members(), name)) {
+            auto f = d.as_function();
+            if (!f || !f->is_virtual() || !copy_member(*f, of))
+                continue;
+            SpecialMemberRules(context).declare_copies(of);
+            for (Declaration own : LookupResult::in(of.members(), name))
+                if (auto made = own.as_function();
+                    made && made->is_implicit() &&
+                    same_virtual_signature(*made, *f))
+                    return context.not_yet(
+                        of.where(), "class.copy.assign",
+                        "an implicit assignment operator that overrides a "
+                        "virtual one of a base class");
+        }
+        if (Checked checked =
+                no_implicit_overrider(context, of, base.base, asked);
+            !checked)
+            return checked;
+    }
+    return done;
+}
+
+void DeclarationRules::completed_overriders(Context &context, Class of)
+{
+    if (!of.is_polymorphic() || of.bases().empty())
+        return;
+    overriders_deleted_alike(context, of);
+    if (of.is_pattern())
+        return;
+    IndexSet<DeclarationIndex> asked;
+    if (!no_implicit_overrider(context, of, of, asked))
+        return;
+    overrides_final_destructor(context, of);
+    /* (two overriders of one function: along two paths to a virtual base) */
+    if (of.bases().size() > 1)
+        for (BaseClass base : of.virtual_bases())
+            if (base.base.is_polymorphic())
+                one_final_overrider(context, of,
+                                    {.of = base.base, .in = base.base});
+}
+
+Checked DeclarationRules::static_overrides_none(Context &context, Function f,
+                                                Class of)
+{
+    OwnedArray<Function> overridden;
+    /* (a template's is declared by its instantiations) */
+    if (!of.is_pattern())
+        overridden_functions(f, of, overridden);
+    if (overridden.empty())
+        return done;
+    Failed failed = context.ill_formed(f.where(), "class.virtual",
+                                       "'static' member function '{}' "
+                                       "overrides a virtual function in a "
+                                       "base class",
+                                       f.name());
+    for (const Function &each : overridden)
+        overridden_here(context, each);
+    return failed;
 }
 
 /* [except.spec]/4: "If a virtual function has a non-throwing exception

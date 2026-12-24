@@ -1,6 +1,6 @@
 /*
  * virtual-function.cpp: [class.virtual] virtual functions and [class.abstract]
- * abstract classes (doc/PLAN-cxx-sema.md R6).
+ * abstract classes.
  *
  * A member function is virtual when declared so or when it overrides a
  * virtual function of a base ([class.virtual]/1, /2); at the class's

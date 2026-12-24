@@ -1,5 +1,5 @@
 /*
- * vtest suite: collection apart from execution (doc/PLAN-tests.md).
+ * vtest suite: collection apart from execution.
  *
  *   vtest SUITE --collect-only [options]   the cases this host can run, one per line (--why: the dropped ones)
  *   vtest SUITE [options]     collect, build (vtest build), run in shards (vtest run --shard),

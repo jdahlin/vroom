@@ -1,5 +1,5 @@
 /*
- * redundant-extensions (doc/quality/DESIGN-vir-optimizer.md 6, doc/PLAN-vir-passes.md P2): an
+ * redundant-extensions (doc/PLAN-vir-passes.md P2): an
  * extension or a mask whose operand already fits is its operand.  On the known bits of
  * vir::known_bits_compute, one forward sweep with a replacement map in the context's auxiliary
  * array (rep[v] is written when v is visited, so nothing is cleared):

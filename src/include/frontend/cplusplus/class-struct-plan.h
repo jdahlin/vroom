@@ -2,8 +2,7 @@
 #define VCC_CPLUSPLUS_CLASS_STRUCT_PLAN_H
 
 /*
- * A class as a struct of bytes, from the analysis alone (doc/PLAN-cxx-emit.md
- * U2c): the slots of its non-static data members, its non-empty base class
+ * A class as a struct of bytes, from the analysis alone: the slots of its non-static data members, its non-empty base class
  * subobjects, the virtual table pointer, the virtual bases and the padding the
  * Itanium layout puts between them ([abi:class-types]), in order.  What a
  * slot's type is stays with the caller.

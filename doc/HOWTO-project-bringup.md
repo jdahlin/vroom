@@ -53,7 +53,7 @@ clause, not in the scratchpad.
 
 ## 5. Fix and verify
 
-- Fix in the clause's file (`sema/CLAUSE/NAME.cpp`); cite `[label]/paragraph`.
+- Fix in the clause's file (`sema/CLAUSE/NAME.cpp`, or `sema2/` with `-fsema2`); cite `[label]/paragraph`.
 - Targeted checks first: the reduction, then the clause's tests with
   `vtest NAME` and `vtest --check all` before a PR.
 - Rebuild the port to see that nothing that compiled broke.
@@ -61,8 +61,7 @@ clause, not in the scratchpad.
 ## 6. Link and run
 
 Undefined symbols at the link are emission bugs (inline static data members,
-member functions of local or anonymous-namespace class templates, a function
-marked undefined by a stale `last_declared`, ...): reduce the missing symbol
+member functions of local or anonymous-namespace class templates, ...): reduce the missing symbol
 the same way (step 4), with `vnm` on the object to confirm what is and is not
 defined.  Then run the port's tests.
 

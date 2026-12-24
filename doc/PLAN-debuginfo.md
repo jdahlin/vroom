@@ -2,7 +2,7 @@
 
 `-g` writes line tables (`codegen/debug-rows.cpp`, the assembler) and one
 compile unit (`codegen/debug-unit.cpp`).  This plan adds what a debugger needs
-to name functions and print variables, one pull request per step.  ELF and
+to name functions and print variables, one pull request per step.  **Status (2026-12-24)**: D1-D6 done, D7-D10 open.  ELF and
 COFF; Mach-O has no `-g` yet.
 
 ## Decision (2026-11-28)
@@ -112,8 +112,7 @@ registers; D3 changes that and measures run time and compile time.
     salvaging deleted values as DWARF expressions, once D5e's numbers show
     where values are lost.  Tests: `pass/{hoist-loop-loads,unroll-two,
     vectorize}/debug-values`.
-  - **D5b, records made**: where a named local's slot is promoted (the
-    builder's pre-IR SSA construction and VIR's `slot-promotion`), each store
+  - **D5b, records made**: where a named local's slot is promoted (VIR's `slot-promotion`), each store
     to the variable's field becomes a record of the stored value, and a
     parameter gets one at the entry.  A variable whose slot is not promoted
     keeps its slot's location, as at `-O0`.
@@ -175,11 +174,11 @@ registers; D3 changes that and measures run time and compile time.
     (`debug-info/optimized.c`, `vtest debug-values`), `vcc-dwarf.py`
     (verify, `.text` unchanged); arm64's values not run under a debugger.
   - **D5e, measured**: coverage, as a unit test and over the suites
-    (`src/scripts/debug-coverage.py`), and compile time.
+    (`vtest debug-coverage`), and compile time.
     Status: done, except running `debug-values.py` at `-O2` with clang -O2's
     availability as the bar.  Unit test (CI): `src/test/debug-coverage`, per
     variable the least part of the function it is located for, x86-64 and
-    arm64.  `debug-coverage.py suites` (x86-64, `llvm-dwarfdump --statistics`,
+    arm64.  The suites (x86-64, `llvm-dwarfdump --statistics`,
     mean over files, vcc / clang):
 
     | suite | variables located | parameter bytes | local bytes |
@@ -232,31 +231,27 @@ registers; D3 changes that and measures run time and compile time.
 
 ## What is left, in order
 
-1. Thread-local variables: done, in clang's format: x86-64 ELF and COFF
-   (COFF: no debugger tried); arm64 has no location, as clang.  vlink and
-   the assembler take `R_AARCH64_TLS_DTPREL64` as lld and clang's do.
-2. Done: lexical blocks (below).
-3. Done: VLAs (without their bound), over-aligned locals, parameters passed
-   by reference or left on the caller's stack, C and C++ function-local
-   statics.  No location in an x86-64 frame without a frame pointer.
-4. `DW_AT_decl_file`/`decl_line` (the `.file` table is written before the
+1. D7, inlined variables; D8, line-table flags; D9, call sites and entry
+   values; D10, discriminators.  clang 23 at `-g -O2` writes all but D10 on x86-64
+   and arm64.
+2. `DW_AT_decl_file`/`decl_line` (the `.file` table is written before the
    unit's entries are known).
-5. C++: constructors and destructors in their class, the artificial vtable
+3. C++: constructors and destructors in their class, the artificial vtable
    pointer, template arguments of functions, other template arguments (`?`).
-6. C: typedef names under a pointer or on a result; vectors, `_BitInt`,
+4. C: typedef names under a pointer or on a result; vectors, `_BitInt`,
    scalable types.
-7. Check on Windows (winedbg), C++ on arm64, and COFF weak functions.
-8. D5: optimized code (location lists), then D7 (inlined variables), D8
-   (line-table flags), D9 (call sites), D10 (discriminators).  clang 23 at
-   `-g -O2` writes all but D10 on x86-64 and arm64 (checked 2026-12-08 on a
-   loop with an inlined call: loclists, inlined parameters, `is_stmt`
-   cleared on some rows, call sites; entry values on x86-64).
+5. Values that are wrong, not missing: a rewrite that changes what a value means
+   without renaming it (`(x + 3) * 5` made `x * 5 + 15`) leaves the variable's
+   record on the changed value (TODO.md, 2026-12-24).
+6. A check on Windows, C++ on arm64 under a debugger, and COFF weak functions.
+7. **The new C++ analysis**: `-fsema2 -g` gives functions with one line row each
+   and no variables or types.  It has to have what this file describes before it
+   can be the default (PLAN-sema2-migration.md).
 
 ## Lexical blocks
 
 A block that declares something is a `DW_TAG_lexical_block` holding its
-variables (`codegen/debug-frame.cpp`).  The walker (and arm64's direct
-emitter) notes each statement's location in the block it is in; after the
+variables (`codegen/debug-frame.cpp`).  The walker notes each statement's location in the block it is in; after the
 function is printed, a block spans the line rows at its statements'
 locations, each such row having a label.  A block whose span meets a
 sibling's (code moved, or one source position on two blocks, as from a

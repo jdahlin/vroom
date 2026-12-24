@@ -2,7 +2,7 @@
 """vcc-ctests.py: run vendored C compiler test suites through vcc.
 
 REDUCED: only the macOS job still uses this runner (vtest, the runner of every other
-host, links with a glibc loader and cannot be built on macOS; doc/PLAN-tests.md T9).
+host, links with a glibc loader and cannot be built on macOS).
 On Linux use `vtest vcc|gcc|tcc|inline|alias`.  The helpers other scripts share
 are in ctests_lib.py.
 

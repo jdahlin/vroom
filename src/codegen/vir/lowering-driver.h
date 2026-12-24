@@ -1,5 +1,5 @@
 /*
- * The lowering driver (doc/quality/WORK-vir.md step 2e, Q-VIRB-02): what the
+ * The lowering driver: what the
  * arm64 and the x86-64 lowering of allocated VIR do the same way, written once
  * and calling a table of the target's callbacks.  The driver walks the layout
  * (VIR's block order, loops rotated, empty blocks chased), and in each block the

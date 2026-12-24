@@ -2,7 +2,7 @@
 #define VCC_CPLUSPLUS_C_TYPE_TABLE_H
 
 /*
- * The C type table the back end reads (doc/PLAN-cxx-emit.md D4): every C++
+ * The C type table the back end reads: every C++
  * type as a type of the C AST builder, a class as a C struct at the Itanium
  * layout's offsets, the parameter and member function types, and the names
  * and enumerations -g describes them with.  The lowering of bodies derives

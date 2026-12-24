@@ -3,7 +3,7 @@
 
 /*
  * The linkage of the symbol of a function or a variable that is not local
- * to a function, from the analysis alone (doc/PLAN-cxx-emit.md U2b): what
+ * to a function, from the analysis alone: what
  * the object file's symbol is, where the C lowering used to compute it
  * while building a C symbol.
  */

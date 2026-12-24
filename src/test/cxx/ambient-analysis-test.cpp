@@ -1,5 +1,5 @@
 /*
- * ambient-analysis-test.cpp: SEP-1 S2 isolation, concurrency, longjmp recovery,
+ * ambient-analysis-test.cpp: isolation, concurrency, longjmp recovery,
  * and prefix copy-on-write tests for sema::current_analysis().
  */
 #include <array>

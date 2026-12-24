@@ -2307,7 +2307,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     }
     ClassCompletion(context).complete(made);
     AllocationRules(context).completed_class_deallocation(made);
-    DeclarationRules::overriders_deleted_alike(context, made);
+    DeclarationRules::completed_overriders(context, made);
     if (Checked aligned =
             strict_enough(context, made.where(), made.symbol_attributes(),
                           Type::of_class(made));
@@ -2726,6 +2726,11 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
     if (declared.object_class() && !declared.is_constructor())
         if (Checked checked = DeclarationRules::instantiated_virtual_function(
                 context, declared, made, *function);
+            !checked)
+            return checked.failure();
+    if (declared.is_static_member())
+        if (Checked checked = DeclarationRules::static_overrides_none(
+                context, declared, made);
             !checked)
             return checked.failure();
     if (function->is_explicit())

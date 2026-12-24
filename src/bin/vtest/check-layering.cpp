@@ -6,7 +6,7 @@
  * frontend/cplusplus/sema/ headers).  A parser file that needs an answer only analysis has asks
  * through a VPRIV function declared in cplusplus-internal.h.  The unit layer (emit/) and the
  * ABI's data (abi/) never include the old C-AST lowering (lower/): they are what remains when
- * it is deleted (doc/PLAN-cxx-emit.md, U5).  The rewritten analysis (sema2/) uses nothing of the
+ * it is deleted.  The rewritten analysis (sema2/) uses nothing of the
  * old one: it includes none of its headers either (doc/PLAN-sema2.md).  Inside sema2, its
  * directories are layers (doc/PLAN-sema2.md, "Layers"): syntax/ and model/ at the bottom, then
  * storage/, context/, and rules/ and lower/ apart from each other; sema2.cpp at the top is the
