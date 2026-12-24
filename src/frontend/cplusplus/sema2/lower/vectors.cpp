@@ -1036,6 +1036,34 @@ bool VectorLowering::half_scalar(Expression e, Value at)
     return *name && X86Builtins(lowering, b).generic(name, e, at);
 }
 
+/* whether each lane of the vector `e` is 0 or all ones whatever it is made
+   of: a comparison, and the logic of such */
+static bool lanes_are_masks(Expression e)
+{
+    if (!e.type().as_vector())
+        return false;
+    if (e.kind() == ExpressionKind::Unary)
+        return e.unary_operator() == UnaryOperator::Complement &&
+               lanes_are_masks(e.operand());
+    if (e.kind() != ExpressionKind::Binary)
+        return false;
+    switch (e.binary_operator()) {
+    case BinaryOperator::Less:
+    case BinaryOperator::Greater:
+    case BinaryOperator::LessEqual:
+    case BinaryOperator::GreaterEqual:
+    case BinaryOperator::Equal:
+    case BinaryOperator::NotEqual:
+        return true;
+    case BinaryOperator::BitAnd:
+    case BinaryOperator::BitXor:
+    case BinaryOperator::BitOr:
+        return lanes_are_masks(e.left()) && lanes_are_masks(e.right());
+    default:
+        return false;
+    }
+}
+
 bool VectorLowering::operation(Expression e, const Vector &out)
 {
     VectorOperator which = e.vector_operator();
@@ -1122,15 +1150,24 @@ bool VectorLowering::operation(Expression e, const Vector &out)
             c = Compare::Lt;
         if (select_registers(out, from, *e.arguments().begin(), c, as))
             return true;
+        bool masks = lanes_are_masks(*e.arguments().begin());
+        Vector to = out;
+        to.lane = as;
         for (uint32_t i = 0; i < out.lanes; i++) {
-            /* (signed: the sign bit chooses in unsigned lanes too) */
             Value lane = load_as(from[0], as, i);
-            Value zero = constant(as, 0);
-            Vector to = out;
-            to.lane = as;
+            Value first = load_as(from[1], as, i);
+            Value second = load_as(from[2], as, i);
+            if (masks) {
+                store(
+                    to, i,
+                    op(Binary::Xor, second,
+                       op(Binary::And, op(Binary::Xor, first, second), lane)));
+                continue;
+            }
+            /* (signed: the sign bit chooses in unsigned lanes too) */
             store(to, i,
-                  choose(b.compare(c, lane, zero, true),
-                         load_as(from[1], as, i), load_as(from[2], as, i)));
+                  choose(b.compare(c, lane, constant(as, 0), true), first,
+                         second));
         }
         return true;
     }
@@ -1147,34 +1184,6 @@ bool VectorLowering::operation(Expression e, const Vector &out)
         store(out, i, *made);
     }
     return true;
-}
-
-/* whether each lane of the vector `e` is 0 or all ones whatever it is made
-   of: a comparison, and the logic of such */
-static bool lanes_are_masks(Expression e)
-{
-    if (!e.type().as_vector())
-        return false;
-    if (e.kind() == ExpressionKind::Unary)
-        return e.unary_operator() == UnaryOperator::Complement &&
-               lanes_are_masks(e.operand());
-    if (e.kind() != ExpressionKind::Binary)
-        return false;
-    switch (e.binary_operator()) {
-    case BinaryOperator::Less:
-    case BinaryOperator::Greater:
-    case BinaryOperator::LessEqual:
-    case BinaryOperator::GreaterEqual:
-    case BinaryOperator::Equal:
-    case BinaryOperator::NotEqual:
-        return true;
-    case BinaryOperator::BitAnd:
-    case BinaryOperator::BitXor:
-    case BinaryOperator::BitOr:
-        return lanes_are_masks(e.left()) && lanes_are_masks(e.right());
-    default:
-        return false;
-    }
 }
 
 /* from[1]'s lanes where from[0]'s, the vector `condition`, are `chosen` to
