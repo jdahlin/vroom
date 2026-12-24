@@ -1314,7 +1314,8 @@ stored and loaded). A hint is taken only when the register is free.
 15.8 **Blocks and edges.** A block with one predecessor starts from that
 predecessor's end state without the values that are not live in. A block with
 several starts from the end state of one already visited predecessor: the one
-with the most live-in values in registers, then the deepest loop, then
+in the deepest loop (none counts as deeper than the block itself: the way out
+of a loop is taken once), then with the most live-in values in registers, then
 not `VB_COLD`, then the preceding block; that edge needs no moves unless the
 block has parameters. A block with no earlier predecessor (irreducible) starts
 like a `VB_ADDR` block. Every other edge gets a parallel move

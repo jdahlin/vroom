@@ -563,6 +563,39 @@ void classify_additive(State *state, const vir::Insn &in, uint32_t q,
 }
 
 constexpr uint64_t NO_MAXIMUM = ~uint64_t{0};
+uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget);
+
+/* in is `(k - t) * a + t * b`, a mix of a and b: no more than k times the larger of them, where the
+   products' own maxima would be twice that; else NO_MAXIMUM */
+uint64_t mix_maximum(const State *state, const vir::Insn &in, uint32_t budget)
+{
+    const vir::Insn &x = state->insn(in.a), &y = state->insn(in.b);
+    int64_t k = 0;
+
+    if (in.op != vir::Op::Add || x.op != vir::Op::Mul || y.op != vir::Op::Mul)
+        return NO_MAXIMUM;
+    /* (either product may have the complement, on either side) */
+    for (uint32_t way = 0; way < 8; way++) {
+        std::array<uint32_t, 2> p = {x.a, x.b}, q = {y.a, y.b};
+        if (way & 1)
+            std::swap(p, q);
+        if (way & 2)
+            std::swap(p[0], p[1]);
+        if (way & 4)
+            std::swap(q[0], q[1]);
+        const vir::Insn &complement = state->insn(p[0]);
+        if (complement.op != vir::Op::Sub || complement.b != q[0] ||
+            !integer_constant(state->f, complement.a, &k) || k < 0 ||
+            maximum_find(state, q[0], budget - 1) > static_cast<uint64_t>(k))
+            continue;
+        const uint64_t a = maximum_find(state, p[1], budget - 1),
+                       b = maximum_find(state, q[1], budget - 1);
+        if (k > 0xffff || a > 0x7fff || b > 0x7fff)
+            return NO_MAXIMUM;
+        return static_cast<uint64_t>(k) * std::max(a, b);
+    }
+    return NO_MAXIMUM;
+}
 
 /* No value of v is above this, read as unsigned; NO_MAXIMUM: not known.  A 16-bit lane has the low
    bits alone, so a right shift is one of the lane where nothing can be above 65535: Skia's
@@ -592,6 +625,9 @@ uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget)
         in.op != vir::Op::Or && in.op != vir::Op::Xor &&
         in.op != vir::Op::Lshr && in.op != vir::Op::Ashr)
         return NO_MAXIMUM;
+    const uint64_t mix = mix_maximum(state, in, budget);
+    if (mix != NO_MAXIMUM)
+        return mix;
     const uint64_t a = maximum_find(state, in.a, budget - 1);
     if (in.op == vir::Op::Trunc || in.op == vir::Op::Ext) {
         if (in.op == vir::Op::Trunc || (extends_sign && a <= width / 2))
@@ -636,6 +672,42 @@ uint64_t lane_maximum(const State *state, uint32_t v)
     return maximum_find(state, v, 8);
 }
 
+/* x * 257 >> 16, x being value + rounding */
+struct DivisionBy255 {
+    uint32_t value = 0; /* 0: not that */
+    int64_t rounding = 0;
+};
+
+/* in is `x * 257 >> 16`, whose product a 16-bit lane does not hold, and x + (x >> 8) fits one:
+   then it is (x + (x >> 8)) >> 8, for every x.  (A division by 255 that rounds, x being the
+   dividend and 128; the simplifier writes (y + 128) * 257 as y * 257 + 32896.) */
+DivisionBy255 division_by_255(const State *state, const vir::Insn &in)
+{
+    DivisionBy255 r;
+    int64_t k = 0;
+
+    if (!integer_constant(state->f, in.b, &k) || k != 16)
+        return {};
+    vir::Insn product = state->insn(in.a);
+    if (product.op == vir::Op::Add &&
+        integer_constant(state->f, product.b, &k)) {
+        if (k < 0 || k > 0xffff * 257 || k % 257)
+            return {};
+        r.rounding = k / 257;
+        product = state->insn(product.a);
+    }
+    if (product.op != vir::Op::Mul ||
+        !integer_constant(state->f, product.b, &k) || k != 257)
+        return {};
+    const uint64_t most = lane_maximum(state, product.a);
+    if (most > 0xffff)
+        return {};
+    const uint64_t x = most + static_cast<uint64_t>(r.rounding);
+    if (x + (x >> 8) <= 0xffff)
+        r.value = product.a;
+    return r;
+}
+
 /* the kind of a shift of lanes: 32-bit ones, all by one constant (a count of its own per lane is
    an instruction SSE2 has not) */
 void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
@@ -647,6 +719,9 @@ void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
         if (in.op != vir::Op::Shl && o[0]->kind == Kind::Vec &&
             info_is_constant(o[1]) && o[1]->constant >= 0 &&
             o[1]->constant < 16 && lane_maximum(state, in.a) <= 0xffff)
+            r->kind = Kind::Vec;
+        if (in.op != vir::Op::Shl && o[0]->kind == Kind::Vec &&
+            division_by_255(state, in).value)
             r->kind = Kind::Vec;
         return;
     }
@@ -1910,6 +1985,24 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
     case vir::Op::Shl:
     case vir::Op::Lshr:
     case vir::Op::Ashr:
+        if (const DivisionBy255 d = division_by_255(state, in);
+            state->halves && in.op != vir::Op::Shl && d.value) {
+            const uint32_t eight =
+                constant_integer(state, vb, vir::Type::I32, 8);
+            if (!(a = vector_make(state, d.value)))
+                return 0;
+            if (d.rounding) {
+                const uint32_t vph = state->vector_header_block;
+                b = insn_append(
+                    state, vph, vir::Op::Vsplat, vt, 0,
+                    constant_integer(state, vph, vir::Type::I32, d.rounding), 0,
+                    0);
+                a = insn_append(state, vb, vir::Op::Add, vt, 0, a, b, 0);
+            }
+            b = insn_append(state, vb, vir::Op::Lshr, vt, 0, a, eight, 0);
+            a = insn_append(state, vb, vir::Op::Add, vt, 0, a, b, 0);
+            return insn_append(state, vb, vir::Op::Lshr, vt, 0, a, eight, 0);
+        }
         if (!(a = vector_make(state, in.a)))
             return 0;
         if (state->halves)

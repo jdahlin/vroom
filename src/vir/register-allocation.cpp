@@ -2131,6 +2131,12 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                                   ? 0
                                   : a->loops->loops[lp_].depth;
 
+                /* (the way out of a loop is taken once, however deep the loop: a rare loop's
+                   end, all in slots, must not decide for the path beside it) */
+                if (l == VIR_BLOCK_NONE)
+                    dp = 0;
+                else
+                    dp = std::min(dp, a->loops->loops[l].depth);
                 s += dp * 1024 * 1024;
             }
             if (best == VIR_BLOCK_NONE || s > bs) {

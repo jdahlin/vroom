@@ -3594,6 +3594,7 @@ vector-shuffle-sizes	compiles
 vector-size-specifier	compiles
 vector-type-overload	compiles
 vectorized-bytes	compiles
+vectorized-division-by-255	compiles
 vectorized-lanes	compiles
 vir-direct-aggregate-calls	compiles
 vir-direct-always-inline-asm	compiles
