@@ -1384,6 +1384,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         id = conversion;
         specified = *type;
     }
+    /* [impl.clang]: S<T>(...) in the class template's definition declares a
+       constructor, as before C++20 ([class.ctor]/1 now has the
+       injected-class-name alone) */
+    if (id && !qualified_declarator && !reads_template_id() &&
+        SyntaxRef(whole).has(SyntaxFact::Constructor) &&
+        syntax::is_template_id(id))
+        id = syntax::unqualified_name(id).name;
     bool template_id = reads_template_id() && id && syntax::is_template_id(id);
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) &&

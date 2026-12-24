@@ -339,6 +339,7 @@ TemplateConstraints TemplateRules::enclosed_constraints(Template of)
                               CheckedSpan<const TemplateArgument>());
     if (!enclose(of, substitution))
         return found;
+    substitution.keep_concepts = true;
     substitute_quietly(context, substitution, found.joined);
     substitute_quietly(context, substitution, found.requires_clause);
     substitute_quietly(context, substitution, found.trailing);

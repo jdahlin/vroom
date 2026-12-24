@@ -104,7 +104,7 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     bool dependent = false;
     for (TemplateArgument argument : made)
         dependent = dependent || context.is_dependent(argument);
-    if (dependent)
+    if (dependent || (keep_concepts && of.is_concept()))
         return new (context) VariableTemplateIdNode(
             at, pattern.type(),
             Specializations(context).written(

@@ -1734,6 +1734,18 @@ void DeclarationRules::member_declarator(SyntaxElement member,
                            context.name(meaning->id));
         return;
     }
+    /* [class.mem]/8: "an = immediately following the declarator is
+       interpreted as introducing a pure-specifier if the declarator-id has
+       function type": also one a typedef-name gives, which the parser does
+       not know */
+    SyntaxElement clause;
+    if (parts.initializer)
+        clause = syntax::equal_initializer_clause(parts.initializer);
+    if (meaning->function && clause && clause.is_token() &&
+        context.spells(clause, "0")) {
+        virtuals.pure = parts.initializer;
+        parts.initializer = {};
+    }
     type = meaning->type;
     bool static_ = flags.storage.kind == StorageClass::Static;
     if (meaning->effects.property.at) {

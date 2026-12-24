@@ -834,6 +834,7 @@ dcl.constinit-class-value-initialization	compiles
 dcl.constinit-static-member-definition	compiles
 dcl.constinit-static-member	compiles
 dcl.enum-fixed-converted-constant-class	compiles
+dcl.examples-accepted	compiles
 dcl.fct-abbreviated-template-parameter-pack	compiles
 dcl.fct.abbreviated-nested	compiles
 dcl.fct.def.default-out-of-class-member-template-subobject	compiles

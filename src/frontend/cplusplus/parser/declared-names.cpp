@@ -472,7 +472,8 @@ ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
         /* the members of an anonymous union or struct of the region
            (add_base, decl-specifier.cpp): the first pass's rollback
            empties that region, so the copy has a copy of it too */
-        if (scopes[other.region].kind == ScopeKind::Class &&
+        if ((scopes[other.region].kind == ScopeKind::Class ||
+             scopes[other.region].kind == ScopeKind::Enumeration) &&
             scopes[other.region].enclosing == region)
             other.region = snapshot(other.region);
         scopes[result].searched_with.append(other);

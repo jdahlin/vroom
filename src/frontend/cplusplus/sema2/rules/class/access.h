@@ -170,6 +170,7 @@ class AccessRules
     static Optional<Function> local_in(Scope s);
     static bool within_derived(Optional<Scope> from, Class n,
                                Optional<Class> object);
+    bool friend_of_derived(const Site &r, Class of, Class n) const;
     /* [class.access]/1: `access` as a member of `n` permits a use at `r`;
        a protected one from a class P derived from `n` (when `object`: an
        object of P or of a class derived from it, [class.protected]/1) */

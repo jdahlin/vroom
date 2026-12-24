@@ -760,6 +760,8 @@ class TemplateRules
     /* [temp.deduct.partial]: deducing for partial ordering, where a P
        must match its A */
     bool ordering = false;
+    /* ... the partial specialization whose parameters A names */
+    Optional<Template> ordered;
     /* [ext:clang_trailing_pack_ordering]: ... which ignored a pack expansion
        of A that P has nothing for ([temp.deduct.type]/9): of two templates
        at least as specialized as each other, the one whose pack alone was
@@ -775,6 +777,7 @@ class TemplateRules
                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
+    Type ordered_type(Expression named) const;
     bool ends_beyond(Specialization a, Specialization b);
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */
@@ -1005,6 +1008,10 @@ class Substitution
     Optional<Class> closure_of(Closure pattern) const;
     /* whether an argument is made of another template's parameters */
     bool gives_dependent() const;
+    /* a concept-id of arguments that depend on nothing stays one, to be
+       compared with another declaration's ([temp.over.link]/6), and is not
+       replaced by whether it is satisfied */
+    bool keep_concepts = false;
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
