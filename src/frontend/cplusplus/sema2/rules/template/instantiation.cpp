@@ -444,7 +444,7 @@ TemplateRules::function_default_argument(Function used, uint32_t place,
                                   *specialization);
         bool of_class = enclose(of, substitution);
         auto written = of.definition().pattern();
-        bool in_class = used.member_of() &&
+        bool in_class = (of_class || used.member_of()) &&
                         (of_class || !written ||
                          !written->as_function()->is_declared_outside());
         return argument_instance(context, used, place, in_class, substitution,
@@ -459,8 +459,7 @@ TemplateRules::function_default_argument(Function used, uint32_t place,
     Substitution substitution(context, used.where());
     if (!enclose(*made, substitution))
         return pattern;
-    return argument_instance(context, used, place, used.member_of().has_value(),
-                             substitution, pattern);
+    return argument_instance(context, used, place, true, substitution, pattern);
 }
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class

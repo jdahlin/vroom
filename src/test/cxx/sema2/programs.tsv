@@ -2483,11 +2483,13 @@ sema2-class-template-deduction	compiles
 sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
 sema2-cleanup-pointer	compiles
+sema2-closures-of-default-arguments	compiles
 sema2-comma-temporary	compiles
 sema2-comparison-first-use	compiles
 sema2-comparison-returns	compiles
 sema2-complete-constructor-elsewhere	compiles
 sema2-completion-on-demand	compiles
+sema2-concept-lambda-captures-parameter	compiles
 sema2-concepts	compiles
 sema2-conditional-forms-throw	compiles
 sema2-conditional-forms	compiles
@@ -2723,6 +2725,7 @@ sema2-key-function-inline-later	compiles
 sema2-lambda-constraints	compiles
 sema2-lambda-copies	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
+sema2-lambda-in-rebuilt-expression	compiles
 sema2-lambda-target-pragma	compiles
 sema2-late-immediate	compiles
 sema2-list-initialization	compiles
@@ -2864,6 +2867,7 @@ sema2-reference-cast-to-incomplete-class	compiles
 sema2-reference-members	compiles
 sema2-renamed-pack-expansions	compiles
 sema2-replaced-operator-new	compiles
+sema2-requires-with-pack-known-in-part	compiles
 sema2-requires	compiles
 sema2-restrict-of-a-dependent-type	compiles
 sema2-restrict	compiles

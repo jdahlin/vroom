@@ -9,13 +9,6 @@
 namespace cplusplus::sema2
 {
 
-static ClosureIndex first_in_context(const Storage &storage, ClosureIndex at)
-{
-    if (auto first = storage.closures[at].first_in_context)
-        return *first;
-    return at;
-}
-
 /* [abi:closure-types]: "In the following contexts, however, the
    one-definition rule requires closure types in different translation units
    to "correspond"": the bodies of inline functions and of templates'
@@ -57,9 +50,6 @@ Class Context::declare_closure(Location at, Optional<Function> enclosing)
         /* (one list a function: a name counts the earlier ones in it) */
         record.context = enclosing->index();
         record.previous = get_record(*enclosing).last_closure;
-        if (record.previous)
-            record.first_in_context =
-                first_in_context(storage, *record.previous);
     }
     ClosureIndex index = storage.closures.append(record);
     if (enclosing)
@@ -267,10 +257,42 @@ void Context::closures_written_in(ClosureIndex first, Declaration entity,
         record.default_argument_of = parameter;
         record.unit_local = unit_local;
         record.previous = previous;
-        if (previous)
-            record.first_in_context = first_in_context(storage, *previous);
         previous = at;
     }
+}
+
+/* [impl.clang]: a lambda-expression in a default argument of `outer`'s
+   parameters is of the function `outer` is in, and comes before `outer`
+   there, as one in an init-capture does: `first` is the first made after it */
+void Context::closures_before(ClosureIndex first, Closure outer)
+{
+    ClosureRecord &moved = storage.closures[outer.index()];
+    if (!moved.context)
+        return;
+    auto around = declaration(*moved.context).as_function();
+    if (!around)
+        return;
+    Optional<ClosureIndex> &last = get_record(*around).last_closure;
+    for (ClosureIndex at = first; at.precedes(storage.closures.next());
+         at = storage.closures.following(at)) {
+        ClosureRecord &record = storage.closures[at];
+        if (!record.context) {
+            record.context = moved.context;
+            record.previous = last;
+            last = at;
+        }
+    }
+    if (last == Optional<ClosureIndex>(outer.index()))
+        return;
+    for (ClosureIndex at = *last;; at = *storage.closures[at].previous) {
+        ClosureRecord &later = storage.closures[at];
+        if (later.previous == Optional<ClosureIndex>(outer.index())) {
+            later.previous = moved.previous;
+            break;
+        }
+    }
+    moved.previous = last;
+    last = outer.index();
 }
 
 ExpressionIndex Context::next_expression() const

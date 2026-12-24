@@ -331,11 +331,6 @@ static void report_failure(const CplusplusCompileOptions *o, pp::Context *p,
         reporter.report(pp::DiagLevelNote, tokens.location(why.parse_at),
                         note.data(), note.size());
     }
-    if (o->old_for_debug_info)
-        pp::diag_closing_note(
-            p, "-g selects vcc's previous C++ analysis; -fsema2 selects the "
-               "one used without -g, whose debug information has functions "
-               "and lines but no variables or types yet");
 }
 
 /* -Wpsabi, found by the code generator: true if it is an error */
@@ -699,12 +694,19 @@ static int analyse_translation_unit(
                            .analysis = &analysis,
                            .prefix_nodes = &prefix_nodes,
                            .answered = answered};
-        return finish_translation_unit(frame, {.o = o,
-                                               .p = p,
-                                               .co = co,
-                                               .path = path,
-                                               .out = out,
-                                               .lowered = lowered});
+        const int status = finish_translation_unit(frame, {.o = o,
+                                                           .p = p,
+                                                           .co = co,
+                                                           .path = path,
+                                                           .out = out,
+                                                           .lowered = lowered});
+        /* (any error may be one of valid code) */
+        if ((status || diagnostics.error_count) && o->old_for_debug_info)
+            pp::diag_closing_note(
+                p, "-g selects vcc's previous C++ analysis; -fsema2 selects "
+                   "the one used without -g, whose debug information has "
+                   "functions and lines but no variables or types yet");
+        return status;
     });
 }
 

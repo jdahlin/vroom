@@ -276,8 +276,6 @@ struct ClosureRecord {
        in, when `context` does not say them (Closure::arguments()) */
     Optional<SpecializationIndex> arguments;
     uint16_t depth = 0;
-    /* the first closure type of its context (none: this one) */
-    Optional<ClosureIndex> first_in_context;
 };
 struct CaptureRecord {
     Optional<DeclarationIndex> entity;

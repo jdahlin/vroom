@@ -107,10 +107,15 @@ by its effect, whoever found it and however sure it is.
   its conversion: `Sz<T, (int)sizeof(char)>` is `XcvLm1EE` with `i` for clang's `Li1E`, `Cp<T, fn>` has an `X..E` around the function,
   `Sz<T, S(2).m>` is `Li2E` for `Xdtcv1SLi2E1mE`.  In a member class of a class template, clang's `gssr1OIiE` for `O<U>::s(t)` and
   for a typedef-name of the class, `sr1OIiE1IIlEE` for `I::s2(t)` in `O<U>::I<V>`, `sr1KE` for `O::K::s3(t)`; in
-  `this->G::k(u)` it leaves `sr1G` out.  *Validate:* `cxx/mangle/own-class-in-signature.cpp`.
-- [ ] **R24-127 [R] sema2: a closure in the default argument of a lambda in an inline function is each unit's own**:
-  `inline int k() { auto l = [](int x = [] { return 3; }()) { return x; }; return l(); }` calls `_ZNK3$_0clEv`; clang has the
-  weak `_ZZ1kvENKUlvE_clEv`.  *Validate:* `cxx/abi/shared_entities`.
+  `this->G::k(u)` it leaves `sr1G` out.  `p[1]->k(u)` of a pointer that is not dependent
+  is `dtdepl` for `ptix`.  A generic lambda in a member template's default template-argument may be numbered one too high.  An
+  init-capture named in the trailing return type of a default argument's lambda has an `Ed_` clang leaves out.  *Validate:*
+  `cxx/mangle/own-class-in-signature.cpp`.
+- [ ] **R24-127 [R] sema2: valid code that is refused, found in review**: a fold-expression over a pack known in part
+  (`requires(X... x) { (x + ...); }` named with `int, X...`); `requires T::q || sizeof(F) > 1` with an invalid left operand, rebuilt in
+  a template; `requires(T t) { t.z; }` where `z` is a type, which is false; a captured pack that is expanded in part; `xp(P<int>(), 1)`
+  for `template<class... T> void xp(P<X<T>...>, T...)` with `template<class T> using X = int`.  *Validate:*
+  `cxx/run/sema2-requires-with-pack-known-in-part.cpp`.
 - [ ] **R24-128 [R] C++, both analyses: temporaries destroyed too early**, read after their destructor ran: `const D &h =
   E(7).ar[1];`, `static R s = c ? R{D(3)} : R{D(4)};` and `E().*pd` bound to a reference ([class.temporary]/6).  *Validate:* a
   `cxx/run` program that counts destructors.

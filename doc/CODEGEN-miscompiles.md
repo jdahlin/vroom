@@ -889,3 +889,31 @@ Template:
   `cxx/run/indirection-of-template-id.cpp`.
 - **Class**: a dependent entity lowered.
 - **Structure**: one place resolves the operand of *, as written and as substituted.
+
+### 2026-12-24 A requires-expression with a generic lambda was false in a template (sema2)
+- **Symptom**: found in review: "is a specialization of", written as a requires-expression that calls
+  a generic lambda, chose the other type: `sizeof` was 2 for clang's 16.
+- **Reduced**: `template<class F> using G = Choose<requires(F f) { [](auto x) { return x; }(f); }, long,
+  char>; template<class T> struct H { G<T> n; char c; };` and `sizeof(H<int>)`.
+- **Root cause**: with arguments that are another template's parameters the lambda is made as a pattern,
+  but its call operator, a template, had no body: the second substitution failed to deduce its return
+  type, which made the requirement false.  The closure also did not keep its class's arguments.
+- **Why nothing caught it**: a failed substitution is an answer there, not an error; the tests named such
+  an alias with known arguments only.
+- **Fix and test**: `LambdaRules::instantiated` makes the body too, `TemplateRules::enclose`
+  (`rules/expression/closure-type.cpp`).  `cxx/run/sema2-lambda-in-rebuilt-expression.cpp`.
+- **Class**: a dependent entity lowered.
+- **Structure**: none.
+
+### 2026-12-24 Closures of an inline function that are not one in the program (sema2)
+- **Symptom**: found in review: two units that call an inline function counted 1 1 2 2 for clang's 1 2 3
+  4 at -O2; with clang's objects, a lambda and the one in its init-capture had each other's symbol.
+- **Reduced**: `inline int k() { auto l = [](int x = [] { static int n; return ++n; }()) { return x; };
+  return l(); }`; `[c = [](int y) { return y; }(1)](int x) { return x + c; }`.
+- **Root cause**: a closure in a default argument of a lambda-expression's parameter had no function, so
+  it was the unit's own; a lambda-expression was numbered before what its captures and parameters hold.
+- **Why nothing caught it**: only two units together show it, and the two numberings are each consistent.
+- **Fix and test**: `Context::closures_before`.  `cxx/abi/shared_entities`,
+  `cxx/mangle/closure-order-in-inline-function.cpp`, `cxx/run/sema2-closures-of-default-arguments.cpp`.
+- **Class**: linkage.
+- **Structure**: the numbering is one list a function, in clang's order.

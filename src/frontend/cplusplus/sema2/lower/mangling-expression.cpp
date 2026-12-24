@@ -437,6 +437,9 @@ bool Mangler::is_signature_class(Scope region, WrittenQualifier written) const
    pt, expr->name; [impl.clang]: of an implicit (*this), dtdefpT */
 void Mangler::member_access(Expression object, Name name, bool arrow)
 {
+    /* (the object of an arrow is what its pointer points to) */
+    if (arrow && object.kind() == ExpressionKind::Indirection)
+        object = object.operand();
     member_object(object, arrow);
     base_unresolved_name(name);
 }
@@ -526,16 +529,13 @@ void Mangler::dependent_base_name(Type named)
    the name apart */
 void Mangler::member_object(Expression object, bool arrow)
 {
-    Expression base = object;
-    if (arrow && base.kind() == ExpressionKind::Indirection)
-        base = base.operand();
     if (arrow)
         writer.write(itanium::OperatorName::PtArrow);
     else
         writer.write(itanium::Terminal::DtMemberAccess);
     uint32_t arguments = callee_arguments;
     callee_arguments = 0;
-    expression(base);
+    expression(object);
     callee_arguments = arguments;
 }
 
@@ -1168,7 +1168,8 @@ void Mangler::decltype_type(Expression operand)
                   operand.kind() == ExpressionKind::DependentScopeName ||
                   operand.kind() == ExpressionKind::UnresolvedName ||
                   operand.kind() == ExpressionKind::VariableTemplateId ||
-                  operand.kind() == ExpressionKind::OverloadSet ||
+                  (operand.kind() == ExpressionKind::OverloadSet &&
+                   !operand.overload_address()) ||
                   operand.kind() == ExpressionKind::TemplateParameterValue;
     if (entity && operand.parentheses() == 0)
         writer.write(itanium::Terminal::DtDecltypeEntity);

@@ -381,6 +381,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Class closure_class =
         context.declare_closure(at, context.closure_function());
     Closure closure = *closure_class.closure();
+    ClosureIndex inner = context.next_closure();
     LambdaBody lambda{.closure = closure_class,
                       .call = none_value,
                       .outer = outer,
@@ -390,6 +391,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (Checked checked = captures(written.lambda_introducer(), lambda);
         !checked)
         return checked.failure();
+    context.closures_before(inner, closure);
     Restore<Optional<Class>> around(context.lambda_closure, closure_class);
     uint32_t explicit_captures = 0;
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
@@ -438,6 +440,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (!clause)
             return clause.failure();
         list = *clause;
+        context.closures_before(inner, closure);
         if (Checked checked = captures_not_shadowed(closure, list, parameters);
             !checked)
             return checked.failure();

@@ -72,6 +72,7 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     Optional<LambdaBody &> outer = context.active_lambda();
     Class made_class = context.declare_closure(at, context.closure_function());
     Closure closure = *made_class.closure();
+    ClosureIndex inner = context.next_closure();
     context.closure_pattern(closure, from, substitution.at_element());
     if (from.has_lambda_capture())
         context.closure_written_captures(closure, from.capture_default());
@@ -134,6 +135,7 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
         for (Declaration member : members)
             substitution.pack_element(member);
     }
+    context.closures_before(inner, closure);
     Declaration pattern = *from.call_operator();
     TemplateRules templates(context);
     {
@@ -166,9 +168,19 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
         published.instantiation(*function, Instantiation::Defined);
     }
     /* ([temp.alias]/2: with arguments that are another template's
-       parameters, a pattern itself) */
-    if (substitution.gives_dependent())
+       parameters, a pattern itself: a generic one's body is made too, what
+       is instantiated from it knows these arguments alone) */
+    if (substitution.gives_dependent()) {
+        if (auto generic = call->as_template()) {
+            Diagnostics::Reported reported(context);
+            if (Checked defined = templates.instantiate_body(
+                    substitution, *generic->pattern()->as_function(),
+                    *pattern.as_template()->pattern()->as_function());
+                !defined)
+                return defined.failure();
+        }
         return new (context) LambdaNode(at, made_class);
+    }
     ClassCompletion(context).complete(made_class);
     ScratchFrame<Expression> values(context.scratch);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
@@ -292,10 +304,14 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
         }
     }
     auto context_ = closure.context();
-    if (!context_)
-        return true;
     Optional<Class> within;
-    if (auto function = context_->as_function()) {
+    if (!context_) {
+        /* (one made in a member's type, with no arguments but the class's) */
+        if (closure.arguments())
+            return true;
+        if (auto owner = Declaration(closure.type()).scope().owner())
+            within = owner->as_class();
+    } else if (auto function = context_->as_function()) {
         within = function->member_of();
         if (auto specialization = function->specialization())
             substitution.enclosing(specialization->of().depth(),

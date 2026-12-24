@@ -442,7 +442,7 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
 
 /* the name of `variable` where `pattern` names what it is made from: const
    where the pattern's is, a copy in a closure object
-   ([expr.prim.id.unqual]/3) */
+   ([expr.prim.id.unqual]/2) */
 static Expression name_like(Context &context, Location at, Expression pattern,
                             Variable variable)
 {

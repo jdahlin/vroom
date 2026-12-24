@@ -91,6 +91,15 @@ TemplateRules::concept_satisfied(Template concept_,
     /* (the substitution copies `arguments` before it evaluates anything,
        so a scratch frame's span is read while it is valid) */
     uint32_t errors = context.errors();
+    /* (what it declares, a closure type, is of the concept, not of the
+       template that may name it) */
+    Scope from = context.scope();
+    bool dependent = false;
+    for (TemplateArgument argument : arguments)
+        dependent = dependent || context.is_dependent(argument);
+    if (!dependent)
+        from = concept_.scope().outside_template_parameters();
+    EnteredScope asked(context, from);
     auto result = constraint_satisfied(*pattern->as_variable()->initializer(),
                                        concept_, arguments, at);
     if (!result && context.errors() != errors)
@@ -643,6 +652,20 @@ Analysed<Expression> Substitution::requires_expression(Expression pattern)
         *made.scope, pattern.requirement_in_signature());
 }
 
+/* the parameter `name` declared in `written` after `last`: a pack known in
+   part has made several of one name */
+static Optional<Declaration> next_local(Scope written, Name name,
+                                        Optional<Declaration> last)
+{
+    bool past = !last;
+    for (Declaration d : written) {
+        if (past && d.name() == name)
+            return d;
+        past = past || d == *last;
+    }
+    return none_value;
+}
+
 Analysed<Satisfaction>
 Substitution::requirements(Expression pattern,
                            Optional<RebuiltRequires &> rebuilt)
@@ -652,6 +675,7 @@ Substitution::requirements(Expression pattern,
     if (rebuilt)
         rebuilt->scope = context.scope();
     Scope written = pattern.requirement_scope();
+    Optional<Declaration> last_local;
     for (Parameter parameter :
          context.parameter_list(pattern.requirement_parameters())) {
         /* (named or not: each parameter's type is valid, /6; of a pack,
@@ -673,7 +697,9 @@ Substitution::requirements(Expression pattern,
         }
         Optional<Declaration> local;
         if (parameter.name)
-            local = written.find(*parameter.name);
+            local = next_local(written, *parameter.name, last_local);
+        if (local)
+            last_local = local;
         /* (one left an expansion is a pack still) */
         bool pack = parameter.type.as_pack_expansion().has_value() &&
                     !(types.size() == 1 && types[0].as_pack_expansion());

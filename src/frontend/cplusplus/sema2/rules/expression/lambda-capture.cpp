@@ -726,6 +726,9 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
     if (capture_default || !list.empty())
         context.closure_written_captures(*lambda.closure.closure(),
                                          lambda.capture_default);
+    /* (a simple-capture without a block around names no variable of automatic
+       storage duration, but a requires-expression's parameter: [impl.clang]
+       takes that) */
     /* each capture is read whatever another's was; the body is not after a
        failed one, whose names it would miss */
     Failures failures;
@@ -734,13 +737,6 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
             break;
         if (parts.initializer) {
             failures.add(init_capture(parts, lambda));
-            continue;
-        }
-        if (!local && !parts.this_) {
-            failures.add(
-                context.ill_formed(parts.written, "expr.prim.lambda.capture",
-                                   "non-local lambda expression cannot have "
-                                   "a capture-default"));
             continue;
         }
         /* /2: "If a lambda-capture includes a capture-default that is &, no

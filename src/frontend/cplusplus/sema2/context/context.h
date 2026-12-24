@@ -1641,7 +1641,7 @@ class Context : public Diagnostics
             return none_value;
         return lambda_body;
     }
-    /* [expr.prim.id.unqual]/3: the lambda-expression whose lambda-declarator
+    /* [expr.prim.id.unqual]/2: the lambda-expression whose lambda-declarator
        is being analysed, past its parameters: its captures are named there as
        in the body */
     Optional<LambdaBody &> lambda_declarator;
@@ -1721,6 +1721,7 @@ class Context : public Diagnostics
     Optional<ClosureIndex> last_closure_in(Class c) const;
     void closures_written_in(ClosureIndex first, Declaration entity,
                              uint32_t parameter, bool unit_local = false);
+    void closures_before(ClosureIndex first, Closure outer);
     /* [abi:closure-types]: the function a closure type made here is in: none
        in a default argument, which names it afterwards */
     Optional<Function> closure_function() const;
