@@ -19,7 +19,13 @@ build/linux/src/virprove -j 6 x.txt                              # --pass NAME, 
 ```
 
 Off by default: nothing of vcc links it, and CI does not build it.  Exit status 1
-when a change is refuted.
+when a change is refuted; 2 when a dump holds no function, a unit does not
+parse or a checker fails.
+
+`src/test/virprove/wrong/` holds wrong changes, of which none may be proved
+(`--never-proved`), `right/` changes that must be (`--all-proved`): the tests
+`virprove-wrong` and `virprove-right`, there when `VCC_ALIVE2` is set.  A hole
+found in the translation gets its pair in `wrong/` before the fix.
 
 ## Verdicts
 
@@ -27,20 +33,29 @@ when a change is refuted.
 |---|---|
 | proved | The function after the pass refines the one before it |
 | bounded | The same for executions within the unrolled loops (4 rounds; doubled up to 64 while no execution returns) |
-| assumed | Proved, if no pointer is read where part of one was overwritten by a narrower store |
+| assumed | Proved, if what is printed with it holds (next section) |
 | vacuous | The source function is undefined for every input: nothing was checked |
 | refuted | A counterexample, printed |
-| unknown | Out of time, a counterexample that rests on an operation left opaque, or on a number the model chooses (below) |
+| unknown | Out of time, or a counterexample that rests on an operation left opaque, on a number the model chooses, or on a slot others can reach (below) |
 | unsupported | The translation does not cover the function |
 
 What even "proved" does not say:
 
 - Termination: Alive2 checks partial correctness.  A pass that makes a loop
   endless, or deletes an endless one, is not caught.
-- Alias tags are not translated, so a pass that uses them has no proof to
-  find: its change is unknown or refuted, never wrongly proved.
 - The translation itself (`src/bin/virprove/translate.cpp`) and Alive2 are trusted.
 - The builder, the register allocator and the lowerings are not covered.
+
+What an "assumed" proof rests on, printed with it:
+
+- *the alias tags the pass set are right*: tags are not translated.  A pass that
+  uses one has no proof to find (unknown or refuted), but one that sets a wrong
+  tag looks as if it changed nothing.
+- *slots that share bytes are apart*: slots with overlapping hints are separate
+  objects to Alive2.
+- *outside memory is below 2^63*: Alive2 puts slots above and everything else
+  below, once a function has a slot, and one of the two reads the top bit of an address.
+- *no pointer is read where part of one was overwritten* by a narrower store.
 
 ## VIR in Alive2's terms
 
@@ -53,8 +68,10 @@ VIR has no undef or poison (SPEC-vir.md R1), Alive2's IR has both.
 | Load | Each byte frozen, so an unwritten byte is one value (6.1); whole words when every access has one width |
 | Pointers (6.3-6.7) | A parameter, a call's result and `i2p` are raw addresses into any exposed object; `slotaddr` and `symaddr` point into theirs |
 | A pointer in memory | Its address, when either function has an `i2p` or mixes pointer and word accesses |
-| Alignment flag | A promise: a misaligned access is undefined |
-| Volatile, atomic, `barrier` | Calls that both functions make in the same order with the same arguments |
+| Alignment flag | A promise: a misaligned access is undefined.  Assumed of the address where the access is made; no symbol is taken to be aligned |
+| Volatile, atomic, `barrier` | Calls that both functions make in the same order with the same arguments; they may not return, so none can be left out |
+| An exposed slot, in a function with a call or one of those | A named object of outside memory, by the id the dump gives the slot: the call may change it, and must find the same bytes in it.  Alive2 by itself lets no call touch a slot |
+| An argument in memory | Its bytes |
 | `memcpy`, `memmove`, `memset`, `memcmp`, `strlen` calls | What they do |
 | Other calls | Unknown functions of their arguments and the exposed memory |
 | x86 and crc operations | Opaque pure functions: a proof holds, a counterexample is reported as unknown |
@@ -63,7 +80,9 @@ VIR has no undef or poison (SPEC-vir.md R1), Alive2's IR has both.
 
 A slot's address has another number in each of the two functions.  Call
 arguments are compared by the slot they point into; an address stored in memory
-cannot be, so a counterexample in such a pair is reported as unknown.
+cannot be, so a counterexample in such a pair is reported as unknown.  So is
+one with an exposed slot in outside memory: what a pass may do because a slot
+is not reachable *yet* looks wrong there.
 
 ## Coverage (2026-12-24)
 
@@ -73,35 +92,36 @@ more time decides a few more.
 
 | Corpus | Functions | Changes | Proved | Bounded | Assumed | Vacuous | Refuted | Unknown | Unsupported |
 |---|---|---|---|---|---|---|---|---|---|
-| vir-shape | 168 | 728 | 335 | 108 | 12 | 4 | 0 | 257 | 12 |
-| C suites, sample | 224 | 857 | 427 | 47 | 9 | 2 | 0 | 337 | 35 |
+| vir-shape | 168 | 728 | 318 | 99 | 26 | 4 | 0 | 269 | 12 |
+| C suites, sample | 224 | 857 | 378 | 50 | 53 | 2 | 0 | 339 | 35 |
 
-Checked (proved, bounded or assumed): 62% and 56%.  The four vacuous changes of vir-shape and the two of
-the C suites were not counted.  What is unknown is nearly all Z3's time, not missing translation.
+Proved or bounded: 57% and 50%; another 4% and 6% rest on an assumption, 42 of the C sample's 53 on slots
+that share bytes.  What is unknown is nearly all Z3's time, not missing translation.  (The first version of
+`virprove` called wrong changes proved; its 62% and 56% are not to be compared with.)
 
 By pass, both corpora, passes with at least 10 changes (checked is proved + bounded + assumed):
 
-| Pass | Changes | Checked | Unknown | Unsupported |
-|---|---|---|---|---|
-| `delete-loops` | 21 | 18 (86%) | 3 | 0 |
-| `overwritten-stores-early` | 13 | 11 (85%) | 2 | 0 |
-| `if-conversion` | 34 | 27 (79%) | 7 | 0 |
-| `redundant-extensions` | 13 | 10 (77%) | 3 | 0 |
-| `simplify-unrolled` | 13 | 10 (77%) | 3 | 0 |
-| `join-blocks` | 72 | 53 (74%) | 18 | 1 |
-| `join-blocks-inlined` | 342 | 244 (71%) | 92 | 6 |
-| `narrow-parameters` | 12 | 8 (67%) | 4 | 0 |
-| `promote-again` | 42 | 27 (64%) | 13 | 2 |
-| `dead-params` | 33 | 21 (64%) | 11 | 1 |
-| `promote` | 374 | 233 (62%) | 129 | 10 |
-| `simplify-again` | 29 | 17 (59%) | 11 | 1 |
-| `simplify` | 271 | 147 (54%) | 113 | 8 |
-| `slot-forwarding-joined` | 10 | 5 (50%) | 4 | 1 |
-| `slot-forwarding` | 56 | 27 (48%) | 24 | 5 |
-| `vectorize` | 15 | 3 (20%) | 11 | 1 |
-| `induction-offsets` | 20 | 3 (15%) | 16 | 1 |
-| `increment-sink` | 10 | 1 (10%) | 9 | 0 |
-| `x86-operators` | 18 | 0 (0%) | 18 | 0 |
+| Pass | Changes | Checked | of them assumed | Vacuous | Unknown | Unsupported |
+|---|---|---|---|---|---|---|
+| `overwritten-stores-early` | 13 | 12 (92%) | 6 | 0 | 1 | 0 |
+| `delete-loops` | 21 | 18 (86%) | 0 | 0 | 3 | 0 |
+| `if-conversion` | 34 | 27 (79%) | 0 | 0 | 7 | 0 |
+| `redundant-extensions` | 13 | 10 (77%) | 0 | 0 | 3 | 0 |
+| `simplify-unrolled` | 13 | 10 (77%) | 0 | 0 | 3 | 0 |
+| `join-blocks` | 72 | 52 (72%) | 0 | 0 | 19 | 1 |
+| `join-blocks-inlined` | 342 | 242 (71%) | 12 | 0 | 94 | 6 |
+| `narrow-parameters` | 12 | 8 (67%) | 0 | 0 | 4 | 0 |
+| `promote-again` | 42 | 27 (64%) | 11 | 0 | 13 | 2 |
+| `dead-params` | 33 | 21 (64%) | 0 | 0 | 11 | 1 |
+| `promote` | 374 | 234 (63%) | 32 | 2 | 128 | 10 |
+| `simplify-again` | 29 | 17 (59%) | 0 | 0 | 11 | 1 |
+| `simplify` | 271 | 136 (50%) | 8 | 3 | 124 | 8 |
+| `slot-forwarding-joined` | 10 | 5 (50%) | 0 | 0 | 4 | 1 |
+| `slot-forwarding` | 56 | 27 (48%) | 6 | 0 | 24 | 5 |
+| `vectorize` | 15 | 3 (20%) | 0 | 0 | 11 | 1 |
+| `induction-offsets` | 20 | 3 (15%) | 0 | 0 | 16 | 1 |
+| `increment-sink` | 10 | 1 (10%) | 0 | 0 | 9 | 0 |
+| `x86-operators` | 18 | 0 (0%) | 0 | 0 | 18 | 0 |
 
 ## Found
 
@@ -115,8 +135,10 @@ By pass, both corpora, passes with at least 10 changes (checked is proved + boun
    `rules.cpp` replaces `i2p(p2i(p))` by `p`.  For a pointer already based on the
    exposed set (6.3) the two are the same.  For a slot's address they are not:
    the result may only reach that slot, where `i2p`'s could reach any exposed
-   object.  No C program with defined behaviour is known to notice.  Either the
-   rule asks that `p` is not based on a slot, or 6.7 allows it.
+   object.  The same holds for a symbol: `i2p(p2i(@a)) + v0` may reach another
+   object, `ptradd @a, v0` may not, and Alive2 refutes the change.  No C program
+   with defined behaviour is known to notice.  Either the rule asks that `p` is
+   based on neither, or 6.7 allows it.
 
 Not found: the lost width in `hoist-loop-addresses`
 (`src/test/vir-equiv/lost-width.txt`), which `virtest --equiv` reports.  Z3 gives
@@ -131,4 +153,4 @@ up at every bound tried (1, 2 and 4 rounds, up to 250 s).
 | A2 | The loop passes: most of the time limits.  Smaller functions written for the purpose, one per pass, rather than a longer limit | open |
 | A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | open |
 | A4 | Generated single-instruction units for each rule in `simplify/rules.cpp`, as Alive2 is used on InstCombine: the only way here to cover a rule for all constants | open |
-| A5 | A `vtest` suite over the proved units, run where `virprove` was built | open |
+| A5 | A `vtest` suite, run where `virprove` was built: wrong changes never proved, right ones proved | done (2026-12-24) |
