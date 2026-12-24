@@ -2311,6 +2311,22 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
     return true;
 }
 
+/* call n is of the function or builtin of one of these names */
+static bool calls_one_of(cc::Context *c, uint32_t n,
+                         std::initializer_list<const char *> names)
+{
+    if (N(n)->op != cc::AstNodeCall)
+        return false;
+    uint32_t callee = codegen_expression_casts_strip(c, N(n)->a);
+    if (N(callee)->op != cc::AstNodeVariable)
+        return false;
+    bool found = false;
+    for (const char *name : names)
+        found =
+            found || CODEGEN_IDENTIFIER_IS(c->syms[N(callee)->a].name, name);
+    return found;
+}
+
 /* the gathers of every lane (mask all ones): vpgatherdd, vgatherdps,
    vpgatherdq, vgatherdpd; the scale a constant */
 static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
@@ -2336,7 +2352,8 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
         cc::Value minus_one;
         bool all_ones = false;
 
-        if (N(m)->op == cc::AstNodeCall && N(m)->c == 1 &&
+        if (N(m)->c == 1 &&
+            calls_one_of(c, m, {"_mm256_set1_epi32", "_mm256_set1_epi64x"}) &&
             cc::eval(c, c->lists[N(m)->b], &minus_one) &&
             minus_one.kind == cc::CcValueInteger && minus_one.i == -1)
             all_ones = true;
@@ -2350,13 +2367,18 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
             while (N(zb)->op == cc::AstNodeCast)
                 zb = N(zb)->a;
             /* (cmpps256 of two equal zeros, predicate 0: equal) */
-            all_ones = x64_x86_constant_argument(e, ma[2], &predicate) &&
-                       predicate.i == 0 && N(za)->op == cc::AstNodeCall &&
-                       N(zb)->op == cc::AstNodeCall && N(za)->c == 0 &&
-                       N(zb)->c == 0 && N(N(za)->a)->op == N(N(zb)->a)->op;
+            all_ones =
+                x64_x86_constant_argument(e, ma[2], &predicate) &&
+                predicate.i == 0 &&
+                calls_one_of(c, za,
+                             {"_mm256_setzero_ps", "_mm256_setzero_pd"}) &&
+                calls_one_of(c, zb, {"_mm256_setzero_ps", "_mm256_setzero_pd"});
         }
         if (N(m)->op == cc::AstNodeVariable &&
-            N(m)->a == e->walk_state->last_all_ones_vector_sym)
+            N(m)->a == e->walk_state->last_all_ones_vector_sym &&
+            !(e->unit->symbol_flags[N(m)->a] &
+              (CodegenSymbolWritten | CodegenSymbolConstantWritten |
+               CodegenSymbolConstantMultiple)))
             all_ones = true;
         if (!all_ones)
             return false;
@@ -2371,6 +2393,11 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
         index_type = virbuild_wide_type(e, 32);
     if (index_type == vir::Type::Void)
         return false;
+    /* (no lane of the first operand is in the result, but what it does is done) */
+    if (codegen_expression_has_side_effects(c, arg[0])) {
+        CodegenValue source = virbuild_walk_value_emit(e, arg[0]);
+        virbuild_tfree(e, virbuild_walk_value_to_register(e, &source));
+    }
     CodegenValue vb = virbuild_walk_value_emit(e, arg[1]);
     CodegenValue vi = virbuild_walk_value_emit(e, arg[2]);
     int rb = virbuild_walk_value_to_register(e, &vb);

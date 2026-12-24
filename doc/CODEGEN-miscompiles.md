@@ -42,11 +42,59 @@ Template:
 |---|---|---|
 | Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
 | A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
-| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane) | slots: `vtest vir-slots`; other shapes open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops; other shapes open |
+| A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
+| The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 A store behind a load is not seen in a loop
+- **Symptom**: none in a project; found by a review of the pass, before it reached main.
+- **Reduced**: a loop whose block reads all 16 bytes of an object, then writes the upper 8,
+  and has another load that `pair-loads` replaces: from the second round the upper half read
+  is the lower half (or 0, for the padding of an integer).
+- **Root cause**: `pair-loads` asks whether anything in the function writes the bytes no store
+  before the load has written.  It asked `f->blocks`, but `Editor::block_restart` empties the
+  record of the block that is being written again, so the stores behind the load were not in it.
+- **Why nothing caught it**: no fixture of the pass had a loop, nor did the random functions of
+  `vtest vir-slots`; and the pass is right when the load is the only one it finds in its block.
+- **Fix and test**: the commit that adds this entry;
+  `vir/pass/pair-loads/change-loop-high-written-behind.vir` and
+  `change-loop-padding-written-behind.vir` fail without the fix.
+- **Class**: A (that a block's record is not valid while it is edited is written nowhere).
+- **Structure**: decide on the function as it was, edit after; `vir-slots` has loops now.
+
+### 2026-12-24 A blend by a mask that has lost lanes chooses by all of them
+- **Symptom**: none in a project; found by a review, before it reached main.  x86-64 with
+  AVX-512, `-O1` and up.
+- **Reduced**: `_mm512_mask_blend_epi32((__mmask8)_mm512_test_epi32_mask(c, c), x, y)`, `c` a
+  compare of lanes: lanes 8 to 15 came from `y` too.  Also with `(c & 1) & 2`, which is 0, as
+  the vector tested.
+- **Root cause**: `blend_by_lanes` (`arch/x64/vir/operators.cpp`) goes from the mask back to the
+  compare it was made of.  It took every `ext` for a widening, but `ext.1u` also cuts to 8 bits;
+  and `lanes_set` checked each constant and'ed to the lanes alone, not what all of them leave.
+- **Why nothing caught it**: the run test had masks of all 16 lanes.  VIR's interpreter does not
+  run the target's operations, so `vir-equiv` skips these functions.
+- **Fix and test**: the commit that adds this entry; `cxx/run/masked-blend-narrowed.cpp` fails
+  without it.
+- **Class**: B (what bits a value can have is known to known-bits, and decided again here).
+- **Structure**: the second new row of the table.
+
+### 2026-12-24 A gather reads lanes its mask leaves out, or drops a call
+- **Symptom**: none in a project; found by a review.  The C part was on main before.
+- **Reduced**: `__builtin_ia32_gatherd_d256(src, p, at, f(-1), 4)` loaded every lane whatever `f`
+  returned; so did a mask variable that was all ones first and assigned later.  And
+  `_mm512_mask_i32gather_epi32(g(), 0xffff, at, p, 4)` never called `g`, in C and in C++.
+- **Root cause**: the C walker takes the mask for all ones by the shape of its expression, a call
+  with one argument of -1, without looking at which function is called or at later writes.  The
+  operand that gives no lane was left out as if to evaluate it did nothing.
+- **Why nothing caught it**: the tests have only the intrinsics' own masks and pure operands.
+- **Fix and test**: the commit that adds this entry; `vcc/avx-gather-mask.c` and
+  `cxx/run/masked-blend-narrowed.cpp` fail without it.
+- **Class**: B.
+- **Structure**: recognize a constant mask on VIR, where it is a value, not in the AST.
 
 ### 2026-12-24 A lane of a splat becomes a lane of another vector
 - **Symptom**: none in a project; the first full run of `vtest vir-slots`, before it reached main.

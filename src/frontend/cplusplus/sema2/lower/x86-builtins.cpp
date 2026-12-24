@@ -254,8 +254,12 @@ X86Builtins::Value X86Builtins::mixed_operator(Expression e,
     std::array<Value, 2> given;
     uint32_t i = 0;
     if (op.kind == Kind::Gather) {
-        auto argument = std::next(e.arguments().begin());
-        given[1] = lowering.expression(*argument, b);
+        /* (no lane of the first operand is in the result, but it is
+           evaluated) */
+        auto argument = e.arguments().begin();
+        if (!vectors.operand(*argument))
+            return refuse(e, "lowering an operator on this vector");
+        given[1] = lowering.expression(*++argument, b);
         auto held = vectors.operand(*++argument);
         if (!held)
             return refuse(e, "lowering an operator on this vector");

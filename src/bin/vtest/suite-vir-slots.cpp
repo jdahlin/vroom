@@ -1,6 +1,6 @@
 /*
  * The vir-slots suite: random functions that store to, load from and copy between a few small stack slots, also through
- * the address of one that a select or a block parameter chose, on two paths that meet, run in VIR's interpreter before and after each pass that edits slots.  The suites' own functions
+ * the address of one that a select or a block parameter chose, in a loop and on two paths that meet, run in VIR's interpreter before and after each pass that edits slots.  The suites' own functions
  * (vir-equiv) rarely mix the stores of several objects: a pass since removed, slot-lanes, lost one there (doc/CODEGEN-miscompiles.md).
  * A case is a pass list and a unit's number, so a failure names a case that reruns; --full runs more units.
  * A case whose last pass changes none of the unit's functions fails too: it would test nothing.
@@ -269,6 +269,17 @@ struct Writer {
             fprintf(out, "  v%d:ptr = select v3, $%zu, $%zu\n", chosen, first,
                     second);
             operations(random.below(length / 2), values);
+        }
+        /* (three rounds of a block: what it stores behind a load reaches the load) */
+        if (random.below(2)) {
+            const int round = next_value++;
+            fprintf(out, "  br b4(0:i32)\nb4(v%d:i32):\n", round);
+            operations(1 + random.below(length), values);
+            const int next = next_value++, more = next_value++;
+            fprintf(out,
+                    "  v%d:i32 = add v%d, 1:i32\n  v%d:i32 = icmp.slt v%d, "
+                    "3:i32\n  brif v%d, b5, b6\nb5:\n  br b4(v%d)\nb6:\n",
+                    next, round, more, next, more, next);
         }
         std::array<char, 32> argument = {}, other = {}, parameter = {};
         int joined = 0;

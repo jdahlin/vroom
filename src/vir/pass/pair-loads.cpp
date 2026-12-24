@@ -162,23 +162,34 @@ struct Assembly {
 /* scans of the whole function for a write of padding, in one run of the pass */
 constexpr uint32_t PADDING_SCANS = 64;
 
-/* nothing in f writes these bytes of a private slot */
-bool never_written(const vir::Function *f, const uint8_t *escaped,
-                   const vir::alias::SlotRange &range)
+/* something in b writes these bytes of a private slot */
+bool block_writes(const vir::Function *f, const vir::Block &b,
+                  const uint8_t *escaped, const vir::alias::SlotRange &range)
 {
-    for (const vir::Block &b : common::vspan(f->blocks, f->block_count))
-        for (uint32_t i = b.first; i < b.first + b.insn_count; i++)
-            if (vir::alias::may_write(f->insns[i].op) &&
-                vir::alias::slot_may_be_written(f, escaped, &f->insns[i],
-                                                range))
-                return false;
-    return true;
+    for (uint32_t i = b.first; i < b.first + b.insn_count; i++)
+        if (vir::alias::may_write(f->insns[i].op) &&
+            vir::alias::slot_may_be_written(f, escaped, &f->insns[i], range))
+            return true;
+    return false;
+}
+
+/* nothing in f writes these bytes of a private slot.  `here` is the block that is followed: f's
+   own record of it is empty while it is written again, and in a loop a store behind the load
+   reaches it too */
+bool never_written(const vir::Function *f, const vir::Block &here,
+                   const uint8_t *escaped, const vir::alias::SlotRange &range)
+{
+    bool written = block_writes(f, here, escaped, range);
+    for (uint32_t b = 0; b < f->block_count && !written; b++)
+        written = block_writes(f, f->blocks[b], escaped, range);
+    return !written;
 }
 
 /* the pieces of `range`, 4 or 8 bytes; false when some byte is neither a piece's nor padding */
-bool assembly_find(const vir::Function *f, const uint8_t *escaped,
-                   const Pieces &pieces, const vir::alias::SlotRange &range,
-                   uint32_t *scans, Assembly *assembly)
+bool assembly_find(const vir::Function *f, const vir::Block &here,
+                   const uint8_t *escaped, const Pieces &pieces,
+                   const vir::alias::SlotRange &range, uint32_t *scans,
+                   Assembly *assembly)
 {
     std::array<bool, 8> has = {};
 
@@ -210,7 +221,7 @@ bool assembly_find(const vir::Function *f, const uint8_t *escaped,
         if (!*scans)
             return false;
         --*scans;
-        if (!never_written(f, escaped,
+        if (!never_written(f, here, escaped,
                            {.slot = range.slot,
                             .offset = range.offset + static_cast<int64_t>(i),
                             .size = end - i}))
@@ -294,7 +305,7 @@ uint32_t block_pairs(const vir::Function *f, const vir::Block &b,
             if (vir::type_is_vector(in.type) && range.size == 16 &&
                 !(in.flags & vir::VirInsnFlagVol) && reader.known(low) &&
                 *scans && --*scans &&
-                never_written(f, escaped, half_of(range, true))) {
+                never_written(f, b, escaped, half_of(range, true))) {
                 pairs++;
                 if (ed) {
                     const uint32_t half = reader.value(low, vir::Type::F64);
@@ -306,7 +317,7 @@ uint32_t block_pairs(const vir::Function *f, const vir::Block &b,
             Assembly assembly;
             if (piece_type(in.type, range.size) &&
                 !(in.flags & vir::VirInsnFlagVol) &&
-                assembly_find(f, escaped, pieces, range, scans, &assembly)) {
+                assembly_find(f, b, escaped, pieces, range, scans, &assembly)) {
                 pairs++;
                 if (ed)
                     ed->replace(i, assembly_value(reader.make, pieces, range,

@@ -248,7 +248,10 @@ instruction. Constants are never in a block and have no position in time.
 6.1 Memory is a set of disjoint **objects**, each an array of concrete bytes:
 the function's slots (one instance per activation), the objects behind
 symbols, and everything else ("outside memory": heap, other frames, device
-memory). Uninitialized bytes are unspecified but fixed (R1).
+memory). Uninitialized bytes are unspecified but fixed (R1): a value that
+was loaded is one value for all its readers.  Two loads of a byte of a slot that nothing
+has written may give different values, since a pass may choose a value for such a byte
+where it replaces a load (`promote` and `pair-loads` choose 0) and leave another load.
 
 6.2 An access is a `load`, `store`, `memcpy`, `memset`, atomic operation,
 `va_start`, `va_arg`, or the accesses a call or asm performs. An access outside

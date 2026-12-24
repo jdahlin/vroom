@@ -149,6 +149,9 @@ Value Emitter::mixed_call(const SemanticNode &n,
     std::array<Address, 2> x;
     std::array<Value, 2> v;
     if (op.kind == Kind::Gather) {
+        /* (no lane of the first operand is in the result, but it is evaluated) */
+        if (!materialize(items[0], x[0]))
+            return {};
         v[1] = value(items[1]);
         if (!v[1] || !materialize(items[2], x[0]))
             return {};

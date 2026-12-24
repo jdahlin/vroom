@@ -53,6 +53,15 @@ struct Operators {
         moved; /* loads that go behind the instruction after them */
 };
 
+/* q's readers read v; false when no more fit, and q stays */
+bool replace(Operators &operators, uint32_t q, uint32_t v)
+{
+    if (operators.replaced_count >= operators.replaced.size())
+        return false;
+    operators.replaced[operators.replaced_count++] = {q, v};
+    return true;
+}
+
 /* v's block, VIR_BLOCK_NONE for a constant (a canonical function's blocks hold consecutive
    ranges in block order) */
 uint32_t block_of(const vir::Function *f, uint32_t v)
@@ -466,7 +475,7 @@ bool all_ones_and(Operators &operators, uint32_t q)
     const vir::Insn &in = f->insns[q];
     int64_t k = 0;
 
-    if (!x64_x86_operator_is(in.c, "pand") || operators.replaced_count == 64)
+    if (!x64_x86_operator_is(in.c, "pand"))
         return false;
     for (int side = 0; side < 2; side++) {
         uint32_t mask = in.b, kept = in.a;
@@ -478,8 +487,7 @@ bool all_ones_and(Operators &operators, uint32_t q)
         if (ones.op == vir::Op::Vsplat && integer_constant(f, ones.a, &k) &&
             f->insns[kept].type == in.type &&
             (k == -1 || within_mask(f, kept, static_cast<uint64_t>(k)))) {
-            operators.replaced[operators.replaced_count++] = {q, kept};
-            return true;
+            return replace(operators, q, kept);
         }
     }
     return false;
@@ -488,12 +496,8 @@ bool all_ones_and(Operators &operators, uint32_t q)
 /* a sum, a difference or bits joined with zeros: the other operand (above) */
 bool zeros_joined(Operators &operators, uint32_t q)
 {
-    if (operators.replaced_count == 64)
-        return false;
     const uint32_t kept = joined_with_zeros(operators.f, operators.f->insns[q]);
-    if (kept)
-        operators.replaced[operators.replaced_count++] = {q, kept};
-    return kept != 0;
+    return kept && replace(operators, q, kept);
 }
 
 /* a shift of a vector's lanes by an immediate of 0: what it shifts */
@@ -502,11 +506,9 @@ bool shift_by_zero(Operators &operators, uint32_t q)
     const vir::Insn &in = operators.f->insns[q];
 
     if (!(in.c & X64X86Shift) || in.c >> 16 & 0xff ||
-        operators.f->insns[in.a].type != in.type ||
-        operators.replaced_count == 64)
+        operators.f->insns[in.a].type != in.type)
         return false;
-    operators.replaced[operators.replaced_count++] = {q, in.a};
-    return true;
+    return replace(operators, q, in.a);
 }
 
 /* a shift by a constant in a vector: by an immediate */
@@ -514,7 +516,7 @@ bool shift_immediate(Operators &operators, uint32_t q)
 {
     vir::Function *f = operators.f;
     vir::Insn in = f->insns[q];
-    const vir::Insn &count = f->insns[in.b];
+    const vir::Insn &count = f->insns[bits_of(f, in.b)];
     int64_t k = 0, k2 = 0;
     uint32_t code = 0;
 
@@ -526,8 +528,9 @@ bool shift_immediate(Operators &operators, uint32_t q)
     } else if (count.op == vir::Op::Vinsert && !count.c &&
                integer_constant(f, count.b, &k))
         rest = f->insns[count.a];
-    else
-        return false;
+    else if (count.op != vir::Op::Vsplat || !integer_constant(f, count.a, &k) ||
+             k)
+        return false; /* (a splat of 0 is a count of 0) */
     /* (a count past every lane's width is 255 for the immediate: 0x100000001 is no shift by 1) */
     uint32_t immediate = 255;
     if (k >= 0 && k <= 255)
@@ -576,8 +579,7 @@ bool low_lane_reenter(Operators &operators, uint32_t q)
     vir::Function *f = operators.f;
     const vir::Insn in = f->insns[q];
 
-    if (!x64_x86_operator_is(in.c, "movq") ||
-        operators.replaced_count == operators.replaced.size())
+    if (!x64_x86_operator_is(in.c, "movq"))
         return false;
     uint32_t v = in.a;
     while (f->insns[v].op == vir::Op::Bitcast &&
@@ -592,8 +594,7 @@ bool low_lane_reenter(Operators &operators, uint32_t q)
         v = f->insns[v].a;
     if (f->insns[v].type != in.type)
         return false;
-    operators.replaced[operators.replaced_count++] = {q, v};
-    return true;
+    return replace(operators, q, v);
 }
 
 /* q reads lane 0, 8 bytes, of vinsert (vsplat x), y, 1: the insert is unpcklps of the two */
@@ -726,6 +727,7 @@ bool lanes_whole(const vir::Function *f, uint32_t v, uint32_t depth)
    what v has some bits of (the sign alone, vpmovd2m's) */
 uint32_t lanes_set(const vir::Function *f, uint32_t v, vir::Type type)
 {
+    uint64_t bits_kept = UINT64_MAX; /* of each 8 bytes, by all masks so far */
     for (uint32_t depth = 0; depth < 8; depth++) {
         const vir::Insn &in = f->insns[v];
         if (in.type == type && lanes_whole(f, v, 8))
@@ -743,11 +745,13 @@ uint32_t lanes_set(const vir::Function *f, uint32_t v, vir::Type type)
             const vir::Insn &bits = f->insns[mask];
             int64_t k = 0;
             if (bits.op == vir::Op::Vsplat && integer_constant(f, bits.a, &k) &&
-                vir::type_size(f->insns[bits.a].type) == 8 &&
-                (k & UINT32_MAX) && (k >> 32 & UINT32_MAX))
+                vir::type_size(f->insns[bits.a].type) == 8) {
                 kept = other;
+                bits_kept &= static_cast<uint64_t>(k);
+                break;
+            }
         }
-        if (!kept)
+        if (!kept || !(bits_kept & UINT32_MAX) || !(bits_kept >> 32))
             return 0;
         v = kept;
     }
@@ -778,14 +782,12 @@ bool lanes_again(Operators &operators, uint32_t q)
     const vir::Insn &in = operators.f->insns[q];
     bool equal = false;
 
-    if (!vir::type_is_vector(in.type) ||
-        operators.replaced_count == operators.replaced.size())
+    if (!vir::type_is_vector(in.type))
         return false;
     const uint32_t lanes = lanes_compared(operators.f, in, &equal);
     if (!lanes || equal || operators.f->insns[lanes].type != in.type)
         return false;
-    operators.replaced[operators.replaced_count++] = {q, lanes};
-    return true;
+    return replace(operators, q, lanes);
 }
 
 /* a blend by a mask register's bits (above) */
@@ -806,7 +808,10 @@ bool blend_by_lanes(Operators &operators, uint32_t q)
         const bool low_bits = from.op == vir::Op::And &&
                               integer_constant(f, from.b, &k) &&
                               (k & 0xffff) == 0xffff;
-        if (!low_bits && from.op != vir::Op::Trunc && from.op != vir::Op::Ext)
+        /* (an ext of 8 bits clears lanes 8 to 15) */
+        const bool widened = from.op == vir::Op::Ext &&
+                             VIR_INSN_FLAG_WIDTH_LOG2(from.flags) >= 1;
+        if (!low_bits && from.op != vir::Op::Trunc && !widened)
             break;
         mask = from.a;
     }
