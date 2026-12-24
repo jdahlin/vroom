@@ -519,7 +519,14 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
            and it appears in an unevaluated operand."  Any class's, S::m in
            sizeof included: the object is the member's class's, an lvalue,
            not evaluated */
-        object.type = entity_table[member_of].type;
+        sema::Class object_class = member_of;
+        /* [class.access.base]/5: named in the class naming, or found from
+           the class it is used in: a base's protected member there */
+        if (naming && derived_from(*naming, member_of))
+            object_class = *naming;
+        else if (!naming && of_current)
+            object_class = *cls;
+        object.type = entity_table[object_class].type;
         object.category = ValueCategory::Lvalue;
         object.evaluation = Constness::NotConstant;
         object.node =

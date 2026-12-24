@@ -1,6 +1,7 @@
 // [dcl.attr.grammar]/6: clang::noescape on a parameter and
 // clang::preferred_type on a bit-field change nothing: a class template with
 // such members stays complete (WebKit's FixedVector and pas_segregated_page).
+// Nor do GNU attributes after a class template's body (its Ref, for Swift).
 enum class mode : unsigned char { off, on };
 template <class T> struct table {
     T values[2];
@@ -11,7 +12,7 @@ template <class T> struct table {
         return f(values[0]) + f(values[1]);
     }
     static T first([[clang::noescape]] const T *p) { return *p; }
-};
+} __attribute__((swift_attr("Escapable"))) __attribute__((swift_attr("import")));
 static_assert(sizeof(table<int>) == 12);
 
 int main()

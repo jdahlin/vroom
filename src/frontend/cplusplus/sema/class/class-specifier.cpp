@@ -2675,11 +2675,12 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
  * a base class B of N that is accessible at R, and m is accessible at R
  * when named in class B."  m is a member of class declared with access
  * access; [class.access.base]/4: B is accessible at R when an invented
- * public member of B, as a member of N, would be.
+ * public member of B, as a member of N, would be.  name is m's, for the
+ * using-declarations of the classes between (0: a base class's).
  */
 bool SemanticAnalysis::accessible_named_in(sema::Class naming,
-                                           sema::Class declared,
-                                           Access access) const
+                                           sema::Class declared, Access access,
+                                           uint32_t name) const
 {
     /* [temp.spec]/6 and [impl.clang] the classes clang does not check, as
        accessible_here */
@@ -2691,17 +2692,22 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
          entity_table[specialized_template(declared)].access_unchecked))
         return true;
     if (accessible_at_here(naming,
-                           access_as_member_of(naming, declared, access)))
+                           access_as_member_of(naming, declared, access, name)))
         return true;
     if (naming == declared)
         return false;
+    /* [namespace.udecl]/19: a member naming's own using-declaration names
+       has that declaration's access there, whatever the base's */
+    Access by_using = Access::Public;
+    if (name && entity_table.bound_by_using_access(naming, name, by_using))
+        return accessible_at_here(naming, by_using);
     for (sema::Base base_index : naming.bases()) {
         const sema::Class of = class_of(base_index.type());
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
         if (accessible_at_here(naming, base_index.access()) &&
-            accessible_named_in(of, declared, access))
+            accessible_named_in(of, declared, access, name))
             return true;
     }
     return false;
@@ -2802,7 +2808,7 @@ bool SemanticAnalysis::accessible_through(
     if (as == Access::Public)
         return true;
     if (!accessible_named_in(object_class.value(), x.enclosing.to_class(),
-                             x.access))
+                             x.access, x.name))
         return false;
     if (as != Access::Protected || !x.nonstatic_member ||
         in_friend_of(object_class.value()) ||

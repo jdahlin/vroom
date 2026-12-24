@@ -8774,7 +8774,7 @@ class SemanticAnalysis
     /* [class.access.base]/5: a member of class declared with access
        access named in class naming */
     bool accessible_named_in(sema::Class naming, sema::Class declared,
-                             Access access) const;
+                             Access access, uint32_t name = 0) const;
     /* name (when given): a using-declaration of that name in a class
        between naming and declared gives the member that class's access */
     Access access_as_member_of(sema::Class naming, sema::Class declared,

@@ -1602,6 +1602,7 @@ class Parser
     /* an attribute-specifier of attributes the parser passes over
        (declaration/attribute-specifier.cpp) */
     bool at_ignored_attribute_specifier();
+    bool at_ignored_attributes_before_name();
     bool at_ignored_gnu_attribute_specifier();
     bool at_annotation(unsigned ahead);
     bool at_annotation(unsigned ahead, std::string_view name);
