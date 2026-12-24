@@ -30,6 +30,7 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
             l->vector_load = l->vector_skip = l->rmw_value = l->rmw_skip =
                 l->rmw_skip_store = 0;
     l->carry_value = 0;
+    l->select_run.condition = 0;
     if (l->function->blocks[b].flags & vir::VirBlockFlagLpad)
         x64_vir_landing_pad_enter(l, b);
 }

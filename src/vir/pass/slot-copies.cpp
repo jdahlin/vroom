@@ -22,6 +22,9 @@
  *     slots both tell their fields.  One copy as a vector is shorter, but it waits for the stores
  *     of the fields to reach the cache, some 15 cycles, and it keeps the slot in memory.
  *
+ * The source may be one of several slots, chosen by a select or a block parameter (`c ? a : b` of
+ * two objects): then all of them tell the fields, and slot-address-loads chooses between values.
+ *
  * A pinned slot's copy stays as the source wrote it (SPEC-vir.md 6.4a).
  */
 #include <string.h>
@@ -72,6 +75,17 @@ struct Pieces {
     std::array<Piece, FIELDS_MAX> piece;
 };
 
+/* the slots a copy may read, each at the offset of its first byte */
+struct Sources {
+    std::array<vir::alias::SlotRange, 8> range = {};
+    uint32_t count = 0;
+    bool chosen = false; /* by a select or a block parameter */
+};
+
+/* the block of each block parameter, and the blocks, as they were before the first edit: a block
+   being written again says nothing of its parameters (the instructions themselves stay) */
+thread_local uint32_t *parameter_block;
+thread_local vir::Block *blocks_before;
 thread_local SlotAccess *slot_accesses;
 thread_local SlotFields *slot_fields;
 
@@ -174,39 +188,34 @@ void slot_accesses_find(vir::Function *f)
     }
 }
 
-/* what the copy of `length` bytes at address v is made of, by the vector or the float of the
-   slot there */
-bool access_type(const vir::Function *f, uint32_t v, uint64_t length,
-                 SlotAccess *out)
+/* what the copy of `copied` is made of, by the vector or the float of the slot there */
+bool access_type(const vir::alias::SlotRange &copied, SlotAccess *out)
 {
-    uint32_t slot = 0;
-    int64_t offset = 0;
+    const uint64_t length = copied.size;
 
-    if (!vir::alias::slot_address(f, v, &slot, &offset) ||
-        slot >= f->slot_count || slot_accesses[slot].type == vir::Type::Void)
+    if (slot_accesses[copied.slot].type == vir::Type::Void)
         return false;
-    *out = slot_accesses[slot];
+    *out = slot_accesses[copied.slot];
     const uint64_t size = bytes_of(*out);
     if (!vir::type_is_vector(out->type) && size != length)
         return false;
-    const vir::alias::SlotRange copied = {
-        .slot = slot, .offset = offset, .size = length};
     const vir::alias::SlotRange access = {
-        .slot = slot, .offset = out->offset, .size = size};
+        .slot = copied.slot, .offset = out->offset, .size = size};
     return length % size == 0 && length / size <= PIECES_MAX &&
            vir::alias::covers(copied, access) &&
-           static_cast<uint64_t>(out->offset - offset) % size == 0;
+           static_cast<uint64_t>(out->offset - copied.offset) % size == 0;
 }
 
-/* adds the fields of the `length` bytes at address v, the first at byte 0 */
-void fields_add(const vir::Function *f, uint32_t v, uint64_t length,
+/* adds the fields of the bytes in `copied`, the first at byte 0; chosen: the slot's address is
+   an operand of what chose it, and the other uses do not matter */
+void fields_add(const vir::alias::SlotRange &copied_range, bool chosen,
                 SlotFields *out)
 {
-    uint32_t slot = 0;
-    int64_t offset = 0;
+    const uint32_t slot = copied_range.slot;
+    const int64_t offset = copied_range.offset;
+    const uint64_t length = copied_range.size;
 
-    if (!vir::alias::slot_address(f, v, &slot, &offset) ||
-        slot >= f->slot_count || slot_accesses[slot].shared || offset < 0 ||
+    if ((slot_accesses[slot].shared && !chosen) || offset < 0 ||
         static_cast<uint64_t>(offset) + length > FIELD_BYTES)
         return;
     const SlotFields &fields = slot_fields[slot];
@@ -261,21 +270,59 @@ bool fields_split(const SlotFields &fields, uint64_t length, Pieces *out)
     return true;
 }
 
-/* v's slot, if it is the address of one */
-const vir::Slot *slot_of(const vir::Function *f, uint32_t v)
+bool slot_pinned(const vir::Function *f, uint32_t v)
 {
     uint32_t slot = 0;
     int64_t offset = 0;
 
-    if (!vir::alias::slot_address(f, v, &slot, &offset) ||
-        slot >= f->slot_count)
-        return nullptr;
-    return &f->slot[slot];
+    return vir::alias::slot_address(f, v, &slot, &offset) &&
+           f->slot[slot].flags & vir::VirSlotFlagPinned;
 }
 
-bool pinned(const vir::Slot *slot)
+/* the slots v + distance may be the address of, a pointer that is nothing else; false: it may */
+bool sources_find(const vir::Function *f, uint32_t v, int64_t distance,
+                  uint64_t length, int depth, Sources *out)
 {
-    return slot && slot->flags & vir::VirSlotFlagPinned;
+    constexpr int DEPTH_MAX = 4;
+    uint32_t slot = 0;
+    int64_t offset = 0;
+
+    if (v >= f->insn_count)
+        return false;
+    if (vir::alias::slot_address(f, v, &slot, &offset)) {
+        if (slot >= f->slot_count || out->count == out->range.size() ||
+            f->slot[slot].flags & vir::VirSlotFlagPinned)
+            return false;
+        out->range[out->count++] = {
+            .slot = slot, .offset = offset + distance, .size = length};
+        return true;
+    }
+    const vir::Insn &in = f->insns[v];
+    if (depth == DEPTH_MAX)
+        return false;
+    if (in.op == vir::Op::Ptradd &&
+        vir::alias::integer_constant(f, in.b, &offset) && offset >= 0 &&
+        offset < static_cast<int64_t>(FIELD_BYTES))
+        return sources_find(f, in.a, distance + offset, length, depth + 1, out);
+    if (in.op == vir::Op::Select) {
+        out->chosen = true;
+        return sources_find(f, in.b, distance, length, depth + 1, out) &&
+               sources_find(f, in.c, distance, length, depth + 1, out);
+    }
+    if (in.op != vir::Op::Bparam)
+        return false;
+    const vir::Block &merge = blocks_before[parameter_block[v]];
+    out->chosen = true;
+    for (uint32_t k = 0; k < merge.predecessor_count; k++) {
+        const vir::Block &from =
+            blocks_before[f->extra[merge.predecessor_first + k]];
+        const vir::Insn &end = f->insns[from.first + from.insn_count - 1];
+        if (end.op != vir::Op::Br ||
+            !sources_find(f, f->extra[end.c + (v - merge.first)], distance,
+                          length, depth + 1, out))
+            return false;
+    }
+    return merge.predecessor_count != 0;
 }
 
 /* the pieces the copy `in` goes through; false: it stays a memcpy */
@@ -286,24 +333,35 @@ bool copy_pieces(const vir::Function *f, const vir::Insn &in, Pieces *out)
     if (in.op != vir::Op::Memcpy ||
         !vir::alias::integer_constant(f, in.c, &length) || length <= 0)
         return false;
-    const vir::Slot *to = slot_of(f, in.a), *from = slot_of(f, in.b);
-    if ((!to && !from) || pinned(to) || pinned(from))
-        return false;
     const auto bytes = static_cast<uint64_t>(length);
+    if (slot_pinned(f, in.a) || slot_pinned(f, in.b))
+        return false;
+    Sources to, from;
+    if (vir::alias::slot_address(f, in.a, &to.range[0].slot,
+                                 &to.range[0].offset)) {
+        to.range[0].size = bytes;
+        to.count = 1;
+    }
+    if (!sources_find(f, in.b, 0, bytes, 0, &from))
+        from.count = 0;
+    if (!to.count && !from.count)
+        return false;
     /* (a slot used as a vector decides, whichever side it is) */
     SlotAccess access = {}, other = {};
-    bool whole = access_type(f, in.b, bytes, &access);
-    if (access_type(f, in.a, bytes, &other) &&
-        (!whole || vir::type_is_vector(other.type))) {
-        access = other;
-        whole = true;
-    }
+    bool whole = false;
+    for (const Sources *side : {&from, &to})
+        for (uint32_t k = 0; k < side->count; k++)
+            if (access_type(side->range[k], &other) &&
+                (!whole || vir::type_is_vector(other.type))) {
+                access = other;
+                whole = true;
+            }
     if (!whole) {
         SlotFields fields = {};
-        if (bytes <= FIELD_BYTES) {
-            fields_add(f, in.a, bytes, &fields);
-            fields_add(f, in.b, bytes, &fields);
-        }
+        if (bytes <= FIELD_BYTES)
+            for (const Sources *side : {&to, &from})
+                for (uint32_t k = 0; k < side->count; k++)
+                    fields_add(side->range[k], side->chosen, &fields);
         /* (a point of two floats is one register: slot-halves gives it one width) */
         const bool point = bytes == 8 && fields.floats == 0x11;
         if (!point && fields_split(fields, bytes, out))
@@ -380,6 +438,21 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx)
         slot_fields = static_cast<SlotFields *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_SLOT) * sizeof(SlotFields),
             "vir: slot-copies' fields"));
+    if (!parameter_block)
+        parameter_block = static_cast<uint32_t *>(
+            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
+                           "vir: slot-copies' parameters"));
+    if (!blocks_before)
+        blocks_before = static_cast<vir::Block *>(port::vreserve(
+            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
+            "vir: slot-copies' blocks"));
+    if (!vir::cfg_build(f))
+        return false;
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        blocks_before[b] = f->blocks[b];
+        for (uint32_t k = 0; k < f->blocks[b].parameter_count; k++)
+            parameter_block[f->blocks[b].first + k] = b;
+    }
     slot_accesses_find(f);
 
     const uint32_t block_count = f->block_count;

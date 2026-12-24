@@ -1,6 +1,6 @@
 /*
- * The vir-slots suite: random functions that store to, load from and copy between a few small stack slots, on two
- * paths that meet, run in VIR's interpreter before and after each pass that edits slots.  The suites' own functions
+ * The vir-slots suite: random functions that store to, load from and copy between a few small stack slots, also through
+ * the address of one that a select or a block parameter chose, on two paths that meet, run in VIR's interpreter before and after each pass that edits slots.  The suites' own functions
  * (vir-equiv) rarely mix the stores of several objects: slot-lanes lost one there (doc/CODEGEN-miscompiles.md).
  * A case is a pass list and a unit's number, so a failure names a case that reruns; --full runs more units.
  * A case whose last pass changes none of the unit's functions fails too: it would test nothing.
@@ -24,7 +24,9 @@ namespace
 constexpr int FUNCTIONS = 400; /* of a unit */
 
 /* (dead-stores and merge-stores find something in few of the functions, but in some of every unit) */
-constexpr std::array<const char *, 11> passes = {
+constexpr std::array<const char *, 13> passes = {
+    "slot-address-loads",
+    "slot-copies,slot-address-loads,promote,simplify",
     "slot-lanes",
     "slot-copies",
     "slot-halves",
@@ -89,6 +91,10 @@ struct Writer {
     std::array<size_t, 3> slot_size = {};
     size_t slots = 0;
     int next_value = 4;
+    /* the value that is the address of one of two slots, 0: none; the bytes both have */
+    int chosen = 0;
+    size_t chosen_size = 0;
+    size_t length = 15; /* about how many accesses a block has */
 
     size_t access_any()
     {
@@ -109,6 +115,47 @@ struct Writer {
         fprintf(out, "  store.%s v%zu, v%d\n", accesses[access].store,
                 random.below(2), v);
         return v;
+    }
+    /* the address `offset` bytes from the chosen one, a value */
+    int chosen_past(size_t offset)
+    {
+        if (!offset)
+            return chosen;
+        fprintf(out, "  v%d:ptr = ptradd v%d, %zu:i64\n", next_value, chosen,
+                offset);
+        return next_value++;
+    }
+    /* a load through the chosen address, or a copy from it to a slot or outside */
+    void chosen_read()
+    {
+        constexpr std::array<size_t, 4> sizes = {8, 16, 16, 24};
+        const size_t access = access_any(), size = accesses[access].size;
+        const size_t bytes = sizes[random.below(sizes.size())];
+        size_t to = slots; /* (outside) */
+        if (random.below(2))
+            to = random.below(slots);
+        if (random.below(2)) {
+            if (size > chosen_size)
+                return;
+            const int from =
+                chosen_past(size * random.below(chosen_size / size));
+            fprintf(out, "  v%d:%s = load.%s v%d\n  store.%s v1, v%d\n",
+                    next_value, accesses[access].type, accesses[access].load,
+                    from, accesses[access].store, next_value);
+            next_value++;
+            return;
+        }
+        if (bytes > chosen_size || (to < slots && bytes > slot_size[to]))
+            return;
+        const int from =
+            chosen_past(8 * random.below((chosen_size - bytes) / 8 + 1));
+        if (to <
+            slots) /* (through memory of its own: the two may be the same slot) */
+            fprintf(out,
+                    "  memcpy v0, v%d, %zu:i64\n  memcpy $%zu, v0, %zu:i64\n",
+                    from, bytes, to, bytes);
+        else
+            fprintf(out, "  memcpy v1, v%d, %zu:i64\n", from, bytes);
     }
     /* up to three units of 16 bytes filled lane by lane, their stores mixed */
     void units_fill(const Values &values)
@@ -151,6 +198,10 @@ struct Writer {
                 units_fill(values);
                 continue;
             }
+            if (chosen && random.below(100) < 25) {
+                chosen_read();
+                continue;
+            }
             const size_t slot = random.below(slots), access = access_any();
             const size_t size = accesses[access].size;
             if (size > slot_size[slot])
@@ -177,6 +228,10 @@ struct Writer {
         next_value = 4;
         profile = profiles[random.below(profiles.size())];
         slots = 1 + random.below(slot_size.size());
+        /* (in a short one a pass often has one thing to do, or finds that it has none) */
+        length = 15;
+        if (random.below(2))
+            length = 2;
         fprintf(out, "func @f%d %%s {\n", number);
         for (size_t slot = 0; slot < slots; slot++) {
             slot_size[slot] = sizes[random.below(sizes.size())];
@@ -204,13 +259,36 @@ struct Writer {
             for (size_t at = 0; at < slot_size[slot]; at += size)
                 store(access, slot, at, values);
         }
-        operations(random.below(15), values);
+        const size_t first = random.below(slots);
+        const size_t second = (first + 1) % slots;
+        const size_t choice = random.below(4); /* 0: a select, 1: a parameter */
+        chosen = 0;
+        chosen_size = std::min(slot_size[first], slot_size[second]);
+        operations(random.below(length), values);
+        if (!choice) {
+            chosen = next_value++;
+            fprintf(out, "  v%d:ptr = select v3, $%zu, $%zu\n", chosen, first,
+                    second);
+            operations(random.below(length / 2), values);
+        }
+        std::array<char, 32> argument = {}, other = {}, parameter = {};
+        int joined = 0;
+        if (choice == 1) {
+            joined = next_value++;
+            snprintf(argument.data(), argument.size(), "($%zu)", first);
+            snprintf(other.data(), other.size(), "($%zu)", second);
+            snprintf(parameter.data(), parameter.size(), "(v%d:ptr)", joined);
+        }
         fputs("  brif v3, b1, b2\nb1:\n", out);
-        operations(2 + random.below(15), values);
-        fputs("  br b3\nb2:\n", out);
-        operations(random.below(17), values);
-        fputs("  br b3\nb3:\n", out);
-        operations(2 + random.below(13), values);
+        operations(random.below(length + 2), values);
+        fprintf(out, "  br b3%s\nb2:\n", argument.data());
+        operations(random.below(length + 2), values);
+        fprintf(out, "  br b3%s\nb3%s:\n", other.data(), parameter.data());
+        if (joined) {
+            chosen = joined;
+            chosen_read();
+        }
+        operations(1 + random.below(length), values);
         for (size_t slot = 0; slot < slots; slot++) {
             const size_t access = access_any();
             const size_t size = accesses[access].size;

@@ -193,6 +193,13 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    joined in a register, also where the stores to several objects are mixed; then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
+   One of two objects chosen by a condition (`c ? a : b`) goes in registers as well: a copy from the
+   address chosen is split by the fields of all it may be (`slot-copies`), and a load through it, at
+   any constant offset and up to 16 bytes, is a choice between the slots' values
+   (`slot-address-loads`), also behind stores that cannot reach those slots (SPEC-vir 6.4: an address
+   only chosen and read through exposes no slot).  On x86-64 selects of float and vector registers
+   on one condition in a row share a branch, the moves of one side in front of it
+   (`x64_vir_vector_select`).
    `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's
    complement and three operations otherwise), and an `and` where one side is zero, at every
    vector width (`vir/pass/simplify/lanes.cpp`, `mask_choice_simplify`).

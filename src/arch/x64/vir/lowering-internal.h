@@ -16,6 +16,21 @@ namespace codegen
 /* the allocator's float registers 16-31 */
 #define X64_VIR_HIGH_VECTORS UINT64_C(0xffff0000)
 
+/* selects of vector registers on one condition with nothing between them: they share a branch */
+struct X64SelectRun {
+    struct Choice {
+        int result, yes, no; /* registers */
+        int size;
+    };
+    std::array<Choice, 8> choice;
+    uint32_t count;
+    uint32_t condition;  /* the value, 0: no run */
+    uint32_t start, end; /* its records, behind the compare */
+    uint32_t label, label_else;
+    uint8_t code;       /* the condition's, true */
+    bool compare_flags; /* ... the compare's own: its setcc may go */
+};
+
 struct X64VirContext {
     CodegenContext *context;
     vir::Function *function;
@@ -38,6 +53,7 @@ struct X64VirContext {
     bool map;
     unsigned probe, site;
     uint32_t map_block, map_value;
+    X64SelectRun select_run;
     unsigned dup;
     bool may_fall_through, scratch_register10;
     bool has_returns_twice;

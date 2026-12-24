@@ -494,6 +494,129 @@ static void vector_operation_emit(X64VirContext *context, const vir::Insn &in,
     x64_vir_simd_emit(context, op, d, a, c);
 }
 
+/* the moves of one side of the run, in order; how many there are (emit: writes them) */
+static uint32_t x64_vir_select_moves(CodegenContext *e, const X64SelectRun &run,
+                                     bool yes, bool emit)
+{
+    uint32_t moves = 0;
+
+    for (uint32_t k = 0; k < run.count; k++) {
+        const X64SelectRun::Choice &choice = run.choice[k];
+        int from = choice.no;
+        if (yes)
+            from = choice.yes;
+        if (from == choice.result)
+            continue;
+        moves++;
+        if (emit)
+            x64_record_emit_three_registers(
+                e, X64OpMov, choice.size, choice.result, from, X64RegisterNone);
+    }
+    return moves;
+}
+
+/* whether the moves of the side that is not `yes` may be made in front of the branch: none of them
+   writes a register that this side then reads */
+static bool x64_vir_select_moves_first(const X64SelectRun &run, bool yes)
+{
+    for (uint32_t k = 0; k < run.count; k++)
+        for (uint32_t j = 0; j <= k; j++) {
+            int read = run.choice[j].no;
+            if (yes)
+                read = run.choice[j].yes;
+            if (run.choice[k].result == read)
+                return false;
+        }
+    return true;
+}
+
+/* A select of floats or vectors, which have no cmov: a branch around the moves of one side, those of
+   the other in front of it.  Selects of one condition in a row (the fields of `c ? a : b`) are
+   written again as one, with one branch. */
+static void x64_vir_vector_select(X64VirContext *context, uint32_t b,
+                                  uint32_t v,
+                                  const X64SelectRun::Choice &choice,
+                                  int condition_register)
+{
+    CodegenContext *e = context->context;
+    X64SelectRun &run = context->select_run;
+    const uint32_t condition = context->function->insns[v].a;
+
+    if (run.condition == condition && run.end == e->x64_context->record_count &&
+        run.count < run.choice.size()) {
+        e->x64_context->record_count = run.start;
+    } else {
+        run.count = 0;
+        run.condition = condition;
+        run.compare_flags = false;
+        const uint32_t before = e->x64_context->record_count;
+        run.code = x64_vir_condition_lower(context, b, v, condition,
+                                           condition_register);
+        run.start = e->x64_context->record_count;
+        run.compare_flags = run.start == before &&
+                            context->compare_condition == condition &&
+                            context->compare_block == b;
+        run.label = virbuild_walk_label_new(e);
+        run.label_else = virbuild_walk_label_new(e);
+    }
+    run.choice[run.count++] = choice;
+    /* (the last read of a comparison whose flags were read: no setcc, as x64_vir_condition_lower
+       for the only one) */
+    if (run.compare_flags && context->uses[condition] == run.count &&
+        run.count > 1 &&
+        context->allocation->slot[condition] == VIR_BLOCK_NONE) {
+        const uint32_t setcc = context->setcc_record;
+        memmove(&e->x64_context->records[setcc],
+                &e->x64_context->records[setcc + 1],
+                (run.start - setcc - 1) * sizeof(Record));
+        run.start--;
+        e->x64_context->record_count = run.start;
+        run.compare_flags = false;
+        codegen::debug_rows_record_delete(e, setcc);
+    }
+    const uint32_t yes_moves = x64_vir_select_moves(e, run, true, false),
+                   no_moves = x64_vir_select_moves(e, run, false, false);
+    const bool no_first = x64_vir_select_moves_first(run, true),
+               yes_first = x64_vir_select_moves_first(run, false);
+    /* the side in front, if one may be: the shorter */
+    bool side = true;
+    bool first = false;
+    if (no_first && (!yes_first || no_moves <= yes_moves)) {
+        first = true;
+    } else if (yes_first) {
+        first = true;
+        side = false;
+    } else if (!yes_moves) {
+        side = false;
+    }
+    /* `side` is behind the branch */
+    if (first)
+        x64_vir_select_moves(e, run, !side, true);
+    uint32_t behind = no_moves, others = yes_moves;
+    if (side) {
+        behind = yes_moves;
+        others = no_moves;
+    }
+    if (behind) {
+        Record *branch = x64_record_emit(e, X64OpJcc);
+        branch->condition = run.code;
+        if (side)
+            branch->condition ^= 1;
+        branch->label = run.label;
+        const bool two_sides = !first && others;
+        if (two_sides)
+            branch->label = run.label_else;
+        x64_vir_select_moves(e, run, side, true);
+        if (two_sides) {
+            x64_record_emit(e, X64OpJmp)->label = run.label;
+            x64_label(e, run.label_else);
+            x64_vir_select_moves(e, run, !side, true);
+        }
+        x64_label(e, run.label);
+    }
+    run.end = e->x64_context->record_count;
+}
+
 VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -2256,26 +2379,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 ->condition = cc;
             return;
         }
-        int tmp = 0;
-        if (vir::register_class(i->type)) {
-            tmp = Xmm0 + 14;
-        } else {
-            tmp = context->general_temporary;
-        }
-        uint32_t done = virbuild_walk_label_new(e);
-        /* (the compare's flags when they are still there, else the boolean tested) */
-        uint8_t condition = x64_vir_condition_lower(context, b, v, i->a, a);
-        x64_record_emit_three_registers(e, X64OpMov, sz, tmp,
-                                        x64_vir_register_number(p[2]),
-                                        X64RegisterNone);
-        Record *r = x64_record_emit(e, X64OpJcc);
-        r->condition = condition ^ 1;
-        r->label = done;
-        x64_record_emit_three_registers(e, X64OpMov, sz, tmp, c,
-                                        X64RegisterNone);
-        x64_label(e, done);
-        x64_record_emit_three_registers(e, X64OpMov, sz, d, tmp,
-                                        X64RegisterNone);
+        x64_vir_vector_select(context, b, v,
+                              {.result = d,
+                               .yes = c,
+                               .no = x64_vir_register_number(p[2]),
+                               .size = sz},
+                              a);
         return;
     }
     case vir::Op::Fext:
