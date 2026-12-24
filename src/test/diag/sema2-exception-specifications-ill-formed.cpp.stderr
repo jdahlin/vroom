@@ -1,29 +1,91 @@
 sema2-exception-specifications-ill-formed.cpp:17:10: error: exception specification of overriding function is more lax than base version [except.spec]
+   13 |     virtual void f() noexcept;
+      |                  - overridden virtual function is here
+  ...
+   17 |     void f();
+      |          ^
 sema2-exception-specifications-ill-formed.cpp:13:18: note: overridden virtual function is here
 sema2-exception-specifications-ill-formed.cpp:19:8: error: exception specification of overriding function is more lax than base version [except.spec]
+   14 |     virtual ~Base();
+      |             - overridden virtual function is here
+  ...
+   19 | struct Member : Base {
+      |        ^
 sema2-exception-specifications-ill-formed.cpp:14:13: note: overridden virtual function is here
 sema2-exception-specifications-ill-formed.cpp:23:5: error: exception specification of overriding function is more lax than base version [except.spec]
+   23 |     ~Written() noexcept(false);
+      |     ^
 sema2-exception-specifications-ill-formed.cpp:14:13: note: overridden virtual function is here
+   14 |     virtual ~Base();
+      |             ^
 sema2-exception-specifications-ill-formed.cpp:29:10: error: exception specification of overriding function is more lax than base version [except.spec]
+   26 |     virtual void f() noexcept;
+      |                  - overridden virtual function is here
+  ...
+   29 |     void f() noexcept(sizeof(T) == 1);
+      |          ^
+  ...
+   32 | Dependent<int> laxer;
+      |                - in instantiation of template class 'Dependent<int>' requested here
 sema2-exception-specifications-ill-formed.cpp:26:18: note: overridden virtual function is here
 sema2-exception-specifications-ill-formed.cpp:32:16: note: in instantiation of template class 'Dependent<int>' requested here
 sema2-exception-specifications-ill-formed.cpp:35:14: error: exception specification of overriding function is more lax than base version [except.spec]
+   35 |         void f() noexcept(sizeof(later) == 1);
+      |              ^
 sema2-exception-specifications-ill-formed.cpp:26:18: note: overridden virtual function is here
+   26 |     virtual void f() noexcept;
+      |                  ^
 sema2-exception-specifications-ill-formed.cpp:42:17: error: 'strict' is missing exception specification 'noexcept' [except.spec]
+   40 | void strict(int) noexcept;
+      |      - previous declaration is here
+   41 | struct Friends {
+   42 |     friend void strict(int);
+      |                 ^
 sema2-exception-specifications-ill-formed.cpp:40:6: note: previous declaration is here
 sema2-exception-specifications-ill-formed.cpp:45:23: error: 'f' is missing exception specification 'noexcept' [except.spec]
+   45 |     friend void Base::f();
+      |                       ^
 sema2-exception-specifications-ill-formed.cpp:13:18: note: previous declaration is here
+   13 |     virtual void f() noexcept;
+      |                  ^
 sema2-exception-specifications-ill-formed.cpp:44:17: error: 'strict' is missing exception specification 'noexcept' [except.spec]
+   40 | void strict(int) noexcept;
+      |      - previous declaration is here
+  ...
+   44 |     friend void strict(int) noexcept(sizeof(later) == 1);
+      |                 ^
 sema2-exception-specifications-ill-formed.cpp:40:6: note: previous declaration is here
 sema2-exception-specifications-ill-formed.cpp:55:22: error: conversion from pointer to member of class 'Shared' to pointer to member of class 'Derived' via virtual base 'Shared' is not allowed [conv.mem]
+   55 | int Derived::*down = &Shared::x;
+      |                      ^
 sema2-exception-specifications-ill-formed.cpp:56:19: error: conversion from pointer to member of class 'Derived' to pointer to member of class 'Shared' via virtual base 'Shared' is not allowed [conv.mem]
+   56 | int Shared::*up = static_cast<int Shared::*>(&Derived::y);
+      |                   ^
 sema2-exception-specifications-ill-formed.cpp:57:14: error: invalid application of 'offsetof' to a field of a virtual base [ext:gnu_offsetof]
+   57 | int inside = __builtin_offsetof(Derived, x);
+      |              ^
 sema2-exception-specifications-ill-formed.cpp:65:17: error: variable does not have a constant initializer [dcl.constinit]
+   60 |     Run();
+      |     - declared here
+  ...
+   65 | constinit Holds holds;
+      | -               ^ non-constexpr constructor 'Run' cannot be used in a constant expression
+      | |
+      | required by 'constinit' specifier here
 sema2-exception-specifications-ill-formed.cpp:65:1: note: required by 'constinit' specifier here
 sema2-exception-specifications-ill-formed.cpp:65:17: note: non-constexpr constructor 'Run' cannot be used in a constant expression
 sema2-exception-specifications-ill-formed.cpp:60:5: note: declared here
 sema2-exception-specifications-ill-formed.cpp:66:17: error: variable does not have a constant initializer [dcl.constinit]
+   66 | constinit Holds several[2];
+      | -               ^ non-constexpr constructor 'Run' cannot be used in a constant expression
+      | |
+      | required by 'constinit' specifier here
 sema2-exception-specifications-ill-formed.cpp:66:1: note: required by 'constinit' specifier here
 sema2-exception-specifications-ill-formed.cpp:66:17: note: non-constexpr constructor 'Run' cannot be used in a constant expression
 sema2-exception-specifications-ill-formed.cpp:60:5: note: declared here
+   60 |     Run();
+      |     ^
 sema2-exception-specifications-ill-formed.cpp:70:12: error: argument to '__builtin_coro_promise' must be a constant integer [expr.const]
+   70 |     return __builtin_coro_promise(frame, alignment, false);
+      |            ^
+14 errors generated.

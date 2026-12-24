@@ -1,1 +1,4 @@
 sema2-trailing-return.cpp:4:5: error: a function with a trailing-return-type whose decl-specifier-seq is not auto [dcl.fct]
+    4 | int b() -> int;
+      |     ^
+1 error generated.

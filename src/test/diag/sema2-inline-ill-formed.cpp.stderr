@@ -1,6 +1,19 @@
 sema2-inline-ill-formed.cpp:5:5: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
+    5 |     inline int a;                   /* [dcl.inline]/1: a non-static member */
+      |     ^
 sema2-inline-ill-formed.cpp:6:5: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
+    6 |     inline int b : 3;               /* a bit-field */
+      |     ^
 sema2-inline-ill-formed.cpp:8:8: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
+    8 | void g(inline int x);               /* [dcl.inline]/4: a parameter */
+      |        ^
 sema2-inline-ill-formed.cpp:10:13: error: inline declaration of 'f' follows non-inline definition [dcl.inline]
+   10 | inline void f();                    /* [dcl.inline]/5 */
+      |             ^
 sema2-inline-ill-formed.cpp:13:5: error: inline declaration of 'y' not allowed in block scope [dcl.inline]
+   13 |     inline int y = 0;               /* [dcl.inline]/4: block scope */
+      |     ^
 sema2-inline-ill-formed.cpp:16:1: error: 'main' is not allowed to be declared inline [basic.start.main]
+   16 | inline int main()                   /* [basic.start.main]/3 */
+      | ^
+6 errors generated.

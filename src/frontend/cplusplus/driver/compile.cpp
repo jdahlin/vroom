@@ -180,7 +180,7 @@ static const char *under_src(const char *path, SourceName &name)
 
 /* the unit's messages in the toolchain's own diagnostic engine (diag/), which
    quotes the source line under each in the style and colours asked for */
-class Reporter
+class Reporter final : public sema2::DiagnosticSink
 {
   public:
     Reporter(pp::Context *p, const SourceFiles &files) : p(p), files(files)
@@ -206,33 +206,45 @@ class Reporter
     void messages(const DiagnosticConsumer &diagnostics)
     {
         for (const DiagnosticMessage &m : diagnostics.messages) {
-            int level = pp::DiagLevelError;
-            switch (m.severity) {
-            case DiagnosticSeverity::Ignored:
+            if (m.severity == DiagnosticSeverity::Ignored)
                 continue;
-            case DiagnosticSeverity::Note:
-                level = pp::DiagLevelNote;
-                break;
-            case DiagnosticSeverity::Remark:
-                level = pp::DiagLevelRemark;
-                break;
-            case DiagnosticSeverity::Warning:
-                level = pp::DiagLevelWarning;
-                break;
-            case DiagnosticSeverity::Error:
-                break;
-            case DiagnosticSeverity::Fatal:
-                level = pp::DiagLevelFatal;
-                break;
-            }
             OwnedBuffer text;
             diagnostic_text(m, text.get());
-            report(level, m.location, text.data(), text.size(),
+            report(level_of(m.severity), m.location, text.data(), text.size(),
                    diagnostic_group(m.id));
         }
     }
 
+    /* sema2's, as each is made */
+    void report(const Report &made) override
+    {
+        pp::DiagRecord *d = pp::diag_record_text_begin(
+            p, level_of(made.severity), place(made.at), made.message,
+            strlen(made.message), made.group);
+        if (made.promoted)
+            pp::diag_record_promoted_set(d);
+        pp::diag_record_emit(p, d);
+    }
+
   private:
+    static int level_of(DiagnosticSeverity severity)
+    {
+        switch (severity) {
+        case DiagnosticSeverity::Ignored:
+        case DiagnosticSeverity::Note:
+            return pp::DiagLevelNote;
+        case DiagnosticSeverity::Remark:
+            return pp::DiagLevelRemark;
+        case DiagnosticSeverity::Warning:
+            return pp::DiagLevelWarning;
+        case DiagnosticSeverity::Error:
+            break;
+        case DiagnosticSeverity::Fatal:
+            return pp::DiagLevelFatal;
+        }
+        return pp::DiagLevelError;
+    }
+
     /* the location in the engine's source map, the file added when first
        reported in (0, its start, for one the front end has no file for) */
     uint32_t place(SourceLocation location)
@@ -592,21 +604,27 @@ static int analyse_translation_unit(
         if (diagnostics.fatal_count ||
             (in_error &&
              (co->emit || request.phase() == DumpPhase::Analysis))) {
-            dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
-                              "syntax errors\n");
+            if (tokens.files.behavior.sema2_notes)
+                dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
+                                  "syntax errors\n");
             return 1;
         }
         if (*prefix) {
             dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
             return 1;
         }
-        if (in_error)
+        if (in_error && tokens.files.behavior.sema2_notes)
             dprintf(o->errfd, "vcc: note: -fsema2: analysed what parsed, "
                               "after syntax errors\n");
         Optional<cc::Context &> unit;
         if (co->emit)
             unit = *cc::ast_builder_open(p, co);
-        sema2::Analysis analysis(tree, tokens, parse, diagnostics, o->errfd,
+        /* (the parser's messages before the analysis's) */
+        Reporter reporter(p, tokens.files);
+        reporter.messages(diagnostics);
+        diagnostics.messages.clear();
+        sema2::Analysis analysis(tree, tokens, parse, diagnostics, reporter,
+                                 o->errfd,
                                  tokens.files.behavior.sema2_statistics);
         const uint32_t errors = analysis.finish(unit, o->path);
         if (request.phase() == DumpPhase::Analysis)
@@ -776,7 +794,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = decimal_at(a + 33) > 0;
         else if (!strcmp(a, "-fsema2") || !strcmp(a, "-fno-sema2"))
-            continue; /* (o->sema2 says which) */
+            /* (o->sema2 says which) */
+            behavior.sema2_notes = a[2] == 's';
         else if (is_template_depth(a))
             /* (the driver refused a value that is none) */
             template_depth_value(a, behavior.template_depth);

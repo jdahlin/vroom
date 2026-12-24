@@ -1,22 +1,67 @@
 sema2-conditional-ill-formed.cpp:17:23: error: ambiguous conversion from derived class 'D' to base class 'A' [conv.ptr]
+   17 |     auto x1 = q ? a : d;
+      |                       ^
 sema2-conditional-ill-formed.cpp:18:24: error: ambiguous conversion from derived class 'D' to base class 'A' [conv.ptr]
+   18 |     auto x2 = q ? pa : pd;
+      |                        ^
 sema2-conditional-ill-formed.cpp:19:17: error: incompatible operand types ('B *' and 'C *') [expr.cond]
+   19 |     auto x3 = q ? pb : pc;
+      |                 ^
 sema2-conditional-ill-formed.cpp:20:21: error: ambiguous conversion from derived class 'D' to base class 'A' [conv.ptr]
+   20 |     bool x4 = pa == pd;
+      |                     ^
 sema2-conditional-ill-formed.cpp:21:18: error: comparison of distinct pointer types ('B *' and 'C *') [expr.type]
+   21 |     bool x5 = pb < pc;
+      |                  ^
 sema2-conditional-ill-formed.cpp:27:17: error: incompatible operand types ('int *' and 'char *') [expr.cond]
+   27 |     auto a1 = q ? ip : cp;
+      |                 ^
 sema2-conditional-ill-formed.cpp:28:17: error: incompatible operand types ('int *' and 'int') [expr.cond]
+   28 |     auto a2 = q ? ip : 1;
+      |                 ^
 sema2-conditional-ill-formed.cpp:29:17: error: incompatible operand types ('void *' and 'void (*)()') [expr.cond]
+   29 |     auto a3 = q ? vp : fp;
+      |                 ^
 sema2-conditional-ill-formed.cpp:30:17: error: left operand to ? is void, but right operand is of type 'int' [expr.cond]
+   30 |     auto a4 = q ? void() : 1;
+      |                 ^
 sema2-conditional-ill-formed.cpp:31:17: error: right operand to ? is void, but left operand is of type 'int' [expr.cond]
+   31 |     auto a5 = q ? 1 : void();
+      |                 ^
 sema2-conditional-ill-formed.cpp:32:17: error: conversion from 'AmbB' to 'AmbA' is ambiguous [over.best.ics]
+   32 |     auto a6 = q ? a : b;
+      |                 ^
 sema2-conditional-ill-formed.cpp:33:17: error: incompatible operand types ('X' and 'int') [expr.cond]
+   33 |     auto a7 = q ? x : i;
+      |                 ^
 sema2-conditional-ill-formed.cpp:34:15: error: call to deleted constructor of 'Deleted' [dcl.fct.def.delete]
+   34 |     auto a8 = q ? t : Deleted();
+      |               ^
 sema2-conditional-ill-formed.cpp:13:29: note: 'Deleted' has been explicitly marked deleted here
+   13 | struct Deleted { Deleted(); Deleted(const Deleted &) = delete; };
+      |                             ^
 sema2-conditional-ill-formed.cpp:35:15: error: value of type 'X' is not contextually convertible to 'bool' [conv]
+   35 |     auto a9 = x ? 1 : 2;
+      |               ^
 sema2-conditional-ill-formed.cpp:36:18: error: invalid operands to binary expression ('int *' and 'std::nullptr_t') [expr.compound]
+   36 |     bool b1 = ip < nullptr;
+      |                  ^
 sema2-conditional-ill-formed.cpp:37:18: error: ordered comparison between pointer and zero ('int *' and 'int') [expr.rel]
+   37 |     bool b2 = ip < 0;
+      |                  ^
 sema2-conditional-ill-formed.cpp:38:23: error: invalid operands to binary expression ('std::nullptr_t' and 'std::nullptr_t') [expr.compound]
+   38 |     bool b3 = nullptr < nullptr;
+      |                       ^
 sema2-conditional-ill-formed.cpp:39:18: error: comparison of distinct pointer types ('int *' and 'char *') [expr.type]
+   39 |     bool b4 = ip == cp;
+      |                  ^
 sema2-conditional-ill-formed.cpp:44:19: error: address of bit-field requested [class.bit]
+   44 |     unsigned *p = &(q ? s.a : s.b);
+      |                   ^
 sema2-conditional-ill-formed.cpp:45:19: error: non-const reference cannot bind to bit-field [class.bit]
+   45 |     unsigned &r = q ? s.a : s.b;
+      |                   ^
 sema2-conditional-ill-formed.cpp:46:19: error: invalid application of 'sizeof' to bit-field [expr.sizeof]
+   46 |     int n = sizeof(q ? s.a : s.b);
+      |                   ^
+21 errors generated.

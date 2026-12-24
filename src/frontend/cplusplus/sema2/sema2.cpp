@@ -17,10 +17,10 @@ namespace cplusplus::sema2
 
 struct Analysis::State {
     State(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
-          int errfd, bool statistics)
+          DiagnosticSink &sink, int errfd, bool statistics)
         : tree(tree), tokens(tokens), parser(parser),
           syntax(tree, tokens, parser), errfd(errfd), statistics(statistics),
-          context(tokens, errfd), declarations(context)
+          context(tokens, sink), declarations(context)
     {
     }
     const SyntaxTree &tree;
@@ -49,8 +49,8 @@ static Checked define_initializer(Context &context, Variable variable)
 
 Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
                    const Parser &parser, DiagnosticConsumer &diagnostics,
-                   int errfd, bool statistics)
-    : state(tree, tokens, parser, errfd, statistics)
+                   DiagnosticSink &sink, int errfd, bool statistics)
+    : state(tree, tokens, parser, sink, errfd, statistics)
 {
     (*state).context.define_function = define_function;
     (*state).context.define_initializer = define_initializer;

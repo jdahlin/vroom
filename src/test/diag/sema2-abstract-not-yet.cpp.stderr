@@ -1,1 +1,4 @@
 sema2-abstract-not-yet.cpp:3:21: error: -fsema2 does not analyse the attribute 'aligned' yet [ext:gnu_attributes]
+    3 | void d(int * [[gnu::aligned(8)]]);   /* an attribute with an effect */
+      |                     ^
+1 error generated.

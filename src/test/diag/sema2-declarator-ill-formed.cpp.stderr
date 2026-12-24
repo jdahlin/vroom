@@ -1,10 +1,31 @@
 sema2-declarator-ill-formed.cpp:5:14: error: a variable redeclared with another type [basic.link]
+    5 | extern int **a;               /* [basic.link]/11 */
+      |              ^
 sema2-declarator-ill-formed.cpp:7:19: error: a variable redeclared with another type [basic.link]
+    7 | extern int *const b;          /* const is on the pointee, not the pointer */
+      |                   ^
 sema2-declarator-ill-formed.cpp:9:12: error: a variable redeclared with another type [basic.link]
+    9 | extern int c;
+      |            ^
 sema2-declarator-ill-formed.cpp:11:13: error: a variable redeclared with another type [basic.link]
+   11 | extern int *d;                /* the pointer's cv-qualifier-seq counts */
+      |             ^
 sema2-declarator-ill-formed.cpp:13:20: error: a variable redeclared with another type [basic.link]
+   13 | extern const int **e;         /* the middle pointer's const */
+      |                    ^
 sema2-declarator-ill-formed.cpp:14:20: error: a variable redeclared with another type [basic.link]
+   14 | extern int *const *e;         /* the innermost int's const */
+      |                    ^
 sema2-declarator-ill-formed.cpp:16:20: error: a variable redeclared with another type [basic.link]
+   16 | extern int *const *g;         /* volatile is not const */
+      |                    ^
 sema2-declarator-ill-formed.cpp:18:20: error: a typedef-name redeclared as another type [dcl.typedef]
+   18 | typedef const int *Pointer;   /* [dcl.typedef]/6 */
+      |                    ^
 sema2-declarator-ill-formed.cpp:20:5: error: functions that differ only in their return type cannot be overloaded [over.load]
+   20 | int f();                      /* [over.load]/2.1 */
+      |     ^
 sema2-declarator-ill-formed.cpp:21:6: error: 'main' must return 'int' [basic.start.main]
+   21 | int *main()                   /* [basic.start.main]/3 */
+      |      ^
+10 errors generated.

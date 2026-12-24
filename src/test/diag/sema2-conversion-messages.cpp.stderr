@@ -1,5 +1,16 @@
 sema2-conversion-messages.cpp:6:18: error: cannot initialize return object of type 'int' with an lvalue of type 'int *' [dcl.init]
+    6 | int r() { return p; }
+      |                  ^
 sema2-conversion-messages.cpp:8:18: error: no matching function for call to 'f' [over.match.viable]
+    8 | int c() { return f(p); }
+      |                  ^
 sema2-conversion-messages.cpp:10:19: warning: implicit conversion from 'const int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+   10 | char from_named = k;
+      |                   ^
 sema2-conversion-messages.cpp:11:35: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+   11 | unsigned char returned() { return 300; }
+      |                                   ^
 sema2-conversion-messages.cpp:13:20: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+   13 | int h() { return g(300); }
+      |                    ^
+3 warnings and 2 errors generated.

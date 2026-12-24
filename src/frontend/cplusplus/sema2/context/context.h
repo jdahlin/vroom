@@ -159,7 +159,7 @@ class Context : public Diagnostics
        constant variables of class or array type (evaluation/memory.h) */
     ConstantMemory constants;
 
-    Context(TokenStream &tokens, int errfd);
+    Context(TokenStream &tokens, DiagnosticSink &sink);
 
     /* -fcxx-sema2-statistics: the model's sizes, the records made and
        analysis's interval, to fd (statistics.cpp) */

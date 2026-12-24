@@ -1,2 +1,7 @@
 sema2-immediate.cpp:11:15: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   11 |     auto q = &one;
+      |               ^
 sema2-immediate.cpp:8:14: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+    8 | int (*p)() = one;
+      |              ^
+2 errors generated.

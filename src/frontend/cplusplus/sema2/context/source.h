@@ -148,8 +148,7 @@ class SourceReader
     SourcePosition position(Location at) const;
     SourcePosition position(SourceLocation at) const;
     /* where the #include of the place's file is (0: it was not included) */
-    SourceLocation included_from(Location at) const;
-    SourceLocation included_from(SourceLocation at) const;
+    SourceLocation source_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
     /* ... the name spelled `spelled`: a declaration the compiler makes */

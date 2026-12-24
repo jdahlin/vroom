@@ -243,22 +243,25 @@ bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
         return false;
     if (r.template_ && within_derived(r.template_->scope(), n, object))
         return true;
+    IndexSet<DeclarationIndex> refused;
     return within_derived(r.scope, n, object) ||
            within_derived(r.instance, n, object) ||
-           (object && friend_of_derived(r, *object, n));
+           (object && friend_of_derived(r, *object, n, refused));
 }
 
 /* [class.protected]/1: "access to a protected member is granted because the
    reference occurs in a friend or member of some class C", "the class of
    the object expression shall be C or a class derived from C": a friend of
    `of` or of a class between it and `n` */
-bool AccessRules::friend_of_derived(const Site &r, Class of, Class n) const
+bool AccessRules::friend_of_derived(const Site &r, Class of, Class n,
+                                    IndexSet<DeclarationIndex> &refused) const
 {
-    if (Declaration(of) == Declaration(n) || !of.derives_from(n))
+    if (Declaration(of) == Declaration(n) || !refused.insert(of.index()) ||
+        !of.derives_from(n))
         return false;
     bool granted = in_member_or_friend(r, of);
     for (BaseClass edge : of.bases())
-        granted = granted || friend_of_derived(r, edge.base, n);
+        granted = granted || friend_of_derived(r, edge.base, n, refused);
     return granted;
 }
 

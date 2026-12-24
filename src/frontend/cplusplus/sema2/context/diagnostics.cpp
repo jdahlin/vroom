@@ -19,23 +19,6 @@
 namespace cplusplus::sema2
 {
 
-/* [impl.clang] "In file included from" for each file around the place,
-   outermost first.  (clang leaves them out when the diagnostic before was in
-   the same file; here each says where it is) */
-void Diagnostics::include_stack(Location at)
-{
-    include_stack_from(included_from(at));
-}
-
-void Diagnostics::include_stack_from(SourceLocation from)
-{
-    if (!from)
-        return;
-    include_stack_from(included_from(from));
-    SourcePosition p = position(from);
-    dprintf(errfd, "In file included from %s:%u:\n", p.file_name, p.line);
-}
-
 Failed Diagnostics::not_yet(SyntaxRef at, const char *subclause,
                             const char *what)
 {
@@ -52,10 +35,11 @@ Failed Diagnostics::not_yet(Location at, const char *subclause,
                             const char *what)
 {
     notes_dropped = false;
-    SourcePosition p = position(at);
-    include_stack(at);
-    dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
-            p.file_name, p.line, p.column, what, subclause);
+    DiagnosticText message;
+    format(message, "-fsema2 does not analyse {} yet [{}]", what, subclause);
+    sink.report({.severity = DiagnosticSeverity::Error,
+                 .at = source_location(at),
+                 .message = message.text()});
     error_count++;
     refusal_count++;
     return record(at, subclause, Failure::Unsupported);
@@ -75,10 +59,11 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
         return {Failure::Diagnosed};
     }
     notes_dropped = false;
-    SourcePosition p = position(at);
-    include_stack(at);
-    dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
-            message, rule);
+    DiagnosticText text;
+    format(text, "{} [{}]", message, rule);
+    sink.report({.severity = DiagnosticSeverity::Error,
+                 .at = source_location(at),
+                 .message = text.text()});
     error_count++;
     return record(at, rule, Failure::Diagnosed);
 }
@@ -147,38 +132,23 @@ void Diagnostics::warn(Location at, const DiagnosticNature &d,
     notes_dropped = severity == DiagnosticSeverity::Ignored;
     if (notes_dropped)
         return;
-    SourcePosition p = position(at);
-    include_stack(at);
-    /* clang's options after the message: [-Werror,-Wmain] */
-    DiagnosticText options;
-    const char *word = "warning";
-    if (severity >= DiagnosticSeverity::Error) {
-        word = "error";
+    bool error = severity >= DiagnosticSeverity::Error;
+    if (error)
         error_count++;
-        if (d.mapping != DefaultMapping::Error)
-            options.append("-Werror");
-    }
-    if (*d.group) {
-        if (*options.text())
-            options.append(",");
-        options.append("-W");
-        options.append(d.group);
-    }
-    dprintf(errfd, "%s:%u:%u: %s: %s", p.file_name, p.line, p.column, word,
-            message);
-    if (*options.text())
-        dprintf(errfd, " [%s]", options.text());
-    dprintf(errfd, "\n");
+    sink.report({.severity = severity,
+                 .at = source_location(at),
+                 .message = message,
+                 .group = d.group,
+                 .promoted = error && d.mapping != DefaultMapping::Error});
 }
 
 void Diagnostics::note(Location at, const char *message)
 {
     if (trapping || notes_dropped)
         return;
-    SourcePosition p = position(at);
-    include_stack(at);
-    dprintf(errfd, "%s:%u:%u: note: %s\n", p.file_name, p.line, p.column,
-            message);
+    sink.report({.severity = DiagnosticSeverity::Note,
+                 .at = source_location(at),
+                 .message = message});
 }
 
 /* the type's cv-qualifiers as clang prints them before a name or after a

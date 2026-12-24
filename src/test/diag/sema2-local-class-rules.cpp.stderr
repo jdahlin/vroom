@@ -1,30 +1,94 @@
 sema2-local-class-rules.cpp:17:31: error: default argument references local variable 'plain' of enclosing function [dcl.fct.default]
+   17 |         int defaulted(int n = plain) { return n; }
+      |                               ^
 sema2-local-class-rules.cpp:15:22: error: reference to local variable 'plain' declared in enclosing function 'variables' [class.local]
+   15 |         int member = plain;
+      |                      ^
 sema2-local-class-rules.cpp:9:9: note: 'plain' declared here
+    9 |     int plain = 1;
+      |         ^
 sema2-local-class-rules.cpp:16:28: error: reference to local variable 'constant' declared in enclosing function 'variables' [class.local]
+   11 |     const int constant = 2;
+      |               - 'constant' declared here
+  ...
+   16 |         const int &bound = constant;
+      |                            ^
 sema2-local-class-rules.cpp:11:15: note: 'constant' declared here
 sema2-local-class-rules.cpp:35:32: error: reference to local variable 'plain' declared in enclosing function 'variables' [class.local]
+   35 |             int get() { return plain; }
+      |                                ^
 sema2-local-class-rules.cpp:9:9: note: 'plain' declared here
+    9 |     int plain = 1;
+      |         ^
 sema2-local-class-rules.cpp:24:20: error: reference to local variable 'parameter' declared in enclosing function 'variables' [class.local]
+   24 |             return parameter;
+      |                    ^
 sema2-local-class-rules.cpp:7:19: note: 'parameter' declared here
+    7 | int variables(int parameter)
+      |                   ^
 sema2-local-class-rules.cpp:28:17: error: reference to local variable 'unknown' declared in enclosing function 'variables' [class.local]
+   28 |             use(unknown);
+      |                 ^
 sema2-local-class-rules.cpp:10:15: note: 'unknown' declared here
+   10 |     const int unknown = parameter;
+      |               ^
 sema2-local-class-rules.cpp:29:19: error: reference to local variable 'array' declared in enclosing function 'variables' [class.local]
+   29 |             use(*(array + 1));
+      |                   ^
 sema2-local-class-rules.cpp:12:19: note: 'array' declared here
+   12 |     constexpr int array[2] = {1, 2};
+      |                   ^
 sema2-local-class-rules.cpp:30:13: error: reference to local variable 'constant' declared in enclosing function 'variables' [class.local]
+   30 |             constant;
+      |             ^
 sema2-local-class-rules.cpp:11:15: note: 'constant' declared here
+   11 |     const int constant = 2;
+      |               ^
 sema2-local-class-rules.cpp:31:35: error: reference to local variable 'constant' declared in enclosing function 'variables' [class.local]
+   31 |             const int *address = &constant;
+      |                                   ^
 sema2-local-class-rules.cpp:11:15: note: 'constant' declared here
+   11 |     const int constant = 2;
+      |               ^
 sema2-local-class-rules.cpp:56:32: error: invalid use of non-static data member 'member' [class.mfct.non-static]
+   56 |             int get() { return member; }
+      |                                ^
 sema2-local-class-rules.cpp:66:20: error: static data member 'object' not allowed in local struct 'Named' [class.static.data]
+   66 |         static int object;
+      |                    ^
 sema2-local-class-rules.cpp:67:9: error: templates cannot be declared inside of a local class [temp.mem]
+   67 |         template <class T> void function(T);
+      |         ^
 sema2-local-class-rules.cpp:69:21: error: cannot define friend function in a local class definition [class.friend]
+   69 |         friend void prior();
+      |                     ^
 sema2-local-class-rules.cpp:70:21: error: cannot define friend function in a local class definition [class.friend]
+   70 |         friend void defined() {}
+      |                     ^
 sema2-local-class-rules.cpp:72:30: error: static data member 'object' not allowed in local struct 'Nested' [class.static.data]
+   72 |             static const int object = 1;
+      |                              ^
 sema2-local-class-rules.cpp:76:20: error: static data member 'object' not allowed in local class 'Classy' [class.static.data]
+   76 |         static int object;
+      |                    ^
 sema2-local-class-rules.cpp:79:20: error: static data member 'object' not allowed in anonymous struct [class.static.data]
+   79 |         static int object;
+      |                    ^
 sema2-local-class-rules.cpp:91:23: error: definition or redeclaration of 'Nested' not allowed inside a function [class.nest]
+   91 |     struct Elsewhere::Nested {
+      |                       ^
 sema2-local-class-rules.cpp:94:22: error: nested local class 'Nested' must be defined in the same block scope as 'Here' [class.local]
+   94 |         struct Here::Nested {
+      |                      ^
 sema2-local-class-rules.cpp:45:28: error: reference to local variable 'constant' declared in enclosing function 'in_template' [class.local]
+   43 |     const T constant = 1;
+      |             - 'constant' declared here
+   44 |     struct Inner {
+   45 |         int get() { return constant; }
+      |                            ^
+  ...
+   49 | int instances = in_template(1) + in_template(1.0);
+      |                                  - in instantiation of function template specialization 'in_template' requested here
 sema2-local-class-rules.cpp:43:13: note: 'constant' declared here
 sema2-local-class-rules.cpp:49:34: note: in instantiation of function template specialization 'in_template' requested here
+20 errors generated.

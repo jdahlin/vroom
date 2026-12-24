@@ -1,3 +1,10 @@
 sema2-refused-names.cpp:5:28: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    5 | typedef int __attribute__((matrix_type(2, 2))) v4;
+      |                            ^
 sema2-refused-names.cpp:8:32: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    8 |     typedef int __attribute__((matrix_type(2, 2))) w;
+      |                                ^
 sema2-refused-names.cpp:13:9: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   13 | int d = undeclared;
+      |         ^
+3 errors generated.

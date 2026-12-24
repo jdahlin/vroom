@@ -408,8 +408,8 @@ void Context::restrict_entry(ScopeEntry entry)
     storage.scopes[current.index()].entry = entry;
 }
 
-Context::Context(TokenStream &tokens, int errfd)
-    : Diagnostics(tokens, errfd),
+Context::Context(TokenStream &tokens, DiagnosticSink &sink)
+    : Diagnostics(tokens, sink),
       current(storage, region(none_value, ScopeKind::Namespace)),
       global(current)
 {

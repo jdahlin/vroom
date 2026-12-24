@@ -14,6 +14,7 @@
 #include "../model/declaration.h"
 #include "../model/template.h"
 #include "../model/type.h"
+#include "../diagnostic-sink.h"
 #include "analysed.h"
 #include "diagnostic-text.h"
 #include "source.h"
@@ -96,8 +97,8 @@ void append_character(DiagnosticText &out, uint64_t v, FundamentalType type);
 class Diagnostics : public SourceReader
 {
   public:
-    Diagnostics(TokenStream &tokens, int errfd)
-        : SourceReader(tokens), errfd(errfd)
+    Diagnostics(TokenStream &tokens, DiagnosticSink &sink)
+        : SourceReader(tokens), sink(sink)
     {
     }
     /* the integer of `type` as a message's argument */
@@ -436,10 +437,6 @@ class Diagnostics : public SourceReader
     }
     /* a function type's cv-qualifier-seq and ref-qualifier: "const &" */
     void append_argument(DiagnosticText &out, FunctionQualifiers of) const;
-    /* the includes that lead to the place's file, before a diagnostic there
-       (the nesting is at most include_nesting_limit) */
-    void include_stack(Location at);
-    void include_stack_from(SourceLocation from);
     Failed record(Location at, const char *subclause, Failure why)
     {
         records.append({.at = at,
@@ -453,7 +450,7 @@ class Diagnostics : public SourceReader
     }
     void warn(Location at, const DiagnosticNature &d, const char *message);
     bool shows_warning(Location at, const char *group) const;
-    int errfd;
+    DiagnosticSink &sink;
     /* the last warning was not shown: nor are the notes to it */
     bool notes_dropped = false;
     OwnedArray<FailureRecord> records;

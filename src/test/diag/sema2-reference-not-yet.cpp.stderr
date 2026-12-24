@@ -1,1 +1,4 @@
 sema2-reference-not-yet.cpp:4:7: error: -fsema2 does not analyse a reference to a reference written around parentheses yet [dcl.ref]
+    4 | int &(&a) = x;                 /* [dcl.ref]/5 forbids; clang accepts */
+      |       ^
+1 error generated.

@@ -1,127 +1,386 @@
 sema2-recovery-not-yet.cpp:9:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    9 |     typedef float A __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:11:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   11 |     typedef float B __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:15:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   15 |     typedef float C __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:22:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   22 |         typedef float A __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:23:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   23 |         typedef float B __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:25:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   25 |         typedef float C __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:28:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   28 |         typedef float D __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:30:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   30 |     typedef float E __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:38:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   38 |     typedef float A __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:40:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   40 |         typedef float B __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:48:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   48 |     typedef float A __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:50:13: error: use of undeclared identifier 'nothing' [basic.lookup.unqual]
+   50 | int wrong = nothing;
+      |             ^
 sema2-recovery-not-yet.cpp:58:9: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   58 |     if (REFUSED) {
+      |         ^
 sema2-recovery-not-yet.cpp:59:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   59 |         typedef float A __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:61:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   61 |         typedef float B __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:63:12: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   63 |     while (REFUSED) {
+      |            ^
 sema2-recovery-not-yet.cpp:64:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   64 |         typedef float D __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:66:12: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   66 |     for (; REFUSED;) {
+      |            ^
 sema2-recovery-not-yet.cpp:67:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   67 |         typedef float E __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:69:21: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   69 |     for (; c; (void)REFUSED) {
+      |                     ^
 sema2-recovery-not-yet.cpp:70:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   70 |         typedef float K __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:73:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   73 |         typedef float F __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:75:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   75 |         typedef float G __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:83:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   83 |         typedef float A __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:84:57: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   84 |         (__extension__({ typedef float B __attribute__((matrix_type(2, 2))); 1; }));
+      |                                                         ^
 sema2-recovery-not-yet.cpp:92:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   92 |         typedef float A __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:94:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   94 |         typedef float B __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:104:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  104 |         typedef float A __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:106:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  106 |         typedef float B __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:108:12: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  108 |     for (; REFUSED; (void)REFUSED) {
+      |            ^
 sema2-recovery-not-yet.cpp:108:27: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  108 |     for (; REFUSED; (void)REFUSED) {
+      |                           ^
 sema2-recovery-not-yet.cpp:110:50: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  110 |     __extension__ typedef float C __attribute__((matrix_type(2, 2)));
+      |                                                  ^
 sema2-recovery-not-yet.cpp:117:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  117 |     typedef float A __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:118:5: error: 'break' statement not in loop or switch statement [stmt.break]
+  118 |     break;
+      |     ^
 sema2-recovery-not-yet.cpp:119:36: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  119 |     typedef float B __attribute__((matrix_type(2, 2)));
+      |                                    ^
 sema2-recovery-not-yet.cpp:126:13: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  126 |     switch (REFUSED) {
+      |             ^
 sema2-recovery-not-yet.cpp:128:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  128 |         typedef float A __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:130:21: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  130 |     switch (int s = REFUSED) {
+      |                     ^
 sema2-recovery-not-yet.cpp:134:17: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  134 |     if (int t = REFUSED)
+      |                 ^
 sema2-recovery-not-yet.cpp:136:20: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  136 |     while (int w = REFUSED)
+      |                    ^
 sema2-recovery-not-yet.cpp:138:41: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  138 |     for (typedef float B __attribute__((matrix_type(2, 2))); REFUSED;
+      |                                         ^
 sema2-recovery-not-yet.cpp:138:62: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  138 |     for (typedef float B __attribute__((matrix_type(2, 2))); REFUSED;
+      |                                                              ^
 sema2-recovery-not-yet.cpp:139:16: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  139 |          (void)REFUSED) {
+      |                ^
 sema2-recovery-not-yet.cpp:140:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  140 |         typedef float C __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:143:40: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  143 |         typedef float D __attribute__((matrix_type(2, 2)));
+      |                                        ^
 sema2-recovery-not-yet.cpp:144:14: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  144 |     } while (REFUSED);
+      |              ^
 sema2-recovery-not-yet.cpp:145:20: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  145 |     for (auto x : (REFUSED, a))
+      |                    ^
 sema2-recovery-not-yet.cpp:147:25: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  147 |     for (auto [y, z] : (REFUSED, a))
+      |                         ^
 sema2-recovery-not-yet.cpp:151:37: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  151 | typedef float Matrix __attribute__((matrix_type(2, 2)));
+      |                                     ^
 sema2-recovery-not-yet.cpp:157:13: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  157 |     REFUSE(A);
+      |             ^
 sema2-recovery-not-yet.cpp:159:13: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  159 |     REFUSE(B);
+      |             ^
 sema2-recovery-not-yet.cpp:161:13: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  161 |     REFUSE(C);
+      |             ^
 sema2-recovery-not-yet.cpp:167:23: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  167 |     Initialized() : a(REFUSED), b(REFUSED)
+      |                       ^
 sema2-recovery-not-yet.cpp:167:35: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  167 |     Initialized() : a(REFUSED), b(REFUSED)
+      |                                   ^
 sema2-recovery-not-yet.cpp:169:17: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  169 |         REFUSE(A);
+      |                 ^
 sema2-recovery-not-yet.cpp:174:38: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  174 | void parameters(int a __attribute__((matrix_type(2, 2))),
+      |                                      ^
 sema2-recovery-not-yet.cpp:175:38: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  175 |                 int b __attribute__((matrix_type(2, 2))));
+      |                                      ^
 sema2-recovery-not-yet.cpp:176:16: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  176 | __attribute__((matrix_type(2, 2), diagnose_if(true, "", "error"))) int both;
+      |                ^
 sema2-recovery-not-yet.cpp:180:22: error: a data member's type invalid with the template's arguments [temp.inst]
+  180 |     typename T::nope a;
+      |                      ^
 sema2-recovery-not-yet.cpp:181:25: error: a data member's type invalid with the template's arguments [temp.inst]
+  181 |     typename T::neither b;
+      |                         ^
+  ...
+  186 |     Members<int> m;
+      |                  - in instantiation of template class 'Members<int>' requested here
 sema2-recovery-not-yet.cpp:186:18: note: in instantiation of template class 'Members<int>' requested here
 sema2-recovery-not-yet.cpp:194:1: error: 'virtual' can only be specified inside the class definition [dcl.fct.spec]
+  194 | virtual void Owner::member()
+      | ^
 sema2-recovery-not-yet.cpp:196:13: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  196 |     REFUSE(A);
+      |             ^
 sema2-recovery-not-yet.cpp:198:1: error: 'explicit' can only be specified inside the class definition [dcl.fct.spec]
+  198 | explicit void stray()
+      | ^
 sema2-recovery-not-yet.cpp:200:13: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  200 |     REFUSE(B);
+      |             ^
 sema2-recovery-not-yet.cpp:207:25: error: expected class name [class.derived]
+  207 | struct Repeated : Good, Number, Later, Good {};
+      |                         ^
 sema2-recovery-not-yet.cpp:207:33: error: base class has incomplete type [class.derived]
+  207 | struct Repeated : Good, Number, Later, Good {};
+      |                                 ^
 sema2-recovery-not-yet.cpp:207:40: error: base class 'Good' specified more than once as a direct base class [class.mi]
+  207 | struct Repeated : Good, Number, Later, Good {};
+      |                                        ^
 sema2-recovery-not-yet.cpp:216:20: error: static data member 'counted' not allowed in anonymous union [class.static.data]
+  216 |         static int counted;
+      |                    ^
 sema2-recovery-not-yet.cpp:214:16: error: types cannot be declared in an anonymous union [class.union.anon]
+  214 |         struct Inner {} inner;
+      |                ^
 sema2-recovery-not-yet.cpp:215:14: error: functions cannot be declared in an anonymous union [class.union.anon]
+  215 |         void hidden();
+      |              ^
 sema2-recovery-not-yet.cpp:222:44: error: base specifier must name a class [class.derived]
+  222 | template <class T, class U> struct Based : T, U {};
+      |                                            ^
 sema2-recovery-not-yet.cpp:222:47: error: base specifier must name a class [class.derived]
+  222 | template <class T, class U> struct Based : T, U {};
+      |                                               ^
+  223 | Based<int, float> based;
+      |                   - in instantiation of template class 'Based<int, float>' requested here
 sema2-recovery-not-yet.cpp:223:19: note: in instantiation of template class 'Based<int, float>' requested here
 sema2-recovery-not-yet.cpp:227:18: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  227 |     void one() { T::nope(); }
+      |                  ^
+  ...
+  230 | template struct Explicit<int>;
+      |          - in instantiation of member function 'Explicit::one' requested here
 sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit::one' requested here
 sema2-recovery-not-yet.cpp:228:18: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  228 |     void two() { T::neither(); }
+      |                  ^
+  229 | };
+  230 | template struct Explicit<int>;
+      |          - in instantiation of member function 'Explicit::two' requested here
 sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit::two' requested here
 sema2-recovery-not-yet.cpp:236:47: error: use of undeclared identifier 'nothing_here' [basic.lookup.unqual]
+  236 |     asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
+      |                                               ^
 sema2-recovery-not-yet.cpp:236:20: error: invalid output constraint 'bad' in asm [ext:gnu_asm_statements]
+  236 |     asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
+      |                    ^
 sema2-recovery-not-yet.cpp:236:29: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+  236 |     asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
+      |                             ^
 sema2-recovery-not-yet.cpp:236:39: error: invalid input constraint '=r' in asm [ext:gnu_asm_statements]
+  236 |     asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
+      |                                       ^
 sema2-recovery-not-yet.cpp:238:17: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  238 |         REFUSE(A);
+      |                 ^
 sema2-recovery-not-yet.cpp:240:17: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  240 |         REFUSE(B);
+      |                 ^
 sema2-recovery-not-yet.cpp:252:11: error: 'hidden' is a private member of 'Sealed' [class.access]
+  252 |     auto [p, q] = s;
+      |           ^
 sema2-recovery-not-yet.cpp:244:9: note: implicitly declared private here
+  244 |     int hidden;
+      |         ^
 sema2-recovery-not-yet.cpp:252:14: error: 'secret' is a private member of 'Sealed' [class.access]
+  252 |     auto [p, q] = s;
+      |              ^
 sema2-recovery-not-yet.cpp:245:9: note: implicitly declared private here
+  245 |     int secret;
+      |         ^
 sema2-recovery-not-yet.cpp:254:11: error: redefinition of 'u' [basic.scope.declarative]
+  254 |     auto [u, v, w] = t;
+      |           ^
 sema2-recovery-not-yet.cpp:254:14: error: redefinition of 'v' [basic.scope.declarative]
+  254 |     auto [u, v, w] = t;
+      |              ^
 sema2-recovery-not-yet.cpp:280:25: error: a parameter of an incomplete type [dcl.fct.def.general]
+  280 | void incomplete(Missing a, Missing b) {}
+      |                         ^
 sema2-recovery-not-yet.cpp:280:36: error: a parameter of an incomplete type [dcl.fct.def.general]
+  280 | void incomplete(Missing a, Missing b) {}
+      |                                    ^
 sema2-recovery-not-yet.cpp:281:30: error: missing default argument on parameter [dcl.fct.default]
+  281 | void defaults(int a = 0, int b, int c);
+      |                              ^
 sema2-recovery-not-yet.cpp:281:37: error: missing default argument on parameter [dcl.fct.default]
+  281 | void defaults(int a = 0, int b, int c);
+      |                                     ^
 sema2-recovery-not-yet.cpp:283:16: error: redefinition of default argument [dcl.fct.default]
+  283 | void again(int a = 3, int b = 4);
+      |                ^
 sema2-recovery-not-yet.cpp:283:27: error: redefinition of default argument [dcl.fct.default]
+  283 | void again(int a = 3, int b = 4);
+      |                           ^
 sema2-recovery-not-yet.cpp:284:26: error: redeclaration of a template parameter [temp.local]
+  284 | template <class T, class T, class U, class U> struct Twice2;
+      |                          ^
 sema2-recovery-not-yet.cpp:284:44: error: redeclaration of a template parameter [temp.local]
+  284 | template <class T, class T, class U, class U> struct Twice2;
+      |                                            ^
 sema2-recovery-not-yet.cpp:285:32: error: a template parameter missing a default argument after one that has one [temp.param]
+  285 | template <class T = int, class U, class V> struct Order;
+      |                                ^
 sema2-recovery-not-yet.cpp:285:41: error: a template parameter missing a default argument after one that has one [temp.param]
+  285 | template <class T = int, class U, class V> struct Order;
+      |                                         ^
 sema2-recovery-not-yet.cpp:286:5: error: first parameter of 'main' (argument count) must be of type 'int' [basic.start.main]
+  286 | int main(char, int) { return 0; }
+      |     ^
 sema2-recovery-not-yet.cpp:286:5: error: second parameter of 'main' (argument array) must be of type 'char **' [basic.start.main]
+  286 | int main(char, int) { return 0; }
+      |     ^
 sema2-recovery-not-yet.cpp:289:18: warning: array designators are a C99 extension [-Wc99-designator]
+  289 | int range[4] = {[nothing_first ... nothing_last] = 1};
+      |                  ^
 sema2-recovery-not-yet.cpp:289:18: error: use of undeclared identifier 'nothing_first' [basic.lookup.unqual]
+  289 | int range[4] = {[nothing_first ... nothing_last] = 1};
+      |                  ^
 sema2-recovery-not-yet.cpp:289:36: error: use of undeclared identifier 'nothing_last' [basic.lookup.unqual]
+  289 | int range[4] = {[nothing_first ... nothing_last] = 1};
+      |                                    ^
 sema2-recovery-not-yet.cpp:295:37: error: no member named 'absent' in 'Grid' [expr.ref]
+  295 | int step = __builtin_offsetof(Grid, absent[nothing_index]);
+      |                                     ^
 sema2-recovery-not-yet.cpp:295:44: error: use of undeclared identifier 'nothing_index' [basic.lookup.unqual]
+  295 | int step = __builtin_offsetof(Grid, absent[nothing_index]);
+      |                                            ^
 sema2-recovery-not-yet.cpp:296:45: error: use of undeclared identifier 'nothing_one' [basic.lookup.unqual]
+  296 | int indices = __builtin_offsetof(Grid, cell[nothing_one][nothing_two]);
+      |                                             ^
 sema2-recovery-not-yet.cpp:296:58: error: use of undeclared identifier 'nothing_two' [basic.lookup.unqual]
+  296 | int indices = __builtin_offsetof(Grid, cell[nothing_one][nothing_two]);
+      |                                                          ^
 sema2-recovery-not-yet.cpp:297:13: error: offsetof requires struct, union, or class type, 'int' invalid [ext:gnu_offsetof]
+  297 | int typed = __builtin_offsetof(int, cell[nothing_three]);
+      |             ^
 sema2-recovery-not-yet.cpp:297:42: error: use of undeclared identifier 'nothing_three' [basic.lookup.unqual]
+  297 | int typed = __builtin_offsetof(int, cell[nothing_three]);
+      |                                          ^
 sema2-recovery-not-yet.cpp:302:20: error: use of undeclared identifier 'nothing_type' [basic.lookup.unqual]
+  302 |     new __typeof__(nothing_type)[nothing_outer][nothing_inner];
+      |                    ^
 sema2-recovery-not-yet.cpp:302:49: error: use of undeclared identifier 'nothing_inner' [basic.lookup.unqual]
+  302 |     new __typeof__(nothing_type)[nothing_outer][nothing_inner];
+      |                                                 ^
 sema2-recovery-not-yet.cpp:302:34: error: use of undeclared identifier 'nothing_outer' [basic.lookup.unqual]
+  302 |     new __typeof__(nothing_type)[nothing_outer][nothing_inner];
+      |                                  ^
 sema2-recovery-not-yet.cpp:303:35: error: use of undeclared identifier 'nothing_c' [basic.lookup.unqual]
+  303 |     new int[nothing_a][nothing_b][nothing_c];
+      |                                   ^
 sema2-recovery-not-yet.cpp:303:24: error: use of undeclared identifier 'nothing_b' [basic.lookup.unqual]
+  303 |     new int[nothing_a][nothing_b][nothing_c];
+      |                        ^
 sema2-recovery-not-yet.cpp:303:13: error: use of undeclared identifier 'nothing_a' [basic.lookup.unqual]
+  303 |     new int[nothing_a][nothing_b][nothing_c];
+      |             ^
 sema2-recovery-not-yet.cpp:304:16: error: an array of void [dcl.array]
+  304 |     new void[1][nothing_d];
+      |                ^
 sema2-recovery-not-yet.cpp:304:17: error: use of undeclared identifier 'nothing_d' [basic.lookup.unqual]
+  304 |     new void[1][nothing_d];
+      |                 ^
 sema2-recovery-not-yet.cpp:261:19: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  261 |     Body() : a(T::first), b(T::second)
+      |                   ^
 sema2-recovery-not-yet.cpp:261:32: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  261 |     Body() : a(T::first), b(T::second)
+      |                                ^
 sema2-recovery-not-yet.cpp:263:9: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  263 |         T::third();
+      |         ^
 sema2-recovery-not-yet.cpp:265:13: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  265 |             T::fourth();
+      |             ^
 sema2-recovery-not-yet.cpp:269:13: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  269 |             T::fifth();
+      |             ^
 sema2-recovery-not-yet.cpp:271:13: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  271 |             T::sixth();
+      |             ^
 sema2-recovery-not-yet.cpp:273:9: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+  273 |         T::seventh();
+      |         ^
+  ...
+  276 | Body<int> body;
+      |           - in instantiation of member function 'Body::Body' requested here
 sema2-recovery-not-yet.cpp:276:11: note: in instantiation of member function 'Body::Body' requested here
+1 warning and 119 errors generated.

@@ -402,6 +402,8 @@ pp::DiagRecord *diag_record_note_add(pp::Context *p, pp::DiagRecord *d,
 void diag_record_macro_set(pp::DiagRecord *d, const char *ms, uint32_t mlen);
 /* a warning's flag (" [-Wflag]"; werror: " [-Werror,-Wflag]") */
 void diag_record_flag_set(pp::DiagRecord *d, const char *flag);
+/* ... and that -Werror made it an error */
+void diag_record_promoted_set(pp::DiagRecord *d);
 /* the level a warning of flag is reported at, at loc: DIAG_LEVEL_WARNING, DIAG_LEVEL_ERROR (-Werror), or -1 (off) */
 int diag_error_level(pp::Context *p, const char *flag,
                      const char *const *groups, uint32_t loc);

@@ -123,6 +123,8 @@ struct ImplementationDefinedBehavior {
        they have a rule for.  A developer switch, not a language choice: it
        goes when the old rules do */
     bool sema2 = false;
+    /* ... asked for by name: what it did after syntax errors is noted */
+    bool sema2_notes = false;
     /* -fcxx-sema2-statistics: sema2's sizes and records made, to stderr */
     bool sema2_statistics = false;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep

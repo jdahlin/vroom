@@ -1,13 +1,40 @@
 sema2-storage-class-ill-formed.cpp:4:8: error: a second storage-class-specifier [dcl.stc]
+    4 | static extern int a;
+      |        ^
 sema2-storage-class-ill-formed.cpp:5:7: error: a storage-class-specifier where no variable or function is declared [dcl.stc]
+    5 | int f(static int x);
+      |       ^
 sema2-storage-class-ill-formed.cpp:6:13: error: mutable on a declaration that is not of a data member [dcl.stc]
+    6 | mutable int m;
+      |             ^
 sema2-storage-class-ill-formed.cpp:8:12: error: a static declaration after a non-static one [dcl.stc]
+    8 | static int g();
+      |            ^
 sema2-storage-class-ill-formed.cpp:10:12: error: a static declaration after a non-static one [dcl.stc]
+   10 | static int c;
+      |            ^
 sema2-storage-class-ill-formed.cpp:12:12: error: a static declaration after a non-static one [dcl.stc]
+   12 | static int d;
+      |            ^
 sema2-storage-class-ill-formed.cpp:14:6: error: a variable redeclared with another type [basic.link]
+   14 | long e;
+      |      ^
 sema2-storage-class-ill-formed.cpp:16:5: error: a non-static declaration after a static one [dcl.stc]
+   16 | int s;
+      |     ^
 sema2-storage-class-ill-formed.cpp:18:5: error: an extern member [dcl.stc]
+   18 |     extern int x;
+      |     ^
 sema2-storage-class-ill-formed.cpp:19:5: error: a mutable member function [dcl.stc]
+   19 |     mutable int h();
+      |     ^
 sema2-storage-class-ill-formed.cpp:23:5: error: a static function declared in a block [dcl.stc]
+   23 |     static int l();
+      |     ^
 sema2-storage-class-ill-formed.cpp:27:5: error: ISO C++17 does not allow 'register' storage class specifier [dcl.stc]
+   27 |     register int r;
+      |     ^
 sema2-storage-class-ill-formed.cpp:29:1: error: main declared static [basic.start.main]
+   29 | static int main();
+      | ^
+13 errors generated.

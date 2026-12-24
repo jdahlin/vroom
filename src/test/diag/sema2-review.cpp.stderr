@@ -1,7 +1,22 @@
 sema2-review.cpp:9:1: error: constraints not satisfied for alias template 'Al' [with T = int] [temp.names]
+    9 | Al<int> x;
+      | ^
 sema2-review.cpp:12:14: error: requires clause differs in template redeclaration [temp.over.link]
+   12 |     requires false
+      |              ^
 sema2-review.cpp:16:9: error: initializing multiple members of union [class.union]
+   16 |     int b = 2;
+      |         ^
 sema2-review.cpp:19:19: error: function declared '[[noreturn]]' after its first declaration [dcl.attr.noreturn]
+   19 | [[noreturn]] void f();
+      |                   ^
 sema2-review.cpp:21:18: error: assigning to 'E' from incompatible type 'int' [expr.ass]
+   21 | void g(E &v) { v |= e; }
+      |                  ^
 sema2-review.cpp:22:28: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   22 | typedef int __attribute__((matrix_type(2, 2))) v4;
+      |                            ^
 sema2-review.cpp:23:18: error: use of undeclared identifier 'matrix_type' [basic.lookup.unqual]
+   23 | int h() { return matrix_type; }
+      |                  ^
+7 errors generated.

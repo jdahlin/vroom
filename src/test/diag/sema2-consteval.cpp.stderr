@@ -1,3 +1,9 @@
 sema2-consteval.cpp:10:12: error: call to consteval function 'square' is not a constant expression [expr.const]
+    8 | int f(int n)
+      |           - declared here
+    9 | {
+   10 |     return square(n);
+      |            ^      - function parameter 'n' with unknown value cannot be used in a constant expression
 sema2-consteval.cpp:10:19: note: function parameter 'n' with unknown value cannot be used in a constant expression
 sema2-consteval.cpp:8:11: note: declared here
+1 error generated.

@@ -9,6 +9,7 @@
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/syntax.h"
+#include "diagnostic-sink.h"
 
 namespace cc
 {
@@ -19,8 +20,8 @@ namespace cplusplus::sema2
 {
 
 /* [basic.link]/1: a translation unit's analysis, made once the parse is
-   complete; diagnostics go to errfd.  With statistics, the model's sizes
-   and records made follow (-fcxx-sema2-statistics).  The parser runs on its
+   complete; diagnostics go to the sink.  With statistics, the model's sizes
+   and records made follow on errfd (-fcxx-sema2-statistics).  The parser runs on its
    own lookup (DeclaredNames) and sema2 stays idle while it parses: the
    analysis is one traversal of the tree (doc/PLAN-sema2.md, "With the
    parser") */
@@ -28,7 +29,8 @@ class Analysis
 {
   public:
     Analysis(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
-             DiagnosticConsumer &diagnostics, int errfd, bool statistics);
+             DiagnosticConsumer &diagnostics, DiagnosticSink &sink, int errfd,
+             bool statistics);
     ~Analysis();
     Analysis(const Analysis &) = delete;
     Analysis &operator=(const Analysis &) = delete;

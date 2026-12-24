@@ -1,0 +1,14 @@
+cxx_analysis_formats.cpp:19:17: error: no member named 'nothing' in 'Pair' [expr.ref]
+   19 |     return USE(p) + undeclared;
+      |                 ^
+cxx_analysis_formats.cpp:19:21: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   19 |     return USE(p) + undeclared;
+      |                     ^
+cxx_analysis_formats.cpp:13:14: error: no member named 'missing' in 'Pair' [expr.ref]
+   13 |     return t.missing;
+      |              ^
+   14 | }
+   15 | int used = member(Pair());
+      |            - in instantiation of function template specialization 'member' requested here
+cxx_analysis_formats.cpp:15:12: note: in instantiation of function template specialization 'member' requested here
+3 errors generated.
