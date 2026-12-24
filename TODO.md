@@ -144,8 +144,17 @@ by its effect, whoever found it and however sure it is.
   called through private inheritance; undeclared names in templates never instantiated; `= delete`, `noexcept` or
   `[[noreturn]]` added by a redeclaration; `static` on a member template outside its class; a friend defined in two
   classes; a `&&` member called on an lvalue; `offsetof` of a private member.
+  Also refused: a constructor of a class with a parameter pack as a deduction guide of it, a static local of a function
+  template as a template argument, an unnamed handler that catches a class by value, `auto &&` deduced from an implicitly
+  movable operand in C++23.  Wrong code: `m ? a : b` with a condition of an `ext_vector_type` combines the operands' bits
+  by the condition's instead of choosing by the sign bit.
 - [ ] **R24-87 [P, reviewer] Assembler errors have two level words** (`vcc: error: e.S:2: error: ...`), which editors cannot
   parse; the VIR parser reads `nsw` on a `call` as `noreturn`, and the verifier accepts `ext.8u` from i64 to i32.
+- [ ] **R24-92 [P, reviewer] sema2 refuses `std::function f = [](int) { ... };`** (deduction, with libstdc++).
+- [ ] **R24-93 [P, reviewer] sema2: a guide's default argument that calls a member template** of the class
+  (`B = n<U...>()`) is a hard error.
+- [ ] **R24-94 [P, reviewer] sema2: an exception that leaves a `noexcept` function destroys its locals** before
+  `std::terminate`; clang destroys none (its parameters are left alone).
 - What `sema2` lacks before it can be the default: debug information, and the rest of
   `doc/PLAN-sema2-migration.md`, "Switching".
 

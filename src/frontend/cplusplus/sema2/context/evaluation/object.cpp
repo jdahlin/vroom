@@ -1110,8 +1110,7 @@ bool Evaluator::under_construction(ConstantAddress at, Class c) const
 }
 
 /* [dcl.type.cv]/4: whether a subobject of the `root` that `at` points into,
-   which `at` is or is in, is const (`root` itself, or the elements of a root
-   that is an array, aside).  [class.ctor]/5: const semantics "are not applied
+   which `at` is or is in, is const (`root` itself aside).  [class.ctor]/5: const semantics "are not applied
    on an object under construction", whatever const object it is part of */
 bool Evaluator::in_const_part(ConstantAddress at, Type root) const
 {
@@ -1121,6 +1120,7 @@ bool Evaluator::in_const_part(ConstantAddress at, Type root) const
     for (bool whole = true;; whole = false) {
         /* ([basic.type.qualifier]/3: an array is as const as its elements) */
         while (auto array = type.as_array()) {
+            whole = false;
             type = array->element();
             auto layout = context.layout(type);
             if (!layout || !layout->size)

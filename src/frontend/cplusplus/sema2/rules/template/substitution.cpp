@@ -573,6 +573,48 @@ used_again(Context &context, Expression made, bool same)
     return ConstantExpressionRules(context).used_again(made, same);
 }
 
+/* [temp.inst]/4: the objects an expression makes and destroys are the
+   instantiation's, the template's own definition made none; `made` may be the
+   template's expression, which nothing analyses again */
+void Substitution::mark_objects(Expression pattern, Expression made)
+{
+    Location at = pattern.where();
+    if (made.is_prvalue())
+        if (auto c = made.type().as_class())
+            context.mark_constructed(
+                *c, at, !(new_initializer && *new_initializer == pattern));
+    switch (made.kind()) {
+    case ExpressionKind::New: {
+        /* [expr.new]/24: the destructor is potentially invoked for the
+           elements of an array */
+        Type allocated = made.type().as_pointer()->pointee();
+        bool array = made.new_form().counted || allocated.as_array();
+        auto c = allocated.element_type().as_class();
+        if (c && (array || !c->is_constructed_elsewhere()))
+            context.mark_constructed(*c, at, array);
+        break;
+    }
+    case ExpressionKind::Delete: {
+        /* [expr.delete]/7: but by a destroying operator delete, of an object
+           whose destructor is not virtual */
+        DeleteForm form = made.delete_form();
+        auto pointer = made.operand().type().as_pointer();
+        if (!pointer || (form.usual.destroying && !form.virtual_))
+            break;
+        if (auto c = pointer->pointee().element_type().as_class())
+            context.mark_constructed(*c, at);
+        break;
+    }
+    case ExpressionKind::Destroy:
+        if (auto c = made.destroyed_type().as_class();
+            c && !c->is_pattern() && !c->is_destroyed_elsewhere())
+            context.mark_constructed(*c, at);
+        break;
+    default:
+        break;
+    }
+}
+
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     auto made = place(pattern);
@@ -585,13 +627,8 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (!made)
             return made;
     }
-    /* [temp.inst]/4: the object this makes is the instantiation's, the
-       template's own definition made none */
-    if (made && made->is_prvalue() && !context.within.unevaluated)
-        if (auto c = made->type().as_class())
-            context.mark_constructed(
-                *c, pattern.where(),
-                !(new_initializer && *new_initializer == pattern));
+    if (made && !context.within.unevaluated)
+        mark_objects(pattern, *made);
     /* [dcl.type.decltype]/1: a parenthesized id-expression or member access
        stays one, whatever it names with the arguments */
     if (made && pattern.parentheses() != 0 && made->parentheses() == 0 &&

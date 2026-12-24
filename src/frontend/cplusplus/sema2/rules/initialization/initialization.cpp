@@ -839,6 +839,13 @@ bool InitializationRules::is_implicitly_movable(Expression operand)
     return !v->type().is_volatile();
 }
 
+Expression InitializationRules::moved(Context &context, Expression operand)
+{
+    return new (context) GlvalueCast(
+        operand.where(), operand, operand.type(), ValueCategory::Xvalue,
+        ConversionKind::Identity, WrittenCast::Implicit);
+}
+
 /* [stmt.return]/2, [class.copy.elision]/3: an implicitly movable entity
    returned by value: "overload resolution to select the constructor for the
    copy ... is first performed as if the expression or operand were an
@@ -860,31 +867,25 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
     /* [class.copy.elision]/3 (C++23, P2266R3): an xvalue, whatever the
        result's type, and no second resolution */
     if (context.has(LanguageFeature::SimplerImplicitMove))
-        return copy_initialize(
-            returns,
-            new (context) GlvalueCast(
-                operand.where(), operand, operand.type(), ValueCategory::Xvalue,
-                ConversionKind::Identity, WrittenCast::Implicit));
+        return copy_initialize(returns, moved(context, operand));
     auto from = operand.type().as_class();
     /* (a plain class's object is its bytes either way) */
     bool same = from && of && *from == *of;
     if (of && !(same && SpecialMemberRules(context).is_plain(*from))) {
-        Expression moved = new (context) GlvalueCast(
-            operand.where(), operand, operand.type(), ValueCategory::Xvalue,
-            ConversionKind::Identity, WrittenCast::Implicit);
+        Expression xvalue = moved(context, operand);
         /* ("If the first overload resolution fails": one that chose a deleted
            or an inaccessible function did not) */
         bool deleted = false;
         auto made = well_formed(context, [&] {
             Diagnostics::Trap trap(context);
-            auto result = copy_initialize(returns, moved);
+            auto result = copy_initialize(returns, xvalue);
             deleted = trap.chose_deleted();
             return result;
         });
         if (!made)
             return made.failure();
         if (*made || deleted)
-            operand = moved;
+            operand = xvalue;
     }
     return copy_initialize(returns, operand);
 }

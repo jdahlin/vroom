@@ -879,6 +879,7 @@ class Substitution
     /* ... a property named left unread (an operand written or
        subscripted) */
     Analysed<Expression> place(Expression pattern);
+    void mark_objects(Expression pattern, Expression made);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */

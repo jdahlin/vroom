@@ -1,9 +1,9 @@
 /* cxx-run-flags: -std=c++20 */
 /* [temp.inst]/4: a template's own definition makes no object, so it needs no destructor of a class
-   whose member type is incomplete (Skia's skottie::PropertyHandle); each instantiation needs those
+   whose member type is never complete (Skia's skottie::PropertyHandle); each instantiation needs those
    of what it makes, also where nothing it makes depends on a parameter.  [expr.delete]: deleting an
    object whose class only declares its destructor needs no subobject's */
-struct Incomplete;
+struct Incomplete; /* (never defined) */
 template <class T> void unref(T *p)
 {
     if (p)
@@ -28,8 +28,7 @@ template <class V> void in_template(Pointer<Incomplete> r)
 {
     Pointer<Incomplete> moved(static_cast<Pointer<Incomplete> &&>(r));
 }
-void drop(Holder &h) { delete h.get<int>(); }
-template <> Handle<int>::~Handle();
+inline void drop(Holder &h) { delete h.get<int>(); }
 
 static int gone;
 template <int N> struct Counted {
@@ -53,15 +52,8 @@ template <class V> struct Makes : Counted<10000> {
     Makes() : Counted<10000>(3), member(4) {}
 };
 
-struct Incomplete {
-    void unref() {}
-};
-template <> Handle<int>::~Handle() {}
-
 int main()
 {
-    Holder h;
-    drop(h);
     makes<int>();
     if (gone != 1111)
         return 1;

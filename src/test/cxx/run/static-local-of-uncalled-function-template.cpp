@@ -1,5 +1,5 @@
 /* cxx-run-flags: -std=c++20 */
-/* cxx-run-xfail: TODO.md, the old analysis has no static local of a template as a template argument */
+/* cxx-run-xfail: TODO.md R24-86, the old analysis has no static local of a template as a template argument */
 /* [temp.arg.nontype]: the static local of a function template's specialization, named by a template
    argument or a local class's member while the function is called nowhere: it is defined all the
    same */

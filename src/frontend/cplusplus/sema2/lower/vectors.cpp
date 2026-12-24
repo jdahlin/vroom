@@ -1120,7 +1120,7 @@ bool VectorLowering::operation(Expression e, const Vector &out)
         Compare c = Compare::Ne;
         if (by_sign)
             c = Compare::Lt;
-        if (select_registers(out, from, (*e.arguments().begin()).type(), c))
+        if (select_registers(out, from, (*e.arguments().begin()).type(), c, as))
             return true;
         for (uint32_t i = 0; i < out.lanes; i++) {
             Value lane = load(from[0], i);
@@ -1149,9 +1149,10 @@ bool VectorLowering::operation(Expression e, const Vector &out)
 }
 
 /* from[1]'s lanes where from[0]'s, a vector of type `mask`, are `chosen` to
-   zero, else from[2]'s: by the bits, y ^ ((x ^ y) & m) */
+   zero as `lane`s (signed ones: the sign bit chooses in unsigned lanes too),
+   else from[2]'s: by the bits, y ^ ((x ^ y) & m) */
 bool VectorLowering::select_registers(const Vector &out, const Operands &from,
-                                      Type mask, Compare chosen)
+                                      Type mask, Compare chosen, Scalar lane)
 {
     const Vector &truth = from[0];
     if (!out.plain() || !truth.plain() || !from[1].plain() ||
@@ -1160,9 +1161,9 @@ bool VectorLowering::select_registers(const Vector &out, const Operands &from,
         return false;
     Vector bits = truth;
     bits.at = lowering.temporary(mask, b);
-    if (!operations().compare(bits.lane_operand(), chosen, truth.lane,
-                              truth.lanes, truth.lane_operand(),
-                              {.every = constant(truth.lane, 0)}))
+    if (!operations().compare(bits.lane_operand(), chosen, lane, truth.lanes,
+                              truth.lane_operand(),
+                              {.every = constant(lane, 0)}))
         return false;
     /* (the bits of any lanes: words of 32) */
     uint64_t words = out.size / 4;
