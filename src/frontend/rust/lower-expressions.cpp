@@ -459,6 +459,9 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
 Value FunctionLowering::evaluate_unary(Expression *e, Value into)
 {
     Type *t = used_type(e->left);
+    /* !return 1 */
+    if (t->is(Type::Kind::Never))
+        return evaluate(e->left);
     if (e->callee) {
         Value argument = evaluate(e->left);
         return call_function(e->callee, &argument, into);

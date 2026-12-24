@@ -71,6 +71,7 @@ fn consumers() {
     let r: Result<i32, &str> = [Ok(1), Err("no"), Ok(3)].iter().copied().sum(); println!("{:?}", r);
     let o: Option<i32> = [Some(1), Some(3)].iter().copied().sum(); println!("{:?}", o);
     println!("{}", (0..5).len());
+    let all: Option<()> = (0..3).map(|x| if x < 9 { Some(()) } else { None }).collect(); println!("{:?}", all);
 }
 fn sources() {
     show("fib", Fib { a: 0, b: 1 }.take_while(|x| *x < 40));

@@ -74,6 +74,13 @@ fn never(flag: bool) -> i32 {
     x + 1
 }
 
+fn flipped(x: i32) -> i32 {
+    if x > 1 {
+        !return 1
+    }
+    !x
+}
+
 fn main() {
     println!("{} {}", collatz(27), collatz(1));
     println!("{:?} {:?}", first_pair(35), first_pair(7));
@@ -123,4 +130,5 @@ fn main() {
         if a == 2 { "shadowed" } else { "not" }
     };
     println!("{text}");
+    println!("{} {}", flipped(2), flipped(1));
 }

@@ -1540,6 +1540,7 @@ pub mod convert;
 pub mod option;
 pub mod result;
 pub mod iter;
+mod unit;
 )rust";
 
 static constexpr std::string_view facade = R"rust(

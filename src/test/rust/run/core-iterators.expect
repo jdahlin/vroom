@@ -37,6 +37,7 @@ Some(9)
 Err("no")
 Some(4)
 5
+Some(())
 fib: 0 1 1 2 3 5 8 13 21 34
 1 2 3 4 
 once: 5
