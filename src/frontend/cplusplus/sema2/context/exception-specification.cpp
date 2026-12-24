@@ -292,7 +292,7 @@ OperandEffects Effects::operand_effects(Expression e)
        is not non-throwing is potentially-throwing */
     case ExpressionKind::IndirectCall:
         found = operand_effects(e.callee());
-        found.throwing = !e.callee_type().is_noexcept();
+        found.throwing = found.throwing || !e.callee_type().is_noexcept();
         found.calls = true;
         for (Expression argument : e.arguments())
             found.add(temporary_effects(argument));
