@@ -70,8 +70,47 @@ template <class I> struct Parser {
     }
 };
 
+/* (nor is a using-declaration or a function declared after the call seen by
+   it) */
+namespace other {
+int kind(long)
+{
+    return 50;
+}
+} // namespace other
+int scope(int add)
+{
+    return 60 + add;
+}
+template <class I> struct Later {
+    int kind(I) const
+    {
+        return 4;
+    }
+    int scope(I add) const
+    {
+        return 10 + add;
+    }
+    int uses(I i) const
+    {
+        int result = kind(i);
+        using other::kind;
+        return result + kind(1L);
+    }
+    int declares(I i) const
+    {
+        int result = scope(i);
+        int scope(int);
+        return result + scope(1);
+    }
+};
+
 int main()
 {
+    if (Later<int>().uses(1) != 4 + 50)
+        return 5;
+    if (Later<int>().declares(1) != 11 + 61)
+        return 6;
     if (casts(Derived<char>()) != 5 * 7 + 15)
         return 1;
     Limits<int> limits{9};
