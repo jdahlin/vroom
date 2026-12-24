@@ -527,7 +527,9 @@ struct Storage {
             /* its local parameters, in order (named ones are variables
                of `scope` too) */
             ParameterIndex parameters;
-            uint32_t parameter_count;
+            uint32_t parameter_count : 31;
+            /* written in a parameter-declaration-clause or after it */
+            uint32_t in_signature : 1;
             ScopeIndex scope;
         };
         /* Requirement: what one requires */

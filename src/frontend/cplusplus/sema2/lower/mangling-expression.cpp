@@ -39,7 +39,10 @@ itanium::OperatorName operator_of(BinaryOperator op)
         itanium::OperatorName::AnBitwiseAnd,
         itanium::OperatorName::EoExclusiveOr,
         itanium::OperatorName::OrBitwiseOr,
+        itanium::OperatorName::SsThreeWayCompare,
     });
+    static_assert(names.size() ==
+                  static_cast<size_t>(BinaryOperator::ThreeWay) + 1);
     return names[static_cast<uint32_t>(op)];
 }
 
@@ -245,7 +248,12 @@ bool Mangler::requirement_parameter(Variable variable)
             if (!parameter.name || !(*parameter.name == variable.name()))
                 continue;
             uint32_t level = outwards;
-            if (in_template_head)
+            /* ... and so is one that is not written in a function's
+               parameters or after them: an alias template's, a default
+               template-argument's, a leading return type's */
+            bool outside = !requirements[0].requirement_in_signature() &&
+                           signature_of && !in_constraint;
+            if (in_template_head || outside)
                 level++;
             /* (in a function type, as a parameter of the signature) */
             if (prototypes > 0)
@@ -431,7 +439,7 @@ bool Mangler::init_capture(Expression member)
     auto around = closure.context();
     bool local = around && around->as_function();
     if (local)
-        function_scope(*around->as_function());
+        closure_scope(closure);
     source_name(Declaration(named).name());
     uint32_t earlier = 0;
     for (auto other = closure.previous(); local && other;

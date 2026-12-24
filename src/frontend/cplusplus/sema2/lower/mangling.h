@@ -88,6 +88,7 @@ class Mangler
        written in a function (the innermost; none: `entity` is of no
        function's scope) */
     static Optional<Closure> local_closure(Declaration entity);
+    void closure_scope(Closure closure);
     void local_name(Closure closure, Declaration entity,
                     Optional<Specialization> dependent);
     void function_scope(Function function);

@@ -1162,12 +1162,14 @@ struct VariableTemplateIdNode : ExpressionNode {
 struct RequiresNode : ExpressionNode {
     template <class At>
     RequiresNode(At at, CheckedSpan<const Expression> requirements,
-                 FunctionParameters parameters, Scope scope)
+                 FunctionParameters parameters, Scope scope,
+                 bool in_signature = false)
         : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
                          ValueCategory::Prvalue, ExpressionKind::Requires,
                          {.requires_ = {.list = {},
                                         .parameters = parameters.first,
                                         .parameter_count = parameters.count,
+                                        .in_signature = in_signature,
                                         .scope = scope.index()}})
     {
         record.payload.requires_.list = made_in().listed(requirements);

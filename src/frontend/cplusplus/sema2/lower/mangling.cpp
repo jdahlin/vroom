@@ -99,7 +99,7 @@ void Mangler::implicit_member_encoding(Class c, itanium::Terminal variant)
 {
     auto local = local_class(c);
     if (auto closure = local_closure(c)) {
-        function_scope(*closure->context()->as_function());
+        closure_scope(*closure);
         local = none_value;
     } else if (local) {
         local_function(*local);
@@ -326,6 +326,16 @@ Optional<Closure> Mangler::local_closure(Declaration entity)
 void Mangler::local_name(Closure closure, Declaration entity,
                          Optional<Specialization> dependent)
 {
+    closure_scope(closure);
+    if (entity == Declaration(closure.type()))
+        entity_name(entity, dependent);
+    else
+        nested_name(entity, dependent);
+}
+
+/* ... what its <entity name> follows */
+void Mangler::closure_scope(Closure closure)
+{
     function_scope(*closure.context()->as_function());
     if (uint32_t parameter = closure.default_argument_of()) {
         writer.write(itanium::Terminal::DDefaultArgument);
@@ -333,10 +343,6 @@ void Mangler::local_name(Closure closure, Declaration entity,
             writer.number(parameter - 2);
         writer.write(itanium::Terminal::Underscore);
     }
-    if (entity == Declaration(closure.type()))
-        entity_name(entity, dependent);
-    else
-        nested_name(entity, dependent);
 }
 
 static bool same_signature(Closure a, Closure b)
@@ -625,7 +631,7 @@ void Mangler::specialization_encoding(Specialization specialization,
         region = inheriting->scope();
     /* (a generic lambda's operator() in a function) */
     if (auto closure = local_closure(of))
-        function_scope(*closure->context()->as_function());
+        closure_scope(*closure);
     bool nested = !region.is_global() && !is_std(region);
     /* [impl.clang]: of a friend template defined in a class, one whose
        constraint names a parameter of a template around it is member-like
@@ -762,7 +768,9 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
         return;
     /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
        E", of a template parameter its <template-param> */
-    case TemplateArgumentKind::Expression:
+    case TemplateArgumentKind::Expression: {
+        /* (as of a decltype's operand) */
+        Restore<bool> named_before(names_unit_local, names_unit_local);
         if (!argument.expansion &&
             is_primary(context.expression(*argument.dependent))) {
             expression(context.expression(*argument.dependent));
@@ -774,6 +782,7 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
         expression(context.expression(*argument.dependent));
         writer.write(itanium::Terminal::EEnd);
         return;
+    }
     case TemplateArgumentKind::Template:
         template_name(context.named_template(argument));
         return;
@@ -1158,6 +1167,8 @@ void Mangler::concept_name(Expression constraint)
 
 void Mangler::concept_name(Specialization written, Optional<Expression> id)
 {
+    /* (as of a decltype's operand) */
+    Restore<bool> named_before(names_unit_local, names_unit_local);
     Template concept_ = written.of();
     Scope region = concept_.scope();
     bool any = false;
@@ -2462,9 +2473,11 @@ void Mangler::compound_type(Type written)
      */
     if (auto array = written.as_array()) {
         writer.write(itanium::Terminal::AArrayType);
-        if (array->has_dependent_bound())
+        if (array->has_dependent_bound()) {
+            /* (as of a decltype's operand) */
+            Restore<bool> named_before(names_unit_local, names_unit_local);
             expression(context.expression(array->dependent_bound()));
-        else if (array->has_bound())
+        } else if (array->has_bound())
             writer.number(array->bound());
         writer.write(itanium::Terminal::Underscore);
         type(array->element());

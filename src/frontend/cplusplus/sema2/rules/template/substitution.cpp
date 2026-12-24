@@ -852,12 +852,8 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         }
         break;
     /* [expr.prim.req]/6: its value, the requirements substituted */
-    case ExpressionKind::Requires: {
-        auto held = requirements(pattern);
-        if (!held)
-            return held.failure();
-        return context.satisfaction_value(at, *held);
-    }
+    case ExpressionKind::Requires:
+        return requires_expression(pattern);
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
     case ExpressionKind::LabelAddress:

@@ -50,6 +50,16 @@ static bool dependent_requirement(Context &context, Expression requirement)
     return dependent;
 }
 
+/* whether `at` is, or is a block in, the scope of a function's parameters
+   ([basic.scope.param]) */
+static bool in_signature(Scope at)
+{
+    Optional<Scope> region = at;
+    while (region && region->kind() == ScopeKind::Block)
+        region = region->enclosing();
+    return region && region->kind() == ScopeKind::FunctionParameters;
+}
+
 /* [expr.prim.req]/2: "A requires-expression is a prvalue of type bool
    whose value is described below." */
 Analysed<Expression>
@@ -61,6 +71,7 @@ ExpressionRules::requires_expression(RequiresExpression written)
     /* /4: its parameters, in a scope of their own; "The
        parameter-declaration-clause of a requirement-parameter-list shall
        not terminate with an ellipsis." */
+    bool of_signature = in_signature(context.scope());
     BlockScope block(context);
     FunctionParameters parameters = context.parameters_start();
     bool dependent = false;
@@ -102,8 +113,9 @@ ExpressionRules::requires_expression(RequiresExpression written)
     }
     if (failures)
         return failures.failed();
-    Expression made = new (context)
-        RequiresNode(written, requirements.span(), parameters, context.scope());
+    Expression made =
+        new (context) RequiresNode(written, requirements.span(), parameters,
+                                   context.scope(), of_signature);
     if (dependent)
         return made;
     /* [expr.prim.req]/6: with no template argument in it, its value now */

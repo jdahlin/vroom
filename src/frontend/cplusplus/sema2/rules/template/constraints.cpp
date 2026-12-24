@@ -515,6 +515,10 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
         return substituted.failure();
     if (!*substituted || used_invalid)
         return Satisfaction::Unsatisfied;
+    if (may_wait && (**substituted).is_value_dependent()) {
+        requirement_waits = true;
+        return Satisfaction::Satisfied;
+    }
     /* "Otherwise, the lvalue-to-rvalue conversion ([conv.lval]) is
        performed if necessary, and E shall be a constant expression of
        type bool." */
@@ -605,8 +609,48 @@ Substitution::trapped(Expression pattern,
    to be ill-formed." */
 Analysed<Satisfaction> Substitution::requirements(Expression pattern)
 {
+    return requirements(pattern, none_value);
+}
+
+/* ... its value, or, while a parameter or a requirement is still dependent
+   (an alias template's or a default argument's, named in another template),
+   a requires-expression of the substituted ones: what it asks is known when
+   those arguments are.  (Checked first and rebuilt only then, as nearly all
+   are decided; one inside another that is rebuilt is made once) */
+Analysed<Expression> Substitution::requires_expression(Expression pattern)
+{
+    Location at = pattern.where();
+    Restore<bool> outer(requirement_waits, false);
+    if (!rebuilds_requires) {
+        auto held = requirements(pattern, none_value);
+        if (!held)
+            return held.failure();
+        if (!holds(*held) || !requirement_waits)
+            return context.satisfaction_value(at, *held);
+    }
+    Restore<bool> rebuilds(rebuilds_requires, true);
+    RebuiltRequires made;
+    auto held = requirements(pattern, made);
+    if (!held)
+        return held.failure();
+    if (!holds(*held) || !requirement_waits)
+        return context.satisfaction_value(at, *held);
+    FunctionParameters parameters = context.parameters_start();
+    for (Parameter parameter : made.parameters)
+        context.add_parameter(parameters, parameter);
+    return new (context) RequiresNode(
+        at, {made.requirements.data(), made.requirements.size()}, parameters,
+        *made.scope, pattern.requirement_in_signature());
+}
+
+Analysed<Satisfaction>
+Substitution::requirements(Expression pattern,
+                           Optional<RebuiltRequires &> rebuilt)
+{
     /* [expr.prim.req]/4: its parameters, of the substituted types */
     BlockScope block(context);
+    if (rebuilt)
+        rebuilt->scope = context.scope();
     Scope written = pattern.requirement_scope();
     for (Parameter parameter :
          context.parameter_list(pattern.requirement_parameters())) {
@@ -618,10 +662,21 @@ Analysed<Satisfaction> Substitution::requirements(Expression pattern)
             return valid.failure();
         if (!*valid)
             return Satisfaction::Unsatisfied;
+        for (Type type : types) {
+            if (type.is_dependent())
+                requirement_waits = true;
+            if (rebuilt) {
+                Parameter one = parameter;
+                one.type = type;
+                rebuilt->parameters.append(one);
+            }
+        }
         Optional<Declaration> local;
         if (parameter.name)
             local = written.find(*parameter.name);
-        bool pack = parameter.type.as_pack_expansion().has_value();
+        /* (one left an expansion is a pack still) */
+        bool pack = parameter.type.as_pack_expansion().has_value() &&
+                    !(types.size() == 1 && types[0].as_pack_expansion());
         if (pack && local)
             rename_pack(*local);
         if (!parameter.name)
@@ -646,7 +701,7 @@ Analysed<Satisfaction> Substitution::requirements(Expression pattern)
        lexical order and stops when a condition that determines the result
        of the requires-expression is encountered." */
     for (Expression requirement_ : pattern.operands()) {
-        auto held = requirement(requirement_);
+        auto held = requirement(requirement_, rebuilt);
         if (!held || !holds(*held))
             return held;
     }
@@ -684,25 +739,104 @@ Substitution::constrained_defaults(Expression constraint,
     return Satisfaction::Satisfied;
 }
 
-Analysed<Satisfaction> Substitution::requirement(Expression pattern)
+Analysed<Satisfaction>
+Substitution::type_requirement(Expression pattern,
+                               Optional<RebuiltRequires &> rebuilt)
+{
+    ScratchFrame<Type> types(context.scratch);
+    auto valid = expand_parameter(pattern.requirement_type(), types, false);
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return Satisfaction::Unsatisfied;
+    for (Type type : types) {
+        if (type.is_dependent())
+            requirement_waits = true;
+        if (!rebuilt)
+            continue;
+        if (pattern.requirement_implied())
+            rebuilt->requirements.append(new (context) RequirementNode(
+                pattern.where(), RequirementNode::Implied{type}));
+        else
+            rebuilt->requirements.append(
+                new (context) RequirementNode(pattern.where(), type));
+    }
+    return Satisfaction::Satisfied;
+}
+
+Analysed<Satisfaction>
+Substitution::nested_requirement(Expression pattern,
+                                 Optional<RebuiltRequires &> rebuilt)
+{
+    Expression constraint = pattern.requirement_expression();
+    Restore<bool> waiting(may_wait, true);
+    auto held = satisfied(constraint);
+    if (!held || !holds(*held) || !rebuilt)
+        return held;
+    auto made = trapped(constraint);
+    if (!made)
+        return made.failure();
+    /* (an operand of || these arguments make invalid) */
+    if (!*made)
+        return context.not_yet(pattern.where(), "expr.prim.req.nested",
+                               "a dependent constraint one operand of which "
+                               "is invalid");
+    rebuilt->requirements.append(new (context) RequirementNode(
+        pattern.where(), RequirementKind::Nested, **made));
+    return held;
+}
+
+/* a return-type-requirement's `constraint` for a requires-expression rebuilt
+   here: the parameter invented for decltype((E)) of a depth that none of the
+   templates around has */
+Expression Substitution::renumbered_constraint(Expression constraint)
+{
+    Specialization written =
+        context.specialization(constraint.written_variable());
+    auto invented =
+        context.bound_type(written.argument(0).type).as_template_parameter();
+    uint16_t levels = context.scope().template_levels();
+    if (!invented || invented->depth >= levels)
+        return constraint;
+    std::array<const TemplateArgument, 1> first{TemplateArgument::of_type(
+        context.template_parameter_type({.depth = levels}))};
+    Substitution renamed(context, point, invented->depth,
+                         {first.data(), first.size()});
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    made.append(first[0]);
+    for (uint32_t i = 1; i < written.argument_count(); i++) {
+        auto argument = renamed.substituted_argument(written.argument(i),
+                                                     ArgumentMatching::Matched);
+        if (!argument || !*argument)
+            return constraint;
+        made.append(**argument);
+    }
+    return context.copy_written_values(
+        new (context) VariableTemplateIdNode(
+            constraint.where(), constraint.type(),
+            Specializations(context).written(
+                written.of(), made.span(),
+                static_cast<uint16_t>(written.argument_count() -
+                                      written.written_argument_count())),
+            constraint.category(), constraint.written_qualifier()),
+        constraint);
+}
+
+Analysed<Satisfaction>
+Substitution::requirement(Expression pattern,
+                          Optional<RebuiltRequires &> rebuilt)
 {
     switch (pattern.requirement_kind()) {
     /* [expr.prim.req.type]/1: "The enclosing requires-expression will
        evaluate to false if substitution of template arguments fails." */
     /* (an implied one may be an alias's argument that is an expansion) */
-    case RequirementKind::Type: {
-        auto valid = obligation_valid(pattern.requirement_type());
-        if (!valid)
-            return valid.failure();
-        if (!*valid)
-            return Satisfaction::Unsatisfied;
-        return Satisfaction::Satisfied;
-    }
+    case RequirementKind::Type:
+        return type_requirement(pattern, rebuilt);
     /* [expr.prim.req.nested]/1: "The constraint-expression shall be
        satisfied ([temp.constr.decl]) by the substituted template
        arguments, if any." */
     case RequirementKind::Nested:
-        return satisfied(pattern.requirement_expression());
+        return nested_requirement(pattern, rebuilt);
     case RequirementKind::Simple:
     case RequirementKind::Compound:
         break;
@@ -717,12 +851,18 @@ Analysed<Satisfaction> Substitution::requirement(Expression pattern)
         return substituted.failure();
     if (!*substituted)
         return Satisfaction::Unsatisfied;
-    if (pattern.requirement_kind() == RequirementKind::Simple)
-        return Satisfaction::Satisfied;
     Expression e = **substituted;
+    bool waits = e.is_type_dependent() || e.is_value_dependent();
+    requirement_waits = requirement_waits || waits;
+    if (pattern.requirement_kind() == RequirementKind::Simple) {
+        if (rebuilt)
+            rebuilt->requirements.append(new (context) RequirementNode(
+                pattern.where(), RequirementKind::Simple, e));
+        return Satisfaction::Satisfied;
+    }
     /* [expr.prim.req.compound]/1: "If the noexcept specifier is present,
        E shall not be a potentially-throwing expression ([except.spec])." */
-    if (pattern.requirement_noexcept()) {
+    if (pattern.requirement_noexcept() && !waits) {
         auto throwing = ExpressionRules(context).potentially_throwing(e);
         if (!throwing)
             return throwing.failure();
@@ -730,22 +870,55 @@ Analysed<Satisfaction> Substitution::requirement(Expression pattern)
             return Satisfaction::Unsatisfied;
     }
     Optional<Expression> constraint = pattern.requirement_constraint();
-    if (!constraint)
+    if (!constraint) {
+        if (rebuilt)
+            rebuilt->requirements.append(new (context) RequirementNode(
+                pattern.where(), e, pattern.requirement_noexcept(),
+                none_value));
         return Satisfaction::Satisfied;
+    }
+    constraint = renumbered_constraint(*constraint);
     /* /1: the type-constraint's immediately-declared constraint for
        decltype((E)) */
-    Type decltype_ = decltype_of_expression(context, e);
+    Specialization written =
+        context.specialization(constraint->written_variable());
+    Type named = context.bound_type(written.argument(0).type);
+    if (!waits)
+        named = decltype_of_expression(context, e);
     ScratchFrame<TemplateArgument> made(context.scratch);
-    made.append(TemplateArgument::of_type(decltype_));
+    made.append(TemplateArgument::of_type(named));
     auto valid =
         substituted_complete_arguments(constraint->written_variable(), made, 1);
     if (!valid)
         return valid.failure();
     if (!*valid)
         return Satisfaction::Unsatisfied;
+    if (rebuilt) {
+        made.set(0, written.argument(0));
+        Expression kept = context.copy_written_values(
+            new (context) VariableTemplateIdNode(
+                constraint->where(), constraint->type(),
+                Specializations(context).written(
+                    written.of(), made.span(),
+                    static_cast<uint16_t>(written.argument_count() -
+                                          written.written_argument_count())),
+                constraint->category(), constraint->written_qualifier()),
+            *constraint);
+        rebuilt->requirements.append(new (context) RequirementNode(
+            pattern.where(), e, pattern.requirement_noexcept(), kept));
+        made.set(0, TemplateArgument::of_type(named));
+    }
+    if (waits)
+        return Satisfaction::Satisfied;
     if (auto refused = constrained_defaults(*constraint, made);
         !refused || *refused != Satisfaction::Satisfied)
         return refused;
+    for (TemplateArgument argument : made)
+        waits = waits || context.is_dependent(argument);
+    if (waits) {
+        requirement_waits = true;
+        return Satisfaction::Satisfied;
+    }
     Template concept_ =
         context.specialization(constraint->written_variable()).of();
     return TemplateRules(context).concept_satisfied(concept_, made.span(),

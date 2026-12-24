@@ -2375,6 +2375,14 @@ bool DeclarationRules::keep_aliases(syntax::ParameterDeclaration written,
     Type kept_type = context.adjusted_parameter(*type);
     if (!TemplateRules(context).record_aliases(kept_type, where))
         return false;
+    /* (an alias of a type that is adjusted, [dcl.fct]/5: what the parameter
+       has is no longer the alias's) */
+    if (auto named = context.written_by_alias(kept_type)) {
+        Type plain = context.bound_type(named->plain);
+        if (plain.as_array() || plain.as_function_type() ||
+            plain.qualifiers().any())
+            return false;
+    }
     context.written_parameters.append(
         {.where = where, .type = kept_type.stored()});
     return true;

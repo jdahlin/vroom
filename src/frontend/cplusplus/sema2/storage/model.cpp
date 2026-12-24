@@ -375,6 +375,13 @@ FunctionParameters Expression::requirement_parameters() const
             .count = r.requires_.parameter_count};
 }
 
+bool Expression::requirement_in_signature() const
+{
+    return home->expressions[slot]
+               .of(ExpressionKind::Requires)
+               .requires_.in_signature != 0;
+}
+
 Scope Expression::requirement_scope() const
 {
     return {

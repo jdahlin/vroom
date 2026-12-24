@@ -1249,6 +1249,30 @@ class Substitution
        the stack) */
     [[gnu::noinline]] Analysed<Expression>
     variable_template_id(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    requires_expression(Expression pattern);
+    /* a requires-expression some requirement of which these arguments leave
+       dependent, made again of the substituted parameters and requirements */
+    struct RebuiltRequires {
+        OwnedArray<Parameter> parameters;
+        OwnedArray<Expression> requirements;
+        Optional<Scope> scope;
+    };
+    Analysed<Satisfaction> requirements(Expression pattern,
+                                        Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction> requirement(Expression pattern,
+                                       Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction>
+    type_requirement(Expression pattern, Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction>
+    nested_requirement(Expression pattern, Optional<RebuiltRequires &> rebuilt);
+    Expression renumbered_constraint(Expression constraint);
+    /* whether what is being checked still waits for arguments, and whether a
+       constraint may (else one that does cannot be decided) */
+    bool requirement_waits = false;
+    bool may_wait = false;
+    /* a requires-expression around this one is being rebuilt */
+    bool rebuilds_requires = false;
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
     [[gnu::noinline]] Analysed<Satisfaction>
     constrained_defaults(Expression constraint,
@@ -1341,7 +1365,6 @@ class Substitution
     Analysed<Optional<Expression>> scoped_member_address(Location at,
                                                          Expression named);
     Analysed<MemberLookup> dependent_member(Expression pattern);
-    Analysed<Satisfaction> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its
        error trapped, [temp.deduct]/8; of `operand_of`, which finishes
        within the trap) */

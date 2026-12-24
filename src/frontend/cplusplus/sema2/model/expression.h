@@ -862,6 +862,9 @@ class Expression : public Handle<ExpressionIndex>
        declares the named ones as variables */
     FunctionParameters requirement_parameters() const;
     Scope requirement_scope() const;
+    /* ... it is written in a parameter-declaration-clause or after it, in
+       the declarator's scope */
+    bool requirement_in_signature() const;
     /* Requirement: its kind; a type requirement's type; a simple,
        compound or nested one's expression; a compound one's noexcept and
        return-type-requirement (a concept-id whose first argument stands

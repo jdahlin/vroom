@@ -218,6 +218,7 @@ basic.def.odr-discarded-names	compiles
 basic.def.odr-pure-virtual-not-instantiated	compiles
 basic.fundamental-gnu-complex-copy	compiles
 basic.link-block-extern-and-overloads	compiles
+basic.link-constraint-names-unit-constant	compiles
 basic.link-deeply-nested-specialization-arguments	compiles
 basic.link-unit-local-virtual-tables	compiles
 basic.link-visible-local-type	compiles
@@ -1231,6 +1232,7 @@ expr.prim.id-lambda-static-unevaluated	compiles
 expr.prim.id.qual-operator-assign-beside-template	compiles
 expr.prim.lambda-closure-owner	compiles
 expr.prim.lambda-default-argument-member	compiles
+expr.prim.lambda-generic-default-argument	compiles
 expr.prim.lambda.attributes	compiles
 expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	compiles
 expr.prim.lambda.capture-generic-pack-expansion	compiles
@@ -1246,6 +1248,7 @@ expr.prim.lambda.closure-member-template-instantiated-from-initializer	compiles
 expr.prim.lambda.closure-per-specialization-from-one-declaration	compiles
 expr.prim.lambda.static-attributes	compiles
 expr.prim.paren-qualified-callee	compiles
+expr.prim.req-dependent-arguments	compiles
 expr.prim.this-noexcept-member	compiles
 expr.prim.this-trailing-return-member-call	compiles
 expr.ref-member-access-on-function-type-is-substitution-failure	compiles
