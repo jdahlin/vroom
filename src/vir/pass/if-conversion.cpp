@@ -5,9 +5,9 @@
  * b ends in brif c, T, F where the arms hold nothing (or at most two cheap instructions without
  * effects each, which move up into b; a truncation is free, and a compare of integers or a select
  * is one: a clamp, whose other half an earlier conversion made) and meet in J (a diamond: both
- * arms blocks of b's alone; a triangle: one arm, the other edge goes to J itself), and J's parameters differ between the two
- * entries in at most eight values.  Each becomes select c, t, f at the end of b, b jumps to J and
- * the arms go.  The selects share the original condition.
+ * arms blocks of b's alone; a triangle: one arm, the other edge goes to J itself), and J's
+ * parameters differ between the two entries in at most eight values.  Each becomes select c, t, f
+ * at the end of b, b jumps to J and the arms go.  The selects share the original condition.
  *
  * On VIR an edge with arguments goes through a block of its own (rule C4), so the pre-IR's
  * triangle into a J with parameters is a diamond here with an empty arm: the same selects.  An

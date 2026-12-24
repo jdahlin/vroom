@@ -685,6 +685,67 @@ static bool x64_vir_select_by_equality(X64VirContext *context, uint32_t b,
     return true;
 }
 
+/* condition, of a compare whose operands changed places */
+static uint8_t x64_condition_exchanged(uint8_t condition)
+{
+    switch (condition) {
+    case X64ConditionB:
+        return X64ConditionA;
+    case X64ConditionA:
+        return X64ConditionB;
+    case X64ConditionAe:
+        return X64ConditionBe;
+    case X64ConditionBe:
+        return X64ConditionAe;
+    case X64ConditionL:
+        return X64ConditionG;
+    case X64ConditionG:
+        return X64ConditionL;
+    case X64ConditionGe:
+        return X64ConditionLe;
+    case X64ConditionLe:
+        return X64ConditionGe;
+    default:
+        return condition;
+    }
+}
+
+/* The compare just emitted is the one before it in the block, whose flags nothing changed since: it
+   goes.  With its operands exchanged too; *condition is then the exchanged one. */
+static void compare_again_drop(X64VirContext *context, uint32_t b,
+                               uint8_t *condition)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    const uint32_t made = context->setcc_record, last = x->record_count - 1;
+
+    if (context->compare_block != b || !made || made > last)
+        return;
+    const Record &one = x->records[made - 1], &again = x->records[last];
+    if (one.opcode != again.opcode || one.size != again.size ||
+        (again.opcode != X64OpCmp && again.opcode != X64OpCmpi &&
+         again.opcode != X64OpTest) ||
+        one.immediate != again.immediate)
+        return;
+    const bool same = one.registers[1] == again.registers[1] &&
+                      one.registers[2] == again.registers[2];
+    if (!same &&
+        (again.opcode != X64OpCmp || one.registers[1] != again.registers[2] ||
+         one.registers[2] != again.registers[1]))
+        return;
+    const uint64_t operands = x64_record_effects(context->context, &again).used;
+    for (uint32_t j = made; j < last; j++) {
+        const RecordEffects f =
+            x64_record_effects(context->context, &x->records[j]);
+        if (f.branch != RecordBranchNone || (f.defines & operands) ||
+            (f.flags & (RecordEffectWritesFlags | RecordEffectLabel |
+                        RecordEffectBarrier | RecordEffectCall)))
+            return;
+    }
+    x->record_count--;
+    if (!same)
+        *condition = x64_condition_exchanged(*condition);
+}
+
 /* v is `x == 0`, x the comparison just made: the other condition of the same flags.  (Of two floats
    there is no such comparison on VIR: `!(a > b)` holds for a NaN, `a <= b` does not.) */
 static bool negated_flags_set(X64VirContext *context, uint32_t b, uint32_t v,
@@ -2457,6 +2518,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_record_emit_three_registers(e, X64OpCmp,
                                             compare_size(context->function, *i),
                                             X64RegisterNone, a, c);
+        compare_again_drop(context, b, &selected_condition);
         context->compare_condition = v;
         context->compare_block = b;
         context->setcc_record = e->x64_context->record_count;

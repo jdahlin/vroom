@@ -2110,6 +2110,7 @@ operators-out-of-class	compiles
 operators-rest	compiles
 operators	compiles
 optional-record	compiles
+order-of-two	compiles
 out-of-class-member-class-data-member	compiles
 out-of-class-operator-member	compiles
 out-of-class-private-type	compiles

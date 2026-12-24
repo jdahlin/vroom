@@ -727,6 +727,8 @@ constexpr std::array<uint8_t, 10> opposite_condition = {1, 0, 5, 4, 3,
                                                         2, 9, 8, 7, 6};
 constexpr std::array<uint8_t, 10> exchanged_condition = {0, 1, 4, 5, 2,
                                                          3, 8, 9, 6, 7};
+/* which of less, equal and greater (1, 2, 4) each holds for */
+constexpr std::array<uint8_t, 10> orders = {2, 5, 1, 3, 4, 6, 1, 3, 4, 6};
 
 /* what the branches into a block say: each dominator entered from a single predecessor's brif, the
    nearest first (a bounded walk: those hold the facts that matter) */
@@ -824,9 +826,6 @@ int dominating_comparison(const State *state, uint32_t b, uint32_t x,
 int dominating_same_comparison(const State *state, uint32_t q, uint32_t x,
                                uint32_t y, uint32_t cc)
 {
-    /* which of less, equal and greater (1, 2, 4) each condition holds for */
-    static constexpr std::array<uint8_t, 10> orders = {2, 5, 1, 3, 4,
-                                                       6, 1, 3, 4, 6};
     const vir::Function *f = state->f;
 
     if (state->constants_only || cc > 9 || q >= state->value_count ||
@@ -1041,6 +1040,77 @@ static bool sign_extended_compare(State *state, uint32_t q, const vir::Insn &in,
     use_count_increment(state, value), use_count_increment(state, narrow);
     f->insns[q].a = value;
     f->insns[q].b = narrow;
+    return true;
+}
+
+/* v's compare of integers, when it is one */
+static const vir::Insn *integer_compare(const State *state, uint32_t v)
+{
+    const vir::Insn *in = &state->f->insns[state->resolve(v)];
+
+    if (in->op != vir::Op::Icmp || (in->flags & 15) > 9)
+        return nullptr;
+    return in;
+}
+
+/* one and other, compares of the same two values, never hold together */
+static bool compares_exclude(const State *state, const vir::Insn *one,
+                             const vir::Insn *other)
+{
+    if (!one || !other)
+        return false;
+    const uint32_t a = state->resolve(one->a), b = state->resolve(one->b);
+    const uint32_t x = state->resolve(other->a), y = state->resolve(other->b);
+    const uint32_t first = one->flags & 15;
+    uint32_t second = other->flags & 15;
+
+    if (a == y && b == x)
+        second = exchanged_condition[second];
+    else if (a != x || b != y)
+        return false;
+    /* (below as signed says nothing of below as unsigned) */
+    if (first > 1 && second > 1 && (first >= 6) != (second >= 6))
+        return false;
+    return !(orders[first] & orders[second]);
+}
+
+/* The order of two numbers, x < y ? -1 : x > y and x > y ? 1 : x < y ? -1 : 0, is
+   (x > y) - (x < y): one compare, two setcc.  x86-64 only: arm64's csinv takes the choice itself. */
+static bool order_simplify(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const uint32_t other = state->resolve(in.c);
+    int64_t yes = 0, below = 0, equal = 0;
+
+    if (f->target != vir::Target::X8664linux || in.type != vir::Type::I32 ||
+        !value_integer_constant(state, in.b, &yes))
+        return false;
+    uint32_t greater = other, less = in.a;
+    if (static_cast<int32_t>(yes) == 1) {
+        const vir::Insn &inner = f->insns[other];
+        if (inner.op != vir::Op::Select || state->use_counts[other] != 1 ||
+            !value_integer_constant(state, inner.b, &below) ||
+            !value_integer_constant(state, inner.c, &equal) ||
+            static_cast<int32_t>(below) != -1 || equal)
+            return false;
+        greater = in.a;
+        less = state->resolve(inner.a);
+    } else if (static_cast<int32_t>(yes) != -1) {
+        return false;
+    }
+    if (!compares_exclude(state, integer_compare(state, greater),
+                          integer_compare(state, less)))
+        return false;
+    use_count_increment(state, greater), use_count_increment(state, less);
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_decrement(state, in.c);
+    f->insns[q] = vir::Insn{.op = vir::Op::Sub,
+                            .type = vir::Type::I32,
+                            .flags = vir::VirInsnFlagNsw,
+                            .a = greater,
+                            .b = less,
+                            .c = 0};
     return true;
 }
 
@@ -1864,6 +1934,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         rewritten = icmp_simplify(state, q, r);
         break;
     case vir::Op::Select: {
+        if (order_simplify(state, q)) {
+            rewritten = true;
+            break;
+        }
         /* c ? 1 : 0 and c ? 0 : 1 are comparisons of c with zero (c itself when it is 0 or 1
            already) */
         if (in.type != vir::Type::I32 ||
