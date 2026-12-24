@@ -8772,6 +8772,9 @@ class SemanticAnalysis
                                       const Specified &s, Access access,
                                       uint32_t first,
                                       OwnedArray<SyntaxRef> &bodies);
+    AnalysisResult member_declarator_attributes(SyntaxRef declaration,
+                                                DeclaratorMeaning &m,
+                                                QualifiedType &type);
     AnalysisResult member_declarator(sema::Class c, SyntaxRef declaration,
                                      SyntaxElement d, const Specified &s,
                                      Access access, bool definition,
@@ -13171,6 +13174,13 @@ class SemanticAnalysis
        expression() does */
     AnalysisResult target_expression(SyntaxElement e, QualifiedType target,
                                      ExpressionMeaning &m);
+    /* (its cases, apart: nested instantiations recurse through it) */
+    QualifiedType converting_function_type(SyntaxElement e,
+                                           QualifiedType target);
+    AnalysisResult
+    function_target_expression(SyntaxElement e, QualifiedType ft,
+                               Optional<sema::Class> member_class,
+                               ExpressionMeaning &m);
     /* the functions and function templates (function_templates' index plus
        one) a name denotes without arguments ([over.over]/1) */
     struct FunctionSet {
