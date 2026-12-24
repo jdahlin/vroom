@@ -1,0 +1,39 @@
+module-paths.rs:17:61: error: there are too many leading `super` keywords [E0433]
+   17 | mod inside { pub(crate) fn given() {} pub fn far() { super::super::up(); super::first::both(); } }
+      |                                                             ^
+module-paths.rs:22:7: error: field `balance` is private [E0616]
+   22 |     a.balance;
+      |       ^
+module-paths.rs:23:7: error: method `audit` is private [E0624]
+   23 |     a.audit();
+      |       ^
+module-paths.rs:25:21: error: field `balance` is private [E0451]
+   25 |     bank::Account { balance: 2, owner: 1 };
+      |                     ^
+module-paths.rs:26:11: error: `Sealed` is private [E0603]
+   26 |     bank::Sealed(1, 2);
+      |           ^
+module-paths.rs:26:11: error: tuple struct `Sealed` has private fields: its constructor cannot be used here [E0423]
+   26 |     bank::Sealed(1, 2);
+      |           ^
+module-paths.rs:27:11: error: `safe` is private [E0603]
+   27 |     bank::safe::open();
+      |           ^
+module-paths.rs:28:17: error: `drawer` is private [E0603]
+   28 |     bank::desk::drawer();
+      |                 ^
+module-paths.rs:29:11: error: cannot find value `absent` in this scope [E0425]
+   29 |     bank::absent();
+      |           ^
+module-paths.rs:30:11: error: failed to resolve: use of undeclared type or module `absent` [E0433]
+   30 |     bank::absent::deeper();
+      |           ^
+module-paths.rs:31:18: error: cannot find type `Lost` [E0412]
+   31 |     let x: bank::Lost = 1;
+      |                  ^
+module-paths.rs:32:9: error: no method named `check` found for type `u8`: trait `Audited`, which has it, is not in scope [E0599]
+   32 |     7u8.check();
+      |         ^
+module-paths.rs:33:5: error: `both` is ambiguous [E0659]
+   33 |     both();
+      |     ^

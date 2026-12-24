@@ -1,0 +1,12 @@
+vtest-expect exit=0
+Small(2, 302)
+Mixed { a: 3.0, b: 2 }
+Large { items: [1, 2, 3, 5, 5], tail: 9 } Large { items: [1, 2, 3, 4, 5], tail: 0 }
+1349
+18 2
+9 true
+8
+42
+6 false
+7 1 2
+48 16
