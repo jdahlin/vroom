@@ -1,0 +1,1 @@
+sema2-member-pointer-named-ill-formed.cpp:4:22: error: a data member's type invalid with the template's arguments [temp.inst]
