@@ -14,7 +14,12 @@
  *   - movq (64 bits to a vector's low lane, the high one unspecified) of a vector's low lane:
  *     that vector (an operator on 8-byte vectors reading another's result);
  *   - the low 64 bits of (x, y, x, x), two floats joined (vir/pass/pair-loads.cpp): of
- *     unpcklps x, y.
+ *     unpcklps x, y;
+ *   - the lanes chosen by a mask register that is a compare of a vector of all-ones and
+ *     all-zero lanes with zero (_mm512_test_epi32_mask of a compare's result, then a masked
+ *     blend: how Skia's stages choose): by that vector's bits, one vpternlogd; and such a
+ *     compare whose result is lanes again: the vector it compares;
+ *   - a broadcast of a constant: a constant vector.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
@@ -292,6 +297,158 @@ bool floats_join(Operators &operators, uint32_t q)
     return true;
 }
 
+/* x86 instruction `in` is mnemonic `is`, its immediate (a compare's predicate) aside */
+bool is_compare(const vir::Insn &in, const char *is)
+{
+    return x64_x86_operator_is(in.c & 0xffffU & ~uint32_t{X64X86Immediate}, is);
+}
+
+/* the dword lanes of v are all ones or all zero, each: a compare's result, or such ones joined */
+bool lanes_whole(const vir::Function *f, uint32_t v, uint32_t depth)
+{
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (!depth)
+        return false;
+    switch (in.op) {
+    case vir::Op::Bitcast:
+        return vir::type_is_vector(f->insns[in.a].type) &&
+               lanes_whole(f, in.a, depth - 1);
+    case vir::Op::Vsplat:
+        return integer_constant(f, in.a, &k) &&
+               (!k || k == -1 ||
+                (k == UINT32_MAX && vir::type_size(f->insns[in.a].type) == 4));
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+        return lanes_whole(f, in.a, depth - 1) &&
+               lanes_whole(f, in.b, depth - 1);
+    case vir::Op::X86:
+        break;
+    default:
+        return false;
+    }
+    if (!vir::type_is_vector(in.type) ||
+        vir::type_size(f->insns[in.a].type) != vir::type_size(in.type))
+        return false;
+    for (const char *compare :
+         {"cmpps", "pcmpd", "pcmpud", "pcmpeqd", "pcmpgtd"})
+        if (is_compare(in, compare))
+            return true;
+    for (const char *join : {"pand", "por", "pxor"})
+        if (x64_x86_operator_is(in.c, join))
+            return lanes_whole(f, in.a, depth - 1) &&
+                   lanes_whole(f, in.b, depth - 1);
+    return false;
+}
+
+/* a vector of whole lanes whose lanes are set where those of v are not zero, or 0: v itself, or
+   what v has some bits of (the sign alone, vpmovd2m's) */
+uint32_t lanes_set(const vir::Function *f, uint32_t v, vir::Type type)
+{
+    for (uint32_t depth = 0; depth < 8; depth++) {
+        const vir::Insn &in = f->insns[v];
+        if (in.type == type && lanes_whole(f, v, 8))
+            return v;
+        const bool joined =
+            in.op == vir::Op::And ||
+            (in.op == vir::Op::X86 && x64_x86_operator_is(in.c, "pand"));
+        if (!joined)
+            return 0;
+        uint32_t kept = 0;
+        if (in.a == in.b)
+            kept = in.a;
+        for (const auto &[mask, other] :
+             {std::array{in.a, in.b}, std::array{in.b, in.a}}) {
+            const vir::Insn &bits = f->insns[mask];
+            int64_t k = 0;
+            if (bits.op == vir::Op::Vsplat && integer_constant(f, bits.a, &k) &&
+                vir::type_size(f->insns[bits.a].type) == 8 &&
+                (k & UINT32_MAX) && (k >> 32 & UINT32_MAX))
+                kept = other;
+        }
+        if (!kept)
+            return 0;
+        v = kept;
+    }
+    return 0;
+}
+
+/* compare is one of dwords with zero, equal or not, of what lanes_set knows: that vector */
+uint32_t lanes_compared(const vir::Function *f, const vir::Insn &compare,
+                        bool *equal)
+{
+    int64_t k = 0;
+
+    if (compare.op != vir::Op::X86 ||
+        (!is_compare(compare, "pcmpd") && !is_compare(compare, "pcmpud")))
+        return 0;
+    const uint32_t predicate = compare.c >> 16 & 0xff;
+    const vir::Insn &zero = f->insns[compare.b];
+    if ((predicate != 0 && predicate != 4) || zero.op != vir::Op::Vsplat ||
+        !integer_constant(f, zero.a, &k) || k)
+        return 0;
+    *equal = !predicate;
+    return lanes_set(f, compare.a, f->insns[compare.a].type);
+}
+
+/* lanes that are not zero, as lanes, of whole lanes: themselves */
+bool lanes_again(Operators &operators, uint32_t q)
+{
+    const vir::Insn &in = operators.f->insns[q];
+    bool equal = false;
+
+    if (!vir::type_is_vector(in.type) ||
+        operators.replaced_count == operators.replaced.size())
+        return false;
+    const uint32_t lanes = lanes_compared(operators.f, in, &equal);
+    if (!lanes || equal || operators.f->insns[lanes].type != in.type)
+        return false;
+    operators.replaced[operators.replaced_count++] = {q, lanes};
+    return true;
+}
+
+/* a blend by a mask register's bits (above) */
+bool blend_by_lanes(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    vir::Insn &in = f->insns[q];
+    int64_t k = 0;
+
+    if (in.op != vir::Op::X86Dot ||
+        !(in.flags &
+          (vir::VirInsnFlagDotMaskBlendPs | vir::VirInsnFlagDotMaskBlendD)))
+        return false;
+    uint32_t mask = in.c;
+    while (true) {
+        /* (the 16 bits through the types of the source) */
+        const vir::Insn &from = f->insns[mask];
+        const bool low_bits = from.op == vir::Op::And &&
+                              integer_constant(f, from.b, &k) &&
+                              (k & 0xffff) == 0xffff;
+        if (!low_bits && from.op != vir::Op::Trunc && from.op != vir::Op::Ext)
+            break;
+        mask = from.a;
+    }
+    const vir::Insn &compare = f->insns[mask];
+    bool equal = false;
+    const uint32_t lanes = lanes_compared(f, compare, &equal);
+    if (!lanes || compare.type != vir::Type::I32 ||
+        f->insns[lanes].type != in.type)
+        return false;
+    uint32_t set = in.b, clear = in.a;
+    if (equal)
+        std::swap(set, clear);
+    use_moved(operators, in.c, lanes);
+    in = {.op = vir::Op::Vbitsel,
+          .type = in.type,
+          .a = lanes,
+          .b = set,
+          .c = clear};
+    return true;
+}
+
 /* load z's address is the ptradd right before it, used by it alone: it moves along (the
    lowering folds a ptradd into the access right after it) */
 bool address_goes_along(const Operators &operators, uint32_t z)
@@ -368,6 +525,76 @@ static uint32_t low_lanes_last(vir::Function *f)
     return pairs;
 }
 
+/* a broadcast's result when what it copies is a constant: 8 bytes of it */
+static bool broadcast_known(const vir::Function *f, const vir::Insn &in,
+                            uint64_t *lanes)
+{
+    const vir::Insn &from = f->insns[in.a];
+
+    if (in.op != vir::Op::X86 ||
+        (from.op != vir::Op::Iconst && from.op != vir::Op::Fconst) ||
+        vir::type_size(from.type) > 8)
+        return false;
+    uint32_t bytes = 0;
+    if (x64_x86_operator_is(in.c, "broadcastss") ||
+        x64_x86_operator_is(in.c, "pbroadcastd"))
+        bytes = 4;
+    else if (x64_x86_operator_is(in.c, "broadcastsd"))
+        bytes = 8;
+    else if (x64_x86_operator_is(in.c, "pbroadcastw"))
+        bytes = 2;
+    else if (x64_x86_operator_is(in.c, "pbroadcastb"))
+        bytes = 1;
+    if (!bytes || bytes > vir::type_size(from.type))
+        return false;
+    *lanes = uint64_t{from.b} | uint64_t{from.c} << 32;
+    for (uint32_t bits = 8 * bytes; bits < 64; bits *= 2) {
+        *lanes &= (uint64_t{1} << bits) - 1;
+        *lanes |= *lanes << bits;
+    }
+    return true;
+}
+
+/* the broadcasts of constants as constant vectors; how many */
+static uint32_t constants_broadcast(vir::Function *f)
+{
+    uint32_t made = 0;
+    uint64_t lanes = 0;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        bool here = false;
+
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            here = here || broadcast_known(f, f->insns[q], &lanes);
+        if (!here)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            const vir::Insn in = f->insns[q];
+            if (!broadcast_known(f, in, &lanes)) {
+                ed.copy(q);
+                continue;
+            }
+            const uint32_t k =
+                ed.insert({.op = vir::Op::Iconst,
+                           .type = vir::Type::I64,
+                           .b = static_cast<uint32_t>(lanes),
+                           .c = static_cast<uint32_t>(lanes >> 32)},
+                          q);
+            ed.replace(
+                q,
+                ed.insert({.op = vir::Op::Vsplat, .type = in.type, .a = k}, q));
+            made++;
+        }
+    }
+    if (made)
+        ed.finish();
+    return made;
+}
+
 /* one instruction for what several compute (above) */
 static bool operators_combine(vir::Function *f, uint64_t *changes)
 {
@@ -386,13 +613,13 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
                 operators.uses[*o]++;
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
-        if (floats_join(operators, q))
+        if (floats_join(operators, q) || blend_by_lanes(operators, q))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (f->insns[q].op == vir::Op::X86 &&
             (minmax_combine(operators, q) || add_reassociate(operators, q) ||
              all_ones_and(operators, q) || shift_immediate(operators, q) ||
-             low_lane_reenter(operators, q)))
+             low_lane_reenter(operators, q) || lanes_again(operators, q)))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (commutative_swap(operators, q))
@@ -459,10 +686,11 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
 /* the pass (pass-table.cpp's x86-operators row); whether it changed f */
 VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
 {
+    const uint32_t constants = constants_broadcast(f);
     const bool combined = operators_combine(f, changes);
     const uint32_t lanes = low_lanes_last(f);
 
-    *changes += lanes;
-    return combined || lanes;
+    *changes += constants + lanes;
+    return combined || constants || lanes;
 }
 } // namespace codegen

@@ -1356,10 +1356,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             /* a compare of two zmm registers: its mask's bits */
             std::array<char, 128> text;
 
+            std::array<char, 8> predicate = {};
+
+            if (i->c & X64X86Immediate)
+                snprintf(predicate.data(), sizeof predicate, "$%u, ",
+                         i->c >> 16 & 0xff);
             snprintf(text.data(), sizeof text,
-                     "\tv%s\t%%zmm%d, %%zmm%d, %%k1\n\tkmovw\t%%k1, %%%s\n",
-                     x64_x86_code_mnemonic(i->c), x64_vector_index(c),
-                     x64_vector_index(a), x64_register_names_32[d]);
+                     "\tv%s\t%s%%zmm%d, %%zmm%d, %%k1\n\tkmovw\t%%k1, %%%s\n",
+                     x64_x86_code_mnemonic(i->c), predicate.data(),
+                     x64_vector_index(c), x64_vector_index(a),
+                     x64_register_names_32[d]);
             x64_vir_text_append(context, text.data());
             return;
         }
@@ -2445,6 +2451,29 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             letter = 'y';
         }
 
+        if ((i->flags & vir::VirInsnFlagDotFma) && d != a &&
+            (d == c || (!memory && d == third))) {
+            /* the result where a factor was: the forms that write one */
+            char width = 'z';
+            if (i->type == vir::Type::I64x4)
+                width = 'y';
+            int other = c;
+            if (d == c)
+                other = third;
+            if (memory)
+                snprintf(text.data(), sizeof text,
+                         "\tvfmadd132ps\t%s, %%%cmm%d, %%%cmm%d\n",
+                         context->vector_address, width, x64_vector_index(a),
+                         width, x64_vector_index(d));
+            else
+                snprintf(text.data(), sizeof text,
+                         "\tvfmadd213ps\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", width,
+                         x64_vector_index(a), width, x64_vector_index(other),
+                         width, x64_vector_index(d));
+            context->vector_load = 0;
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         if (d != a && (d == c || (!memory && d == third)))
             into = Xmm0 + 15;
         if (into != a) {
@@ -2487,6 +2516,41 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Vbitsel: {
         std::array<char, 300> text;
+        const int mask = x64_vector_index(a), set = x64_vector_index(c);
+        const int clear = x64_vector_index(x64_vir_register_number(p[2]));
+        const int into = x64_vector_index(d);
+        if (i->type == vir::Type::I64x8) {
+            /* the immediate is the table of the three's bits; the first is the destination's */
+            if (into == set && into != mask) {
+                snprintf(text.data(), sizeof text,
+                         "\tvpternlogd\t$226, %%zmm%d, %%zmm%d, %%zmm%d\n",
+                         clear, mask, into);
+            } else if (into == clear && into != mask) {
+                snprintf(text.data(), sizeof text,
+                         "\tvpternlogd\t$184, %%zmm%d, %%zmm%d, %%zmm%d\n", set,
+                         mask, into);
+            } else {
+                if (into != mask) {
+                    snprintf(text.data(), sizeof text,
+                             "\tvmovdqa64\t%%zmm%d, %%zmm%d\n", mask, into);
+                    x64_vir_text_append(context, text.data());
+                }
+                snprintf(text.data(), sizeof text,
+                         "\tvpternlogd\t$202, %%zmm%d, %%zmm%d, %%zmm%d\n",
+                         clear, set, into);
+            }
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        if (i->type == vir::Type::I64x4) {
+            snprintf(text.data(), sizeof text,
+                     "\tvandps\t%%ymm%d, %%ymm%d, %%ymm14\n"
+                     "\tvandnps\t%%ymm%d, %%ymm%d, %%ymm15\n"
+                     "\tvorps\t%%ymm14, %%ymm15, %%ymm%d\n",
+                     set, mask, clear, mask, into);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\tmovaps %%xmm%d, %%xmm15\n"
                  "\tpand %%xmm%d, %%xmm14\n\tpandn %%xmm%d, %%xmm15\n\tpor "

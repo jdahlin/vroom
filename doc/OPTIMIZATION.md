@@ -208,7 +208,10 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the x86-64 target's own, after `join-blocks`): the elementwise max and min as `pmaxsw` and
    `pminsw`, `x + (y - z)` on integer lanes as `(x + y) - z` with z's load behind the sum (each
    load a memory operand), `pand` with all ones dropped, a shift by a constant vector count
-   by an immediate.
+   by an immediate, and with AVX-512 a blend by the mask of
+   a compare's lanes as a choice by their bits (`vbitsel`, one `vpternlogd`; the lanes
+   may be tested by their sign alone, `vpmovd2m`'s bits), a broadcast of a constant as
+   a constant vector.
 8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.

@@ -359,6 +359,10 @@ VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                bool *count);
 /* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256
    and permvarsf256, 3 extract128i256, 0 otherwise */
+VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
+                                   X86Operator *out);
+VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
+                                  X86Operator *out);
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);
 VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that

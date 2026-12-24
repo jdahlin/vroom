@@ -13,7 +13,8 @@
  * MATCH: over_255: vpmulhuw\s
  * MATCH: over_16: vpsrld\s+\$4, %zmm0, %zmm0
  * MATCH: remainder_16: vpand[dq]?\s
- * MATCH: fused: vfmadd231ps\s
+ * MATCH: fused: vfmadd213ps\s
+ * NO-MATCH: fused: vmov
  * MATCH: root: vsqrtps\s+%zmm0, %zmm0
  * MATCH: copied_128: vmovdqu64\s
  * NO-MATCH: over_256: div

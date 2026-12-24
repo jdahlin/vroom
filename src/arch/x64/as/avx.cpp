@@ -893,6 +893,22 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
              .w = 0,
              .imm = 0,
              .d = 0},
+            {.n = "vfmadd132ps",
+             .pp = 1,
+             .map = 2,
+             .op = 0x98,
+             .form = 0,
+             .w = 0,
+             .imm = 0,
+             .d = 0},
+            {.n = "vfmadd213ps",
+             .pp = 1,
+             .map = 2,
+             .op = 0xa8,
+             .form = 0,
+             .w = 0,
+             .imm = 0,
+             .d = 0},
             {.n = "vfmadd231ps",
              .pp = 1,
              .map = 2,
@@ -1690,6 +1706,13 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .prefix = 2,
      .w = 0,
      .tuple = 32},
+    {.name = "vcvttpd2udq",
+     .form = as::NarrowFrom,
+     .map = 1,
+     .opcode = 0x78,
+     .prefix = 0,
+     .w = 1,
+     .tuple = 64},
     {.name = "vcvttpd2dq",
      .form = as::NarrowFrom,
      .map = 1,
@@ -1982,6 +2005,20 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .map = 1,
      .opcode = 0x5d,
      .prefix = 0,
+     .w = 0,
+     .tuple = 64},
+    {.name = "vfmadd132ps",
+     .form = as::Binary,
+     .map = 2,
+     .opcode = 0x98,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 64},
+    {.name = "vfmadd213ps",
+     .form = as::Binary,
+     .map = 2,
+     .opcode = 0xa8,
+     .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vfmadd231ps",
@@ -3417,7 +3454,9 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     case as::CountShift:
         return x64_vector_or_memory(rm, 16);
     case as::Widen:
-        return bytes == 64 && x64_vector_or_memory(rm, 32);
+        /* (tuple: the operand's bytes in the widest form) */
+        f->tuple = bytes / 2;
+        return bytes > 16 && x64_vector_or_memory(rm, bytes / 2);
     case as::NarrowFrom:
         return x64_vector_or_memory(rm, bytes);
     case as::Insert:

@@ -878,6 +878,8 @@ class Emitter
     /* a builtin that is one x86 operator on its operands */
     Value dot_call(const SemanticNode &n, const ::codegen::X86Operator &op,
                    Optional<const Address &> into);
+    Value mixed_call(const SemanticNode &n, const ::codegen::X86Operator &op,
+                     Optional<const Address &> into);
     Value operator_call(const SemanticNode &n, const ::codegen::X86Operator &op,
                         Optional<const Address &> into);
     /* x = the operator code of the vectors at first and second */

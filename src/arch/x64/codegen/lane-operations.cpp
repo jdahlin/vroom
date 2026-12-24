@@ -653,18 +653,28 @@ bool LaneOperations::plan_convert(Steps &steps, uint32_t lanes, Scalar from,
         }
         if (in < 4 && !resize(steps, lanes, in, 4, scalar_is_signed(from)))
             return false;
-        if (from == Scalar::U32)
-            return lanes == 16 && to == Scalar::F32 &&
-                   add_step(steps, "cvtudq2ps", 64);
+        if (from == Scalar::U32) {
+            /* (AVX-512's at every width: a processor with its byte
+               instructions, whole registers here, has the VL forms too) */
+            if (integer_bytes < 64 || lanes * out < 32)
+                return false;
+            if (to == Scalar::F64)
+                return add_step(steps, "cvtudq2pd", lanes * 8);
+            return add_step(steps, "cvtudq2ps", lanes * 4);
+        }
         if (to == Scalar::F64)
             return add_step(steps, "cvtdq2pd", lanes * 8);
         return add_step(steps, "cvtdq2ps", lanes * 4);
     }
     if (out == 8)
         return false;
-    if (to == Scalar::U32)
-        return lanes == 16 && from == Scalar::F32 &&
-               add_step(steps, "cvttps2udq", 64);
+    if (to == Scalar::U32) {
+        if (integer_bytes < 64 || lanes * in < 32)
+            return false;
+        if (from == Scalar::F64)
+            return add_step(steps, "cvttpd2udq", lanes * 4);
+        return add_step(steps, "cvttps2udq", lanes * 4);
+    }
     const char *mnemonic = "cvttps2dq";
     if (from == Scalar::F64)
         mnemonic = "cvttpd2dq";

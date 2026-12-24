@@ -506,7 +506,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 73 | `vseries` | integer V | - | - | - | P | Lanes 0, 1, 2, ... |
 | 74 | `vicmp.cc` | integer V | V | V | - | P | `icmp`'s codes per lane: -1 or 0 |
 | 75 | `vfcmp.cc` | integer V | F(V) | F(V) | - | P | `fcmp`'s codes per lane: -1 or 0 |
-| 76 | `vbitsel` | V | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
+| 76 | `vbitsel` | V, or `i64x4`/`i64x8` where the target has them | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
 | 77 | `vs2f` | float V | I(V) | - | - | P,F | Signed lanes to float of the same width |
 | 78 | `vrev` | V | V | - | - | P | The lanes in reverse order |
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |

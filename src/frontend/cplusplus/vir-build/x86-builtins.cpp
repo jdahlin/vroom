@@ -138,6 +138,56 @@ Value Emitter::dot_call(const SemanticNode &n, const ::codegen::X86Operator &op,
     return out.at;
 }
 
+/* a builtin whose vectors are of several widths, a compare to a mask, or a
+   vector of any value */
+Value Emitter::mixed_call(const SemanticNode &n,
+                          const ::codegen::X86Operator &op,
+                          Optional<const Address &> into)
+{
+    using Kind = ::codegen::X86Operator::Kind;
+    NodeList items = a.semantics.nodes(builtin_operands(n).first);
+    std::array<Address, 2> x;
+    std::array<Value, 2> v;
+    if (op.kind == Kind::Gather) {
+        v[1] = value(items[1]);
+        if (!v[1] || !materialize(items[2], x[0]))
+            return {};
+        v[0] = b->load_vector(
+            x[0].at, integer_vector(a.size_of_type(node(items[2]).type)),
+            x[0].align);
+    }
+    for (uint32_t i = 0; i < op.operands; i++)
+        if (!materialize(items[i], x[i]))
+            return {};
+    for (uint32_t i = 0; i < op.operands; i++)
+        v[i] = b->load_vector(
+            x[i].at, integer_vector(a.size_of_type(node(items[i]).type)),
+            x[i].align);
+    if (op.operands == 1)
+        v[1] = v[0];
+    if (!in_memory(n.type))
+        return b->x86(vir::Type::I32, v[0], v[1], op.code);
+    const vir::Type type = integer_vector(a.size_of_type(n.type));
+    Address out;
+    if (into && into->align >= 8)
+        out = *into;
+    else
+        out = temporary_object(n.type);
+    Value made;
+    if (op.kind == Kind::Zero)
+        made = b->splat_lanes(type, b->integer(vir::Type::I64, 0));
+    else if (op.kind == Kind::Gather)
+        made = b->x86_gather(type, v[0], v[1], op.code);
+    else
+        made = b->x86(type, v[0], v[1], op.code);
+    b->store_vector(out.at, made, out.align);
+    if (into && into->at.id != out.at.id) {
+        copy_object(*into, out, n.type);
+        return into->at;
+    }
+    return out.at;
+}
+
 Value Emitter::operator_call(const SemanticNode &n,
                              const ::codegen::X86Operator &op,
                              Optional<const Address &> into)
@@ -147,6 +197,9 @@ Value Emitter::operator_call(const SemanticNode &n,
     NodeList items = a.semantics.nodes(operands.first);
     if (op.kind == Kind::Dot)
         return dot_call(n, op, into);
+    if (op.kind == Kind::Mixed || op.kind == Kind::Gather ||
+        op.kind == Kind::Zero)
+        return mixed_call(n, op, into);
     std::array<Address, 2> x;
     uint32_t vectors = op.operands;
     if (op.kind == Kind::Count)

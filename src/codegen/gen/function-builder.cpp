@@ -926,6 +926,12 @@ Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,
     return emit<vir::Op::X86Dot>(t, flag, a, b, c);
 }
 
+Value FunctionBuilder::x86_gather(vir::Type t, Value indices, Value base,
+                                  uint32_t code)
+{
+    return emit<vir::Op::X86Gather>(t, 0, indices, base, code);
+}
+
 FunctionBuilder::Words FunctionBuilder::shift_words(bool left, bool is_signed,
                                                     Words x, Value count)
 {

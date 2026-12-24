@@ -30,6 +30,10 @@ struct X86Operator {
         Count,  /* ... the second operand a shift count */
         Scalar, /* one 16-byte vector to a general register */
         Dot,    /* vir::Op::X86Dot, its flag in code, of three operands */
+        Mixed,  /* operands of their own widths, the result a vector of another
+                   or the bits of a mask in an integer */
+        Gather, /* argument 2 the indices, 1 the address they count from */
+        Zero,   /* no operand: a vector of any value, zero here */
     };
     uint32_t code = 0;
     Kind kind = Kind::None;

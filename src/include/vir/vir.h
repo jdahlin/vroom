@@ -107,6 +107,9 @@ static inline vir::Type type_vector_integer(vir::Type ty)
     if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
         return vir::Type::I64x2;
     }
+    if (ty == vir::Type::I64x4 || ty == vir::Type::I64x8) {
+        return ty;
+    }
     return vir::Type::Void;
 }
 static inline vir::Type type_vector_float(vir::Type ty)

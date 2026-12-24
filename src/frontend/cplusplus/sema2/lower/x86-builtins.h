@@ -44,6 +44,8 @@ class X86Builtins
                   Optional<Value> into);
     Value dot_operator(Expression e, const ::codegen::X86Operator &op,
                        Optional<Value> into);
+    Value mixed_operator(Expression e, const ::codegen::X86Operator &op,
+                         Optional<Value> into);
     Value machine_operator(Expression e, const ::codegen::X86Operator &op,
                            Optional<Value> into);
     bool blend_bytes(Expression e, Value to);
