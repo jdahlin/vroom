@@ -203,8 +203,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-90 [R] arm64 expands pseudo-instructions twice**, for `-S` (`arch/a64/codegen/print.cpp`) and for `-c` (`obj.cpp`),
   against the decision on target tables (doc/DECISIONS.md).
 - [ ] **R24-91 No recorded speed of the C++ front end**: the script that measured it is gone.
-- [ ] **R24-97 [P] The default C++ analysis refuses `m ? a : b` on vectors of `__int128`**, also when `m` is a comparison,
-  which compiled until the conditional became a select of its own (`Emitter::vector_select`).
 - [ ] **R24-64 `src/diag/` below the preprocessor**: a source-map interface in place of `frontend/pp/pp-internal.h`, and the
   assembler, linker and driver reporting through it (doc/DECISIONS.md).
 - [ ] **R24-65 One registry for the test aids read from the environment** (doc/DECISIONS.md).

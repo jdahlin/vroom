@@ -917,9 +917,10 @@ class Emitter
                       PreprocessingOpOrPunc op, SemanticIndex operand);
     bool vector_select(const Address &x, QualifiedType t,
                        const SemanticNode &n);
-    bool vector_select_registers(const Address &x, const Address &mask,
+    bool lanes_are_masks(const SemanticNode &n) const;
+    bool vector_select_registers(const Address &x, Address mask,
                                  QualifiedType mask_type,
-                                 ::codegen::gen::Compare chosen, Scalar lane,
+                                 Optional<Compare> chosen, Scalar lane,
                                  const Address &first, const Address &second);
     bool vector_builtin(const Address &x, QualifiedType t,
                         const SemanticNode &n);

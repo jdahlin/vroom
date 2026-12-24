@@ -898,33 +898,66 @@ bool Emitter::elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
     return *mnemonic && ::codegen::x64_operator_named(mnemonic, -1, &code);
 }
 
-/* x = the lanes of first where mask's, as `lane`s, are `chosen` to zero, else
-   second's, in whole registers: by the bits, y ^ ((x ^ y) & m); false, with
-   nothing built: not with the function's instructions */
-bool Emitter::vector_select_registers(const Address &x, const Address &mask,
-                                      QualifiedType mask_type, Compare chosen,
-                                      Scalar lane, const Address &first,
+/* whether each lane of the vector n is 0 or all ones whatever it is made of:
+   a comparison, and the logic of such */
+bool Emitter::lanes_are_masks(const SemanticNode &n) const
+{
+    if (!vector(n.type))
+        return false;
+    auto op = preprocessing_op_or_punc_primary(n.operator_token());
+    if (n.kind == SemanticNode::Kind::Unary)
+        return op == PreprocessingOpOrPunc::Exclamation ||
+               (op == PreprocessingOpOrPunc::Tilde &&
+                lanes_are_masks(
+                    node(n.as<SemanticNode::Kind::Unary>().operand())));
+    if (n.kind != SemanticNode::Kind::Binary)
+        return false;
+    if (lane_comparison(op))
+        return true;
+    auto binary = n.as<SemanticNode::Kind::Binary>();
+    return (op == PreprocessingOpOrPunc::Ampersand ||
+            op == PreprocessingOpOrPunc::Bar ||
+            op == PreprocessingOpOrPunc::Caret) &&
+           lanes_are_masks(node(binary.left())) &&
+           lanes_are_masks(node(binary.right()));
+}
+
+/* x = the bits of first where mask's are set, else second's, in whole
+   registers: (first & mask) | (second & ~mask), which VIR's passes know as one
+   choice.  `chosen`: the lanes chosen by are those of `mask` that are so to
+   zero.  False, with nothing built: not with the function's instructions */
+bool Emitter::vector_select_registers(const Address &x, Address mask,
+                                      QualifiedType mask_type,
+                                      Optional<Compare> chosen, Scalar lane,
+                                      const Address &first,
                                       const Address &second)
 {
     uint64_t size = a.size_of_type(mask_type);
     if (r.target != vir::Target::X8664linux || size < 8 || size % 4 != 0)
         return false;
+    uint64_t count = size / ::codegen::gen::scalar_size(lane);
     auto operations = lane_operations();
-    Address bits = temporary_object(mask_type);
-    ::codegen::gen::LaneOperand zero;
-    zero.every = constant(lane, 0);
-    if (!operations.compare(lane_operand(bits), chosen, lane,
-                            record(mask_type).bound, lane_operand(mask), zero))
-        return false;
-    Address differ = temporary_object(mask_type);
-    uint64_t words = size / 4;
-    return operations.binary(lane_operand(differ), Binary::Xor, Scalar::I32,
-                             words, lane_operand(first),
-                             lane_operand(second)) &&
-           operations.binary(lane_operand(differ), Binary::And, Scalar::I32,
-                             words, lane_operand(differ), lane_operand(bits)) &&
-           operations.binary(lane_operand(x), Binary::Xor, Scalar::I32, words,
-                             lane_operand(second), lane_operand(differ));
+    if (chosen) {
+        Address bits = temporary_object(mask_type);
+        ::codegen::gen::LaneOperand zero;
+        zero.every = constant(lane, 0);
+        if (!operations.compare(lane_operand(bits), *chosen, lane, count,
+                                lane_operand(mask), zero))
+            return false;
+        mask = bits;
+    }
+    ::codegen::gen::LaneOperand ones;
+    ones.every = constant(lane, ~uint64_t{0});
+    Address kept = temporary_object(mask_type);
+    Address clear = temporary_object(mask_type);
+    return operations.binary(lane_operand(kept), Binary::And, lane, count,
+                             lane_operand(first), lane_operand(mask)) &&
+           operations.binary(lane_operand(clear), Binary::Xor, lane, count,
+                             lane_operand(mask), ones) &&
+           operations.binary(lane_operand(clear), Binary::And, lane, count,
+                             lane_operand(clear), lane_operand(second)) &&
+           operations.binary(lane_operand(x), Binary::Or, lane, count,
+                             lane_operand(kept), lane_operand(clear));
 }
 
 /* [ext:gnu_vector_size] c ? a : b lane by lane.  [impl.clang]: a lane of an
@@ -940,15 +973,18 @@ bool Emitter::vector_select(const Address &x, QualifiedType t,
         if (!vector_operand(items[k], from[k]))
             return false;
     uint64_t size = a.size_of_type(t);
-    bool by_sign = record(mask_type).kind == Type::Kind::ExtVector;
-    Compare chosen = Compare::Ne;
-    if (by_sign)
-        chosen = Compare::Lt;
-    /* (packed bits: each byte is its lanes' mask) */
-    bool packed = bool_vector(mask_type);
     uint64_t step = 1;
-    if (!packed)
+    bool by_sign = record(mask_type).kind == Type::Kind::ExtVector;
+    Optional<Compare> chosen;
+    /* (packed bits: each byte is its lanes' mask) */
+    if (!bool_vector(mask_type)) {
         step = a.size_of_type(record(mask_type).operand);
+        if (!lanes_are_masks(node(items[0]))) {
+            chosen = Compare::Ne;
+            if (by_sign)
+                chosen = Compare::Lt;
+        }
+    }
     if (step > 8)
         return refuse("a conditional on a vector of __int128");
     Scalar lane = Scalar::I64;
@@ -958,14 +994,14 @@ bool Emitter::vector_select(const Address &x, QualifiedType t,
         lane = Scalar::I16;
     else if (step == 4)
         lane = Scalar::I32;
-    if (!packed && vector_select_registers(x, from[0], mask_type, chosen, lane,
-                                           from[1], from[2]))
+    if (vector_select_registers(x, from[0], mask_type, chosen, lane, from[1],
+                                from[2]))
         return true;
     for (uint64_t i = 0; i * step < size; i++) {
         Value mask = load_lane(from[0], lane, i);
-        if (!packed)
+        if (chosen)
             mask = lane_mask(
-                b->compare(chosen, mask, constant(lane, 0), by_sign), lane);
+                b->compare(*chosen, mask, constant(lane, 0), by_sign), lane);
         Value first = load_lane(from[1], lane, i);
         Value second = load_lane(from[2], lane, i);
         b->store({.address = b->offset(x.at, static_cast<int64_t>(i * step)),
