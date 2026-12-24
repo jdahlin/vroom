@@ -63,6 +63,7 @@ access-nonpublic-base-from-nested-and-derived	compiles
 access-of-name-used	compiles
 access-overload-set	compiles
 address-argument-deferred-member	compiles
+address-of-automatic-equal	compiles
 address-of-set-partial-ordering	compiles
 address-pack-and-template-bases	compiles
 address_of_temporary	compiles
