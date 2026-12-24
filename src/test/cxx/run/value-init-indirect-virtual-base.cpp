@@ -2,10 +2,10 @@
    {} calls its constructor, which places the base */
 #include <stdio.h>
 struct VB { int v; };
-struct Base : virtual VB { long l; };
+struct Base : virtual VB { long long l; };
 struct A : Base { int x; };
-struct M : Base { long q; M() {} };
-struct D : virtual VB { long l; int x; };
+struct M : Base { long long q; M() {} };
+struct D : virtual VB { long long l; int x; };
 #define O(p, q) (int)((char *)&(p) - (char *)&(q))
 int off(A *p) { return O(p->v, *p); } int off(Base *p) { return O(p->v, *p); }
 int main() {

@@ -21,7 +21,10 @@ template <> constexpr int twice(int v)
     return 2 * v;
 }
 static_assert(twice(4) == 8);
-alignas(1 << 16) int aligned = 7;
+struct alignas(1 << 16) Far {
+};
+static_assert(alignof(Far) == 1 << 16);
+alignas(1 << 12) int aligned = 7;
 
 int main()
 {
@@ -29,6 +32,6 @@ int main()
     printf("%zu %zu %zu %zu\n", sizeof(Small), sizeof(Signed), sizeof(Word),
            sizeof(Holds));
     printf("%d %d %d %d\n", h.a, h.b, h.c, twice(21));
-    printf("%d %d\n", int((unsigned long)&aligned % (1 << 16)), aligned);
+    printf("%d %d\n", int((__UINTPTR_TYPE__)&aligned % (1 << 12)), aligned);
     return 0;
 }

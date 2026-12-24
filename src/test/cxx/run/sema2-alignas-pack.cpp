@@ -17,12 +17,12 @@ template <class... T> struct Outer {
         U u;
     };
 };
-static_assert(alignof(Outer<int, long>::Inner<char>) == 8);
+static_assert(alignof(Outer<int, long long>::Inner<char>) == 8);
 
-template <class... T> unsigned long local()
+template <class... T> __UINTPTR_TYPE__ local()
 {
     alignas(T...) char c = 1;
-    return reinterpret_cast<unsigned long>(&c) % 16 + (c - 1);
+    return reinterpret_cast<__UINTPTR_TYPE__>(&c) % alignof(long double) + (c - 1);
 }
 
 typedef float V __attribute__((ext_vector_type(4)));

@@ -43,7 +43,7 @@ template <class T> struct Tuple {
 };
 template <int... V> constexpr Tuple made{[](int x) { return x + (V + ...); }};
 template <class T> Tuple listed = {T(3)};
-template <> Tuple listed<char> = {4L};
+template <> Tuple listed<char> = {4LL};
 
 template <class> void f()
 {

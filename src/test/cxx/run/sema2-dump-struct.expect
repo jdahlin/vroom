@@ -14,7 +14,10 @@ A {
     const char * s = "text"
     void * vp = (nil)
   }
-  int x : 3 = -2
+  Bits bits = {
+    int x : 3 = -2
+    long long ll : 40 = -14
+  }
   unsigned int u = 7
   E e = 0
   EC ec = 3
@@ -30,7 +33,6 @@ A {
   }
   const wchar_t * w = "wide"
   unsigned long ul = 13
-  long long ll : 40 = -14
 }
 A {
   Base {
@@ -47,7 +49,10 @@ A {
     const char * s = "text"
     void * vp = (nil)
   }
-  int x : 3 = -2
+  Bits bits = {
+    int x : 3 = -2
+    long long ll : 40 = -14
+  }
   unsigned int u = 7
   E e = 0
   EC ec = 3
@@ -63,7 +68,6 @@ A {
   }
   const wchar_t * w = "wide"
   unsigned long ul = 13
-  long long ll : 40 = -14
 }
 VB {
   int v = 3

@@ -21,7 +21,7 @@ static_assert(callable<decltype(constrained<true>())>);
 static_assert(!callable<decltype(constrained<false>())>);
 
 long double operator""_twice(long double v) { return v * 2; }
-int operator""_length(const char *, unsigned long n) { return (int)n; }
+int operator""_length(const char *, decltype(sizeof 0) n) { return (int)n; }
 
 int sum(const int *p, int n)
 {

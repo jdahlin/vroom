@@ -57,14 +57,14 @@ template <class T> struct Named::Of<T *> {
 int main()
 {
     typedef Kept<char> K;
-    typedef Kept<long> L;
+    typedef Kept<long long> L;
     printf("%d %d %d %d %d\n", K::Inner<int>::which(),
-           K::Inner<char *>::which(), K::Inner<long *>::which(),
-           L::Inner<long *>::which(), K::Inner<char **>::which());
+           K::Inner<char *>::which(), K::Inner<long long *>::which(),
+           L::Inner<long long *>::which(), K::Inner<char **>::which());
     printf("%d %d %d %d\n", K::value<int>, K::value<char *>,
-           K::value<long *>, L::value<long *>);
+           K::value<long long *>, L::value<long long *>);
     printf("%d %d %d %d\n", K::call<int>(), K::call<char *>(),
-           K::call<long *>(), L::call<long *>());
+           K::call<long long *>(), L::call<long long *>());
     printf("%d %d\n", K::stored<char>, K::stored<int>);
     Outer::E<char>::F<short> f;
     Outer::E<int>::F<short> g;
