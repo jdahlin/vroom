@@ -54,12 +54,14 @@ class OverloadResolution
         : context(context), at(at), name(name), arguments(arguments),
           candidates(context.scratch), ranking(context),
           assignments(context.deductions_failed_by_assignment),
+          diagnosed(context.constraints_on_diagnosed),
           explained(context.false_assignments.size())
     {
     }
     ~OverloadResolution()
     {
         context.deductions_failed_by_assignment = assignments;
+        context.constraints_on_diagnosed = diagnosed;
         if (context.false_assignments.size() > explained)
             context.false_assignments.truncate(explained);
     }
@@ -274,8 +276,9 @@ class OverloadResolution
     ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
     /* context.deductions_failed_by_assignment before the candidates were
-       gathered, and the size of context.false_assignments */
-    uint32_t assignments, explained;
+       gathered, constraints_on_diagnosed then, and the size of
+       context.false_assignments */
+    uint32_t assignments, diagnosed, explained;
 };
 
 /* [expr.ass]/1: = and the compound assignment operators */

@@ -2843,7 +2843,8 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
             parts.other = true;
         return parts;
     }
-    if (DecltypeSpecifier::accepts(e.kind())) {
+    if (DecltypeSpecifier::accepts(e.kind()) ||
+        PlaceholderTypeSpecifier::accepts(e.kind())) {
         parts.decltype_specifier = e;
         return parts;
     }
@@ -2895,6 +2896,11 @@ template <typename Out> void base_specifiers(BaseClause clause, Out *out)
         out->append(base_specifier_parts(one));
         return;
     }
+    for (SyntaxElement e : clause.elements())
+        if (e.is(SyntaxKind::PlaceholderTypeSpecifier)) {
+            out->append(base_specifier_parts(e));
+            return;
+        }
     BaseSpecifierList list = clause.base_specifier_list();
     auto in_list = [&](SyntaxRef many) {
         BaseSpecifierParts parts;

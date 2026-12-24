@@ -144,7 +144,13 @@ static Checked return_type_overrides(Context &context, Function f, Class of,
 {
     Type mine = f.return_type();
     Type theirs = overridden.return_type();
-    if (mine == theirs || mine.is_dependent() || theirs.is_dependent())
+    /* (a function that is ill-formed for its placeholder, [dcl.spec.auto]/14:
+       clang takes any known type for it) */
+    bool unknown = theirs.has_placeholder();
+    if (unknown && !mine.has_placeholder())
+        return done;
+    if (!unknown &&
+        (mine == theirs || mine.is_dependent() || theirs.is_dependent()))
         return done;
     auto from = class_indirection(mine);
     auto to = class_indirection(theirs);
@@ -448,10 +454,15 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
         return done;
     if (Checked checked = unconstrained(context, f); !checked)
         return checked;
-    if (f.declared_return_type().has_placeholder())
+    /* (one that is virtual as an overrider has the wrong return type; what
+       overrides this one is checked against it all the same) */
+    if (f.declared_return_type().has_placeholder() && virtuals.virtual_) {
+        f.mark_virtual(context, of, static_cast<bool>(virtuals.final_),
+                       static_cast<bool>(virtuals.pure));
         return context.ill_formed(id, "dcl.spec.auto",
                                   "function with deduced return type cannot "
                                   "be virtual");
+    }
     if (Checked checked = overrides(context, f, of, virtuals.deleted_body);
         !checked)
         return checked;

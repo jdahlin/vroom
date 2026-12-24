@@ -360,6 +360,18 @@ static bool none_takes(Context &context, const LookupResult &found,
     return !found.empty();
 }
 
+/* [dcl.spec.auto]/12: `t` is a function template whose return type its own
+   definition, not at its end yet, deduces: a recursive call in it is the
+   instantiation's to resolve ([impl.clang]) */
+static bool within_its_deduction(Context &context, Optional<Template> t)
+{
+    if (!t || !t->pattern())
+        return false;
+    auto pattern = t->pattern()->as_function();
+    auto in = context.enclosing_function();
+    return pattern && in && *in == *pattern && pattern->has_undeduced_return();
+}
+
 /* [temp.dep]/1: overload resolution of a call of `found` is the
    instantiation's: an argument is type-dependent, or a function's return
    type is deduced from a templated body ([dcl.spec.auto]/12), or its
@@ -385,7 +397,8 @@ bool ExpressionRules::waits_for_instantiation(
             /* ([namespace.udecl]/20: what a dependent base has of it) */
             decides = true;
         } else {
-            decides = decides || instantiation_decides(d.as_template());
+            decides = decides || instantiation_decides(d.as_template()) ||
+                      within_its_deduction(context, d.as_template());
         }
     return decides || ranking.waits() || told_apart_by_heads(found) ||
            none_takes(context, found, arguments);

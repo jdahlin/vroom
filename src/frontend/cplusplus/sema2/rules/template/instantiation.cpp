@@ -531,6 +531,8 @@ Checked TemplateRules::define(Enumeration used)
 
 Checked TemplateRules::define(Variable used)
 {
+    if (used.specialization() && used.is_defined())
+        return initialized_late(used, used.where());
     if (used.specialization())
         return define_specialization(used);
     Optional<Declaration> from = used.instantiated_from();

@@ -187,6 +187,12 @@ void Function::deduce_return_type(Context &context, Type deduced)
     record.return_type = deduced.stored();
 }
 
+void Function::know_return_type(Context &context, Type written)
+{
+    deduce_return_type(context, written);
+    mutable_record(context).return_known = true;
+}
+
 void Function::mark_defaulted_comparison(Context &context, bool first)
 {
     context.get_declaration(*this).defined = true;

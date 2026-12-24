@@ -432,18 +432,48 @@ Analysed<Variable> TemplateRules::variable_specialization(
         copied.append(argument);
     CheckedSpan<const TemplateArgument> kept(copied.data(), copied.size());
     Specializations published(context);
-    if (auto made = published.find(of, kept))
-        return *made->declaration().as_variable();
+    if (auto found = published.find(of, kept)) {
+        Variable variable = *found->declaration().as_variable();
+        if (!context.within.unevaluated)
+            if (Checked defined = initialized_late(variable, at); !defined)
+                return defined.failure();
+        return variable;
+    }
     if (Checked checked = constraints_hold(of, kept, at); !checked)
         return checked.failure();
+    uint32_t errors = context.errors();
     auto made = instantiate_variable(of, kept, at);
-    if (!made && made.failure().why == Failure::Diagnosed &&
-        context.instantiation_depth < backtrace_limit)
+    if (!made && context.errors() != errors &&
+        context.instantiation_depth < backtrace_limit) {
+        /* (an error that was reported is no substitution failure) */
+        Diagnostics::Reported reported(context);
         context.note(at,
                      "in instantiation of variable template specialization "
                      "'{}' requested here",
                      of.name());
+    }
     return made;
+}
+
+/* [temp.inst]/7: "Unless a variable template specialization is an explicit
+   specialization or an explicitly instantiated ... specialization, the
+   variable template specialization is implicitly instantiated when it is
+   referenced in a context that requires a variable definition to exist or if
+   the existence of the definition affects the semantics of the program": one
+   an unevaluated operand named first, `at` the place that needs it */
+Checked TemplateRules::initialized_late(Variable used, Location at)
+{
+    if (used.instantiation() != Instantiation::Used || used.initializer() ||
+        !used.specialization())
+        return done;
+    Checked defined = define_specialization(used);
+    if (!defined && defined.failure().why == Failure::Diagnosed &&
+        context.instantiation_depth < backtrace_limit)
+        context.note(at,
+                     "in instantiation of variable template specialization "
+                     "'{}' requested here",
+                     used.name());
+    return defined;
 }
 
 /* ... not made yet, its arguments satisfying the constraints */
@@ -522,6 +552,13 @@ Analysed<Variable> TemplateRules::instantiate_variable(
              .at = made.where()});
         if (!pattern.initializer())
             return made;
+    }
+    /* (what an unevaluated operand names needs no definition: a constant
+       evaluation that reads it asks for the initializer) */
+    if (context.within.unevaluated && !converted && pattern.initializer() &&
+        !pattern.type().as_array()) {
+        published.instantiation(made, Instantiation::Used);
+        return made;
     }
     Checked defined = done;
     if (converted)
@@ -608,9 +645,14 @@ Checked TemplateRules::initialized(Variable made, Expression value, Location at)
 Checked TemplateRules::define_specialization(Variable used)
 {
     Optional<Declaration> from = used.instantiated_from();
-    if (used.is_defined() || used.explicitly() == Explicitly::Specialized ||
-        !from || !from->is_defined() || !used.specialization())
+    bool named_only =
+        used.instantiation() == Instantiation::Used && !used.initializer();
+    if ((used.is_defined() && !named_only) ||
+        used.explicitly() == Explicitly::Specialized || !from ||
+        !from->is_defined() || !used.specialization())
         return done;
+    if (named_only)
+        Specializations(context).instantiation(used, Instantiation::Defining);
     Variable pattern = *from->as_variable();
     Template of = used.specialization()->of();
     OwnedArray<TemplateArgument> kept;
@@ -629,7 +671,8 @@ Checked TemplateRules::define_specialization(Variable used)
     }
     Substitution substitution(context, pattern.where(), own.depth(), arguments);
     (void)enclose(of, substitution);
-    context.define_variable(used, used.where(), used.is_inline());
+    if (!used.is_defined())
+        context.define_variable(used, used.where(), used.is_inline());
     if (used.initializer())
         return done;
     return initialize_instance(used, pattern, substitution, used.where());

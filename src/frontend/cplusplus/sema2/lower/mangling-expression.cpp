@@ -495,6 +495,12 @@ void Mangler::base_unresolved_name(Name name)
 void Mangler::dependent(Expression e)
 {
     uint8_t op = e.dependent_operator();
+    /* (the conjunct no one wrote) */
+    if (e.dependent_form() == DependentForm::Logical &&
+        e.operand(0).is_implied_requirement()) {
+        expression(e.operand(1));
+        return;
+    }
     switch (e.dependent_form()) {
     case DependentForm::Binary:
         writer.write(operator_of(static_cast<BinaryOperator>(op)));

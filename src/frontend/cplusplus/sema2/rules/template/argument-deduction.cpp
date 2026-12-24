@@ -611,6 +611,13 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     ParameterList parameters = function.parameters();
     if (parameters.variadic() != declared.variadic())
         return Optional<Function>();
+    /* [dcl.spec.auto]/13: "Redeclarations or specializations of a function
+       or function template with a declared return type that uses a
+       placeholder type shall also use that placeholder, not a deduced
+       type." */
+    if (returns && function.declared_return_type().has_placeholder() !=
+                       returns->has_placeholder())
+        return Optional<Function>();
     ScratchFrame<Deduced> deduced(context.scratch);
     if (!specified_arguments(of, specified, deduced))
         return Optional<Function>();
@@ -656,22 +663,55 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
 bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
                                           ScratchFrame<Deduced> &deduced)
 {
-    for (uint32_t i = 0; i < set.overload_count(); i++)
-        if (set.overload(i).as_template())
-            return true;
     Type p = parameter;
     if (auto reference = p.as_reference())
         p = reference->referred();
     else if (!p.as_array())
         p = p.unqualified();
     bool to_function = static_cast<bool>(p.as_function_type());
+    /* [temp.deduct.call]/6.1: "If the argument is an overload set containing
+       one or more function templates, the parameter is treated as a
+       non-deduced context"; [impl.clang]: of a template-id for a parameter
+       that is of a function, each specialization its arguments give is
+       tried */
+    Type function_like = p;
+    if (auto pointer = p.as_pointer())
+        function_like = pointer->pointee();
+    else if (auto member = p.as_member_pointer())
+        function_like = member->member_type();
+    bool each_specialization = set.overload_arguments().has_value() &&
+                               function_like.as_function_type().has_value();
+    OwnedArray<TemplateArgument> specified;
+    if (each_specialization)
+        for (TemplateArgument argument :
+             context.specialization(*set.overload_arguments()).arguments())
+            specified.append(argument);
+    OwnedArray<Function> functions;
+    for (uint32_t i = 0; i < set.overload_count(); i++) {
+        Optional<Function> f = set.overload(i).as_function();
+        if (!f) {
+            if (!each_specialization)
+                return true;
+            auto made = TemplateRules(context).addressed_specialization(
+                *set.overload(i).as_template(), none_value,
+                {specified.data(), specified.size()}, set.where());
+            if (!made || !*made)
+                continue;
+            f = *made;
+        }
+        /* ([dcl.spec.auto]/11: its type is known once it is defined) */
+        if (f->has_undeduced_return())
+            if (Checked defined = TemplateRules(context).define(*f);
+                !defined || f->has_undeduced_return())
+                continue;
+        functions.append(*f);
+    }
     OwnedArray<Deduced> before;
     for (Deduced d : deduced)
         before.append(d);
     OwnedArray<Deduced> only;
     uint32_t matches = 0;
-    for (uint32_t i = 0; i < set.overload_count(); i++) {
-        Function f = *set.overload(i).as_function();
+    for (Function f : functions) {
         auto of = f.object_class();
         /* ([over.over]/4) */
         if (of && !set.overload_address())

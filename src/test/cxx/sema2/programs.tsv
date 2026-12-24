@@ -2466,6 +2466,7 @@ sema2-decltype-result-not-materialized	compiles
 sema2-deduced-member-in-template	compiles
 sema2-deduced-return-member-template	compiles
 sema2-deduced-return-member	compiles
+sema2-deduced-returns	compiles
 sema2-deduced-types	compiles
 sema2-deduction-constraint-names-member	compiles
 sema2-deduction-through-bases	compiles

@@ -938,6 +938,8 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
     if (!attempt.rows.found)
         return attempt.rows.found.failure();
     uint32_t viable_count = attempt.size();
+    if (context.constraints_on_diagnosed != diagnosed)
+        return unexplained(this->none_viable(none_viable, attempt));
     if (!viable_count && !of_guides && !name.is_constructor() &&
         !name.is_operator() && candidates.size() == 1 &&
         !holds(candidates[0].function.satisfied().value_or(

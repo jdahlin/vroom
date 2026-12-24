@@ -400,8 +400,8 @@ SemaCXX/cxx2b-deducing-this-compat.cpp	agree
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	agree
 SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-parsed
 SemaCXX/cxx98-compat.cpp	agree
-SemaCXX/deduced-return-type-cxx14.cpp	not-yet	class.derived
-SemaCXX/deduced-return-type-cxx14.cpp#2	not-yet	class.derived
+SemaCXX/deduced-return-type-cxx14.cpp	agree
+SemaCXX/deduced-return-type-cxx14.cpp#2	agree
 SemaCXX/deduced-return-void.cpp	agree
 SemaCXX/dependent-switch-case.cpp	agree
 SemaCXX/deprecated.cpp	not-yet	ext:gnu_attributes
@@ -616,7 +616,7 @@ SemaTemplate/concepts-inherited-ctor.cpp	agree
 SemaTemplate/concepts-lambda.cpp	not-yet	temp.dep.constexpr
 SemaTemplate/concepts-no-early-substitution.cpp	not-yet	expr.prim.req
 SemaTemplate/concepts-out-of-line-def.cpp	not-yet	temp.expl.spec
-SemaTemplate/concepts-recovery-expr.cpp	not-yet	temp.constr.atomic
+SemaTemplate/concepts-recovery-expr.cpp	agree
 SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.constr.atomic
 SemaTemplate/concepts-using-decl.cpp	agree
 SemaTemplate/concepts.cpp	not-yet	temp.dep.constexpr
@@ -625,7 +625,7 @@ SemaTemplate/constraints.cpp#2	agree
 SemaTemplate/ctad.cpp	not-yet	over.match.class.deduct
 SemaTemplate/cxx1z-fold-expressions.cpp	not-yet	expr.prim.fold
 SemaTemplate/cxx2a-constraint-caching.cpp	agree
-SemaTemplate/cxx2a-constraint-exprs.cpp	wrong
+SemaTemplate/cxx2a-constraint-exprs.cpp	agree
 SemaTemplate/deduction-guide-partial-ordering.cpp	agree
 SemaTemplate/deduction-guide.cpp	not-yet	temp.inst
 SemaTemplate/default-arguments-cxx0x.cpp	agree

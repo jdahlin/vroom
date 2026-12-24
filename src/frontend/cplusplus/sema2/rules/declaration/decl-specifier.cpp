@@ -830,7 +830,7 @@ DeclarationRules::trailing_type(Type specified,
         clause = NoptrAbstractDeclarator(inner).parameters_and_qualifiers();
     auto returns = [&]() -> Analysed<Type> {
         if (!names_parameter(context, abstract))
-            return type_id(written_return, false, named);
+            return type_id(written_return, trailing_placeholder, named);
         auto parameters =
             parameters_and_qualifiers(ParametersAndQualifiers(clause), false);
         if (!parameters)
@@ -840,7 +840,7 @@ DeclarationRules::trailing_type(Type specified,
                 context,
                 *context.parameter_list(*parameters).declarator_scope(),
                 none_value);
-            return type_id(written_return, false, named);
+            return type_id(written_return, trailing_placeholder, named);
         }();
         context.drop_parameters(*parameters);
         return type;

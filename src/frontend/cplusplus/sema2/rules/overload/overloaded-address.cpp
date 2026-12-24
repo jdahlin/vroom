@@ -6,6 +6,7 @@
 #include "overloaded-address.h"
 #include "enable-if.h"
 #include "../../context/expression-nodes.h"
+#include "../declaration/declarations.h"
 #include "../class/access.h"
 #include "../expression/expressions.h"
 #include "../template/constraint-order.h"
@@ -113,6 +114,9 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
         auto f = set.overload(i).as_function();
         if (!f || f->object_class().has_value() != of_object)
             continue;
+        if (f->has_undeduced_return())
+            if (Checked defined = TemplateRules(context).define(*f); !defined)
+                return defined.failure();
         /* (each candidate's exception specification, [impl.clang]) */
         auto type = ExpressionRules(context).needed_type(set.where(), *f);
         if (!type)
@@ -218,6 +222,13 @@ Analysed<Expression> OverloadedAddress::resolved(Expression set, Type target)
     /* [dcl.type.auto.deduct]/4: auto is no target that chooses */
     if (target.has_placeholder())
         return without_target(set);
+    /* ([dcl.spec.auto]/11: the type of each is asked for) */
+    for (uint32_t i = 0; i < set.overload_count(); i++)
+        if (auto f = set.overload(i).as_function())
+            if (Checked deduced =
+                    DeclarationRules(context).return_deduced(set.where(), *f);
+                !deduced)
+                return deduced.failure();
     auto found = chosen(set, target);
     if (!found)
         return found.failure();

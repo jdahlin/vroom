@@ -1318,6 +1318,7 @@ Checked DeclarationRules::non_type_parameter(
         region = context.template_parameter_scope(*parameters);
     Analysed<Type> type = Failed{Failure::Diagnosed};
     Restore<bool> folded(context.alias_folded, false);
+    Restore<bool> trailing(trailing_placeholder, true);
     /* /8: "Types shall not be defined in a template-parameter
        declaration." */
     if (SyntaxElement defined = defined_type(written.decl_specifier_seq()))

@@ -76,7 +76,7 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
 {
     Type returns = *context.enclosing_return_type();
     auto f = context.enclosing_function();
-    if (f && f->declared_return_type().has_placeholder()) {
+    if (f && f->deduces_return()) {
         /* ([over.over]: no target chooses of a set) */
         if (value) {
             auto one = OverloadedAddress(context).settled(*value);

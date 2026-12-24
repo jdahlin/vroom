@@ -659,8 +659,10 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         } else if (k == StandardKeyword::Decltype) {
             /* decltype-specifier :: is a nested-name-specifier
                ([expr.prim.id.qual]): of a declarator's ptr-operator, or of
-               a type-name that is a class's member (P5) */
-            if (at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
+               a type-name that is a class's member (P5); decltype(auto) is
+               no decltype-specifier: what follows it is a declarator */
+            if (!at(StandardKeyword::Auto, 2) &&
+                at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
                 if (facts.has_defining_type_specifier)
                     break;
                 /* decltype-specifier :: type-name: no declarator-id is

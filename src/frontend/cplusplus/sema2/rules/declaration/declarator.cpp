@@ -1429,13 +1429,14 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                                "than a function's");
     SyntaxElement d1 = syntax::declarator_before_parameters(function);
     /* [class.conv.fct]/1: "The type of the conversion function ([dcl.fct]) is
-       "function taking no parameter returning conversion-type-id"." */
-    if (syntax::conversion_declarator_id(d1))
-        return context.ill_formed(written.trailing_return_type(),
-                                  "class.conv.fct",
-                                  "cannot specify any part of a return type "
-                                  "in the declaration of a conversion "
-                                  "function");
+       "function taking no parameter returning conversion-type-id"."
+       (reported; the function is declared all the same, [impl.clang]) */
+    bool conversion = static_cast<bool>(syntax::conversion_declarator_id(d1));
+    if (conversion)
+        context.ill_formed(written.trailing_return_type(), "class.conv.fct",
+                           "cannot specify any part of a return type in the "
+                           "declaration of a conversion function; put the "
+                           "complete type after 'operator'");
     auto parameters = parameters_and_qualifiers(
         function.parameters_and_qualifiers(), declares_function(d1), effects);
     if (!parameters)
@@ -1476,7 +1477,9 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
     if (!meaning)
         return meaning;
     DeclaratorMeaning trailing = *meaning;
-    trailing.trailing_return = true;
+    trailing.trailing_return = !conversion;
+    if (conversion)
+        trailing.conversion_return = *returns;
     trailing.names_constructor =
         SyntaxRef(function).has(SyntaxFact::Constructor);
     trailing.effects.merge(effects);

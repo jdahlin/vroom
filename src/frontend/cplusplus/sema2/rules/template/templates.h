@@ -706,6 +706,7 @@ class TemplateRules
     Checked initialize_instance(Variable made, Variable pattern,
                                 Substitution &substitution, Location at);
     Checked define_specialization(Variable used);
+    Checked initialized_late(Variable used, Location at);
     /* [temp.inst]/3, [temp.friend]: the friends declared elsewhere, or those
        a friend declaration of the class first declares */
     enum class Friends : uint8_t { Elsewhere, DeclaredHere };

@@ -135,6 +135,11 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
                 return resolved(context, found, name, at);
             if (outermost && *outermost == *region)
                 return found;
+            /* ([basic.scope.hiding]/1: one that is ill-formed hides what is
+               around its block all the same) */
+            if (region->is_block())
+                if (auto origin = context.refused(*region, name))
+                    return context.refused_quietly(*origin);
             continue;
         }
         ScratchFrame<Declaration> found(context.scratch);

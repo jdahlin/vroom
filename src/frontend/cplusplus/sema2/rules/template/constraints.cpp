@@ -124,10 +124,18 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     /* [class.access]/1: a member's requires-clause names what the class's
        members may, wherever its satisfaction is asked */
     EnteredScope member(context, made->members());
+    uint32_t errors = context.errors();
+    uint32_t diagnosed = context.constraints_on_diagnosed;
     auto result = substitution.satisfied(*constraint);
+    if (!result && context.errors() != errors)
+        context.note(at,
+                     "while checking constraint satisfaction for function "
+                     "'{}' required here",
+                     f.name());
     if (!result)
         return result.failure();
-    f.set_satisfied(context, *result);
+    if (context.constraints_on_diagnosed == diagnosed)
+        f.set_satisfied(context, *result);
     return holds(*result);
 }
 
@@ -331,8 +339,10 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
     if (member)
         enclosed = *within;
     (void)enclose(enclosed, substitution);
+    uint32_t diagnosed = context.constraints_on_diagnosed;
     auto result = substitution.satisfied(constraint);
-    if (result && !member)
+    /* (nor an answer an error before gave) */
+    if (result && !member && context.constraints_on_diagnosed == diagnosed)
         published.satisfied(of, {asked.data(), asked.size()}, *result);
     return result;
 }
@@ -443,14 +453,18 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
                                   "atomic constraint must be of type 'bool' "
                                   "(found '{}')",
                                   type);
+    uint32_t errors = context.errors();
     auto constant = initialization.constant_value(*value);
     if (!constant)
         return constant.failure();
-    /* [impl.clang]: one that names a variable whose initializer was
-       ill-formed leaves no candidate viable, however many others are */
-    if (!*constant && names_diagnosed(**substituted))
-        return context.not_yet(point, "temp.constr.atomic",
-                               "a constraint on an ill-formed variable");
+    /* (one that names a variable whose initializer is ill-formed: that is
+       the error, or was) */
+    if (!*constant && names_diagnosed(**substituted)) {
+        if (context.errors() != errors)
+            return Failed{Failure::Diagnosed};
+        context.constraints_on_diagnosed++;
+        return Satisfaction::Unsatisfied;
+    }
     if (!*constant)
         return context.ill_formed(leftmost(constraint), "temp.constr.atomic",
                                   "substitution into constraint expression "

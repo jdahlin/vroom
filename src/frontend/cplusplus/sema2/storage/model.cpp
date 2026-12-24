@@ -1175,6 +1175,11 @@ Type Function::declared_return_type() const
     return return_type();
 }
 
+bool Function::deduces_return() const
+{
+    return !record().return_known && declared_return_type().has_placeholder();
+}
+
 bool Function::has_undeduced_return() const
 {
     return !record().declared_return && return_type().has_placeholder();

@@ -729,6 +729,10 @@ class Context : public Diagnostics
        unsatisfied by assignment, among the candidates of the overload
        resolution under way (OverloadResolution sets it back) */
     uint32_t deductions_failed_by_assignment = 0;
+    /* the atomic constraints found unsatisfied for a variable whose
+       ill-formed initializer was reported before: with one among its
+       candidates a call has none that is viable ([impl.clang]) */
+    uint32_t constraints_on_diagnosed = 0;
     /* [temp.inst]/4: the definition of a function "needed for constant
        evaluation" ([basic.def.odr]) and not instantiated yet, made by the
        layer above, which sets this */

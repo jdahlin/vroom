@@ -347,6 +347,8 @@ class Function : public Declaration
        to be deduced */
     Type declared_return_type() const;
     bool has_undeduced_return() const;
+    /* its return statements say what it returns ([dcl.spec.auto]/3) */
+    bool deduces_return() const;
     /* [temp.res]/8: a template's pattern, or a member of one's: made again
        by each instantiation */
     bool is_templated() const;
@@ -598,6 +600,8 @@ class Function : public Declaration
     /* [dcl.spec.auto]/10: its return type deduced from its return
        statements */
     void deduce_return_type(Context &context, Type deduced);
+    /* ... or the one its ill-formed trailing-return-type names */
+    void know_return_type(Context &context, Type written);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
     void set_member_initializers(Context &context,

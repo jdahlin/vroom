@@ -1178,6 +1178,10 @@ struct Storage {
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
         bool nonnull_ : 1 = false;
+        /* [class.conv.fct]/1: a conversion function to a placeholder type
+           with an ill-formed trailing-return-type, which is what it returns
+           ([impl.clang]) */
+        bool return_known : 1 = false;
         /* [dcl.fct.def.coroutine]/1 */
         bool coroutine : 1 = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first

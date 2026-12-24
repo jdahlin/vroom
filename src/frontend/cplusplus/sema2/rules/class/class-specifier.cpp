@@ -1186,6 +1186,10 @@ Checked DeclarationRules::direct_base(Class derived, Class base, Location at)
 Analysed<Type>
 DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
 {
+    /* [class.name]: a class-or-decltype is no placeholder-type-specifier */
+    if (parts.decltype_specifier.is(SyntaxKind::PlaceholderTypeSpecifier))
+        return context.ill_formed(parts.decltype_specifier, "dcl.spec.auto",
+                                  "'decltype(auto)' not allowed here");
     if (parts.decltype_specifier)
         return decltype_specifier(DecltypeSpecifier(parts.decltype_specifier));
     SyntaxElement identifier = parts.identifier;
@@ -2348,6 +2352,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  returns, meaning.parameters,
                                                  false, constexpr_.kind, false);
     LinkageRules(context).declared(declared);
+    if (meaning.conversion_return && returns.has_placeholder())
+        declared.know_return_type(context, *meaning.conversion_return);
     bind_default_arguments(declared, meaning.parameters);
     if (static_)
         declared.mark_static_member(context);

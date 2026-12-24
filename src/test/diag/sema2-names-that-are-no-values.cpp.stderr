@@ -35,10 +35,6 @@ sema2-names-that-are-no-values.cpp:78:9: error: redefinition of 'p' [basic.scope
 sema2-names-that-are-no-values.cpp:75:12: note: previous definition is here
 sema2-names-that-are-no-values.cpp:79:28: error: redefinition of 'b' [basic.scope.block]
 sema2-names-that-are-no-values.cpp:79:15: note: previous definition is here
-sema2-names-that-are-no-values.cpp:80:15: error: declaration of 'a' shadows template parameter [temp.local]
-sema2-names-that-are-no-values.cpp:80:37: note: template parameter is declared here
-sema2-names-that-are-no-values.cpp:80:18: error: declaration of 'p' shadows template parameter [temp.local]
-sema2-names-that-are-no-values.cpp:80:30: note: template parameter is declared here
 sema2-names-that-are-no-values.cpp:92:38: error: substitution into constraint expression resulted in a non-constant expression [temp.constr.atomic]
 sema2-names-that-are-no-values.cpp:96:5: note: while checking constraint satisfaction for template 'constraints::f' required here
 sema2-names-that-are-no-values.cpp:96:5: error: no matching function for call to 'f' [over.match.viable]

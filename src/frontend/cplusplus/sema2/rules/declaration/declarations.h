@@ -713,6 +713,9 @@ class DeclarationRules
     /* [dcl.spec.auto]/6: what is analysed, where a placeholder is not
        allowed, in clang's words */
     const char *placeholder_place = "here";
+    /* [temp.param]/6.4: a template-parameter's type, whose trailing return
+       types may contain a placeholder too */
+    bool trailing_placeholder = false;
     /* [dcl.spec.auto]/7: a declarator beside others */
     Checked alone_in_group(const DeclSpecifiers &specifiers,
                            const ScratchFrame<SyntaxElement> &declarators);
