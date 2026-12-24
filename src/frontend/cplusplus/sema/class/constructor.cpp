@@ -564,10 +564,12 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
         if (const Optional<sema::Class> c = as_class(item.type);
             c && c->trivial())
             continue;
-        /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
-           classes (int field[33] of a {}) */
+        /* [dcl.init]/6.3, [dcl.init.aggr]/5: an array of scalars or trivial
+           classes that is zero-initialized (int field[33] of a {}) or has a
+           list, whose missing elements are zero (int field[33]{ }) */
         if (of.kind == Type::Kind::Array &&
-            item.kind == SemanticNode::Kind::Zero) {
+            (item.kind == SemanticNode::Kind::Zero ||
+             item.kind == SemanticNode::Kind::InitializerList)) {
             const struct Type *e = &of;
             while (e->kind == Type::Kind::Array)
                 e = &type_table[e->operand.unqualified()];
@@ -785,19 +787,14 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
          record.kind == Type::Kind::RvalueReference) &&
         semantics[value.node].kind == SemanticNode::Kind::BindReference &&
         semantics[value.node].category == ValueCategory::Prvalue) {
-        /* [impl.clang] clang reports it where a constructor using the initializer is
-           defined, and none is when the class is only declared: the
-           implicit definition's is not reported here */
-        if (defining_defaulted_member)
-            return not_supported_because(
-                init, "class.base.init",
-                "a temporary bound to a reference member in a defaulted "
-                "constructor that may be unused");
-        return ill_formed(init,
-                          "a temporary expression bound to a reference "
-                          "member from a default member initializer is "
-                          "ill-formed",
-                          "class.base.init");
+        /* [class.default.ctor]/4: a constructor defaulted on its first
+           declaration is defined, and this an error, only when it is
+           odr-used (report_temporary_references) */
+        if (!defining_defaulted_member || !needs_deferred_by)
+            return ill_formed(init, temporary_reference_error,
+                              "class.base.init");
+        temporary_references.append({.constructor = needs_deferred_by.value(),
+                                     .initializer = init.first_token()});
     }
     /* [ext:clang_source_location] a builtin in the initializer is the
        constructor's place: a defaulted one is defined where it is first
