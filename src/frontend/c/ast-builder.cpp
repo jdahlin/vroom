@@ -1348,6 +1348,12 @@ bool ast_builder_has_popcount(cc::Context *c, uint32_t s)
            x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_POPCNT);
 }
 
+bool ast_builder_has_byte_shuffle(cc::Context *c, uint32_t s)
+{
+    return PP_IS_X86_64(c->o->target) &&
+           x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_SSSE3);
+}
+
 uint32_t ast_builder_vector_bytes(cc::Context *c, uint32_t s)
 {
     if (!PP_IS_X86_64(c->o->target))

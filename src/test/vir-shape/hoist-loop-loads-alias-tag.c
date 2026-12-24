@@ -2,8 +2,8 @@
 // `out`, which type-based aliasing keeps from writing the `unsigned` field s->shift, so the
 // field is loaded once in front of the loop.  With -fno-strict-aliasing the stores carry tag 0
 // and may write it: the load stays in the loop.
-// ROW: hoist-loop-loads
-// STAGE: hoist-loop-loads
+// ROW: hoist-loop-loads-early
+// STAGE: hoist-loop-loads-early
 // WITHOUT: -fno-strict-aliasing
 // CHECK: mix: ptradd v0, 4
 // CHECK-NEXT: mix: load.4u v\d+ align 4

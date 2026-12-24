@@ -382,7 +382,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
             }
             /* [expr.prim.id.unqual]/2: a reference names the object it
                refers to */
-            x = {.at = b->load(l.place), .align = align_of(l.referee)};
+            x = {.at = b->load(l.place), .align = pointed_align(l.referee)};
             return true;
         }
         const Entity &v = a.entity_table[e];
@@ -402,22 +402,22 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
             (v.c11_thread_local || v.cxx_thread_local)) {
             if (!thread_object(a.variable_of(e), x.at, wrapped))
                 return false;
-            x.align = std::max(align_of(v.type), v.details().alignment);
+            x.align = std::max(pointed_align(v.type), v.details().alignment);
         } else {
             SymbolIndex symbol = r.unit.symbol_of(a.declared_of(e));
             if (!symbol)
                 return refuse("a variable without a symbol");
             x = {.at = b->symbol_address(symbol.index),
-                 .align = align_of(v.type)};
+                 .align = pointed_align(v.type)};
         }
         QualifiedType to;
         if (referee_of(v.type, to) && wrapped) {
-            x.align = align_of(to);
+            x.align = pointed_align(to);
         } else if (referee_of(v.type, to)) {
             Place held = {.address = x.at,
                           .scalar = Scalar::Ptr,
                           .align = align_of(v.type)};
-            x = {.at = b->load(held), .align = align_of(to)};
+            x = {.at = b->load(held), .align = pointed_align(to)};
         }
         return true;
     }
@@ -432,7 +432,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         Value address = value(indirection_node.operand());
         if (!address)
             return false;
-        x = {.at = address, .align = align_of(n.type)};
+        x = {.at = address, .align = pointed_align(n.type)};
         return true;
     }
     case SemanticNode::Kind::ExceptionObject:
@@ -615,7 +615,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         Value v = call(n);
         if (!v)
             return false;
-        x = {.at = v, .align = align_of(n.type)};
+        x = {.at = v, .align = pointed_align(n.type)};
         return true;
     }
     case SemanticNode::Kind::Assignment:
@@ -669,7 +669,7 @@ bool Emitter::member(const SemanticNode &n, Address &x)
             return true;
         /* [expr.ref]/6.1: a reference member is the object it refers to */
         Place held = {.address = x.at, .scalar = Scalar::Ptr, .align = x.align};
-        x = {.at = b->load(held), .align = align_of(to)};
+        x = {.at = b->load(held), .align = pointed_align(to)};
     }
     return true;
 }
@@ -731,7 +731,7 @@ bool Emitter::subscript(const SemanticNode &n, Address &x)
     Value at = advance(p, node(subscript_node.base()).type, i, index, false);
     if (!at)
         return false;
-    x = {.at = at, .align = align_of(n.type)};
+    x = {.at = at, .align = pointed_align(n.type)};
     return true;
 }
 

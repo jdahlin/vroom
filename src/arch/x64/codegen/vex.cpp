@@ -30,6 +30,22 @@ static const struct {
 #undef VEX_MERGE
 };
 
+/* the form of the instruction name[0, length), -1: it has none */
+static int x64_vex_form(const char *name, size_t length)
+{
+    for (const auto &row : x64_vex_forms)
+        if (strlen(row.name) == length && !memcmp(row.name, name, length))
+            return row.form;
+    return -1;
+}
+
+/* whether the VEX form of an instruction, given as `name` or `name $immediate,`, takes a first
+   source apart from its destination */
+VPRIV bool x64_vex_three_operands(const char *text)
+{
+    return x64_vex_form(text, strcspn(text, " \t")) == X64VexThree;
+}
+
 /* one line [line, end) appended to b, rewritten when it is an SSE instruction
    on xmm registers */
 static void x64_vex_line(common::Tbuf *b, const char *line, const char *end)
@@ -72,11 +88,7 @@ static void x64_vex_line(common::Tbuf *b, const char *line, const char *end)
     int form = -1;
 
     if (xmm && length)
-        for (size_t i = 0;
-             i < sizeof x64_vex_forms / sizeof *x64_vex_forms && form < 0; i++)
-            if (strlen(x64_vex_forms[i].name) == length &&
-                !memcmp(x64_vex_forms[i].name, name, length))
-                form = x64_vex_forms[i].form;
+        form = x64_vex_form(name, length);
     if (form < 0) {
         common::vtext_append(b, line, static_cast<size_t>(end - line));
         return;

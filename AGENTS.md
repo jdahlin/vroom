@@ -64,6 +64,8 @@ Major directories have a `README.md`; update it when what it says changes.
   generation, VIR and the back ends as built (2026-12-06): sizes, recorded
   results, defects found with how far each was confirmed, structure, what
   shows that an AI wrote it, what is left, what to improve first.
+- `CODEGEN-miscompiles.md`: the log of miscompiles: root cause, why no test caught
+  it, what structure would have prevented it.  Every miscompile fix adds an entry.
 - `PLAN-invariants.md` (steps IV0-IV8): invariants in the structure: the bug classes behind the review's defects and the liblzma miscompile, rules for new code, an audit log per class.
 - `PLAN-robustness.md` (steps R0-R11, a proposal): never crash, never
   miscompile: checks in release builds, one internal error path, bounded
@@ -255,7 +257,7 @@ Major directories have a `README.md`; update it when what it says changes.
     `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
     integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
     appended, a replacement map, then canon), one pass per file in `pass/`
-    (`address-clone.cpp`, `address-sink.cpp` (-O0 and -O1, x86-64: an access's address computed right before it), `slot-promotion.cpp` (the `promote` and `promote-again` rows), `slot-address-loads.cpp`, `vector-elements.cpp`, `aggregate-copy.cpp`, `carry-placement.cpp`, `vectorize.cpp`, `unroll.cpp` (full unrolling of a constant-trip loop, the `unroll` and `unroll-converted` rows), `if-conversion.cpp`, `condition-merge.cpp` (with `trivial-parameters.cpp` and `block-order.cpp`, which it shares with if-conversion), `simplify.cpp` with `simplify/`: the simplifier, asking the compiler through `vir::SimplifyHost`, `dead-params.cpp`, `hoist-loop-constants.cpp`, `hoist-loop-loads.cpp`, `slot-forwarding.cpp` (a slot load is the value stored to it), `dead-stores.cpp` (stores to slots nothing reads), `increment-sink.cpp`, `delete-loops.cpp` (a loop that ends, has no effect and computes nothing read after it goes; termination is proven, or assumed where the source language allows it, the `finite` mark on a back edge `br`; affine final values are computed first), `join-blocks.cpp`, `redundant-extensions.cpp`, `rotate-form.cpp` (x86-64: two shifts and their or as `rotl`)); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
+    (`address-clone.cpp`, `address-sink.cpp` (-O0 and -O1, x86-64: an access's address computed right before it), `lane-division.cpp` (x86-64, required from -O1: 16-bit lanes divided), `math-calls.cpp` (the C library's sqrt, fmin, fmax and fabs in place), `merge-stores.cpp` (constants, or one value, stored side by side are one store; the `merge-stores` and `merge-slot-stores` rows; `accessed-bytes.h` is shared with `pair-stores.cpp`), `slot-halves.cpp` (8 bytes of a slot that hold two floats get one width, for `promote-again`; `halves.h`, shared with `pair-loads.cpp` and `lane-moves.cpp`, joins and splits them), `step-compare.cpp` (from -O1: `n-- > 0` as a compare of the stepped value), `float-extremes.cpp` (x86-64: a float compare and the select of its operands as `fmin` or `fmax`), `load-sink.cpp` (x86-64, from -O1: a load right before its one reader, which the lowering makes its memory operand), `slot-promotion.cpp` (the `promote` and `promote-again` rows), `slot-address-loads.cpp`, `vector-elements.cpp`, `vector-constants.cpp` (x86-64: a vector of constants is `vconst`), `lane-moves.cpp` (x86-64: a vector of others' lanes is `vshuffle`, its forms in `byte-shuffle.cpp`), `aggregate-copy.cpp`, `slot-copies.cpp` (a memcpy of one register of a slot is a load and a store), `pair-loads.cpp` (a load of bytes stored in pieces, or inside a wider store), `pair-stores.cpp` (the two lanes of a vector stored side by side),  `carry-placement.cpp`, `vectorize.cpp`, `unroll.cpp` (full unrolling of a constant-trip loop, the `unroll` and `unroll-converted` rows), `if-conversion.cpp`, `condition-merge.cpp` (with `trivial-parameters.cpp` and `block-order.cpp`, which it shares with if-conversion), `simplify.cpp` with `simplify/`: the simplifier, asking the compiler through `vir::SimplifyHost`, `dead-params.cpp`, `hoist-loop-constants.cpp`, `hoist-loop-loads.cpp`, `rotate-loops.cpp` (a loop that tests first tests at its end when a load can then leave it), `loop-carried-loads.cpp` (a load of what the round before stored), `slot-forwarding.cpp` (a slot load is the value stored to it), `dead-stores.cpp` (stores to slots nothing reads), `increment-sink.cpp`, `delete-loops.cpp` (a loop that ends, has no effect and computes nothing read after it goes; termination is proven, or assumed where the source language allows it, the `finite` mark on a back edge `br`; affine final values are computed first), `join-blocks.cpp`, `redundant-extensions.cpp`, `rotate-form.cpp` (x86-64: two shifts and their or as `rotl`), `vector-scalars.cpp` (a number between memory and a vector is a float), `loop-bases.cpp` (what a loop does not change of an index goes to the base), `switch-values.cpp` (a switch that only chooses values: a range check and arithmetic), `wide-products.cpp` (x86-64: both halves of a 128-bit product from one `umulwide`)); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
     Depends on nothing in `frontend/`, `codegen/` or `arch/`.
     `bin/virtest/` is the tool
     (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API and, in `edit-test.cpp`, the editing layer).
@@ -294,6 +296,9 @@ Major directories have a `README.md`; update it when what it says changes.
     also the Windows frame and its `.seh_*`), calls by System V's rules
     (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
     Both CPUs go through the walker and VIR.
+    `arch/x64/codegen/lane-operations.cpp` and `lane-shuffles.cpp` (`include/codegen/lane-operations.h`):
+    the operators, conversions and shuffles of vector types of any width in whole registers, for the front
+    ends that build VIR through `gen.h`; what they plan no instruction for the caller does lane by lane.
     Every walker function is a template over its target (`walk/target.h`: the
     VIR builder), compiled once;
   - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
@@ -403,6 +408,7 @@ build/linux/src/vtest eh -j 6 [-O L]   # src/test/eh: exceptions through vcc's C
 build/linux/src/vtest asm-shape      # src/test/asm-shape: C in, assembly checked (WITH/TEXT/MATCH/ORDER lines), x86-64 and arm64 (<1 s)
 build/linux/src/vtest asm-random -O 2   # 48 random programs of inline asm constraint shapes as C and C++, self-checking; VTEST_PROGRAMS=N, VTEST_SEED=N, VTEST_QEMU=1 for arm64; `vtest --gen asm-shapes x86-64 SEED` prints one (<2 s)
 build/linux/src/vtest vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
+build/linux/src/vtest vir-slots [--full]   # random functions on stack slots, run in VIR's interpreter before and after each pass that edits slots; fails for a pass that changes none of them (1 s, --full 16 s)
 VTEST_MUTANTS=3000 build/linux/src-asan/vtest vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
 build/linux/src/vtest vcc|gcc|tcc|inline|alias|abi|cxx-abi|eh|bitint|atomic|cxx-run -j 6 [-O L]   # the same suites for the arm64 Linux target: on an arm64 host natively (images linked by ld.lld against glibc, run directly, no qemu), on x86-64 with VTEST_QEMU=1 (needs qemu-aarch64, the cross sysroot /usr/aarch64-linux-gnu or VTEST_QEMU_SYSROOT, ld.lld; run by `qemu-aarch64 -cpu max -L SYSROOT`); NAME.aarch64.expect / .aarch64.symbols / skip-aarch64.tsv / xfail-aarch64.tsv hold what differs from x86-64's; `--bless` on an arm64 target writes only those (doc/PLAN-tests.md T6)
 build/linux/src/vtest vcc -j 6   # our own regression tests (src/test/vcc), ~1 s; also gcc, tcc, inline, alias (x86-64 and arm64 Linux, glibc)
@@ -630,6 +636,10 @@ argument in the thread.
   (`vcc-ctests.py`, the aarch64 modes), Windows under Wine.
 - All documentation, comments and messages are in English (prompts may be
   in Swedish).
+- **Every miscompile fix adds an entry to `doc/CODEGEN-miscompiles.md`**, in the same
+  pull request, with a test that was seen to fail without the fix.  The file has the
+  template and what counts; its table collects the structures the entries ask for.
+  Read it before redesigning a part of the code generator.
 - Commit after each completed step (small, self-contained commits with a
   message saying what changed and how it was verified).
 - Every pull request's base is main.  A PR stacked on another PR's branch

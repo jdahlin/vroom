@@ -1243,6 +1243,17 @@ static int alloc_mask_lowest_bit(uint64_t m)
     return -1;
 }
 
+/* the register of mask m a value of class c takes: one that only wide values may have before the
+   others, which arguments and narrower values need (x86-64's zmm16-zmm31) */
+static int alloc_mask_pick(const vir::Allocator *a, uint32_t c, uint64_t m)
+{
+    const uint64_t wide = m & a->registers->wide[c];
+
+    if (wide)
+        return vir::alloc_mask_lowest_bit(wide);
+    return vir::alloc_mask_lowest_bit(m);
+}
+
 /* hint r is caller-saved, v lives across a call in a loop, and a callee-saved register is free */
 static inline bool alloc_hint_prefers_callee_saved(const vir::Allocator *a,
                                                    uint32_t v, uint32_t c,
@@ -1378,14 +1389,14 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
          cs)) { /* (a caller-saved one is moved to a callee-saved one at the call) */
         uint64_t u = m & cs & a->used_callee[c];
 
-        return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(u ? u : m & cs));
+        return VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, u ? u : m & cs));
     }
     if (m & ~a->operation_fixed
                  [c]) /* (a shift's count register: kept for the count) */
         m &= ~a->operation_fixed[c];
     if (m & ~cs)
-        return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m & ~cs));
-    return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
+        return VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, m & ~cs));
+    return VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, m));
 }
 
 /* the register to evict for value n in class c (not in avoid), or -1 */
@@ -2419,8 +2430,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     vir::alloc_value_is_constant(f, v) ||
                     !(ax.vfl[v] & vir::VirAllocFlagCrossesCall))
                     continue;
-                r2 = VIR_REGISTER_MAKE(c,
-                                       vir::alloc_mask_lowest_bit(u ? u : fc));
+                r2 = VIR_REGISTER_MAKE(
+                    c, vir::alloc_mask_pick(a, static_cast<uint32_t>(c),
+                                            u ? u : fc));
                 vir::alloc_edit_add(a, k->first + k->parameter_count,
                                     vir::VirEditMove, r2, r, v);
                 vir::alloc_register_clear(a, r);
@@ -2798,7 +2810,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             if (m) {
                 uint64_t u = m & a->used_callee[c];
                 uint32_t r2 =
-                    VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(u ? u : m));
+                    VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, u ? u : m));
 
                 vir::alloc_edit_add(a, i + 1, vir::VirEditMove, r2,
                                     static_cast<uint32_t>(r), i);

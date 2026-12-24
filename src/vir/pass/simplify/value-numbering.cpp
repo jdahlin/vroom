@@ -104,6 +104,63 @@ bool load_from_store_rewrite(State *state, uint32_t q, uint32_t v)
     return true;
 }
 
+/* load q through an address that a select chose, `*(c ? p : q)`, where both *p and *q are known: the
+   choice of the two values (std::min's and std::max's, which hand on references).  Floats only
+   where c compares the two: then it is a minimum or a maximum, else it would be a branch. */
+bool chosen_load_rewrite(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    Address address = {};
+
+    address_decompose(state, in.a, &address);
+    if (address.slot || state->is_constant(address.base) ||
+        f->insns[address.base].op != vir::Op::Select)
+        return false;
+    const vir::Insn choice = f->insns[address.base];
+    std::array<uint32_t, 2> values = {choice.b, choice.c};
+
+    for (uint32_t &side : values) {
+        Address known = {};
+        bool ok = false;
+
+        address_decompose(state, side, &known);
+        known.off = static_cast<int64_t>(static_cast<uint64_t>(known.off) +
+                                         static_cast<uint64_t>(address.off));
+        if (known.off <= -FAR_LOAD_OFFSET_MAX ||
+            known.off >= FAR_LOAD_OFFSET_MAX)
+            return false;
+        const ValueEntry *entry = far_load_find(state, q, &known, &ok);
+        if (!ok)
+            return false;
+        side = state->resolve(entry->value);
+        if (f->insns[side].type != in.type)
+            return false;
+    }
+    const uint32_t condition = state->resolve(choice.a);
+    const vir::Insn &compare = f->insns[condition];
+    if (in.type != vir::Type::I32 && in.type != vir::Type::I64 &&
+        in.type != vir::Type::Ptr) {
+        const uint32_t a = state->resolve(compare.a),
+                       b = state->resolve(compare.b);
+
+        if (compare.op != vir::Op::Fcmp ||
+            !((a == values[0] && b == values[1]) ||
+              (a == values[1] && b == values[0])))
+            return false;
+    }
+    f->insns[q] = {.op = vir::Op::Select,
+                   .type = in.type,
+                   .a = condition,
+                   .b = values[0],
+                   .c = values[1]};
+    use_count_decrement(state, in.a);
+    use_count_increment(state, condition);
+    use_count_increment(state, values[0]);
+    use_count_increment(state, values[1]);
+    return true;
+}
+
 /* q, a load of the bytes an earlier load of the other integer type read (value v; a truncation
    retyped it) */
 bool load_retyped_rewrite(State *state, uint32_t q, uint32_t v)
@@ -622,6 +679,9 @@ Step insn_number(State *state, uint32_t q)
             value_forward(state, q, literal);
             return Step::Next;
         }
+        /* (before q's own lookup, whose empty slot another lookup would take) */
+        if (state->positions[q] && chosen_load_rewrite(state, q))
+            return Step::Again;
         key = {.opcode = vir::Op::Load,
                .type = load_key_type(in.type),
                .flags =

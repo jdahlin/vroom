@@ -10,6 +10,7 @@
  * interpreter could compare: such a pass is not tested, and needs a source in src/test/vir-shape that it changes.
  * (The rows on x86's own instructions, which the interpreter does not run, need only the change: opaque_rows.)  A source v++ rejects at these flags is not a failure (its own suite reports that).
  */
+#include "common/fail.h"
 #include "../virtest/virtest.h"
 #include "check.h"
 #include "collector.h"
@@ -60,6 +61,8 @@ void results_add(virtest::PassResults *to, const virtest::PassResults &from)
                strcmp(to->pass[k].name.data(), r.name.data()) != 0)
             k++;
         if (k == to->count) {
+            if (k == to->pass.size())
+                VBUG("more pass rows than PassResults holds");
             to->pass[to->count++] = r;
             continue;
         }

@@ -1,0 +1,31 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; the arms the other way round: a maximum
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v2:ptr = ptradd v0, 4
+-  v3:f32 = load.4 v0 align 4
+-  v4:f32 = load.4 v2 align 4
+-  v5:i32 = fcmp.olt v4, v3
+-  v6:ptr = select v5, v0, v2
+-  v7:f32 = load.4 v6 align 4
+-  store.4 v1, v7 align 4
++  v2:f32 = load.4 v0 align 4
++  v3:ptr = ptradd v0, 4
++  v4:f32 = load.4 v3 align 4
++  v5:i32 = fcmp.olt v4, v2
++  v6:f32 = select v5, v2, v4
++  store.4 v1, v6 align 4
+  ret
+}
++; pass simplify @f: changed, 5 instructions

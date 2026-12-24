@@ -27,8 +27,10 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
     l->fsetcc_value = 0;
     l->memory_value = l->memory_skip = l->scaled_value = l->scaled_skip =
         l->big_endian_value = l->test_value = l->compare_memory_value =
-            l->vector_load = l->rmw_value = l->rmw_skip = l->rmw_skip_store = 0;
+            l->vector_load = l->vector_skip = l->rmw_value = l->rmw_skip =
+                l->rmw_skip_store = 0;
     l->carry_value = 0;
+    l->select_run.condition = 0;
     if (l->function->blocks[b].flags & vir::VirBlockFlagLpad)
         x64_vir_landing_pad_enter(l, b);
 }
@@ -128,8 +130,9 @@ static void vx_entry(void *ctx, uint32_t b, uint32_t pred, uint32_t v,
 }
 
 /* Whether every instruction that reads or writes a 512-bit value is one whose
- * x86-64 emission names zmm16-zmm31: loads, stores, splats, vpdpbusd and the
- * x86 operations on zmm (to a zmm, or a compare to a general register). */
+ * x86-64 emission names zmm16-zmm31: loads, stores, splats, choices by bits,
+ * gathers and the x86 operations on zmm, a narrower half of one included; and
+ * what has its registers from the convention, where the allocator moves it. */
 static bool x64_vir_high_vectors_fit(vir::Function *f)
 {
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
@@ -150,10 +153,15 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         case vir::Op::Store:
         case vir::Op::X86Dot:
         case vir::Op::Vsplat:
-            break;
+        case vir::Op::Vconst:
+        case vir::Op::Vjoin:
+        case vir::Op::Vhalf:
+        case vir::Op::Vbitsel:
+        case vir::Op::X86Gather:
         case vir::Op::X86:
-            if (!result && vir::type_is_vector(in.type))
-                return false; /* a narrower vector from a zmm one */
+        case vir::Op::Param:
+        case vir::Op::Call:
+        case vir::Op::Ret:
             break;
         default:
             return false;
@@ -282,6 +290,30 @@ bool x64_vir_function_has_no_asm(const vir::Function *f)
             return false;
     return true;
 }
+
+/* rax: the address of the result in memory, which came in register `pointer`.  Record `store`, at
+   the entry, keeps it in the frame when an instruction behind it writes the register (a call, an
+   allocated value); without one the register still has it, and nothing is kept. */
+void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
+{
+    const RecordRegisterMask mask = RecordRegisterMask{1} << pointer;
+    bool is_kept = true;
+
+    for (uint32_t k = store + 1; k < e->x64_context->record_count && is_kept;
+         k++)
+        is_kept = !(x64_record_effects(e, &e->x64_context->records[k]).defines &
+                    mask);
+    if (is_kept) {
+        e->x64_context->records[store] = Record{.opcode = X64OpBarrier};
+        x64_record_emit_three_registers(e, X64OpMov, 8, Rax, pointer,
+                                        X64RegisterNone);
+        return;
+    }
+    const CodegenLvalue at = {.kind = CodegenLvalueFrame,
+                              .offset = virbuild_walk_slot_temporary(e, 8, 8)};
+    e->x64_context->records[store].offset = static_cast<int32_t>(at.offset);
+    x64_record_emit_memory(e, X64OpLd, 8, Rax, &at, false);
+}
 } // namespace
 
 VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
@@ -326,14 +358,16 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
        fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
     const Attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);
     bool interrupt = fattrs && fattrs->interrupt;
-    bool has_musttail = false;
+    /* (a musttail call's stack arguments go to the incoming ones, from rbp) */
+    bool musttail_stack = false;
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
         if (insn.op == vir::Op::Call &&
-            (insn.flags & vir::VirInsnFlagCallMusttail))
-            has_musttail = true;
+            (insn.flags & vir::VirInsnFlagCallMusttail) &&
+            x64::vir_call_has_stack_arguments(f, insn))
+            musttail_stack = true;
     bool spframe = !interrupt && e->unit->options->omit_frame_pointer &&
                    !guarded && !variadic && !e->unit->cleanups_disabled &&
-                   !ms && !moves_stack && !has_musttail &&
+                   !ms && !moves_stack && !musttail_stack &&
                    !(f->flags & vir::VirFunctionFlagEh);
     bool r10 = true;
     uint64_t cs =
@@ -687,15 +721,17 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             static_cast<int32_t>(virbuild_walk_slot_temporary(e, 8, 8));
         e->walk_state->stack_pointer_needed = true;
     }
-    if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VirGroupSret) {
-        x64_vir_context.result_pointer_slot =
-            virbuild_walk_slot_temporary(e, 8, 8);
-        CodegenLvalue at = {.kind = CodegenLvalueFrame,
-                            .offset = x64_vir_context.result_pointer_slot};
-        int incoming = Rdi;
-        if (ms)
-            incoming = Rcx;
-        x64_record_emit_memory(e, X64OpSt, 8, incoming, &at, false);
+    /* (where the address of a result in memory is kept, unless its register keeps it: known
+       once the function is lowered) */
+    const bool result_in_memory =
+        VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VirGroupSret;
+    const uint32_t result_pointer_record = e->x64_context->record_count;
+    int result_pointer = Rdi;
+    if (ms)
+        result_pointer = Rcx;
+    if (result_in_memory) {
+        const CodegenLvalue at = {.kind = CodegenLvalueFrame};
+        x64_record_emit_memory(e, X64OpSt, 8, result_pointer, &at, false);
     }
     e->x64_context->variadic_save_slot = 0;
     if (variadic && !ms)
@@ -720,6 +756,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     for (auto &entry : common::vspan(x64_vir_context.label, f->block_count))
         entry = virbuild_walk_label_new(e);
     x64_vir_context.ret = virbuild_walk_label_new(e);
+    e->x64_context->return_label = x64_vir_context.ret;
     uint32_t *layout = context->lowering_layout =
         static_cast<uint32_t *>(common::vector_reserve(
             context->lowering_layout, &context->lowering_layout_capacity,
@@ -748,7 +785,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             codegen_type_is_integer(e->compile_context, ft->base) &&
             codegen_type_size(e->compile_context, ft->base) == 4;
         /* (a result in memory: the return still loads its address) */
-        x64_vir_context.tail = !ms && !x64_vir_context.result_pointer_slot &&
+        x64_vir_context.tail = !ms && !result_in_memory &&
                                em_tail_caller_ok(e, sym) &&
                                !virbuild_tail_call_reason(e, f, frame_address);
         free(frame_address);
@@ -788,11 +825,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             x64_record_emit(e, X64OpUd2);
         }
     x64_label(e, x64_vir_context.ret);
-    if (x64_vir_context.result_pointer_slot) {
-        CodegenLvalue at = {.kind = CodegenLvalueFrame,
-                            .offset = x64_vir_context.result_pointer_slot};
-        x64_record_emit_memory(e, X64OpLd, 8, Rax, &at, false);
-    }
+    if (result_in_memory)
+        result_pointer_return(e, result_pointer_record, result_pointer);
     x64_finish(e, sym, x64_vir_result_registers(f));
     e->vir_try = false;
     *why = nullptr;

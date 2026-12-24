@@ -1,0 +1,451 @@
+/*
+ * rotate-loops: a loop that tests first tests at its end, behind a test in front of it, when a load can
+ * then leave it.
+ *
+ *     b0: br h(0)                              b0: brif 0 < n, g, x
+ *     h(i): brif i < n, b, x                   g:  br b(0)
+ *     b:  t = load s->k                 =>     b(i): t = load s->k
+ *         ...                                      ...
+ *         br h(i + 1)                              br h(i + 1)
+ *     x:                                       h(i'): brif i' < n, l, x     l: br b(i')
+ *
+ * The body of a `for` or `while` may not run at all, so a load in it cannot go in front of the loop:
+ * the program might not have made it.  With the first test in front the body is the header, which
+ * runs whenever the loop is entered, and block g is entered only then: hoist-loop-loads and
+ * loop-carried-loads work on that.
+ *
+ * The header becomes the block of the test at the end and keeps its parameters, so the latches stay
+ * as they are; behind a single latch it needs none and joins it (join-blocks).  A value of it that the loop reads is a parameter of the body, one that is read
+ * behind the loop a parameter of the exit; the copy in front passes the entry's.
+ *
+ * A loop is rotated when
+ *  - its header ends in a `brif` between the loop and an exit and holds at most
+ *    ROTATE_INSNS_MAX instructions, none that writes memory, calls or is volatile;
+ *  - nothing else goes to the block behind the test;
+ *  - what the header computes is read only in the loop, and behind the exit when only the header goes there;
+ *  - some load of it leaves the loop then (loop-accesses.h).
+ * A loop at a time: each is an edit of its own, up to ROTATE_LOOPS_MAX.  -fno-rotate-loops leaves the pass out.
+ */
+#include "loop-accesses.h"
+#include "vir/edit.h"
+#include "vir/pass.h"
+
+namespace vir
+{
+
+namespace
+{
+
+constexpr uint32_t ROTATE_INSNS_MAX = 10, ROTATE_VALUES_MAX = 16,
+                   ROTATE_LOOPS_MAX = 32;
+
+struct ValueList {
+    std::array<uint32_t, ROTATE_VALUES_MAX> value = {};
+    uint32_t count = 0;
+
+    uint32_t find(uint32_t v) const
+    {
+        uint32_t i = 0;
+
+        while (i < count && value[i] != v)
+            i++;
+        return i;
+    }
+
+    bool add(uint32_t v)
+    {
+        if (find(v) < count)
+            return true;
+        if (count == value.size())
+            return false;
+        value[count++] = v;
+        return true;
+    }
+};
+
+struct Rotation {
+    uint32_t header = 0, before = 0, body = 0, exit = 0;
+    ValueList in_body, in_exit; /* the header's values read there */
+};
+
+/* the header's instructions may run in front of the loop as well as in it, and end in the test */
+bool header_is_copyable(const vir::Function *f, uint32_t h, uint32_t t)
+{
+    const vir::Block &k = f->blocks[h];
+
+    if (!t || f->insns[t].op != vir::Op::Brif ||
+        t - k.first - k.parameter_count > ROTATE_INSNS_MAX ||
+        k.parameter_count > ROTATE_VALUES_MAX)
+        return false;
+    for (uint32_t v = k.first + k.parameter_count; v < t; v++) {
+        const vir::Insn &in = f->insns[v];
+
+        if (vir::opcode_info(in.op).effects &
+            (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA |
+             vir::VirEffectT))
+            return false;
+        if (in.op == vir::Op::Load && (in.flags & vir::VirInsnFlagVol))
+            return false;
+        if (in.op == vir::Op::Barrier || in.op == vir::Op::Alloca ||
+            in.op == vir::Op::VaArg || in.op == vir::Op::VaStart)
+            return false;
+    }
+    return true;
+}
+
+/* who reads the header's values, into the two lists; false: a block that neither has them as a
+   parameter */
+bool readers_find(const LoopAccesses &loop, Rotation *r)
+{
+    vir::Function *f = loop.f;
+    const bool exit_is_own = f->blocks[r->exit].predecessor_count == 1;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        if (b == r->header || !loop.dominates(r->header, b))
+            continue; /* (a value is read where its block dominates) */
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            vir::Insn in = f->insns[v];
+            vir::OperandIterator it = {};
+
+            vir::operand_iterator_init(&it, f, &in, false);
+            for (uint32_t *o = nullptr;
+                 (o = vir::operand_iterator_next(&it));) {
+                if (hoist_home(&loop, *o) != r->header)
+                    continue;
+                if (loop.dominates(r->body, b)) {
+                    if (!r->in_body.add(*o))
+                        return false;
+                } else if (!exit_is_own || !loop.dominates(r->exit, b) ||
+                           !r->in_exit.add(*o)) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+/* a load of the loop leaves it once the body is its header */
+bool load_leaves(LoopAccesses *loop, const Rotation &r, uint32_t count)
+{
+    const vir::Function *f = loop->f;
+    bool inner_cycle = false;
+
+    if (!hoist_writers_collect(loop, count) ||
+        !hoist_runs_mark(loop, r.header, count, r.header, &inner_cycle))
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t b = loop->queue[i];
+        const vir::Block &k = f->blocks[b];
+
+        if (b == r.header || loop->runs[b] != loop->stamp ||
+            (inner_cycle && b != r.body))
+            continue;
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            const vir::Insn &in = f->insns[v];
+            std::array<uint32_t, HOIST_CHAIN_MAX> chain = {};
+            uint32_t links = 0, root = 0;
+            int64_t off = 0;
+            const int64_t w = hoist_access_bytes(f, &in);
+
+            if (in.op != vir::Op::Load || (in.flags & vir::VirInsnFlagVol) ||
+                !w || !hoist_chain(loop, v, &chain, &links) ||
+                !hoist_address(f, in.a, &root, &off))
+                continue;
+            if (hoist_bytes_unwritten(loop, root, off, w, vir::access_tag(&in)))
+                return true;
+            if (!inner_cycle && hoist_carried_store(loop, v))
+                return true;
+        }
+    }
+    return false;
+}
+
+bool rotation_find(LoopAccesses *loop, uint32_t h, Rotation *r)
+{
+    const vir::Function *f = loop->f;
+    const uint32_t count = loop->find(h, &r->before);
+
+    if (!count)
+        return false;
+    const uint32_t t = vir::block_terminator(f, h);
+
+    if (!header_is_copyable(f, h, t))
+        return false;
+    r->header = h;
+    r->body = f->insns[t].b;
+    r->exit = f->insns[t].c;
+    if (loop->in_loop[r->body] != loop->stamp)
+        std::swap(r->body, r->exit);
+    if (loop->in_loop[r->body] != loop->stamp ||
+        loop->in_loop[r->exit] == loop->stamp || r->body == h ||
+        f->blocks[r->body].predecessor_count != 1 ||
+        (f->blocks[r->exit].flags & vir::VirBlockFlagLpad))
+        return false;
+    return load_leaves(loop, *r, count) && readers_find(*loop, r);
+}
+
+/* the header made once more: its values there, by their place in the header */
+struct HeaderCopy {
+    vir::Editor *ed;
+    const vir::Block old; /* the header as it was */
+    std::array<uint32_t, ROTATE_VALUES_MAX + ROTATE_INSNS_MAX + 1> value = {};
+
+    uint32_t of(uint32_t v) const
+    {
+        if (v >= old.first && v < old.first + old.insn_count)
+            return value[v - old.first];
+        return v;
+    }
+
+    /* the instructions behind the parameters at the end of the open block, the test going to `body`
+       and `exit` */
+    void make(const Rotation &r, uint32_t body, uint32_t exit)
+    {
+        vir::Function *f = ed->f;
+
+        for (uint32_t v = old.first + old.parameter_count;
+             v < old.first + old.insn_count; v++) {
+            debug_values_make(v);
+            vir::Insn in = f->insns[v];
+            vir::OperandIterator it = {};
+
+            vir::operand_iterator_init(&it, f, &in, false);
+            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+                *o = of(*o);
+            if (in.op == vir::Op::Brif) {
+                if (in.b == r.body) {
+                    in.b = body;
+                    in.c = exit;
+                } else {
+                    in.b = exit;
+                    in.c = body;
+                }
+            }
+            value[v - old.first] = ed->insert(in, v);
+        }
+    }
+
+    /* the header's debug values in front of v, for the instruction made next */
+    void debug_values_make(uint32_t v)
+    {
+        const vir::Function *f = ed->f;
+
+        for (uint32_t i = 0; i < ed->old_debug_value_count; i++)
+            if (f->debug_values[i].before == v)
+                debug_value_make(f->debug_values[i],
+                                 of(f->debug_values[i].value));
+    }
+
+    void debug_value_make(vir::DebugValue d, uint32_t v)
+    {
+        vir::Function *f = ed->f;
+
+        if (d.value) {
+            ed->debug_value_add(d.variable, v);
+        } else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
+            d.before = f->insn_count;
+            f->debug_values[f->debug_value_count++] = d;
+        }
+    }
+};
+
+/* a new block that passes the copy's values of `list` to block `to` */
+void edge_make(const HeaderCopy &copy, uint32_t block, uint32_t to,
+               const ValueList &list, uint32_t at)
+{
+    vir::Function *f = copy.ed->f;
+    std::array<uint32_t, ROTATE_VALUES_MAX> argument = {};
+    uint32_t arguments = 0;
+
+    for (uint32_t i = 0; i < list.count; i++)
+        argument[i] = copy.of(list.value[i]);
+    if (list.count)
+        arguments = vir::extra_add(f, argument.data(), list.count);
+    copy.ed->block_restart(block);
+    copy.ed->insert(vir::Insn{.op = vir::Op::Br,
+                              .type = vir::Type::Void,
+                              .a = to,
+                              .c = arguments},
+                    at);
+}
+
+/* block b with a parameter for each value of `list` in front, which `parameter` names; the
+   variables the header gave a value start with it there */
+void block_with_parameters(HeaderCopy *copy, uint32_t b, const ValueList &list,
+                           ValueList *parameter)
+{
+    vir::Editor *ed = copy->ed;
+    vir::Function *f = ed->f;
+    const vir::Block old = f->blocks[b];
+
+    ed->block_restart(b);
+    for (uint32_t i = 0; i < list.count; i++)
+        parameter->add(
+            ed->insert(vir::Insn{.op = vir::Op::Bparam,
+                                 .type = f->insns[list.value[i]].type},
+                       list.value[i]));
+    for (uint32_t i = 0; i < ed->old_debug_value_count; i++) {
+        vir::DebugValue d = f->debug_values[i];
+
+        if (d.before < copy->old.first ||
+            d.before >= copy->old.first + copy->old.insn_count)
+            continue;
+        uint32_t v = d.value;
+
+        if (v >= copy->old.first &&
+            v < copy->old.first + copy->old.insn_count) {
+            const uint32_t at = list.find(v);
+
+            v = 0;
+            if (at < list.count) {
+                v = parameter->value[at];
+            } else {
+                d.value = 0; /* (not passed: the variable has no value) */
+                d.constant = vir::Insn{};
+            }
+        }
+        copy->debug_value_make(d, v);
+    }
+    for (uint32_t v = old.first; v < old.first + old.insn_count; v++)
+        ed->copy(v);
+}
+
+bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
+{
+    vir::Function *f = loop.f;
+    vir::Editor ed(f);
+    const uint32_t blocks = f->block_count;
+    const uint32_t entry = vir::block_terminator(f, r.before),
+                   test = vir::block_terminator(f, r.header);
+    const vir::Block old = f->blocks[r.header], before = f->blocks[r.before];
+    HeaderCopy first{.ed = &ed, .old = old, .value = {}},
+        last{.ed = &ed, .old = old, .value = {}};
+    ValueList body_parameter, exit_parameter;
+    const uint16_t cold =
+        f->blocks[r.exit].flags & uint16_t{vir::VirBlockFlagCold};
+
+    for (uint32_t i = 0; i < old.parameter_count; i++)
+        first.value[i] = f->extra[f->insns[entry].c + i];
+    /* one latch: the test reads what it passes, and needs no parameters */
+    bool one_latch = old.predecessor_count == 2;
+    for (uint32_t i = 0; i < old.predecessor_count && one_latch; i++) {
+        const uint32_t p = f->extra[old.predecessor_first + i];
+        vir::Insn &jump = f->insns[vir::block_terminator(f, p)];
+
+        if (p == r.before)
+            continue;
+        one_latch = jump.op == vir::Op::Br;
+        if (!one_latch)
+            break; /* (a branch passes nothing: the header has no parameters) */
+        for (uint32_t j = 0; j < old.parameter_count; j++)
+            last.value[j] = f->extra[jump.c + j];
+        jump.c = 0;
+    }
+    /* to the body from in front and from the end, to the exit from both */
+    for (uint32_t i = 0; i < 4; i++) {
+        uint16_t flags = 0;
+
+        if (i & 1)
+            flags = cold;
+        if (ed.block_add(flags) != blocks + i)
+            return false;
+    }
+    block_with_parameters(&first, r.body, r.in_body, &body_parameter);
+    block_with_parameters(&first, r.exit, r.in_exit, &exit_parameter);
+    ed.block_restart(r.before);
+    for (uint32_t v = before.first; v < before.first + before.insn_count; v++)
+        if (v != entry)
+            ed.copy(v);
+    first.make(r, blocks, blocks + 1);
+    ed.block_restart(r.header);
+    if (!one_latch) {
+        for (uint32_t i = 0; i < old.parameter_count; i++)
+            last.value[i] = ed.insert(f->insns[old.first + i], old.first + i);
+    }
+    last.make(r, blocks + 2, blocks + 3);
+    edge_make(first, blocks, r.body, r.in_body, test);
+    edge_make(first, blocks + 1, r.exit, r.in_exit, test);
+    edge_make(last, blocks + 2, r.body, r.in_body, test);
+    edge_make(last, blocks + 3, r.exit, r.in_exit, test);
+    /* the readers behind the exit, by hand: the map has the body's parameters */
+    for (uint32_t b = 0; b < blocks; b++) {
+        if (b == r.header || !loop.dominates(r.exit, b) || !r.in_exit.count)
+            continue;
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            vir::OperandIterator it = {};
+
+            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            for (uint32_t *o = nullptr;
+                 (o = vir::operand_iterator_next(&it));) {
+                const uint32_t i = r.in_exit.find(*o);
+
+                if (i < r.in_exit.count)
+                    *o = exit_parameter.value[i];
+            }
+        }
+    }
+    /* (a debug value elsewhere that names a value of the header, which is no longer above it) */
+    for (uint32_t i = 0; i < ed.old_debug_value_count; i++) {
+        vir::DebugValue &d = f->debug_values[i];
+
+        if (d.value < old.first || d.value >= old.first + old.insn_count)
+            continue;
+        uint32_t home = VIR_BLOCK_NONE;
+        if (d.before < ed.old_insn_count)
+            home = hoist_home(&loop, d.before);
+        const uint32_t at = r.in_exit.find(d.value);
+
+        if (home < blocks && home != r.header && loop.dominates(r.body, home) &&
+            r.in_body.find(d.value) < r.in_body.count)
+            continue; /* (the map) */
+        d.constant = vir::Insn{};
+        if (home < blocks && home != r.header && loop.dominates(r.exit, home) &&
+            at < r.in_exit.count) {
+            d.value = exit_parameter.value[at];
+        } else {
+            d.value = 0;
+        }
+    }
+    for (uint32_t i = 0; i < r.in_body.count; i++)
+        ed.replace(r.in_body.value[i], body_parameter.value[i]);
+    ctx->changes += ed.changes;
+    return ed.finish();
+}
+
+} // namespace
+
+bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx)
+{
+    bool changed = false;
+
+    for (uint32_t round = 0; round < ROTATE_LOOPS_MAX; round++) {
+        if (!vir::dominators_build(f))
+            return changed;
+        LoopAccesses loop = {};
+        Rotation r = {};
+        bool found = false;
+
+        hoist_values_home(&loop, f);
+        /* a later header is the inner one */
+        for (uint32_t h = f->block_count; h-- > 1 && !found;) {
+            r = Rotation{};
+            found = rotation_find(&loop, h, &r);
+        }
+        if (!found)
+            break;
+        changed = true;
+        if (!rotate(loop, r, ctx))
+            return changed;
+    }
+    /* (the test behind a single latch) */
+    if (changed)
+        vir::join_blocks_run(f, ctx);
+    return changed;
+}
+
+} // namespace vir

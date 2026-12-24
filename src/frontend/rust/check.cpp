@@ -42,15 +42,16 @@ bool Checker::check_function(Type *definition)
 {
     uint32_t before = unit.errors;
     const Function &f = *definition->function;
-    enter(program.environment_of(definition));
-    SignatureTypes signature = program.signature_of(definition);
+    Type *viewed = program.with_parameters(definition);
+    enter(program.environment_of(viewed));
+    SignatureTypes signature = program.signature_of(viewed);
     result = signature.result;
     in_unsafe = f.is_unsafe;
     for (uint32_t i = 0; i < f.parameters.count; i++) {
         check_pattern(f.parameters[i].pattern, signature.parameters[i],
                       Binding::Value);
         irrefutable.append(f.parameters[i].pattern);
-        if (signature.parameters[i]->is_unsized())
+        if (TypeTable::known(signature.parameters[i])->is_unsized())
             unit.error(f.parameters[i].type->at, "E0277",
                        "the size of this parameter cannot be known at "
                        "compilation time");
@@ -78,6 +79,18 @@ bool Checker::check_constant(Constant &c)
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
+    /* (once: what overflows is part of all that uses it) */
+    for (size_t i = expressions.size(); good && i-- > 0;) {
+        const Expression &e = *expressions[i];
+        uint64_t bits = 0;
+        if ((e.kind == Expression::Kind::Binary ||
+             e.kind == Expression::Kind::Negate) &&
+            program.evaluate(e, e.type, environment, bits) ==
+                Evaluation::Overflow) {
+            unit.error(e.at, "E0080", "evaluation of constant value failed");
+            good = false;
+        }
+    }
     c.state = Constant::State::Checked;
     return good;
 }

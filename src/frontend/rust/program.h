@@ -75,6 +75,12 @@ class Program
     Function *prelude_function(const char *name) const;
 
     /* ---- functions ---- */
+    /* t or one of its supertraits is `wanted` */
+    bool extends(const Trait &t, const Trait &wanted);
+    /* the bounds of a parameter's type (Type::is_parameter) say it has t */
+    bool is_bounded(const Type &parameter, const Trait &t);
+    /* the instance with its generic arguments as parameters */
+    Type *with_parameters(Type *definition);
     Environment environment_of(Type *definition);
     SignatureTypes signature_of(Type *definition);
     /* a trait's function as the impl for its Self has it, or itself (its

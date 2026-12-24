@@ -107,15 +107,59 @@ static bool binds(const Pattern &p)
     return found;
 }
 
-/* the or-patterns in p that decide what a variable is, outside the
-   alternatives not tried now; each starts with its first one */
+/* a value may match both: they are not two numbers or two variants */
+static bool may_overlap(const Pattern &a, const Pattern &b)
+{
+    if (a.variant && b.variant)
+        return a.variant == b.variant;
+    bool are_scalars =
+        a.type && b.type && !a.peeled && !b.peeled &&
+        (a.type->is_integral() || a.type->is(Type::Kind::Character)) &&
+        (a.constant || a.kind == Pattern::Kind::Literal ||
+         a.kind == Pattern::Kind::Range) &&
+        (b.constant || b.kind == Pattern::Kind::Literal ||
+         b.kind == Pattern::Kind::Range);
+    if (!are_scalars)
+        return true;
+    if (a.type->is_signed) {
+        auto a_low = static_cast<int64_t>(a.low);
+        auto b_low = static_cast<int64_t>(b.low);
+        return a_low <= static_cast<int64_t>(b.high) &&
+               b_low <= static_cast<int64_t>(a.high);
+    }
+    return a.low <= b.high && b.low <= a.high;
+}
+
+/* which of p's alternatives matches matters to a guard: it names something,
+   or more than one may match */
+static bool is_choice(const Pattern &p)
+{
+    bool found = false;
+    if (p.element)
+        found = is_choice(*p.element);
+    for (const FieldPattern &f : p.fields)
+        found = found || is_choice(*f.pattern);
+    if (p.kind != Pattern::Kind::Or)
+        return found;
+    found = binds(p);
+    for (uint32_t i = 0; i < p.alternatives.count && !found; i++) {
+        found = is_choice(*p.alternatives[i]);
+        for (uint32_t k = 0; k < i; k++)
+            found =
+                found || may_overlap(*p.alternatives[k], *p.alternatives[i]);
+    }
+    return found;
+}
+
+/* the or-patterns in p that are choices, outside the alternatives not tried
+   now; each starts with its first one */
 static void find_choices(Pattern *p, OwnedArray<Pattern *> &out)
 {
     if (p->element)
         find_choices(p->element, out);
     for (const FieldPattern &f : p->fields)
         find_choices(f.pattern, out);
-    if (p->kind != Pattern::Kind::Or || !binds(*p))
+    if (p->kind != Pattern::Kind::Or || !is_choice(*p))
         return;
     if (p->tried == Pattern::every)
         p->tried = 0;
@@ -150,14 +194,16 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
     bool is_left = true;
     while (is_left) {
         Label next = b.label();
-        if (made++ < most) {
-            match_pattern(arm.pattern, matched, address, next);
-            condition(arm.guard, holds, next);
-        } else if (made == most + 1) {
+        match_pattern(arm.pattern, matched, address, next);
+        condition(arm.guard, holds, next);
+        b.place(next);
+        if (++made == most) {
             unit.unsupported(arm.pattern->at,
                              "a guard on this many alternatives");
+            for (Pattern *p : choices)
+                p->tried = Pattern::every;
+            break;
         }
-        b.place(next);
         is_left = next_choice(choices);
         choices.resize(0);
         if (is_left)

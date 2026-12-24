@@ -659,6 +659,8 @@ char *judge(void *ctx, const Instance &instance)
     Array<char *> b;
     b.add() = text_format("--target=%s", c->host.triple);
     b.add() = text_dup("-w");
+    /* (a function named fmin is the unit's own, to be called, not computed here) */
+    b.add() = text_dup("-fno-builtin");
     b.add() = text_dup("-c");
     b.add() = caller_c;
     b.add() = text_dup("-o");

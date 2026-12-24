@@ -1,0 +1,35 @@
+; vconst: the words of 16, 32 and 64 bytes
+vir 1
+target x86_64-linux
+sig %s = (int) -> none
+func @constants %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64x2 = vconst 1, 0xffffffff, 0, 3
+  store.8 v0, v1
+  v2:f32x4 = vconst 0x3f800000, 0, 0x40000000, 0
+  store.4 v0, v2
+  v3:i64x4 = vconst 1, 2, 3, 4, 5, 6, 7, 8
+  store.8 v0, v3
+  v4:i64x8 = vconst 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+  store.8 v0, v4
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> none
+
+func @constants %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64x2 = vconst 0x1, 0xffffffff, 0x0, 0x3
+  store.8 v0, v1
+  v2:f32x4 = vconst 0x3f800000, 0x0, 0x40000000, 0x0
+  store.4 v0, v2
+  v3:i64x4 = vconst 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8
+  store.8 v0, v3
+  v4:i64x8 = vconst 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10
+  store.8 v0, v4
+  ret
+}

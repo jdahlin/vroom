@@ -1,0 +1,24 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; another lane than the inserted one is the first vector's
+vir 1
+target x86_64-linux
+-sig %s = (int, f32) -> none
+-func @f %s {
++sig %s0 = (int, f32) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:f32 = param 1.0
+  v2:f32x4 = load.4 v0
+-  v3:f32x4 = vinsert v2, v1, 2
+-  v4:f32 = vextract v3, 1
+-  store.4 v0, v4
++  v3:f32 = vextract v2, 1
++  store.4 v0, v3
+  ret
+}
++; pass simplify @f: changed, 2 instructions

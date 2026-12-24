@@ -3987,6 +3987,8 @@ class SemanticAnalysis
     /* whether the target CPU is x86-64 */
     bool x86_64_target() const;
     uint64_t alignment_of_type(QualifiedType t) const;
+    /* the lowest alignment a typedef-name gives type t; the largest number: none does */
+    uint32_t lowest_typedef_alignment(QualifiedType t) const;
     /* [class.virtual]/2: whether member function e has the name,
        parameter-type-list and cv-qualification of virtual function g (a
        destructor: whether both are destructors) */
@@ -4268,6 +4270,13 @@ class SemanticAnalysis
        the class's or enumeration's whose own name it redeclares
        ([dcl.typedef]/3) */
     void set_typedef_alignment(sema::Declared declared, uint32_t alignment);
+    /* [ext:gnu_attributes] a type that a typedef-name gives a lower alignment than its own */
+    struct LoweredAlignment {
+        TypeIndex type;
+        uint32_t alignment = 0;
+    };
+    OwnedArray<LoweredAlignment> lowered_alignments;
+    void lower_alignment(QualifiedType type, uint32_t alignment);
     AnalysisResult typedef_name_alignment(SyntaxRef at, QualifiedType type,
                                           uint64_t asked, QualifiedType named,
                                           uint32_t inherited,

@@ -343,6 +343,15 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         } else {
             x->result = Rax;
         } /* the exception, the selector */
+    } else if (i->op == vir::Op::Proj &&
+               f->insns[i->a].op == vir::Op::Umulwide) {
+        x->result = Rax;
+        if (i->b)
+            x->result = Rdx;
+    } else if (i->op == vir::Op::Umulwide) {
+        x->operand_count = 2;
+        x->operands[0] = Rax;
+        x->clobbered[0] = (1u << Rax) | (1u << Rdx);
     } else if (i->op == vir::Op::Proj) {
         x->result =
             x64_vir_return_register(f->extra[f->insns[i->a].b + 1], i->b);
@@ -351,9 +360,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         for (uint32_t j = 0; j < x->operand_count; j++)
             x->operands[j] =
                 x64_vir_return_register(f->extra[f->signature + 1], j);
-    } else if (i->op == vir::Op::Sdiv || i->op == vir::Op::Udiv ||
-               i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
-               i->op == vir::Op::Smulhi || i->op == vir::Op::Umulhi) {
+    } else if (!vir::type_is_vector(i->type) &&
+               (i->op == vir::Op::Sdiv || i->op == vir::Op::Udiv ||
+                i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
+                i->op == vir::Op::Smulhi || i->op == vir::Op::Umulhi)) {
         x->operand_count = 2;
         x->operands[0] = Rax;
         if (i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
@@ -373,6 +383,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         else if (!target || !target->bmi2)
             x->operands[1] = Rcx;
     }
+    if (x64_vir_is_constant_splat(f, i)) { /* (from memory, or made) */
+        x->operand_count = 1;
+        x->mem |= 1;
+    }
     int64_t k = 0;
     if (!vir::register_class(i->type) &&
         (i->op == vir::Op::Add || i->op == vir::Op::Sub ||
@@ -387,10 +401,12 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     /* Prefer the dying first input for x86's destructive operations: the SSE
 	 * ones on vectors too, which would else copy through a scratch. */
     if (vir::type_is_vector(i->type) &&
-        ((i->op == vir::Op::X86 && vir::type_is_vector(f->insns[i->a].type)) ||
+        ((i->op == vir::Op::X86 && vir::register_class(f->insns[i->a].type) ==
+                                       vir::register_class(i->type)) ||
          i->op == vir::Op::Add || i->op == vir::Op::Sub ||
          i->op == vir::Op::Mul || i->op == vir::Op::And ||
-         i->op == vir::Op::Or || i->op == vir::Op::Xor))
+         i->op == vir::Op::Or || i->op == vir::Op::Xor ||
+         i->op == vir::Op::Umulhi || i->op == vir::Op::Lshr))
         x->flags |= vir::VirConstraintFlagTied;
     switch (i->op) {
     case vir::Op::Crc32c64:
@@ -411,6 +427,9 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
+    case vir::Op::Vhalf: /* (the low half is in place) */
         x->flags |= vir::VirConstraintFlagTied;
         break;
     case vir::Op::Shl:
@@ -427,6 +446,17 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
 namespace x64
 {
+VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
+                                        const vir::Insn &call)
+{
+    X64Arguments arguments(f, call.b, vir::signature_is_ms(f->extra[call.b]));
+    bool stacked = false;
+
+    for (uint32_t k = 0; k < f->extra[call.c] && !stacked; k++)
+        stacked = arguments.next().reg == vir::VirRegisterNone;
+    return stacked;
+}
+
 VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
                                             uint32_t sig)
 {
