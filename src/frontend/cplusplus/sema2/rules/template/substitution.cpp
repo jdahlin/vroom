@@ -58,7 +58,8 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
     }
     if (!written)
         return new (context) OverloadSetNode(at, candidates.span(), none_value,
-                                             pattern.overload_address(), false);
+                                             pattern.overload_address(), false,
+                                             pattern.written_qualifier());
     ScratchFrame<TemplateArgument> made(context.scratch);
     auto valid = substituted_written_arguments(*written, made);
     if (!valid)
@@ -70,11 +71,11 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
     bool dependent = false;
     for (TemplateArgument argument : made)
         dependent = dependent || context.awaits_instantiation(argument);
-    Expression set = new (context)
-        OverloadSetNode(at, candidates.span(),
-                        Specializations(context).written(
-                            context.specialization(*written).of(), made.span()),
-                        pattern.overload_address(), dependent);
+    Expression set = new (context) OverloadSetNode(
+        at, candidates.span(),
+        Specializations(context).written(context.specialization(*written).of(),
+                                         made.span()),
+        pattern.overload_address(), dependent, pattern.written_qualifier());
     if (dependent)
         return set;
     return OverloadedAddress(context).alone(set);
@@ -439,6 +440,20 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
     return ExpressionRules(context).typeid_value(at, **identified, none_value);
 }
 
+/* the name of `variable` where `pattern` names what it is made from: const
+   where the pattern's is, a copy in a closure object
+   ([expr.prim.id.unqual]/3) */
+static Expression name_like(Context &context, Location at, Expression pattern,
+                            Variable variable)
+{
+    Type type = VariableName::referred(variable.type());
+    Type declared =
+        VariableName::referred(pattern.named().as_variable()->type());
+    if (pattern.type().is_const() && !declared.is_const())
+        type = context.qualified(type, CvQualifiers{.const_ = true});
+    return new (context) VariableName(at, variable, type);
+}
+
 /* the variable `pattern` names in the instantiation (none: its operands, of
    which it has none, say what it is) */
 Analysed<Optional<Expression>> Substitution::named(Expression pattern)
@@ -455,14 +470,14 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                name_like(context, at, pattern, *variable));
         }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
-            return Optional<Expression>(new (context) VariableName(at, *made));
+            return Optional<Expression>(name_like(context, at, pattern, *made));
     /* (one the pattern failed to capture, which its instantiations report
        again as clang's do) */
     if (auto local = from.as_variable();
@@ -523,8 +538,8 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                name_like(context, at, pattern, *variable));
         }
     return Optional<Expression>();
 }

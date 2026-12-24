@@ -107,6 +107,9 @@ bool casts_away_constness(Type from, Type to);
 
 /* [impl.clang]: whether `name` is one of the builtin functions' */
 bool is_builtin_function(const Context &context, Name name);
+/* [ext:gnu_library_builtins]: whether a function of C of this name is one of
+   the library's the compiler knows (sin: there is a __builtin_sin) */
+bool is_library_function(const Context &context, Name name);
 
 /* [ext:gnu_complex]: whether `e` is __imag__ of a real glvalue.  clang
    treats it as an lvalue of no object, so a use that needs one is refused */
@@ -352,10 +355,10 @@ class ExpressionRules
        template-id `written` names them, or a name with no arguments */
     /* ... (`address_of_member`: where &C::f is, which may name non-static
        members) */
-    Analysed<Expression>
-    overload_set(SyntaxElement at, LookupResult found,
-                 Optional<SyntaxElement> written,
-                 Optional<Location> address_of_member = {});
+    Analysed<Expression> overload_set(SyntaxElement at, LookupResult found,
+                                      Optional<SyntaxElement> written,
+                                      Optional<Location> address_of_member,
+                                      WrittenQualifier before);
     Failed names_no_value(SyntaxElement at, Declaration named);
     Failed non_static_named(SyntaxElement at);
     Analysed<Expression> function_value(Location at, Function function);

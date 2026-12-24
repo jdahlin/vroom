@@ -1521,6 +1521,7 @@ incr-pointer-uninstantiated-class	compiles
 increment-requirement-non-object-pointer	compiles
 increment-sink-behind-call-projections	compiles
 indirection-of-class-with-conversion-template	compiles
+indirection-of-template-id	compiles
 inherit-constructor-template	compiles
 inherited-class-parameter	compiles
 inherited-ctor-reference-related	compiles
@@ -1596,6 +1597,8 @@ lambda-invoker-parameter	compiles
 lambda-member-alias-template	compiles
 lambda-namespace-scope	compiles
 lambda-requires-parameter	compiles
+lambda-return-type-names-capture	compiles
+lambda-return-type-names-capture-in-template	compiles
 lambda-static-member-template-param	compiles
 lambda-template	compiles
 lambda-this-in-conversion-trial	compiles
@@ -1620,6 +1623,7 @@ libcxx-trait-attributes	compiles
 libcxx-unqualified-names	compiles
 library-abs	compiles
 library-builtins	compiles
+library-function-exception-specification	compiles
 likelihood-attributes	compiles
 list-argument-class-array	compiles
 list-class-without-constructor-candidate	compiles
@@ -3029,6 +3033,7 @@ static-member-enumerator-init	compiles
 static-member-explicit-specialization	compiles
 static-member-inline-definition	compiles
 static-member-no-init	compiles
+static-member-of-private-base	compiles
 static-member-of-template-defined-outside	compiles
 static-member-specialization-before-definition	compiles
 static-member-template-destructor	compiles
@@ -3492,6 +3497,7 @@ temporaries-anywhere	compiles
 temporaries-conditional	compiles
 temporary-member-lifetime	compiles
 thread-local-address-stack-argument	compiles
+thread-local-template-instantiation	compiles
 thread-safety-attributes	compiles
 threaded-branches	compiles
 three-way	compiles

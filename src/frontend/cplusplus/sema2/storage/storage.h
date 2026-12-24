@@ -482,12 +482,12 @@ struct Storage {
             Optional<DeclarationIndex> only;
         };
         /* OverloadSet: the functions and templates; the template-id's
-           explicit arguments, a written specialization's type */
+           explicit arguments, a written specialization's */
         struct Overloads {
             Run<DeclarationIndex> candidates;
-            StoredType arguments;
-            bool has_arguments;
+            Optional<SpecializationIndex> arguments;
             bool address;
+            WrittenQualifier written;
         };
         /* Property: the object and the subscripts, and the property */
         struct PropertyUse {

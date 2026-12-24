@@ -187,7 +187,8 @@ class Mangler
     void unresolved_scope(Type qualifier, WrittenQualifier before,
                           WrittenAlias alias = {});
     void written_scope(Scope region, WrittenQualifier written);
-    void qualifier_levels(Scope region, uint8_t levels);
+    void qualifier_levels(Scope region, uint8_t levels, bool injected = false);
+    bool is_signature_class(Scope region, WrittenQualifier written) const;
     void member_access(Expression object, Name name, bool arrow);
     bool init_capture(Expression member);
     void member_object(Expression object, bool arrow);

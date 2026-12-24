@@ -923,6 +923,8 @@ class DeclarationRules
                              Optional<DeclSpecifiers &> specifiers);
     /* [dcl.stc]/1: nor thread_local, nor a non-static data member */
     Checked not_thread_local(const DeclSpecifiers &specifiers);
+    Checked thread_redeclared(const DeclSpecifiers &specifiers,
+                              SyntaxElement id, Variable earlier);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);

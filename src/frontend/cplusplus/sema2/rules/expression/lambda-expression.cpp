@@ -291,6 +291,7 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
         lambda.constexpr_ = true;
         context.closure_written_constexpr(closure);
     }
+    lambda.mutable_ = static_cast<bool>(specifiers.mutable_);
     if (specifiers.throws) {
         FunctionParameters unused;
         DeclarationRules(context).dynamic_exceptions(specifiers.throws, unused);
@@ -430,6 +431,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Type returns = Type::placeholder();
     /* (a recovery point: the body is analysed all the same) */
     Checked trailing = done;
+    Restore<Optional<LambdaBody &>> declarator_of(context.lambda_declarator,
+                                                  context.lambda_declarator);
     if (declared) {
         auto clause = declarations.lambda_parameters(declared, list);
         if (!clause)
@@ -438,6 +441,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (Checked checked = captures_not_shadowed(closure, list, parameters);
             !checked)
             return checked.failure();
+        context.lambda_declarator = lambda;
         if (declared.trailing_return_type()) {
             EnteredScope in(context,
                             *context.parameter_list(list).declarator_scope());
@@ -457,6 +461,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
                                                parameters, list, constraints);
         !checked)
         return checked.failure();
+    context.lambda_declarator = none_value;
     /* /3: "The function call operator ... is a constexpr function if either
        the corresponding lambda-expression's parameter-declaration-clause is
        followed by constexpr or consteval, or it satisfies the requirements

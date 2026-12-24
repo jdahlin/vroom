@@ -855,7 +855,7 @@ class Expression : public Handle<ExpressionIndex>
     /* a VariableTemplateId's template and arguments, as written */
     SpecializationIndex written_variable() const;
     Type written_variable_type() const;
-    /* a VariableTemplateId's, an UnresolvedName's or a
+    /* a VariableTemplateId's, an UnresolvedName's, an OverloadSet's or a
        DependentScopeName's nested-name-specifier */
     WrittenQualifier written_qualifier() const;
     /* Requires: its local parameters in order, and the scope that

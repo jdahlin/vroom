@@ -237,6 +237,11 @@ bool encodable(const Context &context, Expression e)
                    encodable_operands(context, e);
         return encodable_name(e.called().name()) &&
                encodable_operands(context, e);
+    case ExpressionKind::OverloadSet:
+        return e.overload_arguments() &&
+               e.written_qualifier().levels != WrittenQualifier::Unnamed &&
+               encodable_name(e.overload(0).name()) &&
+               encodable_arguments(context, *e.overload_arguments());
     case ExpressionKind::VariableTemplateId:
         return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
                encodable_arguments(context, e.written_variable());

@@ -876,3 +876,16 @@ Template:
   `vir-shape/o1-bit-field-units.cpp`.
 - **Class**: A (the width of an access).
 - **Structure**: the units have a file of their own, computed once for a class.
+
+### 2026-12-24 A call through *&f<T> named no function there is (sema2)
+- **Symptom**: found while testing: `(*&s<T>)(t)` in a template called `_Z1sIT_EiS0_`, which no unit
+  defines; `(*s<T>)(t)` was an internal error; `*&s<int>` was the pointer, not the function.
+- **Reduced**: `template<class T> int s(T); template<class T> int g(T t) { return (*&s<T>)(t); }`.
+- **Root cause**: the unary * took the function out of the set of a template-id at once, though its
+  arguments were still the template's, and returned what the set named without the indirection.
+- **Why nothing caught it**: the spelling is rare; only clang's syntax tests have it.
+- **Fix and test**: `sema2/rules/expression/expression.cpp`: a dependent set waits as any dependent
+  operand, another is resolved in `address_or_indirection`, which then applies the *.
+  `cxx/run/indirection-of-template-id.cpp`.
+- **Class**: a dependent entity lowered.
+- **Structure**: one place resolves the operand of *, as written and as substituted.

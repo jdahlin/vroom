@@ -1454,11 +1454,12 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
     bool later_known = later.exception_state() == ExceptionState::Known;
     if (known && later_known) {
         /* [impl.clang]: <mm_malloc.h> declares glibc's posix_memalign again
-           without its noexcept: a function of C a system header declared
-           keeps its specification */
+           without its noexcept: a function of C a system header declared, or
+           a builtin, keeps its specification */
         if (first.non_throwing() && !later.non_throwing() &&
             Declaration(earlier).has_c_language_linkage() &&
-            context.in_system_header(earlier.where()))
+            (context.in_system_header(earlier.where()) ||
+             is_library_function(context, earlier.name())))
             return done;
         /* (a defaulted one's is what it calls: [except.spec]/8) */
         bool non_throwing = first.non_throwing();
@@ -1610,9 +1611,8 @@ static Failed redefinition(Context &context, SyntaxElement id,
 
 /* [dcl.stc]/1: "If thread_local appears in any declaration of a variable it
    shall be present in all declarations of that entity" (clang's words) */
-static Checked thread_redeclared(Context &context,
-                                 const DeclSpecifiers &specifiers,
-                                 SyntaxElement id, Variable earlier)
+Checked DeclarationRules::thread_redeclared(const DeclSpecifiers &specifiers,
+                                            SyntaxElement id, Variable earlier)
 {
     Name name = context.name(id);
     if (earlier.is_thread_local() && !specifiers.thread_)
@@ -2076,8 +2076,7 @@ DeclarationRules::redeclared_variable(const ObjectDeclaration &object,
             context, object.specifiers.constinit_, id, earlier, object.defines);
         !checked)
         return checked.failure();
-    if (Checked checked =
-            thread_redeclared(context, object.specifiers, id, earlier);
+    if (Checked checked = thread_redeclared(object.specifiers, id, earlier);
         !checked)
         return checked.failure();
     auto again = variable_redeclaration(id, earlier, type,

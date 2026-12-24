@@ -1623,6 +1623,8 @@ class Context : public Diagnostics
         bool in_template = false;
         /* declared constexpr: its operator() is so whatever its body */
         bool constexpr_ = false;
+        /* its lambda-declarator has mutable */
+        bool mutable_ = false;
         /* [expr.prim.lambda.capture]/7.3: the depth of the parameters of
            the outermost generic lambda it is, or is in (none: of none) */
         Optional<uint32_t> generic_depth;
@@ -1639,6 +1641,10 @@ class Context : public Diagnostics
             return none_value;
         return lambda_body;
     }
+    /* [expr.prim.id.unqual]/3: the lambda-expression whose lambda-declarator
+       is being analysed, past its parameters: its captures are named there as
+       in the body */
+    Optional<LambdaBody &> lambda_declarator;
     /* [temp.variadic]/5: the closure type of the innermost lambda-expression
        being analysed, past its captures */
     Optional<Class> lambda_closure;

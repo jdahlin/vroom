@@ -736,7 +736,9 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                to names in a declaration of an explicit instantiation or
                explicit specialization" */
             DeferredAccessCheck access(context);
-            DeclSpecifiers specifiers{.placeholder_allowed = true};
+            /* ([dcl.stc]/1 is not checked against the template's, as clang) */
+            DeclSpecifiers specifiers{.placeholder_allowed = true,
+                                      .thread_allowed = true};
             /* (a constructor's, a destructor's and a conversion function's
                have none) */
             Analysed<Type> type = Type::fundamental(FundamentalType::Void);

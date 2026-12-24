@@ -1743,6 +1743,13 @@ Analysed<Expression> ExpressionRules::member_function_call(
             return pointer.failure();
         object = new (context) Indirection(place, *pointer, object.type());
     }
+    /* [class.access.base]/6: the object as one of the class that names the
+       function */
+    if (through)
+        if (Checked checked = AccessRules(context).base_accessible(
+                object.where(), *through, naming);
+            !checked)
+            return checked.failure();
     /* [over.match.funcs]/5: the implicit object parameter of a base's
        member function is bound to the base class subobject, which is one */
     if (auto from = object.type().as_class(), to = best->object_class();

@@ -365,6 +365,8 @@ WrittenQualifier Expression::written_qualifier() const
         return record.of(ExpressionKind::UnresolvedName).unresolved.written;
     if (record.kind == ExpressionKind::DependentMember)
         return record.payload.member_name.written;
+    if (record.kind == ExpressionKind::OverloadSet)
+        return record.payload.overloads.written;
     return record.of(kind()).scoped.written;
 }
 
@@ -487,12 +489,9 @@ Declaration Expression::overload(uint32_t i) const
 
 Optional<SpecializationIndex> Expression::overload_arguments() const
 {
-    const auto &overloads =
-        home->expressions[slot].of(ExpressionKind::OverloadSet).overloads;
-    if (!overloads.has_arguments)
-        return none_value;
-    return Type::bound(*home, overloads.arguments)
-        .as_dependent_specialization();
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.arguments;
 }
 
 bool Expression::overload_address() const

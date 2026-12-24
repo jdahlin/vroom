@@ -351,14 +351,16 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before,
         specialization = context.specialization(*written);
     /* (a template-id that substitution made a class, as written) */
     else if (auto c = innermost.as_class();
-             c && before.arguments != 0xff && members.empty())
+             c && before.arguments != 0xff && members.empty() &&
+             !is_signature_class(c->members(), before))
         specialization = c->specialization();
     if (specialization && !specialization->of().parameter_position()) {
         qualifier_levels(specialization->of().scope(), before.levels);
         source_name(specialization->of().name());
         written_args(*specialization, 0, before.arguments);
     } else if (auto class_ = innermost.as_class(); class_ && before.levels) {
-        qualifier_levels(class_->members(), before.levels);
+        qualifier_levels(class_->members(), before.levels,
+                         is_signature_class(class_->members(), before));
     } else {
         levels = !members.empty();
         if (levels)
@@ -380,14 +382,16 @@ void Mangler::written_scope(Scope region, WrittenQualifier written)
     if (written.levels == 0)
         return;
     writer.write(itanium::Terminal::SrUnresolvedScope);
-    qualifier_levels(region, written.levels);
+    qualifier_levels(region, written.levels,
+                     is_signature_class(region, written));
     writer.write(itanium::Terminal::EEnd);
 }
 
 /* [impl.clang]: a concept-id written with a nested-name-specifier,
    [gs] sr <unresolved-qualifier-level>+ E: the `levels` namespaces around
-   the concept that were written, outermost first */
-void Mangler::qualifier_levels(Scope region, uint8_t levels)
+   the concept that were written, outermost first; `injected`: the last is
+   an injected-class-name, written without arguments */
+void Mangler::qualifier_levels(Scope region, uint8_t levels, bool injected)
 {
     if (levels == 0 || region.is_global())
         return;
@@ -400,7 +404,7 @@ void Mangler::qualifier_levels(Scope region, uint8_t levels)
              around = around.owner()->scope())
             others++;
         if (levels <= others) {
-            qualifier_levels(owner.scope(), levels);
+            qualifier_levels(owner.scope(), levels, injected);
             return;
         }
     }
@@ -408,9 +412,25 @@ void Mangler::qualifier_levels(Scope region, uint8_t levels)
     source_name(owner.name());
     /* (a class template's specialization: "<simple-id> ::= <source-name>
        [ <template-args> ]") */
-    if (auto class_ = owner.as_class())
+    if (auto class_ = owner.as_class(); class_ && !injected)
         if (auto specialization = class_->specialization())
             template_args(*specialization);
+}
+
+/* [impl.clang]: whether `region` is that of the class template's
+   specialization, no member of a class itself, of which the encoded function
+   is a member template: its signature names it as the injected-class-name,
+   unless `written` with :: before it */
+bool Mangler::is_signature_class(Scope region, WrittenQualifier written) const
+{
+    if (written.global || !signature_template ||
+        !(signature_template->scope() == region))
+        return false;
+    auto owner = region.owner();
+    if (!owner || !owner->as_class())
+        return false;
+    auto around = owner->scope().owner();
+    return !around || !around->as_class();
 }
 
 /* "<expression> ::= dt <expression> <unresolved-name>  # expr.name" and
@@ -1036,6 +1056,14 @@ void Mangler::expression(Expression e)
         }
         dependent_base_name(e.dependent_named());
         return;
+    /* (a template-id of function templates, with the & before it) */
+    case ExpressionKind::OverloadSet:
+        if (e.overload_address())
+            writer.write(itanium::OperatorName::AdAddressOf);
+        written_scope(e.overload(0).scope(), e.written_qualifier());
+        base_unresolved_name(e.overload(0).name());
+        written_args(context.specialization(*e.overload_arguments()));
+        return;
     case ExpressionKind::VariableTemplateId: {
         Specialization written = context.specialization(e.written_variable());
         written_scope(written.of().scope(), e.written_qualifier());
@@ -1139,6 +1167,8 @@ void Mangler::decltype_type(Expression operand)
                   operand.kind() == ExpressionKind::DependentMember ||
                   operand.kind() == ExpressionKind::DependentScopeName ||
                   operand.kind() == ExpressionKind::UnresolvedName ||
+                  operand.kind() == ExpressionKind::VariableTemplateId ||
+                  operand.kind() == ExpressionKind::OverloadSet ||
                   operand.kind() == ExpressionKind::TemplateParameterValue;
     if (entity && operand.parentheses() == 0)
         writer.write(itanium::Terminal::DtDecltypeEntity);

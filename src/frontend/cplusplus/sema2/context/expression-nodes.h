@@ -1071,23 +1071,25 @@ struct UnresolvedNameNode : ExpressionNode {
 
 /* [over.over]: the functions and function templates `candidates` of one
    name, `arguments` a template-id's explicit ones (the first
-   template's written specialization), `address` when & is written */
+   template's written specialization), `address` when & is written; the
+   nested-name-specifier before the name, if it is one a symbol can say */
 struct OverloadSetNode : ExpressionNode {
     template <class At>
-    OverloadSetNode(At at, CheckedSpan<const Declaration> candidates,
-                    Optional<Type> arguments, bool address, bool dependent)
+    OverloadSetNode(
+        At at, CheckedSpan<const Declaration> candidates,
+        Optional<Type> arguments, bool address, bool dependent,
+        WrittenQualifier written = {.levels = WrittenQualifier::Unnamed})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::OverloadSet,
                          {.overloads = {.candidates = {},
                                         .arguments = {},
-                                        .has_arguments = false,
-                                        .address = address}})
+                                        .address = address,
+                                        .written = written}})
     {
         record.payload.overloads.candidates = made_in().listed(candidates);
-        if (arguments) {
-            record.payload.overloads.arguments = arguments->stored();
-            record.payload.overloads.has_arguments = true;
-        }
+        if (arguments)
+            record.payload.overloads.arguments =
+                arguments->as_dependent_specialization();
         /* [temp.dep.expr]/3: a template-id of a dependent argument */
         if (dependent)
             typed(made_in().dependent_type());
