@@ -80,6 +80,7 @@ struct WalkInlineCall {
     cc::AstQualifiedType return_type;
     int64_t
         return_slot; /* the result's slot (a value held by address: its object) */
+    uint32_t return_slot_align;
     int cleanup_base; /* the cleanups live at the call */
     int vla_base;     /* caller VLA saves must outlive callee alloca */
     /* the label count while the copy is still in its entry block */

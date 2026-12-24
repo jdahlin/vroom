@@ -755,7 +755,7 @@ VPRIV CodegenValue virbuild_wide_pack(CodegenContext *e, uint32_t lo,
     int q = virbuild_treg(e);
     virbuild_register_write(e, q, lo);
     virbuild_store(e, q, &at, 8);
-    at.offset += 8;
+    codegen_lvalue_advance(&at, 8);
     virbuild_register_write(e, q, hi);
     virbuild_store(e, q, &at, 8);
     virbuild_tfree(e, q);
@@ -894,7 +894,7 @@ CodegenValue virbuild_big_pack(CodegenContext *e, cc::AstQualifiedType t,
     for (unsigned i = 0; i < n; i++) {
         virbuild_register_write(e, q, w[i]);
         virbuild_store(e, q, &at, 8);
-        at.offset += 8;
+        codegen_lvalue_advance(&at, 8);
     }
     virbuild_tfree(e, q);
     at.offset -= 8 * static_cast<int64_t>(n);
