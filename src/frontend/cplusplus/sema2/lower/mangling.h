@@ -297,6 +297,9 @@ class Mangler
     /* whether two types of dependent expressions are one, written apart */
     struct Candidate;
     bool same_encoding(const Candidate &earlier, Type b);
+    void written_by_alias(Type written, const Context::WrittenByAlias &kept);
+    /* a parameter's type kept as written (Context::written_parameter) */
+    bool in_written_parameter = false;
     void write_in_full(Type written, common::Buffer *to);
     /* [abi:mangling-compression]: an entity written before, as its
        <substitution>; false when it is not a candidate yet */

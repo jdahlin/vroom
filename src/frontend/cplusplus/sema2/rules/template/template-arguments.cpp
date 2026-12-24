@@ -1164,6 +1164,12 @@ Analysed<Type> DeclarationRules::template_id_type(
             for (TemplateArgument argument : analysed)
                 context.alias_folded =
                     context.alias_folded || context.is_dependent(argument);
+        if (context.keeps_aliases && context.alias_folded &&
+            !(*aliased)->is_dependent() &&
+            TemplateRules(context).is_dependent(of, analysed))
+            return context.type_transformation(
+                TypeTransformation::AliasNamed,
+                Specializations(context).written(of, analysed.span()));
         if (written_as && (*aliased)->is_dependent())
             *written_as = Specializations(context)
                               .written(of, analysed.span())

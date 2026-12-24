@@ -55,6 +55,10 @@ struct Parameter {
        object the body declares, or of a pointer's pointee (0: the type's;
        the function type's parameter has that) */
     uint32_t alias_alignment = 0;
+    /* [impl.clang]: a function template's, a type that does not depend
+       named through an alias template with arguments that do
+       (Context::written_parameter) */
+    bool written_by_alias = false;
     /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
        function's */
     bool explicit_object = false;

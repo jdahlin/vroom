@@ -357,6 +357,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 return context.ill_formed(id, "temp.names",
                                           "'{}' is not a template", name);
             Optional<SpecializationIndex> written_as;
+            Restore<bool> named_alone(context.keeps_aliases, false);
             auto named = DeclarationRules(context).template_id_type(
                 SimpleTemplateId(component), *of, none_value, written_as);
             if (!named)

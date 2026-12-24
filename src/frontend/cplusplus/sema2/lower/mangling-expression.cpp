@@ -865,6 +865,18 @@ void Mangler::expression(Expression e)
         expression(e.operand());
         return;
     case ExpressionKind::Conversion:
+        if (e.written_cast() == WrittenCast::Braced) {
+            writer.write(itanium::Terminal::TlBracedCast);
+            type(e.type());
+            /* (T{}: no <braced-expression>) */
+            bool empty =
+                e.operand().kind() == ExpressionKind::Literal &&
+                e.operand().literal_category() == LiteralCategory::Initialized;
+            if (!empty)
+                expression(e.operand());
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
         if (e.is_explicit())
             written_cast(e.written_cast(), e.type());
         expression(e.operand());

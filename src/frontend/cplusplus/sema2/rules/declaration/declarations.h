@@ -816,6 +816,8 @@ class DeclarationRules
                                    bool static_, bool virtual_);
     /* (`adjoining`: an ellipsis follows without a comma; whether it
        declares a pack) */
+    [[nodiscard]] bool keep_aliases(syntax::ParameterDeclaration written,
+                                    Location where);
     Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
                                          FunctionParameters &list,
                                          ScratchFrame<Name> &names,

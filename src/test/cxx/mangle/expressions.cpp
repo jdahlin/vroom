@@ -170,3 +170,23 @@ int f(T)
 } // namespace sizeof_known
 int use_sizeof_known() { return sizeof_known::f<2>(1ul); }
 // MANGLE: _ZN12sizeof_known1fILj2EmTnNS_2enIXgestT0_Lm4EEiE4typeELi0EEEiS2_
+
+/* [abi:expressions]: T{e} of a scalar type, tl <type> <expression> E */
+namespace braced_scalar {
+enum class Color : unsigned char { red, blue };
+typedef unsigned long size_type;
+template <bool> struct W {};
+template <class T> int f1(T, W<(sizeof(T) > size_type{1})> *) { return 0; }
+template <class T> int f2(T, W<(sizeof(T) > size_type{})> *) { return 0; }
+template <class T> int f3(T, W<(sizeof(T) > unsigned{sizeof(T) - 1})> *) { return 0; }
+template <class T> int f4(T, W<(sizeof(T) > static_cast<size_type>(Color{1}))> *) { return 0; }
+} // namespace braced_scalar
+int use_braced_scalar()
+{
+    return braced_scalar::f1(1, nullptr) + braced_scalar::f2(1, nullptr) +
+           braced_scalar::f3(1, nullptr) + braced_scalar::f4(1, nullptr);
+}
+// MANGLE: _ZN13braced_scalar2f1IiEEiT_PNS_1WIXgtstS1_tlmLi1EEEEE
+// MANGLE: _ZN13braced_scalar2f2IiEEiT_PNS_1WIXgtstS1_tlmEEEE
+// MANGLE: _ZN13braced_scalar2f3IiEEiT_PNS_1WIXgtstS1_tljmistS1_Li1EEEEE
+// MANGLE: _ZN13braced_scalar2f4IiEEiT_PNS_1WIXgtstS1_scmtlNS_5ColorELi1EEEEE

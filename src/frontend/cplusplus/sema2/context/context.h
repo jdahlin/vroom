@@ -1569,6 +1569,25 @@ class Context : public Diagnostics
        argument named a type that depends on none (what the symbol of a
        template declared with it encodes, [impl.clang]) */
     bool alias_folded = false;
+    /* ... such a template-id is the type AliasNamed: a parameter's
+       declaration is read again for its symbol */
+    bool keeps_aliases = false;
+    /* ... of the parameters declared `where`, in that order */
+    struct WrittenParameter {
+        Location where;
+        StoredType type;
+    };
+    OwnedArray<WrittenParameter> written_parameters;
+    Type written_parameter(Location where);
+    /* ... each type in one that an AliasNamed is or is part of: the type it
+       is, and the simple-template-id a class is written as */
+    struct WrittenByAlias {
+        StoredType written;
+        StoredType plain;
+        Optional<SpecializationIndex> template_id;
+    };
+    OwnedArray<WrittenByAlias> types_by_alias;
+    Optional<WrittenByAlias> written_by_alias(Type type) const;
     /* [expr.prim.lambda]: the lambda-expression whose function call operator
        is being analysed (the innermost: `outer` the one it is in) */
     struct LambdaBody {

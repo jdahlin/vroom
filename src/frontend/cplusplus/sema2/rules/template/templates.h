@@ -535,6 +535,15 @@ class TemplateRules
     bool more_specialized(Template a, Template b, uint32_t count,
                           bool reversed = false);
 
+    /* [impl.clang]: the simple-template-id the defining-type-id of an alias
+       template is, for the specialization `named` (an AliasNamed type's):
+       its arguments that are expressions with the parameters replaced and
+       not evaluated (none: another type-id) */
+    Optional<Specialization> alias_as_written(Specialization named,
+                                              Location at);
+    /* ... each type `type` is made of that names one, recorded
+       (Context::types_by_alias); false: none does */
+    bool record_aliases(Type type, Location at);
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization, or of its member class: the class's arguments, and
        those of the ones around it, added to `substitution` (false: of no
@@ -922,6 +931,9 @@ class Substitution
     /* [temp.dep.candidate]/1: of a body: the first declaration after the
        pattern's definition */
     Optional<DeclarationIndex> definition;
+    /* a sizeof... stays as the pattern writes it
+       (TemplateRules::alias_as_written) */
+    bool keeps_pack_counts = false;
     /* a pack expansion some of whose packs have no argument yet makes
        nothing, `mixed` set, instead of being refused */
     bool partial = false;

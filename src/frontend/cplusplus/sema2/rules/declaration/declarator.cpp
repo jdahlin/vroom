@@ -2050,6 +2050,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;
+    bool folded_before = std::exchange(context.alias_folded, false);
     Restore<const char *> place(placeholder_place, "in function prototype");
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
@@ -2110,6 +2111,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                 "ISO C++11 requires a parenthesized pack "
                                 "declaration to have a name");
     }
+    parameter.written_by_alias =
+        context.alias_folded && context.collecting_obligations &&
+        !context.keeps_aliases && !generic && !parameter.type.is_dependent();
+    context.alias_folded = context.alias_folded || folded_before;
     if (generic) {
         carry_alias(parameter.type, alias);
         if (!parameter.type.has_placeholder())
@@ -2223,8 +2228,40 @@ Analysed<bool> DeclarationRules::parameter_declaration(
             parameter.default_argument = *value;
         }
     }
+    if (parameter.written_by_alias)
+        parameter.written_by_alias = keep_aliases(written, parameter.where);
     context.add_parameter(list, parameter);
     return pack;
+}
+
+/* [impl.clang]: the parameter `written` read again, its alias templates'
+   specializations kept (Context::keeps_aliases), for the parameter declared
+   `where` */
+bool DeclarationRules::keep_aliases(syntax::ParameterDeclaration written,
+                                    Location where)
+{
+    Diagnostics::Trap trap(context);
+    Restore<bool> kept(context.keeps_aliases, true);
+    uint32_t obliged = context.obligations.size();
+    auto type = decl_specifier_seq(written.decl_specifier_seq(), true);
+    SyntaxElement around =
+        syntax::parameter_declaration_parts(written).declarator;
+    if (type && around) {
+        auto meaning = parameter_declarator(around, *type);
+        if (meaning)
+            type = meaning->type;
+        else
+            type = meaning.failure();
+    }
+    context.obligations.truncate(obliged);
+    if (!type)
+        return false;
+    Type kept_type = context.adjusted_parameter(*type);
+    if (!TemplateRules(context).record_aliases(kept_type, where))
+        return false;
+    context.written_parameters.append(
+        {.where = where, .type = kept_type.stored()});
+    return true;
 }
 
 /* [ext:clang_vla] clang's and GCC's variable length array in C++: the

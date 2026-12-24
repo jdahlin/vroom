@@ -190,6 +190,7 @@ struct ParameterRecord {
     Optional<ExpressionIndex> default_argument;
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
+    bool written_by_alias = false;
     bool explicit_object = false;
 };
 

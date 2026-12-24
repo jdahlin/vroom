@@ -161,8 +161,11 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
     Location at = pattern.where();
     /* [temp.dep.constexpr]/3: measured again, of the substituted type
        or operand */
-    if (pattern.counts_pack())
+    if (pattern.counts_pack()) {
+        if (keeps_pack_counts)
+            return pattern;
         return pack_count(pattern);
+    }
     /* (an operand of a value-dependent part is analysed again too: what it
        needs, each specialization's default member initializers among them,
        is needed then) */

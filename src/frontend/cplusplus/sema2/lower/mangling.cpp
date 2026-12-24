@@ -2061,7 +2061,12 @@ void Mangler::bare_function_type(Function function)
     /* [abi:mangle.function-type]: "cv-qualifiers ... on parameter types
        are not part of the function type" ([dcl.fct]/5) */
     for (Parameter parameter : parameters) {
-        type(parameter.type.unqualified());
+        if (parameter.written_by_alias) {
+            Restore<bool> aliases(in_written_parameter, true);
+            type(context.written_parameter(parameter.where).unqualified());
+        } else {
+            type(parameter.type.unqualified());
+        }
         pass_object_size_qualifier(parameter.object_size);
     }
     /* [abi:mangling-builtin]: "<builtin-type> ::= z  # ellipsis" */
@@ -2184,6 +2189,11 @@ void Mangler::type(Type written)
         return;
     }
     Restore<bool> parts(is_encodable, true);
+    if (in_written_parameter)
+        if (auto kept = context.written_by_alias(written)) {
+            written_by_alias(written, *kept);
+            return;
+        }
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
     /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
@@ -2272,6 +2282,41 @@ void Mangler::type(Type written)
                        .type = written.stored(),
                        .leveled = in_constraint,
                        .signature_depth = signature_depth});
+}
+
+/* [impl.clang]: a type written with an alias template's specialization is
+   encoded as written, but for one with cv-qualifiers.  A class
+   is the substitution candidate of its declaration; another type written so
+   is none for a later one */
+void Mangler::written_by_alias(Type written,
+                               const Context::WrittenByAlias &kept)
+{
+    Type plain = context.bound_type(kept.plain);
+    if (written.qualifiers().any() && !written.as_array()) {
+        if (!plain.as_class()) {
+            type(context.qualified(plain, written.qualifiers()));
+            return;
+        }
+        cv_qualifiers(written.qualifiers());
+        type(plain);
+        candidates.append({});
+        return;
+    }
+    auto class_ = plain.as_class();
+    if (kept.template_id && class_) {
+        if (substitution(*class_))
+            return;
+        Specialization id = context.specialization(*kept.template_id);
+        name(id.of(), id);
+        candidates.append({.declaration = class_->index()});
+        return;
+    }
+    if (written.as_transformation() || written.as_dependent_specialization()) {
+        type(plain);
+        return;
+    }
+    compound_type(written);
+    candidates.append({});
 }
 
 /* the <type> of an unqualified compound type, its own production */

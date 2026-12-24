@@ -224,6 +224,10 @@ enum class TypeTransformation : uint8_t {
     /* [ext:gnu_typeof]: decltype of a dependent expression, without the
        reference its value category adds */
     Typeof,
+    /* [temp.alias]/2, [impl.clang]: the type the alias template's
+       specialization, the operand, names: of a parameter as its declaration
+       writes it, for the symbol alone (Context::keeps_aliases) */
+    AliasNamed,
 };
 inline constexpr std::array type_transformation_names{"__remove_cv",
                                                       "__remove_const",
@@ -246,9 +250,10 @@ inline constexpr std::array type_transformation_names{"__remove_cv",
                                                       "_Nullable_result",
                                                       "_Null_unspecified",
                                                       "__restrict",
-                                                      "typeof"};
+                                                      "typeof",
+                                                      "alias"};
 static_assert(type_transformation_names.size() ==
-              static_cast<size_t>(TypeTransformation::Typeof) + 1);
+              static_cast<size_t>(TypeTransformation::AliasNamed) + 1);
 constexpr const char *type_transformation_name(TypeTransformation which)
 {
     return type_transformation_names[static_cast<size_t>(which)];

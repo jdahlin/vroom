@@ -1281,6 +1281,7 @@ Parameter ParameterList::Iterator::operator*() const
                         .has_default = stored.has_default,
                         .object_size = stored.object_size,
                         .alias_alignment = stored.alias_alignment,
+                        .written_by_alias = stored.written_by_alias,
                         .explicit_object = stored.explicit_object};
     if (stored.default_argument)
         parameter.default_argument =

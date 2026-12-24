@@ -552,6 +552,8 @@ enum class WrittenCast : uint8_t {
     Implicit,
     Notation,   /* ( T ) e */
     Functional, /* T ( e ) */
+    Braced,     /* T { e }, or T { }, of a scalar in a template: around what
+                   initializes it, for the symbol it is part of */
     Static,
     Reinterpret,
     Dynamic, /* (of a dependent cast alone) */

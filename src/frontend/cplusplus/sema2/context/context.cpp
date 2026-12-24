@@ -661,6 +661,26 @@ FunctionParameters Context::parameters_start() const
     return {.first = storage.parameters.next(), .count = 0, .variadic = false};
 }
 
+Type Context::written_parameter(Location where)
+{
+    for (const WrittenParameter &written : written_parameters)
+        if (written.where == where)
+            return bound_type(written.type);
+    VBUG("a parameter written by an alias template that was not kept");
+}
+
+Optional<Context::WrittenByAlias> Context::written_by_alias(Type type) const
+{
+    if (!type.is_dependent())
+        return none_value;
+    if (!type.as_array())
+        type = type.unqualified();
+    for (const WrittenByAlias &kept : types_by_alias)
+        if (kept.written == type.stored())
+            return kept;
+    return none_value;
+}
+
 void Context::add_parameter(FunctionParameters &list, Parameter parameter)
 {
     /* (a list is one run: when another was made after its last parameter,
@@ -680,6 +700,7 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .has_default = parameter.has_default,
                            .object_size = parameter.object_size,
                            .alias_alignment = parameter.alias_alignment,
+                           .written_by_alias = parameter.written_by_alias,
                            .explicit_object = parameter.explicit_object};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();

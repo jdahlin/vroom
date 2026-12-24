@@ -596,6 +596,26 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         initialization.list_initialize(*to, *clauses, false), *to);
     if (made)
         context.braced(*made, count);
+    /* (T{e} is part of a template's symbol as written) */
+    if (made && made->kind() == ExpressionKind::Dependent &&
+        made->dependent_form() == DependentForm::Initialize) {
+        Expression given = *clauses;
+        return made_dependent(context.location(at), DependentForm::Construct,
+                              static_cast<uint8_t>(DependentConstruct::Braced),
+                              CheckedSpan<const Expression>(&given, 1), *to);
+    }
+    bool scalar = to->is_arithmetic() || to->as_enumeration();
+    if (made && scalar && context.in_template() &&
+        made->kind() != ExpressionKind::Dependent) {
+        /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
+        if (to->as_enumeration() && count == 1 &&
+            clauses->operand(0).type().is_arithmetic() &&
+            made->kind() == ExpressionKind::Conversion)
+            return Expression(new (context) ConversionExpression(
+                made->operand(), *to, made->conversion(), WrittenCast::Braced));
+        return Expression(new (context) ConversionExpression(
+            *made, *to, ConversionKind::Identity, WrittenCast::Braced));
+    }
     return made;
 }
 

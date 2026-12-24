@@ -315,6 +315,8 @@ Substituted<Type> Substitution::type(Type pattern)
             return operand.failure();
         if (!*operand)
             return invalid();
+        if (transformation->which == TypeTransformation::AliasNamed)
+            return made(context.qualified(**operand, cv));
         Diagnostics::Trap trap(context);
         auto transformed = TypeTransformationRules(context).transformed(
             point, transformation->which, **operand);

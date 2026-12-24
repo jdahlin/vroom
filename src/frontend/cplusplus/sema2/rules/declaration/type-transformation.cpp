@@ -139,6 +139,7 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
         return without(operand, {.const_ = true});
     case TypeTransformation::RemoveVolatile:
         return without(operand, {.volatile_ = true});
+    case TypeTransformation::AliasNamed:
     case TypeTransformation::RemoveRestrict:
         /* (sema2's types have no restrict) */
         return operand;

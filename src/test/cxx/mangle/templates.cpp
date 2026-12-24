@@ -81,6 +81,52 @@ template <class O> int g8(O, same_n<O, 3>) { return 1; }
 template <class O> int g9(O, negated<O, 3>) { return 1; }
 template <class O> int g10(O, nested<O, int>) { return 1; }
 } // namespace kept_alias
+namespace alias_in_type {
+template <bool> struct Impl {};
+template <class T> struct Box {};
+template <class...> using void_t = void;
+template <class F, class... R> using or6 = Impl<sizeof...(R) != 0>;
+template <class F, class... R> using boxed = Box<Impl<sizeof...(R) == 1>>;
+template <class T> using intp = int*;
+using yes = Impl<true>;
+template <class O> int h1(O, void_t<O>*, void_t<O>*) { return 1; }
+template <class O> int h2(O, or6<O, int>, or6<O, char>, yes) { return 1; }
+template <class O> int h3(O, or6<O, int>*, or6<O, int>) { return 1; }
+template <class O> int h4(O, int (*)(or6<O, int>)) { return 1; }
+template <class O> int h5(O, const or6<O, int>&, const or6<O, int>&) { return 1; }
+template <class O> int h6(O, boxed<O, int>) { return 1; }
+template <class O> int h7(O, Box<or6<O, int>>, Box<yes>) { return 1; }
+template <class O> int h8(O, const void_t<O>*, const void_t<O>*) { return 1; }
+template <class O> int h9(O, or6<O, int> (&)[3], or6<O, int>) { return 1; }
+template <class O> int h10(O, intp<O>*, intp<O>) { return 1; }
+int f(yes);
+} // namespace alias_in_type
+void use_alias_in_type()
+{
+    alias_in_type::yes t, a[3];
+    alias_in_type::Box<alias_in_type::yes> b;
+    int *p = nullptr;
+    alias_in_type::h1(1, p, p);
+    alias_in_type::h2(1, t, t, t);
+    alias_in_type::h3(1, &t, t);
+    alias_in_type::h4(1, alias_in_type::f);
+    alias_in_type::h5(1, t, t);
+    alias_in_type::h6(1, b);
+    alias_in_type::h7(1, b, b);
+    alias_in_type::h8(1, p, p);
+    alias_in_type::h9(1, a, t);
+    alias_in_type::h10(1, &p, p);
+}
+// MANGLE: _ZN13alias_in_type2h1IiEEiT_PvPv
+// MANGLE: _ZN13alias_in_type2h2IiEEiT_NS_4ImplIXnesZT0_Li0EEEES3_S3_
+// MANGLE: _ZN13alias_in_type2h3IiEEiT_PNS_4ImplIXnesZT0_Li0EEEES3_
+// MANGLE: _ZN13alias_in_type2h4IiEEiT_PFiNS_4ImplIXnesZT0_Li0EEEEE
+// MANGLE: _ZN13alias_in_type2h5IiEEiT_RKNS_4ImplILb1EEERKS3_
+// MANGLE: _ZN13alias_in_type2h6IiEEiT_NS_3BoxINS_4ImplILb1EEEEE
+// MANGLE: _ZN13alias_in_type2h7IiEEiT_NS_3BoxINS_4ImplIXnesZT0_Li0EEEEEES5_
+// MANGLE: _ZN13alias_in_type2h8IiEEiT_PKvPS2_
+// MANGLE: _ZN13alias_in_type2h9IiEEiT_RA3_NS_4ImplIXnesZT0_Li0EEEES3_
+// MANGLE: _ZN13alias_in_type3h10IiEEiT_PPiS2_
 void use_kept_alias()
 {
     int a;
