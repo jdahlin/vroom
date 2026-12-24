@@ -457,7 +457,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     if (entity_table[e].kind == Entity::Kind::StructuredBinding)
         return structured_binding_use(t, declared_of(e), m);
     complete_static_member_array(declared_of(e));
-    VTRY(defined, define_static_member(declared_of(e)));
+    VTRY(defined, define_named_static_member(declared_of(e)));
     const Entity &x = entity_table[e];
     /* [expr.prim.id.unqual]/1: a namespace is no expression */
     if (is_namespace(declared_or_none(e)))
@@ -1284,7 +1284,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                                     ExpressionMeaning &m)
 {
     complete_static_member_array(e);
-    VTRY(defined, define_static_member(e));
+    VTRY(defined, define_named_static_member(e));
     const Entity &x = entity_table[e];
     if (x.kind == Entity::Kind::Function && !x.details().next_overload) {
         VTRY(r, deleted_use(t, function_of(e)));

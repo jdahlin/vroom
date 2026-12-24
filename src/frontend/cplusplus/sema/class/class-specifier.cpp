@@ -2791,8 +2791,9 @@ bool SemanticAnalysis::friend_of_using_class(sema::Class naming,
    [class.protected]/1: one that is protected there, a non-static one, is
    accessed by a member or friend of a class derived from object_class
    only through an object of that class */
-bool SemanticAnalysis::accessible_through(
-    sema::Declared member, Optional<sema::Class> object_class) const
+bool SemanticAnalysis::accessible_through(sema::Declared member,
+                                          Optional<sema::Class> object_class,
+                                          Optional<sema::Class> naming) const
 {
     const Entity &x = entity_table[member];
     bool ambiguous = false;
@@ -2804,16 +2805,18 @@ bool SemanticAnalysis::accessible_through(
         !object_class->declared() ||
         !base_step(object_class, x.enclosing.to_class(), ambiguous))
         return true;
+    /* [class.access.base]/5: "The access to a member is affected by the
+       class in which the member is named" */
+    const sema::Class named_in = naming.value_or(object_class.value());
     Access by_using = Access::Public;
-    if (entity_table.bound_by_using_access(object_class->index(), x.name,
-                                           by_using))
+    if (entity_table.bound_by_using_access(named_in.index(), x.name, by_using))
         return true;
-    Access as = access_as_member_of(object_class.value(),
-                                    x.enclosing.to_class(), x.access, x.name);
+    Access as =
+        access_as_member_of(named_in, x.enclosing.to_class(), x.access, x.name);
     if (as == Access::Public)
         return true;
-    if (!accessible_named_in(object_class.value(), x.enclosing.to_class(),
-                             x.access, x.name))
+    if (!accessible_named_in(named_in, x.enclosing.to_class(), x.access,
+                             x.name))
         return false;
     if (as != Access::Protected || !x.nonstatic_member ||
         in_friend_of(object_class.value()) ||

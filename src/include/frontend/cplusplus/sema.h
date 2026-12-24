@@ -8573,7 +8573,8 @@ class SemanticAnalysis
                                        Optional<sema::Declared> hider_declared);
     /* [class.access]: an error for a member named without access */
     AnalysisResult member_access_allowed(TokenIndex t, sema::Declared e,
-                                         Optional<sema::Class> through = {});
+                                         Optional<sema::Class> through = {},
+                                         Optional<sema::Class> naming = {});
     /* where an elaborated-enum-specifier is written: [dcl.type.elab]/2
        refuses a typedef-name of an enumeration there, [enum.udecl]/1
        (CWG2621) takes it */
@@ -8810,7 +8811,8 @@ class SemanticAnalysis
                     Optional<sema::Class> object_class = {}) const;
     bool parameter_destructor_unusable(QualifiedType parameter) const;
     bool accessible_through(sema::Declared member,
-                            Optional<sema::Class> object_class) const;
+                            Optional<sema::Class> object_class,
+                            Optional<sema::Class> naming = {}) const;
     bool accessible_here(sema::Declared member_declared,
                          Optional<sema::Class> object_class) const;
     /* [class.access.base]/5: a member of class declared with access
@@ -10931,6 +10933,10 @@ class SemanticAnalysis
                                   SyntaxElement initializer,
                                   const Specified &s);
     AnalysisResult define_static_member(sema::Declared e);
+    AnalysisResult define_named_static_member(sema::Declared e);
+    /* a static data member the constant evaluation read before its
+       initializer was instantiated: defined, then evaluated again */
+    Optional<sema::Declared> static_member_read;
     /* the member enumerations of implicit specializations that an explicit
        specialization defined ([temp.expl.spec]/1.7) */
     OwnedArray<sema::Declared> explicitly_specialized_enumerations;

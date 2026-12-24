@@ -3357,7 +3357,6 @@ SemaCXX/overload-0x.cpp:85 -std=gnu++17
 SemaCXX/overload-0x.cpp:86 -std=c++11
 SemaCXX/overload-0x.cpp:86 -std=gnu++17
 SemaCXX/overload-decl.cpp:38 -std=gnu++17
-SemaCXX/overload-member-call.cpp:3 -std=gnu++17
 SemaCXX/overload-resolution-deferred-templates.cpp:108 -std=c++20
 SemaCXX/overload-resolution-deferred-templates.cpp:108 -std=c++2c
 SemaCXX/overload-resolution-deferred-templates.cpp:184 -std=c++20

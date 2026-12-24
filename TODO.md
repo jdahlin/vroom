@@ -1808,3 +1808,29 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   at `bits/stl_iterator.h:2212` is refused.
 - `decltype(o)::I{}`: a braced functional cast after a decltype's
   nested-name-specifier is kept as tokens ([expr.type.conv]).
+- Accepted, clang refuses: a private using-declaration's name used from a class
+  derived from that one without the base's name: `g()`, `D::f(1)`, `D::v`,
+  `this->pf(1)` ([class.access.base]/5).
+- Accepted, clang refuses: a temporary bound to a reference member of a member
+  aggregate by a mem-initializer, `C() : a{5}` with `struct A { const int &r; }`
+  ([class.base.init]/8; not `a{A{1}}`, which clang accepts).
+- Accepted, clang and gcc refuse: a capture-default in a lambda of a template's
+  requires-clause, concept, variable template initializer or trailing return
+  type at namespace or class scope ([expr.prim.lambda.capture]/3).  Validated
+  by `SemaCXX/lambda-unevaluated.cpp:230,235,259` leaving clang-accepted.txt.
+- `A b{}` with a defaulted default constructor and an initializer_list one calls
+  the latter ([dcl.init.list]/3.5), silently.
+- A static inline data member of an explicit specialization that nothing names
+  is not initialized.
+- `B p({1}, 2)` of an aggregate: a braced list in a parenthesized
+  expression-list is refused.
+- `std::vector v{1, 2, 3}` with libstdc++ is refused.
+- `__PRETTY_FUNCTION__`: an enumerator prints as its number; `&id`, `nullptr`,
+  vector types, member function pointer types and operator new differ from
+  clang's.
+- With `-mavx` a union of a `__m256` and an array or a scalar is returned in
+  memory, by clang in ymm0 (`src/test/abi`).
+- `-latomic` is needed where clang inlines 16-byte atomics: `-mcx16`, arm64.
+- The x86-64 assembler encodes AVX instructions whose register operands differ
+  in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
+  refusing them (`src/test/vas-obj`).

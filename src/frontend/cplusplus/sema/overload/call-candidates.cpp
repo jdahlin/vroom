@@ -291,6 +291,12 @@ AnalysisResult SemanticAnalysis::resolve_call(
     Optional<sema::Class> object_class;
     if (object)
         object_class = class_or_none(implied.type);
+    /* [class.access.base]/5: the class a qualified name gives, which the
+       object was converted to */
+    Optional<sema::Class> named_in;
+    if (callee_at.index() &&
+        is_operator(tokens[callee_at - 1], PreprocessingOpOrPunc::ColonColon))
+        named_in = object_class;
     /* [namespace.udecl]/16, [class.member.lookup]: the function chosen may
        be a base class's, found through a using-declaration of the object's
        class; the implicit object argument converts to that base class, which
@@ -327,9 +333,9 @@ AnalysisResult SemanticAnalysis::resolve_call(
         access_class_of = scope_of(using_naming_class(callee_at));
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed,
-         member_access_allowed(n.first_token(), declared_of(c),
-                               class_or_none(index_of(access_class_of))));
+    VTRY(allowed, member_access_allowed(
+                      n.first_token(), declared_of(c),
+                      class_or_none(index_of(access_class_of)), named_in));
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */

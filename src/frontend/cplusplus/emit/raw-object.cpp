@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "frontend/cplusplus/c-headers.h"
+#include "../cplusplus-internal.h"
 #include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/string-literal-data.h"
 
@@ -71,6 +72,10 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                r.kind == Type::Kind::Array;
     }
     if (n.kind == SemanticNode::Kind::InitializerList) {
+        ScopedValue<bool> list(
+            parenthesized,
+            parenthesized ||
+                n.as<SemanticNode::Kind::InitializerList>().parenthesized());
         NodeList items = analysis.semantics.nodes(
             n.as<SemanticNode::Kind::InitializerList>().elements_first());
         /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type]: lanes in order, as
@@ -239,8 +244,34 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
        object's address */
     if (r.kind == Type::Kind::LvalueReference ||
         r.kind == Type::Kind::RvalueReference) {
-        return base + analysis.pointer_size() <= bytes.size() &&
-               address_bytes(index, base, bytes, relocations);
+        if (base + analysis.pointer_size() > bytes.size())
+            return false;
+        if (n.kind != SemanticNode::Kind::BindReference ||
+            is_glvalue(
+                node(n.as<SemanticNode::Kind::BindReference>().operand())))
+            return address_bytes(index, base, bytes, relocations);
+        /* [class.temporary]/6: bound to a temporary, which lives as long as
+           the object and is constant data as well, but for one whose
+           destructor is registered at start-up, and a thread's, whose
+           address is no constant; one of a parenthesized list ends with the
+           initialization */
+        const SemanticIndex temporary =
+            n.as<SemanticNode::Kind::BindReference>().operand();
+        const QualifiedType type = node(temporary).type;
+        QualifiedType element;
+        RawObject held;
+        if (per_thread || parenthesized ||
+            analysis.emitted_destructor(type, element) ||
+            !as_written(type, temporary, held))
+            return false;
+        relocations.append(
+            {.offset = static_cast<uint32_t>(base),
+             .target = {.kind = RawObjectTarget::Kind::MemberTemporary,
+                        .literal = index,
+                        .at = n.at},
+             .addend = 0,
+             .size = static_cast<uint8_t>(analysis.pointer_size())});
+        return true;
     }
     if (r.kind == Type::Kind::Pointer && size == 8 &&
         n.kind != SemanticNode::Kind::Constant)
@@ -764,6 +795,9 @@ ConstantData::Verdict ConstantData::built(QualifiedType object,
         !analysis.trivial_default_constructor(analysis.class_of(
             analysis.type_table[object.unqualified()].entity)))
         return Verdict::RunTime;
+    const Entity &of = analysis.entity_table[variable];
+    ScopedValue<bool> thread(per_thread,
+                             of.c11_thread_local || of.cxx_thread_local);
     const bool outer_asked = evaluator.asked_constant_evaluated();
     evaluator.asked_constant_evaluated() = false;
     const bool outer_mode = manifest;
@@ -806,6 +840,7 @@ bool ConstantData::build(QualifiedType object, SemanticIndex definition,
     if (definition != analysis.entity_table[variable].definition)
         return built(object, definition, variable, out) != Verdict::RunTime;
     const Verdict known = remembered(initializers, variable);
+    /* (known: no reference member holds a thread's temporary) */
     if (known == Verdict::AsWritten)
         return as_written(object, definition, out);
     if (known != Verdict::RunTime)

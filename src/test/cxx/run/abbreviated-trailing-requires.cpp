@@ -42,7 +42,7 @@ int main()
     Function f{0};
     if (f.call('a') != 1 || f.call(1.0) != 8)
         return 3;
-    if (size(1) != 4 || size(1L) != 8)
+    if (size(1) != 4 || size(1LL) != 8)
         return 4;
     return 0;
 }
