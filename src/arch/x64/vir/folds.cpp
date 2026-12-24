@@ -1218,6 +1218,8 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, int reg,
     switch (last->opcode) {
     case X64OpAnd:
     case X64OpAndi:
+    case X64OpOr:
+    case X64OpXor:
         return !constant;
     case X64OpAddi:
     case X64OpSubi: {

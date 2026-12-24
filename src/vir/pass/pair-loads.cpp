@@ -22,6 +22,10 @@
  * a struct of a pointer, an int and a bool returned in two registers.  Bytes that nothing in the
  * function writes are the struct's padding, and read as zero.
  *
+ * A vector of 16 bytes of which nothing in the function writes the upper 8 is the lower 8 twice
+ * (skvx::float4 with only `lo` loaded; what the upper lanes are is not said, and numbers that are
+ * there anyway bring no slow ones).
+ *
  * x86-64's vectors of 32 and 64 bytes the same way: one made of two stores is `vjoin`, a half
  * read from one `vhalf` (Skia's raster pipeline, whose stages pass a zmm as two ymm).
  *
@@ -284,6 +288,19 @@ uint32_t block_pairs(const vir::Function *f, const vir::Block &b,
                 pairs++;
                 if (ed)
                     ed->replace(i, reader.value(range, in.type));
+                continue;
+            }
+            const vir::alias::SlotRange low = half_of(range, false);
+            if (vir::type_is_vector(in.type) && range.size == 16 &&
+                !(in.flags & vir::VirInsnFlagVol) && reader.known(low) &&
+                *scans && --*scans &&
+                never_written(f, escaped, half_of(range, true))) {
+                pairs++;
+                if (ed) {
+                    const uint32_t half = reader.value(low, vir::Type::F64);
+                    ed->replace(i,
+                                reader.make.vector_pair(half, half, in.type));
+                }
                 continue;
             }
             Assembly assembly;

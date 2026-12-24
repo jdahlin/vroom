@@ -2328,12 +2328,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         /* (une x, x is uno x, x: only a NaN is unequal to itself, so jp, not jne and jp) */
         if (cc == 1 && i->a == i->b)
             cc = 6;
+        /* (and oeq x, x is `ordered`: jnp) */
+        const bool is_ordered = !cc && i->a == i->b;
         bool swap = cc == 2 || cc == 3;
         x64_record_emit_three_registers(
             e, X64OpFcmp,
             x64_vir_type_size(context->function->insns[i->a].type),
             X64RegisterNone, swap ? c : a, swap ? a : c);
-        if (cc < 2) {
+        if (cc < 2 && !is_ordered) {
             context->fsetcc_value = v;
             context->fsetcc_block = b;
             context->fsetcc_record = e->x64_context->record_count;
@@ -2345,7 +2347,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->compare_condition = v;
             context->compare_block = b;
             context->setcc_record = e->x64_context->record_count;
-            if (cc == 6) {
+            if (is_ordered) {
+                x64_record_emit_three_registers(
+                    e, X64OpSetcc, 4, d, X64RegisterNone, X64RegisterNone)
+                    ->condition = X64ConditionNp;
+            } else if (cc == 6) {
                 x64_record_emit_three_registers(
                     e, X64OpSetcc, 4, d, X64RegisterNone, X64RegisterNone)
                     ->condition = X64ConditionP;

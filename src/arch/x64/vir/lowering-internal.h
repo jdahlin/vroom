@@ -37,7 +37,6 @@ struct X64VirContext {
     vir::AllocOut *allocation;
     int64_t *slot, *spill;
     int general_temporary;
-    int64_t result_pointer_slot;
     uint32_t *label, *edge_labels, ret, compare_condition, compare_block,
         setcc_record;
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as

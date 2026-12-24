@@ -464,6 +464,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-stores", 11)},
+    /* a number that goes from memory to a vector, or back, is a float, and a vector of two lanes
+       is made of those alone (vir/pass/vector-scalars.cpp) */
+    {.name = "vector-scalars",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("vector-scalars", 14)},
     /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
     {.name = "merge-stores",
      .run = nullptr,

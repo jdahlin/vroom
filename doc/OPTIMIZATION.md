@@ -188,7 +188,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    (`vir/pass/pair-loads.cpp`) makes a load of bytes stored in pieces, or inside a wider store, of
    the values stored (two floats are one `unpcklps`, the two halves of an inlined call's
    16-byte result the vector they came from, the halves of a 32- or 64-byte vector `vjoin` and
-   `vhalf`, a struct of an int and a bool their bits shifted and or'ed, not a load that waits for two
+   `vhalf`, a struct of an int and a bool their bits shifted and or'ed,
+   a vector with only its lower half written that half twice, not a load that waits for two
    stores), and
    `slot-halves` (`vir/pass/slot-halves.cpp`) gives 8 bytes that hold two floats one width where
    some accesses are whole and others of one float, also blocks apart (a point passed as an f64
@@ -218,6 +219,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    (`induction-offsets`), where the index does not overflow and the offset takes its place, or the
    size is none that an address multiplies by.  `hoist-loop-loads-early` runs before it, for a
    bound that is loaded (`i < s->n`).
+   A number that only goes between memory and vectors is loaded and stored as a float
+   (`vector-scalars`), and on x86-64 two computed doubles stored side by side are one vector
+   (`pair-stores`), as the lanes of one vector are on both targets.
    What a loop does not change of an index is added to the base in front of it (`loop-bases`), so that
    the counter alone is left; read with several scales that addresses have, it is one 64-bit counter.
    `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's

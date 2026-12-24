@@ -289,6 +289,30 @@ bool x64_vir_function_has_no_asm(const vir::Function *f)
             return false;
     return true;
 }
+
+/* rax: the address of the result in memory, which came in register `pointer`.  Record `store`, at
+   the entry, keeps it in the frame when an instruction behind it writes the register (a call, an
+   allocated value); without one the register still has it, and nothing is kept. */
+void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
+{
+    const RecordRegisterMask mask = RecordRegisterMask{1} << pointer;
+    bool is_kept = true;
+
+    for (uint32_t k = store + 1; k < e->x64_context->record_count && is_kept;
+         k++)
+        is_kept = !(x64_record_effects(e, &e->x64_context->records[k]).defines &
+                    mask);
+    if (is_kept) {
+        e->x64_context->records[store] = Record{.opcode = X64OpBarrier};
+        x64_record_emit_three_registers(e, X64OpMov, 8, Rax, pointer,
+                                        X64RegisterNone);
+        return;
+    }
+    const CodegenLvalue at = {.kind = CodegenLvalueFrame,
+                              .offset = virbuild_walk_slot_temporary(e, 8, 8)};
+    e->x64_context->records[store].offset = static_cast<int32_t>(at.offset);
+    x64_record_emit_memory(e, X64OpLd, 8, Rax, &at, false);
+}
 } // namespace
 
 VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
@@ -695,15 +719,17 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             static_cast<int32_t>(virbuild_walk_slot_temporary(e, 8, 8));
         e->walk_state->stack_pointer_needed = true;
     }
-    if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VirGroupSret) {
-        x64_vir_context.result_pointer_slot =
-            virbuild_walk_slot_temporary(e, 8, 8);
-        CodegenLvalue at = {.kind = CodegenLvalueFrame,
-                            .offset = x64_vir_context.result_pointer_slot};
-        int incoming = Rdi;
-        if (ms)
-            incoming = Rcx;
-        x64_record_emit_memory(e, X64OpSt, 8, incoming, &at, false);
+    /* (where the address of a result in memory is kept, unless its register keeps it: known
+       once the function is lowered) */
+    const bool result_in_memory =
+        VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VirGroupSret;
+    const uint32_t result_pointer_record = e->x64_context->record_count;
+    int result_pointer = Rdi;
+    if (ms)
+        result_pointer = Rcx;
+    if (result_in_memory) {
+        const CodegenLvalue at = {.kind = CodegenLvalueFrame};
+        x64_record_emit_memory(e, X64OpSt, 8, result_pointer, &at, false);
     }
     e->x64_context->variadic_save_slot = 0;
     if (variadic && !ms)
@@ -758,7 +784,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             codegen_type_is_integer(e->compile_context, ft->base) &&
             codegen_type_size(e->compile_context, ft->base) == 4;
         /* (a result in memory: the return still loads its address) */
-        x64_vir_context.tail = !ms && !x64_vir_context.result_pointer_slot &&
+        x64_vir_context.tail = !ms && !result_in_memory &&
                                em_tail_caller_ok(e, sym) &&
                                !virbuild_tail_call_reason(e, f, frame_address);
         free(frame_address);
@@ -798,11 +824,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             x64_record_emit(e, X64OpUd2);
         }
     x64_label(e, x64_vir_context.ret);
-    if (x64_vir_context.result_pointer_slot) {
-        CodegenLvalue at = {.kind = CodegenLvalueFrame,
-                            .offset = x64_vir_context.result_pointer_slot};
-        x64_record_emit_memory(e, X64OpLd, 8, Rax, &at, false);
-    }
+    if (result_in_memory)
+        result_pointer_return(e, result_pointer_record, result_pointer);
     x64_finish(e, sym, x64_vir_result_registers(f));
     e->vir_try = false;
     *why = nullptr;
