@@ -3051,6 +3051,12 @@ Optional<Function> Class::default_constructor() const
     return Function(*home, *found);
 }
 
+Optional<Function> Class::selected_default_constructor() const
+{
+    return handle<Function>(*home,
+                            home->selected_default_constructors.find(index()));
+}
+
 Optional<Expression> Class::default_construction() const
 {
     auto found = record().default_construction;

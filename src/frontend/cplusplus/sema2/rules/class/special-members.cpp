@@ -212,6 +212,8 @@ Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
         if (declared || !has_constructor_template(context, c))
             return none_value;
     }
+    if (auto known = c.selected_default_constructor())
+        return known;
     ScratchFrame<Expression> none(context.scratch);
     Location at = Declaration(c).where();
     auto made = well_formed(context, [&] {
@@ -223,7 +225,10 @@ Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
     });
     if (!made || !*made || (*made)->kind() != ExpressionKind::Construct)
         return none_value;
-    return (*made)->called();
+    Function selected = (*made)->called();
+    if (c.is_defined())
+        context.set_selected_default_constructor(c, selected);
+    return selected;
 }
 
 bool SpecialMemberRules::default_constructible(Class c)

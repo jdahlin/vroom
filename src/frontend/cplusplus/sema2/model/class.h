@@ -293,6 +293,9 @@ class Class : public Declaration
        implicit default constructor does: none is declared, or the declared
        one is defaulted ([dcl.fct.def.default]/5) */
     bool default_constructor_is_implicit() const;
+    /* [over.match]: the one overload resolution chose of several, or of a
+       constructor template (none: not asked yet, or there is none) */
+    Optional<Function> selected_default_constructor() const;
     /* the call of its default constructor, analysed where an object is
        default-initialized, with its default arguments
        ([dcl.fct.default]); none: no use of it was, or it does what the

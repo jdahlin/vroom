@@ -1395,6 +1395,8 @@ struct Storage {
        body has for a pattern's, by the pattern's and the function's
        declarations */
     IndexMap<DeclarationIndex> local_instances;
+    /* Class::selected_default_constructor */
+    IndexMap<DeclarationIndex> selected_default_constructors;
     /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
        of a definition's parameters (by their scope), evaluated where the
        declaration or the function is */

@@ -142,6 +142,11 @@ void Context::set_default_construction(Class c, Expression call)
     get_record(c).default_construction = call.index();
 }
 
+void Context::set_selected_default_constructor(Class c, Function selected)
+{
+    storage.selected_default_constructors.replace(c.index(), selected.index());
+}
+
 void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
 {
     Storage::ClassRecord &record = get_record(c);
