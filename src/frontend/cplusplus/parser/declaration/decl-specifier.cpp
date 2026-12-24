@@ -1264,6 +1264,9 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
               names.kind_of(names.declaring_scope()) == ScopeKind::Namespace)))
             names.add_base(names.declaring_scope(), region);
         facts.declares_type = true;
+        /* [dcl.typedef]/2: a typedef-name declared with the class names its
+           members too: typedef struct A { int m; } B; sizeof(B::m) */
+        facts.type_region = region;
         return finish_node(SyntaxKind::ClassSpecifier, mark, first);
     }
     if (!name)

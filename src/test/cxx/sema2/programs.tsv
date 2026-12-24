@@ -3375,6 +3375,7 @@ type-traits-relocatable	compiles
 typedef-aligned-below-scalar	compiles
 typedef-aligned-class-name	compiles
 typedef-aligned	compiles
+typedef-of-defined-class	compiles
 typedef-of-specialization-with-argument	compiles
 typeid-constant	compiles
 typeid-polymorphic-glvalue	compiles
