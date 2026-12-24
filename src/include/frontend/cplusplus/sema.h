@@ -9820,6 +9820,8 @@ class SemanticAnalysis
     FunctionTemplate new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
                                   uint32_t index, uint32_t first,
                                   uint32_t count);
+    void set_template_of_parameters(TemplateRef t, uint32_t first,
+                                    uint32_t count);
     void hold_template_name(FunctionTemplate &record, uint32_t name,
                             sema::Scope outer);
     /* [temp.over]/1: "The complete set of candidate functions includes all

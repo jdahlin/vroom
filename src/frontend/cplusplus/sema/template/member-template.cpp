@@ -175,12 +175,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
        parameters name the slot it takes */
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     /* [temp.mem]/3: "A member function template shall not be virtual." */
     if (s.virtual_)

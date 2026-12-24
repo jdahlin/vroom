@@ -2352,10 +2352,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
         !same_constraints(d.declaration, inner))
         return member_definition_unsupported(declaration, recorded,
                                              refusals_before);
-    for (auto &parameter :
-         template_parameter_entities.run(first, d.parameter_count))
-        if (entity_table[parameter].kind != Entity::Kind::TemplateEntity)
-            entity_table[parameter].template_record = declared;
+    set_template_of_parameters(declared, first, d.parameter_count);
     FunctionTemplate &record = function_templates[declared];
     record.declaration = inner;
     record.definition = only;
@@ -2622,6 +2619,8 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         if (renamed) {
             record.declarator_first_parameter = f.first_parameter + 1;
             record.first_parameter = first;
+            set_template_of_parameters(entity_table[f.entity].template_record,
+                                       first, f.parameter_count);
             entity_table[f.entity].type = type;
             /* [temp.local]/1: specializations named before the definition
                (a call in a member function's body, analysed when the class

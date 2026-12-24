@@ -639,6 +639,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                    which its body uses, are bound to the same arguments */
                 bind_renamed_parameters(f, first);
                 record.first_parameter = first;
+                set_template_of_parameters(earlier, first, f.parameter_count);
                 entity_table[f.entity].type = type;
             }
             entity_table[f.entity].defined = true;

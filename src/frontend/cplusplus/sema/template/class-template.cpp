@@ -274,10 +274,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         }
         VTRY(merged, merge_template_defaults(n, d.first_parameter, first,
                                              d.parameter_count, true));
-        for (auto &parameter :
-             template_parameter_entities.run(first, d.parameter_count))
-            if (entity_table[parameter].kind != Entity::Kind::TemplateEntity)
-                entity_table[parameter].template_record = declared;
+        set_template_of_parameters(declared, first, d.parameter_count);
         FunctionTemplate &record = function_templates[declared];
         record.declaration = n;
         record.definition = specifier;
