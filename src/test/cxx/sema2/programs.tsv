@@ -2171,6 +2171,7 @@ over.match.class.deduct-aggregate-elements	compiles
 over.match.class.deduct-braced-and-abbreviated	compiles
 over.match.class.deduct-braced-list-argument	compiles
 over.match.class.deduct-constrained-guide	compiles
+over.match.class.deduct-constraint-names-member-template	compiles
 over.match.class.deduct-copy-candidate-beside-guides	compiles
 over.match.class.deduct-copy-candidate-beside-other-templates	compiles
 over.match.class.deduct-copy-candidate-beside-pack-guide	compiles
@@ -3004,6 +3005,7 @@ static-destruction	compiles
 static-destructors	compiles
 static-inline-array-bound	compiles
 static-local-init-throws	compiles
+static-local-of-uncalled-function-template	compiles
 static-local-of-uncalled-function	compiles
 static-local-unused-function	compiles
 static-member-array-bound-instantiated	compiles
@@ -3336,6 +3338,7 @@ temp.inst-named-specialization-not-matched	compiles
 temp.inst-named-with-later-member-class	compiles
 temp.inst-nested-class-member-bodies	compiles
 temp.inst-noexcept-after-nested-template-declaration	compiles
+temp.inst-objects-in-templates	compiles
 temp.inst-operands-evaluated-once	compiles
 temp.inst-operator-on-temporary-destructor	compiles
 temp.inst-out-of-class-operator-unused	compiles
@@ -3635,6 +3638,7 @@ vector-mask-and-width-v4	compiles
 vector-minmax-choice-wide	compiles
 vector-minmax-choice	compiles
 vector-mixed-kinds	compiles
+vector-select-by-sign-bit	compiles
 vector-select	compiles
 vector-shift-count	compiles
 vector-shuffle-registers	compiles
