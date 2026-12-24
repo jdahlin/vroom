@@ -1061,6 +1061,9 @@ class Substitution
         Expression from, to;
     };
     Optional<SharedOperand> shared;
+    /* [expr.new]: the initializer of the object a new-expression around it
+       allocates, which destroys none */
+    Optional<Expression> new_initializer;
     /* [ext:clang_vla] each variable bound of the pattern, substituted once,
        so that the types and sizes of one instance share it */
     struct VariableBound {

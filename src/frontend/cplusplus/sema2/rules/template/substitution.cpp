@@ -585,6 +585,13 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (!made)
             return made;
     }
+    /* [temp.inst]/4: the object this makes is the instantiation's, the
+       template's own definition made none */
+    if (made && made->is_prvalue() && !context.within.unevaluated)
+        if (auto c = made->type().as_class())
+            context.mark_constructed(
+                *c, pattern.where(),
+                !(new_initializer && *new_initializer == pattern));
     /* [dcl.type.decltype]/1: a parenthesized id-expression or member access
        stays one, whatever it names with the arguments */
     if (made && pattern.parentheses() != 0 && made->parentheses() == 0 &&
@@ -911,6 +918,9 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
 {
     ScratchFrame<Expression> substituted(context.scratch);
     Restore<Optional<SharedOperand>> operand(shared, shared);
+    Restore<Optional<Expression>> object(new_initializer, none_value);
+    if (pattern.kind() == ExpressionKind::New)
+        new_initializer = pattern.object_initializer();
     bool assignment = pattern.kind() == ExpressionKind::Assignment;
     bool changed = false;
     /* (a call's callee, unresolved or a dependent member access, is
