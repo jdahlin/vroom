@@ -1,0 +1,12 @@
+trait-signatures.rs:20:8: error: method `convert` has an incompatible type for trait `Convert` [E0053]
+   20 |     fn convert(&self) -> u16 {
+      |        ^
+trait-signatures.rs:24:6: error: `Convert` takes 1 generic arguments but 0 were supplied [E0107]
+   24 | impl Convert for B {
+      |      ^
+trait-signatures.rs:30:11: error: const `NAME` has an incompatible type for trait `Named` [E0326]
+   30 |     const NAME: u32 = 3;
+      |           ^
+trait-signatures.rs:32:6: error: the trait bound `A: Convert<i64>` is not satisfied [E0277]
+   32 | impl Loud for A {}
+      |      ^

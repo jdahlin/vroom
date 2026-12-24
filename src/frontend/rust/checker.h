@@ -1,0 +1,211 @@
+/*
+ * checker.h: the type checker of one function's instance or one constant.
+ *
+ * An instance is checked with its generics standing for its arguments, as a
+ * C++ template's is: what the checker finds is left in the syntax tree's
+ * result fields, for the lowering that follows at once.  A type that is not
+ * known yet is an unknown of the TypeTable; when the whole body has been
+ * read, finish() replaces every unknown by what was found and checks what
+ * needed the types: operators, casts, literals' ranges, bounds, whether a
+ * match has an arm for every value.
+ *
+ * Moves and borrows are not checked (doc/PLAN-rust.md).
+ */
+#ifndef VCC_FRONTEND_RUST_CHECKER_H
+#define VCC_FRONTEND_RUST_CHECKER_H
+
+#include "macros.h"
+#include "port/stack-guard.h"
+#include "program.h"
+
+namespace rust
+{
+
+/* the type of several expressions one of which is the value: branches, arms,
+   a loop's breaks */
+struct Join {
+    Type *type = nullptr;
+    /* the context decided the type */
+    bool is_demanded = false;
+    /* those that do not end, of any type */
+    OwnedArray<Expression *> endless;
+};
+
+struct OpenLoop {
+    Expression *loop = nullptr;
+    Join *join = nullptr;
+    OpenLoop *outer = nullptr;
+};
+
+/* how a method takes its receiver */
+enum class SelfMode : uint8_t { Any, Value, Reference, MutableReference };
+
+class Checker
+{
+  public:
+    explicit Checker(Program &of) : program(of), unit(of.unit), types(of.types)
+    {
+    }
+    /* false: errors were reported */
+    bool check_function(Type *definition);
+    bool check_constant(Constant &c);
+    /* what an impl of a trait declares against the trait */
+    void check_impl(Impl &i);
+    void check_copies(Adt &a);
+
+  private:
+    /* ---- the frame (check.cpp) ---- */
+    void enter(const Environment &in);
+    bool finish(uint32_t errors_before);
+    void finish_expression(Expression *e);
+    void finish_macro(Expression *e);
+    void finish_cast(Expression *e);
+    void finish_operator(Expression *e);
+    void finish_call(Expression *e);
+    void check_bounds(Location at, Type *definition);
+    void unsatisfied(Location at, const Unmet &missing);
+    void check_impl_function(const Impl &i, Function *own, Function *declared);
+    /* the types that the traits of what was found so far decide, for those
+       not known yet */
+    void settle();
+    bool settle_once();
+    void erase();
+    /* t as far as it is known, settled if it is not */
+    Type *settled(Type *t);
+    void check_parts(Expression *e, Type *of, const Trait &trait);
+    void mismatch(Location at, Type *expected, Type *found);
+    void require_unsafe(Location at, const char *what);
+
+    /* ---- expressions (check-expressions.cpp) ---- */
+    /* e's type; expected: a type it will probably be of, or null */
+    Type *check(Expression *e, Type *expected);
+    /* e checked as a value of type `to`, coerced to it if need be */
+    void demand(Expression *e, Type *to);
+    /* e, checked, coerced to `to`; false: there is no such coercion */
+    bool coerce(Expression *e, Type *to);
+    bool coerce_reference(Expression *e, Type *from, Type *to);
+    void adjust(Expression *e, Adjustment how, Type *to);
+    Type *check_kind(Expression *e, Type *expected);
+    Type *check_integer(Expression *e, Type *expected);
+    Type *check_binary(Expression *e);
+    Type *check_compound(Expression *e);
+    Type *check_operator_trait(Expression *e, const Trait &t);
+    Type *operator_result(Expression *e, const Trait &t);
+    bool check_comparison(Expression *e);
+    bool check_right_operand(Expression *e, const Trait &t, Type *left);
+    void check_coherence(Impl &i);
+    /* t is known at last: a place or a result of it has a size */
+    void require_size(Location at, Type *t);
+    void read_operand(Expression *e);
+    Type *check_cast(Expression *e);
+    Type *check_field(Expression *e);
+    Type *check_index(Expression *e);
+    Type *check_range(Expression *e, Type *expected);
+    Type *check_tuple(Expression *e, Type *expected);
+    Type *check_array(Expression *e, Type *expected);
+    Type *check_struct(Expression *e, Type *expected);
+    Type *check_try(Expression *e);
+    Type *check_macro(Expression *e);
+    bool is_place(const Expression *e) const;
+    void require_mutable(const Expression *e, Location at);
+    /* the type under t's references, their count added to peeled */
+    Type *peel(Type *t, uint32_t &peeled);
+
+    /* ---- control flow (check-control.cpp) ---- */
+    Type *check_block(Block *b, Type *expected, bool demanded);
+    void check_statement(Statement &s);
+    void check_condition(Expression *e);
+    Type *check_if(Expression *e, Type *expected, bool demanded);
+    Type *check_match(Expression *e, Type *expected, bool demanded);
+    Type *check_loop(Expression *e, Type *expected, bool demanded);
+    Type *check_for(Expression *e);
+    Type *for_element(Expression *e);
+    Type *check_jump(Expression *e);
+    void join(Join &j, Expression *e, Type *expected);
+    Type *joined(Join &j);
+
+    /* ---- paths and calls (check-calls.cpp) ---- */
+    Type *check_path(Expression *e, bool is_called, Type *expected);
+    Type *check_associated(Expression *e, bool is_called, Type *expected);
+    Type *use_variant(Expression *e, Variant *v, Type *of, bool is_called);
+    Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
+    Type *instance(Type *definition);
+    Type *check_trait_item(Expression *e, const TraitRef &from);
+    Type *use_constant(Expression *e, Type *definition);
+    Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
+    Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
+    Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
+    Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
+    Type *check_call(Expression *e, Type *expected);
+    Type *check_variant_call(Expression *e, Type *expected);
+    Type *check_method_call(Expression *e);
+    void no_method(const Expression *e, const char *type);
+    Type *find_method(Expression *e, Type *receiver);
+    void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
+                         bool is_variadic);
+
+    /* ---- patterns (check-patterns.cpp) ---- */
+    enum class Binding : uint8_t { Value, Reference, MutableReference };
+    void check_pattern(Pattern *p, Type *type, Binding mode);
+    void check_binding(Pattern *p, Type *type, Binding mode);
+    void check_variant_pattern(Pattern *p, Type *type, Binding mode);
+    void check_alternatives(Pattern *p, Type *type, Binding mode);
+    Variant *variant_of_path(const Path &path, Namespace n, Type *&type);
+    /* what a lone name is a pattern of, if not a new variable */
+    bool names_value(Name name) const;
+    bool names_associated(const Path &path);
+    /* reports a name that is not visible here */
+    void require_visible(Location at, const char *code, const char *what,
+                         Name name, Visibility visibility);
+    void finish_pattern(Pattern *p);
+    uint64_t pattern_value(Expression *e, Type *type);
+
+    Local *find_local(Name name, uint32_t expansion) const;
+    bool is_label(const Expression &jump, const Expression &loop) const;
+
+    Program &program;
+    Unit &unit;
+    TypeTable &types;
+    Environment environment;
+    /* the last method found of a trait that is not in scope */
+    const Trait *out_of_scope = nullptr;
+    /* ... of a type's own that may not be named here */
+    const Function *private_method = nullptr;
+    /* null: a constant's value */
+    Type *result = nullptr;
+    OwnedArray<Local *> scope;
+    OwnedArray<Expression *> expressions;
+    /* instances whose arguments are not all known yet */
+    OwnedArray<Type *> open_instances;
+    OwnedArray<Pattern *> patterns;
+    OwnedArray<Local *> locals;
+    /* a let's, parameter's or for's: they must match every value */
+    OwnedArray<Pattern *> irrefutable;
+    OpenLoop *loops = nullptr;
+    /* where the pattern being checked began to add to scope; its
+       alternatives share their variables */
+    size_t pattern_scope = 0;
+    bool in_alternative = false;
+    bool in_unsafe = false;
+    /* control does not come here */
+    bool ended = false;
+    static constexpr uint32_t deepest_nesting = 1000;
+    uint32_t depth = 0;
+};
+
+/* a type an expression has where it is used, its coercion done */
+inline Type *used_type(const Expression *e)
+{
+    if (e->adjusted)
+        return e->adjusted;
+    return e->type;
+}
+
+/* whether some value of type is matched by none of the patterns
+   (exhaustive.cpp); variant: one that is not, if the value is an enum's */
+enum class Coverage : uint8_t { All, Missing, TooLarge };
+Coverage patterns_cover(Program &program, const OwnedArray<Pattern *> &patterns,
+                        Type *type, const Variant *&missing);
+
+} // namespace rust
+#endif

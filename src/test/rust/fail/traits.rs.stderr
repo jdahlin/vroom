@@ -1,0 +1,6 @@
+traits.rs:8:6: error: not all trait items implemented, missing: `id` [E0046]
+    8 | impl Named for A {
+      |      ^
+traits.rs:20:8: error: method `extra` is not a member of trait `Named` [E0407]
+   20 |     fn extra(&self) {}
+      |        ^

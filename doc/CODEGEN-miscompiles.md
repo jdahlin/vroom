@@ -50,6 +50,30 @@ Template:
 
 ## Entries
 
+### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `u64::MAX > 5` was false, `!(5 > 3) as i32` was -2; and `const X: i32 = i32::MAX + 1`
+  wrapped from `-O1` on, where rustc refuses it.
+- **Root cause**: `constant.cpp` guessed the type of an operand from its syntax, with `i32` for what it
+  did not know, although the checker had recorded the type.  Overflow in a constant was left to the
+  code that uses it, which checks only at `-O0`.
+- **Why nothing caught it**: the programs of `rust-run` had no comparison of a number wider than `i32` with a literal.
+- **Fix and test**: `rust/run/semantics.rs`, `rust/fail/constant-overflow.rs`; both fail without the fixes.
+- **Class**: B (the type of an expression was decided twice).
+- **Structure**: an expression has one type, read through one function; a guess is an error.
+
+### 2026-12-24 Rust: a method is found by what the instance's type has
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: with a function `name` of its own on the type `Own`, `fn one<T: One>(x: T) { x.name() }`
+  called that one for `one(Own)`, not `One`'s; of two traits' methods of one name the last was taken.
+- **Root cause**: a generic body is checked once for each instance, with `T` replaced by its type, so
+  that a method written on a `T` could not be told from one on the type.
+- **Why nothing caught it**: no test had two functions of one name for a type.
+- **Fix and test**: `rust/run/bounds.rs`, `rust/fail/ambiguous.rs`; both fail without the fixes.
+- **Class**: A (what the source said of a type was not recorded).
+- **Structure**: while an instance is checked, `T` is a type of its own that knows its bounds
+  (it was not yet: see the next entry).
+
 ### 2026-12-24 A gather's mask not evaluated (found in review)
 - **Symptom**: in C, `_mm512_mask_i32gather_epi32(src, (calls++, 0xffff), at, p, 4)` left
   `calls` at 0, at every level.
@@ -66,6 +90,91 @@ Template:
   them and by `drops`).
 - **Structure**: one table of each builtin's arguments (operand, dropped, constant), from which
   both are made.
+
+### 2026-12-24 Rust: a generic body still sees what `T` stands for
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: with `trait A { fn name(&self) -> i32; }` and `trait B { fn name(self) -> i32; }`,
+  `fn f<T: A>(x: T) -> i32 { same(&x).name() }` called `B`'s for a `T` that has both.  So did
+  `(&mut *x).name()` and a method on a struct's field of type `&T`.
+- **Root cause**: the fix of the entry above made `T` a variable already found to be the instance's
+  type.  Whatever looked through variables, unification first of all, lost that it was a `T`.
+- **Why nothing caught it**: the test for that entry called the method on a parameter itself, never on
+  what a call or a field gave back.  A body that uses more than its bounds was accepted without a word.
+- **Fix and test**: `rust/run/parameters.rs`, `rust/fail/parameter-uses.rs`; both fail without the fix.
+- **Class**: A (a fact about a type kept where one careless read loses it).
+- **Structure**: `T` is a kind of type, equal to itself only (`Type::Kind::Parameter`); nothing can read
+  through it, and `TypeTable::erase` is the one way to the instance's type.
+
+### 2026-12-24 Rust: the wrong constant, impl or operator, without a word
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `trait Bits { const BITS: u32; const MASK: u64 = (1u64 << Self::BITS) - 1; }` with
+  `impl Bits for u8 { const BITS: u32 = 4; }` gave a `MASK` of 255, from `u8::BITS`.  `a != b` called
+  `eq` where the type has its own `ne`.  `[0u8; A::N]` took one of two impls that have an `N`, and of
+  two impls for one type the later one was used.  `&S<[u32]>` was a thin pointer.
+- **Root cause**: the constant evaluator read a trait's body with the instance's types, which the
+  checker had stopped doing.  `!=` was lowered as `!(a == b)`.  `implementation_of` took any match for
+  the only one, and nothing looked for impls that overlap.  `is_unsized` did not look at a struct's
+  last field.
+- **Why nothing caught it**: each test had one constant, impl or method that could be meant.
+- **Fix and test**: `rust/run/trait-selection.rs`, `rust/fail/trait-choice.rs`, `trait-coherence.rs`,
+  `unsized.rs`.
+- **Class**: B (a second path, the evaluator's, that decides what a name means) and A.
+- **Structure**: constants are evaluated with the parameters the checker uses
+  (`Program::with_parameters`), and an impl is used only when it is the one match.
+
+### 2026-12-24 Rust: `ref` on a `str` or a slice has no length
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `fn a(s: &str) -> usize { let ref r = *s; r.len() }` gave 0, or what the slot held.
+- **Root cause**: a pattern is matched against an address alone, and `bind` stored that one word in the
+  two-word slot of `r`.
+- **Why nothing caught it**: every `ref` in the tests was to a value with a size.
+- **Fix and test**: the address of an unsized value in a pattern is that of a reference to it
+  (`FunctionLowering::matched_at`), which `bind` copies whole; `rust/run/patterns.rs`.
+- **Class**: A (the length is dropped on the way, and the store cannot tell).
+- **Structure**: patterns could be given a `Reached`, as places are, in place of a bare `Value`.
+
+### 2026-12-24 Rust: a macro takes the rule for a literal
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `outer!(1 + 2)`, whose `$e:expr` is given on to a macro with the rules `($l:literal)`,
+  then `($e:expr)`, took the first.
+- **Root cause**: a fragment that a macro gives on is one token.  Whether a rule's fragment can begin
+  with it was decided without looking at what kind of fragment it is.
+- **Why nothing caught it**: the tests gave fragments on only to macros with one rule.
+- **Fix and test**: `rust/run/macro-groups.rs` fails without the fix.
+- **Class**: new: a rule of the language that was not known.
+- **Structure**: none known.
+
+### 2026-12-24 Rust: a guard sees only the first alternative that matches
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `match (1, 2) { (x, _) | (_, x) if x == 2 => x, _ => 99 }` gave 99, not 2.
+- **Root cause**: an or-pattern was lowered to one label that all alternatives go to, with the guard
+  behind it, so nothing could go back to the next alternative.
+- **Why nothing caught it**: the tests had guards and or-patterns, but not both in one arm.
+- **Fix and test**: `rust/run/semantics.rs` (`guards`) fails without the fix.
+- **Class**: new: a rule of the language that was not known.
+- **Structure**: none known.
+
+### 2026-12-24 Rust: enums are not laid out as C and Rust promise
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: a `repr(C)` enum was 1 byte, not an `int`; `Option<&T>` was 16 bytes, also as an
+  `extern "C"` function's parameter or result, where C has a pointer.
+- **Root cause**: `repr(C)` was accepted and ignored; the layout without a tag that core documents for
+  `Option<&T>` was left out, and nothing refused it where it is seen from outside.
+- **Why nothing caught it**: layouts were compared only within the program itself.
+- **Fix and test**: `rust/run/semantics.rs` (`representation`, `pointers`: a call of `strchr`) fails without the fix.
+- **Class**: new: an attribute accepted without an effect.
+- **Structure**: what is parsed and has no effect is refused.
+
+### 2026-12-24 Rust: an error, an order and an end that are dropped
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `write!(f, "{}", x)?` went on when `x`'s `fmt` returned `Err`; `S { a: f(), ..g() }` called
+  `g` first; `&a[0..=usize::MAX]` was an empty slice, not a panic.
+- **Root cause**: the result of `fmt` was not looked at; the base was made in place and then written over;
+  the inclusive end was made exclusive by an addition that wraps.
+- **Why nothing caught it**: no test had a failing `fmt`, a base with a side effect, or the greatest index.
+- **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
+- **Class**: new: three rules of the language that were not known.
+- **Structure**: none known.
 
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.

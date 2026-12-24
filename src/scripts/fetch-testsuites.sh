@@ -11,6 +11,7 @@
 #
 #   src/scripts/fetch-testsuites.sh llvm-mingw   # not part of the default set
 #   src/scripts/fetch-testsuites.sh spec         # nor is this
+#   src/scripts/fetch-testsuites.sh rust-src     # nor is this
 #
 # spec is what the C++ front end is checked against, generated into
 # work/spec/ (src/scripts/paths.py SPEC) because neither text has a licence that
@@ -26,6 +27,10 @@
 # release tarball, checked against its SHA-256 and unpacked into
 # work/llvm-mingw/ (work/ of the main checkout when run in a git worktree);
 # nothing is done when it is already there.
+#
+# rust-src is the source of Rust 1.49's library, of which the Rust front end
+# compiles core's files (doc/PLAN-rust.md): the pinned tarball, checked the
+# same way, as the sysroot work/rust-src/rust-src-$RUST_REL/rust-src.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -33,6 +38,33 @@ MINGW_REL=20261104
 MINGW_NAME=llvm-mingw-$MINGW_REL-ucrt-ubuntu-22.04-x86_64
 MINGW_URL=https://github.com/mstorsjo/llvm-mingw/releases/download/$MINGW_REL/$MINGW_NAME.tar.xz
 MINGW_SHA256=919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
+
+RUST_REL=1.49.0
+RUST_SHA256=474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e
+
+if [ "$*" = rust-src ]; then
+  w=work
+  if [ ! -d work ] && c=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    [ -d "$(dirname "$c")/work" ] && w="$(dirname "$c")/work"
+  fi
+  d="$w/rust-src" n="rust-src-$RUST_REL"
+  if [ -f "$d/$n/rust-src/lib/rustlib/src/rust/library/core/src/lib.rs" ]; then
+    echo "rust-src $RUST_REL: $d/$n/rust-src (present)"
+    exit 0
+  fi
+  mkdir -p "$d"
+  t="$d/$n.tar.gz"
+  if ! echo "$RUST_SHA256  $t" | sha256sum -c --status 2>/dev/null; then
+    curl -fsSL --retry 3 -o "$t.part" "https://static.rust-lang.org/dist/$n.tar.gz"
+    echo "$RUST_SHA256  $t.part" | sha256sum -c --status || { echo "rust-src: SHA-256 mismatch" >&2; rm -f "$t.part"; exit 1; }
+    mv "$t.part" "$t"
+  fi
+  rm -rf "$d/$n.tmp" && mkdir "$d/$n.tmp"
+  tar -xzf "$t" -C "$d/$n.tmp"
+  mv "$d/$n.tmp/$n" "$d/$n" && rmdir "$d/$n.tmp"
+  echo "rust-src $RUST_REL: $d/$n/rust-src"
+  exit 0
+fi
 
 if [ "$*" = llvm-mingw ]; then
   w=work
