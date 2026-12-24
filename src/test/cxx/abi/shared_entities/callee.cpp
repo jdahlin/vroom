@@ -13,6 +13,8 @@ int named_in_callee() { return named(adder()).value; }
 int partial_closure_in_callee() { return partial_closure<int *>(0); }
 int read_in_callee() { return read(Iterator<OfUnit>()); }
 int counted_in_callee() { return counted(Iterator<OfUnit>()); }
+int closures_in_callee() { return closures(); }
+int shared_closure_in_callee() { return applied(SharedClosure::shared); }
 
 /* not inline: each unit has one, of its own type */
 void takes_closure(decltype(partial_closure<int *>) *) {}
