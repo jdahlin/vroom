@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [expr.prim.lambda.capture]/11: decltype((x)) in the trailing return type of
 // a lambda that captures x by copy is that of the closure's member, const
 // unless the lambda is mutable.

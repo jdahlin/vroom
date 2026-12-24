@@ -170,10 +170,11 @@ const char *cxx_library_find(const Host &h)
 }
 
 /* whether sema2 analyses a compile with `flags` (driver/job.cpp, uses_sema2) */
-bool flags_use_sema2(const Array<char *> &flags)
+bool flags_use_sema2(const Host &h, const Array<char *> &flags)
 {
     bool edition = true;
-    bool chosen = true;
+    /* (Windows and macOS targets are the old analysis' still) */
+    bool chosen = !strcmp(h.os, "linux");
     const char *said = nullptr;
     for (const char *f : flags) {
         if (!strncmp(f, "-std=", 5)) {
@@ -268,7 +269,7 @@ void run_declare(Test &test, const RunContext *ctx)
             xfail = nullptr;
     }
     /* (each marks a bug of the old analysis) */
-    const bool sema2 = flags_use_sema2(flags);
+    const bool sema2 = flags_use_sema2(h, flags);
     if (sema2)
         xfail = nullptr;
     if (xfail) {

@@ -119,6 +119,9 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-128 [R] C++, both analyses: temporaries destroyed too early**, read after their destructor ran: `const D &h =
   E(7).ar[1];`, `static R s = c ? R{D(3)} : R{D(4)};` and `E().*pd` bound to a reference ([class.temporary]/6).  *Validate:* a
   `cxx/run` program that counts destructors.
+- [ ] **R24-130 [R] sema2 for the Windows target: a static local that a template argument or a local class names is two symbols**, so
+  its `.refptr.` stub is written twice and the assembler refuses the unit; it is defined here and needs no stub.  *Validate:*
+  `cxx/run/static-local-of-uncalled-function-template.cpp` with `-fsema2`, `vtest --msvc-root`.
 - [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
   libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:

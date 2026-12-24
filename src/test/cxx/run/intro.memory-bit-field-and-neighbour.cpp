@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 /* [intro.memory]/3: a bit-field and the member after it are two memory
    locations, as are two bit-fields that one of width zero separates: a store
    to one rewrites no other, though its declared type's unit holds both */

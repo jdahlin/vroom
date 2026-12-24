@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // std: c++20
 // [basic.link], [impl.clang]: what a constraint, a dependent template-argument
 // or an array bound of a signature names gives the function template no internal

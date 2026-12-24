@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 //% flags -std=c++20
 /* [expr.prim.lambda.closure]/1, [abi:closure-types]: a closure type is of the
    variable, member or class specialization it is written in, whichever

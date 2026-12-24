@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 /* [temp.alias]/2, [expr.prim.req]: a generic lambda in an alias template's or
    a default argument's expression that another template names with its own
    parameters: the body is instantiated twice, with the arguments of each */
@@ -20,7 +21,7 @@ template <class U> struct Set {
 template <class T>
 using Size = typename Choose<requires(T t) {
     []<class U, class A>(const Vec<U, A> &) {}(t);
-}, long, char>::type;
+}, long long, char>::type;
 template <class T> struct Holder {
     Size<T> n;
     char c;
@@ -79,8 +80,8 @@ int main()
 {
     printf("%d %d %d\n", (int)sizeof(Holder<Vec<int>>), (int)sizeof(Holder<Set<int>>), (int)sizeof(Holder<int>));
     printf("%d %d\n", Asks<int, Vec<char>>::value, Asks<int, Set<char>>::value);
-    printf("%d %d\n", (int)sizeof(*Swapped<char, long>().a), Swapped<char, long>::s);
-    printf("%d %d\n", (int)sizeof(*Two<char, long>().n), (int)sizeof(*Two<char, short>().w));
-    printf("%d\n", (int)sizeof(*Packs<char, short, long>().p));
+    printf("%d %d\n", (int)sizeof(*Swapped<char, long long>().a), Swapped<char, long long>::s);
+    printf("%d %d\n", (int)sizeof(*Two<char, long long>().n), (int)sizeof(*Two<char, short>().w));
+    printf("%d\n", (int)sizeof(*Packs<char, short, long long>().p));
     printf("%d\n", (int)sizeof(*Third<char>().a));
 }

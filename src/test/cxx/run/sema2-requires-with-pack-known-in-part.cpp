@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 /* [temp.variadic], [expr.prim.req]/4: an alias's requires-expression named with
    a pack known in part, int and X...: its parameter pack x becomes two
    parameters of one name, an int and a pack still */
