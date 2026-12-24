@@ -437,6 +437,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate,
      .vir = vir::pass_find("vectorize", 9)}, /* vir/pass/vectorize.cpp */
+    /* the bytes it left, four a time */
+    {.name = "vectorize-rest",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("vectorize-rest", 14)},
     /* an innermost scalar loop's constants made once in front of it (vir/pass/hoist-loop-constants.cpp;
        the vectorizer makes its own loops' */
     {.name = "hoist-loop-constants",

@@ -329,6 +329,11 @@ static constexpr vir::PassInfo passes[] = {
      .needs = vir::VirValidCfg,
      .keeps = 0,
      .flags = 0},
+    {.name = "vectorize-rest",
+     .run = vir::vectorize_rest_run,
+     .needs = vir::VirValidCfg,
+     .keeps = 0,
+     .flags = 0},
 };
 #define VIR_NPASS ((uint32_t)(sizeof vir::passes / sizeof *vir::passes))
 

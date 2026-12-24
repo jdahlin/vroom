@@ -11,6 +11,11 @@
  * require proven separation from every written object; invariant reads must be unreachable by
  * the loop's stores.
  *
+ * A loop of bytes does eight a time, two rounds each trip.  What it leaves, up to 15 bytes and all of
+ * a shorter count, is vectorize-rest's: the same once more on the loop left, four a time (a row of
+ * a mask is often shorter than 16: Skia's coverage of a path's edge).  Not where addresses are
+ * compared at run time: that would be done twice.
+ *
  * What it builds, in front of the loop, which stays as it is and runs what is left:
  *
  *   P:    ...  br VPRE
@@ -243,7 +248,9 @@ struct State {
     bool unrolled;         /* the body is there twice */
     uint32_t vf, esz, lg;  /* lanes; an element's bytes in memory, their log2 */
     bool halves;           /* 16-bit lanes, of elements of 2 bytes or 1 */
-    vir::Type ity, fty;    /* ... its integer and float types */
+    bool
+        rest; /* what a loop of eight bytes a time left, now four (vectorize-rest) */
+    vir::Type ity, fty; /* ... its integer and float types */
     uint32_t pos;
     const char *why; /* why not (NULL: so far, yes) */
 
@@ -567,6 +574,68 @@ void classify_additive(State *state, const vir::Insn &in, uint32_t q,
 constexpr uint64_t NO_MAXIMUM = ~uint64_t{0};
 uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget);
 
+/* the smaller or the larger of a and b, neither above 65535: in 16-bit lanes a saturating
+   difference and a sum or a difference */
+struct Extremum {
+    uint32_t a = 0, b = 0;
+    bool is_maximum = false;
+    uint64_t most = 0;
+};
+
+/* x, a value of 16 bits at most, without what widens or narrows it */
+uint32_t unwidened(const State *state, uint32_t x)
+{
+    for (const vir::Insn *in = &state->insn(x);
+         in->op == vir::Op::Trunc ||
+         (in->op == vir::Op::Ext && VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 2);
+         in = &state->insn(x))
+        x = in->a;
+    return x;
+}
+
+bool same_small_value(const State *state, uint32_t x, uint32_t y)
+{
+    int64_t k = 0, l = 0;
+
+    x = unwidened(state, x), y = unwidened(state, y);
+    return x == y || (integer_constant(state->f, x, &k) &&
+                      integer_constant(state->f, y, &l) && k == l);
+}
+
+/* q is `a < b ? a : b` or the like, a and b known to be from 0 to 65535 (however they are
+   compared, then) */
+bool extremum_match(const State *state, uint32_t q, uint32_t budget,
+                    Extremum *r)
+{
+    const vir::Insn &in = state->insn(q);
+
+    if (!state->halves || in.op != vir::Op::Select)
+        return false;
+    const vir::Insn &test = state->insn(in.a);
+    const uint32_t cc = test.flags & 15;
+    if (test.op != vir::Op::Icmp || cc < 2 /* eq, ne */)
+        return false;
+    /* slt sle, sgt sge, ult ule, ugt uge */
+    const bool is_less = cc == 2 || cc == 3 || cc == 6 || cc == 7;
+    if (same_small_value(state, in.b, test.a) &&
+        same_small_value(state, in.c, test.b))
+        r->is_maximum = !is_less;
+    else if (same_small_value(state, in.b, test.b) &&
+             same_small_value(state, in.c, test.a))
+        r->is_maximum = is_less;
+    else
+        return false;
+    const uint64_t a = maximum_find(state, test.a, budget),
+                   b = maximum_find(state, test.b, budget);
+    if (a > 0xffff || b > 0xffff)
+        return false;
+    r->a = test.a, r->b = test.b;
+    r->most = std::min(a, b);
+    if (r->is_maximum)
+        r->most = std::max(a, b);
+    return true;
+}
+
 /* in is `(k - t) * a + t * b`, a mix of a and b: no more than k times the larger of them, where the
    products' own maxima would be twice that; else NO_MAXIMUM */
 uint64_t mix_maximum(const State *state, const vir::Insn &in, uint32_t budget)
@@ -621,6 +690,8 @@ uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget)
     const bool extends_sign = in.flags & vir::VirInsnFlagMs;
     if (in.op == vir::Op::Load && !extends_sign)
         return width;
+    if (Extremum extremum; extremum_match(state, v, budget - 1, &extremum))
+        return extremum.most;
     if (in.op != vir::Op::Ext && in.op != vir::Op::Trunc &&
         in.op != vir::Op::Add && in.op != vir::Op::Sub &&
         in.op != vir::Op::Mul && in.op != vir::Op::And &&
@@ -1067,7 +1138,11 @@ bool insn_classify(State *state, uint32_t q)
 
             if (allinv)
                 info_opaque_set(state, q, &r);
-            else if (clamped_sub_match(state, q, &m, &bound))
+            else if (Extremum extremum;
+                     clamped_sub_match(state, q, &m, &bound) ||
+                     (extremum_match(state, q, 8, &extremum) &&
+                      info_is_lane(info_get(state, extremum.a)) &&
+                      info_is_lane(info_get(state, extremum.b))))
                 r.kind = Kind::Vec;
             else if (o[0]->kind == Kind::Mask &&
                      (in.type == state->ity || in.type == state->fty) &&
@@ -1377,7 +1452,13 @@ uint32_t insn_append(State *state, uint32_t b, vir::Op op, vir::Type ty,
 {
     vir::Function *f = state->f;
     uint32_t v = f->insn_count;
+    int64_t k = 0;
 
+    /* (a step of one element, elements of one byte) */
+    if (((op == vir::Op::Mul && integer_constant(f, bb, &k) && k == 1) ||
+         (op == vir::Op::Shl && integer_constant(f, bb, &k) && !k)) &&
+        !vir::type_is_vector(ty) && f->insns[a].type == ty)
+        return a;
     if (v >= VIR_MAX_INS) {
         state->out_of_memory = true;
         return vectorize_reject_value(state, "the function is too large");
@@ -1947,6 +2028,35 @@ uint32_t recurrence_load_lanes(State *state, uint32_t v, const vir::Insn &in,
 
 /* how the 8 bytes of eight 1-byte elements are loaded and stored: an f64 at any address, tag 0 */
 constexpr uint32_t BYTES_ACCESS = 3;
+/* ... and the 4 bytes of four, as an integer's low half */
+constexpr uint32_t FOUR_BYTES_ACCESS = 2;
+
+uint32_t bytes_load(State *state, uint32_t address)
+{
+    const uint32_t vb = state->vector_body_block;
+
+    if (state->vf == 8)
+        return insn_append(state, vb, vir::Op::Load, vir::Type::F64,
+                           BYTES_ACCESS, address, 0, 0);
+    const uint32_t bits = insn_append(state, vb, vir::Op::Load, vir::Type::I64,
+                                      FOUR_BYTES_ACCESS, address, 0, 0);
+    return insn_append(state, vb, vir::Op::Bitcast, vir::Type::F64, 0, bits, 0,
+                       0);
+}
+
+void bytes_store(State *state, uint32_t address, uint32_t x)
+{
+    const uint32_t vb = state->vector_body_block;
+    uint32_t access = BYTES_ACCESS;
+
+    if (state->vf != 8) {
+        x = insn_append(state, vb, vir::Op::Bitcast, vir::Type::I64, 0, x, 0,
+                        0);
+        access = FOUR_BYTES_ACCESS;
+    }
+    insn_append(state, vb, vir::Op::Store, vir::Type::Void, access, address, x,
+                0);
+}
 
 /* 255 in each 16-bit lane */
 uint32_t byte_mask(State *state)
@@ -1956,6 +2066,30 @@ uint32_t byte_mask(State *state)
     return insn_append(state, vph, vir::Op::Vsplat, vir::Type::I16x8, 0,
                        constant_integer(state, vph, vir::Type::I32, 0xff), 0,
                        0);
+}
+
+/* min(a, b) is a less what it has above b, max(a, b) is b and that */
+uint32_t extremum_lanes(State *state, const Extremum &extremum, vir::Type vt)
+{
+    const uint32_t vb = state->vector_body_block,
+                   a = vector_make(state, extremum.a),
+                   b = vector_make(state, extremum.b);
+
+    if (!a || !b)
+        return 0;
+    uint32_t above = 0;
+    if (state->x64 && state->ctx->x86_operator_code) {
+        above = insn_append(state, vb, vir::Op::X86, vt, 0, a, b,
+                            state->ctx->x86_operator_code("psubusw"));
+    } else {
+        const uint32_t is_above =
+            insn_append(state, vb, vir::Op::Vicmp, vt, 9 /* uge */, a, b, 0);
+        above = insn_append(state, vb, vir::Op::Sub, vt, 0, a, b, 0);
+        above = insn_append(state, vb, vir::Op::And, vt, 0, above, is_above, 0);
+    }
+    if (extremum.is_maximum)
+        return insn_append(state, vb, vir::Op::Add, vt, 0, b, above, 0);
+    return insn_append(state, vb, vir::Op::Sub, vt, 0, a, above, 0);
 }
 
 /* the lanes of a Kind::Vec value */
@@ -2075,6 +2209,8 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
 
         if (clamped_sub_match(state, v, &m, &bound))
             return clamped_sub_lanes(state, m, bound, vt);
+        if (Extremum extremum; extremum_match(state, v, 8, &extremum))
+            return extremum_lanes(state, extremum, vt);
         if (!(a = mask_make(state, in.a)) || !(b = vector_make(state, in.b)) ||
             !(c = vector_make(state, in.c)))
             return 0;
@@ -2403,8 +2539,12 @@ bool half_value(State *state, uint32_t v, uint32_t *budget)
     case vir::Op::Select: {
         uint32_t m = 0, bound = 0;
 
-        return clamped_sub_match(state, v, &m, &bound) &&
-               half_value(state, m, budget);
+        if (clamped_sub_match(state, v, &m, &bound))
+            return half_value(state, m, budget);
+        Extremum extremum;
+        return extremum_match(state, v, 8, &extremum) &&
+               half_value(state, extremum.a, budget) &&
+               half_value(state, extremum.b, budget);
     }
     default:
         return false;
@@ -2484,7 +2624,9 @@ void lanes_choose(State *state)
     }
     state->halves = state->lg < 2;
     state->esz = 1u << state->lg, state->vf = 16 / state->esz;
-    if (state->halves)
+    if (state->rest)
+        state->vf = 4;
+    else if (state->halves)
         state->vf = 8;
     state->ity = vir::Type::I32;
     if (state->lg == 3)
@@ -3003,9 +3145,7 @@ bool load_build(State *state, uint32_t q, const vir::Insn &in)
         x = lanes_gather(state, in, a, stride);
     else if (state->lg == 0)
         x = insn_append(state, vb, vir::Op::Vwiden, vir::Type::I16x8, 0,
-                        insn_append(state, vb, vir::Op::Load, vir::Type::F64,
-                                    BYTES_ACCESS, a, 0, 0),
-                        0, 0);
+                        bytes_load(state, a), 0, 0);
     else
         x = insn_append(state, vb, vir::Op::Load, vector_type(state, in.type),
                         in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs),
@@ -3017,13 +3157,33 @@ bool load_build(State *state, uint32_t q, const vir::Insn &in)
     return x != 0;
 }
 
+/* what is stored for v: x for the byte min(x, 255), as vnarrow clamps a lane that is no more than
+   32767, else v */
+uint32_t clamped_by_narrowing(const State *state, uint32_t v)
+{
+    Extremum extremum;
+
+    if (state->lg || !extremum_match(state, v, 8, &extremum) ||
+        extremum.is_maximum)
+        return v;
+    int64_t k = 0;
+    if (integer_constant(state->f, extremum.a, &k))
+        std::swap(extremum.a, extremum.b);
+    if (integer_constant(state->f, extremum.b, &k) && k == 0xff &&
+        lane_maximum(state, extremum.a) <= 0x7fff)
+        return extremum.a;
+    return v;
+}
+
 /* store q of lanes */
 bool store_build(State *state, uint32_t q, const vir::Insn &in)
 {
     uint32_t vb = state->vector_body_block, a = 0, x = 0;
     bool rev = false;
 
-    if (!(x = vector_make(state, in.b)) || !(a = address_make(state, q, &rev)))
+    const uint32_t stored = clamped_by_narrowing(state, in.b);
+    if (!(x = vector_make(state, stored)) ||
+        !(a = address_make(state, q, &rev)))
         return false;
     if (rev && !state->halves)
         x = insn_append(state, vb, vir::Op::Vrev, state->insn(x).type, 0, x, 0,
@@ -3045,13 +3205,12 @@ bool store_build(State *state, uint32_t q, const vir::Insn &in)
         }
     } else if (state->lg == 0) {
         /* (a lane keeps its low byte: vnarrow clamps, so no other may be there) */
-        if (lane_maximum(state, in.b) > 0xff)
+        if (stored == in.b && lane_maximum(state, in.b) > 0xff)
             x = insn_append(state, vb, vir::Op::And, vir::Type::I16x8, 0, x,
                             byte_mask(state), 0);
         x = insn_append(state, vb, vir::Op::Vnarrow, vir::Type::F64, 0, x, 0,
                         0);
-        insn_append(state, vb, vir::Op::Store, vir::Type::Void, BYTES_ACCESS, a,
-                    x, 0);
+        bytes_store(state, a, x);
     } else {
         insn_append(state, vb, vir::Op::Store, vir::Type::Void, in.flags, a, x,
                     0);
@@ -3550,6 +3709,8 @@ bool loop_vectorize(State *state)
     lanes_choose(state);
     if (state->lg == 0 && state->ctx->aligned_accesses)
         return vectorize_reject(state, "bytes at an address of any alignment");
+    if (state->rest && state->lg)
+        return vectorize_reject(state, "the rest of a loop, and not of bytes");
     /* H's parameters */
     const vir::Block *h = &f->blocks[h_value];
     if (h->parameter_count > 40)
@@ -3601,6 +3762,9 @@ bool loop_vectorize(State *state)
             state, "more work to take the lanes apart than they save");
     if (!dependences_check(state))
         return false;
+    if (state->rest && state->nchk)
+        return vectorize_reject(state,
+                                "the rest of a loop whose accesses may meet");
     ExitTest test;
     if (!exit_test_read(state, &test))
         return false;
@@ -3625,7 +3789,7 @@ bool loop_vectorize(State *state)
     state->join_block = block_new(state);
     uint32_t d = 0;
     state->unroll = 1;
-    if (!state->ncarry && !state->nfold)
+    if (!state->ncarry && !state->nfold && !state->rest)
         state->unroll = 2;
     state->chunk = state->vf * state->unroll;
     if (!preheader_build(state, test, &d, &term[0]))
@@ -4177,9 +4341,14 @@ bool staging_commit(State *state, uint32_t staged_first)
 
 } // namespace
 
-bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
+namespace
 {
-    if (ctx->no_vectorize && ctx->no_hoist_loop_constants)
+
+bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
+{
+    const bool hoists = !ctx->no_hoist_loop_constants;
+
+    if (ctx->no_vectorize && (rest || !hoists))
         return false;
     if (!vir::cfg_build(f))
         return false;
@@ -4193,6 +4362,7 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
                   .block_of = f->scratch,
                   .touched = vectorize_arrays.touched,
                   .in_loop = vectorize_arrays.in_loop,
+                  .rest = rest,
                   .x64 = f->target == vir::Target::X8664linux,
                   .old_block_count = f->block_count,
                   .next_block = f->block_count,
@@ -4214,6 +4384,7 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
             state.block_of[i] = b;
         uint32_t t = vir::block_terminator(f, b);
         if (k->predecessor_count == 2 && t &&
+            (!rest || (k->flags & vir::VirBlockFlagShort)) &&
             (f->insns[t].op == vir::Op::Brif || f->insns[t].op == vir::Op::Br))
             candidates[nh++] = b;
     }
@@ -4246,7 +4417,7 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
             continue;
         for (auto b : state.loop_blocks_range())
             state.in_loop[b] = 1;
-        if (!ctx->no_vectorize && !state.bottom_tested &&
+        if (!ctx->no_vectorize && !rest && !state.bottom_tested &&
             byte_or_reduce(&state)) {
             loop_report(&state, h, "vectorized byte OR");
         } else {
@@ -4264,7 +4435,7 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
                 state.terminator_override[state.predecessor] = 0;
             }
             /* (a loop it left is the constants pass's) */
-            if (!ctx->no_hoist_loop_constants && done)
+            if (hoists && done)
                 loop_constants_pin(&state, state.join_block);
             if (done) {
                 debug_values_cleared(&state, mark_insns, mark_blocks);
@@ -4295,6 +4466,18 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     }
     return staging_commit(&state, staged_first);
+}
+
+} // namespace
+
+bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
+{
+    return loops_vectorize(f, ctx, false);
+}
+
+bool vectorize_rest_run(vir::Function *f, vir::PassContext *ctx)
+{
+    return loops_vectorize(f, ctx, true);
 }
 
 } // namespace vir

@@ -71,26 +71,25 @@ b4:
 +b7:
 +  br b6(v19, v20, v31)
 +b8:
-+  v33:i64 = mul v7, 1
-+  v34:i64 = add 0, v33
-+  br b9(v34)
-+b9(v35:i64):
-+  br b10(v35)
-+b10(v36:i64) short:
-+  v37:i32 = icmp.sge v36, v2
-+  brif v37, b13, b11
++  v33:i64 = add 0, v7
++  br b9(v33)
++b9(v34:i64):
++  br b10(v34)
++b10(v35:i64) short:
++  v36:i32 = icmp.sge v35, v2
++  brif v36, b13, b11
 +b11:
-+  v38:i64 = mul v36, 4
-+  v39:ptr = ptradd v1, v38
-+  v40:ptr = ptradd v0, v38
-+  v41:i32 = load.4u v39 align 4
-+  v42:i32 = ext.1u v41
-+  store.4 v40, v42 align 4
++  v37:i64 = mul v35, 4
++  v38:ptr = ptradd v1, v37
++  v39:ptr = ptradd v0, v37
++  v40:i32 = load.4u v38 align 4
++  v41:i32 = ext.1u v40
++  store.4 v39, v41 align 4
 +  br b12
 +b12:
-+  v43:i64 = add v36, 1 nsw
-+  br b10(v43)
++  v42:i64 = add v35, 1 nsw
++  br b10(v42)
 +b13:
   ret
 }
-+; pass vectorize @f: changed, 60 instructions
++; pass vectorize @f: changed, 59 instructions

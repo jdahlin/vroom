@@ -204,6 +204,9 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
             continue;
         RecordEffects f = x64_record_effects(e, &x->records[q]);
 
+        /* (text, of which nothing is known but that it reads no value that has died) */
+        if (dies && (f.flags & RecordEffectBarrier))
+            return !flags;
         if ((f.used & dead) || (flags && (f.flags & RecordEffectReadsFlags)))
             return false;
         if (f.flags & RecordEffectBarrier)
@@ -222,7 +225,8 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
 } // namespace
 
 /* A load into a general register whose only reader, later in the block, is an add, sub, and,
- * or, xor, imul or compare of its width: that reader reads the memory itself
+ * or, xor, imul or compare of its width, or its move to an xmm register: that reader reads the
+ * memory itself
  * (addl -8(%rbp), %eax; subl (%rsi), %edi), as clang does.  Only a load the VIR lowering marked
  * (X64LoadDiesAtReader, X64IndexedLoadDiesAtReader: not volatile, not atomic, its value read
  * once); nothing between it and its reader may write memory, call, branch or write its address
@@ -321,6 +325,21 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             reader->registers[2] = other;
             reader->registers[3] = X64RegisterNone;
             reader->shift = 0;
+            return true;
+        }
+        /* a move to an xmm register: movd (%rsi), %xmm0 (the rest of the register is zero) */
+        if (reader->opcode == X64OpMov && reader->registers[1] == r &&
+            reader->registers[0] >= Xmm0 && reader->registers[0] <= Xmm15 &&
+            (reader->size == load->size || load->size == 4)) {
+            const uint8_t result = reader->registers[0];
+            if (!load_operand_dead_after(e, j, bit, false, !reload))
+                return false;
+            *reader = *load;
+            reader->registers[0] = result;
+            if (indexed)
+                reader->registers[2] = X64RegisterNone;
+            else
+                reader->shift = 0;
             return true;
         }
         /* a compare of the slot's width: cmpl -8(%rbp), %eax (X64OpCmpm: condition 1, the

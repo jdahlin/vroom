@@ -60,28 +60,27 @@ b3:
 +b5:
 +  br b4(v12, v13, v24, v25)
 +b6:
-+  v27:i64 = mul v7, 1
-+  v28:i64 = add 0, v27
-+  v29:i32 = vreduce v24
-+  v30:i32 = add 0, v29
-+  br b7(v28, v30)
-+b7(v31:i64, v32:i32):
-+  br b8(v31, v32)
-+b8(v33:i64, v34:i32) short:
-+  v35:i32 = icmp.sge v33, v2
-+  brif v35, b11, b9
++  v27:i64 = add 0, v7
++  v28:i32 = vreduce v24
++  v29:i32 = add 0, v28
++  br b7(v27, v29)
++b7(v30:i64, v31:i32):
++  br b8(v30, v31)
++b8(v32:i64, v33:i32) short:
++  v34:i32 = icmp.sge v32, v2
++  brif v34, b11, b9
 +b9:
-+  v36:i64 = mul v33, 4
-+  v37:ptr = ptradd v1, v36
-+  v38:f32 = load.4 v37 align 4
-+  v39:i32 = fcmp.oeq v38, v38
-+  v40:i32 = add v34, v39
++  v35:i64 = mul v32, 4
++  v36:ptr = ptradd v1, v35
++  v37:f32 = load.4 v36 align 4
++  v38:i32 = fcmp.oeq v37, v37
++  v39:i32 = add v33, v38
 +  br b10
 +b10:
-+  v41:i64 = add v33, 1 nsw
-+  br b8(v41, v40)
++  v40:i64 = add v32, 1 nsw
++  br b8(v40, v39)
 +b11:
-+  v42:i64 = ext.4u v34
-+  ret v42
++  v41:i64 = ext.4u v33
++  ret v41
 }
-+; pass vectorize @f: changed, 49 instructions
++; pass vectorize @f: changed, 48 instructions

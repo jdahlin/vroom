@@ -1150,6 +1150,7 @@ expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
 expr.compound-temporaries-of-inlined-arguments	compiles
 expr.cond-array-and-pointer-lvalue	compiles
+expr.cond-bytes-saturated	compiles
 expr.cond-class-conversion-and-string-literal	compiles
 expr.cond-class-operands-built-in-arithmetic-candidate	compiles
 expr.cond-class-prvalue-mem-initializer	compiles

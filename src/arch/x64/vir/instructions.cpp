@@ -675,6 +675,29 @@ static bool x64_vir_select_by_equality(X64VirContext *context, uint32_t b,
     return true;
 }
 
+/* The register that store `in` writes, `given` the stored value's: an xmm register's bits that were
+   just moved to a general register for this store alone are stored from the xmm register. */
+static int stored_register(X64VirContext *context, const vir::Insn &in,
+                           int given)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    const vir::Function *f = context->function;
+
+    if (f->insns[in.b].op != vir::Op::Bitcast || context->uses[in.b] != 1 ||
+        context->allocation->slot[in.b] != VIR_BLOCK_NONE || !x->record_count)
+        return given;
+    const Record &move = x->records[x->record_count - 1];
+    const uint32_t bytes = 1U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    if (move.opcode != X64OpMov || move.registers[0] != given ||
+        given >= Xmm0 || move.registers[1] < Xmm0 ||
+        move.registers[1] > Xmm15 || bytes < 4 || move.size < bytes)
+        return given;
+    const int source = move.registers[1];
+    x->record_count--;
+    codegen::debug_rows_record_delete(context->context, x->record_count);
+    return source;
+}
+
 VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -2011,6 +2034,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->memory_value = 0;
         }
         bool load = i->op != vir::Op::Store;
+        if (i->op == vir::Op::Store)
+            c = stored_register(context, *i, c);
         vir::Type ty{};
         if (load) {
             ty = i->type;

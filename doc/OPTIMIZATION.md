@@ -62,6 +62,8 @@ or compare of its width is that reader's memory operand, at every level
 (`arch/x64/codegen/copies.cpp`, on the records): `subl (%rsi), %edi`.  So is a
 spilled value's reload, where its register is written again before anything
 else reads it.
+  A load moved to an `xmm` register, and an `xmm` register moved to be stored, need
+no general register (`movss (%rsi), %xmm0`).
 
 ### -O1
 
@@ -157,6 +159,7 @@ last unmarked one changed the function.
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
+| `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
 | `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop |
 | `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
 | `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again (x86-64) and what it leaves |
@@ -207,7 +210,9 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   more to put together and take apart than its lanes save.  Loops over 1- and
   2-byte elements become eight lanes (`i16x8`) when the stored values need only
   add, subtract, multiply, and, or and xor, at unit strides; a right shift by a
-  constant too where the value is known to fit 16 bits (`a * b + 128` of two bytes).  An index `off + i` of 32-bit
+  constant too where the value is known to fit 16 bits (`a * b + 128` of two bytes),
+  and the smaller or larger of two such values (`min(x + a, 255)` stored in a byte
+  is the narrowing itself).  An index `off + i` of 32-bit
   unsigned values counts as linear, behind a run-time test that it does not
   wrap in the vector iterations.
 - **Loop constants** (`vir/pass/hoist-loop-constants.cpp`): in an innermost loop
