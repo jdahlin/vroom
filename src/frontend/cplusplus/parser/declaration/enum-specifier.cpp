@@ -297,6 +297,9 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
         return {};
     if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the enumerator-list", "dcl.enum");
+    /* [dcl.typedef]/2: a typedef-name declared with the enumeration names
+       its enumerators too, as a class's (class_specifier) */
+    facts.type_region = region;
     return finish_node(SyntaxKind::EnumSpecifier, mark, first);
 }
 

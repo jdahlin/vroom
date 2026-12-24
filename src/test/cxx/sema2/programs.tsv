@@ -2888,6 +2888,7 @@ static-destruction	compiles
 static-destructors	compiles
 static-inline-array-bound	compiles
 static-local-init-throws	compiles
+static-local-of-uncalled-function	not-yet	temp.arg.nontype
 static-local-unused-function	compiles
 static-member-array-bound-instantiated	compiles
 static-member-call-object-sequenced	compiles

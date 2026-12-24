@@ -2319,8 +2319,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         }
         set_gnu_attributes(function_or_variable_of(index_of(declared_entity)),
                            g, gnu_flags);
-        if (object_alignment > x.details().alignment)
+        if (object_alignment > x.details().alignment) {
+            if (!x.details().alignment)
+                entity_table.set(x, &EntityDetails::alignment_of_typedef, true);
             entity_table.set(x, &EntityDetails::alignment, object_alignment);
+        }
         if (gnu_flags.has(GnuFlag::DiagnoseIf))
             diagnose_if_declared(declaration,
                                  function_of(index_of(declared_entity)));

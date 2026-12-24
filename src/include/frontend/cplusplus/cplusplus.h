@@ -908,7 +908,7 @@ class Lexer
        itself (a source location's names): the first one's index */
     uint32_t add_code_units(const char *text, size_t length)
     {
-        auto first = static_cast<uint32_t>(code_units.size());
+        auto first = code_units.size();
         for (size_t i = 0; i < length; i++)
             code_units.append(static_cast<uint8_t>(text[i]));
         return first;

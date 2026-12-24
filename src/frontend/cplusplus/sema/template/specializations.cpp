@@ -2666,14 +2666,21 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
 
 /* [temp.explicit]/10: an explicit instantiation definition of class c
    defines its static data members too; emitted whether used or not
-   (lowering walks `declared`, those that are defined) */
-void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
-                                                            sema::Class c)
+   (lowering walks `declared`, those that are defined).  Its member functions
+   are those whose constraints are satisfied: one left for its use
+   (constraint_pending) is decided here */
+void SemanticAnalysis::explicitly_instantiated_members(SyntaxRef n,
+                                                       sema::Class c)
 {
     const Entities &entities = entity_table;
-    for (sema::Declared e : declared_from(1)) {
-        if (entities[e].enclosing != c ||
-            entities[e].kind != Entity::Kind::Variable ||
+    /* (a member is declared after its class) */
+    for (sema::Declared e : declared_from(EntityIndex(c).index())) {
+        if (entities[e].enclosing != c)
+            continue;
+        if (entities[e].kind == Entity::Kind::Function &&
+            entities[e].constraint_pending)
+            (void)constraint_unsatisfied_now(function_of(e.index()));
+        if (entities[e].kind != Entity::Kind::Variable ||
             entities[e].nonstatic_member || !entities[e].name)
             continue;
         /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
@@ -2687,26 +2694,35 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
 }
 
 /* [temp.explicit]/10: an explicit instantiation definition of class c is one
-   of each of its member classes too, whose constructors, destructor and
-   static data members it defines.  A member class that is only declared, one
-   explicitly specialized before and one with the attribute [ext:gnu_attributes]
-   exclude_from_explicit_instantiation are left alone [impl.clang] */
+   of each of its member classes too, and of theirs, whose constructors,
+   destructor and static data members it defines.  A member class that is only
+   declared, one explicitly specialized before and one with the attribute
+   [ext:gnu_attributes] exclude_from_explicit_instantiation are left alone
+   [impl.clang] */
 AnalysisResult
 SemanticAnalysis::explicitly_instantiated_member_classes(SyntaxRef n,
                                                          sema::Class c)
 {
-    /* (collected first: completing a class adds entities) */
-    OwnedArray<sema::Class> members;
-    for (sema::Declared e : declared_from(1)) {
+    /* the classes whose member classes are instantiated.  A class is declared
+       before its members, and completing one declares its members last, so
+       one pass meets them all */
+    OwnedArray<sema::Class> outer;
+    outer.append(c);
+    for (sema::Declared e : declared_from(EntityIndex(c).index())) {
         const Entity &x = entity_table[e];
-        if (x.enclosing == c && x.kind == Entity::Kind::ClassType && x.name &&
-            !x.instantiation && !x.held_by_template &&
-            !x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
-            members.append(class_of(e));
-    }
-    for (sema::Class member : members) {
+        if (x.kind != Entity::Kind::ClassType || !x.name || x.instantiation ||
+            x.held_by_template ||
+            x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
+            continue;
+        bool of_outer = false;
+        for (sema::Class k : outer)
+            if (x.enclosing == k)
+                of_outer = true;
+        if (!of_outer)
+            continue;
+        sema::Class member = class_of(e);
         EntityDetails::InstantiationKind was =
-            entity_table[member].details().explicitly_instantiated;
+            x.details().explicitly_instantiated;
         if (was == EntityDetails::InstantiationKind::Specialization ||
             is_explicit_specialization(member))
             continue;
@@ -2722,8 +2738,8 @@ SemanticAnalysis::explicitly_instantiated_member_classes(SyntaxRef n,
             continue;
         mark_explicit_instantiation(member, false);
         explicit_instantiation_record(member, n);
-        explicitly_instantiated_data_members(n, member);
-        VTRY(r, explicitly_instantiated_member_classes(n, member));
+        explicitly_instantiated_members(n, member);
+        outer.append(member);
     }
     return AnalysisResult::WellFormed;
 }
@@ -2908,7 +2924,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
     apply_instantiation_visibility(c, visibility);
     if (!extern_) {
         explicit_instantiation_record(c, n);
-        explicitly_instantiated_data_members(n, c);
+        explicitly_instantiated_members(n, c);
         return explicitly_instantiated_member_classes(n, c);
     }
     return AnalysisResult::WellFormed;
@@ -3426,6 +3442,10 @@ SemanticAnalysis::explicitly_instantiated(sema::Declared f) const
         return EntityDetails::InstantiationKind::None;
     }
     if (x.kind != Entity::Kind::Function)
+        return EntityDetails::InstantiationKind::None;
+    /* /10: a member whose constraints are not satisfied is not instantiated
+       with its class */
+    if (x.constraint_unsatisfied)
         return EntityDetails::InstantiationKind::None;
     if (x.details().explicitly_instantiated !=
         EntityDetails::InstantiationKind::None)

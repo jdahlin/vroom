@@ -41,7 +41,24 @@ template <> struct Special<int>::Inner {
 };
 template struct Special<int>;
 
-// an explicit instantiation declaration instantiates no member class
+// members whose constraints are not satisfied are left out, valid body or not
+template <typename T> struct Constrained {
+    struct Inner {
+        void never()
+            requires(sizeof(T) > 100)
+        {
+            T::none();
+        }
+        void not_emitted()
+            requires(sizeof(T) > 100)
+        {}
+        void plain() {}
+    };
+};
+template struct Constrained<int>;
+template struct Constrained<char>::Inner;
+
+// an explicit instantiation declaration defines nothing here ([temp.explicit]/11: the members are defined elsewhere)
 template <typename T> struct Elsewhere {
     struct Inner {
         Inner() {}

@@ -826,6 +826,9 @@ struct EntityDetails {
     /* a class: the alignment its alignment-specifiers ask for, 0 if none
        ([dcl.align]) */
     uint32_t requested_alignment = 0;
+    /* a variable: its alignment is that of a typedef-name of its type, not
+       one its own declaration asks for */
+    bool alignment_of_typedef = false;
     /* a class: the alignment an alignment-specifier of a declaration that
        is no definition asked for, which the definition must repeat
        ([dcl.align]/6); 0 if none */
@@ -4349,7 +4352,7 @@ class SemanticAnalysis
     AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
-    void explicitly_instantiated_data_members(SyntaxRef n, sema::Class c);
+    void explicitly_instantiated_members(SyntaxRef n, sema::Class c);
     AnalysisResult explicitly_instantiated_member_classes(SyntaxRef n,
                                                           sema::Class c);
     void apply_instantiation_visibility(sema::Declared e, GnuFlags visibility);

@@ -29,6 +29,10 @@ typedef union Either_ {
     long large;
 } Either, *EitherPointer;
 
+typedef enum { level = 7 } Level;
+typedef enum class Scoped_ { one = 1, two } Scoped;
+using Aliased = enum Other_ { third = 3 };
+
 constexpr float shift = sizeof(Stop::offset) == sizeof(short) ? 1 << 14 : 1 << 16;
 
 int main() {
@@ -45,6 +49,8 @@ int main() {
     pointer->large = 8;
     if (sizeof(Either::small) != 1 || either.large != 8)
         return 5;
+    if ((Level::level) - 1 != 6 || (Scoped::two) != Scoped_::two || (Aliased::third) * 2 != 6)
+        return 7;
     typedef struct {
         char member[3];
     } Local;

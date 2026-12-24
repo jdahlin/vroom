@@ -1,3 +1,5 @@
+_ZN11ConstrainedIcE5Inner5plainEv weak comdat
+_ZN11ConstrainedIiE5Inner5plainEv weak comdat
 _ZN5OuterIiE6Inside5countE weak comdat
 _ZN5OuterIiE6InsideC1Ev weak comdat
 _ZN5OuterIiE6InsideC2Ev weak comdat

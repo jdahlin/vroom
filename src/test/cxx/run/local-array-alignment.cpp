@@ -7,6 +7,10 @@ __attribute__((noinline)) Address misaligned(void *p) {
     return reinterpret_cast<Address>(p) & 15;
 }
 
+// (a typedef-name's alignment is not the declaration's own)
+typedef long Eight;
+typedef long AlignedLess[8] __attribute__((aligned(8)));
+
 struct Text {
     char text[3];
 };
@@ -18,16 +22,23 @@ template <int Odd> __attribute__((noinline)) int arrays() {
     char least[16];
     Text objects[7];
     char rows[3][Odd + 5];
+    Eight typed[8];
+    AlignedLess lower;
+    alignas(2) char own[32];
     misaligned(before);
     misaligned(between);
 #ifdef __x86_64__
-    if (misaligned(large) || misaligned(least) || misaligned(objects) || misaligned(rows))
+    if (misaligned(large) || misaligned(least) || misaligned(objects) || misaligned(rows) ||
+        misaligned(typed) || misaligned(lower) || (misaligned(own) & 1))
         return 1;
 #else
     misaligned(large);
     misaligned(least);
     misaligned(objects);
     misaligned(rows);
+    misaligned(typed);
+    misaligned(lower);
+    misaligned(own);
 #endif
     return 0;
 }

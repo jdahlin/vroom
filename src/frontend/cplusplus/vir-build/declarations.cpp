@@ -223,10 +223,12 @@ bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
         uint32_t align = align_of(t);
         common::keep_max(align, requested);
         /* the x86-64 System V ABI, 3.1.2: a local array of at least 16 bytes
-           has 16-byte alignment, unless its declaration asks for another
-           [impl.clang] */
-        if (k == Type::Kind::Array && size >= 16 && !requested &&
-            r.target == vir::Target::X8664linux)
+           has 16-byte alignment, unless its own declaration asks for another
+           [impl.clang]; MinGW's too, not the Microsoft ABI's */
+        bool own_alignment =
+            requested && !a.entity_table[*e].details().alignment_of_typedef;
+        if (k == Type::Kind::Array && size >= 16 && !own_alignment &&
+            r.target == vir::Target::X8664linux && !r.microsoft_abi)
             common::keep_max(align, 16U);
         l.entity = e;
         l.object = true;
