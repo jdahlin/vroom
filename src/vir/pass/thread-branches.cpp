@@ -335,11 +335,13 @@ void readers_rename(const BlockCopy &copy, const BlockCopy &parameter,
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             *o = to->of(*o);
     }
-    for (uint32_t i = 0; i < copy.ed->old_debug_value_count; i++) {
+    for (uint32_t i = copy.ed->debug_value_from(k.first);
+         i < copy.ed->old_debug_value_count &&
+         f->debug_values[i].before < k.first + k.insn_count;
+         i++) {
         vir::DebugValue &d = f->debug_values[i];
 
-        if (d.before < k.first || d.before >= k.first + k.insn_count ||
-            !copy.holds(d.value))
+        if (!copy.holds(d.value))
             continue;
         if (to)
             d.value = to->of(d.value);

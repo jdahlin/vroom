@@ -877,17 +877,8 @@ void unroll_debug_values(vir::Editor *ed, const Loop *loop, uint32_t from,
                          uint32_t to)
 {
     vir::Function *f = ed->f;
-    uint32_t lo = 0, hi = ed->old_debug_value_count;
-
-    while (lo < hi) {
-        uint32_t m = (lo + hi) / 2;
-
-        if (f->debug_values[m].before < from)
-            lo = m + 1;
-        else
-            hi = m;
-    }
-    for (; lo < ed->old_debug_value_count && f->debug_values[lo].before < to;
+    for (uint32_t lo = ed->debug_value_from(from);
+         lo < ed->old_debug_value_count && f->debug_values[lo].before < to;
          lo++) {
         vir::DebugValue d = f->debug_values[lo];
 
