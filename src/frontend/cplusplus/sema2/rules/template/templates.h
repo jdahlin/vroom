@@ -825,6 +825,20 @@ class TemplateRules
                          ScratchFrame<Deduced> &deduced);
     bool deduce_type(Type parameter, Type argument,
                      ScratchFrame<Deduced> &deduced);
+    /* ... the forms of P */
+    bool deduce_type_parameter(TemplateParameterPosition position,
+                               Type parameter, Type argument,
+                               ScratchFrame<Deduced> &deduced);
+    bool deduce_member_pointer(MemberPointerType member, Type argument,
+                               ScratchFrame<Deduced> &deduced);
+    bool deduce_array(ArrayType array, Type argument,
+                      ScratchFrame<Deduced> &deduced);
+    bool deduce_bit_int(Type parameter, Type argument,
+                        ScratchFrame<Deduced> &deduced);
+    bool deduce_vector(VectorType vector, Type argument,
+                       ScratchFrame<Deduced> &deduced);
+    bool deduce_function_type(FunctionType function, Type argument,
+                              ScratchFrame<Deduced> &deduced);
 };
 
 /* [temp.local]/1: the template `found` names before a <, itself or the
