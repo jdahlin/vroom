@@ -902,6 +902,19 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty);
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;
 vir::Context *context_get();
+/* while it lives, the thread builds functions in memory of their own: one may be built while another
+   is not finished */
+class ContextScope
+{
+  public:
+    ContextScope();
+    ~ContextScope();
+    ContextScope(const ContextScope &) = delete;
+    ContextScope &operator=(const ContextScope &) = delete;
+
+  private:
+    vir::Context *outer;
+};
 bool is_failed(); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
 
 /* ---- construction ---- */
@@ -970,6 +983,8 @@ uint32_t value_possible_bits(
 unsigned value_leading_zero_bits(
     const vir::Function *f, uint32_t v,
     unsigned depth); /* i64 v: high bits known to be zero; 0 when unknown */
+/* icmp's condition cc of two constants of type ty */
+bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b);
 /* Read exactly 2/4/8 big-endian bytes; private consecutive expression in [first, limit). */
 unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
                                uint32_t first, uint32_t limit, uint32_t *last);

@@ -79,6 +79,23 @@ void ObjectUnit::function_body(Symbol function, const vir::Function &body,
         ->add(function, &body, named);
 }
 
+const vir::Function *ObjectUnit::function(Symbol symbol) const
+{
+    return cc::ast_builder_prebuilt_functions(&unit, target())->find(symbol);
+}
+
+bool ObjectUnit::data(Symbol symbol, cc::RawData &out) const
+{
+    return cc::ast_builder_data(&unit, symbol, &out);
+}
+
+std::string_view ObjectUnit::name(Symbol symbol) const
+{
+    if (const char *helper = codegen::gen::runtime_name(symbol))
+        return helper;
+    return cc::ast_builder_symbol_name(&unit, symbol);
+}
+
 Symbol ObjectUnit::string(List<uint8_t> text)
 {
     OwnedArray<uint8_t> bytes;
@@ -100,8 +117,17 @@ Symbol ObjectUnit::define_data(const OwnedArray<char> &name,
                                const StaticData &data, uint32_t align,
                                bool is_global, bool is_constant)
 {
+    const Symbol s =
+        begin_data(name, data.bytes.size(), align, is_global, is_constant);
+    end_data(s, data, is_constant);
+    return s;
+}
+
+Symbol ObjectUnit::begin_data(const OwnedArray<char> &name, uint64_t size,
+                              uint32_t align, bool is_global, bool is_constant)
+{
     Linkage linkage = linkage_of(is_global);
-    cc::AstQualifiedType type = bytes_type(unit, data.bytes.size());
+    cc::AstQualifiedType type = bytes_type(unit, size);
     if (is_constant)
         type =
             cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
@@ -109,6 +135,11 @@ Symbol ObjectUnit::define_data(const OwnedArray<char> &name,
                                       name.size(), type, linkage.storage,
                                       linkage.flags, 0);
     cc::ast_builder_symbol_align(&unit, s, align);
+    return s;
+}
+
+void ObjectUnit::end_data(Symbol s, const StaticData &data, bool is_constant)
+{
     bool is_zero = data.addresses.empty() && !is_constant;
     for (uint8_t b : data.bytes)
         is_zero = is_zero && !b;
@@ -117,7 +148,6 @@ Symbol ObjectUnit::define_data(const OwnedArray<char> &name,
             &unit, s, data.bytes.data(), data.bytes.size(),
             data.addresses.data(), data.addresses.size());
     cc::ast_builder_toplevel(&unit, s);
-    return s;
 }
 
 Symbol ObjectUnit::declare_data(const OwnedArray<char> &name, uint64_t size,

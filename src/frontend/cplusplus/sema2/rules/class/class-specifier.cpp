@@ -1628,6 +1628,141 @@ void DeclarationRules::member_declaration(
                           *type, flags);
 }
 
+void DeclarationRules::member_bit_field(
+    SyntaxElement member, SyntaxElement gnu, AttributeEffects own,
+    const syntax::MemberDeclaratorParts &parts, Type type,
+    const DeclSpecifiers &flags)
+{
+    if (!not_member_function(flags) || !not_constinit(flags) ||
+        !not_thread_local(flags) ||
+        !member_storage(context, flags.storage, false))
+        return;
+    own.merge(flags.effects);
+    if (!attributes(context, flags.attributes, AttributeSubject::DataMember,
+                    own) ||
+        !gnu_declarator(context, gnu, own) || !bit_field_effects(context, own))
+        return;
+    /* [ext:gnu_attributes] the bit-field's unit is aligned as the
+       typedef-name of its type says */
+    if (flags.alias.dependent) {
+        context.not_yet(member, "ext:gnu_attributes",
+                        "a bit-field of a dependent alignment");
+        return;
+    }
+    own.symbol.alias_alignment = flags.alias.bytes;
+    (void)bit_field(parts, type, flags, own.symbol);
+}
+
+void DeclarationRules::member_function_declarator(
+    const DeclaratorMeaning &meaning, const DeclSpecifiers &flags,
+    const VirtualSpecifiers &virtuals)
+{
+    Type type = meaning.type;
+    if (!placeholder_of_virtual(flags, meaning))
+        return;
+    auto declared =
+        member_function(meaning, type, flags.constexpr_,
+                        flags.storage.kind == StorageClass::Static, virtuals);
+    if (declared &&
+        !noreturn_declared(meaning, flags.attributes, *declared, true))
+        return;
+    if (declared && flags.inline_)
+        Function(*declared).mark_inline(context);
+    if (declared)
+        declared_explicit(*declared, flags);
+}
+
+/* [class.static.data]/3: a static data member's declaration in its class is
+   not a definition (unless inline or constexpr) */
+void DeclarationRules::static_member_declarator(
+    const DeclaratorMeaning &meaning,
+    const syntax::MemberDeclaratorParts &parts, const DeclSpecifiers &flags)
+{
+    Type type = meaning.type;
+    Class in = *context.scope().owner()->as_class();
+    if (!LocalClassRules(context).static_data_member(
+            context.location(meaning.id), declared_name(meaning), in,
+            class_key_spelling(in.key())))
+        return;
+    Restore<bool> in_class(static_member_declaration, true);
+    auto variable =
+        variable_definition(meaning.id, type, flags, parts.initializer);
+    if (variable)
+        (void)variable_effects(*variable, meaning.effects);
+}
+
+void DeclarationRules::data_member_declarator(
+    const DeclaratorMeaning &meaning,
+    const syntax::MemberDeclaratorParts &parts, const DeclSpecifiers &flags)
+{
+    Type type = meaning.type;
+    /* [dcl.constexpr]/1: a static data member may be constexpr, not a
+       non-static one */
+    if (flags.constexpr_.kind != ConstexprKind::None) {
+        context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
+                           "a non-static data member declared constexpr");
+        return;
+    }
+    if (flags.inline_) {
+        context.ill_formed(flags.inline_, "dcl.inline",
+                           "'inline' can only appear on functions and "
+                           "non-local variables");
+        return;
+    }
+    /* (a mode is in the type) */
+    SymbolAttributes asked = meaning.effects.symbol;
+    bool overlapping = asked.no_unique_address;
+    asked.no_unique_address = false;
+    SymbolAttributes others = asked.without_alignment();
+    others.take_back(SymbolRequest::Unavailable);
+    others.unavailable_message = none_value;
+    if (!(others == SymbolAttributes()) &&
+        !no_effects(context, meaning.effects))
+        return;
+    /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
+       explicitly allowed in this subclause is ill-formed." */
+    if (type.as_deduced_class()) {
+        context.ill_formed(flags.placeholder, "dcl.type.class.deduct",
+                           "use of class template '{}' requires template "
+                           "arguments; argument deduction not allowed in "
+                           "non-static class member",
+                           type);
+        return;
+    }
+    if (type.has_placeholder()) {
+        context.ill_formed(flags.placeholder, "dcl.spec.auto",
+                           "'auto' not allowed in non-static class member");
+        if (auto whole = context.scope().owner()->as_class())
+            Class(*whole).mark_lacking(context);
+        return;
+    }
+    auto member_declared = data_member(
+        meaning.id, type, flags.storage.kind == StorageClass::Mutable);
+    if (member_declared && asked.asks_alignment()) {
+        if (!strict_enough(context, context.location(meaning.effects.at), asked,
+                           type))
+            return;
+        member_declared->add_symbol_attributes(context, asked);
+    } else if (member_declared && asked.asks(SymbolRequest::Unavailable)) {
+        member_declared->add_symbol_attributes(context, asked);
+    }
+    if (member_declared && overlapping)
+        member_declared->mark_overlapping(context);
+    /* (clang's thread-safety attributes: the locks are members too) */
+    if (member_declared && meaning.effects.locks)
+        deferred_initializers->append({.member = *member_declared,
+                                       .initializer = {},
+                                       .locks = meaning.effects.locks});
+    /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
+       the declaration of a data member" (it is its default member
+       initializer), analysed once the class is complete */
+    if (member_declared && parts.initializer) {
+        context.await_member_initializer(*member_declared);
+        deferred_initializers->append(
+            {.member = *member_declared, .initializer = parts.initializer});
+    }
+}
+
 /*
  * [class.mem]/1:
  *
@@ -1681,25 +1816,7 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         return;
     }
     if (parts.bit_field) {
-        if (!not_member_function(flags) || !not_constinit(flags) ||
-            !not_thread_local(flags) ||
-            !member_storage(context, flags.storage, false))
-            return;
-        own.merge(flags.effects);
-        if (!attributes(context, flags.attributes, AttributeSubject::DataMember,
-                        own) ||
-            !gnu_declarator(context, gnu, own) ||
-            !bit_field_effects(context, own))
-            return;
-        /* [ext:gnu_attributes] the bit-field's unit is aligned as the
-           typedef-name of its type says */
-        if (flags.alias.dependent) {
-            context.not_yet(member, "ext:gnu_attributes",
-                            "a bit-field of a dependent alignment");
-            return;
-        }
-        own.symbol.alias_alignment = flags.alias.bytes;
-        (void)bit_field(parts, type, flags, own.symbol);
+        member_bit_field(member, gnu, own, parts, type, flags);
         return;
     }
     /* (a recovery point, as each member declarator below: its failure is
@@ -1757,100 +1874,12 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     if (!static_ || meaning->function)
         if (!not_constinit(flags) || !not_thread_local(flags))
             return;
-    if (meaning->function) {
-        if (!placeholder_of_virtual(flags, *meaning))
-            return;
-        auto declared = member_function(*meaning, type, flags.constexpr_,
-                                        static_, virtuals);
-        if (declared &&
-            !noreturn_declared(*meaning, flags.attributes, *declared, true))
-            return;
-        if (declared && flags.inline_)
-            Function(*declared).mark_inline(context);
-        if (declared)
-            declared_explicit(*declared, flags);
-        return;
-    }
-    /* [class.static.data]/3: a static data member's declaration in its
-       class is not a definition (unless inline or constexpr) */
-    if (static_) {
-        Class in = *context.scope().owner()->as_class();
-        if (!LocalClassRules(context).static_data_member(
-                context.location(meaning->id), declared_name(*meaning), in,
-                class_key_spelling(in.key())))
-            return;
-        Restore<bool> in_class(static_member_declaration, true);
-        auto variable =
-            variable_definition(meaning->id, type, flags, parts.initializer);
-        if (variable)
-            (void)variable_effects(*variable, meaning->effects);
-        return;
-    }
-    /* [dcl.constexpr]/1: a static data member may be constexpr, not a
-       non-static one */
-    if (flags.constexpr_.kind != ConstexprKind::None) {
-        context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
-                           "a non-static data member declared constexpr");
-        return;
-    }
-    if (flags.inline_) {
-        context.ill_formed(flags.inline_, "dcl.inline",
-                           "'inline' can only appear on functions and "
-                           "non-local variables");
-        return;
-    }
-    /* (a mode is in the type) */
-    SymbolAttributes asked = meaning->effects.symbol;
-    bool overlapping = asked.no_unique_address;
-    asked.no_unique_address = false;
-    SymbolAttributes others = asked.without_alignment();
-    others.take_back(SymbolRequest::Unavailable);
-    others.unavailable_message = none_value;
-    if (!(others == SymbolAttributes()) &&
-        !no_effects(context, meaning->effects))
-        return;
-    /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
-       explicitly allowed in this subclause is ill-formed." */
-    if (type.as_deduced_class()) {
-        context.ill_formed(flags.placeholder, "dcl.type.class.deduct",
-                           "use of class template '{}' requires template "
-                           "arguments; argument deduction not allowed in "
-                           "non-static class member",
-                           type);
-        return;
-    }
-    if (type.has_placeholder()) {
-        context.ill_formed(flags.placeholder, "dcl.spec.auto",
-                           "'auto' not allowed in non-static class member");
-        if (auto whole = context.scope().owner()->as_class())
-            Class(*whole).mark_lacking(context);
-        return;
-    }
-    auto member_declared = data_member(
-        meaning->id, type, flags.storage.kind == StorageClass::Mutable);
-    if (member_declared && asked.asks_alignment()) {
-        if (!strict_enough(context, context.location(meaning->effects.at),
-                           asked, type))
-            return;
-        member_declared->add_symbol_attributes(context, asked);
-    } else if (member_declared && asked.asks(SymbolRequest::Unavailable)) {
-        member_declared->add_symbol_attributes(context, asked);
-    }
-    if (member_declared && overlapping)
-        member_declared->mark_overlapping(context);
-    /* (clang's thread-safety attributes: the locks are members too) */
-    if (member_declared && meaning->effects.locks)
-        deferred_initializers->append({.member = *member_declared,
-                                       .initializer = {},
-                                       .locks = meaning->effects.locks});
-    /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
-       the declaration of a data member" (it is its default member
-       initializer), analysed once the class is complete */
-    if (member_declared && parts.initializer) {
-        context.await_member_initializer(*member_declared);
-        deferred_initializers->append(
-            {.member = *member_declared, .initializer = parts.initializer});
-    }
+    if (meaning->function)
+        member_function_declarator(*meaning, flags, virtuals);
+    else if (static_)
+        static_member_declarator(*meaning, parts, flags);
+    else
+        data_member_declarator(*meaning, parts, flags);
 }
 
 /* [ext:microsoft_declspec]: a member declared __declspec(property):
@@ -2483,6 +2512,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     if (meaning.conversion_return && returns.has_placeholder())
         declared.know_return_type(context, *meaning.conversion_return);
     bind_default_arguments(declared, meaning.parameters);
+    /* (reported: the member is declared all the same) */
+    (void)defaults_to_the_end(context, parameters);
     if (static_)
         declared.mark_static_member(context);
     if (meaning.trailing_requires_clause)

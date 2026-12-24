@@ -271,6 +271,9 @@ struct X64LoweringContext {
     int64_t vector_save_slots[16]{};
     uint32_t vector_save_bytes{};
     uint64_t csmask{};
+    /* the callee-saved registers the allocator gave to values: x64_finish saves those that a
+       record still writes (a value folded into its reader's operand has no register) */
+    uint64_t allocated_callee_saved{};
     int64_t wsave{};
 };
 
@@ -291,6 +294,7 @@ VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
                                   const CodegenLvalue *l, bool sgn);
 VPRIV void x64_mov(CodegenContext *e, int rd, int rs);
 VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v);
+VPRIV uint64_t x64_registers_written(CodegenContext *e);
 VPRIV void x64_callee_save_use(
     CodegenContext *e,
     int r); /* a callee-saved register used: the prologue saves it */
@@ -374,6 +378,9 @@ VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that
    reads it next, and not after (set by the VIR lowering) */
 inline constexpr uint8_t X64LoadDiesAtReader = 1;
+/* ... and that of a spilled value's reload: its register may be read again, so that it is folded
+   only where the records show it written first */
+inline constexpr uint8_t X64LoadReloads = 2;
 /* the same mark on an indexed load (X64OpLdx), in its unused second register field */
 inline constexpr uint8_t X64IndexedLoadDiesAtReader = 0xfe;
 /* ... and once its reader reads the memory itself: the record stays, printed as nothing */
@@ -385,7 +392,7 @@ inline bool x64_indexed_load_is_folded(const Record *r)
     return r->opcode == X64OpLdx && r->registers[2] == X64IndexedLoadFolded;
 }
 
-/* the frame slot load k folded into its only reader as X64OpAlum (copies.cpp) */
+/* load k folded into its only reader, as X64OpAlum or X64OpCmpm (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 /* bits' index in the function's constant pool, added if new; the pool's size when full */
 inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)

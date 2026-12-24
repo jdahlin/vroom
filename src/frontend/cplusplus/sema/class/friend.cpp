@@ -1124,7 +1124,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     } else {
         /* (within an unnamed namespace the function's linkage is internal
            whatever its type's) */
-        bool no_linkage = type_without_external_linkage(type) &&
+        bool no_linkage = type_without_external_linkage(type, true) &&
                           !scope_at(space).within_unnamed_namespace();
         /* (one defined here is defined whatever its type's linkage) */
         bool local_definition = no_linkage && defines;
@@ -2006,6 +2006,7 @@ AnalysisResult SemanticAnalysis::friend_function_body(
 {
     current_declaration = definition;
     ScopedValue in_class(current_scope, c);
+    const Optional<sema::Class> around = defining_class;
     ScopedValue<Optional<sema::Class>> grant_class(defining_class, c);
     Specified s;
     placeholder_allowed = true;
@@ -2037,6 +2038,10 @@ AnalysisResult SemanticAnalysis::friend_function_body(
             if (r == AnalysisResult::WellFormed)
                 r = implicit_friend_equality(c, definition, body, f);
         } else {
+            /* [class.friend]/6: the body is in the lexical scope of the
+               class, but what it declares is the function's ([class.local]) */
+            defining_class = around;
+            ScopedValue in_body(access_class, c.scope());
             r = analyse_any_function_body(definition, body);
         }
     }

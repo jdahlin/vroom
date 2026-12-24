@@ -328,7 +328,7 @@ Checked DeclarationRules::instantiated_enumeration(Substitution &substitution,
                                       "an enum-base invalid with the "
                                       "template's arguments");
         auto underlying =
-            underlying_of((*substituted)->unqualified(), pattern.where());
+            underlying_of(context.unqualified(**substituted), pattern.where());
         if (!underlying)
             return underlying.failure();
         fixed = *underlying;

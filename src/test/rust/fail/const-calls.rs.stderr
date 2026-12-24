@@ -1,0 +1,9 @@
+const-calls.rs:20:5: error: discriminant value `3` assigned more than once [E0081]
+   20 |     B = same(3),
+      |     ^
+const-calls.rs:16:26: error: cannot call non-const function `value` in a constant [E0015]
+   16 | const METHOD: i32 = 5i32.value();
+      |                          ^
+const-calls.rs:17:22: error: cannot call non-const function `plain` in a constant [E0015]
+   17 | static CALL: usize = plain();
+      |                      ^

@@ -93,10 +93,40 @@ by its effect, whoever found it and however sure it is.
   (`codegen_body_flags`).
 - [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows"); the
   first analysis compiles it.  Each operation makes a temporary object (`Lowering::continues_chain`).
-- [ ] **R24-105 [P] C++: a static member function of a local class in a conversion function is never emitted**, by the
-  default analysis: `struct J { operator int() { struct L { static void s(int) {} }; L::s(1); return 0; } };` calls the weak
-  undefined `_ZN1J1L1sEi`, so the program links and jumps to 0 when it runs.  The symbol lacks the function
-  (`_ZZN1JcviEvEN1L1sEi`) too.  `-fsema2` is right.  *Validate:* a `cxx/run` program.
+- [ ] **R24-108 [R] C++: a template sees private members that only its user may name**, in both analyses.  With
+  `template <class T, class = void> struct Sees { static constexpr int v = 0; };`, a partial specialization for
+  `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
+  clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
+  the place that asked.  *Validate:* a `cxx/run` program whose value tells.
+- [ ] **R24-109 [R] sema2: a closure in a variable template's initializer is numbered as the unit's own**:
+  `template <class T> inline auto v = [](T x) { return x; };` gives a local `v<int>` and a closure called `$_0`, one object in
+  each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
+- [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
+  `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
+  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
+  `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
+  not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
+- [ ] **R24-111 [R] sema2: a closure in the initializer of a constexpr or a class template's static member is each unit's own**:
+  `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
+  [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
+  `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
+- [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
+  `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
+  *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
+- [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
+  `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
+  `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
+  function-try-block.
+- [ ] **R24-113 [R] C++: more names that belong to one unit are shared or global.**  First analysis: a static data member, and a
+  member function defined outside its class, whose type holds a type of an unnamed namespace are global, an inline or
+  virtual one weak (clang: local), so two units can get one unit's function: `struct H { It<NC> f() { ... } };`.  The type
+  information of a pointer to an unnamed enumeration is weak (`typeid(&e)`); `-fsema2` has that for an enumeration local to a
+  function that is not inline.  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-114 [R] C++: `extern template struct W<T>;` does not hold for everything in `W`.**  The first analysis still emits
+  its static inline member, with the initialization.  In both, a use of a nested class's virtual table differs from clang's:
+  clang refers to `W<T>::N::v`, ours does not; a reviewer saw the table left undefined.
+- [ ] **R24-115 [P, reviewer] sema2: "invalid symbol redefinition"** of `_ZZ4mainENK3$_2clEi` in one program of two units at
+  `-O0`; not reduced, perhaps R24-109.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 
@@ -127,6 +157,18 @@ by its effect, whoever found it and however sure it is.
   `__builtin_matrix_*` functions are missing.  Also missing in C: `__scoped_atomic_*`, `__builtin_preserve_access_index`.
 - [ ] **R24-83 [P] sema2 accepts an ambiguous conversion that binds a reference**: `S` with `operator T()`, `T` with `T(S)`,
   `const T &r = s;`.  By value it is refused (reviewer).
+- [ ] **R24-92 [P] sema2 does not analyse `new auto(t)` of a type-dependent `t`**, nor `new auto(t...)`: a NewNode of a
+  template has no place for the placeholder its instantiations deduce (`rules/expression/new-expression.cpp`).  Validate:
+  `template <class... T> auto f(T... t) { return new auto(t...); }  int *p = f(1);`.
+- [ ] **R24-116 [P, reviewer] sema2's internal error (owned.h:81) for `o.::~S()`**: clang: no member named '~S' in the global
+  namespace (`destructor_call`, `rules/expression/destructor-call.cpp`: a qualifier of no components).
+- [ ] **R24-117 [P, reviewer] sema2 accepts `using A = int[]; auto *w = new A{1};`** with `-fsyntax-only` and fails on it when
+  compiling; clang: allocation of incomplete type 'A', GCC accepts it (`rules/expression/new-expression.cpp`).
+- [ ] **R24-118 [P, reviewer] sema2: `template <class... U> struct Y<int(U......)>` matches no function type**, not even
+  `int(char, long, ...)` (`rules/template/argument-deduction.cpp`).
+- [ ] **R24-119 [P, reviewer] sema2 refuses a `static_cast` to a base's pointer to member that adds const to an array**:
+  `static_cast<const int (B::*)[3]>(p)` of an `int (M::*p)[3]`; clang and GCC accept it ([expr.static.cast]/12; the
+  `!as_array()` conditions of `member_pointer_cast`, `rules/expression/pointer-to-member.cpp`).
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
   `int z = ({ die(); 1; });`.
@@ -303,6 +345,10 @@ by its effect, whoever found it and however sure it is.
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
   (stdio's flush state is not only the FILE bytes).
+  2026-12-24: range-`for` loops are unrolled too, and pay the same: 900 of them in one function
+  take 11.3 G instructions at `-O2`, 7.9 G before.  `unroll_run` starts over, with a canon of the
+  whole function (`Editor::finish`), after each loop: unroll every loop that does not hold
+  another in one edit.  Validated by that count and `vtest vir-equiv`.
 
 - [ ] **T-vtest-review-1467 Review points of PR 1467 left open (vtest, SEP-3 S1-S3).**  Each is valid and outside that PR's follow-up: `test compile|syntax` kinds select the build stage in `suite-vcc.cpp` (`spec.kind` is parsed and ignored); `parametrize` rows in ABI sources (`suite-abi.cpp` builds row 0 only); expected and actual bytes of a diagnostic snapshot mismatch kept in the archive (`snapshot_compare`); `--program=process` refused for suites that are not `native_c`, and enforced on macOS and Windows; a lost run detected when a `build.tsv` row exists; the tool identity of an archive and `vtest`'s own path without `/proc/self/exe` (macOS, Windows); `--break build-crash` through the per-case argument rewrite; one active-judge slot per concurrent judge above 128 workers and replay files that name a case twice (`check.cpp`); one verdict label for terminal and archive; pytest node ids: a path resolved through the suite's declared ids (`abi` directories, `canon/x.vir` against `dom/x.vir`), `PATH::ID` restricted to the path's files, a node kept with its suite in a multi-suite run, `--node` with `--replay`; `--replay` order and repeated ids for native suites (`case_selected` keeps collection order).  Validated by: a suite run for each, as in `src/bin/vtest/suite-s1-acceptance.cpp`.
 
@@ -1268,6 +1314,13 @@ clang reports again in each instantiation and its uses fail
 (cxx2d-defaulted-postfix-operators.cpp:51).  Record on the node which kind
 of failure made it and drop only syntax errors.  Validated: both tests'
 declarations as clang's, cxx-sema no worse.
+
+## C++ front end: a lambda in a static member's definition outside its class template (2026-12-24)
+`template <class T> Timer Q<T>::shared = {1, [](auto) { return 1; }};` with
+`shared` declared `static Timer shared;` is refused where it is instantiated
+([temp.inst], caused by [expr.prim.lambda]).  Validated by the form added to
+`src/test/cxx/mangle/closure-member-initializer.cpp`: clang's symbol is
+`_Z3useIN1QIiE6sharedMUlT_E_EEvS3_`.
 
 ## C++ front end: unexpanded packs in a template's lambda or block body (2026-12-12)
 `[](Args *...a) { return f(a); }` in a template's definition (the same

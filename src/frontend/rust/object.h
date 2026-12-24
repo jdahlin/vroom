@@ -19,6 +19,10 @@ using Symbol = uint32_t;
 struct StaticData {
     OwnedArray<uint8_t> bytes;
     OwnedArray<cc::RawRelocation> addresses;
+    /* what is no literal is run (CrateLowering::run) */
+    bool is_run = false;
+    /* ... and a panic there is no error */
+    bool may_fail = false;
 };
 
 class ObjectUnit
@@ -36,10 +40,18 @@ class ObjectUnit
     Symbol declare_function(const OwnedArray<char> &name);
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);
+    /* a function's body, or null; until the next is added */
+    const vir::Function *function(Symbol symbol) const;
+    bool data(Symbol symbol, cc::RawData &out) const;
+    std::string_view name(Symbol symbol) const;
     /* a string literal's bytes */
     Symbol string(List<uint8_t> text);
     Symbol define_data(const OwnedArray<char> &name, const StaticData &data,
                        uint32_t align, bool is_global, bool is_constant);
+    /* ... in two steps: its value may have its address */
+    Symbol begin_data(const OwnedArray<char> &name, uint64_t size,
+                      uint32_t align, bool is_global, bool is_constant);
+    void end_data(Symbol s, const StaticData &data, bool is_constant);
     Symbol declare_data(const OwnedArray<char> &name, uint64_t size,
                         uint32_t align);
 

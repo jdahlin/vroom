@@ -1072,6 +1072,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                 vir::PassContext ctx = {.unit = &u,
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
+                                        .vector_bytes = 32,
                                         .simplifies_after = true};
                 std::array<char, 200> why = {};
                 vir::pass_run(&g, entry.pass, &ctx, why.data(), why.size());
@@ -1123,6 +1124,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                 vir::PassContext ctx = {.unit = &u,
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
+                                        .vector_bytes = 32,
                                         .simplifies_after = true};
                 std::array<char, 200> why = {};
                 vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
@@ -1804,6 +1806,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                 vir::PassContext ctx = {.unit = &u,
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
+                                        .vector_bytes = 32,
                                         .simplifies_after = true};
                 std::array<char, 200> msg{};
                 bool changed{};

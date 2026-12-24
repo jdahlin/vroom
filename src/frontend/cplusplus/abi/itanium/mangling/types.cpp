@@ -210,11 +210,18 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
             return template_args(c);
         }
     }
-    /* [impl.clang] a closure type of a namespace-scope inline variable's
-       initializer: its <data-member-prefix> makes it a <nested-name>,
-       N <source-name> M Ul... E */
+    /* [impl.clang] a closure type of an inline variable's or a data member's
+       initializer: its <data-member-prefix> makes it a <nested-name>, in the
+       global namespace too, N [<prefix>] <source-name> M Ul... E */
     if (!local && x.details().closure_variable) {
+        /* (a variable template's has its parameters' scope around it) */
+        sema::Scope owner = x.enclosing;
+        while (!owner.is_global() &&
+               table[owner].kind == Entity::Kind::BlockScope)
+            owner = table[owner].enclosing;
         enc.write(Terminal::NNestedName);
+        if (!owner.is_global() && !prefix(owner))
+            return false;
         if (!unqualified_name(analysis.declared_of(c)))
             return false;
         enc.write(Terminal::EEnd);

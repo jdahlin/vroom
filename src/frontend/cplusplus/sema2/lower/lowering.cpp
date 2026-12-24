@@ -287,6 +287,12 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
     Symbol made = back_end.inline_function(name.data(), name.size(),
                                            unit_local(c, mangler));
     variant_visibility(made, none_value, c);
+    /* ([ext:gnu_attributes]: the attribute of the one declared as defaulted) */
+    Optional<Function> declared = c.default_constructor();
+    if (destructor)
+        declared = c.destructor();
+    if (declared && asked_of(*declared).always_inline)
+        back_end.always_inline(made);
     implicit_members.append({.of = c,
                              .destructor = destructor,
                              .complete = complete,

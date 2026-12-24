@@ -96,6 +96,8 @@ struct PassContext {
     bool calls_sqrt; /* -O0: a sqrt that may set errno stays a call */
     /* what a pass that makes one access of several may not make */
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
+    uint32_t
+        vector_bytes; /* the widest vector the function may use; 0: not said, 16 */
     bool
         aligned_accesses; /* -mstrict-align: none wider than its claimed alignment */
     bool
@@ -185,6 +187,8 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 
 /* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
+/* a constant added in front of an index is added behind it (vir/pass/row-offsets.cpp) */
+bool row_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
@@ -193,6 +197,7 @@ bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
+bool null_checks_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
@@ -246,6 +251,8 @@ bool merge_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool merge_slot_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* the two lanes of a vector stored side by side are its store (vir/pass/pair-stores.cpp) */
 bool pair_stores_run(vir::Function *f, vir::PassContext *ctx);
+/* one vector stored twice side by side in a loop is a store of 32 bytes (vir/pass/wide-stores.cpp) */
+bool wide_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
@@ -268,6 +275,7 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_entry_fold_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
+bool vectorize_rest_run(vir::Function *f, vir::PassContext *ctx);
 
 } // namespace vir
 #endif

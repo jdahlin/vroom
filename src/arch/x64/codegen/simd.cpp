@@ -1050,6 +1050,18 @@ VPRIV bool x64_x86_operator_is(uint32_t code, const char *is)
            !strcmp(x64_x86_operators[code], is);
 }
 
+/* addps, mulpd: the lanes are floats, whatever type VIR gives the vector */
+VPRIV bool x64_x86_operator_of_floats(uint32_t code)
+{
+    if (code >= sizeof x64_x86_operators / sizeof *x64_x86_operators)
+        return false;
+    const char *name = x64_x86_operators[code];
+    const size_t length = strlen(name);
+
+    return length > 2 && name[length - 2] == 'p' &&
+           (name[length - 1] == 's' || name[length - 1] == 'd');
+}
+
 VPRIV uint32_t x64_x86_operator_code(const char *mnemonic)
 {
     uint32_t code = 0;

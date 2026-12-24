@@ -1,0 +1,17 @@
+vtest-expect exit=0
+Matrix { cells: [[1, 4], [2, 5], [3, 6]] }
+Matrix { cells: [[14, 32], [32, 77]] } 6
+Matrix { cells: [[2, 4, 6], [8, 10, 12]] } true
+true true true true false false [Some(0), Some(1), Some(2), Some(3)] 4
+[Some(5), None] 2
+triangle 3
+square 4
+polygon 9
+9 60
+(1.5, 2) ('a', 7)
+-10 14 -256
+3 -3 é
+[7, 7, 7, 7, 7] [1, 1, 1]
+148
+[0, 10, 20, 30]
+40

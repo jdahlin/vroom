@@ -1,18 +1,6 @@
-range-operands.rs:3:14: error: this range as a value is not supported yet
-    3 |     let a = -..0;
-      |              ^
-range-operands.rs:4:14: error: this range as a value is not supported yet
-    4 |     let b = &..0;
-      |              ^
-range-operands.rs:5:17: error: this range as a value is not supported yet
+range-operands.rs:5:17: error: mismatched types: expected `{integer}`, found `RangeTo<{integer}>` [E0308]
     5 |     let c = 1 + ..0;
       |                 ^
-range-operands.rs:6:14: error: this range as a value is not supported yet
-    6 |     let d = !..;
-      |              ^
-range-operands.rs:7:14: error: this range as a value is not supported yet
-    7 |     let e = *..=1;
-      |              ^
-range-operands.rs:7:13: error: type `_` cannot be dereferenced [E0614]
+range-operands.rs:7:13: error: type `RangeToInclusive<{integer}>` cannot be dereferenced [E0614]
     7 |     let e = *..=1;
       |             ^

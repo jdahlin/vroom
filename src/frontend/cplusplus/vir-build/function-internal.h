@@ -1508,6 +1508,8 @@ struct AsmOperand {
     /* a matching constraint's output, -1 none */
     int tied = -1;
     Value value;
+    /* an immediate, as the text has it */
+    int64_t printed = 0;
     Place place;
     Scalar scalar = Scalar::I64;
     /* a whole vector, type its lanes' */

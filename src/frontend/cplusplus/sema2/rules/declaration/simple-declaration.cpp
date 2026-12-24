@@ -1181,6 +1181,10 @@ Checked DeclarationRules::revealed_friend(const WrittenFunction &written,
             same_exception_specification(id, hidden, written.parameters);
         !same)
         return same;
+    if (Checked merged = merge_default_arguments(context, hidden,
+                                                 written.meaning.parameters);
+        !merged)
+        return merged;
     if (hidden.is_defaulted())
         hidden.mark_comparison_redeclared(context);
     context.reveal(hidden);
@@ -1308,20 +1312,16 @@ static bool is_memcpy(Context &context, Function declared)
     return same;
 }
 
-Checked merge_default_arguments(Context &context, Function function,
-                                FunctionParameters redeclared)
+Checked defaults_to_the_end(Context &context, ParameterList parameters)
 {
     Failures failed;
-    if (Checked added = add_default_arguments(context, function, redeclared);
-        !added)
-        failed.add(added.failure());
     /* /4: "In a given function declaration, each parameter subsequent to a
        parameter with a default argument shall have a default argument
        supplied in this or a previous declaration, unless the parameter was
        expanded from a parameter pack, or shall be a function parameter
        pack." */
     bool defaulted = false;
-    for (Parameter parameter : function.parameters()) {
+    for (Parameter parameter : parameters) {
         if (defaulted && !parameter.has_default &&
             !parameter.type.as_pack_expansion())
             failed.add(
@@ -1329,6 +1329,20 @@ Checked merge_default_arguments(Context &context, Function function,
                                    "missing default argument on parameter"));
         defaulted = defaulted || parameter.has_default;
     }
+    if (failed)
+        return failed.failed();
+    return done;
+}
+
+Checked merge_default_arguments(Context &context, Function function,
+                                FunctionParameters redeclared)
+{
+    Failures failed;
+    if (Checked added = add_default_arguments(context, function, redeclared);
+        !added)
+        failed.add(added.failure());
+    if (Checked all = defaults_to_the_end(context, function.parameters()); !all)
+        failed.add(all.failure());
     if (failed)
         return failed.failed();
     return done;
@@ -1868,6 +1882,9 @@ Checked DeclarationRules::object_type(const ObjectDeclaration &object,
                          type.element_type().is_complete();
     if (object.defines && !type.is_complete() &&
         !type.is_instantiation_dependent() && !bound_to_come)
+        return incomplete_variable(id, type);
+    /* [basic.types]/8: void is no object type, of a declaration either */
+    if (type.is_void())
         return incomplete_variable(id, type);
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::Variable);

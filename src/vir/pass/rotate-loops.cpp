@@ -12,7 +12,7 @@
  * The body of a `for` or `while` may not run at all, so a load in it cannot go in front of the loop:
  * the program might not have made it.  With the first test in front the body is the header, which
  * runs whenever the loop is entered, and block g is entered only then: hoist-loop-loads and
- * loop-carried-loads work on that.
+ * loop-carried-loads work on that.  A first test of two constants (0 < 2048) is not made.
  *
  * The header becomes the block of the test at the end and keeps its parameters, so the latches stay
  * as they are; behind a single latch it needs none and joins it (join-blocks).  A value of it that the loop reads is a parameter of the body, one that is read
@@ -202,6 +202,25 @@ struct HeaderCopy {
         return v;
     }
 
+    /* the branch, or the way it always goes: a counter's first value against a constant (canon
+       drops the edge's block with the other way) */
+    vir::Insn decided(const vir::Insn &branch) const
+    {
+        const vir::Function *f = ed->f;
+        const vir::Insn &test = f->insns[branch.a];
+        int64_t a = 0, b = 0;
+
+        if (test.op != vir::Op::Icmp ||
+            !vir::alias::integer_constant(f, test.a, &a) ||
+            !vir::alias::integer_constant(f, test.b, &b))
+            return branch;
+        uint32_t to = branch.c;
+        if (vir::compare_constants(test.flags & 15u, f->insns[test.a].type, a,
+                                   b))
+            to = branch.b;
+        return {.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
+    }
+
     /* the instructions behind the parameters at the end of the open block, the test going to `body`
        and `exit` */
     void make(const Rotation &r, uint32_t body, uint32_t exit)
@@ -225,6 +244,7 @@ struct HeaderCopy {
                     in.b = exit;
                     in.c = body;
                 }
+                in = decided(in);
             }
             value[v - old.first] = ed->insert(in, v);
         }

@@ -9186,6 +9186,8 @@ class SemanticAnalysis
     bool defining_class_postponed = false;
     /* the exception specifications of members with a constraint_pending */
     OwnedArray<PendingNoexcept> lazy_noexcepts;
+    AnalysisResult special_member_attributes(SyntaxElement declaration,
+                                             GnuAttributeSet &g);
     AnalysisResult special_member_declarator(
         sema::Class c, SyntaxRef declaration, SyntaxElement d, Access access,
         bool definition, bool constexpr_specified = false,
@@ -12157,7 +12159,6 @@ class SemanticAnalysis
        function */
     uint8_t
     default_argument_closure_context(Optional<sema::Function> function) const;
-    bool specialization_visible(sema::FunctionOrVariable e) const;
     bool unit_local(sema::Declared e) const;
     bool unit_local_uncached(sema::Declared e) const;
     /* unit_local's answers within one outermost query of it,

@@ -3,7 +3,8 @@
  *   - a vector whose every lane is that lane of one other vector is the other vector (a class of
  *     16 bytes that travelled as two f64);
  *   - a lane of a splat, or the lane just inserted, is the scalar; another lane than the one
- *     inserted is that lane of the vector inserted into;
+ *     inserted is that lane of the vector inserted into, also where the lanes are halves of a
+ *     wider scalar on the way (a point of two floats that travelled as an f64);
  *   - the bits of the bits of a value are the bits of the value.
  */
 #include <array>
@@ -16,8 +17,11 @@ namespace vir::simplify
 namespace
 {
 
+/* (a lane of 16 bits is an i32 as a scalar) */
 uint32_t lane_bytes(const vir::Function *f, uint32_t v)
 {
+    if (f->insns[v].type == vir::Type::I16x8)
+        return 2;
     return vir::type_size(vir::type_element(f->insns[v].type));
 }
 
@@ -126,6 +130,61 @@ bool wide_lane_simplify(State *state, uint32_t q)
     }
     use_count_decrement(state, v);
     f->insns[cast].a = whole;
+    return true;
+}
+
+/* q takes a lane out of a vector: the scalar that was put there, or the lane of an earlier vector.
+   A lane is found by its bytes, so that it is followed through a wider scalar as well: two floats
+   joined, moved as an f64 and split again. */
+bool lane_follow(State *state, uint32_t q, uint32_t *r)
+{
+    constexpr uint32_t STEPS_MAX = 16;
+    const vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const uint32_t size = vir::type_size(in.type);
+    const vir::Type type = f->insns[in.a].type;
+    uint32_t v = state->resolve(in.a), at = in.b * size;
+    uint32_t vector = in.a, lane = in.b;
+
+    if (lane_bytes(f, v) != size)
+        return false;
+    for (uint32_t step = 0; step < STEPS_MAX; step++) {
+        const vir::Insn &from = f->insns[v];
+        if (from.type == type)
+            vector = v, lane = at / size;
+        if (vir::type_size(from.type) != 16)
+            break;
+        if (from.op == vir::Op::Bitcast) {
+            v = state->resolve(from.a);
+            continue;
+        }
+        if (from.op != vir::Op::Vsplat && from.op != vir::Op::Vinsert)
+            break;
+        const uint32_t width = lane_bytes(f, v);
+        if (width < size)
+            break;
+        uint32_t scalar = from.a;
+        if (from.op == vir::Op::Vinsert) {
+            if (from.c != at / width) {
+                v = state->resolve(from.a);
+                continue;
+            }
+            scalar = from.b;
+        }
+        if (width == size)
+            return becomes(state, q, state->resolve(scalar), r);
+        const vir::Insn &wide = f->insns[whole_of(state, scalar)];
+        if (wide.op != vir::Op::Vextract || vir::type_size(wide.type) != width)
+            break;
+        v = state->resolve(wide.a);
+        at = wide.b * width + at % width;
+    }
+    if (vector == state->resolve(in.a) || vector == in.a)
+        return false;
+    use_count_decrement(state, in.a);
+    use_count_increment(state, vector);
+    state->f->insns[q].a = vector;
+    state->f->insns[q].b = lane;
     return true;
 }
 
@@ -258,23 +317,7 @@ bool lanes_simplify(State *state, uint32_t q, uint32_t *r)
     }
     if (wide_lane_simplify(state, q))
         return true;
-    const uint32_t v = bits_of(state, in.a);
-    const vir::Insn from = f->insns[v];
-    if (lane_bytes(f, v) != vir::type_size(in.type) ||
-        from.type == vir::Type::I16x8)
-        return false;
-    if (from.op == vir::Op::Vsplat)
-        return becomes(state, q, state->resolve(from.a), r);
-    if (from.op != vir::Op::Vinsert)
-        return false;
-    if (from.c == in.b)
-        return becomes(state, q, state->resolve(from.b), r);
-    if (f->insns[from.a].type != f->insns[in.a].type)
-        return false;
-    use_count_decrement(state, in.a);
-    use_count_increment(state, from.a);
-    f->insns[q].a = from.a;
-    return true;
+    return lane_follow(state, q, r);
 }
 
 /* bits and'ed with none are none, and those and'ed with all or or'ed with none themselves; and

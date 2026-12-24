@@ -1,0 +1,15 @@
+unsupported-moves.rs:12:11: error: moving a value that has a destructor is not supported yet
+   12 |     takes(a);
+      |           ^
+unsupported-moves.rs:13:13: error: moving a value that has a destructor is not supported yet
+   13 |     let b = (D(1), 2);
+      |             ^
+unsupported-moves.rs:15:13: error: moving a value that has a destructor is not supported yet
+   15 |     let f = move || c.0;
+      |             ^
+unsupported-moves.rs:17:13: error: moving a value that has a destructor is not supported yet
+   17 |     let d = D(1).0;
+      |             ^
+unsupported-moves.rs:19:9: error: moving a value that has a destructor is not supported yet
+   19 |     e = D(2);
+      |         ^

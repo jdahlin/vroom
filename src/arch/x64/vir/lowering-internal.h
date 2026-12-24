@@ -3,6 +3,7 @@
 #ifndef VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 #define VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 
+#include <array>
 #include "port/jump.h"
 #include "common/attributes.h"
 #include "../codegen/x64-internal.h"
@@ -95,6 +96,9 @@ struct X64VirContext {
     vir::Function *function;
     vir::AllocOut *allocation;
     int64_t *slot, *spill;
+    /* the slots last written eight bytes at a time (x64_vir_words_note), by
+       number modulo 128: a wrong answer costs only time */
+    std::array<uint64_t, 2> slots_of_words;
     /* of each group of the function's signature (x64_vir_parameters_place) */
     const X64ArgumentPosition *parameters;
     int general_temporary;
@@ -205,6 +209,8 @@ VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int low, int high);
 VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int a);
+VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f,
+                                    const vir::Insn &in);
 VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
                                  int d, int a, int b);
 /* a vconst: loaded from the function's vector constants */
@@ -313,6 +319,7 @@ VPRIV bool x64_vir_address_memory_fold(X64VirContext *context20, uint32_t b,
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
                                              uint32_t v);
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context21, uint32_t v);
+VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in);
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context22,
                                       const vir::Insn *i, int dst, int src);
 VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context23, int reg,
